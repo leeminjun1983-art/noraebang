@@ -59,10 +59,27 @@ export interface AdminClient {
   setSetting: (key: string, value: unknown) => Promise<void>;
 }
 
-async function createAdminClient(request: APIRequestContext, baseURL: string): Promise<AdminClient> {
-  const headers = { 'x-gk-csrf': '1', origin: baseURL };
-  const login = await request.post(`${baseURL}/api/admin/login`, { headers, data: { password: E2E_ADMIN_PASSWORD } });
+/** The session cookie of one admin login, shared by the tests of a worker. */
+export interface AdminSession {
+  name: string;
+  value: string;
+}
+
+/**
+ * Log in once through the API and return the session cookie. The login endpoint allows only ten
+ * attempts a minute per address (and locks after repeated failures), so tests must not log in
+ * once each: all tests of a worker come from one address.
+ */
+async function createAdminSession(request: APIRequestContext, baseURL: string): Promise<AdminSession> {
+  const login = await request.post(`${baseURL}/api/admin/login`, { headers: { 'x-gk-csrf': '1', origin: baseURL }, data: { password: E2E_ADMIN_PASSWORD } });
   expect(login.status(), 'admin login for test setup').toBe(200);
+  const cookie = (await request.storageState()).cookies.find((entry) => entry.path === '/api/admin');
+  if (!cookie) throw new Error('The admin login did not set a session cookie');
+  return { name: cookie.name, value: cookie.value };
+}
+
+function createAdminClient(request: APIRequestContext, baseURL: string, session: AdminSession): AdminClient {
+  const headers = { 'x-gk-csrf': '1', origin: baseURL, cookie: `${session.name}=${session.value}` };
   const parse = async <T>(response: Awaited<ReturnType<APIRequestContext['get']>>): Promise<T> => {
     const text = await response.text();
     if (!response.ok()) throw new Error(`Admin API ${response.url()} failed: ${response.status()} ${text}`);
@@ -80,6 +97,8 @@ async function createAdminClient(request: APIRequestContext, baseURL: string): P
 
 interface WorkerFixtures {
   server: TestServer;
+  /** One admin login per worker (see createAdminSession). Tests that sign out must log in themselves. */
+  adminSession: AdminSession;
 }
 
 interface TestFixtures {
@@ -143,13 +162,25 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     { scope: 'worker', timeout: 60_000 },
   ],
 
+  adminSession: [
+    async ({ playwright, server }, use) => {
+      const request = await playwright.request.newContext();
+      try {
+        await use(await createAdminSession(request, server.url));
+      } finally {
+        await request.dispose();
+      }
+    },
+    { scope: 'worker' },
+  ],
+
   baseURL: async ({ server }, use) => {
     await use(server.url);
   },
 
-  admin: async ({ playwright, server }, use) => {
+  admin: async ({ playwright, server, adminSession }, use) => {
     const request = await playwright.request.newContext();
-    const client = await createAdminClient(request, server.url);
+    const client = createAdminClient(request, server.url, adminSession);
     await use(client);
     // Leave the worker's server clean for the next test.
     await client.post('/settings/reset-all', { confirm: 'RESET' });
@@ -188,7 +219,18 @@ export async function horizontalOverflow(page: Page): Promise<number> {
   return page.evaluate(() => Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) - window.innerWidth);
 }
 
-/** Log in through the dashboard UI. */
+/**
+ * Open the dashboard as the signed-in operator, using the worker's session instead of the login
+ * form. Use this wherever the login itself is not what the test is about.
+ */
+export async function openAdmin(page: Page, session: AdminSession, path = '/admin/'): Promise<void> {
+  // Test servers listen on 127.0.0.1 (see the `server` fixture); cookies do not depend on the port.
+  await page.context().addCookies([{ name: session.name, value: session.value, domain: '127.0.0.1', path: '/api/admin', httpOnly: true, sameSite: 'Strict' }]);
+  await page.goto(path);
+  await expect(page.getByTestId('status-server')).toBeVisible();
+}
+
+/** Log in through the dashboard's login form (a session of its own, safe to sign out of). */
 export async function loginToAdmin(page: Page): Promise<void> {
   await page.goto('/admin/');
   await page.getByTestId('admin-password').fill(E2E_ADMIN_PASSWORD);

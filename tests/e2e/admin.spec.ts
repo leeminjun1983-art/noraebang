@@ -1,6 +1,6 @@
 import { rmSync, writeFileSync } from 'node:fs';
 import { evaluate, FEATURES, SCENARIOS } from '@gk/quality-check';
-import { E2E_ADMIN_PASSWORD, expect, horizontalOverflow, loginToAdmin, test } from '../support/e2e';
+import { E2E_ADMIN_PASSWORD, expect, horizontalOverflow, loginToAdmin, openAdmin, test } from '../support/e2e';
 
 test.describe('admin dashboard [M14]', () => {
   test('requires a password; wrong passwords are rejected [F-M14-01][S18]', async ({ page }) => {
@@ -27,8 +27,8 @@ test.describe('admin dashboard [M14]', () => {
     expect(write.status()).toBe(401);
   });
 
-  test('a setting change is validated, applied to the app and recorded [F-M14-02][F-M14-04][S19]', async ({ page, request, server, admin: _cleanup }) => {
-    await loginToAdmin(page);
+  test('a setting change is validated, applied to the app and recorded [F-M14-02][F-M14-04][S19]', async ({ page, request, server, admin: _cleanup, adminSession }) => {
+    await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-features').click();
     const toggle = page.getByTestId('feature-carMode');
     await expect(toggle).toHaveAttribute('aria-checked', 'true');
@@ -45,8 +45,8 @@ test.describe('admin dashboard [M14]', () => {
     await expect(first).toHaveAttribute('data-target', 'features');
   });
 
-  test('invalid settings are rejected and nothing changes [F-M14-05]', async ({ page, request, server, admin: _cleanup }) => {
-    await loginToAdmin(page);
+  test('invalid settings are rejected and nothing changes [F-M14-05]', async ({ page, request, server, admin: _cleanup, adminSession }) => {
+    await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-settings').click();
     await page.getByTestId('setting-features-json').fill('{"search": "yes"}');
     await page.getByTestId('setting-features-save').click();
@@ -55,9 +55,9 @@ test.describe('admin dashboard [M14]', () => {
     expect(config.features.search).toBe(true);
   });
 
-  test('settings can be restored to defaults [F-M14-06]', async ({ page, request, server, admin }) => {
+  test('settings can be restored to defaults [F-M14-06]', async ({ page, request, server, admin, adminSession }) => {
     await admin.setSetting('features', { danceCoach: false, ads: false });
-    await loginToAdmin(page);
+    await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-features').click();
     await expect(page.getByTestId('feature-danceCoach')).toHaveAttribute('aria-checked', 'false');
     await page.getByTestId('setting-features-restore').click();
@@ -68,8 +68,8 @@ test.describe('admin dashboard [M14]', () => {
     expect(config.features.ads).toBe(true);
   });
 
-  test('low-contrast skin colors cannot be saved [F-M11-04]', async ({ page, admin: _cleanup }) => {
-    await loginToAdmin(page);
+  test('low-contrast skin colors cannot be saved [F-M11-04]', async ({ page, admin: _cleanup, adminSession }) => {
+    await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-skins').click();
     const card = page.getByTestId('skin-admin-premium-dark');
     await card.locator('summary').click();
@@ -88,18 +88,21 @@ test.describe('admin dashboard [M14]', () => {
     expect(response.status()).toBe(401);
   });
 
-  test('the dashboard works on a phone-sized screen [F-M14-07]', async ({ page }) => {
+  test('the dashboard works on a phone-sized screen [F-M14-07]', async ({ page, adminSession }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await loginToAdmin(page);
+    await openAdmin(page, adminSession);
     await page.getByTestId('admin-tab-errors').click();
     await expect(page.getByTestId('errors-source')).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
   });
 
-  test('shows service status, deployed version and API usage [F-M14-09][F-M19-02]', async ({ page, request, server }) => {
+  test('shows service status, deployed version and API usage [F-M14-09][F-M19-02]', async ({ page, request, server, adminSession, admin }) => {
     const version = await (await request.get(`${server.url}/api/version`)).json();
-    await loginToAdmin(page);
+    // Other tests of this worker may have searched already, so both usage states are set up here.
+    // 1. No external call was made: the dashboard says so instead of showing made-up numbers.
+    await page.route('**/api/admin/usage?**', (route) => route.fulfill({ json: { rows: [] } }));
+    await openAdmin(page, adminSession);
     await expect(page.getByTestId('status-server')).toContainText(/Running|정상 동작/);
     await expect(page.getByTestId('status-database')).toContainText(/Connected|연결됨/);
     await expect(page.getByTestId('status-build-version')).toHaveText(version.version);
@@ -107,13 +110,34 @@ test.describe('admin dashboard [M14]', () => {
     await expect(page.getByTestId('admin-title')).toContainText(`v${version.version}`);
     await expect(page.getByTestId('status-errors')).toBeVisible();
     await page.getByTestId('admin-nav-usage').click();
-    // No external API was called by this test server, and the dashboard says so instead of showing made-up numbers.
     await expect(page.getByTestId('usage-empty')).toBeVisible();
+    await page.unroute('**/api/admin/usage?**');
+
+    // 2. After a search that reached the provider, its real numbers are listed.
+    const searched = await request.get(`${server.url}/api/search?q=${encodeURIComponent('usage check song')}&country=US`);
+    expect(searched.status()).toBe(200);
+    interface UsageRow {
+      provider: string;
+      endpoint: string;
+      calls: number;
+      units: number;
+    }
+    const searchRow = async () => (await admin.get<{ rows: UsageRow[] }>('/usage?days=30')).rows.find((row) => row.provider === 'fixture' && row.endpoint === 'search.list');
+    await expect.poll(async () => (await searchRow())?.calls ?? 0).toBeGreaterThan(0);
+    const row = await searchRow();
+    await page.getByTestId('admin-nav-overview').click();
+    await page.getByTestId('admin-nav-usage').click();
+    const line = page.getByTestId('usage-table').locator('tbody tr').filter({ hasText: 'search.list' });
+    await expect(line).toHaveCount(1);
+    await expect(line.locator('td').nth(1)).toHaveText('fixture');
+    await expect(line.locator('td').nth(3)).toHaveText(String(row?.calls));
+    await expect(line.locator('td').nth(4)).toHaveText(String(row?.units));
+    await expect(page.getByTestId('usage-empty')).toHaveCount(0);
   });
 
-  test('QA results: nothing is shown as complete before a QA run [F-M14-08]', async ({ page, server }) => {
+  test('QA results: nothing is shown as complete before a QA run [F-M14-08]', async ({ page, server, adminSession }) => {
     rmSync(server.qaReportPath, { force: true });
-    await loginToAdmin(page);
+    await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-qa').click();
     await expect(page.getByTestId('qa-no-report')).toBeVisible();
     await expect(page.getByTestId('qa-gate-state')).toHaveAttribute('data-ok', 'false');
@@ -123,7 +147,7 @@ test.describe('admin dashboard [M14]', () => {
     await expect(page.getByTestId('qa-item-F-M04-01')).toHaveAttribute('data-status', 'not_run');
   });
 
-  test('QA results: shows per-feature states, failures and whether the report matches this build [F-M14-08][F-M16-03]', async ({ page, request, server }) => {
+  test('QA results: shows per-feature states, failures and whether the report matches this build [F-M14-08][F-M16-03]', async ({ page, request, server, adminSession }) => {
     const version = await (await request.get(`${server.url}/api/version`)).json();
     expect(version.fingerprint, 'the production build carries its source fingerprint').toMatch(/^[0-9a-f]{16}$/);
     const report = (sourceFingerprint: string) =>
@@ -142,7 +166,7 @@ test.describe('admin dashboard [M14]', () => {
       });
     writeFileSync(server.qaReportPath, JSON.stringify(report(version.fingerprint)));
     try {
-      await loginToAdmin(page);
+      await openAdmin(page, adminSession);
       await page.getByTestId('admin-nav-qa').click();
       await expect(page.getByTestId('qa-no-report')).toHaveCount(0);
       await expect(page.getByTestId('qa-mismatch')).toHaveCount(0);

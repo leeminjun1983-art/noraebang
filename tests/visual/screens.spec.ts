@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { LOCALE_CODES } from '@gk/i18n';
 import { DEFAULT_SKIN_ID, SKIN_IDS } from '@gk/themes';
-import { E2E_ADMIN_PASSWORD, expect, test } from '../support/e2e';
+import { expect, openAdmin, test } from '../support/e2e';
 import { finishFakeVideo, presetFakeYouTube } from '../support/fake-youtube';
 import { auditLayout, captureScreen, hasVisibleFocus, VIEWPORT_NAMES, VIEWPORTS, type ViewportName } from '../support/layout';
 
@@ -179,20 +179,30 @@ for (const viewport of ['phone', 'tablet', 'pc'] as ViewportName[]) {
   test.describe(`admin screens at ${viewport} size`, () => {
     test.use({ viewport: VIEWPORTS[viewport], hasTouch: viewport !== 'pc' });
 
-    test(`the dashboard has no layout problems in Korean or English (${viewport}) [F-M16-06][F-M14-07]`, async ({ page }, testInfo) => {
+    test(`the dashboard has no layout problems in Korean or English (${viewport}) [F-M16-06][F-M14-07]`, async ({ page, adminSession }, testInfo) => {
       test.slow();
       const problems: string[] = [];
       const touch = viewport !== 'pc';
-      for (const lang of ['ko', 'en']) {
-        await page.goto('/admin/');
+      const languages = ['ko', 'en'];
+      const useLanguage = async (lang: string): Promise<void> => {
         await page.evaluate((value) => localStorage.setItem('gk.admin.lang', value), lang);
         await page.reload();
-        if (await page.getByTestId('admin-login-form').isVisible().catch(() => false)) {
-          for (const problem of await auditLayout(page, { touch })) problems.push(`[login · ${lang}] ${problem.kind}: ${problem.detail}`);
-          await captureScreen(page, testInfo, viewport, `admin-login.${lang}`);
-          await page.getByTestId('admin-password').fill(E2E_ADMIN_PASSWORD);
-          await page.getByTestId('admin-login').click();
-        }
+        await expect(page.locator('html')).toHaveAttribute('lang', lang);
+      };
+
+      // The sign-in screen: this browser has no session yet.
+      await page.goto('/admin/');
+      for (const lang of languages) {
+        await useLanguage(lang);
+        await expect(page.getByTestId('admin-login-form')).toBeVisible();
+        await captureScreen(page, testInfo, viewport, `admin-login.${lang}`);
+        for (const problem of await auditLayout(page, { touch })) problems.push(`[login · ${lang}] ${problem.kind}: ${problem.detail}`);
+      }
+
+      // The dashboard, with the session this worker's tests share (signing in is tested in tests/e2e/admin.spec.ts).
+      await openAdmin(page, adminSession);
+      for (const lang of languages) {
+        await useLanguage(lang);
         for (const section of ADMIN_SECTIONS) {
           await page.goto(`/admin/#/${section}`);
           await expect(page.getByTestId(`admin-section-${section}`)).toBeVisible();

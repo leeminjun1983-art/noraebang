@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, loginToAdmin, test } from '../support/e2e';
+import { expect, openAdmin, test, type AdminSession } from '../support/e2e';
 
 /**
  * Search settings in the dashboard (work order §4.4, §17): provider status, ranking / exclusion
@@ -12,8 +12,8 @@ const GRACE = {
   other: 'Amazing Grace - acoustic cover',
 };
 
-async function openSearchSettings(page: Page): Promise<void> {
-  await loginToAdmin(page);
+async function openSearchSettings(page: Page, session: AdminSession): Promise<void> {
+  await openAdmin(page, session);
   await page.getByTestId('admin-nav-search').click();
   await expect(page.getByTestId('search-state')).toBeVisible();
 }
@@ -27,11 +27,11 @@ async function userSearch(page: Page, query: string): Promise<string[]> {
 }
 
 test.describe('search settings in the dashboard [M02][M14]', () => {
-  test('shows the provider status, quota use and cache, and the cache can be cleared [F-M14-10][F-M14-09]', async ({ page, request, server }) => {
+  test('shows the provider status, quota use and cache, and the cache can be cleared [F-M14-10][F-M14-09]', async ({ page, request, server, adminSession }) => {
     // Two searches by a user: answers are cached and the calls are counted.
     for (const query of ['amazing grace', 'neon skyline']) expect((await request.get(`${server.url}/api/search?q=${encodeURIComponent(query)}&country=US`)).status()).toBe(200);
 
-    await openSearchSettings(page);
+    await openSearchSettings(page, adminSession);
     await expect(page.getByTestId('search-provider')).toHaveText('Sample data (tests only)');
     await expect(page.getByTestId('search-status-sample')).toContainText('not real YouTube results');
     await expect(page.getByTestId('search-state').locator('[data-state]')).toHaveAttribute('data-state', 'ready');
@@ -52,13 +52,13 @@ test.describe('search settings in the dashboard [M02][M14]', () => {
     await expect(page.getByTestId('audit-entry').first()).toHaveAttribute('data-action', 'search.cache_clear');
   });
 
-  test('a missing provider is shown as "external service setup needed", never as working [F-M02-07]', async ({ page }) => {
+  test('a missing provider is shown as "external service setup needed", never as working [F-M02-07]', async ({ page, adminSession }) => {
     await page.route('**/api/admin/search/status', (route) =>
       route.fulfill({
         json: { provider: 'youtube', configured: false, state: 'not_configured', pausedReason: null, pausedUntil: null, unitsToday: 0, dailyUnitBudget: 9000, costPerSearchCall: 101, cache: { entries: 0, ttlHours: 24 } },
       }),
     );
-    await openSearchSettings(page);
+    await openSearchSettings(page, adminSession);
     await expect(page.getByTestId('search-provider')).toHaveText('YouTube Data API v3');
     await expect(page.getByTestId('search-state').locator('[data-state]')).toHaveAttribute('data-state', 'not_configured');
     await expect(page.getByTestId('search-state')).toContainText('Not connected');
@@ -67,12 +67,12 @@ test.describe('search settings in the dashboard [M02][M14]', () => {
     await expect(page.getByTestId('search-status-sample')).toHaveCount(0);
   });
 
-  test('ranking and exclusion rules are edited in the dashboard and change what users find [F-M02-06][F-M14-10][F-M14-03]', async ({ page, admin: _cleanup }) => {
+  test('ranking and exclusion rules are edited in the dashboard and change what users find [F-M02-06][F-M14-10][F-M14-03]', async ({ page, admin: _cleanup, adminSession }) => {
     const before = await userSearch(page, 'amazing grace');
     expect(before[0]).toBe(GRACE.karaoke);
     expect(before).toContain(GRACE.other);
 
-    await openSearchSettings(page);
+    await openSearchSettings(page, adminSession);
     await page.getByTestId('rules-exclude-keywords-input').fill('acoustic');
     await page.getByTestId('rules-exclude-keywords-add').click();
     await expect(page.getByTestId('rules-exclude-keywords-list')).toContainText('acoustic');
@@ -103,8 +103,8 @@ test.describe('search settings in the dashboard [M02][M14]', () => {
     expect(after).toContain(GRACE.karaoke);
   });
 
-  test('rule values that make no sense are refused and nothing changes [F-M14-02][F-M14-05]', async ({ page, admin }) => {
-    await openSearchSettings(page);
+  test('rule values that make no sense are refused and nothing changes [F-M14-02][F-M14-05]', async ({ page, admin, adminSession }) => {
+    await openSearchSettings(page, adminSession);
     await page.getByTestId('rules-min-duration').fill('900');
     await page.getByTestId('rules-max-duration').fill('60');
     await page.getByTestId('setting-search.rules-save').click();
@@ -121,12 +121,12 @@ test.describe('search settings in the dashboard [M02][M14]', () => {
     await expect(page.getByTestId('setting-search.rules-issues')).toContainText('dailyUnitBudget');
   });
 
-  test('keyword profiles are edited per country and feed the start screen [F-M02-06][F-M02-04]', async ({ page, request, server, admin: _cleanup }) => {
+  test('keyword profiles are edited per country and feed the start screen [F-M02-06][F-M02-04]', async ({ page, request, server, admin: _cleanup, adminSession }) => {
     const quick = async (country: string) => ((await (await request.get(`${server.url}/api/search/home?country=${country}`)).json()) as { quickSearches: string[] }).quickSearches;
     const defaults = await quick('NL');
     expect(defaults).toContain('pop hits');
 
-    await openSearchSettings(page);
+    await openSearchSettings(page, adminSession);
     const editor = page.getByTestId('profile-editor');
     await expect(editor).toHaveAttribute('data-country', 'DEFAULT');
     // Brand names are disclosed as keywords only, right where they are edited.
@@ -167,8 +167,8 @@ test.describe('search settings in the dashboard [M02][M14]', () => {
     expect(await quick('NL')).toEqual(defaults);
   });
 
-  test('a duplicate or malformed country profile cannot be added [F-M14-02]', async ({ page, admin: _cleanup }) => {
-    await openSearchSettings(page);
+  test('a duplicate or malformed country profile cannot be added [F-M14-02]', async ({ page, admin: _cleanup, adminSession }) => {
+    await openSearchSettings(page, adminSession);
     await page.getByTestId('profiles-new-country').fill('K1');
     await page.getByTestId('profiles-add').click();
     await expect(page.getByTestId('setting-search.keywordProfiles')).toContainText('Enter a 2-letter country code');
