@@ -154,13 +154,13 @@ export function TagListInput({
     <FieldRow label={label} hint={hint} htmlFor={id}>
       <ul className="flex flex-wrap gap-1.5" data-testid={testId ? `${testId}-list` : undefined}>
         {values.map((value) => (
-          <li key={value} className="inline-flex items-center gap-1 rounded-skin-pill border border-line bg-surface-alt py-1 pe-1 ps-3 text-sm">
+          <li key={value} className="inline-flex items-center gap-1 rounded-skin-pill border border-line bg-surface-alt py-0.5 pe-0.5 ps-3 text-sm">
             <span className="break-all">{value}</span>
             <button
               type="button"
               aria-label={`${tx('삭제', 'Remove')}: ${value}`}
               onClick={() => onChange(values.filter((item) => item !== value))}
-              className="gk-focusable flex h-7 w-7 items-center justify-center rounded-skin-pill text-muted hover:text-fg"
+              className="gk-focusable flex h-8 w-8 items-center justify-center rounded-skin-pill text-muted hover:text-fg"
             >
               <Icon name="close" size={16} />
             </button>
