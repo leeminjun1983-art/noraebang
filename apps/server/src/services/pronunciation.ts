@@ -40,6 +40,8 @@ export const PRONUNCIATION_LIMITS = {
   maxPendingSuggestions: 500,
   /** Lines of free text the operator can try at once. */
   maxPreviewLines: 60,
+  /** Days a decided suggestion is kept for reference before it is deleted. */
+  keepDecidedDays: 90,
 } as const;
 
 export interface OverrideRecord {
@@ -425,6 +427,10 @@ export class PronunciationService {
     const updated = await this.db.query<SuggestionRow>(
       `UPDATE pronunciation_suggestions SET status = $2, reviewed_at = now() WHERE id = $1 AND status = 'pending' RETURNING *`,
       [id, decision === 'accept' ? 'accepted' : 'rejected'],
+    );
+    // Decided suggestions are only kept for reference: old ones go, so the table cannot grow without end.
+    await this.db.query(
+      `DELETE FROM pronunciation_suggestions WHERE status <> 'pending' AND reviewed_at < now() - interval '${PRONUNCIATION_LIMITS.keepDecidedDays} days'`,
     );
     return updated[0] ? toSuggestion(updated[0]) : toSuggestion(row);
   }

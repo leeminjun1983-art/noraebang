@@ -1,6 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, horizontalOverflow, test as base, type AdminClient } from '../support/e2e';
+import { expect, horizontalOverflow } from '../support/e2e';
 import { presetFakeYouTube } from '../support/fake-youtube';
+import { test, timed } from '../support/lyrics';
 import { boxOf, expectPlaying, overlap, pauseSong, playSong, search, seekTo, videoIdOf, card } from '../support/stage';
 
 /**
@@ -40,45 +41,6 @@ const NEON_LINES = ['Neon rivers on the avenue', 'Every window hums a different 
 
 /** Requests for the lyrics of a song (not for their pronunciation). */
 const LYRICS_API = /\/api\/lyrics\?/;
-
-/** Line n starts at 2 + 3n seconds. */
-const timed = (lines: string[]): string => lines.map((text, index) => `[00:${String(2 + index * 3).padStart(2, '0')}.00]${text}`).join('\n');
-
-interface Registration {
-  title: string;
-  artist: string;
-  language: string;
-  lrc: string;
-  videoIds: string[];
-}
-
-interface LyricsAdmin {
-  /** Register lyrics as the operator; they are removed again after the test. */
-  register: (lyrics: Registration) => Promise<{ id: string }>;
-}
-
-/** Everything a test stores about lyrics on the worker's server is removed afterwards. */
-async function cleanLyricsData(admin: AdminClient, ids: string[]): Promise<void> {
-  for (const id of ids) await admin.delete(`/lyrics/${id}`);
-  const { overrides } = await admin.get<{ overrides: Array<{ id: number }> }>('/pronunciation/overrides');
-  for (const entry of overrides) await admin.delete(`/pronunciation/overrides/${entry.id}`);
-  const { suggestions } = await admin.get<{ suggestions: Array<{ id: number }> }>('/pronunciation/suggestions?status=pending');
-  for (const entry of suggestions) await admin.post(`/pronunciation/suggestions/${entry.id}/review`, { decision: 'reject' });
-}
-
-const test = base.extend<{ lyricsAdmin: LyricsAdmin }>({
-  lyricsAdmin: async ({ admin }, use) => {
-    const ids: string[] = [];
-    await use({
-      register: async (lyrics) => {
-        const created = await admin.post<{ id: string }>('/lyrics', { ...lyrics, rights: 'own-work', attribution: 'Words written for the automated tests', rightsConfirmed: true });
-        ids.push(created.id);
-        return created;
-      },
-    });
-    await cleanLyricsData(admin, ids);
-  },
-});
 
 // The fake player's videos last 8 seconds unless told otherwise; these tests sing for longer.
 test.beforeEach(async ({ page }) => {

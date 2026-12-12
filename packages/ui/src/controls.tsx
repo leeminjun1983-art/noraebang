@@ -215,6 +215,8 @@ export interface NoticeProps {
   action?: ReactNode;
   className?: string;
   testId?: string;
+  /** A standing note that is part of the page (not news about something that just happened): not announced as a live message. */
+  quiet?: boolean;
 }
 
 const NOTICE_ICON: Record<NonNullable<NoticeProps['tone']>, IconName> = { info: 'info', warning: 'alert', danger: 'alert', success: 'check' };
@@ -227,10 +229,10 @@ const NOTICE_TONE: Record<NonNullable<NoticeProps['tone']>, string> = {
 const NOTICE_ICON_TONE: Record<NonNullable<NoticeProps['tone']>, string> = { info: 'text-primary-text', warning: 'text-warning', danger: 'text-danger', success: 'text-success' };
 
 /** Inline message block for states, warnings and errors (always text, never color alone). */
-export function Notice({ tone = 'info', title, children, action, className, testId }: NoticeProps) {
+export function Notice({ tone = 'info', title, children, action, className, testId, quiet }: NoticeProps) {
   return (
     <div
-      role={tone === 'danger' || tone === 'warning' ? 'alert' : 'status'}
+      role={quiet ? 'note' : tone === 'danger' || tone === 'warning' ? 'alert' : 'status'}
       data-testid={testId}
       className={cn('flex items-start gap-3 rounded-skin-md border bg-surface-alt p-3', NOTICE_TONE[tone], className)}
     >

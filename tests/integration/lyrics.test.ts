@@ -211,7 +211,10 @@ describe('M05 lyrics: only words the service may show', () => {
     // Visitors cannot register lyrics at all.
     const anonymous = await server.app.inject({ method: 'POST', url: '/api/admin/lyrics', headers: { 'x-gk-csrf': '1' }, payload: registration() });
     expect(anonymous.statusCode).toBe(401);
-    for (const url of ['/api/admin/lyrics', '/api/admin/pronunciation/status', '/api/admin/pronunciation/overrides', '/api/admin/pronunciation/suggestions']) {
+    for (const url of [
+      '/api/admin/lyrics', '/api/admin/pronunciation/status', '/api/admin/pronunciation/overrides', '/api/admin/pronunciation/suggestions',
+      '/api/admin/pronunciation/lines?lyricsId=builtin:arirang&target=latin',
+    ]) {
       expect((await server.app.inject({ method: 'GET', url })).statusCode, url).toBe(401);
     }
   });
@@ -404,6 +407,20 @@ describe('M06 pronunciation lyrics through the API', () => {
     expect(corrected.every((entry) => entry.text === 'A-ri-rang, a-ri-rang, a-ra-ri-yo' && entry.coverage === 'full')).toBe(true);
     expect(withLine.body.lines[1]).toMatchObject({ text: 'arirang gogaero neomeoganda', corrected: false });
 
+    // The dashboard lists the lines of a song next to what singers see now: the list a line correction is chosen from.
+    type Listed = { support: { level: string }; lines: Array<{ index: number; original: string; shown: string; corrected: boolean }> };
+    const listed = (await admin({ method: 'GET', url: '/api/admin/pronunciation/lines?lyricsId=builtin:arirang&target=latin' })).json<Listed>();
+    expect(listed.support.level).toBe('supported');
+    expect(listed.lines[0]).toEqual({ index: 0, original: '아리랑 아리랑 아라리요', shown: 'A-ri-rang, a-ri-rang, a-ra-ri-yo', corrected: true });
+    expect(listed.lines[1]).toEqual({ index: 1, original: '아리랑 고개로 넘어간다', shown: 'arirang gogaero neomeoganda', corrected: false });
+    expect(listed.lines.length).toBe(withLine.body.lines.length);
+    // Readings written into Japanese lyrics are not part of the text a correction is stored under.
+    const japanese = (await admin({ method: 'GET', url: '/api/admin/pronunciation/lines?lyricsId=builtin:furusato&target=hangul' })).json<Listed>();
+    expect(japanese.lines.length).toBeGreaterThan(5);
+    expect(japanese.lines.some((entry) => /[《》]/.test(entry.original))).toBe(false);
+    expect((await admin({ method: 'GET', url: '/api/admin/pronunciation/lines?lyricsId=builtin:no-such-song&target=latin' })).statusCode).toBe(404);
+    expect((await admin({ method: 'GET', url: '/api/admin/pronunciation/lines?lyricsId=builtin:arirang&target=cyrillic' })).statusCode).toBe(400);
+
     // Saving the same key again replaces the correction instead of adding a second one.
     const again = await admin({
       method: 'PUT', url: '/api/admin/pronunciation/overrides',
@@ -482,6 +499,14 @@ describe('M06 pronunciation lyrics through the API', () => {
     expect((await admin({ method: 'POST', url: '/api/admin/pronunciation/suggestions/99999/review', payload: { decision: 'accept' } })).statusCode).toBe(404);
     expect((await admin({ method: 'GET', url: '/api/admin/pronunciation/suggestions' })).json<{ suggestions: SuggestionRecord[] }>().suggestions).toEqual([]);
     expect((await admin({ method: 'GET', url: '/api/admin/pronunciation/suggestions?status=all' })).json<{ suggestions: SuggestionRecord[] }>().suggestions.length).toBe(2);
+
+    // Decided suggestions are kept for 90 days: an older one is gone after the next decision.
+    await server.db.query("UPDATE pronunciation_suggestions SET reviewed_at = now() - interval '91 days' WHERE id = $1", [other.id]);
+    expect((await suggest(server, 'builtin:arirang', { lineIndex: 1, target: 'latin', suggestion: 'a-ri-rang go-gae-ro neo-meo-gan-da' })).statusCode).toBe(201);
+    const [latest] = (await admin({ method: 'GET', url: '/api/admin/pronunciation/suggestions' })).json<{ suggestions: SuggestionRecord[] }>().suggestions;
+    expect((await admin({ method: 'POST', url: `/api/admin/pronunciation/suggestions/${latest!.id}/review`, payload: { decision: 'reject' } })).statusCode).toBe(200);
+    const kept = (await admin({ method: 'GET', url: '/api/admin/pronunciation/suggestions?status=all' })).json<{ suggestions: SuggestionRecord[] }>().suggestions;
+    expect(kept.map((entry) => entry.id).sort()).toEqual([mine.id, latest!.id].sort());
   });
 
   it('suggestions are checked, limited per visitor and can be switched off [F-M06-11]', async () => {

@@ -91,3 +91,16 @@ export function Facts({ items }: { items: ReadonlyArray<{ label: string; value: 
     </dl>
   );
 }
+
+/** A titled block inside a form or panel. */
+export function Group({ title, hint, children, testId }: { title: string; hint?: string; children: ReactNode; testId?: string }) {
+  return (
+    <section className="flex flex-col gap-3 rounded-skin-md border border-line p-3" data-testid={testId}>
+      <div>
+        <h3 className="font-display text-lg font-bold">{title}</h3>
+        {hint ? <p className="text-sm text-muted">{hint}</p> : null}
+      </div>
+      {children}
+    </section>
+  );
+}

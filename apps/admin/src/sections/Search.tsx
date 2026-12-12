@@ -5,7 +5,7 @@ import type { KeywordProfile, SearchRules, TrustedChannel } from '@gk/search';
 import { formatDuration, type Video } from '@gk/shared-types';
 import { Badge, Button, EmptyState, Notice, Panel, Spinner } from '@gk/ui';
 import { FieldRow, NumberInput, SelectInput, TagListInput, TextInput } from '@/components/fields';
-import { Facts, Loadable, SectionHeader, useAdminData } from '@/components/Loadable';
+import { Facts, Group, Loadable, SectionHeader, useAdminData } from '@/components/Loadable';
 import { SettingCard } from '@/components/SettingCard';
 import { adminApi } from '@/lib/api';
 import { formatDateTime, useAdminLang, useTx, type Tx } from '@/lib/tx';
@@ -174,18 +174,6 @@ function StatusPanel() {
         )}
       </div>
     </Panel>
-  );
-}
-
-function Group({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
-  return (
-    <section className="flex flex-col gap-3 rounded-skin-md border border-line p-3">
-      <div>
-        <h3 className="font-display text-lg font-bold">{title}</h3>
-        {hint ? <p className="text-sm text-muted">{hint}</p> : null}
-      </div>
-      {children}
-    </section>
   );
 }
 

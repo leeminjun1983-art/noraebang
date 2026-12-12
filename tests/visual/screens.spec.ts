@@ -273,7 +273,7 @@ for (const viewport of VIEWPORT_NAMES) {
   });
 }
 
-const ADMIN_SECTIONS = ['overview', 'features', 'search', 'skins', 'qa', 'errors', 'usage', 'audit', 'settings'];
+const ADMIN_SECTIONS = ['overview', 'features', 'search', 'lyrics', 'pronunciation', 'skins', 'qa', 'errors', 'usage', 'audit', 'settings'];
 
 for (const viewport of ['phone', 'tablet', 'pc'] as ViewportName[]) {
   test.describe(`admin screens at ${viewport} size`, () => {

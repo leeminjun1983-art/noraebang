@@ -4,7 +4,9 @@ import { AllSettingsSection } from './AllSettings';
 import { AuditSection } from './Audit';
 import { ErrorsSection } from './Errors';
 import { FeaturesSection } from './Features';
+import { LyricsSection } from './Lyrics';
 import { OverviewSection } from './Overview';
+import { PronunciationSection } from './Pronunciation';
 import { QaSection } from './Qa';
 import { SearchSection } from './Search';
 import { SkinsSection } from './Skins';
@@ -24,6 +26,8 @@ export const SECTIONS: readonly AdminSection[] = [
   { id: 'overview', icon: 'home', title: ['서비스 상태', 'Service status'], group: 'service', component: OverviewSection },
   { id: 'features', icon: 'bolt', title: ['기능 켜기·끄기', 'Feature switches'], group: 'service', component: FeaturesSection },
   { id: 'search', icon: 'search', title: ['노래 검색', 'Song search'], group: 'content', component: SearchSection },
+  { id: 'lyrics', icon: 'lyrics', title: ['가사', 'Lyrics'], group: 'content', component: LyricsSection },
+  { id: 'pronunciation', icon: 'globe', title: ['발음 가사', 'Pronunciation lyrics'], group: 'content', component: PronunciationSection },
   { id: 'skins', icon: 'palette', title: ['디자인 스킨', 'Design skins'], group: 'content', component: SkinsSection },
   { id: 'qa', icon: 'check', title: ['검수 결과', 'QA results'], group: 'operations', component: QaSection },
   { id: 'errors', icon: 'alert', title: ['오류 기록', 'Error log'], group: 'operations', component: ErrorsSection },

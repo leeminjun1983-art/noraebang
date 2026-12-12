@@ -1,7 +1,8 @@
 'use client';
 
 import { useId, useState, type ReactNode } from 'react';
-import { Button, Icon, cn } from '@gk/ui';
+import { parseYouTubeVideoId } from '@gk/shared-types';
+import { Button, Icon, cn, type IconName } from '@gk/ui';
 import { useTx } from '@/lib/tx';
 
 const INPUT = 'gk-focusable min-h-11 w-full rounded-skin-md border border-line bg-surface-alt px-3 text-fg placeholder:text-muted disabled:opacity-50';
@@ -67,6 +68,10 @@ export function TextInput({
   placeholder,
   testId,
   multiline,
+  rows = 4,
+  mono,
+  lang,
+  maxLength,
 }: {
   label: string;
   hint?: string;
@@ -75,15 +80,173 @@ export function TextInput({
   placeholder?: string;
   testId?: string;
   multiline?: boolean;
+  /** Height of a multi-line field, in rows. */
+  rows?: number;
+  /** Fixed-width letters (time tags, codes). */
+  mono?: boolean;
+  /** Language of the text typed here, when it is not the dashboard's (fonts, spell check). */
+  lang?: string;
+  maxLength?: number;
 }) {
   const id = useId();
+  const shared = { id, value, placeholder, lang, maxLength, 'data-testid': testId, spellCheck: mono ? false : undefined } as const;
   return (
     <FieldRow label={label} hint={hint} htmlFor={id}>
       {multiline ? (
-        <textarea id={id} rows={4} className={cn(INPUT, 'py-2')} value={value} placeholder={placeholder} data-testid={testId} onChange={(event) => onChange(event.target.value)} />
+        <textarea {...shared} rows={rows} className={cn(INPUT, 'py-2', mono && 'font-mono text-sm')} onChange={(event) => onChange(event.target.value)} />
       ) : (
-        <input id={id} type="text" className={INPUT} value={value} placeholder={placeholder} data-testid={testId} onChange={(event) => onChange(event.target.value)} />
+        <input {...shared} type="text" className={cn(INPUT, mono && 'font-mono text-sm')} onChange={(event) => onChange(event.target.value)} />
       )}
+    </FieldRow>
+  );
+}
+
+/** A statement the operator has to tick (it is never ticked for them). */
+export function CheckboxRow({ label, hint, checked, onChange, testId }: { label: string; hint?: string; checked: boolean; onChange: (checked: boolean) => void; testId?: string }) {
+  const id = useId();
+  return (
+    <div className="flex items-start gap-3 rounded-skin-md border border-line p-3">
+      <input id={id} type="checkbox" checked={checked} data-testid={testId} onChange={(event) => onChange(event.target.checked)} className="gk-focusable mt-0.5 h-6 w-6 shrink-0 cursor-pointer accent-[rgb(var(--gk-color-primary))]" />
+      <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
+        <span className="font-semibold">{label}</span>
+        {hint ? <span className="mt-0.5 block text-sm text-muted">{hint}</span> : null}
+      </label>
+    </div>
+  );
+}
+
+/** A destructive action is asked twice: the first press turns the button into "really?" and "cancel". */
+export function ConfirmButton({
+  label,
+  confirmLabel,
+  onConfirm,
+  disabled,
+  testId,
+  icon = 'trash',
+}: {
+  label: string;
+  confirmLabel: string;
+  onConfirm: () => void;
+  disabled?: boolean;
+  testId?: string;
+  icon?: IconName;
+}) {
+  const tx = useTx();
+  const [asking, setAsking] = useState(false);
+  if (!asking) {
+    return (
+      <Button icon={icon} disabled={disabled} data-testid={testId} onClick={() => setAsking(true)}>
+        {label}
+      </Button>
+    );
+  }
+  return (
+    <span role="group" aria-label={label} className="inline-flex flex-wrap items-center gap-1.5">
+      <Button
+        variant="danger"
+        disabled={disabled}
+        data-testid={testId ? `${testId}-yes` : undefined}
+        onClick={() => {
+          setAsking(false);
+          onConfirm();
+        }}
+      >
+        {confirmLabel}
+      </Button>
+      <Button onClick={() => setAsking(false)}>{tx('취소', 'Cancel')}</Button>
+    </span>
+  );
+}
+
+/**
+ * YouTube videos, typed as a link or a video id. Only the id is kept — that is what the service
+ * stores; nothing is fetched from YouTube here.
+ */
+export function VideoIdsInput({
+  label,
+  hint,
+  values,
+  onChange,
+  testId,
+  maxItems = 50,
+  addLabel,
+}: {
+  label: string;
+  hint?: string;
+  values: readonly string[];
+  onChange: (values: string[]) => void;
+  testId?: string;
+  maxItems?: number;
+  addLabel?: string;
+}) {
+  const tx = useTx();
+  const id = useId();
+  const [text, setText] = useState('');
+  const [rejected, setRejected] = useState<string[]>([]);
+  const add = () => {
+    const parts = text
+      .split(/[,\s]+/)
+      .map((part) => part.trim())
+      .filter(Boolean);
+    if (parts.length === 0) return;
+    const next = [...values];
+    const bad: string[] = [];
+    for (const part of parts) {
+      const videoId = parseYouTubeVideoId(part);
+      if (videoId === null) bad.push(part);
+      else if (!next.includes(videoId) && next.length < maxItems) next.push(videoId);
+    }
+    if (next.length !== values.length) onChange(next);
+    setRejected(bad);
+    // What could not be read stays in the field to be corrected.
+    setText(bad.join(' '));
+  };
+  return (
+    <FieldRow label={label} hint={hint} htmlFor={id}>
+      <ul className="flex flex-wrap gap-1.5" data-testid={testId ? `${testId}-list` : undefined}>
+        {values.map((value) => (
+          <li key={value} className="inline-flex items-center gap-1 rounded-skin-pill border border-line bg-surface-alt py-0.5 pe-0.5 ps-3 font-mono text-sm">
+            <span className="break-all">{value}</span>
+            <button
+              type="button"
+              aria-label={`${tx('삭제', 'Remove')}: ${value}`}
+              onClick={() => onChange(values.filter((item) => item !== value))}
+              className="gk-focusable flex h-8 w-8 items-center justify-center rounded-skin-pill text-muted hover:text-fg"
+            >
+              <Icon name="close" size={16} />
+            </button>
+          </li>
+        ))}
+        {values.length === 0 ? <li className="text-sm text-muted">{tx('(없음)', '(none)')}</li> : null}
+      </ul>
+      <div className="flex gap-2">
+        <input
+          id={id}
+          type="text"
+          className={INPUT}
+          value={text}
+          placeholder={tx('YouTube 주소 또는 영상 ID', 'YouTube link or video id')}
+          data-testid={testId ? `${testId}-input` : undefined}
+          onChange={(event) => {
+            setText(event.target.value);
+            setRejected([]);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              add();
+            }
+          }}
+        />
+        <Button icon="plus" onClick={add} data-testid={testId ? `${testId}-add` : undefined}>
+          {addLabel ?? tx('추가', 'Add')}
+        </Button>
+      </div>
+      {rejected.length > 0 ? (
+        <p role="alert" className="text-sm text-danger" data-testid={testId ? `${testId}-rejected` : undefined}>
+          {tx('YouTube 영상 주소나 ID로 읽을 수 없습니다', 'Not a YouTube video link or id')}: {rejected.join(', ')}
+        </p>
+      ) : null}
     </FieldRow>
   );
 }

@@ -1,3 +1,4 @@
+import { readLine } from '@gk/lyrics';
 import { TARGET_SCRIPTS } from '@gk/pronunciation';
 import { VIDEO_ID_PATTERN } from '@gk/shared-types';
 import type { FastifyInstance } from 'fastify';
@@ -123,6 +124,29 @@ export function registerAdminLyricsRoutes(admin: FastifyInstance, ctx: ServerCon
       before: { scope: removed.scope, language: removed.language, lyricsId: removed.lyricsId, target: removed.target, source: removed.source, replacement: removed.replacement },
     });
     return { ok: true };
+  });
+
+  /**
+   * The lines of one song next to what singers currently see for them in a script — the list a
+   * line correction is chosen from. Works whatever the feature switches say.
+   */
+  admin.get('/api/admin/pronunciation/lines', async (req) => {
+    const query = parseInput(z.object({ lyricsId: LyricsId, target: Target }), req.query);
+    const document = await ctx.lyrics.get(query.lyricsId);
+    if (!document) throw notFound('No such lyrics');
+    const { value } = await ctx.pronunciation.forLyrics(document, query.target);
+    return {
+      lyricsId: document.id,
+      target: query.target,
+      support: value.support,
+      lines: document.lines.map((line, index) => ({
+        index,
+        /** The words as singers see them (reading notation removed) — the text a correction is stored under. */
+        original: readLine(line.text, document.language).plain,
+        shown: value.lines[index]?.text ?? '',
+        corrected: value.lines[index]?.corrected === true,
+      })),
+    };
   });
 
   admin.get('/api/admin/pronunciation/suggestions', async (req) => {
