@@ -1,0 +1,92 @@
+'use client';
+
+import { Button, EmptyState, Panel } from '@gk/ui';
+import { Loadable, SectionHeader, useAdminData } from '@/components/Loadable';
+import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
+
+interface AuditEntry {
+  id: number;
+  at: string;
+  actor: string;
+  action: string;
+  target: string;
+  before: unknown;
+  after: unknown;
+  note: string;
+}
+
+const ACTION_LABELS: Record<string, [string, string]> = {
+  'setting.update': ['설정 변경', 'Setting changed'],
+  'setting.reset': ['기본값 복원', 'Restored to defaults'],
+  'setting.reset_all': ['전체 기본값 복원', 'All settings restored'],
+  'admin.login': ['관리자 로그인', 'Admin login'],
+  'admin.login_failed': ['로그인 실패', 'Failed login'],
+  'errors.clear': ['오류 기록 삭제', 'Error log cleared'],
+};
+
+/** §17 관리자 설정 변경 이력. */
+export function AuditSection() {
+  const tx = useTx();
+  const { lang } = useAdminLang();
+  const state = useAdminData<{ entries: AuditEntry[] }>('/audit?limit=200');
+  return (
+    <div>
+      <SectionHeader
+        title={tx('변경 이력', 'Change history')}
+        description={tx('관리자 설정 변경과 로그인 기록입니다. 변경 전·후 값을 확인할 수 있습니다.', 'Admin setting changes and logins, with the values before and after each change.')}
+        actions={
+          <Button icon="restart" onClick={() => void state.reload()}>
+            {tx('새로고침', 'Refresh')}
+          </Button>
+        }
+      />
+      <Loadable state={state}>
+        {({ entries }) =>
+          entries.length === 0 ? (
+            <EmptyState icon="history" title={tx('아직 기록이 없습니다', 'No records yet')} testId="audit-empty" />
+          ) : (
+            <Panel testId="audit-list">
+              <ul className="divide-y divide-line">
+                {entries.map((entry) => {
+                  const label = ACTION_LABELS[entry.action];
+                  const hasValues = entry.before !== null || entry.after !== null;
+                  return (
+                    <li key={entry.id} className="p-3" data-testid="audit-entry" data-action={entry.action} data-target={entry.target}>
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                        <p className="font-semibold">
+                          {label ? tx(label[0], label[1]) : entry.action}
+                          {entry.target ? <code className="ms-2 rounded bg-surface-alt px-1.5 py-0.5 font-mono text-xs">{entry.target}</code> : null}
+                        </p>
+                        <p className="text-sm text-muted">
+                          {formatDateTime(entry.at, lang)} · {entry.actor}
+                        </p>
+                      </div>
+                      {entry.note ? <p className="text-sm text-muted">{entry.note}</p> : null}
+                      {hasValues ? (
+                        <details className="mt-1">
+                          <summary className="gk-focusable cursor-pointer rounded text-sm text-primary-text">{tx('변경 전·후 값 보기', 'Show before / after')}</summary>
+                          <div className="mt-2 grid gap-2 md:grid-cols-2">
+                            <pre className="max-h-64 overflow-auto rounded-skin-sm bg-surface-alt p-2 text-xs">
+                              <span className="text-muted">{tx('이전', 'Before')}</span>
+                              {'\n'}
+                              {JSON.stringify(entry.before, null, 2)}
+                            </pre>
+                            <pre className="max-h-64 overflow-auto rounded-skin-sm bg-surface-alt p-2 text-xs">
+                              <span className="text-muted">{tx('이후', 'After')}</span>
+                              {'\n'}
+                              {JSON.stringify(entry.after, null, 2)}
+                            </pre>
+                          </div>
+                        </details>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            </Panel>
+          )
+        }
+      </Loadable>
+    </div>
+  );
+}

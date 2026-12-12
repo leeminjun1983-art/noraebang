@@ -1,0 +1,6 @@
+# Smart-TV browsers are often several years behind; keep the CSS output conservative.
+chrome >= 79
+safari >= 13
+firefox >= 78
+edge >= 79
+samsung >= 12
