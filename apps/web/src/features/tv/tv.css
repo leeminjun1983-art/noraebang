@@ -1,0 +1,135 @@
+/*
+ * TV screen layout (work order §3.1, §9.1, §13.4): the video and the lyrics large on the left,
+ * how to join and the next songs on the right. Layout only — colors, shapes and type come from
+ * the same skin tokens as every other screen; sizes are in rem, which grows with the screen width
+ * in TV mode (see `html[data-device='tv']` in the global styles).
+ */
+
+.gk-tv {
+  display: flex;
+  height: 100vh;
+  height: 100dvh;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.gk-tv-bar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  padding: calc(0.5rem + var(--gk-safe-top)) 1.25rem 0.5rem;
+  border-bottom: 1px solid rgb(var(--gk-color-line));
+}
+
+.gk-tv-room {
+  display: grid;
+  min-height: 0;
+  flex: 1 1 auto;
+  gap: 1rem;
+  padding: 0.75rem 1.25rem 1rem;
+  grid-template-columns: minmax(0, 1fr) clamp(15rem, 24vw, 22rem);
+}
+
+.gk-tv-main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.gk-tv-side {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 0.75rem;
+  overflow: hidden;
+}
+
+/* The video takes most of the screen; with lyrics below it gives up some height (never its shape). */
+.gk-tv .gk-video-frame {
+  --gk-video-max: 66vh;
+  flex: 0 0 auto;
+}
+.gk-tv[data-lyrics='on'] .gk-video-frame {
+  --gk-video-max: 42vh;
+}
+
+.gk-tv-lyrics {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+.gk-tv-lyrics > .gk-lyrics-panel {
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+/* Nothing on screen yet: the invitation fills the main area. */
+.gk-tv-waiting {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.5rem;
+  text-align: center;
+}
+
+.gk-tv-queue {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+/* The start screen of TV mode: one big button in the middle. */
+.gk-tv-start {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.25rem;
+  padding: 1.5rem;
+  text-align: center;
+  overflow-y: auto;
+}
+
+/* A narrow window (TV mode opened on a tablet or phone): one column, and the page scrolls. */
+@media (max-width: 899.98px) {
+  .gk-tv {
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: visible;
+  }
+  .gk-tv-bar {
+    padding-inline: 0.75rem;
+  }
+  .gk-tv-room {
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline: 0.75rem;
+  }
+  .gk-tv-side {
+    overflow: visible;
+  }
+  .gk-tv-lyrics {
+    min-height: 16rem;
+  }
+}
+
+/* A low screen (720p TVs scaled up, or a small window): the video gives way a little more. */
+@media (min-width: 900px) and (max-height: 620px) {
+  .gk-tv .gk-video-frame {
+    --gk-video-max: 54vh;
+  }
+  .gk-tv[data-lyrics='on'] .gk-video-frame {
+    --gk-video-max: 40vh;
+  }
+}
