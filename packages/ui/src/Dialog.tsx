@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from './Button';
 import { cn } from './cn';
 
@@ -24,6 +25,8 @@ export interface DialogProps {
 /**
  * Accessible modal dialog: focus is moved inside, trapped while open, and restored on close.
  * Escape and the TV remote "Back" key close it.
+ * Rendered in a portal on <body>, so it always covers the viewport no matter where it is declared
+ * (a sticky / blurred header would otherwise become the containing block of a fixed element).
  */
 export function Dialog({ open, onClose, title, closeLabel, children, footer, variant = 'center', size = 'md', dismissible = true, testId }: DialogProps) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -73,10 +76,10 @@ export function Dialog({ open, onClose, title, closeLabel, children, footer, var
     };
   }, [open, dismissible]);
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
   const width = size === 'sm' ? 'max-w-sm' : size === 'lg' ? 'max-w-3xl' : 'max-w-xl';
 
-  return (
+  return createPortal(
     <div
       className={cn('fixed inset-0 z-50 flex bg-black/70 p-0 sm:p-4', variant === 'sheet' ? 'items-end sm:items-center' : 'items-center', 'justify-center')}
       onMouseDown={(event) => {
@@ -106,6 +109,7 @@ export function Dialog({ open, onClose, title, closeLabel, children, footer, var
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
         {footer ? <footer className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-3">{footer}</footer> : null}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

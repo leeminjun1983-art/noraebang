@@ -5,7 +5,7 @@ import { cn } from './cn';
 import { Icon, type IconName } from './Icon';
 
 const FIELD =
-  'gk-focusable min-h-[44px] w-full rounded-skin-md border border-line bg-surface-alt px-3 text-fg placeholder:text-muted disabled:opacity-50';
+  'gk-focusable min-h-11 w-full rounded-skin-md border border-line bg-surface-alt px-3 text-fg placeholder:text-muted disabled:opacity-50';
 
 export interface TextFieldProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -89,7 +89,7 @@ export function Switch({ checked, onChange, label, description, disabled, testId
       disabled={disabled}
       data-testid={testId}
       onClick={() => onChange(!checked)}
-      className="gk-focusable flex min-h-[48px] w-full items-center justify-between gap-4 rounded-skin-md px-2 py-2 text-start hover:bg-surface-alt disabled:opacity-50"
+      className="gk-focusable flex min-h-12 w-full items-center justify-between gap-4 rounded-skin-md px-2 py-2 text-start hover:bg-surface-alt disabled:opacity-50"
     >
       <span className="flex min-w-0 flex-col">
         <span className="font-medium">{label}</span>
@@ -100,7 +100,7 @@ export function Switch({ checked, onChange, label, description, disabled, testId
         className={cn('relative h-7 w-12 shrink-0 rounded-skin-pill border transition duration-fast', checked ? 'border-primary bg-primary' : 'border-line bg-surface-alt')}
       >
         <span
-          className={cn('absolute top-0.5 h-[22px] w-[22px] rounded-skin-pill transition-all duration-fast', checked ? 'bg-on-primary start-[22px]' : 'bg-muted start-0.5')}
+          className={cn('absolute top-0.5 h-[1.375rem] w-[1.375rem] rounded-skin-pill transition-all duration-fast', checked ? 'bg-on-primary start-[1.375rem]' : 'bg-muted start-0.5')}
         />
       </span>
     </button>
@@ -173,7 +173,7 @@ export function Segmented<T extends string>({ label, value, options, onChange, s
             onClick={() => onChange(option.value)}
             className={cn(
               'gk-focusable inline-flex items-center justify-center gap-1.5 rounded-skin-pill border font-semibold transition duration-fast disabled:opacity-50',
-              size === 'lg' ? 'min-h-[52px] px-5 text-lg' : 'min-h-[44px] px-4',
+              size === 'lg' ? 'min-h-[3.25rem] px-5 text-lg' : 'min-h-11 px-4',
               active ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface-alt text-fg hover:border-primary-text',
             )}
           >
@@ -258,7 +258,7 @@ export function Panel({ title, actions, children, className, testId, as: Tag = '
   return (
     <Tag data-testid={testId} className={cn('flex min-h-0 flex-col rounded-skin-lg border border-line bg-surface shadow-skin-sm', className)}>
       {title || actions ? (
-        <header className="flex min-h-[52px] items-center justify-between gap-2 border-b border-line px-4 py-2">
+        <header className="flex min-h-[3.25rem] items-center justify-between gap-2 border-b border-line px-4 py-2">
           {title ? <h2 className="truncate font-display text-lg font-bold">{title}</h2> : <span />}
           {actions ? <div className="flex shrink-0 items-center gap-1.5">{actions}</div> : null}
         </header>

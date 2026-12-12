@@ -6,6 +6,7 @@
   "app.offline": "You are offline. Some features are unavailable.",
   "app.noscript": "Please enable JavaScript to use this app.",
   "app.redirecting": "Opening the app in your language…",
+  "app.unsupported": "The app could not start in this browser. Please update your browser or try another one.",
 
   "nav.home": "Home",
   "nav.search": "Search",
@@ -326,6 +327,11 @@
   "settings.data": "Your data",
   "settings.clearHistory": "Clear recent history",
   "settings.clearFavorites": "Clear favorites",
+  "settings.countryHint": "Used only to put songs from this country first. You can search songs from anywhere.",
+  "settings.nicknameHint": "Shown next to the songs you reserve.",
+  "settings.about": "About",
+  "settings.serverUnreachable": "The server could not be reached. The app is running on saved settings; search and rooms may not work.",
+  "settings.youtubeNotice": "Videos are played with the official YouTube player. This service does not download, extract or modify videos or audio.",
 
   "favorites.title": "Favorites",
   "favorites.empty": "No favorites yet. Tap the star on a song to save it.",
@@ -344,5 +350,11 @@
   "error.boundary.retry": "Reload this section",
 
   "a11y.skipToContent": "Skip to content",
-  "a11y.openMenu": "Open menu"
+  "a11y.openMenu": "Open menu",
+
+  "home.welcome": "Ready to sing?",
+
+  "notFound.title": "Page not found",
+  "notFound.body": "The page may have moved, or the link is wrong.",
+  "notFound.home": "Go to the start screen"
 }

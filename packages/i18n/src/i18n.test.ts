@@ -1,3 +1,4 @@
+import { getMessages } from './messages';
 import { describe, expect, it } from 'vitest';
 import {
   countryDisplayName,
@@ -91,7 +92,8 @@ describe('M01 country estimate [F-M01-02]', () => {
 });
 
 describe('M01 translator [F-M01-03]', () => {
-  const t = createTranslator('ko', { 'search.resultsFor': '“{query}” 검색 결과', 'queue.count': '{count}곡' });
+  // The app always passes a complete catalog (getMessages merges English underneath).
+  const t = createTranslator('ko', { ...getMessages('en'), 'search.resultsFor': '“{query}” 검색 결과', 'queue.count': '{count}곡' });
 
   it('interpolates parameters', () => {
     expect(t('search.resultsFor', { query: '아리랑' })).toBe('“아리랑” 검색 결과');

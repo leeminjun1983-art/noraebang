@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LOCALES } from './locales';
-import { MESSAGE_CATALOGS, hasCatalog } from './messages';
-import { EN_MESSAGES, placeholdersOf } from './translate';
+import { EN_MESSAGES, MESSAGE_CATALOGS, getMessages, hasCatalog } from './messages';
+import { placeholdersOf } from './translate';
 
 /**
  * Translation quality gate: every shipped language must have a catalog with exactly the
@@ -37,4 +37,13 @@ describe('M01 message catalogs [F-M01-04]', () => {
       expect(problems).toEqual([]);
     });
   }
+});
+
+describe('M01 getMessages [F-M01-04]', () => {
+  it('returns a complete catalog for every locale, and English for unknown ones', () => {
+    const enKeys = Object.keys(EN_MESSAGES).sort();
+    for (const { code } of LOCALES) expect(Object.keys(getMessages(code)).sort()).toEqual(enKeys);
+    expect(getMessages('xx')).toBe(EN_MESSAGES);
+    expect(getMessages('ko')['common.play']).not.toBe(EN_MESSAGES['common.play']);
+  });
 });

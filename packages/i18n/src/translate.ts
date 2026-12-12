@@ -1,7 +1,8 @@
-import en from '../locales/en.json';
+// Type-only import: the English catalog is NOT bundled into the browser with this module.
+import type enMessages from '../locales/en.json';
 
 export type Messages = Readonly<Record<string, string>>;
-export type MessageKey = keyof typeof en;
+export type MessageKey = keyof typeof enMessages;
 export type TranslateParams = Readonly<Record<string, string | number>>;
 
 export interface Translator {
@@ -27,10 +28,11 @@ export function placeholdersOf(template: string): string[] {
 }
 
 /**
- * Create a translator for one locale. Missing keys fall back to English so a partially
- * translated language never shows blank text.
+ * Create a translator for one locale. `messages` should already be complete — `getMessages()`
+ * (server / build time) merges the English catalog underneath, so a missing translation shows
+ * English text instead of a blank or a raw key.
  */
-export function createTranslator(locale: string, messages: Messages, fallback: Messages = en): Translator {
+export function createTranslator(locale: string, messages: Messages, fallback: Messages = {}): Translator {
   const lookup = (key: string): string | undefined => messages[key] ?? fallback[key];
   const t = ((key: MessageKey, params?: TranslateParams) => interpolate(lookup(key) ?? key, params)) as Translator;
   t.raw = (key, params, fallbackText) => interpolate(lookup(key) ?? fallbackText ?? key, params);
@@ -38,5 +40,3 @@ export function createTranslator(locale: string, messages: Messages, fallback: M
   Object.defineProperty(t, 'locale', { value: locale, enumerable: true });
   return t;
 }
-
-export const EN_MESSAGES: Messages = en;

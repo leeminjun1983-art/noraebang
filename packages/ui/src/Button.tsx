@@ -15,17 +15,17 @@ const VARIANT: Record<ButtonVariant, string> = {
 
 // Minimum touch target is 44px (md and up); "sm" is for dense desktop lists only.
 const SIZE: Record<ButtonSize, string> = {
-  sm: 'min-h-[36px] px-3 text-sm gap-1.5',
-  md: 'min-h-[44px] px-4 text-base gap-2',
-  lg: 'min-h-[52px] px-5 text-lg gap-2.5',
-  xl: 'min-h-[72px] px-7 text-2xl gap-3',
+  sm: 'min-h-9 px-3 text-sm gap-1.5',
+  md: 'min-h-11 px-4 text-base gap-2',
+  lg: 'min-h-[3.25rem] px-5 text-lg gap-2.5',
+  xl: 'min-h-[4.5rem] px-7 text-2xl gap-3',
 };
 
 const ICON_ONLY: Record<ButtonSize, string> = {
-  sm: 'min-h-[36px] min-w-[36px] px-0',
-  md: 'min-h-[44px] min-w-[44px] px-0',
-  lg: 'min-h-[52px] min-w-[52px] px-0',
-  xl: 'min-h-[72px] min-w-[72px] px-0',
+  sm: 'min-h-9 min-w-9 px-0',
+  md: 'min-h-11 min-w-11 px-0',
+  lg: 'min-h-[3.25rem] min-w-[3.25rem] px-0',
+  xl: 'min-h-[4.5rem] min-w-[4.5rem] px-0',
 };
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {

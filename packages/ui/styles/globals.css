@@ -1,0 +1,189 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/*
+ * Shared by the web and admin apps (imported from their root layouts).
+ * Global rules only. Colors, fonts, radii, shadows and motion all come from the active skin's
+ * CSS custom properties (see packages/themes) — nothing here is skin-specific.
+ */
+
+@layer base {
+  :root {
+    /* Height reserved by the phone bottom navigation; 0 on larger screens. */
+    --gk-bottom-nav: 0px;
+    --gk-safe-bottom: env(safe-area-inset-bottom, 0px);
+    --gk-safe-top: env(safe-area-inset-top, 0px);
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    background: rgb(var(--gk-color-canvas));
+  }
+
+  /* TV screens are watched from far away: every rem-based size grows with the screen width. */
+  html[data-device='tv'] {
+    font-size: 1.25vw;
+  }
+  @media (max-width: 1279px) {
+    html[data-device='tv'] {
+      font-size: 16px;
+    }
+  }
+
+  /* Car mode: larger base size so text is readable at a glance. */
+  html[data-device='car'] {
+    font-size: 18px;
+  }
+
+  body {
+    min-height: 100vh;
+    min-height: 100dvh;
+    margin: 0;
+    background: rgb(var(--gk-color-canvas));
+    color: rgb(var(--gk-color-fg));
+    font-family: var(--gk-font-sans);
+    line-height: 1.5;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Long words / URLs / unbroken CJK or Thai text must never force horizontal scrolling. */
+  h1,
+  h2,
+  h3,
+  p,
+  li,
+  label,
+  button {
+    overflow-wrap: anywhere;
+  }
+
+  button,
+  [role='button'],
+  a {
+    touch-action: manipulation;
+  }
+
+  ::selection {
+    background: rgb(var(--gk-color-primary) / 0.45);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--gk-color-line)) transparent;
+  }
+}
+
+@layer components {
+  /* Visible focus for keyboards and TV remotes (work order §3.1 "포커스 표시가 분명"). */
+  .gk-focusable {
+    outline: none;
+  }
+  .gk-focusable:focus-visible {
+    outline: 3px solid rgb(var(--gk-color-focus));
+    outline-offset: 2px;
+  }
+  /* Older TV browsers do not know :focus-visible, so TV mode always shows focus. */
+  html[data-device='tv'] .gk-focusable:focus {
+    outline: 0.25rem solid rgb(var(--gk-color-focus));
+    outline-offset: 0.2rem;
+    box-shadow: 0 0 0 0.5rem rgb(var(--gk-color-focus) / 0.25);
+  }
+
+  .gk-range {
+    accent-color: rgb(var(--gk-color-primary));
+    background: transparent;
+  }
+
+  .gk-spin {
+    display: inline-block;
+    animation: gk-spin 0.8s linear infinite;
+  }
+
+  /* Page column: full height, header on top, optional phone navigation at the bottom. */
+  .gk-app {
+    display: flex;
+    min-height: 100vh;
+    min-height: 100dvh;
+    flex-direction: column;
+    padding-bottom: var(--gk-bottom-nav);
+  }
+
+  .gk-skip-link {
+    position: absolute;
+    inset-inline-start: 0.5rem;
+    top: -4rem;
+    z-index: 100;
+    border-radius: var(--gk-radius-md);
+    background: rgb(var(--gk-color-primary));
+    color: rgb(var(--gk-color-on-primary));
+    padding: 0.5rem 1rem;
+    font-weight: 600;
+  }
+  .gk-skip-link:focus {
+    top: 0.5rem;
+  }
+
+  /* Decorative glow only for skins that enable it (Neon Club) and users who allow motion. */
+  .gk-glow {
+    box-shadow: var(--gk-shadow-glow);
+  }
+
+  /* Truncate to N lines with an ellipsis (titles in lists). */
+  .gk-clamp-2 {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+
+@layer utilities {
+  .pb-safe {
+    padding-bottom: var(--gk-safe-bottom);
+  }
+  .pt-safe {
+    padding-top: var(--gk-safe-top);
+  }
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@keyframes gk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes gk-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .gk-spin {
+    animation-duration: 1.6s !important;
+    animation-iteration-count: infinite !important;
+  }
+}

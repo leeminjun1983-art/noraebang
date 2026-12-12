@@ -14,8 +14,12 @@ export const MESSAGE_CATALOGS: Readonly<Record<string, Messages>> = {
   ko,
 };
 
+export const EN_MESSAGES: Messages = en;
+
+/** The complete catalog for a locale (English underneath, so no key is ever missing). */
 export function getMessages(locale: string): Messages {
-  return MESSAGE_CATALOGS[locale] ?? en;
+  const catalog = MESSAGE_CATALOGS[locale];
+  return catalog && catalog !== en ? { ...en, ...catalog } : en;
 }
 
 export function hasCatalog(locale: string): boolean {

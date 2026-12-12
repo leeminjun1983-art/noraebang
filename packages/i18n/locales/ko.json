@@ -6,6 +6,7 @@
   "app.offline": "오프라인 상태입니다. 일부 기능을 사용할 수 없습니다.",
   "app.noscript": "이 앱을 사용하려면 JavaScript를 켜 주세요.",
   "app.redirecting": "사용 언어에 맞는 화면을 여는 중…",
+  "app.unsupported": "이 브라우저에서 앱을 시작할 수 없습니다. 브라우저를 업데이트하거나 다른 브라우저를 사용해 주세요.",
 
   "nav.home": "홈",
   "nav.search": "검색",
@@ -326,6 +327,11 @@
   "settings.data": "내 데이터",
   "settings.clearHistory": "최근 기록 지우기",
   "settings.clearFavorites": "즐겨찾기 지우기",
+  "settings.countryHint": "이 나라의 노래를 먼저 보여주는 데만 사용합니다. 어느 나라 노래든 검색할 수 있습니다.",
+  "settings.nicknameHint": "예약한 노래 옆에 표시됩니다.",
+  "settings.about": "정보",
+  "settings.serverUnreachable": "서버에 연결할 수 없습니다. 저장된 설정으로 실행 중이며 검색과 방 기능이 작동하지 않을 수 있습니다.",
+  "settings.youtubeNotice": "영상은 YouTube 공식 플레이어로 재생합니다. 이 서비스는 영상·음원을 다운로드, 추출, 재가공하지 않습니다.",
 
   "favorites.title": "즐겨찾기",
   "favorites.empty": "즐겨찾기가 없습니다. 노래의 별표를 눌러 저장하세요.",
@@ -344,5 +350,11 @@
   "error.boundary.retry": "이 영역 다시 불러오기",
 
   "a11y.skipToContent": "본문으로 건너뛰기",
-  "a11y.openMenu": "메뉴 열기"
+  "a11y.openMenu": "메뉴 열기",
+
+  "home.welcome": "노래할 준비 되셨나요?",
+
+  "notFound.title": "페이지를 찾을 수 없습니다",
+  "notFound.body": "페이지가 이동했거나 링크가 잘못되었습니다.",
+  "notFound.home": "처음 화면으로"
 }
