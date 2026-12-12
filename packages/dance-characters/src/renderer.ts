@@ -1,0 +1,23 @@
+import type { Part } from './figure';
+
+/**
+ * M13 — what a view of a character can do. Both views (3D and 2D) draw the same list of shapes.
+ */
+export interface RenderOptions {
+  /** Where the shadow on the floor is. */
+  shadow: { x: number; z: number; radius: number } | null;
+  /** CSS colors of the outline (2D) and of the shadow. */
+  outlineColor: string;
+  shadowColor: string;
+}
+
+export const DEFAULT_RENDER_OPTIONS: RenderOptions = Object.freeze({ shadow: null, outlineColor: 'rgba(12, 14, 28, 0.55)', shadowColor: 'rgba(0, 0, 0, 0.22)' });
+
+export interface CharacterRenderer {
+  readonly kind: '3d' | '2d';
+  /** Draw one picture. May throw: the stage then falls back (to the basic character, to the 2D view). */
+  render(parts: readonly Part[], options: RenderOptions): void;
+  /** Size in CSS pixels and the device pixel ratio to draw at. */
+  resize(width: number, height: number, pixelRatio: number): void;
+  dispose(): void;
+}
