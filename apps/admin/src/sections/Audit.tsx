@@ -22,6 +22,16 @@ const ACTION_LABELS: Record<string, [string, string]> = {
   'admin.login': ['관리자 로그인', 'Admin login'],
   'admin.login_failed': ['로그인 실패', 'Failed login'],
   'errors.clear': ['오류 기록 삭제', 'Error log cleared'],
+  'search.cache_clear': ['검색 결과 저장분 삭제', 'Search cache cleared'],
+  'lyrics.create': ['가사 등록', 'Lyrics registered'],
+  'lyrics.update': ['가사 수정', 'Lyrics changed'],
+  'lyrics.delete': ['가사 삭제', 'Lyrics removed'],
+  'lyrics.bind': ['가사를 영상에 연결', 'Lyrics linked to a video'],
+  'lyrics.unbind': ['가사와 영상 연결 해제', 'Lyrics unlinked from a video'],
+  'pronunciation.override': ['발음 교정 저장', 'Pronunciation correction saved'],
+  'pronunciation.override_delete': ['발음 교정 삭제', 'Pronunciation correction removed'],
+  'pronunciation.cache_clear': ['발음 변환 저장분 삭제', 'Pronunciation cache cleared'],
+  'rooms.end': ['룸 종료 (운영자)', 'Room ended by the operator'],
 };
 
 /** §17 관리자 설정 변경 이력. */

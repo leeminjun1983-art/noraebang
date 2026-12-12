@@ -202,6 +202,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M14-08', '§1, §17', '기능별 완료 상태와 검수 결과를 관리자 화면에 표시한다', 'Per-feature completion and QA results are shown in the dashboard'),
   f('F-M14-09', '§17', '서비스 상태·API 사용량·배포 버전을 표시한다', 'Service status, API usage and the deployed version are shown'),
   f('F-M14-10', '§17', '검색·발음·가사·안무·캐릭터·광고 설정을 관리자 화면에서 관리한다', 'Search, pronunciation, lyrics, choreography, character and ad settings are managed in the dashboard'),
+  f('F-M14-11', '§10, §17', '운영자가 열려 있는 룸을 확인·종료하고 룸 제한 값을 관리한다', 'The operator sees the open rooms, can end one and manages the room limits'),
 
   // ---- M15 광고 --------------------------------------------------------------------------
   f('F-M15-01', '§18', '관리자가 광고 영역과 자체 홍보 문구를 관리한다', 'The operator manages ad slots and house promotions'),
