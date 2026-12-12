@@ -1,0 +1,145 @@
+/*
+ * Start-screen layout (work order §3.1).
+ *  - phone: one column; the video stays on screen while the lists scroll, bottom tabs switch panels;
+ *  - tablet / small desktop: two columns (player + queue | find songs);
+ *  - wide desktop: three areas side by side (find songs | player | queue).
+ * Layout only: colors, shapes and type come from the skin tokens through utility classes.
+ */
+
+.gk-stage {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.gk-stage-area {
+  min-width: 0;
+}
+.gk-stage-area--player {
+  grid-area: player;
+}
+.gk-stage-area--queue {
+  grid-area: queue;
+}
+.gk-stage-area--browse {
+  grid-area: browse;
+}
+
+/*
+ * The embedded player keeps its 16:9 shape, is limited to a share of the screen height and never
+ * gets smaller than the minimum YouTube requires for embedded players (200 × 200 px).
+ */
+.gk-video-frame {
+  --gk-video-max: 40vh;
+  position: relative;
+  width: min(100%, max(calc(var(--gk-video-max) * 16 / 9), 356px));
+  min-height: 200px;
+  margin-inline: auto;
+  aspect-ratio: 16 / 9;
+  background: #000;
+}
+@supports (height: 1dvh) {
+  .gk-video-frame {
+    --gk-video-max: 40dvh;
+  }
+}
+
+/* The search box has its own "clear" button. */
+.gk-search-input::-webkit-search-cancel-button,
+.gk-search-input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* ---- phones -------------------------------------------------------------------------------- */
+@media (max-width: 767.98px) {
+  /* One panel at a time; the others stay mounted (their scroll position and input are kept). */
+  .gk-stage-area[data-inactive='true'] {
+    display: none;
+  }
+  /* Room for the bottom tabs (also read by the toast stack). */
+  html[data-bottom-nav] {
+    --gk-bottom-nav: calc(4rem + var(--gk-safe-bottom));
+  }
+}
+
+/* The video stays on screen while results and the queue scroll — unless the screen is very short. */
+@media (max-width: 767.98px) and (min-height: 520px) {
+  .gk-stage-sticky {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    /* Never taller than the screen above the bottom tabs: a long notice scrolls inside the block. */
+    max-height: calc(100vh - var(--gk-bottom-nav, 0px));
+    max-height: calc(100dvh - var(--gk-bottom-nav, 0px));
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+  }
+}
+
+/* ---- tablets and desktops -------------------------------------------------------------------- */
+@media (min-width: 768px) {
+  .gk-stage {
+    display: grid;
+    width: 100%;
+    max-width: 120rem;
+    margin-inline: auto;
+    align-items: start;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      'player browse'
+      'queue browse';
+  }
+}
+
+/*
+ * With enough height the page itself does not scroll: every area scrolls on its own, so the video
+ * and the queue stay visible while the user browses results.
+ */
+@media (min-width: 768px) and (min-height: 560px) {
+  .gk-app--fixed {
+    height: 100vh;
+    height: 100dvh;
+  }
+  .gk-app--fixed .gk-stage {
+    min-height: 0;
+    overflow-y: auto;
+    align-items: stretch;
+    grid-template-rows: auto minmax(12rem, 1fr);
+  }
+  .gk-app--fixed .gk-stage-area--queue,
+  .gk-app--fixed .gk-stage-area--browse {
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+
+@media (min-width: 1280px) {
+  .gk-stage {
+    grid-template-columns: minmax(22rem, 1fr) minmax(0, 1.6fr) minmax(20rem, 0.9fr);
+    grid-template-rows: 1fr;
+    grid-template-areas: 'browse player queue';
+  }
+  .gk-video-frame {
+    --gk-video-max: 56vh;
+  }
+  @supports (height: 1dvh) {
+    .gk-video-frame {
+      --gk-video-max: 56dvh;
+    }
+  }
+}
+
+@media (min-width: 1280px) and (min-height: 560px) {
+  .gk-app--fixed .gk-stage {
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .gk-app--fixed .gk-stage-area--player {
+    min-height: 0;
+    overflow-y: auto;
+  }
+}

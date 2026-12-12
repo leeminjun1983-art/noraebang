@@ -1,5 +1,5 @@
-import { HomeScreen } from '@/features/home/HomeScreen';
+import { StageScreen } from '@/features/stage/StageScreen';
 
 export default function HomePage() {
-  return <HomeScreen />;
+  return <StageScreen />;
 }

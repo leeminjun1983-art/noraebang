@@ -1,0 +1,237 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import type { QueueEntry } from '@gk/queue';
+import { formatDuration, youtubeWatchUrl } from '@gk/shared-types';
+import { Button, EmptyState, Icon, Notice, Panel, toast } from '@gk/ui';
+import { PLAYER_ERRORS, type PlayerErrorCode, type PlayerErrorInfo } from '@gk/youtube-player';
+import type { MessageKey } from '@gk/i18n';
+import { useT } from '@/i18n/I18nProvider';
+import { FavoriteButton, songTitle } from '@/features/search/SongCard';
+import { reportError } from '@/lib/report-error';
+import { togglePlayback, usePlayer } from '@/state/player';
+import { advance, clearPlaybackPosition, useSession } from '@/state/session';
+import { openSearch } from '@/state/ui';
+import { PlayerSurface } from './PlayerSurface';
+
+const SKIP_AFTER_SECONDS = 5;
+
+const ERROR_TEXT: Record<PlayerErrorCode, MessageKey> = {
+  [PLAYER_ERRORS.PLAYER_API_LOAD_FAILED]: 'player.error.apiLoad',
+  [PLAYER_ERRORS.PLAYER_VIDEO_NOT_FOUND]: 'player.error.notFound',
+  [PLAYER_ERRORS.PLAYER_EMBED_BLOCKED]: 'player.error.embedBlocked',
+  [PLAYER_ERRORS.PLAYER_INVALID_VIDEO]: 'player.error.invalid',
+  [PLAYER_ERRORS.PLAYER_PLAYBACK_ERROR]: 'player.error.html5',
+  [PLAYER_ERRORS.PLAYER_CONFIG_ERROR]: 'player.error.config',
+  [PLAYER_ERRORS.PLAYER_UNKNOWN_ERROR]: 'player.error.unknown',
+};
+
+/** Who reserved the song, as shown next to it. */
+export function useReserverName(): (entry: QueueEntry) => string {
+  const t = useT();
+  return (entry) => entry.addedBy.name || t('settings.nicknameDefault');
+}
+
+function skipSong(entry: QueueEntry, reason: 'skip' | 'error'): void {
+  clearPlaybackPosition();
+  advance(reason, entry.id);
+}
+
+/** The video failed (work order §5.1): say why, then move on — or offer a retry when moving on would not help. */
+function ErrorNotice({ entry, error }: { entry: QueueEntry; error: PlayerErrorInfo }) {
+  const t = useT();
+  const [seconds, setSeconds] = useState<number | null>(error.videoUnplayable ? SKIP_AFTER_SECONDS : null);
+  const skipped = useRef(false);
+  const title = songTitle(entry.video, t);
+
+  useEffect(() => {
+    // Problems of the page or the network (not of this video) are worth the operator's attention.
+    if (!error.videoUnplayable) reportError(new Error(`YouTube player problem (${error.code})`), { module: 'M03', code: error.code, level: 'warn', extra: { ytCode: error.ytCode } });
+  }, [error]);
+
+  useEffect(() => {
+    if (seconds === null) return;
+    if (seconds <= 0) {
+      if (skipped.current) return;
+      skipped.current = true;
+      toast.show(t('player.skipped', { title }), { tone: 'warning', durationMs: 6000 });
+      skipSong(entry, 'error');
+      return;
+    }
+    const timer = setTimeout(() => setSeconds((value) => (value === null ? null : value - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [seconds, entry, t, title]);
+
+  return (
+    <Notice
+      tone="danger"
+      title={t('player.error.title')}
+      testId="player-error"
+      className="m-2"
+      action={
+        error.videoUnplayable ? (
+          <>
+            <Button variant="primary" icon="next" data-testid="player-error-skip" onClick={() => skipSong(entry, 'error')}>
+              {t('player.error.skipNow')}
+            </Button>
+            {seconds !== null ? (
+              <Button data-testid="player-error-stay" onClick={() => setSeconds(null)}>
+                {t('player.error.stay')}
+              </Button>
+            ) : null}
+            <a
+              href={youtubeWatchUrl(entry.video.videoId)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="gk-focusable inline-flex min-h-11 items-center gap-2 rounded-skin-pill border border-line bg-surface-alt px-4 font-semibold text-fg hover:border-primary-text"
+              data-testid="player-error-open"
+            >
+              <Icon name="external" />
+              {t('player.error.openOnYouTube')}
+            </a>
+          </>
+        ) : (
+          <Button variant="primary" icon="restart" data-testid="player-retry" onClick={() => usePlayer.getState().controller?.retry()}>
+            {t('common.retry')}
+          </Button>
+        )
+      }
+    >
+      <p data-testid="player-error-reason" data-code={error.code}>
+        {t(ERROR_TEXT[error.code])}
+      </p>
+      {seconds !== null ? (
+        <p data-testid="player-error-countdown" aria-live="off">
+          {t('player.error.skipIn', { seconds })}
+        </p>
+      ) : null}
+    </Notice>
+  );
+}
+
+/** Messages that need the user: autoplay was blocked, or the video / the player failed. Always outside the video. */
+function PlayerNotices({ entry }: { entry: QueueEntry }) {
+  const t = useT();
+  const state = usePlayer((store) => store.state);
+  if (state.status === 'blocked') {
+    return (
+      <Notice
+        tone="warning"
+        title={t('player.autoplayBlocked')}
+        testId="autoplay-blocked"
+        className="m-2"
+        action={
+          <Button variant="primary" size="lg" icon="play" data-testid="tap-to-play" onClick={() => usePlayer.getState().controller?.play()}>
+            {t('player.tapToPlay')}
+          </Button>
+        }
+      >
+        {t('player.autoplayHint')}
+      </Notice>
+    );
+  }
+  if (state.status === 'error' && state.error) return <ErrorNotice key={`${entry.id}:${state.loadCount}`} entry={entry} error={state.error} />;
+  return null;
+}
+
+/** Current song and the playback controls (work order §3.1 "현재 재생곡", §5.1). */
+function NowPlayingBar({ entry }: { entry: QueueEntry }) {
+  const t = useT();
+  const reserver = useReserverName();
+  const status = usePlayer((store) => store.state.status);
+  const ready = usePlayer((store) => store.controller !== null);
+  const next = useSession((state) => state.queue.items[0] ?? null);
+  const active = status === 'playing' || status === 'buffering';
+  const canToggle = ready && status !== 'error' && status !== 'idle';
+  const toggleLabel = active ? t('common.pause') : t('common.play');
+  const byline = [entry.video.artist || entry.video.channelTitle, formatDuration(entry.video.durationSec), t('queue.addedBy', { name: reserver(entry) })].filter(Boolean).join(' · ');
+
+  return (
+    <div className="flex flex-col gap-1 border-b border-line bg-surface px-3 py-2 md:rounded-b-skin-lg md:border md:border-t-0" data-testid="now-playing">
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-x-2 text-xs font-semibold text-primary-text">
+            <span>{t('player.nowPlaying')}</span>
+            <span className="font-normal text-muted" role="status" data-testid="player-status" data-status={status}>
+              {t.raw(`player.status.${status}`)}
+            </span>
+          </p>
+          <p className="truncate font-semibold" data-testid="now-playing-title" data-entry-id={entry.id} data-video-id={entry.video.videoId}>
+            {songTitle(entry.video, t)}
+          </p>
+          <p className="truncate text-sm text-muted">{byline}</p>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          <FavoriteButton song={entry.video} className="max-xs:hidden" />
+          <Button
+            variant="ghost"
+            icon="restart"
+            iconOnly
+            disabled={!canToggle}
+            aria-label={t('player.restart')}
+            title={t('player.restart')}
+            data-testid="player-restart"
+            className="max-xs:hidden"
+            onClick={() => {
+              const controller = usePlayer.getState().controller;
+              controller?.seekTo(0);
+              controller?.play();
+            }}
+          />
+          <Button variant="primary" icon={active ? 'pause' : 'play'} iconOnly disabled={!canToggle} aria-label={toggleLabel} title={toggleLabel} data-testid="player-toggle" onClick={togglePlayback} />
+          <Button icon="next" iconOnly aria-label={t('common.next')} title={t('common.next')} data-testid="player-next" onClick={() => skipSong(entry, 'skip')} />
+        </div>
+      </div>
+      <p className="hidden truncate text-sm text-muted md:block" data-testid="up-next">
+        <span className="font-semibold">{t('player.upNext')}:</span> {next ? songTitle(next.video, t) : t('player.nothingNext')}
+      </p>
+    </div>
+  );
+}
+
+function FinishedCard() {
+  const t = useT();
+  return (
+    <Panel testId="player-finished" className="max-md:m-3">
+      <EmptyState
+        icon="check"
+        title={t('player.finished.title')}
+        body={t('player.finished.body')}
+        action={
+          <Button variant="primary" icon="search" data-testid="finished-search" onClick={openSearch}>
+            {t('player.finished.search')}
+          </Button>
+        }
+      />
+    </Panel>
+  );
+}
+
+/**
+ * The player area of the start screen:
+ *  - a song is on screen → the video, the current song with its controls, and any notice;
+ *  - every reserved song was played → the "finished" screen with a way back to search (§3.2);
+ *  - nothing yet → a hint (larger screens only; on phones the search panel is the start).
+ */
+export function PlayerPanel() {
+  const t = useT();
+  const current = useSession((state) => state.queue.current);
+  const phase = useSession((state) => state.queue.phase);
+
+  if (current) {
+    return (
+      <div className="flex flex-col bg-canvas" data-testid="player-panel">
+        <PlayerSurface entry={current} />
+        <NowPlayingBar entry={current} />
+        <PlayerNotices entry={current} />
+      </div>
+    );
+  }
+  if (phase === 'finished') return <FinishedCard />;
+  return (
+    <Panel testId="player-empty" className="max-md:hidden">
+      <EmptyState icon="music" title={t('player.empty.title')} body={t('player.empty.body')} />
+      <p className="px-4 pb-4 text-center text-xs text-muted">{t('player.poweredBy')}</p>
+    </Panel>
+  );
+}

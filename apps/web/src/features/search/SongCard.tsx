@@ -1,0 +1,182 @@
+'use client';
+
+import { useMemo, useState, type ReactNode } from 'react';
+import { QUEUE_ERRORS, type QueueErrorCode } from '@gk/queue';
+import { formatDuration, videoThumbnailUrl, type VideoKind } from '@gk/shared-types';
+import { Badge, Button, Icon, cn, toast } from '@gk/ui';
+import { useT } from '@/i18n/I18nProvider';
+import type { Translator } from '@gk/i18n';
+import { useFeature } from '@/state/config';
+import { useLibrary } from '@/state/library';
+import { playNow, reserve, type SongLike } from '@/state/session';
+
+/** Title shown for a song; one added by link has no title until it plays. */
+export function songTitle(song: Pick<SongLike, 'videoId' | 'title'>, t: Translator): string {
+  return song.title.trim() || t('search.addByLink.untitled', { id: song.videoId });
+}
+
+/**
+ * Video thumbnail. The address is always derived from the video id (never taken from data), and
+ * a thumbnail that cannot be loaded becomes a neutral placeholder instead of a broken image.
+ */
+export function Thumbnail({ videoId, className }: { videoId: string; className?: string }) {
+  const [failedId, setFailedId] = useState<string | null>(null);
+  return (
+    <span className={cn('relative block aspect-video shrink-0 overflow-hidden rounded-skin-sm bg-surface-alt', className)}>
+      {failedId === videoId ? (
+        <span className="absolute inset-0 flex items-center justify-center text-muted">
+          <Icon name="music" size={24} />
+        </span>
+      ) : (
+        <img
+          src={videoThumbnailUrl(videoId)}
+          alt=""
+          width={320}
+          height={180}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 h-full w-full object-cover"
+          onError={() => setFailedId(videoId)}
+        />
+      )}
+    </span>
+  );
+}
+
+const KIND_TONE: Record<VideoKind, 'primary' | 'accent' | 'neutral'> = { karaoke: 'primary', lyrics: 'accent', official_mv: 'neutral', other: 'neutral' };
+
+export function KindBadge({ kind }: { kind: VideoKind }) {
+  const t = useT();
+  return <Badge tone={KIND_TONE[kind]}>{t.raw(`search.kind.${kind}`)}</Badge>;
+}
+
+/** Star button: keep a song in the favorites of this browser (M17). */
+export function FavoriteButton({ song, className }: { song: SongLike; className?: string }) {
+  const t = useT();
+  const enabled = useFeature('favorites');
+  const active = useLibrary((state) => state.favorites.some((item) => item.videoId === song.videoId));
+  if (!enabled || !song.title.trim()) return null;
+  const label = active ? t('favorites.remove') : t('favorites.add');
+  return (
+    <Button
+      variant="ghost"
+      icon="star"
+      iconOnly
+      pressed={active}
+      aria-label={label}
+      title={label}
+      data-testid="favorite-toggle"
+      className={cn(active && '[&_svg]:fill-current', className)}
+      onClick={() => {
+        const now = useLibrary.getState().toggleFavorite(song);
+        toast.show(now ? t('favorites.added') : t('favorites.removed'), { tone: 'success', durationMs: 2000 });
+      }}
+    />
+  );
+}
+
+/** The "reserved" confirmation currently on screen, if any. */
+let reservedToast: number | null = null;
+
+function queueErrorText(code: QueueErrorCode, t: Translator): string {
+  if (code === QUEUE_ERRORS.QUEUE_DUPLICATE) return t('queue.duplicate');
+  if (code === QUEUE_ERRORS.QUEUE_FULL) return t('queue.full');
+  return t('error.generic');
+}
+
+/** "Play now" and "Reserve" with their messages — the same behaviour wherever a song is listed. */
+export function useSongActions(): { playNow: (song: SongLike) => void; reserve: (song: SongLike) => void } {
+  const t = useT();
+  return useMemo(
+    () => ({
+      playNow: (song) => {
+        const result = playNow(song);
+        if (!result.ok) toast.show(queueErrorText(result.error, t), { tone: 'warning' });
+      },
+      reserve: (song) => {
+        const result = reserve(song);
+        if (!result.ok) {
+          toast.show(queueErrorText(result.error, t), { tone: 'warning' });
+          return;
+        }
+        // A reservation made while nothing is on screen starts right away — the player says so itself.
+        if (result.currentChanged) return;
+        // Reserving several songs in a row shows one confirmation at a time, not a pile.
+        if (reservedToast !== null) toast.dismiss(reservedToast);
+        reservedToast = toast.show(t('search.reservedToast', { title: songTitle(song, t) }), { tone: 'success', durationMs: 2500 });
+      },
+    }),
+    [t],
+  );
+}
+
+export function PlayReserveButtons({ song }: { song: SongLike }) {
+  const t = useT();
+  const actions = useSongActions();
+  return (
+    <>
+      <Button variant="primary" icon="play" data-testid="play-now" onClick={() => actions.playNow(song)}>
+        {t('search.playNow')}
+      </Button>
+      <Button icon="plus" data-testid="reserve" onClick={() => actions.reserve(song)}>
+        {t('search.reserve')}
+      </Button>
+    </>
+  );
+}
+
+export interface SongCardProps {
+  song: SongLike & { trusted?: boolean };
+  /** Buttons under the text (default: play now + reserve). */
+  children?: ReactNode;
+  testId?: string;
+  /** Extra line under the channel (e.g. a note about the video). */
+  note?: ReactNode;
+}
+
+/** One song in a list: thumbnail, title, channel, length, kind and its actions (work order §4.5). */
+export function SongCard({ song, children, testId = 'song-card', note }: SongCardProps) {
+  const t = useT();
+  const title = songTitle(song, t);
+  const duration = formatDuration(song.durationSec);
+  return (
+    <li data-testid={testId} data-video-id={song.videoId} data-kind={song.kind} className="flex flex-col gap-2 rounded-skin-md border border-line bg-surface p-2.5">
+      <div className="flex gap-3">
+        <Thumbnail videoId={song.videoId} className="w-28 self-start sm:w-32" />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex items-start gap-1">
+            <h3 className="gk-clamp-2 min-w-0 flex-1 font-semibold leading-snug" title={title} data-testid="song-title">
+              {title}
+            </h3>
+            <FavoriteButton song={song} className="-me-1 -mt-1.5" />
+          </div>
+          <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-muted">
+            {song.channelTitle ? (
+              <span className="min-w-0 truncate" data-testid="song-channel">
+                {song.channelTitle}
+              </span>
+            ) : null}
+            {duration ? (
+              <span className="shrink-0 tabular-nums" data-testid="song-duration" aria-label={t('search.duration', { duration })}>
+                {duration}
+              </span>
+            ) : null}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            <KindBadge kind={song.kind} />
+            {song.trusted ? (
+              <Badge tone="success">
+                <Icon name="check" size="1em" />
+                {t('search.trusted')}
+              </Badge>
+            ) : null}
+          </div>
+          {note}
+        </div>
+      </div>
+      {/* The actions share one row; on very narrow screens each takes a full row. */}
+      <div className="flex flex-wrap gap-2 [&>*]:flex-1">{children ?? <PlayReserveButtons song={song} />}</div>
+    </li>
+  );
+}
