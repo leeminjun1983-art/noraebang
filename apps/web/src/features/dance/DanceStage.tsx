@@ -1,0 +1,129 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { solvePose, type Pose } from '@gk/dance-coach';
+import { CharacterStage, createCanvas2dRenderer, createThreeRenderer, supportsWebGl, type CharacterSpec, type StageEnvironment, type StageNotice } from '@gk/dance-characters';
+import { cn } from '@gk/ui';
+
+export interface DanceStageProps {
+  spec: CharacterSpec;
+  /** Show the coach as in a mirror (work order §14.3). */
+  mirror: boolean;
+  prefer3d: boolean;
+  /** The pose to draw now, and a number that changes when it does. */
+  frame: () => { pose: Pose; stamp: number };
+  /** Recreates the view (its outline color comes from the skin). */
+  skinId: string;
+  onNotice: (notice: StageNotice) => void;
+  label: string;
+  className?: string;
+}
+
+/**
+ * M13 — the canvas a character dances on. The 3D view is tried first; without it (or when it
+ * fails or is too slow) the same character is painted in 2D (work order §20). The canvas itself
+ * is decoration for assistive technology: the move is named in text next to it.
+ */
+export function DanceStage({ spec, mirror, prefer3d, frame, skinId, onNotice, label, className }: DanceStageProps) {
+  const host = useRef<HTMLDivElement>(null);
+  const stage = useRef<CharacterStage | null>(null);
+  const [shown, setShown] = useState<{ view: '3d' | '2d'; characterId: string } | null>(null);
+  const live = useRef({ spec, mirror, frame, onNotice });
+  live.current = { spec, mirror, frame, onNotice };
+  const dirty = useRef(true);
+
+  useEffect(() => {
+    const element = host.current;
+    if (!element) return;
+    let disposed = false;
+    let raf = 0;
+    let observer: ResizeObserver | null = null;
+    const env: StageEnvironment = {
+      createCanvas() {
+        element.querySelector('canvas')?.remove();
+        const canvas = document.createElement('canvas');
+        canvas.className = 'gk-dance-canvas';
+        canvas.setAttribute('aria-hidden', 'true');
+        element.appendChild(canvas);
+        return canvas;
+      },
+      supports3d: supportsWebGl,
+      create3d: (canvas, hooks) => createThreeRenderer(canvas, hooks),
+      create2d: createCanvas2dRenderer,
+    };
+    const fit = (created: CharacterStage) => {
+      const box = element.getBoundingClientRect();
+      if (box.width > 0 && box.height > 0) created.resize(box.width, box.height, window.devicePixelRatio || 1);
+      dirty.current = true;
+    };
+    void CharacterStage.create(env, {
+      prefer3d,
+      // The outline follows the text color of the skin: light on dark skins, dark on light ones.
+      colors: { outlineColor: getComputedStyle(element).color },
+      onNotice: (notice) => live.current.onNotice(notice),
+      onChange: (state) => {
+        if (disposed) return;
+        setShown(state);
+        dirty.current = true;
+        // A new canvas (3D gave way to 2D) starts at the default size.
+        if (stage.current) fit(stage.current);
+      },
+    }).then((created) => {
+      if (disposed) {
+        created.dispose();
+        return;
+      }
+      stage.current = created;
+      fit(created);
+      created.setCharacter(live.current.spec);
+      if (typeof ResizeObserver !== 'undefined') {
+        observer = new ResizeObserver(() => fit(created));
+        observer.observe(element);
+      }
+      let lastStamp = Number.NaN;
+      let lastTime = 0;
+      const loop = (time: number) => {
+        raf = requestAnimationFrame(loop);
+        if (document.hidden) return;
+        const next = live.current.frame();
+        if (!dirty.current && next.stamp === lastStamp) return;
+        created.draw(solvePose(next.pose, live.current.spec.proportions), live.current.mirror);
+        // Only frames of a moving dance say something about the speed of the device.
+        if (next.stamp !== lastStamp && lastTime > 0) created.reportFrame(time - lastTime);
+        lastTime = time;
+        lastStamp = next.stamp;
+        dirty.current = false;
+      };
+      raf = requestAnimationFrame(loop);
+    });
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(raf);
+      observer?.disconnect();
+      stage.current?.dispose();
+      stage.current = null;
+      element.querySelector('canvas')?.remove();
+    };
+  }, [prefer3d, skinId]);
+
+  useEffect(() => {
+    stage.current?.setCharacter(spec);
+    dirty.current = true;
+  }, [spec]);
+  useEffect(() => {
+    dirty.current = true;
+  }, [mirror]);
+
+  return (
+    <div
+      ref={host}
+      role="img"
+      aria-label={label}
+      className={cn('gk-dance-stage', className)}
+      data-testid="dance-stage"
+      data-renderer={shown?.view ?? 'none'}
+      data-character={shown?.characterId ?? ''}
+      data-mirror={mirror}
+    />
+  );
+}

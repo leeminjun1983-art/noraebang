@@ -34,6 +34,13 @@
 .gk-stage-area--lyrics > .gk-lyrics-panel {
   flex: 1 1 auto;
 }
+/* Dance mode: the dance coach takes the place of the song finder (see the media queries below). */
+.gk-stage-area--dance {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  grid-area: browse;
+}
 
 /*
  * The embedded player keeps its 16:9 shape, is limited to a share of the screen height and never
@@ -121,6 +128,9 @@
 
 /* ---- tablets and desktops -------------------------------------------------------------------- */
 @media (min-width: 768px) {
+  .gk-stage-area[data-dance-hidden='true'] {
+    display: none;
+  }
   .gk-stage {
     display: grid;
     width: 100%;
@@ -153,7 +163,8 @@
     grid-template-rows: auto minmax(12rem, 1fr);
   }
   .gk-app--fixed .gk-stage-area--queue,
-  .gk-app--fixed .gk-stage-area--browse {
+  .gk-app--fixed .gk-stage-area--browse,
+  .gk-app--fixed .gk-stage-area--dance {
     min-height: 0;
     overflow-y: auto;
   }

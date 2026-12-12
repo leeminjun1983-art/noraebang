@@ -7,7 +7,8 @@ import type { QueueEntry } from '@gk/queue';
 import { Badge, Button, Notice, Panel, Spinner, useSpatialNavigation } from '@gk/ui';
 import { useT } from '@/i18n/I18nProvider';
 import { LyricsPanel } from '@/features/lyrics/LyricsPanel';
-import { NowPlayingBar, PlayerNotices, useReserverName } from '@/features/player/PlayerPanel';
+import { DancePanel } from '@/features/dance/DancePanel';
+import { DanceToggle, NowPlayingBar, PlayerNotices, useReserverName } from '@/features/player/PlayerPanel';
 import { PlayerSurface } from '@/features/player/PlayerSurface';
 import { InviteCard } from '@/features/room/InviteCard';
 import { roomClosedKey, roomErrorKey } from '@/features/room/messages';
@@ -22,7 +23,9 @@ import { useLyrics } from '@/state/lyrics';
 import { togglePlayback, usePlayer } from '@/state/player';
 import { usePrefs } from '@/state/prefs';
 import { useRoom } from '@/state/room';
+import { screenDisplay } from '@/state/room-display';
 import { advance, clearPlaybackPosition, useSession } from '@/state/session';
+import { isDanceMode, useUi } from '@/state/ui';
 
 /** How many waiting songs the TV lists; the rest is a number. */
 const QUEUE_ROWS = 6;
@@ -138,6 +141,8 @@ function TvRoom() {
   const invite = useRoom((state) => state.snapshot?.invite ?? null);
   const members = useRoom((state) => state.snapshot?.members.length ?? 0);
   const lyricsOn = useFeature('lyrics');
+  const danceOn = useFeature('danceCoach');
+  const dancing = useUi(isDanceMode) && danceOn && current !== null;
   const blocked = usePlayer((store) => store.state.status === 'blocked');
 
   // Playback has to be started by hand on this TV: put the focus on that button.
@@ -161,13 +166,15 @@ function TvRoom() {
         <FullscreenButton />
         <RoomButton kind="tv" />
       </header>
-      <main id="main" className="gk-tv-room">
+      <main id="main" className="gk-tv-room" data-dance={dancing ? 'on' : 'off'}>
         <h1 className="sr-only">{t('tv.title')}</h1>
         <div className="gk-tv-main">
           {current ? (
             <>
               <PlayerSurface entry={current} />
-              <NowPlayingBar entry={current} />
+              <NowPlayingBar entry={current}>
+                <DanceToggle />
+              </NowPlayingBar>
               <PlayerNotices entry={current} />
               {lyricsOn ? (
                 <div className="gk-tv-lyrics">
@@ -183,8 +190,10 @@ function TvRoom() {
           )}
         </div>
         <aside className="gk-tv-side" aria-label={t('nav.queue')}>
+          {/* Dance mode (work order §14.1): the character has the side column; the video is never covered. */}
+          {dancing ? <DancePanel compact className="gk-tv-dance" /> : null}
           {/* While a song plays the invitation stays in sight, smaller, for people who arrive later. */}
-          {current && invite ? (
+          {current && invite && !dancing ? (
             <Panel className="shrink-0 p-3" testId="tv-invite">
               <InviteCard invite={invite} layout="compact" />
             </Panel>
@@ -211,7 +220,7 @@ function TvStart() {
     // A place in a room that cannot be reached any more is given up for the new room.
     if (room.phase === 'starting') room.forget();
     const { prefs } = usePrefs.getState();
-    void room.create({ name: prefs.nickname || t('room.screen'), device: 'screen', display: { lyricsMode: prefs.lyrics.mode, lyricsTarget: prefs.lyrics.target, skin: prefs.skin } });
+    void room.create({ name: prefs.nickname || t('room.screen'), device: 'screen', display: screenDisplay() });
   };
 
   const resuming = phase === 'starting' && connection !== null;

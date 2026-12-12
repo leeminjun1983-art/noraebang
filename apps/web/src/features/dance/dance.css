@@ -1,0 +1,89 @@
+/*
+ * Dance Coach (work order §14.1): the character has an area of its own next to the video — it is
+ * never drawn over the player. Layout only; colors come from the skin tokens.
+ */
+.gk-dance-panel {
+  overflow: hidden auto;
+}
+
+.gk-dance-main {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+/* The floor the character dances on: a soft light from above so that dark outfits stay visible. */
+.gk-dance-stage {
+  position: relative;
+  width: 100%;
+  height: clamp(13rem, 38vh, 26rem);
+  overflow: hidden;
+  color: rgb(var(--gk-color-fg));
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 35%, rgb(var(--gk-color-fg) / 0.16), transparent 70%),
+    rgb(var(--gk-color-surface-alt));
+}
+.gk-dance-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.gk-dance-lyrics {
+  min-width: 0;
+  border-top: 1px solid rgb(var(--gk-color-line));
+  padding: 0.5rem 0.75rem;
+  text-align: center;
+}
+
+.gk-dance-meter {
+  display: inline-block;
+  width: 6rem;
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgb(var(--gk-color-line));
+}
+.gk-dance-meter > span {
+  display: block;
+  height: 100%;
+  background: rgb(var(--gk-color-primary));
+}
+
+.gk-dance-camera {
+  width: min(100%, 16rem);
+  overflow: hidden;
+  border-radius: var(--gk-radius-md);
+  background: #000;
+}
+.gk-dance-camera-video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+/* Phones: the video stays on top; the character gets a third of the screen. */
+@media (max-width: 767.98px) {
+  .gk-dance-stage {
+    height: clamp(9rem, 26vh, 16rem);
+  }
+}
+
+/* Wide screens: the lyrics are under the video already. */
+@media (min-width: 1280px) {
+  .gk-dance-lyrics {
+    display: none;
+  }
+  .gk-dance-stage {
+    height: clamp(16rem, 44vh, 30rem);
+  }
+}
+
+/* TV: the character fills what the column has. */
+.gk-dance-panel--compact .gk-dance-stage {
+  height: clamp(12rem, 36vh, 28rem);
+}

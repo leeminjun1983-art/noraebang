@@ -120,6 +120,7 @@ export function resetPrefs(store: KeyValueStore): UserPrefs {
   store.removeItem(STORAGE_KEYS.prefs);
   store.removeItem(STORAGE_KEYS.skinMirror);
   store.removeItem(STORAGE_KEYS.localeMirror);
+  store.removeItem(STORAGE_KEYS.danceTempos);
   return sanitizePrefs(undefined);
 }
 
@@ -148,5 +149,38 @@ export function saveLyricOffset(store: KeyValueStore, videoId: string, offsetSec
   const entries = Object.entries(all).slice(-MAX_OFFSETS);
   const next = Object.fromEntries(entries);
   writeJson(store, STORAGE_KEYS.lyricOffsets, next);
+  return next;
+}
+
+// ---- Per-video tempo of the dance coach (work order §14.3) ------------------------------------
+
+const MAX_TEMPOS = 300;
+
+/** Where the beats of a song are, as the dancer set them: beats per minute and the position of a first beat. */
+export interface SavedTempo {
+  bpm: number;
+  firstBeatSec: number;
+}
+
+export function loadDanceTempos(store: KeyValueStore): Record<string, SavedTempo> {
+  const raw = readJson(store, STORAGE_KEYS.danceTempos);
+  const out: Record<string, SavedTempo> = {};
+  if (!isRecord(raw)) return out;
+  for (const [videoId, value] of Object.entries(raw)) {
+    if (!/^[A-Za-z0-9_-]{6,32}$/.test(videoId) || !isRecord(value)) continue;
+    const { bpm, firstBeatSec } = value;
+    if (typeof bpm !== 'number' || !(bpm >= 40 && bpm <= 240) || typeof firstBeatSec !== 'number' || !(firstBeatSec >= 0 && firstBeatSec <= 3600)) continue;
+    out[videoId] = { bpm, firstBeatSec };
+  }
+  return out;
+}
+
+/** Remember the tempo of a video (null forgets it). The most recent videos are kept. */
+export function saveDanceTempo(store: KeyValueStore, videoId: string, tempo: SavedTempo | null): Record<string, SavedTempo> {
+  const all = loadDanceTempos(store);
+  delete all[videoId];
+  if (tempo) all[videoId] = { bpm: Math.round(tempo.bpm * 10) / 10, firstBeatSec: Math.round(tempo.firstBeatSec * 1000) / 1000 };
+  const next = Object.fromEntries(Object.entries(all).slice(-MAX_TEMPOS));
+  writeJson(store, STORAGE_KEYS.danceTempos, next);
   return next;
 }

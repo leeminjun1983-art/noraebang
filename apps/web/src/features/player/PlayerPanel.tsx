@@ -13,7 +13,8 @@ import { reportError } from '@/lib/report-error';
 import { togglePlayback, usePlayer } from '@/state/player';
 import { useRoom } from '@/state/room';
 import { SESSION_ERRORS, advance, clearPlaybackPosition, useSession, type SessionResult } from '@/state/session';
-import { openSearch } from '@/state/ui';
+import { useFeature } from '@/state/config';
+import { isDanceMode, openSearch, useUi } from '@/state/ui';
 import { PlayerSurface } from './PlayerSurface';
 
 const SKIP_AFTER_SECONDS = 5;
@@ -208,6 +209,30 @@ export function NowPlayingBar({ entry, statusLabel, children }: { entry: QueueEn
   );
 }
 
+/** Dance mode on / off (work order §14.1), next to the playback controls. */
+export function DanceToggle() {
+  const t = useT();
+  const enabled = useFeature('danceCoach');
+  const on = useUi(isDanceMode);
+  if (!enabled) return null;
+  const label = on ? t('dance.disable') : t('dance.enable');
+  return (
+    <Button
+      variant={on ? 'primary' : 'ghost'}
+      icon="dance"
+      iconOnly
+      aria-pressed={on}
+      aria-label={label}
+      title={label}
+      data-testid="dance-toggle"
+      onClick={() => {
+        useUi.getState().show(on ? 'search' : 'dance');
+        window.scrollTo({ top: 0 });
+      }}
+    />
+  );
+}
+
 function FinishedCard() {
   const t = useT();
   return (
@@ -241,7 +266,9 @@ export function PlayerPanel() {
     return (
       <div className="flex flex-col bg-canvas" data-testid="player-panel">
         <PlayerSurface entry={current} />
-        <NowPlayingBar entry={current} />
+        <NowPlayingBar entry={current}>
+          <DanceToggle />
+        </NowPlayingBar>
         <PlayerNotices entry={current} />
       </div>
     );

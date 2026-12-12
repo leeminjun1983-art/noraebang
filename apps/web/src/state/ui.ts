@@ -3,12 +3,15 @@
 import { create } from 'zustand';
 
 /** Panels of the start screen. Phones show one at a time (bottom tabs); larger screens show several. */
-export type StageTab = 'search' | 'queue' | 'lyrics' | 'library';
+export type StageTab = 'search' | 'queue' | 'lyrics' | 'library' | 'dance';
 /**
  * What the side column shows on larger screens, where the queue is always visible. Tablets show
  * the lyrics there too; wide screens have room for the lyrics under the video.
  */
-export type BrowseView = 'search' | 'library' | 'lyrics';
+export type BrowseView = 'search' | 'library' | 'lyrics' | 'dance';
+
+/** Dance mode (work order §14.1) is on while the dance coach is the chosen view. */
+export const isDanceMode = (state: { browse: BrowseView }): boolean => state.browse === 'dance';
 
 interface UiState {
   /** The panel shown on a phone. */

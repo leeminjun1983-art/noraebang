@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import type { QueueEntry } from '@gk/queue';
+import { DIFFICULTIES, type Difficulty } from '@gk/dance-coach';
 import { ROOM_LYRICS_MODES, type RoomDisplay, type RoomLyricsMode } from '@gk/rooms';
 import { TARGET_SCRIPTS, formatDuration, isTargetScript } from '@gk/shared-types';
-import { Button, Dialog, EmptyState, Notice, Panel, Segmented, SelectField } from '@gk/ui';
+import { Button, Dialog, EmptyState, Notice, Panel, Segmented, SelectField, Switch } from '@gk/ui';
 import { useT } from '@/i18n/I18nProvider';
 import { SCRIPT_LABEL } from '@/features/lyrics/shared';
 import { NowPlayingBar } from '@/features/player/PlayerPanel';
-import { useFeature, useSkins } from '@/state/config';
+import { useConfig, useFeature, useSkins } from '@/state/config';
 import { usePlayer } from '@/state/player';
 import { hasScreen, roomPosition, sendRoomCommand, useRoom } from '@/state/room';
 import { useSession } from '@/state/session';
@@ -49,7 +50,8 @@ function RemoteProgress({ entry }: { entry: QueueEntry }) {
 
 /**
  * How the screen of the room shows the songs (work order §9.1 "가사 모드 변경", "스킨 변경"):
- * lyrics mode, the script of the pronunciation lyrics, and the skin. The phone keeps its own
+ * lyrics mode, the script of the pronunciation lyrics, the skin, and Dance Coach with its
+ * difficulty and character (§14, §15). The phone keeps its own
  * settings for its own lyrics view.
  */
 function ScreenSettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -58,6 +60,8 @@ function ScreenSettingsDialog({ open, onClose }: { open: boolean; onClose: () =>
   const allowed = useRoom((state) => state.rights.display);
   const lyricsOn = useFeature('lyrics');
   const pronunciationOn = useFeature('pronunciation');
+  const danceOn = useFeature('danceCoach');
+  const characters = useConfig((state) => state.config.dance.characters.enabled);
   const { skins } = useSkins();
   const change = (patch: Partial<RoomDisplay>) => void sendRoomCommand({ type: 'display', patch });
   const modes = ROOM_LYRICS_MODES.filter((mode) => pronunciationOn || mode === 'original' || mode === 'hidden');
@@ -100,6 +104,35 @@ function ScreenSettingsDialog({ open, onClose }: { open: boolean; onClose: () =>
               options={[{ value: '', label: t('remote.screenSkinDefault') }, ...skins.map((skin) => ({ value: skin.id, label: t.raw(`settings.skin.${skin.id}`, undefined, skin.label) }))]}
               onChange={(event) => change({ skin: event.target.value || null })}
             />
+            {danceOn ? (
+              <div className="flex flex-col gap-3 border-t border-line pt-4" data-testid="screen-dance-section">
+                <Switch checked={display.dance} label={t('remote.screenDance')} testId="screen-dance" onChange={(dance) => change({ dance })} />
+                {display.dance ? (
+                  <>
+                    <div className="flex flex-col gap-1.5">
+                      <span className="text-sm font-medium text-muted">{t('dance.difficulty')}</span>
+                      <Segmented<Difficulty>
+                        label={t('dance.difficulty')}
+                        value={display.danceDifficulty}
+                        options={DIFFICULTIES.map((value) => ({ value, label: t.raw(`dance.difficulty.${value}`) }))}
+                        testId="screen-dance-difficulty"
+                        onChange={(danceDifficulty) => change({ danceDifficulty })}
+                      />
+                    </div>
+                    <SelectField
+                      label={t('remote.screenDanceCharacter')}
+                      value={display.danceCharacter ?? ''}
+                      data-testid="screen-dance-character"
+                      options={[
+                        { value: '', label: t('remote.screenDanceCharacterDefault') },
+                        ...characters.map((id) => ({ value: id, label: t.raw(`dance.character.${id}`, undefined, id) })),
+                      ]}
+                      onChange={(event) => change({ danceCharacter: event.target.value || null })}
+                    />
+                  </>
+                ) : null}
+              </div>
+            ) : null}
           </fieldset>
         </div>
       )}

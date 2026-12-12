@@ -1,0 +1,436 @@
+'use client';
+
+import './dance.css';
+import { useCallback, useMemo, useState } from 'react';
+import { DIFFICULTIES, MOVES, TAPS_NEEDED, beatAt, summarizeProgress, type Difficulty, type TimelineMove, type TimelineSection } from '@gk/dance-coach';
+import { resolveCharacter, type StageNotice } from '@gk/dance-characters';
+import type { MessageKey } from '@gk/i18n';
+import { Badge, Button, EmptyState, Icon, Notice, Segmented, SelectField, Spinner, Switch, cn } from '@gk/ui';
+import { useT } from '@/i18n/I18nProvider';
+import { useActiveLine } from '@/features/lyrics/use-active-line';
+import { useConfig, useFeature, useSkins } from '@/state/config';
+import { useDance } from '@/state/dance';
+import { useLyrics } from '@/state/lyrics';
+import { usePlayer } from '@/state/player';
+import { usePrefs } from '@/state/prefs';
+import { useSession } from '@/state/session';
+import { useUi } from '@/state/ui';
+import { CameraCoach } from './CameraCoach';
+import { DanceStage } from './DanceStage';
+import { useDanceSession, type DanceSession } from './use-dance-session';
+
+const SUPPORT_TONE = { full: 'success', partial: 'primary', basic: 'neutral', none: 'warning' } as const;
+const NOTICE_TEXT: Record<StageNotice | 'unavailable', MessageKey> = {
+  character: 'dance.character.fallback',
+  engine: 'dance.webglFallback',
+  slow: 'dance.notice.slow',
+  unavailable: 'dance.character.unavailable',
+};
+
+type Translator = ReturnType<typeof useT>;
+
+/** Name and instruction of a move: library moves have their own; moves written for one song share a general one. */
+function moveText(t: Translator, move: TimelineMove | null): { name: string; guide: string } {
+  if (!move) return { name: '', guide: '' };
+  const known = !move.custom && MOVES.has(move.id);
+  const name = known ? t.raw(`dance.move.${move.id}`) : t('dance.move.custom');
+  return { name: move.mirrored ? t('dance.mirrored', { move: name }) : name, guide: known ? t.raw(`dance.guide.${move.id}`) : t('dance.guide.custom') };
+}
+
+function sectionName(t: Translator, section: TimelineSection, practiceNumber: number): string {
+  if (section.kind === 'gap') return t('dance.section.gap');
+  return section.name ?? t('dance.section.practice', { n: practiceNumber });
+}
+
+/** The line being sung, small: phones and tablets show the dance in place of the lyrics panel. */
+function LyricsStrip() {
+  const t = useT();
+  const lyrics = useLyrics((state) => (state.status === 'ready' ? state.lyrics : null));
+  const pronunciation = useLyrics((state) => state.pronunciation);
+  const offsets = useLyrics((state) => state.offsets);
+  const prefs = usePrefs((state) => state.prefs.lyrics);
+  const videoId = useSession((state) => state.queue.current?.video.videoId ?? null);
+  const synced = lyrics?.synced === true && prefs.mode !== 'hidden';
+  const index = useActiveLine(lyrics?.lines ?? [], synced, (videoId ? (offsets[videoId] ?? 0) : 0) * 1000);
+  if (!lyrics || !synced) return null;
+  const line = index >= 0 ? lyrics.lines[index] : null;
+  const converted = prefs.target ? pronunciation[prefs.target] : Object.values(pronunciation).find((entry) => entry?.status === 'ready');
+  const spoken = index >= 0 && converted?.status === 'ready' ? (converted.data?.lines[index]?.text ?? '') : '';
+  const showOriginal = prefs.mode !== 'pronunciation' || !spoken;
+  const showSpoken = prefs.mode !== 'original' && spoken !== '';
+  return (
+    <div className="gk-dance-lyrics" aria-label={t('lyrics.currentLine')} data-testid="dance-lyrics" data-line={index}>
+      {showOriginal ? (
+        <p className="truncate font-semibold" lang={lyrics.language}>
+          {line?.text || '♪'}
+        </p>
+      ) : null}
+      {showSpoken ? <p className="truncate text-sm text-muted">{spoken}</p> : null}
+    </div>
+  );
+}
+
+function CountDots({ count, playing }: { count: number; playing: boolean }) {
+  const t = useT();
+  return (
+    <span className="flex items-center gap-1" role="img" aria-label={`${t('dance.count')} ${count + 1}`} data-testid="dance-count" data-count={count + 1}>
+      {[0, 1, 2, 3].map((dot) => (
+        <span key={dot} className={cn('h-2.5 w-2.5 rounded-full', playing && dot === count ? 'bg-primary' : 'bg-line')} />
+      ))}
+    </span>
+  );
+}
+
+function TempoControls({ session }: { session: DanceSession }) {
+  const t = useT();
+  const taps = useDance((state) => state.taps.length);
+  const saved = useDance((state) => (session.videoId ? state.tempos[session.videoId] !== undefined : false));
+  const videoId = session.videoId;
+  if (!videoId) return null;
+  if (!session.tempoEditable) {
+    return (
+      <p className="text-sm text-muted" data-testid="dance-tempo-fixed">
+        {t('dance.tempo.fromChoreography', { bpm: Math.round(session.tempo.bpm) })}
+      </p>
+    );
+  }
+  const dance = useDance.getState();
+  const position = () => session.positionSec();
+  return (
+    <div className="flex flex-col gap-2" data-testid="dance-tempo" data-bpm={session.tempo.bpm} data-first-beat={session.tempo.firstBeatSec}>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button aria-label={t('dance.tempo.slower')} title={t('dance.tempo.slower')} data-testid="dance-bpm-down" onClick={() => dance.bpmStep(videoId, session.tempo, -1, position())}>
+          −
+        </Button>
+        <output className="min-w-24 text-center font-semibold tabular-nums" aria-label={t('dance.tempo')} data-testid="dance-bpm">
+          {t('dance.bpm', { bpm: Math.round(session.tempo.bpm) })}
+        </output>
+        <Button aria-label={t('dance.tempo.faster')} title={t('dance.tempo.faster')} data-testid="dance-bpm-up" onClick={() => dance.bpmStep(videoId, session.tempo, 1, position())}>
+          +
+        </Button>
+        <Button
+          variant="accent"
+          icon="bolt"
+          data-testid="dance-tap"
+          // The moment of the press counts, not of the release.
+          onPointerDown={(event) => {
+            event.preventDefault();
+            dance.tap(videoId, { atMs: performance.now(), positionSec: position() });
+          }}
+          onKeyDown={(event) => {
+            if ((event.key === 'Enter' || event.key === ' ') && !event.repeat) {
+              event.preventDefault();
+              dance.tap(videoId, { atMs: performance.now(), positionSec: position() });
+            }
+          }}
+        >
+          {t('dance.tapTempo')}
+        </Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button size="sm" data-testid="dance-nudge-earlier" onClick={() => dance.nudge(videoId, session.tempo, -0.25)}>
+          {t('dance.tempo.earlier')}
+        </Button>
+        <Button size="sm" data-testid="dance-nudge-later" onClick={() => dance.nudge(videoId, session.tempo, 0.25)}>
+          {t('dance.tempo.later')}
+        </Button>
+        {saved ? (
+          <Button size="sm" variant="ghost" data-testid="dance-tempo-reset" onClick={() => dance.setTempo(videoId, null)}>
+            {t('dance.tempo.reset')}
+          </Button>
+        ) : null}
+      </div>
+      <p className="text-sm text-muted" role="status" data-testid="dance-tap-hint">
+        {taps > 0 && taps < TAPS_NEEDED ? t('dance.tempo.tapHint', { count: TAPS_NEEDED - taps }) : t('dance.tempo.hint')}
+      </p>
+    </div>
+  );
+}
+
+function Sections({ session }: { session: DanceSession }) {
+  const t = useT();
+  const repeat = useDance((state) => state.repeat);
+  const progress = useDance((state) => state.progress);
+  const timeline = session.timeline;
+  if (!timeline) return null;
+  const summary = progress && progress.done.length === timeline.sections.length ? summarizeProgress(progress, timeline) : null;
+  let practiceNumber = 0;
+  return (
+    <div className="flex flex-col gap-2">
+      <ol className="flex flex-col gap-1.5" data-testid="dance-sections">
+        {timeline.sections.map((section) => {
+          if (section.kind !== 'gap') practiceNumber += 1;
+          const name = sectionName(t, section, practiceNumber);
+          const share = summary?.sections[section.index] ?? 0;
+          const current = session.live.move !== null && session.live.sectionIndex === section.index;
+          const repeating = repeat === section.index;
+          return (
+            <li
+              key={section.index}
+              className={cn('flex flex-wrap items-center gap-x-2 gap-y-1 rounded-skin-md border px-2 py-1.5', current ? 'border-primary-text bg-surface-alt' : 'border-line')}
+              data-testid={`dance-section-${section.index}`}
+              data-kind={section.kind}
+              data-current={current}
+              data-repeat={repeating}
+              data-progress={Math.round(share * 100)}
+            >
+              <span className="min-w-0 flex-1 truncate font-medium" aria-current={current ? 'step' : undefined}>
+                {name}
+              </span>
+              {section.kind === 'gap' ? null : (
+                <>
+                  <span className="text-sm tabular-nums text-muted" aria-label={`${t('dance.progress')} ${Math.round(share * 100)}%`}>
+                    {share >= 0.9 ? <Icon name="check" aria-hidden="true" /> : null} {Math.round(share * 100)}%
+                  </span>
+                  <Button size="sm" icon="play" aria-label={t('dance.section.startAria', { name })} data-testid={`dance-section-start-${section.index}`} onClick={() => session.seekToSection(section.index)}>
+                    {t('dance.section.start')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={repeating ? 'primary' : 'secondary'}
+                    icon="repeat"
+                    aria-pressed={repeating}
+                    aria-label={t('dance.section.repeatAria', { name })}
+                    data-testid={`dance-section-repeat-${section.index}`}
+                    onClick={() => {
+                      useDance.getState().setRepeat(repeating ? null : section.index);
+                      if (!repeating) session.seekToSection(section.index);
+                    }}
+                  >
+                    {t('dance.loop')}
+                  </Button>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+      {summary ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="dance-progress" data-completed={summary.completed} data-total={summary.total} data-overall={Math.round(summary.overall * 100)}>
+          <span className="gk-dance-meter" aria-hidden="true">
+            <span style={{ width: `${Math.round(summary.overall * 100)}%` }} />
+          </span>
+          <span role="status">{t('dance.progress.summary', { total: summary.total, completed: summary.completed, percent: Math.round(summary.overall * 100) })}</span>
+          {summary.overall > 0 ? (
+            <Button size="sm" variant="ghost" data-testid="dance-progress-reset" onClick={() => useDance.getState().resetProgress(timeline)}>
+              {t('dance.progress.reset')}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * M12 / M13 — the Dance Coach (work order §14, §15): a character that dances the moves of the
+ * song's choreography — or, for songs without one, a practice routine — next to the video, with
+ * the practice controls. It never touches the video beyond the official player controls, and the
+ * rest of the karaoke screen works the same with it open or closed.
+ *
+ * `compact` is the TV version: the character and the essentials; a phone remote sets the rest.
+ */
+export function DancePanel({ compact = false, className }: { compact?: boolean; className?: string }) {
+  const t = useT();
+  const session = useDanceSession(true);
+  const prefs = usePrefs((state) => state.prefs.dance);
+  const updateDance = usePrefs((state) => state.updateDance);
+  const danceConfig = useConfig((state) => state.config.dance);
+  const cameraOn = useFeature('cameraAnalysis');
+  const { activeId: skinId } = useSkins();
+  const hasSong = useSession((state) => state.queue.current !== null);
+  const [stageNotice, setStageNotice] = useState<StageNotice | null>(null);
+  const [controlsOpen, setControlsOpen] = useState(true);
+
+  const resolved = useMemo(() => resolveCharacter(prefs.characterId, danceConfig.characters), [prefs.characterId, danceConfig.characters]);
+  const { timeline, live, support } = session;
+  const current = moveText(t, live.move);
+  const upcoming = moveText(t, live.next);
+  const speed = session.speeds.includes(prefs.speed) ? prefs.speed : 1;
+  const notice: StageNotice | 'unavailable' | null = stageNotice ?? (resolved.fallback ? 'unavailable' : null);
+  const songBeat = useCallback(() => beatAt(session.positionSec(), session.tempo), [session]);
+
+  const header = (
+    <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
+      <h2 className="flex flex-1 items-center gap-2 whitespace-nowrap font-display text-lg font-bold">
+        <Icon name="dance" aria-hidden="true" />
+        <span>{t('dance.title')}</span>
+      </h2>
+      {hasSong && session.status !== 'loading' ? (
+        <Badge tone={SUPPORT_TONE[support]}>
+          <span data-testid="dance-support" data-support={support}>
+            {t.raw(`dance.support.${support}`)}
+          </span>
+        </Badge>
+      ) : null}
+      {compact ? null : (
+        <Button variant="ghost" icon="close" iconOnly aria-label={t('dance.disable')} title={t('dance.disable')} data-testid="dance-close" onClick={() => useUi.getState().show('search')} />
+      )}
+    </div>
+  );
+
+  let body;
+  if (!hasSong) {
+    body = <EmptyState icon="dance" title={t('dance.idle.title')} body={t('dance.idle.body')} testId="dance-idle" />;
+  } else if (session.status === 'loading') {
+    body = (
+      <div className="flex justify-center p-6">
+        <Spinner label={t('common.loading')} />
+      </div>
+    );
+  } else if (!timeline) {
+    body = <EmptyState icon="dance" title={t('dance.support.none')} body={t('dance.support.noneNote')} testId="dance-unsupported" />;
+  } else {
+    const difficulty = (
+      <Segmented<Difficulty>
+        label={t('dance.difficulty')}
+        value={prefs.difficulty}
+        size={compact ? 'sm' : 'md'}
+        testId="dance-difficulty"
+        options={DIFFICULTIES.map((value) => ({ value, label: t.raw(`dance.difficulty.${value}`) }))}
+        onChange={(next) => updateDance({ difficulty: next })}
+      />
+    );
+    const character = (
+      <SelectField
+        label={t('dance.character')}
+        value={resolved.spec.id}
+        data-testid="dance-character"
+        options={danceConfig.characters.enabled.map((id) => ({ value: id, label: t.raw(`dance.character.${id}`, undefined, id) }))}
+        onChange={(event) => {
+          setStageNotice(null);
+          updateDance({ characterId: event.target.value });
+        }}
+      />
+    );
+    body = (
+      <>
+        <div className="gk-dance-main">
+          <DanceStage
+            spec={resolved.spec}
+            mirror={prefs.mirror}
+            prefer3d={danceConfig.prefer3d}
+            frame={session.frame}
+            skinId={skinId}
+            onNotice={setStageNotice}
+            label={t('dance.stage.label', { character: t.raw(`dance.character.${resolved.spec.id}`, undefined, resolved.spec.id), move: current.name || t('dance.move.idle') })}
+          />
+          <div className="flex flex-col gap-1 px-3 py-2" data-testid="dance-guide" aria-live="off">
+            <p className="flex items-center gap-2">
+              <CountDots count={live.count} playing={live.playing} />
+              <span className="min-w-0 truncate font-display text-lg font-bold" data-testid="dance-move-name">
+                {current.name || t('dance.move.idle')}
+              </span>
+            </p>
+            {/* What to do, in words (work order §14.3 "동작별 안내"). */}
+            <p className="text-sm" data-testid="dance-move-guide">
+              {current.guide || t('dance.guide.idle')}
+            </p>
+            {upcoming.name ? (
+              <p className="truncate text-sm text-muted" data-testid="dance-next-move">
+                {t('dance.nextMove')}: {upcoming.name}
+              </p>
+            ) : null}
+          </div>
+          <LyricsStrip />
+        </div>
+
+        {session.status === 'offline' ? (
+          <Notice tone="info" quiet className="mx-3" testId="dance-offline">
+            {t('dance.offline')}
+          </Notice>
+        ) : null}
+        {notice ? (
+          <Notice tone="info" quiet className="mx-3" testId="dance-notice">
+            <span data-notice={notice}>{t(NOTICE_TEXT[notice])}</span>
+          </Notice>
+        ) : null}
+        {support === 'basic' ? (
+          <p className="px-3 text-sm text-muted" data-testid="dance-basic-note">
+            {t('dance.support.basicNote')}
+          </p>
+        ) : null}
+
+        {compact ? (
+          <div className="flex flex-col gap-2 px-3 pb-3 pt-2" data-testid="dance-controls">
+            {difficulty}
+            {character}
+          </div>
+        ) : (
+          <div className="flex flex-col px-3 pb-3">
+            {/* Phones can fold the controls away to give the character the screen (work order §14.1). */}
+            <button
+              type="button"
+              className="gk-focusable flex min-h-11 items-center justify-between gap-2 rounded-skin-md font-semibold md:hidden"
+              aria-expanded={controlsOpen}
+              aria-controls="gk-dance-controls"
+              data-testid="dance-controls-toggle"
+              onClick={() => setControlsOpen((open) => !open)}
+            >
+              {t('dance.controls')}
+              <Icon name={controlsOpen ? 'chevronDown' : 'chevronRight'} aria-hidden="true" />
+            </button>
+            <div id="gk-dance-controls" className={cn('flex flex-col gap-4 pt-1', !controlsOpen && 'max-md:hidden')} data-testid="dance-controls" data-open={controlsOpen}>
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium text-muted">{t('dance.difficulty')}</span>
+                {difficulty}
+                <p className="text-sm text-muted" data-testid="dance-difficulty-note">
+                  {t.raw(`dance.difficulty.${prefs.difficulty}Desc`)}
+                </p>
+              </div>
+              {character}
+              <Switch checked={prefs.mirror} onChange={(mirror) => updateDance({ mirror })} label={t('dance.mirror')} description={t('dance.mirror.desc')} testId="dance-mirror" />
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium text-muted">{t('dance.speed')}</span>
+                {session.speeds.length > 1 ? (
+                  <Segmented
+                    label={t('dance.speed')}
+                    size="sm"
+                    value={String(speed)}
+                    testId="dance-speed"
+                    options={session.speeds.map((value) => ({ value: String(value), label: t('dance.speed.value', { speed: value }) }))}
+                    onChange={(next) => updateDance({ speed: Number(next) })}
+                  />
+                ) : (
+                  <p className="text-sm text-muted" data-testid="dance-speed-unavailable">
+                    {t('dance.speed.unavailable')}
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium text-muted">{t('dance.section')}</span>
+                <Sections session={session} />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <span className="text-sm font-medium text-muted">{t('dance.tempo')}</span>
+                <TempoControls session={session} />
+              </div>
+              {cameraOn ? <CameraCoach timeline={timeline} beat={songBeat} beatsPerSecond={session.beatsPerSecond} playing={live.playing} /> : null}
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  return (
+    <section
+      className={cn('gk-dance-panel flex min-h-0 flex-col rounded-skin-lg border border-line bg-surface shadow-skin-sm max-md:rounded-none max-md:border-x-0', compact && 'gk-dance-panel--compact', className)}
+      aria-label={t('dance.title')}
+      data-testid="dance-panel"
+      data-status={session.status}
+      data-support={hasSong ? support : undefined}
+      data-source={timeline?.source}
+      data-difficulty={prefs.difficulty}
+      data-complexity={timeline?.complexity.score}
+      data-playing={live.playing}
+      data-move={live.move?.ref ?? ''}
+      data-beat={live.beat}
+      data-section={timeline ? live.sectionIndex : undefined}
+      data-speed={usePlayer.getState().controller ? speed : undefined}
+    >
+      {header}
+      {body}
+    </section>
+  );
+}

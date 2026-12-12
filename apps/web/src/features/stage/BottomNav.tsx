@@ -12,7 +12,7 @@ import { useUi, type StageTab } from '@/state/ui';
  * Bottom tabs of the phone layout (work order §3.1 "하단 탭 중심의 간단한 화면"). Larger screens
  * show every panel at once, so the tabs are hidden there.
  */
-export function BottomNav({ tab }: { tab: StageTab }) {
+export function BottomNav({ tab, withDance = false }: { tab: StageTab; withDance?: boolean }) {
   const t = useT();
   const waiting = useSession((state) => state.queue.items.length);
   const libraryOn = useFeature('favorites');
@@ -30,6 +30,7 @@ export function BottomNav({ tab }: { tab: StageTab }) {
     { id: 'search', icon: 'search', label: t('nav.search') },
     { id: 'queue', icon: 'queue', label: t('nav.queue'), badge: waiting },
     ...(lyricsOn ? [{ id: 'lyrics' as const, icon: 'lyrics' as const, label: t('nav.lyrics'), dot: lyricsReady && tab !== 'lyrics' ? t('nav.lyrics.available') : undefined }] : []),
+    ...(withDance ? [{ id: 'dance' as const, icon: 'dance' as const, label: t('nav.dance.short') }] : []),
     ...(libraryOn ? [{ id: 'library' as const, icon: 'star' as const, label: t('nav.library') }] : []),
   ];
 

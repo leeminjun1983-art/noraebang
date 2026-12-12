@@ -8,6 +8,7 @@ import { useLocale, useT } from '@/i18n/I18nProvider';
 import { useFeature } from '@/state/config';
 import { usePrefs } from '@/state/prefs';
 import { sendRoomCommand, useRoom, type RoomPageKind } from '@/state/room';
+import { screenDisplay } from '@/state/room-display';
 import { useSession } from '@/state/session';
 import { InviteCard, inviteUrl } from './InviteCard';
 import { roomErrorKey } from './messages';
@@ -251,13 +252,12 @@ function RoomIntro() {
   if (!enabled) return <Notice tone="info">{t('error.featureDisabled')}</Notice>;
 
   const open = () => {
-    const { prefs } = usePrefs.getState();
     void useRoom.getState().create({
       name: nickname || t('room.host'),
       device: 'screen',
       // The songs on this screen come along, and the screen keeps looking the way it does.
       queue: useSession.getState().queue,
-      display: { lyricsMode: prefs.lyrics.mode, lyricsTarget: prefs.lyrics.target, skin: prefs.skin },
+      display: screenDisplay(),
     });
   };
   const linkClass = 'gk-focusable inline-flex min-h-11 items-center gap-2 rounded-skin-pill border border-line bg-surface-alt px-4 font-semibold text-fg hover:border-primary-text';

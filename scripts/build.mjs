@@ -10,6 +10,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
+import { copyPoseAssets } from './copy-pose-assets.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const wanted = process.argv.slice(2);
@@ -77,6 +78,8 @@ for (const app of ['web', 'admin']) {
   const dir = resolve(root, 'apps', app);
   // A stale export must never be served next to a failed build.
   rmSync(resolve(dir, 'out'), { recursive: true, force: true });
+  // §16 — the pose estimator is served by the app itself (see scripts/copy-pose-assets.mjs).
+  if (app === 'web') copyPoseAssets();
   run(`build ${app}`, dir, 'pnpm', ['exec', 'next', 'build']);
   if (!existsSync(resolve(dir, 'out', 'index.html'))) {
     console.error(`✖ ${app}: export did not produce out/index.html`);

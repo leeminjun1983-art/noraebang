@@ -4,6 +4,7 @@ import './stage.css';
 import { useEffect, useRef } from 'react';
 import { Panel, Segmented, cn } from '@gk/ui';
 import { useLocale, useT } from '@/i18n/I18nProvider';
+import { DancePanel } from '@/features/dance/DancePanel';
 import { LibraryDataButtons, LibraryPanel } from '@/features/library/LibraryPanel';
 import { LyricsPanel } from '@/features/lyrics/LyricsPanel';
 import { PlayerPanel } from '@/features/player/PlayerPanel';
@@ -28,9 +29,10 @@ import { BottomNav } from './BottomNav';
  * Switch of the side column on screens that show several panels. Wide screens have the lyrics
  * under the video, so only tablets list them here.
  */
-function SideSwitch({ value, withLyrics, testId }: { value: BrowseView; withLyrics: boolean; testId: string }) {
+function SideSwitch({ value, withLyrics, withDance = true, testId }: { value: BrowseView; withLyrics: boolean; /** A phone remote has no dance coach: the screen of the room shows it. */ withDance?: boolean; testId: string }) {
   const t = useT();
   const libraryOn = useFeature('favorites');
+  const danceOn = useFeature('danceCoach');
   return (
     <Segmented
       label={t('nav.browse')}
@@ -41,27 +43,29 @@ function SideSwitch({ value, withLyrics, testId }: { value: BrowseView; withLyri
         { value: 'search' as const, label: t('nav.search'), icon: 'search' as const },
         ...(libraryOn ? [{ value: 'library' as const, label: t('nav.library'), icon: 'star' as const }] : []),
         ...(withLyrics ? [{ value: 'lyrics' as const, label: t('nav.lyrics'), icon: 'lyrics' as const }] : []),
+        ...(withDance && danceOn ? [{ value: 'dance' as const, label: t('nav.dance'), icon: 'dance' as const }] : []),
       ]}
     />
   );
 }
 
 /** "Find songs": search, or the songs saved in this browser. */
-function BrowsePanel({ browse }: { browse: BrowseView }) {
+function BrowsePanel({ browse, withDance }: { browse: BrowseView; withDance: boolean }) {
   const libraryOn = useFeature('favorites');
   const lyricsOn = useFeature('lyrics');
+  const danceOn = useFeature('danceCoach') && withDance;
   const view = browse === 'library' && libraryOn ? 'library' : 'search';
   return (
     <Panel testId="browse-panel" className="max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none">
       {/* Phones switch with the bottom tabs instead. */}
-      {libraryOn || lyricsOn ? (
+      {libraryOn || lyricsOn || danceOn ? (
         <div className="hidden border-b border-line p-2 md:block xl:hidden">
-          <SideSwitch value={view} withLyrics={lyricsOn} testId="side-switch" />
+          <SideSwitch value={view} withLyrics={lyricsOn} withDance={withDance} testId="side-switch" />
         </div>
       ) : null}
-      {libraryOn ? (
+      {libraryOn || danceOn ? (
         <div className="hidden border-b border-line p-2 xl:block">
-          <SideSwitch value={view} withLyrics={false} testId="browse-switch" />
+          <SideSwitch value={view} withLyrics={false} withDance={withDance} testId="browse-switch" />
         </div>
       ) : null}
       <div className={cn(view !== 'search' && 'hidden')}>
@@ -96,10 +100,13 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
   const searchOn = useFeature('search');
   const lyricsOn = useFeature('lyrics');
   const libraryOn = useFeature('favorites');
+  // The dance coach follows the video, so it lives where the video is: not on a phone remote.
+  const danceOn = useFeature('danceCoach') && variant === 'stage';
   const lyricsReady = useLyrics((state) => state.status === 'ready');
   // A panel the operator switched off cannot stay selected.
-  const tab = (chosenTab === 'lyrics' && !lyricsOn) || (chosenTab === 'library' && !libraryOn) ? 'search' : chosenTab;
-  const browse = (chosenBrowse === 'lyrics' && !lyricsOn) || (chosenBrowse === 'library' && !libraryOn) ? 'search' : chosenBrowse;
+  const tab = (chosenTab === 'lyrics' && !lyricsOn) || (chosenTab === 'library' && !libraryOn) || (chosenTab === 'dance' && !danceOn) ? 'search' : chosenTab;
+  const browse = (chosenBrowse === 'lyrics' && !lyricsOn) || (chosenBrowse === 'library' && !libraryOn) || (chosenBrowse === 'dance' && !danceOn) ? 'search' : chosenBrowse;
+  const dance = danceOn && browse === 'dance';
   const appRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<HTMLElement>(null);
   const configSettled = useConfig((state) => state.status !== 'loading');
@@ -150,6 +157,7 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
       data-tab={tab}
       data-browse={browse}
       data-lyrics={lyricsOn && playing && lyricsReady ? 'on' : 'off'}
+      data-dance={dance ? 'on' : 'off'}
       // Phones: with a song on screen the lyrics tab is a singing view — the video and the words only.
       data-focus={lyricsOn && playing && tab === 'lyrics' ? 'lyrics' : undefined}
     >
@@ -168,9 +176,22 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
         <section className="gk-stage-area gk-stage-area--queue" data-inactive={tab !== 'queue'} aria-label={t('nav.queue')}>
           <QueuePanel />
         </section>
-        <section className="gk-stage-area gk-stage-area--browse" data-inactive={tab === 'queue' || tab === 'lyrics'} data-side-hidden={browse === 'lyrics'} aria-label={t('nav.browse')}>
-          <BrowsePanel browse={browse} />
+        <section className="gk-stage-area gk-stage-area--browse" data-inactive={tab === 'queue' || tab === 'lyrics' || tab === 'dance'} data-side-hidden={browse === 'lyrics'} data-dance-hidden={dance} aria-label={t('nav.browse')}>
+          <BrowsePanel browse={browse} withDance={danceOn} />
         </section>
+        {dance ? (
+          // Dance mode (work order §14.1): the character and the practice controls take the place
+          // of the song finder; the video and the lyrics stay where they are.
+          <div className="gk-stage-area gk-stage-area--dance" data-inactive={tab !== 'dance'}>
+            <div className="hidden rounded-skin-lg border border-line bg-surface p-2 md:block xl:hidden">
+              <SideSwitch value={browse} withLyrics={lyricsOn} testId="dance-side-switch" />
+            </div>
+            <div className="hidden rounded-skin-lg border border-line bg-surface p-2 xl:block">
+              <SideSwitch value={browse} withLyrics={false} testId="dance-browse-switch" />
+            </div>
+            <DancePanel />
+          </div>
+        ) : null}
         {lyricsOn ? (
           // Its own block next to / below the video — never on top of it (work order §5.2, §7.1).
           <div className="gk-stage-area gk-stage-area--lyrics" data-inactive={tab !== 'lyrics'} data-side-hidden={browse !== 'lyrics'} data-idle={!playing} data-ready={lyricsReady}>
@@ -181,7 +202,7 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
           </div>
         ) : null}
       </main>
-      <BottomNav tab={tab} />
+      <BottomNav tab={tab} withDance={danceOn} />
     </div>
   );
 }

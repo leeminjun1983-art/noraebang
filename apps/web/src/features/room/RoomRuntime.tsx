@@ -1,13 +1,15 @@
 'use client';
 
 import { useEffect } from 'react';
-import type { RoomDisplay } from '@gk/rooms';
+import { sameDisplay, type RoomDisplay } from '@gk/rooms';
 import { toast } from '@gk/ui';
 import { useT } from '@/i18n/I18nProvider';
 import { useConfig } from '@/state/config';
 import { useLibrary } from '@/state/library';
 import { usePlayer } from '@/state/player';
 import { usePrefs } from '@/state/prefs';
+import { applyScreenDisplay, screenDisplay } from '@/state/room-display';
+import { isDanceMode, useUi } from '@/state/ui';
 import { setRoomNotifier, setTransportHandler, useRoom, type RoomPageKind } from '@/state/room';
 import { advance, useSession } from '@/state/session';
 import { roomClosedKey, roomErrorKey } from './messages';
@@ -64,10 +66,6 @@ function useRoomNetwork(): void {
   }, []);
 }
 
-const displayOfPrefs = (): RoomDisplay => {
-  const { lyrics, skin } = usePrefs.getState().prefs;
-  return { lyricsMode: lyrics.mode, lyricsTarget: lyrics.target, skin };
-};
 
 /**
  * What a screen (the TV, or the browser that opened the room) does for the room:
@@ -133,10 +131,11 @@ function useScreenDuties(): void {
     };
   }, [isScreen]);
 
-  // Lyrics mode, pronunciation script and skin of the screen belong to the room.
+  // Lyrics mode, pronunciation script, skin and the dance coach of the screen belong to the room.
   useEffect(() => {
     if (!isScreen) return;
-    const same = (a: RoomDisplay, b: RoomDisplay) => a.lyricsMode === b.lyricsMode && a.lyricsTarget === b.lyricsTarget && a.skin === b.skin;
+    const same = sameDisplay;
+    const displayOfPrefs = screenDisplay;
 
     // True while the room's values are being written here: that is not a change made on this screen.
     let applying = false;
@@ -144,8 +143,7 @@ function useScreenDuties(): void {
       if (same(display, displayOfPrefs())) return;
       applying = true;
       try {
-        usePrefs.getState().updateLyrics({ mode: display.lyricsMode, target: display.lyricsTarget });
-        usePrefs.getState().update({ skin: display.skin });
+        applyScreenDisplay(display);
       } finally {
         applying = false;
       }
@@ -158,9 +156,8 @@ function useScreenDuties(): void {
       if (display && display !== previous.snapshot?.display) applyRoom(display);
     });
     // Changed on this screen (its own lyrics switch, the skin dialog): the room learns it.
-    const stopPrefs = usePrefs.subscribe((next, previous) => {
+    const tellRoom = () => {
       if (applying) return;
-      if (next.prefs.lyrics.mode === previous.prefs.lyrics.mode && next.prefs.lyrics.target === previous.prefs.lyrics.target && next.prefs.skin === previous.prefs.skin) return;
       const room = useRoom.getState().snapshot?.display;
       const mine = displayOfPrefs();
       if (!room || same(room, mine)) return;
@@ -168,11 +165,25 @@ function useScreenDuties(): void {
       if (mine.lyricsMode !== room.lyricsMode) patch.lyricsMode = mine.lyricsMode;
       if (mine.lyricsTarget !== room.lyricsTarget) patch.lyricsTarget = mine.lyricsTarget;
       if (mine.skin !== room.skin) patch.skin = mine.skin;
+      if (mine.dance !== room.dance) patch.dance = mine.dance;
+      if (mine.danceDifficulty !== room.danceDifficulty) patch.danceDifficulty = mine.danceDifficulty;
+      if (mine.danceCharacter !== room.danceCharacter) patch.danceCharacter = mine.danceCharacter;
       void useRoom.getState().send({ type: 'display', patch });
+    };
+    const stopPrefs = usePrefs.subscribe((next, previous) => {
+      const a = next.prefs;
+      const b = previous.prefs;
+      if (a.lyrics.mode === b.lyrics.mode && a.lyrics.target === b.lyrics.target && a.skin === b.skin && a.dance.difficulty === b.dance.difficulty && a.dance.characterId === b.dance.characterId) return;
+      tellRoom();
+    });
+    // Dance mode switched on or off on this screen.
+    const stopUi = useUi.subscribe((next, previous) => {
+      if (isDanceMode(next) !== isDanceMode(previous)) tellRoom();
     });
     return () => {
       stopRoom();
       stopPrefs();
+      stopUi();
     };
   }, [isScreen]);
 }

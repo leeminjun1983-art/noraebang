@@ -75,6 +75,7 @@ export const STORAGE_KEYS = {
   history: 'gk.history.v1',
   searches: 'gk.searches.v1',
   lyricOffsets: 'gk.lyricOffsets.v1',
+  danceTempos: 'gk.danceTempos.v1',
   /** Plain mirrors read by the inline boot scripts before the app loads. */
   skinMirror: 'gk.skin',
   localeMirror: 'gk.locale',
