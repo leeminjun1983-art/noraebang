@@ -1,0 +1,14 @@
+{
+  "name": "@gk/dance-coach",
+  "version": "0.1.0",
+  "private": true,
+  "description": "M12 dance coach: rig, moves, routines, practice engine, pose scoring",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@gk/shared-types": "workspace:*"
+  }
+}

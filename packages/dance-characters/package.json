@@ -1,0 +1,19 @@
+{
+  "name": "@gk/dance-characters",
+  "version": "0.1.0",
+  "private": true,
+  "description": "M13 dance characters: appearance definitions and renderers",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./definitions": "./src/definitions.ts"
+  },
+  "dependencies": {
+    "three": "^0.187.0",
+    "@gk/dance-coach": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0"
+  }
+}

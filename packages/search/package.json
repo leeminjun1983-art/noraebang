@@ -1,0 +1,15 @@
+{
+  "name": "@gk/search",
+  "version": "0.1.0",
+  "private": true,
+  "description": "M02 global song search: providers, query planning, classification, ranking",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7",
+    "@gk/shared-types": "workspace:*"
+  }
+}

@@ -1,0 +1,31 @@
+# dependencies
+node_modules/
+
+# build output
+.next/
+out/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# local data (embedded database, uploads)
+/data/
+apps/server/data/
+
+# test output
+coverage/
+playwright-report/
+test-results/
+reports/tmp/
+reports/raw/
+
+# secrets — never commit real values (this repository is public)
+.env
+.env.*
+!.env.example
+
+# misc
+*.log
+.DS_Store
+.idea/
+.vscode/

@@ -1,0 +1,14 @@
+{
+  "name": "@gk/microphone",
+  "version": "0.1.0",
+  "private": true,
+  "description": "M09 experimental phone microphone over WebRTC",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@gk/shared-types": "workspace:*"
+  }
+}

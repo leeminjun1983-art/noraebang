@@ -1,0 +1,49 @@
+{
+  "name": "@gk/web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "User-facing karaoke web app (Next.js static export)",
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -p 3000",
+    "build": "next build",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "zustand": "^5.1.0",
+    "three": "^0.187.0",
+    "qrcode": "^1.5.4",
+    "@mediapipe/tasks-vision": "^1.4.0",
+    "zod": "^4.6.7",
+    "@gk/shared-types": "workspace:*",
+    "@gk/settings": "workspace:*",
+    "@gk/themes": "workspace:*",
+    "@gk/i18n": "workspace:*",
+    "@gk/ui": "workspace:*",
+    "@gk/search": "workspace:*",
+    "@gk/youtube-player": "workspace:*",
+    "@gk/queue": "workspace:*",
+    "@gk/lyrics": "workspace:*",
+    "@gk/pronunciation": "workspace:*",
+    "@gk/rooms": "workspace:*",
+    "@gk/tv-remote": "workspace:*",
+    "@gk/microphone": "workspace:*",
+    "@gk/car-mode": "workspace:*",
+    "@gk/dance-coach": "workspace:*",
+    "@gk/dance-characters": "workspace:*",
+    "@gk/advertising": "workspace:*",
+    "@gk/user-prefs": "workspace:*"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.19",
+    "postcss": "^8.5.35",
+    "autoprefixer": "^10.7.1",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.2.0",
+    "@types/three": "^0.187.0",
+    "@types/qrcode": "^1.5.6"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "@gk/lyrics",
+  "version": "0.1.0",
+  "private": true,
+  "description": "M05 lyrics model, LRC parsing, sync engine, rights-cleared catalog",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7",
+    "@gk/shared-types": "workspace:*"
+  }
+}

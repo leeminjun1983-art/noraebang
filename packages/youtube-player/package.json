@@ -1,0 +1,14 @@
+{
+  "name": "@gk/youtube-player",
+  "version": "0.1.0",
+  "private": true,
+  "description": "M03 YouTube IFrame Player API wrapper",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@gk/shared-types": "workspace:*"
+  }
+}

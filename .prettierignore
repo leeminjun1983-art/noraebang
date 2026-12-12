@@ -1,0 +1,10 @@
+node_modules
+.next
+out
+dist
+coverage
+reports
+playwright-report
+test-results
+pnpm-lock.yaml
+packages/i18n/locales/*.json

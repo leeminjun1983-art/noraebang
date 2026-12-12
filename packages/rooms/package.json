@@ -1,0 +1,16 @@
+{
+  "name": "@gk/rooms",
+  "version": "0.1.0",
+  "private": true,
+  "description": "M08 multi-user room domain: state, permissions, protocol",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7",
+    "@gk/shared-types": "workspace:*",
+    "@gk/queue": "workspace:*"
+  }
+}

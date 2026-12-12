@@ -1,0 +1,20 @@
+{
+  "name": "@gk/pronunciation",
+  "version": "0.1.0",
+  "private": true,
+  "description": "M06 pronunciation lyrics: per-language-pair adapters",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "kuromoji": "^0.1.2",
+    "pinyin-pro": "^3.29.5",
+    "cmu-pronouncing-dictionary": "^3.0.0",
+    "@gk/shared-types": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/kuromoji": "^0.1.3"
+  }
+}
