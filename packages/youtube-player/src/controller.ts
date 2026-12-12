@@ -39,6 +39,8 @@ export interface PlayerController {
   load(videoId: string, options?: { startSeconds?: number }): void;
   play(): void;
   pause(): void;
+  /** Start the video again from its beginning. */
+  restart(): void;
   seekTo(seconds: number): void;
   /** Current position in seconds (0 when nothing is loaded). */
   getCurrentTime(): number;
@@ -177,6 +179,12 @@ export function createPlayerController(options: PlayerControllerOptions): Player
     );
   };
 
+  const play = () => {
+    dispatch({ type: 'user-play' });
+    safely(undefined, (p) => p.playVideo());
+    if (state.status === 'loading') armAutoplayTimer();
+  };
+
   return {
     getState: () => state,
 
@@ -188,12 +196,12 @@ export function createPlayerController(options: PlayerControllerOptions): Player
       ensurePlayer();
     },
 
-    play() {
-      dispatch({ type: 'user-play' });
-      safely(undefined, (p) => p.playVideo());
-      if (state.status === 'loading') armAutoplayTimer();
-    },
+    play,
     pause: () => safely(undefined, (p) => p.pauseVideo()),
+    restart() {
+      safely(undefined, (p) => p.seekTo(0, true));
+      play();
+    },
     seekTo: (seconds) => safely(undefined, (p) => p.seekTo(Math.max(0, seconds), true)),
     getCurrentTime: () => safely(0, (p) => Number(p.getCurrentTime()) || 0),
     getDuration: () => safely(0, (p) => Number(p.getDuration()) || 0),

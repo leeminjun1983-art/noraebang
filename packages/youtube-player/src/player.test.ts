@@ -274,7 +274,8 @@ describe('M03 player controller [F-M03-01]', () => {
     controller.seekTo(-5);
     controller.seekTo(61.5);
     controller.setPlaybackRate(0.75);
-    expect(players[0]!.calls).toEqual(['pause', 'play', 'seek:0', 'seek:61.5', 'rate:0.75']);
+    controller.restart();
+    expect(players[0]!.calls).toEqual(['pause', 'play', 'seek:0', 'seek:61.5', 'rate:0.75', 'seek:0', 'play']);
     expect(controller.getCurrentTime()).toBe(42.5);
     expect(controller.getDuration()).toBe(200);
     expect(controller.getPlaybackRate()).toBe(1);
