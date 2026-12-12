@@ -7,15 +7,15 @@ import {
   scoreVideos,
   SEARCH_ERRORS,
   toVideo,
-  type ExclusionReason,
   type KeywordProfile,
   type ProviderResult,
   type RawVideo,
   type ScoredVideo,
-  type SearchOutcome,
+  type SearchApiResult,
   type SearchProvider,
   type SearchRules,
   type StepResult,
+  type VideoLookup,
 } from '@gk/search';
 import type { PublicSearchStatus, SearchState } from '@gk/settings';
 import { AppError, isVideoId, type Video } from '@gk/shared-types';
@@ -24,12 +24,9 @@ import type { ApiUsageService } from './api-usage';
 import type { ErrorLogService } from './error-log';
 import type { SettingsService } from './settings';
 
-export interface SearchResponse extends SearchOutcome {
-  /** True when every provider answer came from the cache. */
-  cached: boolean;
-  /** True for the built-in sample catalog — not real search results. */
-  sample: boolean;
-}
+/** Body of `GET /api/search` (shared with the browser: `@gk/search/api`). */
+export type SearchResponse = SearchApiResult;
+export type { VideoLookup };
 
 export interface HomeResponse {
   country: string | null;
@@ -38,15 +35,6 @@ export interface HomeResponse {
   /** Popular music videos of the country (empty when the provider cannot be asked). */
   popular: Video[];
   search: PublicSearchStatus;
-}
-
-export interface VideoLookup {
-  video: Video;
-  /** False when the provider could not be asked and only the id (and maybe the title) is known. */
-  known: boolean;
-  /** False when the provider reports that the video cannot be played in an embedded player here. */
-  playable: boolean;
-  reason: ExclusionReason | null;
 }
 
 export interface SearchAdminStatus {
