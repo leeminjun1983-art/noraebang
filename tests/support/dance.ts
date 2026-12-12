@@ -1,0 +1,153 @@
+import type { Page } from '@playwright/test';
+import { STANCE, landmarksFromRig, solvePose } from '@gk/dance-coach';
+import { expect, test as base, type AdminClient } from './e2e';
+import { presetFakeYouTube } from './fake-youtube';
+import { playSong } from './stage';
+
+/**
+ * Test doubles of the dance coach's browser tests (work order §14–§16):
+ *  - the camera is a canvas stream (no real device), and every request for it is counted;
+ *  - the pose estimator module (/pose/vision_bundle.mjs) is replaced by one that "sees" a person
+ *    standing in front of the camera — the real estimator needs a real camera picture
+ *    (docs/DEVICE_TESTS.md, D-M12-01).
+ */
+
+export const DANCE_SONG = { query: 'amazing grace', title: 'Traditional - Amazing Grace (Karaoke Version)' };
+export const OTHER_SONG = { query: 'amazing grace', title: 'Traditional - Amazing Grace (Lyrics)' };
+export const SONG_SECONDS = 240;
+
+export type CameraMode = 'allow' | 'deny' | 'missing';
+
+/** Replace the camera of the page. Call before the page is opened. */
+export async function installFakeCamera(page: Page, mode: CameraMode = 'allow'): Promise<void> {
+  await page.addInitScript((cameraMode) => {
+    const state = { calls: 0, mode: cameraMode, stopped: 0 };
+    (window as unknown as { __gkCamera: typeof state }).__gkCamera = state;
+    if (cameraMode === 'missing') {
+      Object.defineProperty(navigator, 'mediaDevices', { value: undefined, configurable: true });
+      return;
+    }
+    navigator.mediaDevices.getUserMedia = async () => {
+      state.calls += 1;
+      if (state.mode === 'deny') throw new DOMException('Permission denied', 'NotAllowedError');
+      const canvas = document.createElement('canvas');
+      canvas.width = 640;
+      canvas.height = 480;
+      const context = canvas.getContext('2d')!;
+      let tick = 0;
+      setInterval(() => {
+        tick += 1;
+        context.fillStyle = tick % 2 ? '#335577' : '#335578';
+        context.fillRect(0, 0, 640, 480);
+      }, 60);
+      const stream = canvas.captureStream(15);
+      for (const track of stream.getTracks()) {
+        const stop = track.stop.bind(track);
+        track.stop = () => {
+          state.stopped += 1;
+          stop();
+        };
+      }
+      return stream;
+    };
+  }, mode);
+}
+
+export async function cameraState(page: Page): Promise<{ calls: number; stopped: number }> {
+  return page.evaluate(() => {
+    const state = (window as unknown as { __gkCamera: { calls: number; stopped: number } }).__gkCamera;
+    return { calls: state.calls, stopped: state.stopped };
+  });
+}
+
+/** Replace the pose estimator by one that reports a standing person (or fails to load). */
+export async function installFakePoseEngine(page: Page, mode: 'person' | 'broken' = 'person'): Promise<{ loads: () => number }> {
+  let loads = 0;
+  const landmarks = landmarksFromRig(solvePose(STANCE));
+  await page.route('**/pose/vision_bundle.mjs', async (route) => {
+    loads += 1;
+    if (mode === 'broken') return route.fulfill({ status: 500, contentType: 'text/plain', body: 'unavailable' });
+    return route.fulfill({
+      status: 200,
+      contentType: 'text/javascript',
+      body: `
+        const LANDMARKS = ${JSON.stringify(landmarks)};
+        export const FilesetResolver = { forVisionTasks: async (base) => ({ base }) };
+        export const PoseLandmarker = {
+          createFromOptions: async (fileset, options) => {
+            window.__gkPose = { options, detections: 0, closed: false };
+            return {
+              detectForVideo: () => { window.__gkPose.detections += 1; return { landmarks: [LANDMARKS] }; },
+              close: () => { window.__gkPose.closed = true; },
+            };
+          },
+        };`,
+    });
+  });
+  return { loads: () => loads };
+}
+
+export const dancePanel = (page: Page) => page.getByTestId('dance-panel');
+export const danceStage = (page: Page) => page.getByTestId('dance-stage');
+
+/** Play the test song (long enough to practise with) and switch Dance Coach on. */
+export async function openDance(page: Page, options: { locale?: string; song?: { query: string; title: string } } = {}): Promise<void> {
+  await presetFakeYouTube(page, { defaultDuration: SONG_SECONDS });
+  await page.goto(`/${options.locale ?? 'en'}/`);
+  const song = options.song ?? DANCE_SONG;
+  await playSong(page, song.query, song.title);
+  await page.getByTestId('dance-toggle').click();
+  await expect(dancePanel(page)).toHaveAttribute('data-status', /ready|offline/);
+}
+
+export async function panelNumber(page: Page, attribute: string): Promise<number> {
+  return Number(await dancePanel(page).getAttribute(attribute));
+}
+
+/** A choreography document made of library moves: `parts` parts of four bars each, back to back. */
+export function choreography(options: { bpm?: number; durationSec?: number; parts?: number } = {}) {
+  const parts = options.parts ?? 2;
+  return {
+    bpm: options.bpm ?? 120,
+    firstBeatSec: 0,
+    durationSec: options.durationSec ?? 16,
+    sections: Array.from({ length: parts }, (_, index) => ({
+      name: index % 2 === 0 ? `Verse ${index / 2 + 1}` : `Chorus ${(index + 1) / 2}`,
+      startBeat: index * 16,
+      moves: {
+        easy: ['side-point', 'side-point', 'heart-sway', 'heart-sway'],
+        medium: ['diagonal-point', 'diagonal-point', 'hip-pop', 'hip-pop'],
+        hard: ['spin-point', 'diagonal-point', 'run-pose', 'hip-pop'],
+      },
+    })),
+    customMoves: [],
+  };
+}
+
+export interface DanceAdmin {
+  /** Register choreography as the operator; removed again after the test. */
+  register: (input: { title: string; videoIds: string[]; document: unknown }) => Promise<{ id: string }>;
+  block: (videoId: string) => Promise<void>;
+}
+
+/** Remove everything tests stored about dance on the worker's server. */
+export async function cleanDanceData(admin: AdminClient): Promise<void> {
+  const overview = await admin.get<{ choreographies: Array<{ id: string }>; blocked: Array<{ videoId: string }> }>('/dance');
+  for (const entry of overview.choreographies) await admin.delete(`/dance/choreographies/${entry.id}`);
+  for (const entry of overview.blocked) await admin.delete(`/dance/blocked/${entry.videoId}`);
+}
+
+/** The shared fixtures plus `danceAdmin`: tests that store dance data leave none behind. */
+export const test = base.extend<{ danceAdmin: DanceAdmin }>({
+  danceAdmin: async ({ admin }, use) => {
+    await use({
+      register: (input) => admin.post<{ id: string }>('/dance/choreographies', { ...input, artist: '', rightsNote: 'Made for the automated tests', rightsConfirmed: true }),
+      block: async (videoId) => {
+        await admin.put(`/dance/blocked/${videoId}`, { note: 'test' });
+      },
+    });
+    await cleanDanceData(admin);
+  },
+});
+
+export { expect };
