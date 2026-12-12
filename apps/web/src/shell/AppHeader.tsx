@@ -48,15 +48,16 @@ export function AppHeader({ center, actions, settingsExtra, homeHref, stickyFrom
       <div className="mx-auto flex w-full max-w-[120rem] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 md:flex-nowrap md:px-5">
         <a href={homeHref ?? `/${locale}/`} className="gk-focusable order-1 flex shrink-0 items-center gap-2 rounded-skin-md" data-testid="app-logo">
           <LogoMark />
-          <span className="font-display text-lg font-bold leading-tight tracking-tight max-[359px]:sr-only">{t('app.name')}</span>
+          {/* Phones: the mark alone, so that the buttons and the search box need two rows, not three. */}
+          <span className="font-display text-lg font-bold leading-tight tracking-tight max-[479px]:sr-only">{t('app.name')}</span>
         </a>
 
         {center ? <div className="order-3 w-full min-w-0 md:order-2 md:mx-2 md:w-auto md:flex-1">{center}</div> : <div className="order-2 hidden flex-1 md:block" />}
 
         <div className="order-2 ms-auto flex shrink-0 items-center gap-1 md:order-3 md:ms-0">
           {actions}
-          <Button variant="ghost" icon="globe" onClick={() => setDialog('language')} aria-label={`${t('nav.language')}: ${getLocaleInfo(locale).name}`} data-testid="open-language" className="px-2.5">
-            <span className="text-sm font-bold uppercase" aria-hidden="true">
+          <Button variant="ghost" icon="globe" onClick={() => setDialog('language')} aria-label={`${t('nav.language')}: ${getLocaleInfo(locale).name}`} data-testid="open-language" className="min-w-11 px-2.5">
+            <span className="text-sm font-bold uppercase max-[359px]:hidden" aria-hidden="true">
               {locale}
             </span>
           </Button>

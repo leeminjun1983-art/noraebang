@@ -8,6 +8,9 @@ import { LibraryDataButtons, LibraryPanel } from '@/features/library/LibraryPane
 import { LyricsPanel } from '@/features/lyrics/LyricsPanel';
 import { PlayerPanel } from '@/features/player/PlayerPanel';
 import { QueuePanel } from '@/features/queue/QueuePanel';
+import { RemotePlayerPanel } from '@/features/room/RemotePlayerPanel';
+import { RoomButton, RoomStatusBar } from '@/features/room/RoomButton';
+import { RoomRuntime } from '@/features/room/RoomRuntime';
 import { SearchBox } from '@/features/search/SearchBox';
 import { SearchPanel } from '@/features/search/SearchPanel';
 import { AppHeader } from '@/shell/AppHeader';
@@ -15,6 +18,7 @@ import { useConfig, useFeature, useSearchCountry } from '@/state/config';
 import { syncLibraryAcrossTabs, useLibrary } from '@/state/library';
 import { useLyrics } from '@/state/lyrics';
 import { usePrefs } from '@/state/prefs';
+import { useRoom } from '@/state/room';
 import { useSearch } from '@/state/search';
 import { syncSessionAcrossTabs, useSession } from '@/state/session';
 import { useUi, type BrowseView } from '@/state/ui';
@@ -76,8 +80,12 @@ function BrowsePanel({ browse }: { browse: BrowseView }) {
  * The start screen (work order §3): search → pick → play now or reserve → sing → next song.
  * Search, the player and the queue live on one page so the video keeps playing while the user
  * searches and reserves. The panels are arranged by screen size in `stage.css`.
+ *
+ * `remote` is the same screen on a phone that joined a room (work order §9.1): search, queue,
+ * lyrics and library work as here, but there is no video — the screen of the room plays it, and
+ * the phone controls it. The page that shows the remote has joined the room before this renders.
  */
-export function StageScreen() {
+export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote' }) {
   const t = useT();
   const locale = useLocale();
   const { country } = useSearchCountry(locale);
@@ -97,16 +105,22 @@ export function StageScreen() {
   const configSettled = useConfig((state) => state.status !== 'loading');
   const prefsReady = usePrefs((state) => state.hydrated);
 
+  const roomPhase = useRoom((state) => state.phase);
+
   useEffect(() => {
-    useSession.getState().hydrate();
     useLibrary.getState().hydrate();
-    const stopSession = syncSessionAcrossTabs();
     const stopLibrary = syncLibraryAcrossTabs();
+    if (variant !== 'stage') return stopLibrary;
+    // A browser that opened a room comes back to it (as its screen); otherwise it sings alone
+    // with the songs saved here.
+    const room = useRoom.getState();
+    if (!(room.init('stage') && room.resume())) useSession.getState().hydrate();
+    const stopSession = syncSessionAcrossTabs();
     return () => {
       stopSession();
       stopLibrary();
     };
-  }, []);
+  }, [variant]);
 
   // The height of the video block, for panels that fill the rest of a phone screen (the lyrics).
   useEffect(() => {
@@ -130,6 +144,8 @@ export function StageScreen() {
       ref={appRef}
       className="gk-app gk-app--fixed"
       data-testid="stage"
+      data-variant={variant}
+      data-room={roomPhase}
       data-phase={phase}
       data-tab={tab}
       data-browse={browse}
@@ -140,12 +156,14 @@ export function StageScreen() {
       <a href="#main" className="gk-skip-link">
         {t('a11y.skipToContent')}
       </a>
-      <AppHeader center={<SearchBox />} stickyFrom="md" settingsExtra={<LibraryDataButtons />} />
+      <RoomRuntime kind={variant} />
+      <AppHeader center={<SearchBox />} actions={<RoomButton kind={variant} />} stickyFrom="md" settingsExtra={<LibraryDataButtons />} />
+      <RoomStatusBar />
       <main id="main" className="gk-stage">
-        <h1 className="sr-only">{t('app.name')}</h1>
+        <h1 className="sr-only">{variant === 'remote' ? t('remote.title') : t('app.name')}</h1>
         {/* On phones the video stays on screen while the panels below scroll. */}
         <section ref={playerRef} className={cn('gk-stage-area gk-stage-area--player', playing && 'gk-stage-sticky')} aria-label={t('nav.nowPlaying')}>
-          <PlayerPanel />
+          {variant === 'remote' ? <RemotePlayerPanel /> : <PlayerPanel />}
         </section>
         <section className="gk-stage-area gk-stage-area--queue" data-inactive={tab !== 'queue'} aria-label={t('nav.queue')}>
           <QueuePanel />
