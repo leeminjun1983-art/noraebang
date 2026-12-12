@@ -171,6 +171,37 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX rooms_expires_idx ON rooms (expires_at);
     `,
   },
+  {
+    id: '005_dance',
+    sql: `
+      -- M12: choreography registered by the operator. A row exists only with a confirmed right to use it.
+      CREATE TABLE choreographies (
+        id text PRIMARY KEY,
+        title text NOT NULL,
+        artist text NOT NULL DEFAULT '',
+        document jsonb NOT NULL,
+        rights_note text NOT NULL,
+        rights_confirmed_at timestamptz NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+
+      -- Which choreography belongs to which video (a video has at most one).
+      CREATE TABLE choreography_videos (
+        video_id text PRIMARY KEY,
+        choreography_id text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX choreography_videos_choreography_idx ON choreography_videos (choreography_id);
+
+      -- Videos for which the operator switched the dance coach off.
+      CREATE TABLE dance_blocked_videos (
+        video_id text PRIMARY KEY,
+        note text NOT NULL DEFAULT '',
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

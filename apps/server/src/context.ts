@@ -3,6 +3,7 @@ import type { Db } from './db';
 import type { Env } from './env';
 import type { AdminAuthService } from './services/admin-auth';
 import type { ApiUsageService } from './services/api-usage';
+import type { DanceService } from './services/dance';
 import type { ErrorLogService } from './services/error-log';
 import type { LyricsService } from './services/lyrics';
 import type { PronunciationService } from './services/pronunciation';
@@ -29,4 +30,5 @@ export interface ServerContext {
   lyrics: LyricsService;
   pronunciation: PronunciationService;
   rooms: RoomService;
+  dance: DanceService;
 }

@@ -477,6 +477,9 @@ importers:
 
   packages/settings:
     dependencies:
+      '@gk/dance-characters':
+        specifier: workspace:*
+        version: link:../dance-characters
       '@gk/pronunciation':
         specifier: workspace:*
         version: link:../pronunciation

@@ -5,12 +5,14 @@ import { FeatureFlagsSchema } from './schemas/features';
 import { ThemesConfigSchema } from './schemas/themes';
 import { LyricsConfigSchema, PronunciationConfigSchema } from './schemas/pronunciation';
 import { RoomsConfigSchema } from './schemas/rooms';
+import { DanceConfigSchema } from './schemas/dance';
 
 export * from './registry';
 export * from './schemas/features';
 export * from './schemas/themes';
 export * from './schemas/pronunciation';
 export * from './schemas/rooms';
+export * from './schemas/dance';
 export * from './public';
 
 /**
@@ -80,6 +82,15 @@ export const SETTINGS = {
     description: 'How many people fit in a room, how many rooms the server keeps, when an unused room is removed, and what guests may do in a new room.',
     descriptionKo: '한 룸의 최대 인원, 서버가 유지할 룸 수, 쓰지 않는 룸을 지우는 시간, 새 룸에서 손님에게 허용할 조작을 정합니다.',
     schema: RoomsConfigSchema,
+  }),
+  'dance.config': defineSetting({
+    key: 'dance.config',
+    module: 'M12',
+    title: 'Dance Coach and characters',
+    titleKo: '댄스 코치·캐릭터 설정',
+    description: 'Characters on offer and the default character, practice moves for songs without registered choreography, the default tempo, the 3D view, and where the pose model for camera analysis is loaded from.',
+    descriptionKo: '제공할 캐릭터와 기본 캐릭터, 안무가 등록되지 않은 곡의 기본 연습 동작 제공 여부, 기본 템포, 3D 화면 사용 여부, 카메라 분석용 자세 인식 모델을 불러올 위치를 정합니다.',
+    schema: DanceConfigSchema,
   }),
 } as const;
 

@@ -2,6 +2,7 @@ import { isCountryCode } from '@gk/shared-types';
 import { DEFAULT_FEATURES, sanitizeFeatures, type FeatureFlags } from './features';
 import { defaultThemesConfig, sanitizeThemesConfig, type ThemesConfig } from './themes-config';
 import { defaultPronunciationConfig, sanitizePronunciationConfig, type PronunciationConfig } from './pronunciation-config';
+import { defaultDanceConfig, sanitizeDanceConfig, type DanceConfig } from './dance-config';
 
 /**
  * The subset of configuration the browser needs, assembled by the server (`GET /api/config`).
@@ -32,6 +33,8 @@ export interface PublicConfig {
   search: PublicSearchStatus;
   /** M06: converters switched off by the operator and the default script per app language. */
   pronunciation: PronunciationConfig;
+  /** M12 / M13: characters on offer, practice routine, view. */
+  dance: DanceConfig;
 }
 
 export function defaultPublicConfig(version = '0.0.0'): PublicConfig {
@@ -42,6 +45,7 @@ export function defaultPublicConfig(version = '0.0.0'): PublicConfig {
     geo: { country: null },
     search: { state: 'unknown', sample: false },
     pronunciation: defaultPronunciationConfig(),
+    dance: defaultDanceConfig(),
   };
 }
 
@@ -68,5 +72,6 @@ export function sanitizePublicConfig(raw: unknown, fallbackVersion = '0.0.0'): P
     geo: { country: isCountryCode(geo.country) ? geo.country : null },
     search: sanitizeSearchStatus(source.search),
     pronunciation: sanitizePronunciationConfig(source.pronunciation),
+    dance: sanitizeDanceConfig(source.dance),
   };
 }

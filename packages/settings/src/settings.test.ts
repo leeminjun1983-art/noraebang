@@ -5,6 +5,8 @@ import {
   FEATURE_NAMES,
   FeatureFlagsSchema,
   defaultPronunciationConfig,
+  defaultDanceConfig,
+  sanitizeDanceConfig,
   defaultPublicConfig,
   defaultScriptFor,
   defaultSetting,
@@ -81,6 +83,7 @@ describe('M14 browser-side settings [F-M14-05]', () => {
     expect(Object.keys(FeatureFlagsSchema.shape)).toEqual(FEATURE_NAMES);
     expect(defaultSetting('themes.config')).toEqual(defaultThemesConfig());
     expect(defaultSetting('pronunciation.config')).toEqual(defaultPronunciationConfig());
+    expect(defaultSetting('dance.config')).toEqual(defaultDanceConfig());
     expect(defaultPublicConfig('1.2.3')).toEqual({
       version: '1.2.3',
       features: DEFAULT_FEATURES,
@@ -88,6 +91,7 @@ describe('M14 browser-side settings [F-M14-05]', () => {
       geo: { country: null },
       search: { state: 'unknown', sample: false },
       pronunciation: defaultPronunciationConfig(),
+      dance: defaultDanceConfig(),
     });
   });
 
@@ -165,10 +169,13 @@ describe('M14 browser-side settings [F-M14-05]', () => {
       geo: { country: 'KR' },
       search: { state: 'not_configured', sample: false },
       pronunciation: { disabledAdapters: ['ko-katakana'], defaults: { ko: 'hangul', ja: 'latin' }, fallback: 'latin' },
+      dance: { characters: { enabled: ['basic', 'ninja'], defaultId: 'ninja' }, basicPractice: false, defaultBpm: 128, prefer3d: false, cameraModelPath: '/pose/model.task' },
     };
     expect(sanitizePublicConfig(payload)).toEqual(payload);
     // …and whatever the strict schema accepts, the browser reader accepts as well.
     expect(parseSetting('themes.config', payload.themes)).toEqual({ ok: true, value: payload.themes });
+    expect(parseSetting('dance.config', payload.dance)).toEqual({ ok: true, value: payload.dance });
+    expect(sanitizeDanceConfig({ characters: { enabled: ['ghost'], defaultId: 'idol' }, defaultBpm: 999, cameraModelPath: '//evil.example/x' })).toEqual({ ...defaultDanceConfig(), characters: { enabled: ['basic'], defaultId: 'basic' } });
   });
 
   it('a damaged payload falls back field by field and never throws', () => {
@@ -191,6 +198,7 @@ describe('M14 browser-side settings [F-M14-05]', () => {
       geo: { country: null },
       search: { state: 'unknown', sample: false },
       pronunciation: defaultPronunciationConfig(),
+      dance: defaultDanceConfig(),
     });
     expect(sanitizePublicConfig({ themes: { enabled: [] } })?.themes).toEqual(defaultThemesConfig());
     expect(sanitizeFeatures(undefined)).toEqual(DEFAULT_FEATURES);

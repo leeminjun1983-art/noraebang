@@ -17,6 +17,7 @@ import { buildCspDirectives, PERMISSIONS_POLICY } from './http/security';
 import { registerStatic, resolveStaticDirs } from './http/static';
 import { connectLyricsProvider } from './providers/lyrics-provider';
 import { registerAdminRoutes } from './routes/admin';
+import { registerDanceRoutes } from './routes/dance';
 import { registerLyricsRoutes } from './routes/lyrics';
 import { registerPublicRoutes } from './routes/public';
 import { registerRoomRoutes } from './routes/rooms';
@@ -24,6 +25,7 @@ import { registerSearchRoutes } from './routes/search';
 import { AdminAuthService } from './services/admin-auth';
 import { ApiUsageService } from './services/api-usage';
 import { ErrorLogService } from './services/error-log';
+import { DanceService } from './services/dance';
 import { LyricsService } from './services/lyrics';
 import { PronunciationService } from './services/pronunciation';
 import { QaReportService } from './services/qa-report';
@@ -145,6 +147,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
         void errorLog.record({ source: 'server', level: 'warn', module: 'M08', code: problem.code, message: problem.message, context: problem.detail });
       },
     }),
+    dance: new DanceService(db, settings),
   };
   await ctx.apiUsage.warmUp();
   // Expired search answers are removed at start and on a timer, not only while people search.
@@ -220,6 +223,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   await registerPublicRoutes(app, ctx);
   await registerSearchRoutes(app, ctx);
   await registerLyricsRoutes(app, ctx);
+  await registerDanceRoutes(app, ctx);
   await registerRoomRoutes(app, ctx);
   await registerAdminRoutes(app, ctx);
   await registerStatic(app, resolveStaticDirs(env, serverDir));

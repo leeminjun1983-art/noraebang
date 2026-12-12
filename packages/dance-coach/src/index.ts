@@ -21,5 +21,6 @@ export * from './choreography';
 export * from './timeline';
 export * from './clock';
 export * from './practice';
+export * from './info';
 export * from './scoring';
 export * from './errors';
