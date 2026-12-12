@@ -1,0 +1,182 @@
+'use client';
+
+import { create } from 'zustand';
+import { parseSearchResult, parseVideoList, parseVideoLookup, SEARCH_ERRORS, type VideoLookup } from '@gk/search/api';
+import { sanitizeSearchStatus, type PublicSearchStatus } from '@gk/settings/public';
+import { AppError, COMMON_ERRORS, isAppError, parseYouTubeVideoId, type Video } from '@gk/shared-types';
+import { api } from '@/lib/api';
+import { useConfig } from './config';
+import { useLibrary } from './library';
+
+export type LoadStatus = 'idle' | 'loading' | 'done' | 'error';
+
+/** Client-side code for "the pasted text is not a YouTube link". */
+export const LINK_INVALID = 'LINK_INVALID';
+
+export interface LinkState {
+  status: LoadStatus;
+  videoId: string | null;
+  lookup: VideoLookup | null;
+  errorCode: string | null;
+}
+
+export interface HomeState {
+  status: LoadStatus;
+  country: string | null;
+  quickSearches: string[];
+  popular: Video[];
+}
+
+interface SearchState {
+  /** Text in the search box. */
+  input: string;
+  /** The query whose results are shown. */
+  query: string;
+  status: LoadStatus;
+  results: Video[];
+  partial: boolean;
+  sample: boolean;
+  errorCode: string | null;
+  /** "Add by link" lookup. */
+  link: LinkState;
+  /** Start-screen content: quick searches and popular songs. */
+  home: HomeState;
+  /** What the server last said about the search provider (null = not heard yet). */
+  provider: PublicSearchStatus | null;
+  setInput: (text: string) => void;
+  search: (text: string, country: string | null) => Promise<void>;
+  lookupLink: (text: string, country: string | null) => Promise<void>;
+  /** Back to the start screen (recommendations). */
+  clear: () => void;
+  clearLink: () => void;
+  loadHome: (country: string | null) => Promise<void>;
+}
+
+const IDLE_LINK: LinkState = { status: 'idle', videoId: null, lookup: null, errorCode: null };
+
+const countryParam = (country: string | null) => (country && /^[A-Za-z]{2}$/.test(country) ? `country=${country.toUpperCase()}` : '');
+const codeOf = (error: unknown): string => (isAppError(error) ? error.code : COMMON_ERRORS.INTERNAL_ERROR);
+const malformed = () => new AppError(COMMON_ERRORS.INTERNAL_ERROR, 'Malformed search response', { module: 'M02' });
+
+/** Only an answer to the newest request may change the screen. */
+let searchRun = 0;
+let searchAbort: AbortController | null = null;
+let linkRun = 0;
+let homeRun = 0;
+
+/** True when the text is a YouTube address (a bare word is always treated as a search). */
+export function looksLikeYouTubeLink(text: string): boolean {
+  return /(^|[/.\s])(youtube\.com|youtube-nocookie\.com|youtu\.be)\//i.test(text.trim());
+}
+
+export const useSearch = create<SearchState>((set, get) => ({
+  input: '',
+  query: '',
+  status: 'idle',
+  results: [],
+  partial: false,
+  sample: false,
+  errorCode: null,
+  link: IDLE_LINK,
+  home: { status: 'idle', country: null, quickSearches: [], popular: [] },
+  provider: null,
+
+  setInput: (text) => set({ input: text.slice(0, 200) }),
+
+  search: async (text, country) => {
+    const query = text.trim().replace(/\s+/g, ' ').slice(0, 200);
+    if (!query) return;
+    const run = ++searchRun;
+    searchAbort?.abort();
+    const abort = new AbortController();
+    searchAbort = abort;
+    set({ input: query, query, status: 'loading', results: [], partial: false, errorCode: null, link: IDLE_LINK });
+    try {
+      const params = [`q=${encodeURIComponent(query)}`, countryParam(country)].filter(Boolean).join('&');
+      const parsed = parseSearchResult(await api<unknown>(`/api/search?${params}`, { signal: abort.signal }));
+      if (!parsed) throw malformed();
+      if (run !== searchRun) return;
+      set({ status: 'done', results: parsed.results, partial: parsed.partial, sample: parsed.sample, provider: { state: 'ready', sample: parsed.sample } });
+      if (useConfig.getState().config.features.favorites) useLibrary.getState().addSearch(query);
+    } catch (error) {
+      if (run !== searchRun) return;
+      const errorCode = codeOf(error);
+      const provider = get().provider;
+      const sample = provider?.sample ?? false;
+      set({
+        status: 'error',
+        errorCode,
+        provider:
+          errorCode === SEARCH_ERRORS.SEARCH_PROVIDER_NOT_CONFIGURED
+            ? { state: 'not_configured', sample }
+            : errorCode === SEARCH_ERRORS.SEARCH_QUOTA_EXCEEDED
+              ? { state: 'quota_exceeded', sample }
+              : provider,
+      });
+    }
+  },
+
+  lookupLink: async (text, country) => {
+    const videoId = parseYouTubeVideoId(text);
+    const run = ++linkRun;
+    if (!videoId) {
+      set({ link: { status: 'error', videoId: null, lookup: null, errorCode: LINK_INVALID } });
+      return;
+    }
+    set({ link: { status: 'loading', videoId, lookup: null, errorCode: null } });
+    try {
+      const params = countryParam(country);
+      const lookup = parseVideoLookup(await api<unknown>(`/api/videos/${encodeURIComponent(videoId)}${params ? `?${params}` : ''}`));
+      if (!lookup || lookup.video.videoId !== videoId) throw malformed();
+      if (run !== linkRun) return;
+      set({ link: { status: 'done', videoId, lookup, errorCode: null } });
+    } catch (error) {
+      if (run !== linkRun) return;
+      const errorCode = codeOf(error);
+      // The server said no: the video does not exist, or the operator turned the feature off.
+      const refused: readonly string[] = [SEARCH_ERRORS.SEARCH_VIDEO_NOT_FOUND, COMMON_ERRORS.FEATURE_DISABLED, COMMON_ERRORS.VALIDATION_FAILED];
+      if (refused.includes(errorCode)) {
+        set({ link: { status: 'error', videoId, lookup: null, errorCode } });
+        return;
+      }
+      // The server could not be asked (offline, busy): the id alone is enough for the player, so
+      // the song can still be added. It is titled when it plays and skipped if it cannot be played.
+      const video: Video = { videoId, title: '', channelId: '', channelTitle: '', durationSec: null, kind: 'other', trusted: false, songTitle: '', artist: '' };
+      set({ link: { status: 'done', videoId, lookup: { video, known: false, playable: true, reason: null }, errorCode: null } });
+    }
+  },
+
+  clear: () => {
+    searchRun += 1;
+    searchAbort?.abort();
+    searchAbort = null;
+    set({ input: '', query: '', status: 'idle', results: [], partial: false, errorCode: null, link: IDLE_LINK });
+  },
+
+  clearLink: () => {
+    linkRun += 1;
+    set({ link: IDLE_LINK });
+  },
+
+  loadHome: async (country) => {
+    const run = ++homeRun;
+    set((state) => ({ home: { ...state.home, status: 'loading' } }));
+    try {
+      const params = countryParam(country);
+      const raw = await api<unknown>(`/api/search/home${params ? `?${params}` : ''}`, { timeoutMs: 10_000 });
+      if (run !== homeRun) return;
+      const body = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;
+      const quickSearches = Array.isArray(body.quickSearches)
+        ? body.quickSearches.filter((item): item is string => typeof item === 'string' && item.trim() !== '').map((item) => item.slice(0, 100)).slice(0, 12)
+        : [];
+      set({
+        home: { status: 'done', country, quickSearches, popular: parseVideoList(body.popular, 12) },
+        provider: body.search !== undefined ? sanitizeSearchStatus(body.search) : get().provider,
+      });
+    } catch {
+      if (run !== homeRun) return;
+      // Recommendations are optional: without them the start screen still offers search and links.
+      set({ home: { status: 'error', country, quickSearches: [], popular: [] } });
+    }
+  },
+}));

@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react';
 import { getLocaleInfo } from '@gk/i18n';
-import { Button } from '@gk/ui';
+import { Button, cn } from '@gk/ui';
 import { useLocale, useT } from '@/i18n/I18nProvider';
 import { LanguageDialog } from './LanguageDialog';
 import { SettingsDialog } from './SettingsDialog';
@@ -30,16 +30,21 @@ export interface AppHeaderProps {
   settingsExtra?: ReactNode;
   /** Where the logo links to; defaults to the localized start screen. */
   homeHref?: string;
+  /**
+   * `md`: on phones the header scrolls away with the page (the start screen keeps the video on
+   * screen instead); from tablet size up it stays on top. Default: always on top.
+   */
+  stickyFrom?: 'always' | 'md';
 }
 
-export function AppHeader({ center, actions, settingsExtra, homeHref }: AppHeaderProps) {
+export function AppHeader({ center, actions, settingsExtra, homeHref, stickyFrom = 'always' }: AppHeaderProps) {
   const t = useT();
   const locale = useLocale();
   const [dialog, setDialog] = useState<'language' | 'skin' | 'settings' | null>(null);
   const close = () => setDialog(null);
 
   return (
-    <header className="pt-safe sticky top-0 z-30 border-b border-line bg-canvas/95 backdrop-blur" data-testid="app-header">
+    <header className={cn('pt-safe z-30 border-b border-line bg-canvas/95 backdrop-blur', stickyFrom === 'md' ? 'md:sticky md:top-0' : 'sticky top-0')} data-testid="app-header">
       <div className="mx-auto flex w-full max-w-[120rem] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 md:flex-nowrap md:px-5">
         <a href={homeHref ?? `/${locale}/`} className="gk-focusable order-1 flex shrink-0 items-center gap-2 rounded-skin-md" data-testid="app-logo">
           <LogoMark />

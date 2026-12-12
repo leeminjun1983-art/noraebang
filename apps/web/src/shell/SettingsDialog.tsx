@@ -1,16 +1,15 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { LOCALES, SELECTABLE_COUNTRIES, countryDisplayName, isLocaleCode } from '@gk/i18n';
+import { useEffect, useState } from 'react';
+import { LOCALES, isLocaleCode } from '@gk/i18n';
 import { Button, Dialog, Notice, SelectField, TextField, toast } from '@gk/ui';
 import { NICKNAME_MAX, cleanNickname } from '@gk/user-prefs';
 import { useLocale, useT } from '@/i18n/I18nProvider';
-import { useConfig, useSearchCountry } from '@/state/config';
+import { useConfig } from '@/state/config';
 import { usePrefs } from '@/state/prefs';
+import { AUTO_COUNTRY, useCountryOptions } from './country-options';
 import { switchLocale } from './LanguageDialog';
 import { SkinPicker } from './SkinDialog';
-
-const AUTO = '';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -33,7 +32,6 @@ export function SettingsDialog({ open, onClose, extra }: { open: boolean; onClos
   const reset = usePrefs((state) => state.reset);
   const version = useConfig((state) => state.config.version);
   const status = useConfig((state) => state.status);
-  const { estimate } = useSearchCountry(locale);
   const [nickname, setNickname] = useState(prefs.nickname);
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -45,12 +43,7 @@ export function SettingsDialog({ open, onClose, extra }: { open: boolean; onClos
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-sync only when the dialog opens
   }, [open]);
 
-  const countryOptions = useMemo(() => {
-    const collator = new Intl.Collator(locale);
-    const list = SELECTABLE_COUNTRIES.map((code) => ({ value: code, label: countryDisplayName(code, locale) })).sort((a, b) => collator.compare(a.label, b.label));
-    const auto = estimate ? `${t('common.auto')} — ${t('settings.countryAuto', { country: countryDisplayName(estimate, locale) })}` : t('common.auto');
-    return [{ value: AUTO, label: auto }, ...list];
-  }, [locale, estimate, t]);
+  const countryOptions = useCountryOptions();
 
   const saveNickname = () => {
     const clean = cleanNickname(nickname);
@@ -81,9 +74,9 @@ export function SettingsDialog({ open, onClose, extra }: { open: boolean; onClos
         <SelectField
           label={t('settings.country')}
           hint={t('settings.countryHint')}
-          value={prefs.country ?? AUTO}
+          value={prefs.country ?? AUTO_COUNTRY}
           data-testid="settings-country"
-          onChange={(event) => update({ country: event.target.value === AUTO ? null : event.target.value })}
+          onChange={(event) => update({ country: event.target.value === AUTO_COUNTRY ? null : event.target.value })}
           options={countryOptions}
         />
       </Section>
