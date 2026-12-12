@@ -1,0 +1,4239 @@
+{
+ "generatedAt": "2026-12-12T04:27:04.114Z",
+ "codeVersion": "8d9688d728f0",
+ "appVersion": "0.1.0",
+ "sourceFingerprint": "98fcc307bc0e6a2e",
+ "steps": [
+  {
+   "name": "타입 검사 (typecheck)",
+   "ok": true,
+   "durationMs": 6205
+  },
+  {
+   "name": "코드 규칙 검사 (lint)",
+   "ok": true,
+   "durationMs": 1940
+  },
+  {
+   "name": "단위·통합 테스트 (vitest)",
+   "ok": true,
+   "durationMs": 10563
+  },
+  {
+   "name": "운영용 빌드 (build)",
+   "ok": true,
+   "durationMs": 7925
+  },
+  {
+   "name": "브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright)",
+   "ok": true,
+   "durationMs": 25915
+  },
+  {
+   "name": "실기기 검사 기록 확인 (device sign-offs)",
+   "ok": true,
+   "durationMs": 0
+  }
+ ],
+ "totals": {
+  "tests": 195,
+  "passed": 195,
+  "failed": 0,
+  "skipped": 0
+ },
+ "counts": {
+  "pass": 46,
+  "fail": 0,
+  "not_run": 116,
+  "needs_external": 7,
+  "needs_device": 15
+ },
+ "items": [
+  {
+   "id": "F-M01-01",
+   "kind": "feature",
+   "module": "M01",
+   "title": {
+    "ko": "브라우저 언어로 화면 언어를 자동 선택한다 (미지원 언어는 영어)",
+    "en": "The UI language follows the browser language (English when unsupported)"
+   },
+   "status": "pass",
+   "critical": true,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/i18n.test.ts",
+     "title": "M01 locale matching [F-M01-01] › picks the first supported browser language",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/i18n.test.ts",
+     "title": "M01 locale matching [F-M01-01] › distinguishes Simplified and Traditional Chinese",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/i18n.test.ts",
+     "title": "M01 locale matching [F-M01-01] › falls back to English for unsupported or missing input",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/i18n.test.ts",
+     "title": "M01 locale matching [F-M01-01] › normalizes legacy and underscore tags",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/i18n.test.ts",
+     "title": "M01 locale matching [F-M01-01] › parses Accept-Language by quality",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "first visit and language [M01] › opens in the browser language and estimates the search country [F-M01-01][F-M01-02][S01][S02]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "first visit and language [M01] › falls back to English for an unsupported browser language [F-M01-01]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "first visit and language [M01] › the language-neutral entry page redirects without the server redirect [F-M01-01]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M01-02",
+   "kind": "feature",
+   "module": "M01",
+   "title": {
+    "ko": "국가 추정은 검색 우선순위의 보조 신호로만 쓰고, 사용자가 검색 국가를 바꿀 수 있다",
+    "en": "The country estimate only prioritises search; the user can change the search country"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/i18n.test.ts",
+     "title": "M01 country estimate [F-M01-02] › prefers the server geo hint, then time zone, then language region",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/i18n.test.ts",
+     "title": "M01 country estimate [F-M01-02] › ignores unknown-country markers from CDNs",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/i18n.test.ts",
+     "title": "M01 country estimate [F-M01-02] › maps time zone families",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/i18n.test.ts",
+     "title": "M01 country estimate [F-M01-02] › lists selectable countries and localizes their names",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "first visit and language [M01] › opens in the browser language and estimates the search country [F-M01-01][F-M01-02][S01][S02]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "first visit and language [M01] › the user can change the search country independently of the language [F-M01-02]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M01-03",
+   "kind": "feature",
+   "module": "M01",
+   "title": {
+    "ko": "사용자가 언어를 직접 바꿀 수 있고 선택이 유지된다",
+    "en": "The user can change the language and the choice is remembered"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/i18n.test.ts",
+     "title": "M01 translator [F-M01-03] › interpolates parameters",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/i18n.test.ts",
+     "title": "M01 translator [F-M01-03] › falls back to English, then to the key",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/i18n.test.ts",
+     "title": "M01 translator [F-M01-03] › leaves unknown placeholders untouched",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "first visit and language [M01] › the user can change the language and the choice is remembered [F-M01-03][S02]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M01-04",
+   "kind": "feature",
+   "module": "M01",
+   "title": {
+    "ko": "제공하는 모든 언어의 번역이 빠짐없이 존재한다",
+    "en": "Every offered language has a complete translation"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › has a catalog for every listed locale",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › en: same keys as en",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › en: placeholders match en and no value is empty",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › ko: same keys as en",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › ko: placeholders match en and no value is empty",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 getMessages [F-M01-04] › returns a complete catalog for every locale, and English for unknown ones",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M01-05",
+   "kind": "feature",
+   "module": "M01",
+   "title": {
+    "ko": "오른쪽에서 왼쪽으로 쓰는 언어의 화면 방향을 지원한다",
+    "en": "Right-to-left languages are laid out correctly"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M02-01",
+   "kind": "feature",
+   "module": "M02",
+   "title": {
+    "ko": "제목·가수·조합으로 검색하고 결과에 썸네일·제목·채널·길이·재생·예약 버튼을 보여준다",
+    "en": "Search by title / artist / both; results show thumbnail, title, channel, length, play and reserve"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M02-02",
+   "kind": "feature",
+   "module": "M02",
+   "title": {
+    "ko": "어떤 언어로 검색해도 다른 나라 노래를 찾을 수 있다 (한국어 검색을 한국 노래로 제한하지 않음)",
+    "en": "Songs from any country can be found whatever the query language"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M02-03",
+   "kind": "feature",
+   "module": "M02",
+   "title": {
+    "ko": "오타·띄어쓰기 차이를 허용한다",
+    "en": "Typos and spacing differences are tolerated"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M02-04",
+   "kind": "feature",
+   "module": "M02",
+   "title": {
+    "ko": "국가별 검색 키워드 프로필을 적용한다",
+    "en": "Per-country search keyword profiles are applied"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M02-05",
+   "kind": "feature",
+   "module": "M02",
+   "title": {
+    "ko": "결과 우선순위: 노래방 반주 > 신뢰 채널 > 가사 영상 > 공식 MV > 기타",
+    "en": "Ranking: karaoke backing > trusted source > lyrics video > official MV > other"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M02-06",
+   "kind": "feature",
+   "module": "M02",
+   "title": {
+    "ko": "관리자가 우선순위·제외 규칙과 키워드 프로필을 조정할 수 있다",
+    "en": "The operator can adjust ranking / exclusion rules and keyword profiles"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M02-07",
+   "kind": "feature",
+   "module": "M02",
+   "title": {
+    "ko": "검색 제공자 미설정·할당량 초과·오류를 사실대로 안내하고 대안을 제시한다",
+    "en": "Missing provider, exceeded quota and errors are reported truthfully with an alternative"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M02-08",
+   "kind": "feature",
+   "module": "M02",
+   "title": {
+    "ko": "YouTube 링크나 영상 ID로 곡을 직접 추가할 수 있다",
+    "en": "A song can be added by YouTube link or video id"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M02-09",
+   "kind": "feature",
+   "module": "M02",
+   "title": {
+    "ko": "첫 화면에 추천·빠른 검색 영역을 제공한다",
+    "en": "The start screen offers recommendations and quick searches"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M02-10",
+   "kind": "feature",
+   "module": "M02",
+   "title": {
+    "ko": "검색 결과를 캐시하고 API 사용량을 기록한다",
+    "en": "Search results are cached and API usage is recorded"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M02-11",
+   "kind": "feature",
+   "module": "M02",
+   "title": {
+    "ko": "브랜드명은 검색 키워드일 뿐 제휴 DB가 아님을 알린다",
+    "en": "Brand names are disclosed as search keywords only, not partner databases"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M02-12",
+   "kind": "feature",
+   "module": "M02",
+   "title": {
+    "ko": "검색 API는 입력을 검증하고 요청 횟수를 제한한다",
+    "en": "The search API validates input and is rate limited"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": true,
+   "tests": []
+  },
+  {
+   "id": "F-M03-01",
+   "kind": "feature",
+   "module": "M03",
+   "title": {
+    "ko": "YouTube 공식 플레이어로 재생·일시정지한다",
+    "en": "Play and pause with the official YouTube player"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M03-02",
+   "kind": "feature",
+   "module": "M03",
+   "title": {
+    "ko": "재생 종료를 감지해 다음 예약곡을 자동으로 재생한다",
+    "en": "The end of a video is detected and the next reserved song starts"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M03-03",
+   "kind": "feature",
+   "module": "M03",
+   "title": {
+    "ko": "삭제·비공개·임베드 금지·지역 제한 영상을 감지해 안내하고 다음 곡으로 넘어간다",
+    "en": "Removed / private / embed-blocked / region-restricted videos are detected, explained and skipped"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M03-04",
+   "kind": "feature",
+   "module": "M03",
+   "title": {
+    "ko": "자동 재생이 막히면 명확한 재생 버튼을 보여준다",
+    "en": "When autoplay is blocked a clear play button is shown"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M03-05",
+   "kind": "feature",
+   "module": "M03",
+   "title": {
+    "ko": "플레이어가 화면 크기에 맞게 조정되고 필수 요소를 가리지 않는다",
+    "en": "The player is responsive and nothing covers its required elements"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M03-06",
+   "kind": "feature",
+   "module": "M03",
+   "title": {
+    "ko": "플레이어를 불러오지 못하면 안내하고 다시 시도할 수 있다",
+    "en": "A player loading failure is explained and can be retried"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M03-07",
+   "kind": "feature",
+   "module": "M03",
+   "title": {
+    "ko": "영상·음원 추출, 다운로드, 광고 차단, 지역 제한 우회를 하지 않는다",
+    "en": "No extraction, download, ad blocking or region bypass"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": true,
+   "tests": []
+  },
+  {
+   "id": "F-M04-01",
+   "kind": "feature",
+   "module": "M04",
+   "title": {
+    "ko": "예약 추가·취소",
+    "en": "Add and cancel reservations"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M04-02",
+   "kind": "feature",
+   "module": "M04",
+   "title": {
+    "ko": "순서 변경과 우선 재생(다음 곡으로 올리기)",
+    "en": "Reorder and play-next"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M04-03",
+   "kind": "feature",
+   "module": "M04",
+   "title": {
+    "ko": "전체 삭제",
+    "en": "Clear all"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M04-04",
+   "kind": "feature",
+   "module": "M04",
+   "title": {
+    "ko": "현재 곡과 대기 곡을 구분하고 제목·가수·순서·예약자·길이를 보여준다",
+    "en": "Now-playing and waiting songs are distinguished with title, artist, order, reserver and length"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M04-05",
+   "kind": "feature",
+   "module": "M04",
+   "title": {
+    "ko": "중복 예약 정책을 룸 설정에 따라 적용한다",
+    "en": "The duplicate policy follows the room setting"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M04-06",
+   "kind": "feature",
+   "module": "M04",
+   "title": {
+    "ko": "새로고침 후에도 대기열이 복구된다",
+    "en": "The queue is restored after a reload"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M04-07",
+   "kind": "feature",
+   "module": "M04",
+   "title": {
+    "ko": "대기열이 비면 종료 화면과 검색 안내를 보여준다",
+    "en": "An empty queue shows the finished screen and a hint to search"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M04-08",
+   "kind": "feature",
+   "module": "M04",
+   "title": {
+    "ko": "여러 사용자가 동시에 예약해도 서버 기준으로 순서가 정해진다",
+    "en": "With concurrent reservations the server decides the order"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M04-09",
+   "kind": "feature",
+   "module": "M04",
+   "title": {
+    "ko": "다음 곡·곡 건너뛰기",
+    "en": "Skip to the next song"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M05-01",
+   "kind": "feature",
+   "module": "M05",
+   "title": {
+    "ko": "가사 패널은 영상과 독립적이며 원문·발음·동시·숨김 모드를 지원한다",
+    "en": "The lyrics panel is independent of the video with original / pronunciation / both / hidden modes"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M05-02",
+   "kind": "feature",
+   "module": "M05",
+   "title": {
+    "ko": "글자 크기·줄 간격·배경 투명도·강조 색을 조절할 수 있다",
+    "en": "Font size, line spacing, background opacity and highlight color are adjustable"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M05-03",
+   "kind": "feature",
+   "module": "M05",
+   "title": {
+    "ko": "시간 정보가 있으면 현재 줄을 강조한다",
+    "en": "With timing data the current line is highlighted"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M05-04",
+   "kind": "feature",
+   "module": "M05",
+   "title": {
+    "ko": "시간 정보가 없으면 일반 가사와 \"싱크 미지원\" 안내를 보여준다",
+    "en": "Without timing data plain lyrics and a \"sync not supported\" notice are shown"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M05-05",
+   "kind": "feature",
+   "module": "M05",
+   "title": {
+    "ko": "영상별 싱크 오프셋을 조정하고 저장한다",
+    "en": "A per-video sync offset can be adjusted and is saved"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M05-06",
+   "kind": "feature",
+   "module": "M05",
+   "title": {
+    "ko": "사용 권한이 확인된 가사만 표시한다",
+    "en": "Only rights-cleared lyrics are shown"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": true,
+   "tests": []
+  },
+  {
+   "id": "F-M05-07",
+   "kind": "feature",
+   "module": "M05",
+   "title": {
+    "ko": "가사가 없어도 재생과 예약은 정상 동작한다",
+    "en": "Playback and reservations work without lyrics"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M05-08",
+   "kind": "feature",
+   "module": "M05",
+   "title": {
+    "ko": "관리자가 LRC 형식 가사를 등록할 수 있다",
+    "en": "The operator can register lyrics in LRC format"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M06-01",
+   "kind": "feature",
+   "module": "M06",
+   "title": {
+    "ko": "일본어 → 한글 발음",
+    "en": "Japanese → Hangul pronunciation"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M06-02",
+   "kind": "feature",
+   "module": "M06",
+   "title": {
+    "ko": "일본어 → 로마자",
+    "en": "Japanese → romaji"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M06-03",
+   "kind": "feature",
+   "module": "M06",
+   "title": {
+    "ko": "한국어 → 로마자",
+    "en": "Korean → romanisation"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M06-04",
+   "kind": "feature",
+   "module": "M06",
+   "title": {
+    "ko": "한국어 → 가타카나",
+    "en": "Korean → katakana"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M06-05",
+   "kind": "feature",
+   "module": "M06",
+   "title": {
+    "ko": "영어 → 한글 (철자 치환이 아닌 발음 사전 기반)",
+    "en": "English → Hangul (pronunciation dictionary, not letter substitution)"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M06-06",
+   "kind": "feature",
+   "module": "M06",
+   "title": {
+    "ko": "중국어 → 병음",
+    "en": "Chinese → pinyin"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M06-07",
+   "kind": "feature",
+   "module": "M06",
+   "title": {
+    "ko": "언어 쌍별 지원 수준을 표시하고, 미지원 쌍은 원문과 상태를 안내한다",
+    "en": "Support level is shown per language pair; unsupported pairs show the original with a notice"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M06-08",
+   "kind": "feature",
+   "module": "M06",
+   "title": {
+    "ko": "발음 켜기·끄기, 표시 문자 변경, 크기 조절, 줄 단위 동기화",
+    "en": "Pronunciation on/off, target script, size, per-line sync"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M06-09",
+   "kind": "feature",
+   "module": "M06",
+   "title": {
+    "ko": "변환 결과를 캐시한다",
+    "en": "Conversion results are cached"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M06-10",
+   "kind": "feature",
+   "module": "M06",
+   "title": {
+    "ko": "관리자가 수정한 발음을 우선 적용한다",
+    "en": "Operator corrections take priority"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M06-11",
+   "kind": "feature",
+   "module": "M06",
+   "title": {
+    "ko": "사용자가 발음 수정을 제안할 수 있다",
+    "en": "Users can suggest pronunciation corrections"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M06-12",
+   "kind": "feature",
+   "module": "M06",
+   "title": {
+    "ko": "위치보다 앱 표시 언어를 기준으로 발음 문자를 고른다",
+    "en": "The target script follows the app language, not the location"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M06-13",
+   "kind": "feature",
+   "module": "M06",
+   "title": {
+    "ko": "발음 변환 정확도를 보장한다고 표시하지 않는다 (참고용 안내)",
+    "en": "No accuracy guarantee is claimed (shown as an aid)"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M07-01",
+   "kind": "feature",
+   "module": "M07",
+   "title": {
+    "ko": "TV 화면에 QR코드와 접속 코드를 표시한다",
+    "en": "The TV screen shows a QR code and a connection code"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M07-02",
+   "kind": "feature",
+   "module": "M07",
+   "title": {
+    "ko": "휴대폰 리모컨으로 검색·예약·대기열·재생·일시정지·다음 곡·가사 모드를 조작한다",
+    "en": "The phone remote controls search, reservations, queue, play / pause, next and lyrics mode"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M07-03",
+   "kind": "feature",
+   "module": "M07",
+   "title": {
+    "ko": "실시간 양방향 통신으로 화면이 즉시 동기화된다",
+    "en": "Screens stay in sync through real-time two-way messaging"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M07-04",
+   "kind": "feature",
+   "module": "M07",
+   "title": {
+    "ko": "연결이 끊기면 다시 접속해 서버의 현재 상태를 반영한다",
+    "en": "After a disconnect the client reconnects and applies the server state"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M07-05",
+   "kind": "feature",
+   "module": "M07",
+   "title": {
+    "ko": "TV 리모컨(방향키)으로 포커스를 이동해 조작할 수 있다",
+    "en": "The TV remote (arrow keys) moves focus between controls"
+   },
+   "status": "not_run",
+   "note": "로직 테스트만 통과 — 화면(브라우저) 검증 테스트가 아직 없음 / logic tests pass, but there is no passing browser test yet",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/ui/src/ui.test.ts",
+     "title": "M07 TV remote focus navigation [F-M07-05] › moves along a row",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/ui/src/ui.test.ts",
+     "title": "M07 TV remote focus navigation [F-M07-05] › moves along a column and prefers aligned targets",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/ui/src/ui.test.ts",
+     "title": "M07 TV remote focus navigation [F-M07-05] › falls back to the nearest element when nothing is aligned",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/ui/src/ui.test.ts",
+     "title": "M07 TV remote focus navigation [F-M07-05] › never picks an element behind the travel direction",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M07-06",
+   "kind": "feature",
+   "module": "M07",
+   "title": {
+    "ko": "추측하기 어려운 룸 토큰을 쓰고 룸이 끝나면 무효화한다",
+    "en": "Room tokens are unguessable and invalidated when the room ends"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": true,
+   "tests": []
+  },
+  {
+   "id": "F-M07-07",
+   "kind": "feature",
+   "module": "M07",
+   "title": {
+    "ko": "리모컨에서 댄스 난이도·캐릭터·스킨을 바꿀 수 있다 (허용된 경우)",
+    "en": "The remote can change dance difficulty, character and skin when permitted"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M07-08",
+   "kind": "feature",
+   "module": "M07",
+   "title": {
+    "ko": "TV 화면은 큰 글씨와 분명한 포커스 표시를 사용한다",
+    "en": "The TV layout uses large type and a clear focus indicator"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M08-01",
+   "kind": "feature",
+   "module": "M08",
+   "title": {
+    "ko": "룸 생성, QR·코드로 참여, 닉네임 입력",
+    "en": "Create a room, join by QR or code, enter a nickname"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M08-02",
+   "kind": "feature",
+   "module": "M08",
+   "title": {
+    "ko": "참여자 목록과 예약자 표시",
+    "en": "Member list and reserver names"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M08-03",
+   "kind": "feature",
+   "module": "M08",
+   "title": {
+    "ko": "호스트와 게스트의 권한을 구분한다",
+    "en": "Host and guest permissions are separated"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": true,
+   "tests": []
+  },
+  {
+   "id": "F-M08-04",
+   "kind": "feature",
+   "module": "M08",
+   "title": {
+    "ko": "호스트가 사용자를 내보낼 수 있다",
+    "en": "The host can remove a member"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M08-05",
+   "kind": "feature",
+   "module": "M08",
+   "title": {
+    "ko": "룸 종료",
+    "en": "End the room"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M08-06",
+   "kind": "feature",
+   "module": "M08",
+   "title": {
+    "ko": "서버가 재시작돼도 룸 상태가 복구된다",
+    "en": "Room state survives a server restart"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M08-07",
+   "kind": "feature",
+   "module": "M08",
+   "title": {
+    "ko": "중복 접속과 잘못된 코드를 처리한다",
+    "en": "Duplicate connections and bad codes are handled"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": true,
+   "tests": []
+  },
+  {
+   "id": "F-M08-08",
+   "kind": "feature",
+   "module": "M08",
+   "title": {
+    "ko": "여러 사람이 동시에 조작해도 상태가 일관된다",
+    "en": "State stays consistent under concurrent actions"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M09-01",
+   "kind": "feature",
+   "module": "M09",
+   "title": {
+    "ko": "마이크 권한 요청, 켜기·끄기, 연결 상태 표시",
+    "en": "Microphone permission, on / off and connection status"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M09-02",
+   "kind": "feature",
+   "module": "M09",
+   "title": {
+    "ko": "지연 시간을 측정해 보여주고, 지연이 크면 실시간 품질을 보장하지 않는다고 알린다",
+    "en": "Latency is measured and shown; high latency is disclosed"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M09-03",
+   "kind": "feature",
+   "module": "M09",
+   "title": {
+    "ko": "하울링 주의 안내",
+    "en": "Feedback (howling) warning"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M09-04",
+   "kind": "feature",
+   "module": "M09",
+   "title": {
+    "ko": "지원되지 않는 환경을 감지하고 일반 노래방으로 계속 사용할 수 있다",
+    "en": "Unsupported environments are detected and normal karaoke keeps working"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M09-05",
+   "kind": "feature",
+   "module": "M09",
+   "title": {
+    "ko": "룸을 통한 WebRTC 연결 신호 교환",
+    "en": "WebRTC signalling through the room"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M10-01",
+   "kind": "feature",
+   "module": "M10",
+   "title": {
+    "ko": "큰 버튼 화면에서 검색·예약·재생 제어·현재 곡 확인",
+    "en": "Large-button screen for search, reservations, playback and the current song"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M10-02",
+   "kind": "feature",
+   "module": "M10",
+   "title": {
+    "ko": "운전자 안전 안내를 확인해야 시작한다",
+    "en": "A driver safety notice must be acknowledged first"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M10-03",
+   "kind": "feature",
+   "module": "M10",
+   "title": {
+    "ko": "잠금 화면·백그라운드 재생 제한을 알리고 블루투스를 제어한다고 표시하지 않는다",
+    "en": "Lock-screen / background limits are disclosed; no claim of controlling Bluetooth"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M10-04",
+   "kind": "feature",
+   "module": "M10",
+   "title": {
+    "ko": "지원 기기에서 화면 꺼짐을 방지한다",
+    "en": "The screen is kept awake on supported devices"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M11-01",
+   "kind": "feature",
+   "module": "M11",
+   "title": {
+    "ko": "Premium Dark(기본)·Neon Club 스킨을 제공하고 선택 즉시 적용한다",
+    "en": "Premium Dark (default) and Neon Club skins; a choice applies immediately"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/themes/src/themes.test.ts",
+     "title": "M11 skins [F-M11-01] › ships the two base skins from the work order plus extended skins",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/themes/src/themes.test.ts",
+     "title": "M11 skins [F-M11-01] › falls back to the default skin for unknown ids",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/themes/src/themes.test.ts",
+     "title": "M11 skins [F-M11-01] › every skin defines the same token set",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "skins [M11] › changing the skin applies immediately and survives a reload [F-M11-01][F-M11-03][S14]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M11-02",
+   "kind": "feature",
+   "module": "M11",
+   "title": {
+    "ko": "색상·글꼴·간격·둥근 정도·그림자·움직임을 디자인 토큰으로 정의하고 대비를 자동 검사한다",
+    "en": "Colors, fonts, spacing, radius, shadow and motion are design tokens with automatic contrast checks"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/themes/src/themes.test.ts",
+     "title": "M11 color contrast [F-M11-02] › computes WCAG contrast ratios",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/themes/src/themes.test.ts",
+     "title": "M11 color contrast [F-M11-02] › premium-dark: all text/background pairs meet WCAG AA",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/themes/src/themes.test.ts",
+     "title": "M11 color contrast [F-M11-02] › neon-club: all text/background pairs meet WCAG AA",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/themes/src/themes.test.ts",
+     "title": "M11 color contrast [F-M11-02] › minimal-light: all text/background pairs meet WCAG AA",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/themes/src/themes.test.ts",
+     "title": "M11 color contrast [F-M11-02] › luxury-gold: all text/background pairs meet WCAG AA",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/themes/src/themes.test.ts",
+     "title": "M11 color contrast [F-M11-02] › detects low-contrast overrides",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "keyboard focus › focused controls are clearly marked in every skin [F-M11-02]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M11-03",
+   "kind": "feature",
+   "module": "M11",
+   "title": {
+    "ko": "스킨 선택을 브라우저에 저장하고 첫 화면부터 적용한다",
+    "en": "The chosen skin is stored locally and applied from the first paint"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/themes/src/themes.test.ts",
+     "title": "M11 CSS generation [F-M11-03] › emits RGB channels and a block per skin",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/themes/src/themes.test.ts",
+     "title": "M11 CSS generation [F-M11-03] › ignores invalid overrides instead of producing broken CSS",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/themes/src/themes.test.ts",
+     "title": "M11 CSS generation [F-M11-03] › resolves operator configuration with safe fallbacks",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "skins [M11] › changing the skin applies immediately and survives a reload [F-M11-01][F-M11-03][S14]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M11-04",
+   "kind": "feature",
+   "module": "M11",
+   "title": {
+    "ko": "관리자가 스킨 사용 여부·기본 스킨·색상을 관리하며 읽기 어려운 색은 거부된다",
+    "en": "The operator manages enabled skins, the default and colors; unreadable colors are rejected"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin.spec.ts",
+     "title": "admin dashboard [M14] › low-contrast skin colors cannot be saved [F-M11-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "skins [M11] › the operator can disable a skin and change the default [F-M11-04][F-M14-03]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M11-05",
+   "kind": "feature",
+   "module": "M11",
+   "title": {
+    "ko": "스킨이나 화면 크기를 바꿔도 화면이 잘리거나 가로로 밀리지 않는다",
+    "en": "No clipping or sideways scrolling when the skin or screen size changes"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "settings and resilience [M17][M18] › the start screen has no sideways scrolling on a small phone [F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"home\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"settings\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"language\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"skins\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"not-found\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"home\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"settings\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"language\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"skins\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"not-found\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"home\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"settings\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"language\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"skins\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"not-found\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"home\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"settings\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"language\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"skins\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"not-found\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M11-06",
+   "kind": "feature",
+   "module": "M11",
+   "title": {
+    "ko": "TV 화면은 같은 디자인 토큰으로 별도 배치를 쓴다",
+    "en": "The TV layout is separate but shares the same tokens"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M12-01",
+   "kind": "feature",
+   "module": "M12",
+   "title": {
+    "ko": "화면을 뮤직비디오·가사·댄스 캐릭터·조작 버튼 영역으로 나눈다",
+    "en": "Split screen: video, lyrics, dance character, controls"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M12-02",
+   "kind": "feature",
+   "module": "M12",
+   "title": {
+    "ko": "초급·중급·고급은 속도가 아니라 동작 구성 자체가 다르다",
+    "en": "Easy / medium / hard differ in the moves themselves, not just speed"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M12-03",
+   "kind": "feature",
+   "module": "M12",
+   "title": {
+    "ko": "구간 반복과 시작 위치 선택",
+    "en": "Section repeat and start position"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M12-04",
+   "kind": "feature",
+   "module": "M12",
+   "title": {
+    "ko": "동작별 안내 표시",
+    "en": "Per-move guidance"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M12-05",
+   "kind": "feature",
+   "module": "M12",
+   "title": {
+    "ko": "거울 보기",
+    "en": "Mirror view"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M12-06",
+   "kind": "feature",
+   "module": "M12",
+   "title": {
+    "ko": "속도 조절",
+    "en": "Speed control"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M12-07",
+   "kind": "feature",
+   "module": "M12",
+   "title": {
+    "ko": "연습 진행률",
+    "en": "Practice progress"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M12-08",
+   "kind": "feature",
+   "module": "M12",
+   "title": {
+    "ko": "곡별 안무 지원 상태(전체·일부·기본 연습 동작만·미지원)를 표시한다",
+    "en": "Per-song support status: full / partial / basic practice only / unsupported"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M12-09",
+   "kind": "feature",
+   "module": "M12",
+   "title": {
+    "ko": "곡의 박자에 맞춘다 (박자 직접 맞추기 포함)",
+    "en": "Moves follow the song tempo (including tap tempo)"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M12-10",
+   "kind": "feature",
+   "module": "M12",
+   "title": {
+    "ko": "사용자가 동의한 경우에만 카메라를 켠다",
+    "en": "The camera is only enabled after explicit consent"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": true,
+   "tests": []
+  },
+  {
+   "id": "F-M12-11",
+   "kind": "feature",
+   "module": "M12",
+   "title": {
+    "ko": "관절 위치로 팔 동작 유사도·몸 방향·타이밍을 비교해 점수를 낸다",
+    "en": "Joint positions are compared for arm similarity, body direction and timing to give a score"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M12-12",
+   "kind": "feature",
+   "module": "M12",
+   "title": {
+    "ko": "분석 결과는 참고용임을 알리고 카메라 영상을 서버에 저장하지 않는다",
+    "en": "Results are marked as reference only and camera video never reaches the server"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": true,
+   "tests": []
+  },
+  {
+   "id": "F-M12-13",
+   "kind": "feature",
+   "module": "M12",
+   "title": {
+    "ko": "카메라가 없어도 댄스 코치를 쓸 수 있다",
+    "en": "Dance Coach works without a camera"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M13-01",
+   "kind": "feature",
+   "module": "M13",
+   "title": {
+    "ko": "아이돌·로봇·닌자·귀여운 동물·기본 댄서 캐릭터를 고를 수 있다",
+    "en": "Choose idol, robot, ninja, cute animal or basic dancer"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M13-02",
+   "kind": "feature",
+   "module": "M13",
+   "title": {
+    "ko": "외형과 동작 데이터를 분리하고 공통 뼈대·동작 인터페이스를 쓴다",
+    "en": "Appearance is separate from motion data; a common rig and animation interface"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M13-03",
+   "kind": "feature",
+   "module": "M13",
+   "title": {
+    "ko": "선택한 캐릭터는 곡이 바뀌어도 유지되고 설정에서 초기화할 수 있다",
+    "en": "The chosen character persists across songs and can be reset"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M13-04",
+   "kind": "feature",
+   "module": "M13",
+   "title": {
+    "ko": "캐릭터를 불러오지 못하면 기본 캐릭터로 대체한다",
+    "en": "A character that fails to load is replaced by the basic one"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M13-05",
+   "kind": "feature",
+   "module": "M13",
+   "title": {
+    "ko": "3D를 쓸 수 없는 기기에서는 간단한 2D 표시로 대체한다",
+    "en": "Devices without 3D support get a simple 2D view"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M14-01",
+   "kind": "feature",
+   "module": "M14",
+   "title": {
+    "ko": "관리자 화면은 인증이 필요하다 (기본 계정 없음, 반복 실패 시 잠금)",
+    "en": "The dashboard requires authentication (no default account, lock-out on repeated failures)"
+   },
+   "status": "pass",
+   "critical": true,
+   "security": true,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M14 admin authentication [F-M14-01] › rejects unauthenticated access to admin APIs",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M14 admin authentication [F-M14-01] › rejects a wrong password and accepts the right one with an httpOnly strict cookie",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M14 admin authentication [F-M14-01] › requires the CSRF header and an allowed origin for state changes",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M14 admin authentication [F-M14-01] › logs out and invalidates the session",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M14 admin authentication [F-M14-01] › locks an address out after repeated failures",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M14 admin authentication [F-M14-01] › disables admin login when no password is configured",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin.spec.ts",
+     "title": "admin dashboard [M14] › requires a password; wrong passwords are rejected [F-M14-01][S18]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin.spec.ts",
+     "title": "admin dashboard [M14] › admin API is closed without a session [F-M14-01]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin.spec.ts",
+     "title": "admin dashboard [M14] › signing out closes the session [F-M14-01]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M14-02",
+   "kind": "feature",
+   "module": "M14",
+   "title": {
+    "ko": "설정 입력값을 검증한다",
+    "en": "Setting values are validated"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M14 settings management [F-M14-02] [F-M14-03] › lists settings with metadata",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M14 settings management [F-M14-02] [F-M14-03] › rejects invalid values without changing anything [F-M18-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M14 settings management [F-M14-02] [F-M14-03] › applies valid changes to the public config, records history, and restores defaults",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M14 settings management [F-M14-02] [F-M14-03] › keeps serving defaults when a stored value is corrupt [F-M14-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M14 settings management [F-M14-02] [F-M14-03] › returns 404 for unknown setting keys [F-M18-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/settings/src/settings.test.ts",
+     "title": "M14 settings registry [F-M14-02] › every setting parses {} into a complete default value",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/settings/src/settings.test.ts",
+     "title": "M14 settings registry [F-M14-02] › falls back to defaults when the stored value is invalid, without throwing",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/settings/src/settings.test.ts",
+     "title": "M14 settings registry [F-M14-02] › rejects invalid writes with field-level issues",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/settings/src/settings.test.ts",
+     "title": "M14 settings registry [F-M14-02] › requires the default skin to be enabled and keeps overrides readable",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/settings/src/settings.test.ts",
+     "title": "M14 settings registry [F-M14-02] › recognizes setting keys",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin.spec.ts",
+     "title": "admin dashboard [M14] › a setting change is validated, applied to the app and recorded [F-M14-02][F-M14-04][S19]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M14-03",
+   "kind": "feature",
+   "module": "M14",
+   "title": {
+    "ko": "설정 변경이 서비스에 반영된다",
+    "en": "Setting changes take effect in the service"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M14 settings management [F-M14-02] [F-M14-03] › lists settings with metadata",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M14 settings management [F-M14-02] [F-M14-03] › rejects invalid values without changing anything [F-M18-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M14 settings management [F-M14-02] [F-M14-03] › applies valid changes to the public config, records history, and restores defaults",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M14 settings management [F-M14-02] [F-M14-03] › keeps serving defaults when a stored value is corrupt [F-M14-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M14 settings management [F-M14-02] [F-M14-03] › returns 404 for unknown setting keys [F-M18-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "skins [M11] › the operator can disable a skin and change the default [F-M11-04][F-M14-03]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M14-04",
+   "kind": "feature",
+   "module": "M14",
+   "title": {
+    "ko": "설정 변경 이력을 남긴다",
+    "en": "Setting changes are recorded in a history"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin.spec.ts",
+     "title": "admin dashboard [M14] › a setting change is validated, applied to the app and recorded [F-M14-02][F-M14-04][S19]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M14-05",
+   "kind": "feature",
+   "module": "M14",
+   "title": {
+    "ko": "잘못된 설정은 저장되지 않고, 저장된 값이 손상돼도 기본값으로 동작한다",
+    "en": "Invalid settings are never stored; a corrupt stored value falls back to defaults"
+   },
+   "status": "pass",
+   "critical": true,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M14 settings management [F-M14-02] [F-M14-03] › keeps serving defaults when a stored value is corrupt [F-M14-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/settings/src/settings.test.ts",
+     "title": "M14 browser-side settings [F-M14-05] › the plain defaults used by the browser are exactly what the strict schemas produce",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/settings/src/settings.test.ts",
+     "title": "M14 browser-side settings [F-M14-05] › a valid server payload is read unchanged",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/settings/src/settings.test.ts",
+     "title": "M14 browser-side settings [F-M14-05] › a damaged payload falls back field by field and never throws",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin.spec.ts",
+     "title": "admin dashboard [M14] › invalid settings are rejected and nothing changes [F-M14-05]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M14-06",
+   "kind": "feature",
+   "module": "M14",
+   "title": {
+    "ko": "기본값으로 복원할 수 있다",
+    "en": "Settings can be restored to defaults"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin.spec.ts",
+     "title": "admin dashboard [M14] › settings can be restored to defaults [F-M14-06]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M14-07",
+   "kind": "feature",
+   "module": "M14",
+   "title": {
+    "ko": "관리자 화면을 휴대폰 크기에서도 쓸 수 있다",
+    "en": "The dashboard is usable on a phone-sized screen"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin.spec.ts",
+     "title": "admin dashboard [M14] › the dashboard works on a phone-sized screen [F-M14-07]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "admin screens at phone size › the dashboard has no layout problems in Korean or English (phone) [F-M16-06][F-M14-07]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "admin screens at tablet size › the dashboard has no layout problems in Korean or English (tablet) [F-M16-06][F-M14-07]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "admin screens at pc size › the dashboard has no layout problems in Korean or English (pc) [F-M16-06][F-M14-07]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M14-08",
+   "kind": "feature",
+   "module": "M14",
+   "title": {
+    "ko": "기능별 완료 상태와 검수 결과를 관리자 화면에 표시한다",
+    "en": "Per-feature completion and QA results are shown in the dashboard"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/qa-report.test.ts",
+     "title": "M14 QA results in the dashboard [F-M14-08] › is only available to a logged-in operator",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/qa-report.test.ts",
+     "title": "M14 QA results in the dashboard [F-M14-08] › without a QA run nothing is shown as complete",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/qa-report.test.ts",
+     "title": "M14 QA results in the dashboard [F-M14-08] › serves the stored report and tells whether it was made for the running build",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/qa-report.test.ts",
+     "title": "M14 QA results in the dashboard [F-M14-08] › a damaged report file is never presented as results",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin.spec.ts",
+     "title": "admin dashboard [M14] › QA results: nothing is shown as complete before a QA run [F-M14-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin.spec.ts",
+     "title": "admin dashboard [M14] › QA results: shows per-feature states, failures and whether the report matches this build [F-M14-08][F-M16-03]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M14-09",
+   "kind": "feature",
+   "module": "M14",
+   "title": {
+    "ko": "서비스 상태·API 사용량·배포 버전을 표시한다",
+    "en": "Service status, API usage and the deployed version are shown"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin.spec.ts",
+     "title": "admin dashboard [M14] › shows service status, deployed version and API usage [F-M14-09][F-M19-02]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M14-10",
+   "kind": "feature",
+   "module": "M14",
+   "title": {
+    "ko": "검색·발음·가사·안무·캐릭터·광고 설정을 관리자 화면에서 관리한다",
+    "en": "Search, pronunciation, lyrics, choreography, character and ad settings are managed in the dashboard"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M15-01",
+   "kind": "feature",
+   "module": "M15",
+   "title": {
+    "ko": "관리자가 광고 영역과 자체 홍보 문구를 관리한다",
+    "en": "The operator manages ad slots and house promotions"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M15-02",
+   "kind": "feature",
+   "module": "M15",
+   "title": {
+    "ko": "광고는 플레이어와 조작 버튼을 가리지 않는다",
+    "en": "Ads never cover the player or the controls"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": true,
+   "tests": []
+  },
+  {
+   "id": "F-M15-03",
+   "kind": "feature",
+   "module": "M15",
+   "title": {
+    "ko": "광고 제공자가 없어도 서비스가 정상 동작한다",
+    "en": "The service works without any ad provider"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M15-04",
+   "kind": "feature",
+   "module": "M15",
+   "title": {
+    "ko": "외부 광고 제공자는 설정된 경우에만 불러온다",
+    "en": "An external ad provider is loaded only when configured"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "F-M16-01",
+   "kind": "feature",
+   "module": "M16",
+   "title": {
+    "ko": "기능 등록부와 테스트를 연결해 회귀 테스트 범위를 관리한다",
+    "en": "The feature registry maps features to tests for regression coverage"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 feature registry [F-M16-01] › has unique, well-formed ids that belong to a known module",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 feature registry [F-M16-01] › covers all nineteen modules and the twenty scenarios of the work order",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 feature registry [F-M16-01] › describes every item in Korean and English",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 feature registry [F-M16-01] › reads item ids from test titles",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 feature registry [F-M16-01] › only real ids are used by the test files of this repository",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 feature registry [F-M16-01] › normalises Vitest results",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 feature registry [F-M16-01] › normalises Playwright results including nested suites, retries and attachments",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 reports [F-M16-01][F-M16-02] › the test report lists every item with its state",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 reports [F-M16-01][F-M16-02] › a report without any run says so",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 reports [F-M16-01][F-M16-02] › the requirements document lists every registered item",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M16-02",
+   "kind": "feature",
+   "module": "M16",
+   "title": {
+    "ko": "검수 결과를 통과·실패·미실행·외부 서비스 설정 필요·실기기 검사 필요로 구분한다",
+    "en": "Results use the five required states"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 result states [F-M16-02] › uses exactly the five states required by the work order",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 result states [F-M16-02] › derives each state from evidence only",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 result states [F-M16-02] › an external item passes only when a live test tagged with it passes",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 result states [F-M16-02] › keeps tests without a known id visible instead of dropping them",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 result states [F-M16-02] › summarises per module",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 browser evidence [F-M16-02] › a user-facing feature is not verified by logic tests alone",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 browser evidence [F-M16-02] › …and is verified once a browser test passes; a failing logic test still fails it",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 browser evidence [F-M16-02] › every feature declares which kind of proof it needs",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 reports [F-M16-01][F-M16-02] › the test report lists every item with its state",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 reports [F-M16-01][F-M16-02] › a report without any run says so",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 reports [F-M16-01][F-M16-02] › the requirements document lists every registered item",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M16-03",
+   "kind": "feature",
+   "module": "M16",
+   "title": {
+    "ko": "실패 시 오류 메시지·재현 방법·첨부·시각·코드 버전을 기록한다",
+    "en": "Failures record message, reproduction, attachments, time and code version"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 failure records [F-M16-03] › records message, reproduction command, attachments, time and code version",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin.spec.ts",
+     "title": "admin dashboard [M14] › QA results: shows per-feature states, failures and whether the report matches this build [F-M14-08][F-M16-03]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M16-04",
+   "kind": "feature",
+   "module": "M16",
+   "title": {
+    "ko": "주요 기능 실패·보안 문제·필수 설정 누락 시 배포를 차단한다",
+    "en": "Deployment is blocked on core failures, security problems or missing required settings"
+   },
+   "status": "pass",
+   "critical": true,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/unit/fingerprint.test.ts",
+     "title": "M16 the QA report is tied to the exact repository state [F-M16-04] › is stable when nothing changes",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/unit/fingerprint.test.ts",
+     "title": "M16 the QA report is tied to the exact repository state [F-M16-04] › ignores outputs: dependencies, build results, local data, local secrets and what the QA run writes",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/unit/fingerprint.test.ts",
+     "title": "M16 the QA report is tied to the exact repository state [F-M16-04] › changes when source code changes",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/unit/fingerprint.test.ts",
+     "title": "M16 the QA report is tied to the exact repository state [F-M16-04] › changes when a new test changes",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/unit/fingerprint.test.ts",
+     "title": "M16 the QA report is tied to the exact repository state [F-M16-04] › changes when a handwritten document (the secret scan reads documents too) changes",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/unit/fingerprint.test.ts",
+     "title": "M16 the QA report is tied to the exact repository state [F-M16-04] › changes when the example configuration changes",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/unit/fingerprint.test.ts",
+     "title": "M16 the QA report is tied to the exact repository state [F-M16-04] › changes when the dependency manifest changes",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/unit/fingerprint.test.ts",
+     "title": "M16 the QA report is tied to the exact repository state [F-M16-04] › changes when CI configuration changes",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/unit/fingerprint.test.ts",
+     "title": "M16 the QA report is tied to the exact repository state [F-M16-04] › a renamed file changes it even when the content is the same",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/unit/fingerprint.test.ts",
+     "title": "M16 the QA report is tied to the exact repository state [F-M16-04] › covers exactly the files git would commit in this repository, minus what the QA run writes",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 deploy gate [F-M16-04] › allows deployment only when every core and security item is verified and nothing fails",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 deploy gate [F-M16-04] › blocks while a core feature has no passing test (unimplemented is never \"done\")",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 deploy gate [F-M16-04] › blocks while a security feature has no passing test",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 deploy gate [F-M16-04] › blocks on a failing core test, security test, scenario or any other test",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 deploy gate [F-M16-04] › blocks on a failed build step and on missing required configuration",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 deploy gate [F-M16-04] › a non-core missing test is a warning, not a blocker",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M16-05",
+   "kind": "feature",
+   "module": "M16",
+   "title": {
+    "ko": "실기기 검사 항목을 따로 추적한다",
+    "en": "Real-device checks are tracked separately"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 real-device tracking [F-M16-05] › device items stay \"needs device\" until a person records a result",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 real-device tracking [F-M16-05] › a failed device check blocks deployment",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 real-device tracking [F-M16-05] › validates the sign-off file",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/quality-check/src/quality-check.test.ts",
+     "title": "M16 real-device tracking [F-M16-05] › renders the checklist with steps, expected results and recorded sign-offs",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M16-06",
+   "kind": "feature",
+   "module": "M16",
+   "title": {
+    "ko": "휴대폰·태블릿·PC·TV 화면 크기에서 화면 검사를 한다",
+    "en": "Screens are checked at phone, tablet, PC and TV sizes"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"home\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"settings\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"language\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"skins\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"not-found\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"home\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"settings\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"language\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"skins\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"not-found\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"home\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"settings\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"language\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"skins\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"not-found\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"home\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"settings\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"language\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"skins\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"not-found\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "admin screens at phone size › the dashboard has no layout problems in Korean or English (phone) [F-M16-06][F-M14-07]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "admin screens at tablet size › the dashboard has no layout problems in Korean or English (tablet) [F-M16-06][F-M14-07]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "admin screens at pc size › the dashboard has no layout problems in Korean or English (pc) [F-M16-06][F-M14-07]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M17-01",
+   "kind": "feature",
+   "module": "M17",
+   "title": {
+    "ko": "가입 없이 설정을 브라우저에 저장한다",
+    "en": "Settings are stored in the browser without an account"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/user-prefs/src/user-prefs.test.ts",
+     "title": "M17 preferences [F-M17-01] › returns defaults for missing or corrupt data",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/user-prefs/src/user-prefs.test.ts",
+     "title": "M17 preferences [F-M17-01] › clamps out-of-range values and drops unknown enums",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/user-prefs/src/user-prefs.test.ts",
+     "title": "M17 preferences [F-M17-01] › round-trips and mirrors skin/locale for the boot script",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/user-prefs/src/user-prefs.test.ts",
+     "title": "M17 preferences [F-M17-01] › limits nickname length by characters, not bytes",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/user-prefs/src/user-prefs.test.ts",
+     "title": "M17 preferences [F-M17-01] › stores per-video lyric offsets, clamped and rounded",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "settings and resilience [M17][M18] › settings are stored in the browser and can be reset [F-M17-01][F-M17-04]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M17-02",
+   "kind": "feature",
+   "module": "M17",
+   "title": {
+    "ko": "즐겨찾기",
+    "en": "Favorites"
+   },
+   "status": "not_run",
+   "note": "로직 테스트만 통과 — 화면(브라우저) 검증 테스트가 아직 없음 / logic tests pass, but there is no passing browser test yet",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/user-prefs/src/user-prefs.test.ts",
+     "title": "M17 favorites and history [F-M17-02][F-M17-03] › toggles favorites, newest first",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/user-prefs/src/user-prefs.test.ts",
+     "title": "M17 favorites and history [F-M17-02][F-M17-03] › moves replayed songs to the top of the history and caps its size",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/user-prefs/src/user-prefs.test.ts",
+     "title": "M17 favorites and history [F-M17-02][F-M17-03] › persists and drops invalid or duplicate entries on load",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/user-prefs/src/user-prefs.test.ts",
+     "title": "M17 favorites and history [F-M17-02][F-M17-03] › keeps recent searches unique (case-insensitive) and trimmed",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/user-prefs/src/user-prefs.test.ts",
+     "title": "M17 favorites and history [F-M17-02][F-M17-03] › clears data on request",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M17-03",
+   "kind": "feature",
+   "module": "M17",
+   "title": {
+    "ko": "최근 재생·최근 검색",
+    "en": "Recently played and recent searches"
+   },
+   "status": "not_run",
+   "note": "로직 테스트만 통과 — 화면(브라우저) 검증 테스트가 아직 없음 / logic tests pass, but there is no passing browser test yet",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/user-prefs/src/user-prefs.test.ts",
+     "title": "M17 favorites and history [F-M17-02][F-M17-03] › toggles favorites, newest first",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/user-prefs/src/user-prefs.test.ts",
+     "title": "M17 favorites and history [F-M17-02][F-M17-03] › moves replayed songs to the top of the history and caps its size",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/user-prefs/src/user-prefs.test.ts",
+     "title": "M17 favorites and history [F-M17-02][F-M17-03] › persists and drops invalid or duplicate entries on load",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/user-prefs/src/user-prefs.test.ts",
+     "title": "M17 favorites and history [F-M17-02][F-M17-03] › keeps recent searches unique (case-insensitive) and trimmed",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/user-prefs/src/user-prefs.test.ts",
+     "title": "M17 favorites and history [F-M17-02][F-M17-03] › clears data on request",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M17-04",
+   "kind": "feature",
+   "module": "M17",
+   "title": {
+    "ko": "설정을 초기화할 수 있다",
+    "en": "Settings can be reset"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "settings and resilience [M17][M18] › settings are stored in the browser and can be reset [F-M17-01][F-M17-04]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M17-05",
+   "kind": "feature",
+   "module": "M17",
+   "title": {
+    "ko": "저장된 데이터가 손상돼도 앱이 정상 동작한다",
+    "en": "Corrupt saved data never breaks the app"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "settings and resilience [M17][M18] › corrupted saved data does not break the app [F-M17-05][S20]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M18-01",
+   "kind": "feature",
+   "module": "M18",
+   "title": {
+    "ko": "브라우저 오류를 개인정보·비밀값 없이 운영자에게 보고한다",
+    "en": "Browser errors are reported to the operator without personal data or secrets"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": true,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M18 error log [F-M18-01] › stores client error reports and shows them to the admin",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M18 error log [F-M18-01] › never stores secrets that slipped into a report",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M18 error log [F-M18-01] › rejects malformed and oversized reports [F-M18-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/shared-types/src/shared-types.test.ts",
+     "title": "shared-types / scrubSecrets [F-M18-01] › redacts token-like parameters wherever they appear",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/shared-types/src/shared-types.test.ts",
+     "title": "shared-types / scrubSecrets [F-M18-01] › redacts long opaque identifiers but keeps ordinary text and short ids",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "settings and resilience [M17][M18] › browser errors are reported to the operator without personal data [F-M18-01]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M18-02",
+   "kind": "feature",
+   "module": "M18",
+   "title": {
+    "ko": "앱이 시작되지 못한 경우를 감지해 사용자에게 알리고 기록한다",
+    "en": "A failed start is detected, shown to the user and recorded"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "start-up failures [M18] › errors before the app code runs are still reported [F-M18-02]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "start-up failures [M18] › a browser that cannot run the app sees a message and the operator a report [F-M18-02]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M18-03",
+   "kind": "feature",
+   "module": "M18",
+   "title": {
+    "ko": "서버에 연결할 수 없어도 화면을 띄우고 상태를 알린다",
+    "en": "The app opens and explains the situation when the server is unreachable"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "settings and resilience [M17][M18] › the app still opens when the API is unreachable and says so [F-M18-03][S20]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M18-04",
+   "kind": "feature",
+   "module": "M18",
+   "title": {
+    "ko": "보안 헤더(콘텐츠 보안 정책 등)를 적용한다",
+    "en": "Security headers (content security policy etc.) are applied"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": true,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M18/M19 service basics [F-M19-01] › sends security headers [F-M18-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "security headers [M18] › pages are served with a content security policy and safe defaults [F-M18-04]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M18-05",
+   "kind": "feature",
+   "module": "M18",
+   "title": {
+    "ko": "요청 횟수를 제한한다",
+    "en": "Requests are rate limited"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": true,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M18 request limits [F-M18-05] › limits API calls per client but never the pages and their files",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M18-06",
+   "kind": "feature",
+   "module": "M18",
+   "title": {
+    "ko": "API 입력을 검증한다",
+    "en": "API input is validated"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": true,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M14 settings management [F-M14-02] [F-M14-03] › rejects invalid values without changing anything [F-M18-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M14 settings management [F-M14-02] [F-M14-03] › returns 404 for unknown setting keys [F-M18-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M18 error log [F-M18-01] › rejects malformed and oversized reports [F-M18-06]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M18-07",
+   "kind": "feature",
+   "module": "M18",
+   "title": {
+    "ko": "API 키와 관리자 비밀번호는 환경변수로만 관리하고 저장소에 넣지 않는다",
+    "en": "API keys and the admin password come only from the environment, never from the repository"
+   },
+   "status": "pass",
+   "critical": true,
+   "security": true,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/operations.test.ts",
+     "title": "M18 secrets stay on the server [F-M18-07] › no API response contains the API key or the admin password",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/unit/repository-secrets.test.ts",
+     "title": "M18 no secrets in the repository [F-M18-07] › local secret files are ignored by git and not part of the repository",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/unit/repository-secrets.test.ts",
+     "title": "M18 no secrets in the repository [F-M18-07] › the example configuration contains no real values for secrets",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/unit/repository-secrets.test.ts",
+     "title": "M18 no secrets in the repository [F-M18-07] › no committed file contains something that looks like a credential",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/unit/repository-secrets.test.ts",
+     "title": "M18 no secrets in the repository [F-M18-07] › the web and admin apps cannot read server secrets: only NEXT_PUBLIC_ values are referenced",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M18-08",
+   "kind": "feature",
+   "module": "M18",
+   "title": {
+    "ko": "첫 화면에 필요한 프로그램 용량을 기준 이하로 유지한다",
+    "en": "The start screen stays within its script size budget"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/performance.spec.ts",
+     "title": "start screen weight [M18] › the first screen stays within its download budget and is served compressed [F-M18-08]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M19-01",
+   "kind": "feature",
+   "module": "M19",
+   "title": {
+    "ko": "상태 확인·버전 API",
+    "en": "Health and version endpoints"
+   },
+   "status": "pass",
+   "critical": true,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M18/M19 service basics [F-M19-01] › reports health and version",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M18/M19 service basics [F-M19-01] › sends security headers [F-M18-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M18/M19 service basics [F-M19-01] › returns JSON 404 for unknown API routes",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M18/M19 service basics [F-M19-01] › serves public config with defaults",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/operations.test.ts",
+     "title": "M19 serving the exported apps [F-M19-01] › sends pre-compressed files when the browser supports them and never lets pages go stale",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M19-02",
+   "kind": "feature",
+   "module": "M19",
+   "title": {
+    "ko": "사용자·관리자 화면에 버전을 표시한다",
+    "en": "The version is shown to users and operators"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin.spec.ts",
+     "title": "admin dashboard [M14] › shows service status, deployed version and API usage [F-M14-09][F-M19-02]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "version [M19] › the running version is shown to users [F-M19-02]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M19-03",
+   "kind": "feature",
+   "module": "M19",
+   "title": {
+    "ko": "없는 주소는 안내 화면(404)으로 처리한다",
+    "en": "Unknown addresses get a helpful 404 page"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "settings and resilience [M17][M18] › unknown addresses show the 404 page in the address language [F-M19-03]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M19-04",
+   "kind": "feature",
+   "module": "M19",
+   "title": {
+    "ko": "운영 환경에서 필수 설정이 없으면 시작하지 않는다",
+    "en": "Production refuses to start without required settings"
+   },
+   "status": "pass",
+   "critical": true,
+   "security": true,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/operations.test.ts",
+     "title": "M19 start-up checks [F-M19-04] › the production server exits instead of starting without required settings",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "apps/server/src/env.test.ts",
+     "title": "M19 required configuration [F-M19-04] › production has no start-up problems when the required settings are present",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "apps/server/src/env.test.ts",
+     "title": "M19 required configuration [F-M19-04] › production refuses to start without an admin password — there is no default account",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "apps/server/src/env.test.ts",
+     "title": "M19 required configuration [F-M19-04] › production refuses a short admin password",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "apps/server/src/env.test.ts",
+     "title": "M19 required configuration [F-M19-04] › production refuses the fake search data used by the automated tests",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "apps/server/src/env.test.ts",
+     "title": "M19 required configuration [F-M19-04] › malformed values are reported instead of being silently replaced",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "apps/server/src/env.test.ts",
+     "title": "M19 required configuration [F-M19-04] › a missing search key is a warning, not a lie: search is reported as unavailable",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "apps/server/src/env.test.ts",
+     "title": "M19 required configuration [F-M19-04] › development starts without an admin password but says the dashboard is locked",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M19-05",
+   "kind": "feature",
+   "module": "M19",
+   "title": {
+    "ko": "데이터베이스 구조 변경을 자동 적용한다",
+    "en": "Database migrations are applied automatically"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/operations.test.ts",
+     "title": "M19 database migrations [F-M19-05] › are applied automatically, once, in order",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/operations.test.ts",
+     "title": "M19 database migrations [F-M19-05] › a failing migration changes nothing and is retried on the next start",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M19-06",
+   "kind": "feature",
+   "module": "M19",
+   "title": {
+    "ko": "컨테이너·자동 빌드 구성을 제공한다",
+    "en": "Container and CI configuration is provided"
+   },
+   "status": "not_run",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "S01",
+   "kind": "scenario",
+   "module": null,
+   "title": {
+    "ko": "첫 접속",
+    "en": "First visit"
+   },
+   "status": "pass",
+   "critical": true,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "first visit and language [M01] › opens in the browser language and estimates the search country [F-M01-01][F-M01-02][S01][S02]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "S02",
+   "kind": "scenario",
+   "module": null,
+   "title": {
+    "ko": "언어 자동 설정",
+    "en": "Automatic language"
+   },
+   "status": "pass",
+   "critical": true,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "first visit and language [M01] › opens in the browser language and estimates the search country [F-M01-01][F-M01-02][S01][S02]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "first visit and language [M01] › the user can change the language and the choice is remembered [F-M01-03][S02]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "S03",
+   "kind": "scenario",
+   "module": null,
+   "title": {
+    "ko": "노래 검색",
+    "en": "Song search"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "S04",
+   "kind": "scenario",
+   "module": null,
+   "title": {
+    "ko": "검색 결과 표시",
+    "en": "Search results"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "S05",
+   "kind": "scenario",
+   "module": null,
+   "title": {
+    "ko": "예약 추가",
+    "en": "Add a reservation"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "S06",
+   "kind": "scenario",
+   "module": null,
+   "title": {
+    "ko": "예약 순서 변경",
+    "en": "Reorder reservations"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "S07",
+   "kind": "scenario",
+   "module": null,
+   "title": {
+    "ko": "재생 시작",
+    "en": "Start playback"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "S08",
+   "kind": "scenario",
+   "module": null,
+   "title": {
+    "ko": "다음 곡 재생",
+    "en": "Play the next song"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "S09",
+   "kind": "scenario",
+   "module": null,
+   "title": {
+    "ko": "가사 표시 설정",
+    "en": "Lyrics display settings"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "S10",
+   "kind": "scenario",
+   "module": null,
+   "title": {
+    "ko": "발음 가사 전환",
+    "en": "Switch pronunciation lyrics"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "S11",
+   "kind": "scenario",
+   "module": null,
+   "title": {
+    "ko": "TV 룸 생성",
+    "en": "Create a TV room"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "S12",
+   "kind": "scenario",
+   "module": null,
+   "title": {
+    "ko": "QR 리모컨 연결",
+    "en": "Connect the QR remote"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "S13",
+   "kind": "scenario",
+   "module": null,
+   "title": {
+    "ko": "여러 사용자 동시 예약",
+    "en": "Concurrent reservations"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "S14",
+   "kind": "scenario",
+   "module": null,
+   "title": {
+    "ko": "스킨 변경",
+    "en": "Change the skin"
+   },
+   "status": "pass",
+   "critical": true,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "skins [M11] › changing the skin applies immediately and survives a reload [F-M11-01][F-M11-03][S14]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "S15",
+   "kind": "scenario",
+   "module": null,
+   "title": {
+    "ko": "댄스 코치 실행",
+    "en": "Run Dance Coach"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "S16",
+   "kind": "scenario",
+   "module": null,
+   "title": {
+    "ko": "난이도 변경",
+    "en": "Change the difficulty"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "S17",
+   "kind": "scenario",
+   "module": null,
+   "title": {
+    "ko": "캐릭터 변경",
+    "en": "Change the character"
+   },
+   "status": "not_run",
+   "critical": true,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "S18",
+   "kind": "scenario",
+   "module": null,
+   "title": {
+    "ko": "관리자 로그인",
+    "en": "Admin sign-in"
+   },
+   "status": "pass",
+   "critical": true,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin.spec.ts",
+     "title": "admin dashboard [M14] › requires a password; wrong passwords are rejected [F-M14-01][S18]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "S19",
+   "kind": "scenario",
+   "module": null,
+   "title": {
+    "ko": "관리자 설정 변경",
+    "en": "Change an admin setting"
+   },
+   "status": "pass",
+   "critical": true,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin.spec.ts",
+     "title": "admin dashboard [M14] › a setting change is validated, applied to the app and recorded [F-M14-02][F-M14-04][S19]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "S20",
+   "kind": "scenario",
+   "module": null,
+   "title": {
+    "ko": "오류 발생 후 복구",
+    "en": "Recover after an error"
+   },
+   "status": "pass",
+   "critical": true,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "settings and resilience [M17][M18] › corrupted saved data does not break the app [F-M17-05][S20]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "settings and resilience [M17][M18] › the app still opens when the API is unreachable and says so [F-M18-03][S20]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "X-M02-01",
+   "kind": "external",
+   "module": "M02",
+   "title": {
+    "ko": "실제 YouTube Data API로 검색 결과를 받아온다",
+    "en": "Real YouTube Data API search returns results"
+   },
+   "status": "needs_external",
+   "critical": false,
+   "security": false,
+   "tests": [],
+   "note": "YouTube Data API v3 키 (Google Cloud 계정) / YouTube Data API v3 key (Google Cloud account)"
+  },
+  {
+   "id": "X-M02-02",
+   "kind": "external",
+   "module": "M02",
+   "title": {
+    "ko": "실제 서비스 규모에 맞는 YouTube API 할당량 확보",
+    "en": "YouTube API quota sized for real traffic"
+   },
+   "status": "needs_external",
+   "critical": false,
+   "security": false,
+   "tests": [],
+   "note": "Google에 할당량 증설 신청 (기본 하루 10,000 단위 ≈ 검색 100회) / Quota extension request to Google (default 10,000 units/day ≈ 100 searches)"
+  },
+  {
+   "id": "X-M05-01",
+   "kind": "external",
+   "module": "M05",
+   "title": {
+    "ko": "상용 곡 가사 제공",
+    "en": "Lyrics for commercial songs"
+   },
+   "status": "needs_external",
+   "critical": false,
+   "security": false,
+   "tests": [],
+   "note": "가사 사용 권한 계약 (정식 가사 제공 업체) / A lyrics licensing contract (licensed lyrics provider)"
+  },
+  {
+   "id": "X-M09-01",
+   "kind": "external",
+   "module": "M09",
+   "title": {
+    "ko": "서로 다른 통신망 사이의 마이크 연결",
+    "en": "Microphone connections across different networks"
+   },
+   "status": "needs_external",
+   "critical": false,
+   "security": false,
+   "tests": [],
+   "note": "TURN 중계 서버 (유료 또는 자체 운영) / A TURN relay server (paid or self-hosted)"
+  },
+  {
+   "id": "X-M12-01",
+   "kind": "external",
+   "module": "M12",
+   "title": {
+    "ko": "실제 곡의 안무 데이터 제공",
+    "en": "Choreography data for real songs"
+   },
+   "status": "needs_external",
+   "critical": false,
+   "security": false,
+   "tests": [],
+   "note": "안무 사용 권한 확보 또는 자체 제작 데이터 / Choreography rights or self-produced data"
+  },
+  {
+   "id": "X-M15-01",
+   "kind": "external",
+   "module": "M15",
+   "title": {
+    "ko": "외부 광고 노출",
+    "en": "External ad delivery"
+   },
+   "status": "needs_external",
+   "critical": false,
+   "security": false,
+   "tests": [],
+   "note": "광고 제공자 계정과 승인 / An ad provider account and approval"
+  },
+  {
+   "id": "X-M19-01",
+   "kind": "external",
+   "module": "M19",
+   "title": {
+    "ko": "실제 운영 서버 배포",
+    "en": "Production deployment"
+   },
+   "status": "needs_external",
+   "critical": false,
+   "security": false,
+   "tests": [],
+   "note": "호스팅 계정·도메인·HTTPS 인증서 / Hosting account, domain and HTTPS certificate"
+  },
+  {
+   "id": "D-M03-01",
+   "kind": "device",
+   "module": "M03",
+   "title": {
+    "ko": "휴대폰에서 실제 YouTube 영상 재생",
+    "en": "Real YouTube playback on a phone"
+   },
+   "status": "needs_device",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "D-M03-02",
+   "kind": "device",
+   "module": "M03",
+   "title": {
+    "ko": "자동 재생 차단 동작 (iOS Safari, Android Chrome)",
+    "en": "Autoplay blocking (iOS Safari, Android Chrome)"
+   },
+   "status": "needs_device",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "D-M03-03",
+   "kind": "device",
+   "module": "M03",
+   "title": {
+    "ko": "지역 제한·임베드 금지 영상 처리",
+    "en": "Region-restricted / embed-blocked videos"
+   },
+   "status": "needs_device",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "D-M07-01",
+   "kind": "device",
+   "module": "M07",
+   "title": {
+    "ko": "스마트TV 브라우저에서 TV 모드 표시",
+    "en": "TV mode in a smart-TV browser"
+   },
+   "status": "needs_device",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "D-M07-02",
+   "kind": "device",
+   "module": "M07",
+   "title": {
+    "ko": "TV 리모컨 방향키 조작",
+    "en": "TV remote arrow keys"
+   },
+   "status": "needs_device",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "D-M07-03",
+   "kind": "device",
+   "module": "M07",
+   "title": {
+    "ko": "휴대폰 카메라로 QR 접속",
+    "en": "Join by scanning the QR code"
+   },
+   "status": "needs_device",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "D-M07-04",
+   "kind": "device",
+   "module": "M07",
+   "title": {
+    "ko": "HDMI·화면 미러링 연결",
+    "en": "HDMI / screen mirroring"
+   },
+   "status": "needs_device",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "D-M08-01",
+   "kind": "device",
+   "module": "M08",
+   "title": {
+    "ko": "여러 대의 휴대폰 동시 참여",
+    "en": "Several phones at once"
+   },
+   "status": "needs_device",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "D-M09-01",
+   "kind": "device",
+   "module": "M09",
+   "title": {
+    "ko": "휴대폰 마이크 실제 지연 시간",
+    "en": "Real microphone latency"
+   },
+   "status": "needs_device",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "D-M09-02",
+   "kind": "device",
+   "module": "M09",
+   "title": {
+    "ko": "하울링 발생 여부",
+    "en": "Feedback (howling)"
+   },
+   "status": "needs_device",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "D-M10-01",
+   "kind": "device",
+   "module": "M10",
+   "title": {
+    "ko": "차량 블루투스로 소리 출력",
+    "en": "Sound through car Bluetooth"
+   },
+   "status": "needs_device",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "D-M10-02",
+   "kind": "device",
+   "module": "M10",
+   "title": {
+    "ko": "잠금 화면·백그라운드 재생 제한",
+    "en": "Lock screen / background limits"
+   },
+   "status": "needs_device",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "D-M12-01",
+   "kind": "device",
+   "module": "M12",
+   "title": {
+    "ko": "카메라 동작 분석 (실제 카메라)",
+    "en": "Camera motion analysis (real camera)"
+   },
+   "status": "needs_device",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "D-M13-01",
+   "kind": "device",
+   "module": "M13",
+   "title": {
+    "ko": "저사양 휴대폰에서 3D 캐릭터 성능",
+    "en": "3D character performance on a low-end phone"
+   },
+   "status": "needs_device",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "D-M11-01",
+   "kind": "device",
+   "module": "M11",
+   "title": {
+    "ko": "태블릿 가로·세로 화면",
+    "en": "Tablet portrait / landscape"
+   },
+   "status": "needs_device",
+   "critical": false,
+   "security": false,
+   "tests": []
+  }
+ ],
+ "failures": [],
+ "untagged": [
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / video › parses video ids from common YouTube link shapes",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / video › rejects non-YouTube links and malformed ids",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / video › derives thumbnails from the id only",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / video › formats durations",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / video › applies defaults and rejects invalid videos",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / text + errors › normalizes text across scripts",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / text + errors › round-trips AppError through JSON",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / plain guards match the server schemas › video ids",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / plain guards match the server schemas › country codes and language tags",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/ui/src/ui.test.ts",
+   "title": "ui / cn › joins truthy class names",
+   "status": "passed"
+  }
+ ],
+ "unknownTags": [],
+ "gate": {
+  "ok": false,
+  "blockers": [
+   {
+    "reason": "core-not-verified",
+    "detail": "F-M02-01 Search by title / artist / both; results show thumbnail, title, channel, length, play and reserve",
+    "itemId": "F-M02-01"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "F-M02-05 Ranking: karaoke backing > trusted source > lyrics video > official MV > other",
+    "itemId": "F-M02-05"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "F-M02-08 A song can be added by YouTube link or video id",
+    "itemId": "F-M02-08"
+   },
+   {
+    "reason": "security-not-verified",
+    "detail": "F-M02-12 The search API validates input and is rate limited",
+    "itemId": "F-M02-12"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "F-M03-01 Play and pause with the official YouTube player",
+    "itemId": "F-M03-01"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "F-M03-02 The end of a video is detected and the next reserved song starts",
+    "itemId": "F-M03-02"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "F-M03-03 Removed / private / embed-blocked / region-restricted videos are detected, explained and skipped",
+    "itemId": "F-M03-03"
+   },
+   {
+    "reason": "security-not-verified",
+    "detail": "F-M03-07 No extraction, download, ad blocking or region bypass",
+    "itemId": "F-M03-07"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "F-M04-01 Add and cancel reservations",
+    "itemId": "F-M04-01"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "F-M04-02 Reorder and play-next",
+    "itemId": "F-M04-02"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "F-M04-06 The queue is restored after a reload",
+    "itemId": "F-M04-06"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "F-M04-08 With concurrent reservations the server decides the order",
+    "itemId": "F-M04-08"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "F-M04-09 Skip to the next song",
+    "itemId": "F-M04-09"
+   },
+   {
+    "reason": "security-not-verified",
+    "detail": "F-M05-06 Only rights-cleared lyrics are shown",
+    "itemId": "F-M05-06"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "F-M05-07 Playback and reservations work without lyrics",
+    "itemId": "F-M05-07"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "F-M07-01 The TV screen shows a QR code and a connection code",
+    "itemId": "F-M07-01"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "F-M07-02 The phone remote controls search, reservations, queue, play / pause, next and lyrics mode",
+    "itemId": "F-M07-02"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "F-M07-03 Screens stay in sync through real-time two-way messaging",
+    "itemId": "F-M07-03"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "F-M07-04 After a disconnect the client reconnects and applies the server state",
+    "itemId": "F-M07-04"
+   },
+   {
+    "reason": "security-not-verified",
+    "detail": "F-M07-06 Room tokens are unguessable and invalidated when the room ends",
+    "itemId": "F-M07-06"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "F-M08-01 Create a room, join by QR or code, enter a nickname",
+    "itemId": "F-M08-01"
+   },
+   {
+    "reason": "security-not-verified",
+    "detail": "F-M08-03 Host and guest permissions are separated",
+    "itemId": "F-M08-03"
+   },
+   {
+    "reason": "security-not-verified",
+    "detail": "F-M08-07 Duplicate connections and bad codes are handled",
+    "itemId": "F-M08-07"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "F-M08-08 State stays consistent under concurrent actions",
+    "itemId": "F-M08-08"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "F-M12-02 Easy / medium / hard differ in the moves themselves, not just speed",
+    "itemId": "F-M12-02"
+   },
+   {
+    "reason": "security-not-verified",
+    "detail": "F-M12-10 The camera is only enabled after explicit consent",
+    "itemId": "F-M12-10"
+   },
+   {
+    "reason": "security-not-verified",
+    "detail": "F-M12-12 Results are marked as reference only and camera video never reaches the server",
+    "itemId": "F-M12-12"
+   },
+   {
+    "reason": "security-not-verified",
+    "detail": "F-M15-02 Ads never cover the player or the controls",
+    "itemId": "F-M15-02"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "F-M15-03 The service works without any ad provider",
+    "itemId": "F-M15-03"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "S03 Song search",
+    "itemId": "S03"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "S04 Search results",
+    "itemId": "S04"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "S05 Add a reservation",
+    "itemId": "S05"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "S06 Reorder reservations",
+    "itemId": "S06"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "S07 Start playback",
+    "itemId": "S07"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "S08 Play the next song",
+    "itemId": "S08"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "S09 Lyrics display settings",
+    "itemId": "S09"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "S10 Switch pronunciation lyrics",
+    "itemId": "S10"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "S11 Create a TV room",
+    "itemId": "S11"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "S12 Connect the QR remote",
+    "itemId": "S12"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "S13 Concurrent reservations",
+    "itemId": "S13"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "S15 Run Dance Coach",
+    "itemId": "S15"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "S16 Change the difficulty",
+    "itemId": "S16"
+   },
+   {
+    "reason": "core-not-verified",
+    "detail": "S17 Change the character",
+    "itemId": "S17"
+   }
+  ],
+  "warnings": [
+   "핵심이 아닌 기능 73개에 아직 통과한 테스트가 없음 / 73 non-core feature(s) have no passing test yet",
+   "외부 서비스·계약이 필요한 항목 7개 / 7 item(s) need an external service or contract",
+   "실제 기기 확인이 남은 항목 15개 / 15 item(s) still need a real-device check"
+  ]
+ }
+}
