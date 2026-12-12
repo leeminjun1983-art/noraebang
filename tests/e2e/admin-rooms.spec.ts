@@ -61,6 +61,7 @@ test.describe('rooms in the dashboard [M08][M14]', () => {
     // The limits the server was started with (this test server allows many tries on purpose).
     await expect(operator.getByTestId('rooms-limit-creates')).toHaveText('5000');
     await expect(operator.getByTestId('rooms-limit-wrong-codes')).toHaveText('5000');
+    await expect(operator.getByTestId('rooms-limit-connections')).toHaveText('80');
 
     // Nothing that lets the operator into the room, and nothing about the people in it.
     const shown = await operator.getByTestId('admin-section-rooms').innerText();

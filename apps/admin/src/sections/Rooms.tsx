@@ -24,7 +24,7 @@ interface RoomsPayload {
   total: number;
   connections: number;
   enabled: boolean;
-  limits: { createsPerMinute: number; joinsPerMinute: number; wrongCodes: { limit: number; windowMinutes: number } };
+  limits: { createsPerMinute: number; joinsPerMinute: number; wrongCodes: { limit: number; windowMinutes: number }; connectionsPerAddress: number };
   rooms: AdminRoom[];
 }
 
@@ -100,12 +100,13 @@ export function RoomsSection() {
                         value: limits.wrongCodes.limit,
                         testId: 'rooms-limit-wrong-codes',
                       },
+                      { label: tx('한 주소에서 동시에 연결할 수 있는 기기', 'Devices one address may connect at once'), value: limits.connectionsPerAddress, testId: 'rooms-limit-connections' },
                     ]}
                   />
                   <p className="mt-3 text-sm text-muted">
                     {tx(
-                      '주소별 횟수 제한 세 가지는 서버를 시작할 때 환경변수(ROOM_RATE_LIMIT_PER_MINUTE, ROOM_WRONG_CODE_LIMIT)로 정합니다. TV 여러 대가 인터넷 주소 하나를 같이 쓰는 매장은 값을 올려야 할 수 있습니다.',
-                      'The three per-address limits are set when the server starts, with the environment variables ROOM_RATE_LIMIT_PER_MINUTE and ROOM_WRONG_CODE_LIMIT. A venue whose TVs share one internet address may need higher values.',
+                      '주소별 제한 네 가지는 서버를 시작할 때 환경변수(ROOM_RATE_LIMIT_PER_MINUTE, ROOM_WRONG_CODE_LIMIT, ROOM_CONNECTIONS_PER_ADDRESS)로 정합니다. TV와 손님 휴대폰이 인터넷 주소 하나를 같이 쓰는 매장은 값을 올려야 할 수 있습니다.',
+                      'The four per-address limits are set when the server starts, with the environment variables ROOM_RATE_LIMIT_PER_MINUTE, ROOM_WRONG_CODE_LIMIT and ROOM_CONNECTIONS_PER_ADDRESS. A venue whose TVs and guests share one internet address may need higher values.',
                     )}
                   </p>
                 </div>

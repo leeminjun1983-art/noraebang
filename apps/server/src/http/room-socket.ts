@@ -13,7 +13,7 @@ export interface RoomSocketOptions {
   helloTimeoutMs?: number;
   /** Dead connections are found by a ping at this interval (default 30 s). */
   heartbeatMs?: number;
-  /** Connections one network address may hold at once (default 80: a party and its TV behind one router). */
+  /** Connections one network address may hold at once (default 80: a party and its TV behind one router; the operator sets it with ROOM_CONNECTIONS_PER_ADDRESS). */
   maxConnectionsPerAddress?: number;
   /** Messages a connection may send in a burst, and per second after that (defaults 40 and 15). */
   burst?: number;

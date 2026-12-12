@@ -225,7 +225,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   await registerStatic(app, resolveStaticDirs(env, serverDir));
 
   // ---- Room connection (WebSocket on the same server and port) ---------------------------------
-  const roomSocket = attachRoomSocket(app, ctx, options.roomSocket);
+  const roomSocket = attachRoomSocket(app, ctx, { maxConnectionsPerAddress: env.ROOM_CONNECTIONS_PER_ADDRESS, ...options.roomSocket });
   // Before the server stops listening: say goodbye to the connected browsers and write every room.
   app.addHook('preClose', async () => {
     await ctx.rooms.close();

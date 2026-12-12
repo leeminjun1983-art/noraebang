@@ -50,6 +50,7 @@ export function registerAdminRoomRoutes(admin: FastifyInstance, ctx: ServerConte
       createsPerMinute: ctx.env.ROOM_RATE_LIMIT_PER_MINUTE,
       joinsPerMinute: ctx.env.ROOM_RATE_LIMIT_PER_MINUTE * 6,
       wrongCodes: ctx.rooms.wrongCodePolicy,
+      connectionsPerAddress: ctx.env.ROOM_CONNECTIONS_PER_ADDRESS,
     },
   }));
 

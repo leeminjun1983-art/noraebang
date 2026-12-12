@@ -31,6 +31,8 @@ const EnvSchema = z.object({
   ROOM_RATE_LIMIT_PER_MINUTE: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(100_000).default(10)),
   /** Wrong room codes or links one network address may try in ten minutes before it has to wait. */
   ROOM_WRONG_CODE_LIMIT: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(100_000).default(10)),
+  /** Room connections (screens and phones) one network address may hold at the same time. */
+  ROOM_CONNECTIONS_PER_ADDRESS: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(100_000).default(80)),
 
   ICE_SERVERS: csv.default(['stun:stun.l.google.com:19302']),
 

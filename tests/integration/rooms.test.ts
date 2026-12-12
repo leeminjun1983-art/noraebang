@@ -1,6 +1,6 @@
 import { request as httpRequest } from 'node:http';
 import { ROOM_ERRORS, ROOM_LIMITS, byeCloseCode } from '@gk/rooms';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { RoomCredentials } from '../../apps/server/src/services/rooms';
 import { RoomClient, addSong, createRoom, joinAs, joinRoom, listen, openRoom, order, song } from '../support/rooms';
 import { createTestServer, type TestServer, type TestServerOptions } from '../support/server';
@@ -355,6 +355,20 @@ describe('M07 the room connection [F-M07-03]', () => {
     await open(ws);
     await open(ws);
     await expect(RoomClient.open(ws)).rejects.toThrow(/429/);
+  });
+
+  it('takes the number of connections per address from the operator setting [F-M18-05]', async () => {
+    const { ws, server } = await start({ env: { ROOM_CONNECTIONS_PER_ADDRESS: '2' } });
+    const room = await openRoom(server);
+    const tv = await connect(ws, room);
+    const second = await open(ws);
+    await expect(RoomClient.open(ws)).rejects.toThrow(/429/);
+    // A place is free again once a connection is gone.
+    await second.close();
+    await vi.waitFor(async () => void (await open(ws)), { timeout: 3000, interval: 50 });
+    expect(tv.closeCode).toBeNull();
+    // A value that makes no sense stops the server from starting instead of being guessed.
+    await expect(createTestServer({ env: { ROOM_CONNECTIONS_PER_ADDRESS: 'many' } })).rejects.toThrow(/ROOM_CONNECTIONS_PER_ADDRESS/);
   });
 
   it('answers a ping, so a browser can tell a dead connection from a quiet one', async () => {
@@ -814,7 +828,7 @@ describe('M08 the operator’s view of the rooms [F-M14-09]', () => {
       connections: 3,
       enabled: true,
       // The limits of a server started without any room setting.
-      limits: { createsPerMinute: 10, joinsPerMinute: 60, wrongCodes: { limit: 10, windowMinutes: 10 } },
+      limits: { createsPerMinute: 10, joinsPerMinute: 60, wrongCodes: { limit: 10, windowMinutes: 10 }, connectionsPerAddress: 80 },
       rooms: [{ id: room.roomId, members: 3, online: 3, screens: 1, waiting: 1, playing: true }],
     });
     for (const secret of [room.invite.code, room.invite.token, room.hostToken, room.memberKey]) expect(list.body).not.toContain(secret);
