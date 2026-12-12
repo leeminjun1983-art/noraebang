@@ -307,9 +307,13 @@ test.describe('Dance Coach [M12]', () => {
 
   test('when Dance Coach is switched off by the operator there is no dance button and karaoke is unchanged [F-M12-08]', async ({ page, admin, request, server }) => {
     const features = (await (await request.get(`${server.url}/api/config`)).json()) as { features: Record<string, boolean> };
-    await admin.setSetting('features', { ...features.features, danceCoach: false });
+    await admin.setSetting('features', { ...features.features, danceCoach: false, favorites: false });
     await presetFakeYouTube(page, { defaultDuration: 60 });
     await page.goto('/en/');
+    // Nothing offers it: no view switch entry, no tab, no button.
+    await expect(page.getByTestId('search-input')).toBeVisible();
+    await expect(page.getByTestId('browse-switch')).toHaveCount(0);
+    await expect(page.getByTestId('nav-dance')).toHaveCount(0);
     await playSong(page, DANCE_SONG.query, DANCE_SONG.title);
     await expect(page.getByTestId('dance-toggle')).toHaveCount(0);
     expect((await request.get(`${server.url}/api/dance?videoId=dQw4w9WgXcQ`)).status()).toBe(403);

@@ -4,7 +4,7 @@ import './stage.css';
 import { useEffect, useRef } from 'react';
 import { Panel, Segmented, cn } from '@gk/ui';
 import { useLocale, useT } from '@/i18n/I18nProvider';
-import { DancePanel } from '@/features/dance/DancePanel';
+import { LazyDancePanel as DancePanel } from '@/features/dance/LazyDancePanel';
 import { LibraryDataButtons, LibraryPanel } from '@/features/library/LibraryPanel';
 import { LyricsPanel } from '@/features/lyrics/LyricsPanel';
 import { PlayerPanel } from '@/features/player/PlayerPanel';

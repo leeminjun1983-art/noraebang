@@ -731,7 +731,9 @@ test.describe('favorites and history [M17]', () => {
     await page.goto('/en/');
     await search(page, 'amazing grace');
     await expect(page.getByTestId('favorite-toggle')).toHaveCount(0);
-    await expect(page.getByTestId('browse-switch')).toHaveCount(0);
+    // The view switch no longer offers the saved songs (it stays for the other views, such as Dance Coach).
+    await expect(page.getByTestId('browse-switch').locator('[data-value="search"]')).toBeVisible();
+    await expect(page.getByTestId('browse-switch').locator('[data-value="library"]')).toHaveCount(0);
     await card(page, GRACE.karaoke).getByTestId('play-now').click();
     await expectPlaying(page, GRACE.karaoke);
     expect(await page.evaluate(() => [localStorage.getItem('gk.history.v1'), localStorage.getItem('gk.searches.v1')])).toEqual([null, null]);

@@ -13,6 +13,8 @@ export default tseslint.config(
       'playwright-report/**',
       'test-results/**',
       'coverage/**',
+      // copied from an installed package at build time
+      'apps/web/public/pose/**',
     ],
   },
   ...tseslint.configs.recommended,

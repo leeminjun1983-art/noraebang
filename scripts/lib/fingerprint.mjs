@@ -16,7 +16,8 @@ import { join, resolve } from 'node:path';
 export const GENERATED_PATHS = ['reports', 'docs/TEST_REPORT.md', 'docs/REQUIREMENTS.md', 'docs/DEVICE_TESTS.md'];
 
 const SKIP_DIR_NAMES = new Set(['.git', 'node_modules', '.next', 'out', 'dist', 'coverage', 'test-results', 'playwright-report', '.turbo', '.idea', '.vscode']);
-const SKIP_PATHS = new Set([...GENERATED_PATHS, 'data', 'apps/server/data']);
+// apps/web/public/pose is copied from an installed package at build time (scripts/copy-pose-assets.mjs).
+const SKIP_PATHS = new Set([...GENERATED_PATHS, 'data', 'apps/server/data', 'apps/web/public/pose']);
 const SKIP_FILES = [/\.tsbuildinfo$/, /^next-env\.d\.ts$/, /\.log$/, /^\.DS_Store$/];
 // Local secret files (.env, .env.local, …) never count; the committed example does.
 const isLocalEnvFile = (name) => /^\.env(\..+)?$/.test(name) && name !== '.env.example';

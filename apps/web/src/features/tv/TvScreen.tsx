@@ -7,7 +7,7 @@ import type { QueueEntry } from '@gk/queue';
 import { Badge, Button, Notice, Panel, Spinner, useSpatialNavigation } from '@gk/ui';
 import { useT } from '@/i18n/I18nProvider';
 import { LyricsPanel } from '@/features/lyrics/LyricsPanel';
-import { DancePanel } from '@/features/dance/DancePanel';
+import { LazyDancePanel as DancePanel } from '@/features/dance/LazyDancePanel';
 import { DanceToggle, NowPlayingBar, PlayerNotices, useReserverName } from '@/features/player/PlayerPanel';
 import { PlayerSurface } from '@/features/player/PlayerSurface';
 import { InviteCard } from '@/features/room/InviteCard';

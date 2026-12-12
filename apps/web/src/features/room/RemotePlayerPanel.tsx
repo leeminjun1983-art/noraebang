@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { QueueEntry } from '@gk/queue';
-import { DIFFICULTIES, type Difficulty } from '@gk/dance-coach';
-import { ROOM_LYRICS_MODES, type RoomDisplay, type RoomLyricsMode } from '@gk/rooms';
+import { ROOM_DANCE_DIFFICULTIES, ROOM_LYRICS_MODES, type RoomDanceDifficulty, type RoomDisplay, type RoomLyricsMode } from '@gk/rooms';
 import { TARGET_SCRIPTS, formatDuration, isTargetScript } from '@gk/shared-types';
 import { Button, Dialog, EmptyState, Notice, Panel, Segmented, SelectField, Switch } from '@gk/ui';
 import { useT } from '@/i18n/I18nProvider';
@@ -111,10 +110,10 @@ function ScreenSettingsDialog({ open, onClose }: { open: boolean; onClose: () =>
                   <>
                     <div className="flex flex-col gap-1.5">
                       <span className="text-sm font-medium text-muted">{t('dance.difficulty')}</span>
-                      <Segmented<Difficulty>
+                      <Segmented<RoomDanceDifficulty>
                         label={t('dance.difficulty')}
                         value={display.danceDifficulty}
-                        options={DIFFICULTIES.map((value) => ({ value, label: t.raw(`dance.difficulty.${value}`) }))}
+                        options={ROOM_DANCE_DIFFICULTIES.map((value) => ({ value, label: t.raw(`dance.difficulty.${value}`) }))}
                         testId="screen-dance-difficulty"
                         onChange={(danceDifficulty) => change({ danceDifficulty })}
                       />
