@@ -2,10 +2,10 @@
 
 > 이 문서는 자동으로 만들어집니다 (`pnpm qa`). 직접 고치지 마세요 — 다음 검수 때 덮어씁니다.
 
-- 검수 시각: 2026-12-12T19:49:29.821Z
-- 코드 버전: `4df780afb68f` (소스 지문 `bd7c7345c8d9407f`)
+- 검수 시각: 2026-12-12T23:48:38.005Z
+- 코드 버전: `9209f6098fa4` (소스 지문 `e862f3511afb4fd5`)
 - 앱 버전: 0.1.0
-- **배포 판정: ⛔ 배포 차단 (사유 8건)**
+- **배포 판정: ⛔ 배포 차단 (사유 2건)**
 
 판정 표시: ✅ 통과 · ❌ 실패 · ⬜ 미실행(아직 구현되지 않았거나 테스트가 없음) · 🔑 외부 서비스 설정 필요 · 📱 실기기 검사 필요
 
@@ -13,24 +13,24 @@
 
 | 단계 | 결과 | 소요 시간 | 비고 |
 | --- | --- | --- | --- |
-| 타입 검사 (typecheck) | ✅ 성공 | 10.1초 |  |
-| 코드 규칙 검사 (lint) | ✅ 성공 | 5.2초 |  |
-| 단위·통합 테스트 (vitest) | ✅ 성공 | 56.5초 |  |
-| 운영용 빌드 (build) | ✅ 성공 | 21.9초 |  |
-| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 343.9초 |  |
+| 타입 검사 (typecheck) | ✅ 성공 | 9.9초 |  |
+| 코드 규칙 검사 (lint) | ✅ 성공 | 4.3초 |  |
+| 단위·통합 테스트 (vitest) | ✅ 성공 | 62.2초 |  |
+| 운영용 빌드 (build) | ✅ 성공 | 14.6초 |  |
+| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 380.7초 |  |
 | 실기기 검사 기록 확인 (device sign-offs) | ✅ 성공 | 0.0초 |  |
 
 ## 2. 자동 테스트 합계
 
-전체 843건 — 통과 843 · 실패 0 · 건너뜀 0
+전체 930건 — 통과 930 · 실패 0 · 건너뜀 0
 
 ## 3. 항목별 판정 합계
 
 | 판정 | 건수 |
 | --- | --- |
-| ✅ 통과 | 126 |
+| ✅ 통과 | 148 |
 | ❌ 실패 | 0 |
-| ⬜ 미실행 | 37 |
+| ⬜ 미실행 | 15 |
 | 🔑 외부 서비스 설정 필요 | 7 |
 | 📱 실기기 검사 필요 | 21 |
 
@@ -44,13 +44,13 @@
 | M04 | 예약 대기열 | 2단계 | 9 | 9 | 0 | 0 | 0 | 1 |
 | M05 | 원어 가사·싱크 | 3단계 | 8 | 8 | 0 | 0 | 1 | 1 |
 | M06 | 국가별 발음 가사 | 3단계 | 13 | 13 | 0 | 0 | 0 | 1 |
-| M07 | TV 연결·QR 리모컨 | 4단계 | 8 | 7 | 0 | 1 | 0 | 5 |
+| M07 | TV 연결·QR 리모컨 | 4단계 | 8 | 8 | 0 | 0 | 0 | 5 |
 | M08 | 다중 사용자 룸 | 4단계 | 8 | 8 | 0 | 0 | 0 | 2 |
 | M09 | 휴대폰 무선 마이크 (실험) | 6단계 | 5 | 0 | 0 | 5 | 1 | 2 |
 | M10 | 차량 블루투스 모드 | 6단계 | 4 | 0 | 0 | 4 | 0 | 2 |
 | M11 | 디자인 스킨 | 1단계 | 6 | 6 | 0 | 0 | 0 | 1 |
-| M12 | 댄스 코치 | 5단계 | 13 | 0 | 0 | 13 | 1 | 1 |
-| M13 | 댄스 캐릭터 | 5단계 | 5 | 0 | 0 | 5 | 0 | 1 |
+| M12 | 댄스 코치 | 5단계 | 13 | 13 | 0 | 0 | 1 | 1 |
+| M13 | 댄스 캐릭터 | 5단계 | 5 | 5 | 0 | 0 | 0 | 1 |
 | M14 | 관리자 대시보드 | 1단계 | 11 | 11 | 0 | 0 | 0 | 0 |
 | M15 | 광고·수익화 | 6단계 | 4 | 0 | 0 | 4 | 1 | 0 |
 | M16 | 자동 검수·테스트 | 7단계 | 6 | 6 | 0 | 0 | 0 | 0 |
@@ -62,18 +62,12 @@
 
 | 사유 | 내용 |
 | --- | --- |
-| 핵심 기능이 아직 검증되지 않음 | F-M12-02 초급·중급·고급은 속도가 아니라 동작 구성 자체가 다르다 |
-| 보안 관련 기능이 아직 검증되지 않음 | F-M12-10 사용자가 동의한 경우에만 카메라를 켠다 |
-| 보안 관련 기능이 아직 검증되지 않음 | F-M12-12 분석 결과는 참고용임을 알리고 카메라 영상을 서버에 저장하지 않는다 |
 | 보안 관련 기능이 아직 검증되지 않음 | F-M15-02 광고는 플레이어와 조작 버튼을 가리지 않는다 |
 | 핵심 기능이 아직 검증되지 않음 | F-M15-03 광고 제공자가 없어도 서비스가 정상 동작한다 |
-| 핵심 기능이 아직 검증되지 않음 | S15 댄스 코치 실행 |
-| 핵심 기능이 아직 검증되지 않음 | S16 난이도 변경 |
-| 핵심 기능이 아직 검증되지 않음 | S17 캐릭터 변경 |
 
 참고 사항:
 
-- 핵심이 아닌 기능 29개에 아직 통과한 테스트가 없음 / 29 non-core feature(s) have no passing test yet
+- 핵심이 아닌 기능 13개에 아직 통과한 테스트가 없음 / 13 non-core feature(s) have no passing test yet
 - 외부 서비스·계약이 필요한 항목 7개 / 7 item(s) need an external service or contract
 - 실제 기기 확인이 남은 항목 21개 / 21 item(s) still need a real-device check
 
@@ -177,7 +171,7 @@
 | F-M07-04 | 연결이 끊기면 다시 접속해 서버의 현재 상태를 반영한다 | 핵심 | ✅ 통과 | 12건 |  |
 | F-M07-05 | TV 리모컨(방향키)으로 포커스를 이동해 조작할 수 있다 |  | ✅ 통과 | 5건 |  |
 | F-M07-06 | 추측하기 어려운 룸 토큰을 쓰고 룸이 끝나면 무효화한다 | 보안 | ✅ 통과 | 12건 |  |
-| F-M07-07 | 리모컨에서 댄스 난이도·캐릭터·스킨을 바꿀 수 있다 (허용된 경우) |  | ⬜ 미실행 | 0건 |  |
+| F-M07-07 | 리모컨에서 댄스 난이도·캐릭터·스킨을 바꿀 수 있다 (허용된 경우) |  | ✅ 통과 | 2건 |  |
 | F-M07-08 | TV 화면은 큰 글씨와 분명한 포커스 표시를 사용한다 |  | ✅ 통과 | 6건 |  |
 
 ### M08 다중 사용자 룸
@@ -187,8 +181,8 @@
 | F-M08-01 | 룸 생성, QR·코드로 참여, 닉네임 입력 | 핵심 | ✅ 통과 | 21건 |  |
 | F-M08-02 | 참여자 목록과 예약자 표시 |  | ✅ 통과 | 11건 |  |
 | F-M08-03 | 호스트와 게스트의 권한을 구분한다 | 보안 | ✅ 통과 | 12건 |  |
-| F-M08-04 | 호스트가 사용자를 내보낼 수 있다 |  | ✅ 통과 | 24건 |  |
-| F-M08-05 | 룸 종료 |  | ✅ 통과 | 26건 |  |
+| F-M08-04 | 호스트가 사용자를 내보낼 수 있다 |  | ✅ 통과 | 25건 |  |
+| F-M08-05 | 룸 종료 |  | ✅ 통과 | 27건 |  |
 | F-M08-06 | 서버가 재시작돼도 룸 상태가 복구된다 |  | ✅ 통과 | 8건 |  |
 | F-M08-07 | 중복 접속과 잘못된 코드를 처리한다 | 보안 | ✅ 통과 | 31건 |  |
 | F-M08-08 | 여러 사람이 동시에 조작해도 상태가 일관된다 | 핵심 | ✅ 통과 | 5건 |  |
@@ -227,29 +221,29 @@
 
 | 번호 | 기능 | 구분 | 판정 | 연결된 테스트 | 비고 |
 | --- | --- | --- | --- | --- | --- |
-| F-M12-01 | 화면을 뮤직비디오·가사·댄스 캐릭터·조작 버튼 영역으로 나눈다 |  | ⬜ 미실행 | 0건 |  |
-| F-M12-02 | 초급·중급·고급은 속도가 아니라 동작 구성 자체가 다르다 | 핵심 | ⬜ 미실행 | 0건 |  |
-| F-M12-03 | 구간 반복과 시작 위치 선택 |  | ⬜ 미실행 | 0건 |  |
-| F-M12-04 | 동작별 안내 표시 |  | ⬜ 미실행 | 0건 |  |
-| F-M12-05 | 거울 보기 |  | ⬜ 미실행 | 0건 |  |
-| F-M12-06 | 속도 조절 |  | ⬜ 미실행 | 0건 |  |
-| F-M12-07 | 연습 진행률 |  | ⬜ 미실행 | 0건 |  |
-| F-M12-08 | 곡별 안무 지원 상태(전체·일부·기본 연습 동작만·미지원)를 표시한다 |  | ⬜ 미실행 | 0건 |  |
-| F-M12-09 | 곡의 박자에 맞춘다 (박자 직접 맞추기 포함) |  | ⬜ 미실행 | 0건 |  |
-| F-M12-10 | 사용자가 동의한 경우에만 카메라를 켠다 | 보안 | ⬜ 미실행 | 0건 |  |
-| F-M12-11 | 관절 위치로 팔 동작 유사도·몸 방향·타이밍을 비교해 점수를 낸다 |  | ⬜ 미실행 | 0건 |  |
-| F-M12-12 | 분석 결과는 참고용임을 알리고 카메라 영상을 서버에 저장하지 않는다 | 보안 | ⬜ 미실행 | 0건 |  |
-| F-M12-13 | 카메라가 없어도 댄스 코치를 쓸 수 있다 |  | ⬜ 미실행 | 0건 |  |
+| F-M12-01 | 화면을 뮤직비디오·가사·댄스 캐릭터·조작 버튼 영역으로 나눈다 |  | ✅ 통과 | 2건 |  |
+| F-M12-02 | 초급·중급·고급은 속도가 아니라 동작 구성 자체가 다르다 | 핵심 | ✅ 통과 | 2건 |  |
+| F-M12-03 | 구간 반복과 시작 위치 선택 |  | ✅ 통과 | 3건 |  |
+| F-M12-04 | 동작별 안내 표시 |  | ✅ 통과 | 2건 |  |
+| F-M12-05 | 거울 보기 |  | ✅ 통과 | 1건 |  |
+| F-M12-06 | 속도 조절 |  | ✅ 통과 | 1건 |  |
+| F-M12-07 | 연습 진행률 |  | ✅ 통과 | 2건 |  |
+| F-M12-08 | 곡별 안무 지원 상태(전체·일부·기본 연습 동작만·미지원)를 표시한다 |  | ✅ 통과 | 8건 |  |
+| F-M12-09 | 곡의 박자에 맞춘다 (박자 직접 맞추기 포함) |  | ✅ 통과 | 2건 |  |
+| F-M12-10 | 사용자가 동의한 경우에만 카메라를 켠다 | 보안 | ✅ 통과 | 1건 |  |
+| F-M12-11 | 관절 위치로 팔 동작 유사도·몸 방향·타이밍을 비교해 점수를 낸다 |  | ✅ 통과 | 11건 |  |
+| F-M12-12 | 분석 결과는 참고용임을 알리고 카메라 영상을 서버에 저장하지 않는다 | 보안 | ✅ 통과 | 2건 |  |
+| F-M12-13 | 카메라가 없어도 댄스 코치를 쓸 수 있다 |  | ✅ 통과 | 2건 |  |
 
 ### M13 댄스 캐릭터
 
 | 번호 | 기능 | 구분 | 판정 | 연결된 테스트 | 비고 |
 | --- | --- | --- | --- | --- | --- |
-| F-M13-01 | 아이돌·로봇·닌자·귀여운 동물·기본 댄서 캐릭터를 고를 수 있다 |  | ⬜ 미실행 | 0건 |  |
-| F-M13-02 | 외형과 동작 데이터를 분리하고 공통 뼈대·동작 인터페이스를 쓴다 |  | ⬜ 미실행 | 0건 |  |
-| F-M13-03 | 선택한 캐릭터는 곡이 바뀌어도 유지되고 설정에서 초기화할 수 있다 |  | ⬜ 미실행 | 0건 |  |
-| F-M13-04 | 캐릭터를 불러오지 못하면 기본 캐릭터로 대체한다 |  | ⬜ 미실행 | 0건 |  |
-| F-M13-05 | 3D를 쓸 수 없는 기기에서는 간단한 2D 표시로 대체한다 |  | ⬜ 미실행 | 0건 |  |
+| F-M13-01 | 아이돌·로봇·닌자·귀여운 동물·기본 댄서 캐릭터를 고를 수 있다 |  | ✅ 통과 | 5건 |  |
+| F-M13-02 | 외형과 동작 데이터를 분리하고 공통 뼈대·동작 인터페이스를 쓴다 |  | ✅ 통과 | 3건 |  |
+| F-M13-03 | 선택한 캐릭터는 곡이 바뀌어도 유지되고 설정에서 초기화할 수 있다 |  | ✅ 통과 | 3건 |  |
+| F-M13-04 | 캐릭터를 불러오지 못하면 기본 캐릭터로 대체한다 |  | ✅ 통과 | 9건 |  |
+| F-M13-05 | 3D를 쓸 수 없는 기기에서는 간단한 2D 표시로 대체한다 |  | ✅ 통과 | 11건 |  |
 
 ### M14 관리자 대시보드
 
@@ -258,13 +252,13 @@
 | F-M14-01 | 관리자 화면은 인증이 필요하다 (기본 계정 없음, 반복 실패 시 잠금) | 핵심·보안 | ✅ 통과 | 9건 |  |
 | F-M14-02 | 설정 입력값을 검증한다 |  | ✅ 통과 | 15건 |  |
 | F-M14-03 | 설정 변경이 서비스에 반영된다 |  | ✅ 통과 | 13건 |  |
-| F-M14-04 | 설정 변경 이력을 남긴다 |  | ✅ 통과 | 3건 |  |
+| F-M14-04 | 설정 변경 이력을 남긴다 |  | ✅ 통과 | 5건 |  |
 | F-M14-05 | 잘못된 설정은 저장되지 않고, 저장된 값이 손상돼도 기본값으로 동작한다 | 핵심 | ✅ 통과 | 10건 |  |
 | F-M14-06 | 기본값으로 복원할 수 있다 |  | ✅ 통과 | 1건 |  |
 | F-M14-07 | 관리자 화면을 휴대폰 크기에서도 쓸 수 있다 |  | ✅ 통과 | 4건 |  |
 | F-M14-08 | 기능별 완료 상태와 검수 결과를 관리자 화면에 표시한다 |  | ✅ 통과 | 6건 |  |
 | F-M14-09 | 서비스 상태·API 사용량·배포 버전을 표시한다 |  | ✅ 통과 | 4건 |  |
-| F-M14-10 | 검색·발음·가사·안무·캐릭터·광고 설정을 관리자 화면에서 관리한다 |  | ✅ 통과 | 8건 |  |
+| F-M14-10 | 검색·발음·가사·안무·캐릭터·광고 설정을 관리자 화면에서 관리한다 |  | ✅ 통과 | 12건 |  |
 | F-M14-11 | 운영자가 열려 있는 룸을 확인·종료하고 룸 제한 값을 관리한다 |  | ✅ 통과 | 3건 |  |
 
 ### M15 광고·수익화
@@ -339,9 +333,9 @@
 | S12 | QR 리모컨 연결 | ✅ 통과 | 1건 |  |
 | S13 | 여러 사용자 동시 예약 | ✅ 통과 | 1건 |  |
 | S14 | 스킨 변경 | ✅ 통과 | 1건 |  |
-| S15 | 댄스 코치 실행 | ⬜ 미실행 | 0건 |  |
-| S16 | 난이도 변경 | ⬜ 미실행 | 0건 |  |
-| S17 | 캐릭터 변경 | ⬜ 미실행 | 0건 |  |
+| S15 | 댄스 코치 실행 | ✅ 통과 | 1건 |  |
+| S16 | 난이도 변경 | ✅ 통과 | 1건 |  |
+| S17 | 캐릭터 변경 | ✅ 통과 | 1건 |  |
 | S18 | 관리자 로그인 | ✅ 통과 | 1건 |  |
 | S19 | 관리자 설정 변경 | ✅ 통과 | 1건 |  |
 | S20 | 오류 발생 후 복구 | ✅ 통과 | 6건 |  |
@@ -390,10 +384,14 @@
 
 ## 11. 기능 번호와 연결되지 않은 테스트
 
-기능 번호 없이 실행된 테스트: 73건
+기능 번호 없이 실행된 테스트: 103건
 
 | 파일 | 테스트 | 결과 |
 | --- | --- | --- |
+| tests/integration/dance.test.ts | M12 dance coach API › stores nothing without confirmed rights or with an invalid document | passed |
+| tests/integration/dance.test.ts | M12 dance coach API › a video has one choreography | passed |
+| tests/integration/dance.test.ts | M12 dance coach API › the operator can switch practice moves off, switch single videos off, and switch the whole feature off | passed |
+| tests/integration/dance.test.ts | M12 dance coach API › operator routes need a signed-in operator | passed |
 | tests/integration/lyrics.test.ts | M05 lyrics: only words the service may show › the songs of the sample catalog that are traditional get their lyrics from a search result | passed |
 | tests/integration/lyrics.test.ts | M05 lyrics: only words the service may show › Japanese lyrics state the readings the songwriter chose; other languages keep 《 》 as written | passed |
 | tests/integration/lyrics.test.ts | M05 lyrics: only words the service may show › a built-in song can be bound to a video whose title does not name it, and the built-in songs can be switched off | passed |
@@ -404,6 +402,32 @@
 | tests/integration/lyrics.test.ts | M06 pronunciation lyrics through the API › refuses new suggestions while too many wait for a decision | passed |
 | tests/integration/lyrics.test.ts | M06 pronunciation lyrics through the API › only the operator can convert free text; visitors can only read registered lyrics | passed |
 | tests/integration/search.test.ts | M02 search API with the sample catalog › can be switched off by the operator without affecting "add by link" | passed |
+| packages/dance-coach/src/rig-motion.test.ts | common rig › keeps every bone at its length in every pose, for different bodies | passed |
+| packages/dance-coach/src/rig-motion.test.ts | common rig › stands on the floor: the lower foot is at foot height, a jump lifts it | passed |
+| packages/dance-coach/src/rig-motion.test.ts | common rig › has its left side at +x and raises an arm sideways | passed |
+| packages/dance-coach/src/rig-motion.test.ts | common rig › pulls values back into their limits | passed |
+| packages/dance-coach/src/rig-motion.test.ts | common rig › mirrors: twice is the original, and the mirrored pose is the mirror picture | passed |
+| packages/dance-coach/src/rig-motion.test.ts | move library › has an idle move and six families at three levels | passed |
+| packages/dance-coach/src/rig-motion.test.ts | move library › contains only valid keyframes | passed |
+| packages/dance-coach/src/rig-motion.test.ts | move library › level 1 stays on the spot; level 3 uses the whole body | passed |
+| packages/dance-coach/src/rig-motion.test.ts | move library › gets harder inside every family | passed |
+| packages/dance-coach/src/rig-motion.test.ts | move library › brings the hands together for a clap and for the heart | passed |
+| packages/dance-coach/src/rig-motion.test.ts | move library › reads move references | passed |
+| packages/dance-coach/src/rig-motion.test.ts | tracks › reaches a pose on its beat and holds the previous one before a snap | passed |
+| packages/dance-coach/src/rig-motion.test.ts | tracks › mirrors a move and keeps turning after a spin | passed |
+| packages/dance-coach/src/rig-motion.test.ts | tracks › moves the knees on the beat (groove) without leaving the limits | passed |
+| packages/dance-coach/src/rig-motion.test.ts | practice routine › uses only moves of the library, four bars per part | passed |
+| packages/dance-coach/src/rig-motion.test.ts | practice routine › tells which part, move and count a beat of the song is in | passed |
+| packages/dance-coach/src/song.test.ts | choreography document › accepts a valid document | passed |
+| packages/dance-coach/src/song.test.ts | choreography document › lists every problem with its place | passed |
+| packages/dance-coach/src/song.test.ts | choreography document › rejects overlapping parts and things that are not documents | passed |
+| packages/dance-coach/src/song.test.ts | choreography document › counts as full from 90 % of the song on | passed |
+| packages/dance-coach/src/song.test.ts | choreography document › becomes a timeline with waiting in the gaps | passed |
+| packages/dance-coach/src/song.test.ts | tempo › converts between seconds and beats | passed |
+| packages/dance-coach/src/song.test.ts | tempo › changes the tempo without making the dance jump, and nudges the beat | passed |
+| packages/dance-coach/src/song.test.ts | tempo › starts a new count after a pause | passed |
+| packages/dance-coach/src/song.test.ts | tempo › carries the position of the video on between two readings | passed |
+| packages/dance-coach/src/song.test.ts | practice › does not count waiting in a gap as practice | passed |
 | packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › keeps a well-formed answer as it is | passed |
 | packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › readings are kept only where they can be drawn above the words | passed |
 | packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered | passed |

@@ -1,33 +1,33 @@
 {
- "generatedAt": "2026-12-12T19:49:29.821Z",
- "codeVersion": "4df780afb68f",
+ "generatedAt": "2026-12-12T23:48:38.005Z",
+ "codeVersion": "9209f6098fa4",
  "appVersion": "0.1.0",
- "sourceFingerprint": "bd7c7345c8d9407f",
+ "sourceFingerprint": "e862f3511afb4fd5",
  "steps": [
   {
    "name": "타입 검사 (typecheck)",
    "ok": true,
-   "durationMs": 10126
+   "durationMs": 9857
   },
   {
    "name": "코드 규칙 검사 (lint)",
    "ok": true,
-   "durationMs": 5152
+   "durationMs": 4282
   },
   {
    "name": "단위·통합 테스트 (vitest)",
    "ok": true,
-   "durationMs": 56461
+   "durationMs": 62200
   },
   {
    "name": "운영용 빌드 (build)",
    "ok": true,
-   "durationMs": 21853
+   "durationMs": 14631
   },
   {
    "name": "브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright)",
    "ok": true,
-   "durationMs": 343904
+   "durationMs": 380685
   },
   {
    "name": "실기기 검사 기록 확인 (device sign-offs)",
@@ -36,15 +36,15 @@
   }
  ],
  "totals": {
-  "tests": 843,
-  "passed": 843,
+  "tests": 930,
+  "passed": 930,
   "failed": 0,
   "skipped": 0
  },
  "counts": {
-  "pass": 126,
+  "pass": 148,
   "fail": 0,
-  "not_run": 37,
+  "not_run": 15,
   "needs_external": 7,
   "needs_device": 21
  },
@@ -3932,10 +3932,23 @@
     "ko": "리모컨에서 댄스 난이도·캐릭터·스킨을 바꿀 수 있다 (허용된 경우)",
     "en": "The remote can change dance difficulty, character and skin when permitted"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › [F-M07-07] the dance coach of the screen is switched on and set from a remote",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "Dance Coach on the TV [M07] › a phone remote switches Dance Coach on for the TV and sets its difficulty and character [F-M07-07]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M07-08",
@@ -4368,6 +4381,12 @@
     {
      "runner": "vitest",
      "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › [F-M07-07] the dance coach of the screen is switched on and set from a remote",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
      "title": "M08 room commands [F-M08-04][F-M08-05] › counts every accepted change and never changes the record it was given",
      "status": "passed"
     },
@@ -4521,6 +4540,12 @@
      "runner": "vitest",
      "file": "packages/rooms/src/rooms.test.ts",
      "title": "M08 room commands [F-M08-04][F-M08-05] › display changes keep valid values only",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › [F-M07-07] the dance coach of the screen is switched on and set from a remote",
      "status": "passed"
     },
     {
@@ -5778,10 +5803,23 @@
     "ko": "화면을 뮤직비디오·가사·댄스 캐릭터·조작 버튼 영역으로 나눈다",
     "en": "Split screen: video, lyrics, dance character, controls"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "Dance Coach [M12] › dance mode shows the video, the lyrics, the character and the practice controls side by side [S15][F-M12-01][F-M12-04][F-M12-08][F-M12-13]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "Dance Coach [M12] › on a phone the areas are switched with the bottom tabs and the controls fold away [F-M12-01]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M12-02",
@@ -5791,10 +5829,23 @@
     "ko": "초급·중급·고급은 속도가 아니라 동작 구성 자체가 다르다",
     "en": "Easy / medium / hard differ in the moves themselves, not just speed"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": true,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/dance-coach/src/rig-motion.test.ts",
+     "title": "practice routine › [F-M12-02] differs between the difficulties in the moves themselves, not in speed",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "Dance Coach [M12] › easy, medium and hard are different moves, not the same moves at another speed [S16][F-M12-02]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M12-03",
@@ -5804,10 +5855,29 @@
     "ko": "구간 반복과 시작 위치 선택",
     "en": "Section repeat and start position"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/dance-coach/src/song.test.ts",
+     "title": "practice › [F-M12-03] finds the stretch of the video a part occupies",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-coach/src/song.test.ts",
+     "title": "practice › [F-M12-03] sends the video back to the start of a repeated part",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "Dance Coach [M12] › a part of the song can be chosen to start from and repeated, and practice progress is shown [F-M12-03][F-M12-07]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M12-04",
@@ -5817,10 +5887,23 @@
     "ko": "동작별 안내 표시",
     "en": "Per-move guidance"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/unit/dance-messages.test.ts",
+     "title": "dance coach messages › every move has a name and guidance in words in every language [F-M12-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "Dance Coach [M12] › dance mode shows the video, the lyrics, the character and the practice controls side by side [S15][F-M12-01][F-M12-04][F-M12-08][F-M12-13]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M12-05",
@@ -5830,10 +5913,17 @@
     "ko": "거울 보기",
     "en": "Mirror view"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "Dance Coach [M12] › mirror view flips the character, and the practice speed uses only speeds the player offers [F-M12-05][F-M12-06]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M12-06",
@@ -5843,10 +5933,17 @@
     "ko": "속도 조절",
     "en": "Speed control"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "Dance Coach [M12] › mirror view flips the character, and the practice speed uses only speeds the player offers [F-M12-05][F-M12-06]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M12-07",
@@ -5856,10 +5953,23 @@
     "ko": "연습 진행률",
     "en": "Practice progress"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/dance-coach/src/song.test.ts",
+     "title": "practice › [F-M12-07] keeps track of what was practised",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "Dance Coach [M12] › a part of the song can be chosen to start from and repeated, and practice progress is shown [F-M12-03][F-M12-07]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M12-08",
@@ -5869,10 +5979,59 @@
     "ko": "곡별 안무 지원 상태(전체·일부·기본 연습 동작만·미지원)를 표시한다",
     "en": "Per-song support status: full / partial / basic practice only / unsupported"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/dance.test.ts",
+     "title": "M12 dance coach API › [F-M12-08] every song gets the practice routine until choreography is registered for it",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/unit/dance-messages.test.ts",
+     "title": "dance coach messages › every character, difficulty and support status has its label [F-M13-01][F-M12-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-coach/src/song.test.ts",
+     "title": "practice › [F-M12-08] names what a song supports",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-dance.spec.ts",
+     "title": "Dance Coach in the dashboard [M12][M13][M14] › the operator registers checked choreography with a stated right, dancers get it, and changes and removal follow [F-M14-10][F-M14-04][F-M12-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-dance.spec.ts",
+     "title": "Dance Coach in the dashboard [M12][M13][M14] › the operator switches Dance Coach off for one video and on again [F-M14-10][F-M12-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "Dance Coach [M12] › dance mode shows the video, the lyrics, the character and the practice controls side by side [S15][F-M12-01][F-M12-04][F-M12-08][F-M12-13]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "Dance Coach [M12] › each song says what it supports: full, part of the song, practice moves only, or not supported [F-M12-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "Dance Coach [M12] › when Dance Coach is switched off by the operator there is no dance button and karaoke is unchanged [F-M12-08]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M12-09",
@@ -5882,10 +6041,23 @@
     "ko": "곡의 박자에 맞춘다 (박자 직접 맞추기 포함)",
     "en": "Moves follow the song tempo (including tap tempo)"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/dance-coach/src/song.test.ts",
+     "title": "tempo › [F-M12-09] finds the tempo from taps",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "Dance Coach [M12] › the tempo is set by tapping or by hand and kept for the song on this device [F-M12-09]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M12-10",
@@ -5895,10 +6067,17 @@
     "ko": "사용자가 동의한 경우에만 카메라를 켠다",
     "en": "The camera is only enabled after explicit consent"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": true,
-   "tests": []
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "camera motion analysis [M12 §16] › the camera is switched on only after the dancer agrees, the score is marked as a guide, and nothing is sent to the server [F-M12-10][F-M12-12]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M12-11",
@@ -5908,10 +6087,77 @@
     "ko": "관절 위치로 팔 동작 유사도·몸 방향·타이밍을 비교해 점수를 낸다",
     "en": "Joint positions are compared for arm similarity, body direction and timing to give a score"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/dance-coach/src/scoring.test.ts",
+     "title": "camera scoring [F-M12-11] › gives a dancer who copies the coach a high score with no delay",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-coach/src/scoring.test.ts",
+     "title": "camera scoring [F-M12-11] › works the same for another picture format",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-coach/src/scoring.test.ts",
+     "title": "camera scoring [F-M12-11] › measures how late or early the dancer is",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-coach/src/scoring.test.ts",
+     "title": "camera scoring [F-M12-11] › gives a low score to someone who just stands there, and tells no timing",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-coach/src/scoring.test.ts",
+     "title": "camera scoring [F-M12-11] › compares the dancer's own left with the coach's left",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-coach/src/scoring.test.ts",
+     "title": "camera scoring [F-M12-11] › notices a body turned or leaning the wrong way",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-coach/src/scoring.test.ts",
+     "title": "camera scoring [F-M12-11] › says so when nobody is in the picture",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-coach/src/scoring.test.ts",
+     "title": "camera scoring [F-M12-11] › skips arms it cannot see",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-coach/src/scoring.test.ts",
+     "title": "camera scoring [F-M12-11] › keeps only the last seconds and can be reset",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-coach/src/scoring.test.ts",
+     "title": "camera scoring [F-M12-11] › combines the parts into one number",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-coach/src/scoring.test.ts",
+     "title": "camera scoring [F-M12-11] › reads only complete, finite estimator output",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M12-12",
@@ -5921,10 +6167,23 @@
     "ko": "분석 결과는 참고용임을 알리고 카메라 영상을 서버에 저장하지 않는다",
     "en": "Results are marked as reference only and camera video never reaches the server"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": true,
-   "tests": []
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "camera motion analysis [M12 §16] › the camera is switched on only after the dancer agrees, the score is marked as a guide, and nothing is sent to the server [F-M12-10][F-M12-12]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "camera motion analysis [M12 §16] › the pose estimator is served by this site itself [F-M12-12]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M12-13",
@@ -5934,10 +6193,23 @@
     "ko": "카메라가 없어도 댄스 코치를 쓸 수 있다",
     "en": "Dance Coach works without a camera"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "Dance Coach [M12] › dance mode shows the video, the lyrics, the character and the practice controls side by side [S15][F-M12-01][F-M12-04][F-M12-08][F-M12-13]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "camera motion analysis [M12 §16] › a refused or missing camera, or an estimator that does not load, leaves the coach working [F-M12-13]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M13-01",
@@ -5947,10 +6219,41 @@
     "ko": "아이돌·로봇·닌자·귀여운 동물·기본 댄서 캐릭터를 고를 수 있다",
     "en": "Choose idol, robot, ninja, cute animal or basic dancer"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/unit/dance-messages.test.ts",
+     "title": "dance coach messages › every character, difficulty and support status has its label [F-M13-01][F-M12-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "character definitions [F-M13-01] › offers the five characters of the work order, all valid",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "character definitions [F-M13-01] › looks different from each other",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-dance.spec.ts",
+     "title": "Dance Coach in the dashboard [M12][M13][M14] › characters and dance settings are managed, validated and restored to their defaults [F-M14-10][F-M14-04][F-M13-01]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "dance characters [M13] › five characters to choose from; the choice stays when the song changes and is reset in the settings [S17][F-M13-01][F-M13-03]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M13-02",
@@ -5960,10 +6263,29 @@
     "ko": "외형과 동작 데이터를 분리하고 공통 뼈대·동작 인터페이스를 쓴다",
     "en": "Appearance is separate from motion data; a common rig and animation interface"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "appearance and motion are separate [F-M13-02] › contains no motion: a character is drawn from the joints of the common rig only",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "appearance and motion are separate [F-M13-02] › lets every character dance every move of every difficulty",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "appearance and motion are separate [F-M13-02] › follows the joints: moving an arm moves the arm shapes, mirroring swaps the sides",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M13-03",
@@ -5973,10 +6295,29 @@
     "ko": "선택한 캐릭터는 곡이 바뀌어도 유지되고 설정에서 초기화할 수 있다",
     "en": "The chosen character persists across songs and can be reset"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "operator catalog and the saved choice [F-M13-03] [F-M13-04] › reads a catalog safely; the basic dancer cannot be removed",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "operator catalog and the saved choice [F-M13-03] [F-M13-04] › shows the choice, the default without a choice, and falls back when the choice is gone",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "dance characters [M13] › five characters to choose from; the choice stays when the song changes and is reset in the settings [S17][F-M13-01][F-M13-03]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M13-04",
@@ -5986,10 +6327,65 @@
     "ko": "캐릭터를 불러오지 못하면 기본 캐릭터로 대체한다",
     "en": "A character that fails to load is replaced by the basic one"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "operator catalog and the saved choice [F-M13-03] [F-M13-04] › reads a catalog safely; the basic dancer cannot be removed",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "operator catalog and the saved choice [F-M13-03] [F-M13-04] › shows the choice, the default without a choice, and falls back when the choice is gone",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "stage fallbacks [F-M13-04] [F-M13-05] › uses 3D when it is there",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "stage fallbacks [F-M13-04] [F-M13-05] › falls back to 2D without WebGL, when 3D cannot start, or when the user prefers 2D",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "stage fallbacks [F-M13-04] [F-M13-05] › shows the basic dancer when a character cannot be drawn",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "stage fallbacks [F-M13-04] [F-M13-05] › goes on in 2D when 3D breaks while dancing or loses its surface",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "stage fallbacks [F-M13-04] [F-M13-05] › gives up 3D on a device that is too slow for it",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "stage fallbacks [F-M13-04] [F-M13-05] › in 2D a character that cannot be painted gives way to the basic dancer; nothing happens after dispose",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "dance characters [M13] › a character that is no longer offered is replaced by the basic dancer, with a notice [F-M13-04]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M13-05",
@@ -5999,10 +6395,77 @@
     "ko": "3D를 쓸 수 없는 기기에서는 간단한 2D 표시로 대체한다",
     "en": "Devices without 3D support get a simple 2D view"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "2D view [F-M13-05] › paints every character inside the canvas",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "2D view [F-M13-05] › paints what is further away first",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "2D view [F-M13-05] › projects with the floor near the bottom and nearer things larger",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "stage fallbacks [F-M13-04] [F-M13-05] › uses 3D when it is there",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "stage fallbacks [F-M13-04] [F-M13-05] › falls back to 2D without WebGL, when 3D cannot start, or when the user prefers 2D",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "stage fallbacks [F-M13-04] [F-M13-05] › shows the basic dancer when a character cannot be drawn",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "stage fallbacks [F-M13-04] [F-M13-05] › goes on in 2D when 3D breaks while dancing or loses its surface",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "stage fallbacks [F-M13-04] [F-M13-05] › gives up 3D on a device that is too slow for it",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/characters.test.ts",
+     "title": "stage fallbacks [F-M13-04] [F-M13-05] › in 2D a character that cannot be painted gives way to the basic dancer; nothing happens after dispose",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "dance characters [M13] › a device without 3D gets the simple 2D view and the coach still works [F-M13-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "dance characters [M13] › the operator can give every device the 2D view [F-M13-05]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M14-01",
@@ -6282,6 +6745,18 @@
    "tests": [
     {
      "runner": "playwright",
+     "file": "tests/e2e/admin-dance.spec.ts",
+     "title": "Dance Coach in the dashboard [M12][M13][M14] › the operator registers checked choreography with a stated right, dancers get it, and changes and removal follow [F-M14-10][F-M14-04][F-M12-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-dance.spec.ts",
+     "title": "Dance Coach in the dashboard [M12][M13][M14] › characters and dance settings are managed, validated and restored to their defaults [F-M14-10][F-M14-04][F-M13-01]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
      "file": "tests/e2e/admin-lyrics.spec.ts",
      "title": "lyrics in the dashboard [M05][M14] › the operator registers timed lyrics for a video, singers get them, and changes and removal follow [F-M05-08][F-M14-10][F-M14-04]",
      "status": "passed"
@@ -6532,6 +7007,30 @@
    "critical": false,
    "security": false,
    "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/dance.test.ts",
+     "title": "M12 dance coach API › [F-M14-10] character and dance settings are validated and reach the browser",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-dance.spec.ts",
+     "title": "Dance Coach in the dashboard [M12][M13][M14] › the operator registers checked choreography with a stated right, dancers get it, and changes and removal follow [F-M14-10][F-M14-04][F-M12-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-dance.spec.ts",
+     "title": "Dance Coach in the dashboard [M12][M13][M14] › the operator switches Dance Coach off for one video and on again [F-M14-10][F-M12-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-dance.spec.ts",
+     "title": "Dance Coach in the dashboard [M12][M13][M14] › characters and dance settings are managed, validated and restored to their defaults [F-M14-10][F-M14-04][F-M13-01]",
+     "status": "passed"
+    },
     {
      "runner": "playwright",
      "file": "tests/e2e/admin-lyrics.spec.ts",
@@ -8521,10 +9020,17 @@
     "ko": "댄스 코치 실행",
     "en": "Run Dance Coach"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": true,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "Dance Coach [M12] › dance mode shows the video, the lyrics, the character and the practice controls side by side [S15][F-M12-01][F-M12-04][F-M12-08][F-M12-13]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "S16",
@@ -8534,10 +9040,17 @@
     "ko": "난이도 변경",
     "en": "Change the difficulty"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": true,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "Dance Coach [M12] › easy, medium and hard are different moves, not the same moves at another speed [S16][F-M12-02]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "S17",
@@ -8547,10 +9060,17 @@
     "ko": "캐릭터 변경",
     "en": "Change the character"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": true,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "dance characters [M13] › five characters to choose from; the choice stays when the song changes and is reset in the settings [S17][F-M13-01][F-M13-03]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "S18",
@@ -9018,6 +9538,30 @@
  "untagged": [
   {
    "runner": "vitest",
+   "file": "tests/integration/dance.test.ts",
+   "title": "M12 dance coach API › stores nothing without confirmed rights or with an invalid document",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "tests/integration/dance.test.ts",
+   "title": "M12 dance coach API › a video has one choreography",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "tests/integration/dance.test.ts",
+   "title": "M12 dance coach API › the operator can switch practice moves off, switch single videos off, and switch the whole feature off",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "tests/integration/dance.test.ts",
+   "title": "M12 dance coach API › operator routes need a signed-in operator",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
    "file": "tests/integration/lyrics.test.ts",
    "title": "M05 lyrics: only words the service may show › the songs of the sample catalog that are traditional get their lyrics from a search result",
    "status": "passed"
@@ -9074,6 +9618,162 @@
    "runner": "vitest",
    "file": "tests/integration/search.test.ts",
    "title": "M02 search API with the sample catalog › can be switched off by the operator without affecting \"add by link\"",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/rig-motion.test.ts",
+   "title": "common rig › keeps every bone at its length in every pose, for different bodies",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/rig-motion.test.ts",
+   "title": "common rig › stands on the floor: the lower foot is at foot height, a jump lifts it",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/rig-motion.test.ts",
+   "title": "common rig › has its left side at +x and raises an arm sideways",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/rig-motion.test.ts",
+   "title": "common rig › pulls values back into their limits",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/rig-motion.test.ts",
+   "title": "common rig › mirrors: twice is the original, and the mirrored pose is the mirror picture",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/rig-motion.test.ts",
+   "title": "move library › has an idle move and six families at three levels",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/rig-motion.test.ts",
+   "title": "move library › contains only valid keyframes",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/rig-motion.test.ts",
+   "title": "move library › level 1 stays on the spot; level 3 uses the whole body",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/rig-motion.test.ts",
+   "title": "move library › gets harder inside every family",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/rig-motion.test.ts",
+   "title": "move library › brings the hands together for a clap and for the heart",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/rig-motion.test.ts",
+   "title": "move library › reads move references",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/rig-motion.test.ts",
+   "title": "tracks › reaches a pose on its beat and holds the previous one before a snap",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/rig-motion.test.ts",
+   "title": "tracks › mirrors a move and keeps turning after a spin",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/rig-motion.test.ts",
+   "title": "tracks › moves the knees on the beat (groove) without leaving the limits",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/rig-motion.test.ts",
+   "title": "practice routine › uses only moves of the library, four bars per part",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/rig-motion.test.ts",
+   "title": "practice routine › tells which part, move and count a beat of the song is in",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/song.test.ts",
+   "title": "choreography document › accepts a valid document",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/song.test.ts",
+   "title": "choreography document › lists every problem with its place",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/song.test.ts",
+   "title": "choreography document › rejects overlapping parts and things that are not documents",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/song.test.ts",
+   "title": "choreography document › counts as full from 90 % of the song on",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/song.test.ts",
+   "title": "choreography document › becomes a timeline with waiting in the gaps",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/song.test.ts",
+   "title": "tempo › converts between seconds and beats",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/song.test.ts",
+   "title": "tempo › changes the tempo without making the dance jump, and nudges the beat",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/song.test.ts",
+   "title": "tempo › starts a new count after a pause",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/song.test.ts",
+   "title": "tempo › carries the position of the video on between two readings",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/dance-coach/src/song.test.ts",
+   "title": "practice › does not count waiting in a gap as practice",
    "status": "passed"
   },
   {
@@ -9460,21 +10160,6 @@
   "ok": false,
   "blockers": [
    {
-    "reason": "core-not-verified",
-    "detail": "F-M12-02 Easy / medium / hard differ in the moves themselves, not just speed",
-    "itemId": "F-M12-02"
-   },
-   {
-    "reason": "security-not-verified",
-    "detail": "F-M12-10 The camera is only enabled after explicit consent",
-    "itemId": "F-M12-10"
-   },
-   {
-    "reason": "security-not-verified",
-    "detail": "F-M12-12 Results are marked as reference only and camera video never reaches the server",
-    "itemId": "F-M12-12"
-   },
-   {
     "reason": "security-not-verified",
     "detail": "F-M15-02 Ads never cover the player or the controls",
     "itemId": "F-M15-02"
@@ -9483,25 +10168,10 @@
     "reason": "core-not-verified",
     "detail": "F-M15-03 The service works without any ad provider",
     "itemId": "F-M15-03"
-   },
-   {
-    "reason": "core-not-verified",
-    "detail": "S15 Run Dance Coach",
-    "itemId": "S15"
-   },
-   {
-    "reason": "core-not-verified",
-    "detail": "S16 Change the difficulty",
-    "itemId": "S16"
-   },
-   {
-    "reason": "core-not-verified",
-    "detail": "S17 Change the character",
-    "itemId": "S17"
    }
   ],
   "warnings": [
-   "핵심이 아닌 기능 29개에 아직 통과한 테스트가 없음 / 29 non-core feature(s) have no passing test yet",
+   "핵심이 아닌 기능 13개에 아직 통과한 테스트가 없음 / 13 non-core feature(s) have no passing test yet",
    "외부 서비스·계약이 필요한 항목 7개 / 7 item(s) need an external service or contract",
    "실제 기기 확인이 남은 항목 21개 / 21 item(s) still need a real-device check"
   ]
