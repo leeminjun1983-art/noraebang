@@ -1,8 +1,10 @@
 import { expect, horizontalOverflow, test } from '../support/e2e';
+import { installFakeYouTube } from '../support/fake-youtube';
 
 test.describe('first visit and language [M01]', () => {
   test('opens in the browser language and estimates the search country [F-M01-01][F-M01-02][S01][S02]', async ({ browser, server, pageErrors: _unused }) => {
     const context = await browser.newContext({ locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
+    await installFakeYouTube(context);
     const page = await context.newPage();
     const response = await page.goto(`${server.url}/`);
     expect(response?.status()).toBe(200);
@@ -16,6 +18,7 @@ test.describe('first visit and language [M01]', () => {
 
   test('falls back to English for an unsupported browser language [F-M01-01]', async ({ browser, server }) => {
     const context = await browser.newContext({ locale: 'xx-XX' });
+    await installFakeYouTube(context);
     const page = await context.newPage();
     await page.goto(`${server.url}/`);
     await expect(page).toHaveURL(/\/en\/$/);
@@ -49,6 +52,7 @@ test.describe('first visit and language [M01]', () => {
   test('the language-neutral entry page redirects without the server redirect [F-M01-01]', async ({ browser, server }) => {
     // A plain static host serves index.html for "/"; simulate that by opening the file path directly.
     const context = await browser.newContext({ locale: 'ko-KR' });
+    await installFakeYouTube(context);
     const page = await context.newPage();
     await page.goto(`${server.url}/index.html`);
     await expect(page).toHaveURL(/\/ko\/$/);

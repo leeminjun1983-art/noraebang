@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 
 /**
  * Test double for the YouTube IFrame Player API.
@@ -12,14 +12,16 @@ import type { Page } from '@playwright/test';
  * Special video ids understood by the fake:
  *   ERR002xxxxx / ERR005… / ERR100… / ERR101… / ERR150… / ERR153…  → onError with that code
  *   BLOCKEDxxxx  → autoplay is "blocked": stays UNSTARTED until playVideo() follows a user click
- * Every other id plays; the duration is 8 seconds unless `window.__gkFakeYT.durations[id]` is set.
+ * Every other id plays; the duration is 8 seconds unless `window.__gkFakeYT.durations[id]` is set
+ * (or `presetFakeYouTube` gave another default before the page loaded).
  * `window.__gkFakeYT.finish()` ends the current video immediately.
  */
 export const FAKE_YOUTUBE_SCRIPT = String.raw`
 (function () {
   if (window.YT && window.YT.Player) return;
   var State = { UNSTARTED: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 };
-  var registry = { players: [], durations: {}, defaultDuration: 8, log: [] };
+  var preset = window.__gkFakeYTPreset || {};
+  var registry = { players: [], durations: preset.durations || {}, defaultDuration: preset.defaultDuration || 8, log: [] };
 
   function Player(target, options) {
     var self = this;
@@ -50,7 +52,11 @@ export const FAKE_YOUTUBE_SCRIPT = String.raw`
       if (self.destroyed) return;
       self.render();
       self.fire('onReady', { target: self });
-      if (self.videoId) self.begin(!!(self.options.playerVars && self.options.playerVars.autoplay));
+      if (self.videoId) {
+        var vars = self.options.playerVars || {};
+        self.begin(!!vars.autoplay);
+        self.time = Number(vars.start) || 0; // the documented "start" player parameter
+      }
     }, 30);
   }
 
@@ -191,8 +197,11 @@ function thumbnailSvg(videoId: string): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180"><rect width="320" height="180" fill="hsl(${hue} 45% 28%)"/><circle cx="160" cy="90" r="34" fill="hsl(${hue} 60% 55%)"/><path d="M150 72v36l30-18z" fill="#fff"/></svg>`;
 }
 
-/** Route all YouTube traffic of this page to local test doubles (nothing leaves the machine). */
-export async function installFakeYouTube(page: Page): Promise<void> {
+/**
+ * Route all YouTube traffic of this page (or of every page of a browser context) to local test
+ * doubles, so that nothing leaves the machine. Contexts a test creates itself need this call too.
+ */
+export async function installFakeYouTube(page: Page | BrowserContext): Promise<void> {
   await page.route(/^https:\/\/(www\.)?youtube(-nocookie)?\.com\/iframe_api.*/, (route) =>
     route.fulfill({ status: 200, contentType: 'text/javascript; charset=utf-8', body: FAKE_YOUTUBE_SCRIPT }),
   );
@@ -206,6 +215,16 @@ export async function installFakeYouTube(page: Page): Promise<void> {
     if (route.request().resourceType() === 'image') return route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL });
     return route.fulfill({ status: 204, body: '' });
   });
+}
+
+/**
+ * Give the fake player other video lengths (seconds) for every page load that follows, e.g. to
+ * test resuming in the middle of a song after a reload.
+ */
+export async function presetFakeYouTube(page: Page, preset: { defaultDuration?: number; durations?: Record<string, number> }): Promise<void> {
+  await page.addInitScript((value) => {
+    (window as unknown as { __gkFakeYTPreset?: unknown }).__gkFakeYTPreset = value;
+  }, preset);
 }
 
 /** Read the fake player's state from the page (null when no player exists). */

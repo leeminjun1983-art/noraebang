@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { LOCALE_CODES } from '@gk/i18n';
 import { DEFAULT_SKIN_ID, SKIN_IDS } from '@gk/themes';
 import { E2E_ADMIN_PASSWORD, expect, test } from '../support/e2e';
+import { finishFakeVideo, presetFakeYouTube } from '../support/fake-youtube';
 import { auditLayout, captureScreen, hasVisibleFocus, VIEWPORT_NAMES, VIEWPORTS, type ViewportName } from '../support/layout';
 
 /**
@@ -26,8 +27,104 @@ const dialog = (opener: string, id: string) => async (page: Page) => {
   return `[data-testid="${id}"]`;
 };
 
+/** The video itself belongs to YouTube: its inside is not ours to audit (and never restyled). */
+const PLAYER_EMBED = '[data-player-host]';
+
+const isPhoneLayout = (page: Page) => page.getByTestId('bottom-nav').isVisible();
+
+async function searchFor(page: Page, query: string): Promise<void> {
+  await page.getByTestId('search-input').fill(query);
+  await page.getByTestId('search-input').press('Enter');
+  await expect(page.getByTestId('search-results')).toHaveAttribute('data-query', query);
+}
+
+/** Notifications disappear by themselves; wait so that they are not part of the audited screen. */
+const toastsGone = (page: Page) => expect(page.getByTestId('toast')).toHaveCount(0);
+
+/** One song on screen and three more reserved. */
+async function startSinging(page: Page): Promise<void> {
+  await searchFor(page, 'arirang');
+  const results = page.getByTestId('search-result');
+  await results.nth(0).getByTestId('play-now').click();
+  await expect(page.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
+  for (const index of [1, 2, 3]) await results.nth(index).getByTestId('reserve').click();
+  await expect(page.getByTestId('queue-count')).toHaveAttribute('data-count', '3');
+  await toastsGone(page);
+}
+
+async function playFromPlayerTests(page: Page, videoId: string): Promise<void> {
+  await searchFor(page, 'player test');
+  await page.locator(`[data-testid="search-result"][data-video-id="${videoId}"]`).getByTestId('play-now').click();
+}
+
 const SCREENS: Screen[] = [
   { id: 'home', path: '/', ready: 'app-header' },
+  {
+    id: 'search-results',
+    path: '/',
+    ready: 'app-header',
+    open: async (page) => {
+      await searchFor(page, 'arirang');
+      await expect(page.getByTestId('search-result')).toHaveCount(8);
+    },
+  },
+  { id: 'playing', path: '/', ready: 'app-header', open: startSinging },
+  {
+    id: 'queue',
+    path: '/',
+    ready: 'app-header',
+    open: async (page) => {
+      await startSinging(page);
+      if (await isPhoneLayout(page)) await page.getByTestId('nav-queue').click();
+      await page.getByTestId('queue-clear').click();
+      await expect(page.getByTestId('queue-clear-confirm')).toBeVisible();
+    },
+  },
+  {
+    id: 'library',
+    path: '/',
+    ready: 'app-header',
+    open: async (page) => {
+      await searchFor(page, 'arirang');
+      for (const index of [0, 1]) await page.getByTestId('search-result').nth(index).getByTestId('favorite-toggle').click();
+      if (await isPhoneLayout(page)) await page.getByTestId('nav-library').click();
+      else await page.getByTestId('browse-switch').locator('[data-value="library"]').click();
+      await expect(page.getByTestId('library-song')).toHaveCount(2);
+      await toastsGone(page);
+    },
+  },
+  {
+    id: 'finished',
+    path: '/',
+    ready: 'app-header',
+    open: async (page) => {
+      await searchFor(page, 'arirang');
+      await page.getByTestId('search-result').first().getByTestId('play-now').click();
+      await expect(page.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
+      await finishFakeVideo(page);
+      await expect(page.getByTestId('player-finished')).toBeVisible();
+    },
+  },
+  {
+    id: 'player-error',
+    path: '/',
+    ready: 'app-header',
+    open: async (page) => {
+      await playFromPlayerTests(page, 'ERR100notfd');
+      // Keep the notice on screen: without this the song is skipped after a countdown.
+      await page.getByTestId('player-error-stay').click();
+      await expect(page.getByTestId('player-error-countdown')).toHaveCount(0);
+    },
+  },
+  {
+    id: 'autoplay-blocked',
+    path: '/',
+    ready: 'app-header',
+    open: async (page) => {
+      await playFromPlayerTests(page, 'BLOCKEDauto');
+      await expect(page.getByTestId('autoplay-blocked')).toBeVisible();
+    },
+  },
   { id: 'settings', path: '/', ready: 'app-header', open: dialog('open-settings', 'settings-dialog') },
   { id: 'language', path: '/', ready: 'app-header', open: dialog('open-language', 'language-dialog') },
   { id: 'skins', path: '/', ready: 'app-header', open: dialog('open-skin', 'skin-dialog') },
@@ -40,8 +137,10 @@ const COMBINATIONS: Array<{ locale: string; skin: string }> = [
   ...SKIN_IDS.filter((skin) => skin !== DEFAULT_SKIN_ID).map((skin) => ({ locale: 'ko', skin })),
 ];
 
+/** Start from an empty browser (no queue, favorites or history of the previous combination) with this skin. */
 async function useSkin(page: Page, skin: string): Promise<void> {
   await page.evaluate((id) => {
+    localStorage.clear();
     localStorage.setItem('gk.prefs.v1', JSON.stringify({ skin: id }));
     localStorage.setItem('gk.skin', id);
   }, skin);
@@ -54,6 +153,8 @@ for (const viewport of VIEWPORT_NAMES) {
     for (const screen of SCREENS) {
       test(`"${screen.id}" has no layout problems in any language or skin (${viewport}) [F-M16-06][F-M11-05]`, async ({ page }, testInfo) => {
         test.slow();
+        // Songs keep playing while a screen is checked (the test double's default is 8 seconds).
+        await presetFakeYouTube(page, { defaultDuration: 3600 });
         const problems: string[] = [];
         for (const { locale, skin } of COMBINATIONS) {
           await page.goto(`/${locale}/`);
@@ -63,7 +164,7 @@ for (const viewport of VIEWPORT_NAMES) {
           await expect(page.locator('html')).toHaveAttribute('data-skin', skin);
           const root = (await screen.open?.(page)) ?? undefined;
           await captureScreen(page, testInfo, viewport, `${screen.id}.${locale}.${skin}`);
-          const found = await auditLayout(page, { root, touch: viewport === 'phone' || viewport === 'tablet' });
+          const found = await auditLayout(page, { root, touch: viewport === 'phone' || viewport === 'tablet', ignore: [PLAYER_EMBED] });
           for (const problem of found) problems.push(`[${locale} · ${skin}] ${problem.kind}: ${problem.detail}`);
         }
         expect(problems, problems.join('\n')).toEqual([]);

@@ -71,8 +71,9 @@ export async function auditLayout(page: Page, options: AuditOptions = {}): Promi
         return true;
       };
       const hasOwnText = (el: Element) => Array.from(el.childNodes).some((node) => node.nodeType === 3 && (node.textContent ?? '').trim().length > 0);
+      /** The nearest box that scrolls on its own. The page itself (body / html) scrolls with the window and does not count. */
       const scrollableAncestor = (el: Element, axis: 'x' | 'y') => {
-        for (let node = el.parentElement; node; node = node.parentElement) {
+        for (let node = el.parentElement; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
           const style = getComputedStyle(node);
           const overflow = axis === 'x' ? style.overflowX : style.overflowY;
           if (overflow === 'auto' || overflow === 'scroll') return node;
@@ -117,23 +118,63 @@ export async function auditLayout(page: Page, options: AuditOptions = {}): Promi
       }
 
       // 4. Controls hidden behind another element.
+      /** What is drawn at the middle of the control: 'away' = not on screen, null = the control itself. */
+      const coveredBy = (el: Element): Element | 'away' | null => {
+        const rect = el.getBoundingClientRect();
+        if (rect.bottom < 0 || rect.top > vh) return 'away';
+        const x = Math.min(Math.max(rect.left + rect.width / 2, 0), vw - 1);
+        const y = Math.min(Math.max(rect.top + rect.height / 2, 0), vh - 1);
+        const top = document.elementFromPoint(x, y);
+        if (!top || el.contains(top) || top.contains(el)) return null;
+        // A label wrapping the control, or the control's own label, counts as the control.
+        if (top.closest('label')?.contains(el)) return null;
+        return top;
+      };
+      /** Bars pinned to the top or bottom of the screen (sticky video, bottom tabs, …). */
+      const pinnedBars = Array.from(document.querySelectorAll('*')).filter((el) => {
+        const position = getComputedStyle(el).position;
+        return (position === 'fixed' || position === 'sticky') && isVisible(el);
+      });
+      /** The part of the screen that no pinned bar covers right now. */
+      const freeBand = () => {
+        let top = 0;
+        let bottom = vh;
+        for (const bar of pinnedBars) {
+          const rect = bar.getBoundingClientRect();
+          if (rect.width < vw * 0.5 || rect.height >= vh * 0.9) continue; // corner widgets, full-screen layers
+          if (rect.top <= 1 && rect.bottom > 0) top = Math.max(top, rect.bottom);
+          else if (rect.bottom >= vh - 1 && rect.top < vh) bottom = Math.min(bottom, rect.top);
+        }
+        return { top, bottom };
+      };
       for (const el of interactive) {
-        let rect = el.getBoundingClientRect();
+        const rect = el.getBoundingClientRect();
         // Bring the control into view first — also inside scrolling rows such as tab bars.
         const scroller = scrollableAncestor(el, 'x') ?? scrollableAncestor(el, 'y');
         const box = scroller?.getBoundingClientRect();
         const outsideScroller = !!box && (rect.left < box.left || rect.right > box.right || rect.top < box.top || rect.bottom > box.bottom);
         if (rect.top < 0 || rect.bottom > vh || rect.left < 0 || rect.right > vw || outsideScroller) {
           el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' as ScrollBehavior });
-          rect = el.getBoundingClientRect();
         }
-        const x = Math.min(Math.max(rect.left + rect.width / 2, 0), vw - 1);
-        const y = Math.min(Math.max(rect.top + rect.height / 2, 0), vh - 1);
-        if (rect.bottom < 0 || rect.top > vh) continue;
-        const top = document.elementFromPoint(x, y);
-        if (!top || el.contains(top) || top.contains(el)) continue;
-        // A label wrapping the control, or the control's own label, counts as the control.
-        if (top.closest('label')?.contains(el)) continue;
+        let top = coveredBy(el);
+        if (top === 'away' || top === null) continue;
+        // Content scrolls underneath pinned bars. That is fine as long as the control can be
+        // scrolled clear of them: move it into the free part of the screen and look again.
+        const bar = fixedAncestor(top);
+        if (bar && bar !== fixedAncestor(el)) {
+          el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' as ScrollBehavior });
+          const vertical = scrollableAncestor(el, 'y');
+          // The free part changes while scrolling (a sticky bar only pins once it reaches the top), so look more than once.
+          for (let attempt = 0; attempt < 3 && top !== null && top !== 'away'; attempt += 1) {
+            const band = freeBand();
+            const now = el.getBoundingClientRect();
+            const delta = now.top + now.height / 2 - (band.top + band.bottom) / 2;
+            if (vertical) vertical.scrollBy({ top: delta, behavior: 'instant' as ScrollBehavior });
+            else window.scrollBy({ top: delta, behavior: 'instant' as ScrollBehavior });
+            top = coveredBy(el);
+          }
+          if (top === 'away' || top === null) continue;
+        }
         report('covered', `${describe(el)} is covered by ${describe(top)}`);
       }
       window.scrollTo(0, 0);

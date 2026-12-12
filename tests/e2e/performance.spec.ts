@@ -1,4 +1,5 @@
 import { expect, test } from '../support/e2e';
+import { installFakeYouTube } from '../support/fake-youtube';
 
 /** Download budget of the first screen, measured on the wire (compressed), in bytes. */
 const SCRIPT_BUDGET = 260 * 1024;
@@ -7,6 +8,7 @@ const PAGE_BUDGET = 40 * 1024;
 test.describe('start screen weight [M18]', () => {
   test('the first screen stays within its download budget and is served compressed [F-M18-08]', async ({ browser, server }) => {
     const context = await browser.newContext();
+    await installFakeYouTube(context);
     const page = await context.newPage();
     const transferred = { script: 0, stylesheet: 0, document: 0 };
     const uncompressedScripts: string[] = [];
