@@ -3,6 +3,8 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { YOUTUBE_REGION_CODES } from '@gk/i18n';
+import type { PronunciationResources } from '@gk/pronunciation/engine';
+import { createNodeResources } from '@gk/pronunciation/server';
 import { createFixtureProvider, createYouTubeProvider, fetchOEmbed, type ProviderUsageListener } from '@gk/search/server';
 import { isAppError } from '@gk/shared-types';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
@@ -12,11 +14,14 @@ import type { Env } from './env';
 import { buildCspDirectives, PERMISSIONS_POLICY } from './http/security';
 import { registerStatic, resolveStaticDirs } from './http/static';
 import { registerAdminRoutes } from './routes/admin';
+import { registerLyricsRoutes } from './routes/lyrics';
 import { registerPublicRoutes } from './routes/public';
 import { registerSearchRoutes } from './routes/search';
 import { AdminAuthService } from './services/admin-auth';
 import { ApiUsageService } from './services/api-usage';
 import { ErrorLogService } from './services/error-log';
+import { LyricsService } from './services/lyrics';
+import { PronunciationService } from './services/pronunciation';
 import { QaReportService } from './services/qa-report';
 import { SearchService } from './services/search';
 import { SettingsService } from './services/settings';
@@ -38,6 +43,8 @@ export interface BuildAppOptions {
   settingsCacheTtlMs?: number;
   /** Outbound HTTP used for external providers (tests inject a stand-in; nothing else uses it). */
   fetch?: typeof fetch;
+  /** Pronunciation dictionaries (tests inject failing or counting stand-ins; the default loads the real ones on first use). */
+  pronunciationResources?: PronunciationResources;
 }
 
 export interface BuiltApp {
@@ -103,6 +110,9 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     apiUsage,
     qaReport: new QaReportService(env, build, serverDir),
     search,
+    lyrics: new LyricsService(db, settings),
+    // M06: the dictionaries are large, so nothing is loaded until the first song needs one.
+    pronunciation: new PronunciationService({ db, settings, errorLog, resources: options.pronunciationResources ?? createNodeResources() }),
   };
   await ctx.apiUsage.warmUp();
   // Expired search answers are removed at start and on a timer, not only while people search.
@@ -177,6 +187,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   // ---- Routes ------------------------------------------------------------------------------
   await registerPublicRoutes(app, ctx);
   await registerSearchRoutes(app, ctx);
+  await registerLyricsRoutes(app, ctx);
   await registerAdminRoutes(app, ctx);
   await registerStatic(app, resolveStaticDirs(env, serverDir));
 

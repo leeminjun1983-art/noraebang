@@ -225,12 +225,21 @@ importers:
       '@gk/themes':
         specifier: workspace:*
         version: link:../../packages/themes
+      cmu-pronouncing-dictionary:
+        specifier: ^3.0.0
+        version: 3.0.0
       fastify:
         specifier: ^5.12.9
         version: 5.12.9
+      kuromoji:
+        specifier: ^0.1.2
+        version: 0.1.2
       pg:
         specifier: ^8.23.1
         version: 8.23.1
+      pinyin-pro:
+        specifier: ^3.29.5
+        version: 3.29.5
       ws:
         specifier: ^8.23.2
         version: 8.23.2
@@ -453,6 +462,9 @@ importers:
 
   packages/settings:
     dependencies:
+      '@gk/pronunciation':
+        specifier: workspace:*
+        version: link:../pronunciation
       '@gk/search':
         specifier: workspace:*
         version: link:../search

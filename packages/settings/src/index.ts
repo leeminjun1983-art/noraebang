@@ -3,10 +3,12 @@ import { defineSetting, loadWith, parseWith, type LoadedSetting, type ParseResul
 import { KeywordProfilesSchema, SearchRulesSchema } from '@gk/search/schemas';
 import { FeatureFlagsSchema } from './schemas/features';
 import { ThemesConfigSchema } from './schemas/themes';
+import { LyricsConfigSchema, PronunciationConfigSchema } from './schemas/pronunciation';
 
 export * from './registry';
 export * from './schemas/features';
 export * from './schemas/themes';
+export * from './schemas/pronunciation';
 export * from './public';
 
 /**
@@ -49,6 +51,24 @@ export const SETTINGS = {
     description: 'Karaoke keywords, brand keywords and quick searches per country. Brand names are search keywords only.',
     descriptionKo: '국가별 노래방 키워드, 브랜드 키워드, 빠른 검색어를 관리합니다. 브랜드명은 검색 키워드로만 쓰입니다.',
     schema: KeywordProfilesSchema,
+  }),
+  'lyrics.config': defineSetting({
+    key: 'lyrics.config',
+    module: 'M05',
+    title: 'Lyrics sources',
+    titleKo: '가사 제공 설정',
+    description: 'Built-in lyrics of public-domain traditional songs can be switched off. Lyrics you registered yourself are always used.',
+    descriptionKo: '저작권이 소멸한 전통곡의 내장 가사를 끌 수 있습니다. 직접 등록한 가사는 항상 사용됩니다.',
+    schema: LyricsConfigSchema,
+  }),
+  'pronunciation.config': defineSetting({
+    key: 'pronunciation.config',
+    module: 'M06',
+    title: 'Pronunciation lyrics',
+    titleKo: '발음 가사 설정',
+    description: 'Converters that are offered, and the script each app language gets by default.',
+    descriptionKo: '제공할 변환기와, 앱 표시 언어별로 기본으로 보여 줄 문자를 정합니다.',
+    schema: PronunciationConfigSchema,
   }),
 } as const;
 

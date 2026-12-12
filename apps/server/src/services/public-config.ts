@@ -15,12 +15,18 @@ export function geoCountryFromHeaders(headers: FastifyRequest['headers']): strin
 }
 
 export async function buildPublicConfig(ctx: ServerContext, req: FastifyRequest): Promise<PublicConfig> {
-  const [features, themes, search] = await Promise.all([ctx.settings.get('features'), ctx.settings.get('themes.config'), ctx.search.publicStatus()]);
+  const [features, themes, search, pronunciation] = await Promise.all([
+    ctx.settings.get('features'),
+    ctx.settings.get('themes.config'),
+    ctx.search.publicStatus(),
+    ctx.settings.get('pronunciation.config'),
+  ]);
   return {
     version: ctx.build.version,
     features,
     themes,
     geo: { country: geoCountryFromHeaders(req.headers) },
     search,
+    pronunciation,
   };
 }

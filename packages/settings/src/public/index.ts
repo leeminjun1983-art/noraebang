@@ -4,4 +4,5 @@
  */
 export * from './features';
 export * from './themes-config';
+export * from './pronunciation-config';
 export * from './public-config';

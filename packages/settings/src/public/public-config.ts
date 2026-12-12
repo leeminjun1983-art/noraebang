@@ -1,6 +1,7 @@
 import { isCountryCode } from '@gk/shared-types';
 import { DEFAULT_FEATURES, sanitizeFeatures, type FeatureFlags } from './features';
 import { defaultThemesConfig, sanitizeThemesConfig, type ThemesConfig } from './themes-config';
+import { defaultPronunciationConfig, sanitizePronunciationConfig, type PronunciationConfig } from './pronunciation-config';
 
 /**
  * The subset of configuration the browser needs, assembled by the server (`GET /api/config`).
@@ -29,10 +30,19 @@ export interface PublicConfig {
   /** Country reported by a CDN / reverse-proxy geo header, when available. */
   geo: { country: string | null };
   search: PublicSearchStatus;
+  /** M06: converters switched off by the operator and the default script per app language. */
+  pronunciation: PronunciationConfig;
 }
 
 export function defaultPublicConfig(version = '0.0.0'): PublicConfig {
-  return { version, features: { ...DEFAULT_FEATURES }, themes: defaultThemesConfig(), geo: { country: null }, search: { state: 'unknown', sample: false } };
+  return {
+    version,
+    features: { ...DEFAULT_FEATURES },
+    themes: defaultThemesConfig(),
+    geo: { country: null },
+    search: { state: 'unknown', sample: false },
+    pronunciation: defaultPronunciationConfig(),
+  };
 }
 
 export function sanitizeSearchStatus(raw: unknown): PublicSearchStatus {
@@ -57,5 +67,6 @@ export function sanitizePublicConfig(raw: unknown, fallbackVersion = '0.0.0'): P
     themes: sanitizeThemesConfig(source.themes),
     geo: { country: isCountryCode(geo.country) ? geo.country : null },
     search: sanitizeSearchStatus(source.search),
+    pronunciation: sanitizePronunciationConfig(source.pronunciation),
   };
 }

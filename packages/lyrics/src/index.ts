@@ -2,5 +2,5 @@
 export * from './types';
 export { parseLrc, serializeLrc, type LrcResult, type ParsedLrc } from './lrc';
 export { clampOffset, findActiveLine } from './sync';
-export { parseRuby, rubyReadings, stripRuby, type ReadingSpan, type RubySegment } from './ruby';
+export { parseRuby, readLine, rubyReadings, stripRuby, usesReadingNotation, type ReadingSpan, type RubySegment } from './ruby';
 export { BUILTIN_SONGS, builtinLyrics, findBuiltinLyrics, listBuiltinLyrics, type BuiltinSong } from './builtin';

@@ -79,6 +79,74 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX search_cache_expires_idx ON search_cache (expires_at);
     `,
   },
+  {
+    id: '003_lyrics_pronunciation',
+    sql: `
+      -- M05: lyrics registered by the operator. A row exists only with a confirmed right to show the words.
+      CREATE TABLE lyrics (
+        id text PRIMARY KEY,
+        title text NOT NULL,
+        artist text NOT NULL DEFAULT '',
+        language text NOT NULL,
+        synced boolean NOT NULL,
+        lines jsonb NOT NULL,
+        rights text NOT NULL,
+        attribution text NOT NULL,
+        rights_confirmed_at timestamptz NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+
+      -- Which lyrics belong to which video (operator lyrics or a built-in song, "builtin:...").
+      CREATE TABLE lyrics_videos (
+        video_id text PRIMARY KEY,
+        lyrics_id text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX lyrics_videos_lyrics_idx ON lyrics_videos (lyrics_id);
+
+      -- M06: converted lyrics, so that a song is converted once and not on every request.
+      CREATE TABLE pronunciation_cache (
+        key text PRIMARY KEY,
+        lyrics_id text NOT NULL,
+        target text NOT NULL,
+        payload jsonb NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX pronunciation_cache_lyrics_idx ON pronunciation_cache (lyrics_id);
+
+      -- Operator corrections. scope 'word': one word of a language, everywhere.
+      -- scope 'line': one line of one lyrics document (every line with the same words).
+      CREATE TABLE pronunciation_overrides (
+        id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        scope text NOT NULL,
+        language text NOT NULL DEFAULT '',
+        target text NOT NULL,
+        lyrics_id text NOT NULL DEFAULT '',
+        source_text text NOT NULL,
+        replacement text NOT NULL,
+        note text NOT NULL DEFAULT '',
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE UNIQUE INDEX pronunciation_overrides_key_idx ON pronunciation_overrides (scope, language, target, lyrics_id, source_text);
+
+      -- Corrections suggested by singers, waiting for the operator.
+      CREATE TABLE pronunciation_suggestions (
+        id integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+        lyrics_id text NOT NULL,
+        line_index integer NOT NULL,
+        target text NOT NULL,
+        original text NOT NULL,
+        shown text NOT NULL,
+        suggestion text NOT NULL,
+        status text NOT NULL DEFAULT 'pending',
+        created_at timestamptz NOT NULL DEFAULT now(),
+        reviewed_at timestamptz
+      );
+      CREATE INDEX pronunciation_suggestions_status_idx ON pronunciation_suggestions (status, created_at DESC);
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

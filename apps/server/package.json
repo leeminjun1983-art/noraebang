@@ -32,7 +32,10 @@
     "@gk/dance-coach": "workspace:*",
     "@gk/dance-characters": "workspace:*",
     "@gk/advertising": "workspace:*",
-    "@gk/quality-check": "workspace:*"
+    "@gk/quality-check": "workspace:*",
+    "kuromoji": "^0.1.2",
+    "pinyin-pro": "^3.29.5",
+    "cmu-pronouncing-dictionary": "^3.0.0"
   },
   "devDependencies": {
     "@types/ws": "^8.18.2",

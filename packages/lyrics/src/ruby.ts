@@ -19,6 +19,14 @@ export interface ReadingSpan {
   reading: string;
 }
 
+/**
+ * The notation is a Japanese convention. In other languages 《 》 are ordinary punctuation
+ * (Chinese puts titles in them), so only Japanese lyrics are read this way.
+ */
+export function usesReadingNotation(language: string): boolean {
+  return /^ja(?:[-_]|$)/i.test(language.trim());
+}
+
 const IDEOGRAPH = /[々-〇㐀-鿿豈-﫿]/u;
 const START_MARK = /[｜|]/u;
 
@@ -82,4 +90,9 @@ export function rubyReadings(text: string): { plain: string; readings: ReadingSp
     plain += segment.text;
   }
   return { plain, readings };
+}
+
+/** One line of lyrics as shown: the plain words, and the readings the lyrics state (Japanese only). */
+export function readLine(text: string, language: string): { plain: string; readings: ReadingSpan[] } {
+  return usesReadingNotation(language) ? rubyReadings(text) : { plain: text, readings: [] };
 }

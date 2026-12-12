@@ -4,13 +4,16 @@ import {
   DEFAULT_FEATURES,
   FEATURE_NAMES,
   FeatureFlagsSchema,
+  defaultPronunciationConfig,
   defaultPublicConfig,
+  defaultScriptFor,
   defaultSetting,
   defaultThemesConfig,
   isSettingKey,
   loadSetting,
   parseSetting,
   sanitizeFeatures,
+  sanitizePronunciationConfig,
   sanitizePublicConfig,
   sanitizeSearchStatus,
   sanitizeThemesConfig,
@@ -77,13 +80,52 @@ describe('M14 browser-side settings [F-M14-05]', () => {
     expect(defaultSetting('features')).toEqual(DEFAULT_FEATURES);
     expect(Object.keys(FeatureFlagsSchema.shape)).toEqual(FEATURE_NAMES);
     expect(defaultSetting('themes.config')).toEqual(defaultThemesConfig());
+    expect(defaultSetting('pronunciation.config')).toEqual(defaultPronunciationConfig());
     expect(defaultPublicConfig('1.2.3')).toEqual({
       version: '1.2.3',
       features: DEFAULT_FEATURES,
       themes: defaultThemesConfig(),
       geo: { country: null },
       search: { state: 'unknown', sample: false },
+      pronunciation: defaultPronunciationConfig(),
     });
+  });
+
+  it('pronunciation settings: converters can be switched off and the default script follows the app language [F-M06-12]', () => {
+    const defaults = defaultPronunciationConfig();
+    expect(defaults).toEqual({ disabledAdapters: [], defaults: { ko: 'hangul', ja: 'katakana' }, fallback: 'latin' });
+    // The language chosen for the app decides, whatever the region part says.
+    expect(defaultScriptFor(defaults, 'ko')).toBe('hangul');
+    expect(defaultScriptFor(defaults, 'ko-KR')).toBe('hangul');
+    expect(defaultScriptFor(defaults, 'ja')).toBe('katakana');
+    expect(defaultScriptFor(defaults, 'en-US')).toBe('latin');
+    expect(defaultScriptFor(defaults, 'vi')).toBe('latin');
+    expect(defaultScriptFor({ ...defaults, defaults: { ja: 'latin' }, fallback: 'hangul' }, 'ja')).toBe('latin');
+    expect(defaultScriptFor({ ...defaults, defaults: { ja: 'latin' }, fallback: 'hangul' }, 'fr')).toBe('hangul');
+
+    // The strict schema (dashboard writes) and the forgiving reader (browser) agree on valid values …
+    const custom = { disabledAdapters: ['ko-katakana', 'zh-latin'], defaults: { ko: 'latin', th: 'hangul' }, fallback: 'katakana' };
+    expect(parseSetting('pronunciation.config', custom)).toEqual({ ok: true, value: custom });
+    expect(sanitizePronunciationConfig(custom)).toEqual(custom);
+    // … the stored list is kept in a fixed order without repeats …
+    expect(parseSetting('pronunciation.config', { disabledAdapters: ['zh-latin', 'ja-hangul', 'zh-latin'] })).toMatchObject({
+      ok: true,
+      value: { disabledAdapters: ['ja-hangul', 'zh-latin'] },
+    });
+    // … wrong values are refused when written, and ignored part by part when read.
+    expect(parseSetting('pronunciation.config', { disabledAdapters: ['fr-hangul'] }).ok).toBe(false);
+    expect(parseSetting('pronunciation.config', { defaults: { korean: 'hangul' } }).ok).toBe(false);
+    expect(parseSetting('pronunciation.config', { fallback: 'cyrillic' }).ok).toBe(false);
+    expect(sanitizePronunciationConfig({ disabledAdapters: ['fr-hangul', 'en-hangul'], defaults: { korean: 'hangul', ko: 'runes', ja: 'latin' }, fallback: 7 })).toEqual({
+      disabledAdapters: ['en-hangul'],
+      defaults: { ja: 'latin' },
+      fallback: 'latin',
+    });
+    expect(sanitizePronunciationConfig(null)).toEqual(defaults);
+    expect(sanitizePronunciationConfig('x')).toEqual(defaults);
+
+    expect(defaultSetting('lyrics.config')).toEqual({ builtinEnabled: true });
+    expect(parseSetting('lyrics.config', { builtinEnabled: 'no' }).ok).toBe(false);
   });
 
   it('the search settings of the registry are the defaults of the search module [F-M02-06]', () => {
@@ -109,6 +151,7 @@ describe('M14 browser-side settings [F-M14-05]', () => {
       themes: { enabled: ['neon-club', 'premium-dark'], defaultSkin: 'neon-club', overrides: { 'premium-dark': { accent: '#5cb0ff' } } },
       geo: { country: 'KR' },
       search: { state: 'not_configured', sample: false },
+      pronunciation: { disabledAdapters: ['ko-katakana'], defaults: { ko: 'hangul', ja: 'latin' }, fallback: 'latin' },
     };
     expect(sanitizePublicConfig(payload)).toEqual(payload);
     // …and whatever the strict schema accepts, the browser reader accepts as well.
@@ -134,6 +177,7 @@ describe('M14 browser-side settings [F-M14-05]', () => {
       themes: { enabled: ['neon-club'], defaultSkin: 'neon-club', overrides: { 'neon-club': { fg: '#ffffff' } } },
       geo: { country: null },
       search: { state: 'unknown', sample: false },
+      pronunciation: defaultPronunciationConfig(),
     });
     expect(sanitizePublicConfig({ themes: { enabled: [] } })?.themes).toEqual(defaultThemesConfig());
     expect(sanitizeFeatures(undefined)).toEqual(DEFAULT_FEATURES);

@@ -6,6 +6,7 @@ import type { ServerContext } from '../context';
 import { notFound, parseInput } from '../http/helpers';
 import { isAllowedOrigin } from '../http/security';
 import { ADMIN_ERRORS } from '../services/admin-auth';
+import { registerAdminLyricsRoutes } from './admin-lyrics';
 
 export const ADMIN_COOKIE = 'gk_admin';
 const ACTOR = 'admin';
@@ -181,5 +182,8 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
       const query = parseInput(z.object({ days: z.coerce.number().int().min(1).max(90).default(14) }), req.query);
       return { rows: await ctx.apiUsage.list(query.days) };
     });
+
+    // M05 / M06 — lyrics, pronunciation corrections and suggestions.
+    registerAdminLyricsRoutes(admin, ctx, ACTOR);
   });
 }
