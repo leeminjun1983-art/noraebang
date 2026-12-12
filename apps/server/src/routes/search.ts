@@ -33,7 +33,10 @@ function replyExpected(error: unknown, reply: FastifyReply): FastifyReply {
 
 /** M02 public search API. Every route validates its input and has its own request limit. */
 export async function registerSearchRoutes(app: FastifyInstance, ctx: ServerContext): Promise<void> {
-  app.get('/api/search', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
+  // People in one venue often share one network address, so the operator can raise this limit.
+  const perMinute = ctx.env.SEARCH_RATE_LIMIT_PER_MINUTE;
+
+  app.get('/api/search', { config: { rateLimit: { max: perMinute, timeWindow: '1 minute' } } }, async (req, reply) => {
     const query = parseInput(SearchQuerySchema, req.query);
     if (!(await ctx.settings.get('features')).search) throw featureDisabled('search');
     try {
@@ -45,7 +48,7 @@ export async function registerSearchRoutes(app: FastifyInstance, ctx: ServerCont
   });
 
   /** Start screen: quick searches of the country profile and popular songs. */
-  app.get('/api/search/home', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
+  app.get('/api/search/home', { config: { rateLimit: { max: perMinute * 2, timeWindow: '1 minute' } } }, async (req, reply) => {
     const query = parseInput(z.object({ country: Country }), req.query);
     const features = await ctx.settings.get('features');
     if (!features.search) {
@@ -55,7 +58,7 @@ export async function registerSearchRoutes(app: FastifyInstance, ctx: ServerCont
   });
 
   /** "Add by link": details of one video id (works, with less detail, without a search provider). */
-  app.get('/api/videos/:id', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
+  app.get('/api/videos/:id', { config: { rateLimit: { max: perMinute, timeWindow: '1 minute' } } }, async (req, reply) => {
     const { id } = req.params as { id: string };
     const query = parseInput(z.object({ country: Country }), req.query);
     if (!isVideoId(id)) throw new AppError(COMMON_ERRORS.VALIDATION_FAILED, 'Not a valid video id', { status: 400, module: 'M02' });

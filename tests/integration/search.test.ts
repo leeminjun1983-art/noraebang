@@ -155,6 +155,15 @@ describe('M02 search API with the sample catalog', () => {
     expect(limited.body.error).toMatchObject({ code: 'RATE_LIMITED', retryable: true });
   });
 
+  it('the operator can change the search limit, and a malformed value is refused at start [F-M02-12]', async () => {
+    server = await createTestServer({ env: { SEARCH_RATE_LIMIT_PER_MINUTE: '3' } });
+    const statuses: number[] = [];
+    for (let i = 0; i < 5; i += 1) statuses.push((await search(server, 'neon skyline')).status);
+    expect(statuses).toEqual([200, 200, 200, 429, 429]);
+    await expect(createTestServer({ env: { SEARCH_RATE_LIMIT_PER_MINUTE: 'plenty' } })).rejects.toThrow(/SEARCH_RATE_LIMIT_PER_MINUTE/);
+    await expect(createTestServer({ env: { SEARCH_RATE_LIMIT_PER_MINUTE: '0' } })).rejects.toThrow(/SEARCH_RATE_LIMIT_PER_MINUTE/);
+  });
+
   it('caches provider answers and records API usage [F-M02-10]', async () => {
     let now = Date.UTC(2026, 0, 10, 12);
     server = await createTestServer({ app: { now: () => now } });

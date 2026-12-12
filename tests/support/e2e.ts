@@ -110,6 +110,8 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
           DATABASE_URL: '',
           ADMIN_PASSWORD: E2E_ADMIN_PASSWORD,
           SEARCH_PROVIDER: 'fixture',
+          // All tests of a worker come from one address; the limit itself is tested in tests/integration.
+          SEARCH_RATE_LIMIT_PER_MINUTE: '5000',
           YOUTUBE_API_KEY: '',
           LOG_LEVEL: 'warn',
           QA_REPORT_PATH: qaReportPath,

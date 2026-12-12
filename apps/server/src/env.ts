@@ -24,6 +24,8 @@ const EnvSchema = z.object({
 
   YOUTUBE_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
   SEARCH_PROVIDER: z.enum(['youtube', 'fixture']).default('youtube'),
+  /** Searches (and link look-ups) one network address may make per minute. */
+  SEARCH_RATE_LIMIT_PER_MINUTE: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(100_000).default(30)),
 
   ICE_SERVERS: csv.default(['stun:stun.l.google.com:19302']),
 
