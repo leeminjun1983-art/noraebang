@@ -1,0 +1,146 @@
+import cookie from '@fastify/cookie';
+import cors from '@fastify/cors';
+import helmet from '@fastify/helmet';
+import rateLimit from '@fastify/rate-limit';
+import { isAppError } from '@gk/shared-types';
+import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
+import type { ServerContext } from './context';
+import type { Db } from './db';
+import type { Env } from './env';
+import { buildCspDirectives, PERMISSIONS_POLICY } from './http/security';
+import { registerStatic, resolveStaticDirs } from './http/static';
+import { registerAdminRoutes } from './routes/admin';
+import { registerPublicRoutes } from './routes/public';
+import { AdminAuthService } from './services/admin-auth';
+import { ApiUsageService } from './services/api-usage';
+import { ErrorLogService } from './services/error-log';
+import { SettingsService } from './services/settings';
+import { getBuildInfo } from './version';
+
+export type { FastifyInstance, InjectOptions, LightMyRequestResponse } from 'fastify';
+
+export interface BuildAppOptions {
+  env: Env;
+  db: Db;
+  now?: () => number;
+  /** Fastify logger option; defaults to the env log level (silent in tests). */
+  logger?: boolean;
+  /** Directory of the running server file (used to locate the exported web/admin apps). */
+  serverDir?: string;
+  /** Requests per minute per client address (default 600). */
+  rateLimitMax?: number;
+  /** Settings cache TTL override (tests use 0 to observe changes immediately). */
+  settingsCacheTtlMs?: number;
+}
+
+export interface BuiltApp {
+  app: FastifyInstance;
+  ctx: ServerContext;
+}
+
+export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
+  const { env, db } = options;
+  const now = options.now ?? Date.now;
+  const build = getBuildInfo(env);
+  const production = env.NODE_ENV === 'production';
+
+  const app = Fastify({
+    logger:
+      options.logger === false || env.NODE_ENV === 'test' || env.LOG_LEVEL === 'silent'
+        ? false
+        : { level: env.LOG_LEVEL, redact: ['req.headers.cookie', 'req.headers.authorization'] },
+    trustProxy: env.TRUST_PROXY,
+    bodyLimit: 64 * 1024,
+  });
+
+  const errorLog = new ErrorLogService(db, build.version, (error) => app.log.error({ err: error }, 'error log write failed'));
+  const ctx: ServerContext = {
+    env,
+    build,
+    db,
+    now,
+    log: app.log,
+    startedAt: now(),
+    settings: new SettingsService(db, {
+      now,
+      cacheTtlMs: options.settingsCacheTtlMs,
+      onProblem: (message, detail) => {
+        app.log.warn({ detail }, message);
+        void errorLog.record({ source: 'server', level: 'warn', module: 'M14', code: 'SETTINGS_FALLBACK', message, context: detail });
+      },
+    }),
+    adminAuth: new AdminAuthService(db, { password: env.ADMIN_PASSWORD, passwordHash: env.ADMIN_PASSWORD_HASH, now }),
+    errorLog,
+    apiUsage: new ApiUsageService(db, now, (error) => app.log.error({ err: error }, 'api usage write failed')),
+  };
+  await ctx.apiUsage.warmUp();
+
+  // ---- Security middleware --------------------------------------------------------------
+  await app.register(helmet, {
+    contentSecurityPolicy: { useDefaults: false, directives: buildCspDirectives(env) },
+    // The YouTube player is a cross-origin iframe; COEP would block it.
+    crossOriginEmbedderPolicy: false,
+    // YouTube's embedded player requires a Referer identifying the embedding site.
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    hsts: production ? { maxAge: 15552000, includeSubDomains: false } : false,
+    frameguard: { action: 'deny' },
+  });
+  app.addHook('onSend', async (_req, reply) => {
+    reply.header('Permissions-Policy', PERMISSIONS_POLICY);
+  });
+
+  await app.register(cookie);
+
+  if (env.CORS_ORIGINS.length > 0) {
+    await app.register(cors, {
+      origin: env.CORS_ORIGINS,
+      credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['content-type', 'x-gk-csrf'],
+      maxAge: 600,
+    });
+  }
+
+  await app.register(rateLimit, {
+    global: true,
+    max: options.rateLimitMax ?? 600,
+    timeWindow: '1 minute',
+  });
+
+  // ---- Error handling --------------------------------------------------------------------
+  app.setErrorHandler(async (error: FastifyError, req, reply) => {
+    const routePath = req.routeOptions?.url ?? req.url.split('?')[0];
+    if (isAppError(error)) {
+      if (error.status >= 500) {
+        req.log.error({ err: error }, error.message);
+        void errorLog.record({
+          source: 'server', level: 'error', module: error.module, code: error.code, message: error.message,
+          context: { method: req.method, path: routePath },
+        });
+      }
+      return reply.status(error.status).send({ error: error.toJSON() });
+    }
+    const status = typeof error.statusCode === 'number' ? error.statusCode : 500;
+    if (status === 429) {
+      return reply.status(429).send({ error: { code: 'RATE_LIMITED', message: 'Too many requests', retryable: true, status: 429 } });
+    }
+    if (status >= 400 && status < 500) {
+      const code = status === 404 ? 'NOT_FOUND' : status === 413 ? 'PAYLOAD_TOO_LARGE' : 'VALIDATION_FAILED';
+      return reply.status(status).send({ error: { code, message: error.message, status } });
+    }
+    req.log.error({ err: error }, 'unhandled error');
+    void errorLog.record({
+      source: 'server', level: 'error', code: 'INTERNAL_ERROR', message: error.message || 'unhandled error',
+      context: { method: req.method, path: routePath, stack: error.stack },
+    });
+    // Never leak internals to clients.
+    return reply.status(500).send({ error: { code: 'INTERNAL_ERROR', message: 'Internal server error', status: 500 } });
+  });
+
+  // ---- Routes ------------------------------------------------------------------------------
+  await registerPublicRoutes(app, ctx);
+  await registerAdminRoutes(app, ctx);
+  await registerStatic(app, resolveStaticDirs(env, options.serverDir ?? import.meta.dirname));
+
+  return { app, ctx };
+}

@@ -1,0 +1,22 @@
+import type { FastifyBaseLogger } from 'fastify';
+import type { Db } from './db';
+import type { Env } from './env';
+import type { AdminAuthService } from './services/admin-auth';
+import type { ApiUsageService } from './services/api-usage';
+import type { ErrorLogService } from './services/error-log';
+import type { SettingsService } from './services/settings';
+import type { BuildInfo } from './version';
+
+/** Shared services handed to every route module. Later stages extend this interface. */
+export interface ServerContext {
+  env: Env;
+  build: BuildInfo;
+  db: Db;
+  now: () => number;
+  log: FastifyBaseLogger;
+  startedAt: number;
+  settings: SettingsService;
+  adminAuth: AdminAuthService;
+  errorLog: ErrorLogService;
+  apiUsage: ApiUsageService;
+}

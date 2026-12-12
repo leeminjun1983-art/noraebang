@@ -1,0 +1,167 @@
+import { isSettingKey } from '@gk/settings';
+import { AppError, COMMON_ERRORS } from '@gk/shared-types';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import type { ServerContext } from '../context';
+import { notFound, parseInput } from '../http/helpers';
+import { isAllowedOrigin } from '../http/security';
+import { ADMIN_ERRORS } from '../services/admin-auth';
+
+export const ADMIN_COOKIE = 'gk_admin';
+const ACTOR = 'admin';
+
+function cookieOf(req: FastifyRequest): string | undefined {
+  return (req.cookies as Record<string, string | undefined> | undefined)?.[ADMIN_COOKIE];
+}
+
+function cookieOptions(req: FastifyRequest, maxAgeSec: number) {
+  return {
+    path: '/api/admin',
+    httpOnly: true,
+    sameSite: 'strict' as const,
+    secure: req.protocol === 'https',
+    maxAge: maxAgeSec,
+  };
+}
+
+/** CSRF defence for state-changing admin calls: same-site cookie + allowed Origin + custom header. */
+function assertSafeOrigin(req: FastifyRequest, ctx: ServerContext): void {
+  if (req.method === 'GET' || req.method === 'HEAD') return;
+  const origin = req.headers.origin;
+  if (!isAllowedOrigin(typeof origin === 'string' ? origin : undefined, req.headers.host, ctx.env)) {
+    throw new AppError(COMMON_ERRORS.FORBIDDEN, 'Origin not allowed', { status: 403, module: 'M14' });
+  }
+  if (req.headers['x-gk-csrf'] !== '1') {
+    throw new AppError(COMMON_ERRORS.FORBIDDEN, 'Missing CSRF header', { status: 403, module: 'M14' });
+  }
+}
+
+export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerContext): Promise<void> {
+  // ---- Authentication (not behind the session guard) -----------------------------------
+  app.post(
+    '/api/admin/login',
+    { bodyLimit: 2 * 1024, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      assertSafeOrigin(req, ctx);
+      const body = parseInput(z.object({ password: z.string().min(1).max(256) }), req.body);
+      const userAgent = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '';
+      try {
+        const session = await ctx.adminAuth.login(body.password, req.ip, userAgent);
+        await ctx.settings.recordAudit(ACTOR, 'admin.login', '', { note: `ip ${req.ip}` });
+        reply.setCookie(ADMIN_COOKIE, session.token, cookieOptions(req, ctx.adminAuth.sessionMaxAgeSec));
+        return { ok: true, expiresAt: session.expiresAt };
+      } catch (error) {
+        if (error instanceof AppError && error.code === ADMIN_ERRORS.LOGIN_FAILED) {
+          await ctx.settings.recordAudit('anonymous', 'admin.login_failed', '', { note: `ip ${req.ip}` });
+        }
+        throw error;
+      }
+    },
+  );
+
+  app.post('/api/admin/logout', async (req: FastifyRequest, reply: FastifyReply) => {
+    assertSafeOrigin(req, ctx);
+    await ctx.adminAuth.logout(cookieOf(req));
+    reply.clearCookie(ADMIN_COOKIE, { path: '/api/admin' });
+    return { ok: true };
+  });
+
+  app.get('/api/admin/session', async (req, reply) => {
+    const [configured, authenticated] = await Promise.all([ctx.adminAuth.isConfigured(), ctx.adminAuth.verify(cookieOf(req))]);
+    return reply.header('Cache-Control', 'no-store').send({ configured, authenticated });
+  });
+
+  // ---- Everything below requires a valid admin session ---------------------------------
+  await app.register(async (admin) => {
+    admin.addHook('preHandler', async (req, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      if (!(await ctx.adminAuth.verify(cookieOf(req)))) {
+        throw new AppError(COMMON_ERRORS.UNAUTHORIZED, 'Admin login required', { status: 401, module: 'M14' });
+      }
+      assertSafeOrigin(req, ctx);
+    });
+
+    admin.get('/api/admin/status', async () => {
+      let dbOk = true;
+      try {
+        await ctx.db.query('SELECT 1 AS ok');
+      } catch {
+        dbOk = false;
+      }
+      const memory = process.memoryUsage();
+      return {
+        build: ctx.build,
+        environment: ctx.env.NODE_ENV,
+        node: process.version,
+        uptimeSec: Math.floor((ctx.now() - ctx.startedAt) / 1000),
+        memoryMb: { rss: Math.round(memory.rss / 1048576), heapUsed: Math.round(memory.heapUsed / 1048576) },
+        database: { kind: ctx.db.kind, ok: dbOk },
+        errors: dbOk ? await ctx.errorLog.stats(ctx.now()) : { lastHour: 0, last24h: 0, total: 0 },
+      };
+    });
+
+    admin.get('/api/admin/settings', async () => ({ settings: await ctx.settings.listMeta() }));
+
+    admin.get('/api/admin/settings/:key', async (req) => {
+      const { key } = req.params as { key: string };
+      if (!isSettingKey(key)) throw notFound(`Unknown setting "${key}"`);
+      return ctx.settings.getMeta(key);
+    });
+
+    admin.put('/api/admin/settings/:key', { bodyLimit: 256 * 1024 }, async (req) => {
+      const { key } = req.params as { key: string };
+      if (!isSettingKey(key)) throw notFound(`Unknown setting "${key}"`);
+      const body = parseInput(z.object({ value: z.unknown(), note: z.string().max(200).default('') }), req.body);
+      const result = await ctx.settings.set(key, body.value, ACTOR, body.note);
+      if (!result.ok) {
+        throw new AppError(COMMON_ERRORS.VALIDATION_FAILED, 'The setting value is not valid — nothing was changed', {
+          status: 400,
+          module: 'M14',
+          details: result.issues,
+        });
+      }
+      return ctx.settings.getMeta(key);
+    });
+
+    admin.post('/api/admin/settings/:key/reset', async (req) => {
+      const { key } = req.params as { key: string };
+      if (!isSettingKey(key)) throw notFound(`Unknown setting "${key}"`);
+      await ctx.settings.reset(key, ACTOR);
+      return ctx.settings.getMeta(key);
+    });
+
+    admin.post('/api/admin/settings/reset-all', async (req) => {
+      parseInput(z.object({ confirm: z.literal('RESET') }), req.body);
+      await ctx.settings.resetAll(ACTOR);
+      return { ok: true, settings: await ctx.settings.listMeta() };
+    });
+
+    admin.get('/api/admin/audit', async (req) => {
+      const query = parseInput(z.object({ limit: z.coerce.number().int().min(1).max(500).default(100), target: z.string().max(64).optional() }), req.query);
+      return { entries: await ctx.settings.audit(query.limit, query.target) };
+    });
+
+    admin.get('/api/admin/errors', async (req) => {
+      const query = parseInput(
+        z.object({
+          limit: z.coerce.number().int().min(1).max(500).default(100),
+          source: z.enum(['server', 'client']).optional(),
+          level: z.enum(['error', 'warn']).optional(),
+        }),
+        req.query,
+      );
+      return { entries: await ctx.errorLog.list(query), stats: await ctx.errorLog.stats(ctx.now()) };
+    });
+
+    admin.delete('/api/admin/errors', async () => {
+      await ctx.errorLog.clear();
+      await ctx.settings.recordAudit(ACTOR, 'errors.clear');
+      return { ok: true };
+    });
+
+    admin.get('/api/admin/usage', async (req) => {
+      const query = parseInput(z.object({ days: z.coerce.number().int().min(1).max(90).default(14) }), req.query);
+      return { rows: await ctx.apiUsage.list(query.days) };
+    });
+  });
+}
