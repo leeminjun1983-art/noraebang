@@ -267,22 +267,27 @@ describe('M07 the room connection [F-M07-03]', () => {
     expect(state.queue.items.at(-1)?.addedBy).toEqual({ id: ken.you!.id, name: 'Ken' });
   });
 
-  it('refuses a wrong key, an unknown room and another protocol version with one and the same answer [F-M08-07]', async () => {
+  it('refuses a wrong key, an unknown room and an unknown member with one and the same answer [F-M08-07]', async () => {
     const { ws, room, minaKey } = await party();
-    const attempts: [Parameters<RoomClient['hello']>[0], number?][] = [
-      [{ ...minaKey, memberKey: 'A'.repeat(22) }],
-      [{ ...minaKey, roomId: 'r_0000000000000000' }],
-      [{ ...minaKey, memberId: 'm_000000000000' }],
-      [{ ...minaKey, memberId: room.memberId }], // someone else's id with her own key
-      [minaKey, 2],
+    const attempts = [
+      { ...minaKey, memberKey: 'A'.repeat(22) },
+      { ...minaKey, roomId: 'r_0000000000000000' },
+      { ...minaKey, memberId: 'm_000000000000' },
+      { ...minaKey, memberId: room.memberId }, // someone else's id with her own key
     ];
-    for (const [credentials, version] of attempts) {
+    for (const credentials of attempts) {
       const client = await open(ws);
-      client.hello(credentials, version);
+      client.hello(credentials);
       expect(await client.closed).toBe(byeCloseCode('unauthorized'));
       expect(client.bye).toBe('unauthorized');
       expect(client.of('welcome')).toEqual([]);
     }
+    // A page of another version of the app is told to reload; its place in the room is not touched.
+    const outdated = await open(ws);
+    outdated.hello(minaKey, 2);
+    expect(await outdated.closed).toBe(byeCloseCode('invalid'));
+    const current = await connect(ws, minaKey);
+    expect(current.you).toMatchObject({ id: minaKey.memberId });
   });
 
   it('closes connections that do not follow the protocol [F-M18-06]', async () => {

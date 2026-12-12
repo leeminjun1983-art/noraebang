@@ -6,7 +6,8 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./qr": "./src/qr.ts"
   },
   "dependencies": {
     "qrcode": "^1.5.4",

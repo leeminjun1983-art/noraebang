@@ -29,8 +29,12 @@ export type RoomErrorCode = (typeof ROOM_ERRORS)[keyof typeof ROOM_ERRORS];
 export const BYE_REASONS = ['ended', 'kicked', 'left', 'replaced', 'unauthorized', 'invalid', 'rate', 'full', 'disabled', 'shutdown'] as const;
 export type ByeReason = (typeof BYE_REASONS)[number];
 
-/** After these the browser must not connect again by itself. */
-export const FINAL_BYE_REASONS: readonly ByeReason[] = ['ended', 'kicked', 'left', 'replaced', 'unauthorized', 'disabled'];
+/**
+ * After these the browser must not connect again by itself: the room or the place in it is gone,
+ * another tab took over, or this page speaks a protocol the server does not ("invalid": the app
+ * was updated — reloading the page fixes it).
+ */
+export const FINAL_BYE_REASONS: readonly ByeReason[] = ['ended', 'kicked', 'left', 'replaced', 'unauthorized', 'disabled', 'invalid'];
 
 /** WebSocket close codes of the reasons (4000–4999 are free for applications). */
 export function byeCloseCode(reason: ByeReason): number {

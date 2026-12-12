@@ -1,6 +1,6 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
-import { ROOM_SOCKET_PATH, byeCloseCode, type ByeReason } from '@gk/rooms';
+import { ROOM_PROTOCOL_VERSION, ROOM_SOCKET_PATH, byeCloseCode, type ByeReason } from '@gk/rooms';
 import { parseClientMessage } from '@gk/rooms/server';
 import type { FastifyInstance } from 'fastify';
 import { WebSocketServer, type WebSocket } from 'ws';
@@ -135,6 +135,8 @@ export function attachRoomSocket(app: FastifyInstance, ctx: ServerContext, optio
       if (!session) {
         // Nothing but hello is accepted from someone we do not know yet.
         if (message.t !== 'hello' || connecting) return roomSocket.close('invalid');
+        // A page of an older or newer version of the app: it has to be reloaded, its place in the room is kept.
+        if (message.v !== ROOM_PROTOCOL_VERSION) return roomSocket.close('invalid');
         connecting = true;
         void (async () => {
           try {
