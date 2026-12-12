@@ -365,6 +365,42 @@ test.describe('lyrics panel [M05]', () => {
     await expectPlaying(page, SONG.arirang);
     expect(pageErrors).toEqual([]);
   });
+
+  test('lyrics answered by a licensed provider are shown with the credit line of its contract [F-M05-06]', async ({ page, pageErrors }) => {
+    // No provider can be connected to the test server (that needs a contract), so the page gets the
+    // answer a server with a connected provider gives. The server side is covered by the integration tests.
+    await page.route(LYRICS_API, (route) =>
+      route.fulfill({
+        json: {
+          lyrics: {
+            id: 'prov_0123456789abcdef',
+            title: 'Neon Skyline',
+            artist: 'Aurora Lane',
+            language: 'en',
+            synced: true,
+            lines: NEON_LINES.map((text, index) => ({ timeMs: 2000 + index * 3000, text })),
+            source: { kind: 'provider', rights: 'licensed', attribution: 'Lyrics licensed from Stand-in Lyrics' },
+          },
+          matchedBy: 'provider',
+          pronunciation: null,
+        },
+      }),
+    );
+    await page.goto('/en/');
+    await playSong(page, 'neon skyline', SONG.neon);
+    await ready(page, 'prov_0123456789abcdef');
+    await expect(panel(page)).toHaveAttribute('data-synced', 'true');
+    await expect(originals(page)).toHaveText(NEON_LINES);
+    await expect(page.getByTestId('lyrics-source')).toHaveAttribute('data-rights', 'licensed');
+    await expect(page.getByTestId('lyrics-source')).toContainText('Source: Lyrics licensed from Stand-in Lyrics');
+    // Not a guess by the title, so no such note.
+    await expect(page.getByTestId('lyrics-by-title')).toHaveCount(0);
+    await pauseSong(page);
+    await seekTo(page, 6);
+    await expect(lines(page)).toHaveAttribute('data-active-index', '1');
+    await expect(activeLine(page).getByTestId('lyrics-line-original')).toHaveText(NEON_LINES[1]!);
+    expect(pageErrors).toEqual([]);
+  });
 });
 
 test.describe('pronunciation lyrics [M06]', () => {

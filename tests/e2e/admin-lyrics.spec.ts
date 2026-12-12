@@ -166,6 +166,43 @@ test.describe('lyrics in the dashboard [M05][M14]', () => {
     expect((await lookup(byTitle)).lyrics).toBeNull();
     expect(pageErrors).toEqual([]);
   });
+
+  test('the lyrics provider is shown as it is: not connected — or, once one is connected to the server, with its name and a switch [F-M14-10][F-M14-03]', async ({ page, admin, adminSession, pageErrors }) => {
+    await openSection(page, adminSession, 'lyrics');
+    await expect(page.getByTestId('lyrics-provider-missing')).toContainText('not connected');
+    await expect(page.getByTestId('lyrics-provider-connected')).toHaveCount(0);
+    await expect(page.getByTestId('lyrics-provider-enabled')).toHaveCount(0);
+
+    // No provider can be connected to the test server (it needs a contract), so the screen is shown
+    // the answer a server with a connected provider gives; the switch itself is saved for real.
+    await page.route('**/api/admin/lyrics', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { status: { licensedProvider: { configured: boolean; id: string | null; name: string | null; enabled: boolean } } };
+      body.status.licensedProvider = { ...body.status.licensedProvider, configured: true, id: 'stand-in', name: 'Stand-in Lyrics' };
+      await route.fulfill({ response, json: body });
+    });
+    await page.reload();
+    await expect(page.getByTestId('admin-section-lyrics')).toBeVisible();
+    const connected = page.getByTestId('lyrics-provider-connected');
+    await expect(connected).toHaveAttribute('data-enabled', 'true');
+    await expect(connected).toContainText('Lyrics provider: Stand-in Lyrics — connected');
+    await expect(connected).toContainText('never stored in the database');
+    await expect(page.getByTestId('lyrics-provider-missing')).toHaveCount(0);
+
+    const toggle = page.getByTestId('lyrics-provider-enabled');
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await toggle.click();
+    await page.getByTestId('setting-lyrics.config-save').click();
+    await expect(page.getByTestId('setting-lyrics.config-saved')).toBeVisible();
+    expect((await admin.get<{ value: { builtinEnabled: boolean; providerEnabled: boolean } }>('/settings/lyrics.config')).value).toEqual({ builtinEnabled: true, providerEnabled: false });
+
+    await page.reload();
+    await expect(connected).toHaveAttribute('data-enabled', 'false');
+    await expect(connected).toContainText('connected, switched off');
+    await expect(page.getByTestId('lyrics-provider-enabled')).toHaveAttribute('aria-checked', 'false');
+    expect(await horizontalOverflow(page)).toBe(0);
+    expect(pageErrors).toEqual([]);
+  });
 });
 
 test.describe('pronunciation lyrics in the dashboard [M06][M14]', () => {

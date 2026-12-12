@@ -21,4 +21,6 @@ export const PronunciationConfigSchema = z.object({
 export const LyricsConfigSchema = z.object({
   /** Built-in lyrics of public-domain traditional songs. */
   builtinEnabled: z.boolean().default(true),
+  /** The licensed lyrics provider, when one is connected to the server (none ships with the app). */
+  providerEnabled: z.boolean().default(true),
 });

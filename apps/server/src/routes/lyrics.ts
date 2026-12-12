@@ -8,8 +8,8 @@ import { featureDisabled, notFound, parseInput } from '../http/helpers';
 import { isAllowedOrigin } from '../http/security';
 import { PRONUNCIATION_ERRORS } from '../services/pronunciation';
 
-/** Ids of lyrics: a built-in song or lyrics registered by the operator. */
-export const LYRICS_ID_PATTERN = /^(?:builtin:[a-z0-9-]{1,40}|lyr_[0-9a-f]{16})$/;
+/** Ids of lyrics: a built-in song, lyrics registered by the operator, or lyrics answered by the licensed provider. */
+export const LYRICS_ID_PATTERN = /^(?:builtin:[a-z0-9-]{1,40}|(?:lyr|prov)_[0-9a-f]{16})$/;
 
 const LyricsQuerySchema = z.object({
   videoId: z.string().regex(VIDEO_ID_PATTERN, 'invalid video id').optional(),

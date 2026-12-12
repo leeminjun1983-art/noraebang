@@ -30,6 +30,9 @@ export const PRONUNCIATION_ERRORS = {
 /** Raise when a converter changes what it writes, so stored conversions are made again. */
 const ENGINE_VERSION = 1;
 
+/** Conversions of provider lyrics kept in memory (they are never stored in the database). */
+const MAX_TRANSIENT = 200;
+
 /** Languages a single-word correction can belong to (the converters work per language of the word). */
 export const WORD_LANGUAGES = ['ja', 'ko', 'en', 'zh'] as const;
 export type WordLanguage = (typeof WORD_LANGUAGES)[number];
@@ -173,6 +176,8 @@ export class PronunciationService {
   private readonly errorLog: ErrorLogService;
   private readonly resources: PronunciationResources;
   private readonly loaded = { japanese: false, english: false, chinese: false };
+  /** Conversions of lyrics that may not be stored (see `forLyrics`), newest last. */
+  private readonly transient = new Map<string, LyricsPronunciation>();
 
   constructor(options: PronunciationServiceOptions) {
     this.db = options.db;
@@ -258,8 +263,16 @@ export class PronunciationService {
     const key = sha256(
       JSON.stringify([ENGINE_VERSION, document.id, document.language, document.lines.map((line) => line.text), target, disabled, words.signature, lines.signature]),
     );
-    const stored = await this.db.query<{ payload: LyricsPronunciation }>('SELECT payload FROM pronunciation_cache WHERE key = $1', [key]);
-    if (stored[0]) return { value: stored[0].payload, cached: true };
+    // What a licensed provider answered is never written to the database — neither the words nor
+    // anything made from them. Those conversions are remembered in memory only.
+    const storable = document.source.kind !== 'provider';
+    if (storable) {
+      const stored = await this.db.query<{ payload: LyricsPronunciation }>('SELECT payload FROM pronunciation_cache WHERE key = $1', [key]);
+      if (stored[0]) return { value: stored[0].payload, cached: true };
+    } else {
+      const remembered = this.transient.get(key);
+      if (remembered) return { value: remembered, cached: true };
+    }
 
     const converted = await this.convert(
       { lines: plain.map((line) => (line.readings.length > 0 ? { text: line.plain, readings: line.readings } : line.plain)), language: document.language, target },
@@ -277,6 +290,14 @@ export class PronunciationService {
           : { text: corrected, coverage: 'full', guessed: [], corrected: true };
       }),
     };
+    if (!storable) {
+      this.transient.set(key, value);
+      for (const oldest of this.transient.keys()) {
+        if (this.transient.size <= MAX_TRANSIENT) break;
+        this.transient.delete(oldest);
+      }
+      return { value, cached: false };
+    }
     try {
       await this.db.tx(async (tx) => {
         // One stored conversion per lyrics and script: older ones can never be served again.

@@ -34,7 +34,7 @@ export interface LyricsOverview {
   status: {
     operatorCount: number;
     builtin: { enabled: boolean; songs: LyricsSummary[] };
-    licensedProvider: { configured: boolean };
+    licensedProvider: { configured: boolean; id: string | null; name: string | null; enabled: boolean };
   };
   lyrics: LyricsSummary[];
 }
@@ -619,12 +619,31 @@ export function LyricsSection() {
           <>
             <Panel title={tx('가사 제공 상태', 'Where lyrics come from')} testId="lyrics-status">
               <div className="flex flex-col gap-3 p-4">
-                <Notice tone="warning" quiet title={tx('상용 곡 가사 제공 업체: 연결 안 됨 (외부 서비스 설정 필요)', 'Lyrics provider for commercial songs: not connected (external service setup needed)')} testId="lyrics-provider-missing">
-                  {tx(
-                    '대부분의 대중가요 가사는 저작권이 있어 정식 가사 제공 업체와의 계약이 필요합니다. 계약 전에는 아래에서 직접 등록한 가사와 내장 전통곡 가사만 표시되며, 그 밖의 곡은 "가사 없음"으로 안내됩니다.',
-                    'Lyrics of most popular songs are copyrighted and need a contract with a licensed lyrics provider. Until then only the lyrics registered below and the built-in traditional songs are shown; every other song says "no lyrics".',
-                  )}
-                </Notice>
+                {overview.status.licensedProvider.configured ? (
+                  <div data-testid="lyrics-provider-connected" data-enabled={overview.status.licensedProvider.enabled}>
+                    <Notice
+                      tone={overview.status.licensedProvider.enabled ? 'success' : 'info'}
+                      quiet
+                      title={
+                        overview.status.licensedProvider.enabled
+                          ? tx(`가사 제공 업체: ${overview.status.licensedProvider.name} — 연결됨`, `Lyrics provider: ${overview.status.licensedProvider.name} — connected`)
+                          : tx(`가사 제공 업체: ${overview.status.licensedProvider.name} — 연결됨, 꺼 둠`, `Lyrics provider: ${overview.status.licensedProvider.name} — connected, switched off`)
+                      }
+                    >
+                      {tx(
+                        '직접 등록한 가사가 없는 곡은 이 업체에 가사를 묻습니다. 업체의 가사와 그 발음 표기는 서버 메모리에만 잠시 두며 DB에 저장하지 않습니다.',
+                        'Songs without lyrics of your own are looked up at this provider. Its lyrics and their pronunciation are only held in memory for a while and never stored in the database.',
+                      )}
+                    </Notice>
+                  </div>
+                ) : (
+                  <Notice tone="warning" quiet title={tx('상용 곡 가사 제공 업체: 연결 안 됨 (외부 서비스 설정 필요)', 'Lyrics provider for commercial songs: not connected (external service setup needed)')} testId="lyrics-provider-missing">
+                    {tx(
+                      '대부분의 대중가요 가사는 저작권이 있어 정식 가사 제공 업체와의 계약이 필요합니다. 계약 전에는 아래에서 직접 등록한 가사와 내장 전통곡 가사만 표시되며, 그 밖의 곡은 "가사 없음"으로 안내됩니다.',
+                      'Lyrics of most popular songs are copyrighted and need a contract with a licensed lyrics provider. Until then only the lyrics registered below and the built-in traditional songs are shown; every other song says "no lyrics".',
+                    )}
+                  </Notice>
+                )}
                 <Facts
                   items={[
                     { label: tx('등록한 가사', 'Registered lyrics'), value: tx(`${overview.status.operatorCount}곡`, `${overview.status.operatorCount}`), testId: 'lyrics-count' },
@@ -638,13 +657,24 @@ export function LyricsSection() {
 
             <SettingCard settingKey="lyrics.config">
               {({ draft, patch }) => (
-                <Switch
-                  label={tx('내장 전통곡 가사 사용', 'Use the built-in traditional songs')}
-                  description={tx('끄면 직접 등록한 가사만 표시됩니다.', 'When off, only the lyrics you registered are shown.')}
-                  checked={draft.builtinEnabled}
-                  onChange={(builtinEnabled) => patch({ builtinEnabled })}
-                  testId="lyrics-builtin-enabled"
-                />
+                <div className="flex flex-col gap-3">
+                  <Switch
+                    label={tx('내장 전통곡 가사 사용', 'Use the built-in traditional songs')}
+                    description={tx('끄면 내장 전통곡 가사를 표시하지 않습니다.', 'When off, the built-in traditional songs are not shown.')}
+                    checked={draft.builtinEnabled}
+                    onChange={(builtinEnabled) => patch({ builtinEnabled })}
+                    testId="lyrics-builtin-enabled"
+                  />
+                  {overview.status.licensedProvider.configured ? (
+                    <Switch
+                      label={tx('가사 제공 업체 사용', 'Use the lyrics provider')}
+                      description={tx('끄면 업체에 가사를 묻지 않습니다. 직접 등록한 가사와 내장 가사는 그대로 표시됩니다.', 'When off, the provider is not asked. Your own lyrics and the built-in songs are still shown.')}
+                      checked={draft.providerEnabled}
+                      onChange={(providerEnabled) => patch({ providerEnabled })}
+                      testId="lyrics-provider-enabled"
+                    />
+                  ) : null}
+                </div>
               )}
             </SettingCard>
 

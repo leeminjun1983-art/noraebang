@@ -192,9 +192,15 @@ for (const song of BUILTIN_SONGS) for (const name of [song.title, ...song.names]
  * Recognise a built-in song from the title (and performer) of a video. Deliberately strict:
  * the title must be the song's name and nothing else, and a named performer rules the match out
  * — a pop song that happens to be called "Sakura" must never get the folk song's words.
+ *
+ * Video titles are written both ways round ("Performer - Song" and "Song - Performer"), so the
+ * two parts can arrive swapped. Either way one part must be exactly the song's name and the
+ * other must say nothing beyond generic words ("Traditional", "民歌", "Karaoke").
  */
 export function findBuiltinLyrics(query: { title: string; artist?: string }): LyricsDocument | null {
-  if (query.artist && essence(query.artist) !== '') return null;
-  const song = BY_NAME.get(essence(query.title));
+  const title = essence(query.title);
+  const artist = query.artist ? essence(query.artist) : '';
+  if (title !== '' && artist !== '') return null;
+  const song = BY_NAME.get(title !== '' ? title : artist);
   return song ? (DOCUMENTS.get(song.id) ?? null) : null;
 }

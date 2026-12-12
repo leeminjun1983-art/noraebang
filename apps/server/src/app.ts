@@ -3,6 +3,7 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { YOUTUBE_REGION_CODES } from '@gk/i18n';
+import type { LicensedLyricsProvider } from '@gk/lyrics';
 import type { PronunciationResources } from '@gk/pronunciation/engine';
 import { createNodeResources } from '@gk/pronunciation/server';
 import { createFixtureProvider, createYouTubeProvider, fetchOEmbed, type ProviderUsageListener } from '@gk/search/server';
@@ -13,6 +14,7 @@ import type { Db } from './db';
 import type { Env } from './env';
 import { buildCspDirectives, PERMISSIONS_POLICY } from './http/security';
 import { registerStatic, resolveStaticDirs } from './http/static';
+import { connectLyricsProvider } from './providers/lyrics-provider';
 import { registerAdminRoutes } from './routes/admin';
 import { registerLyricsRoutes } from './routes/lyrics';
 import { registerPublicRoutes } from './routes/public';
@@ -45,6 +47,13 @@ export interface BuildAppOptions {
   fetch?: typeof fetch;
   /** Pronunciation dictionaries (tests inject failing or counting stand-ins; the default loads the real ones on first use). */
   pronunciationResources?: PronunciationResources;
+  /**
+   * The licensed lyrics provider (M05). None ships with the app — see `src/providers/lyrics-provider.ts`;
+   * tests inject a stand-in.
+   */
+  lyricsProvider?: LicensedLyricsProvider | null;
+  /** How long the lyrics provider may take (tests shorten it). */
+  lyricsProviderTimeoutMs?: number;
 }
 
 export interface BuiltApp {
@@ -110,7 +119,15 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     apiUsage,
     qaReport: new QaReportService(env, build, serverDir),
     search,
-    lyrics: new LyricsService(db, settings),
+    lyrics: new LyricsService(db, settings, {
+      provider: options.lyricsProvider === undefined ? connectLyricsProvider(env) : options.lyricsProvider,
+      providerTimeoutMs: options.lyricsProviderTimeoutMs,
+      now,
+      onProviderProblem: (problem) => {
+        app.log.warn(problem, 'lyrics provider problem');
+        void errorLog.record({ source: 'server', level: 'warn', module: 'M05', code: problem.code, message: problem.message });
+      },
+    }),
     // M06: the dictionaries are large, so nothing is loaded until the first song needs one.
     pronunciation: new PronunciationService({ db, settings, errorLog, resources: options.pronunciationResources ?? createNodeResources() }),
   };

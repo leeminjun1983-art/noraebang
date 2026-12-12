@@ -57,8 +57,8 @@ export const SETTINGS = {
     module: 'M05',
     title: 'Lyrics sources',
     titleKo: '가사 제공 설정',
-    description: 'Built-in lyrics of public-domain traditional songs can be switched off. Lyrics you registered yourself are always used.',
-    descriptionKo: '저작권이 소멸한 전통곡의 내장 가사를 끌 수 있습니다. 직접 등록한 가사는 항상 사용됩니다.',
+    description: 'The built-in lyrics of public-domain traditional songs and the licensed lyrics provider (when one is connected) can be switched off. Lyrics you registered yourself are always used.',
+    descriptionKo: '저작권이 소멸한 전통곡의 내장 가사와, 연결된 가사 제공 업체(있을 때)를 끌 수 있습니다. 직접 등록한 가사는 항상 사용됩니다.',
     schema: LyricsConfigSchema,
   }),
   'pronunciation.config': defineSetting({

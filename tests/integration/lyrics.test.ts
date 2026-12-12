@@ -2,9 +2,9 @@ import type { PronunciationResources } from '@gk/pronunciation/engine';
 import { createNodeResources } from '@gk/pronunciation/server';
 import type { Video } from '@gk/shared-types';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { LyricsResponse } from '@gk/lyrics';
+import type { LicensedLyricsProvider, LyricsProviderQuery, LyricsResponse, ProviderLyrics } from '@gk/lyrics';
 import type { LyricsPronunciation } from '@gk/pronunciation';
-import type { LyricsDetail, LyricsSummary } from '../../apps/server/src/services/lyrics';
+import { LyricsService, type LyricsAdminStatus, type LyricsDetail, type LyricsSummary } from '../../apps/server/src/services/lyrics';
 import type { OverrideRecord, PronunciationAdminStatus, SuggestionRecord } from '../../apps/server/src/services/pronunciation';
 import { createTestServer, type TestServer, type TestServerOptions } from '../support/server';
 
@@ -270,6 +270,172 @@ describe('M05 lyrics: only words the service may show', () => {
     const badTarget = await pronounce(server, 'builtin:arirang', 'cyrillic');
     expect(badTarget.status).toBe(400);
     expect(badTarget.body.error.code).toBe('VALIDATION_FAILED');
+  });
+});
+
+describe('M05 lyrics: the place where a licensed lyrics provider is connected', () => {
+  /** A provider that exists only in these tests. The words were written for them (no existing song). */
+  const PROVIDER_SONG: ProviderLyrics = {
+    ref: 'std-000731',
+    title: '등불 길',
+    artist: '주노 베일',
+    language: 'ko',
+    lines: [
+      { timeMs: 5000, text: '강물 위에 등불 하나' },
+      { timeMs: 9500, text: '내 소원을 싣고 가네' },
+    ],
+    rights: 'licensed',
+    attribution: 'Lyrics licensed from Stand-in Lyrics (test provider)',
+  };
+  const PROVIDER_VIDEO = 'PrOvIdEr001';
+
+  function standIn(answerFor: (query: LyricsProviderQuery, signal: AbortSignal) => Promise<unknown>) {
+    const calls: LyricsProviderQuery[] = [];
+    const provider: LicensedLyricsProvider = {
+      id: 'stand-in',
+      name: 'Stand-in Lyrics',
+      find: (query, signal) => {
+        calls.push(query);
+        return answerFor(query, signal) as Promise<ProviderLyrics | null>;
+      },
+    };
+    return { provider, calls };
+  }
+  const knowsOneSong = () => standIn((query) => Promise.resolve(query.videoId === PROVIDER_VIDEO || query.title === '등불 길' ? PROVIDER_SONG : null));
+  const problems = async (s: TestServer) => (await s.ctx.errorLog.list({ source: 'server' })).filter((entry) => entry.module === 'M05').map((entry) => entry.code);
+  const status = async (s: TestServer) => {
+    const admin = await s.admin();
+    return (admin({ method: 'GET', url: '/api/admin/lyrics' }).then((response) => response.json() as { status: LyricsAdminStatus })).then((body) => body.status);
+  };
+
+  it('without a provider nothing changes: the dashboard says that none is connected [F-M05-06]', async () => {
+    const server = await start();
+    expect((await status(server)).licensedProvider).toEqual({ configured: false, id: null, name: null, enabled: true });
+    expect((await lyricsOf(server, { videoId: PROVIDER_VIDEO, title: '등불 길', artist: '주노 베일' })).body.lyrics).toBeNull();
+  });
+
+  it('is asked after the lyrics of the operator and before the built-in songs, and what it answers is shown with its credit line [F-M05-06]', async () => {
+    const { provider, calls } = knowsOneSong();
+    const server = await start({ app: { lyricsProvider: provider } });
+    expect((await status(server)).licensedProvider).toEqual({ configured: true, id: 'stand-in', name: 'Stand-in Lyrics', enabled: true });
+
+    const found = await lyricsOf(server, { videoId: PROVIDER_VIDEO, title: '등불 길', artist: '주노 베일' });
+    expect(found.status).toBe(200);
+    expect(found.body.matchedBy).toBe('provider');
+    expect(found.body.lyrics).toMatchObject({
+      title: '등불 길',
+      language: 'ko',
+      synced: true,
+      lines: [{ timeMs: 5000, text: '강물 위에 등불 하나' }, { timeMs: 9500, text: '내 소원을 싣고 가네' }],
+      source: { kind: 'provider', rights: 'licensed', attribution: 'Lyrics licensed from Stand-in Lyrics (test provider)' },
+    });
+    const id = found.body.lyrics!.id;
+    expect(id).toMatch(/^prov_[0-9a-f]{16}$/);
+    expect(calls).toEqual([{ videoId: PROVIDER_VIDEO, title: '등불 길', artist: '주노 베일' }]);
+
+    // The same song again is answered from memory: the provider is not asked for every singer.
+    expect((await lyricsOf(server, { videoId: PROVIDER_VIDEO, title: '등불 길', artist: '주노 베일' })).body.lyrics?.id).toBe(id);
+    expect(calls).toHaveLength(1);
+
+    // Pronunciation lyrics work for it like for any other lyrics.
+    const latin = await pronounce(server, id, 'latin');
+    expect(latin.status).toBe(200);
+    expect(latin.body.lines.map((line) => line.text)).toEqual(['gangmul wie deungbul hana', 'nae sowoneul sitgo gane']);
+    expect((await pronounce(server, id, 'latin')).body.lines).toEqual(latin.body.lines);
+
+    // Nothing of the provider's lyrics is written to the database — neither the words nor conversions.
+    expect((await server.db.query('SELECT id FROM lyrics')).length).toBe(0);
+    expect((await server.db.query('SELECT key FROM pronunciation_cache')).length).toBe(0);
+
+    // A song the provider does not have falls through to the built-in songs …
+    const builtin = await lyricsOf(server, { title: '아리랑', artist: '민요' });
+    expect(builtin.body.lyrics?.id).toBe('builtin:arirang');
+    expect(builtin.body.matchedBy).toBe('title');
+    // … and "none" is remembered too.
+    await lyricsOf(server, { title: '아리랑', artist: '민요' });
+    expect(calls).toHaveLength(2);
+
+    // Lyrics the operator bound to the video come first: the provider is not even asked.
+    const admin = await server.admin();
+    const created = await admin({ method: 'POST', url: '/api/admin/lyrics', payload: registration({ videoIds: [PROVIDER_VIDEO] }) });
+    expect(created.statusCode, created.body).toBe(201);
+    const own = await lyricsOf(server, { videoId: PROVIDER_VIDEO, title: '등불 길', artist: '주노 베일' });
+    expect(own.body.matchedBy).toBe('video');
+    expect(own.body.lyrics?.title).toBe('Paper Lantern Road');
+    expect(calls).toHaveLength(2);
+    expect(await problems(server)).toEqual([]);
+  });
+
+  it('the operator can switch the provider off; its lyrics are gone at once', async () => {
+    const { provider, calls } = knowsOneSong();
+    const server = await start({ app: { lyricsProvider: provider } });
+    const id = (await lyricsOf(server, { videoId: PROVIDER_VIDEO })).body.lyrics!.id;
+    expect((await pronounce(server, id, 'latin')).status).toBe(200);
+
+    await setSetting(server, 'lyrics.config', { builtinEnabled: true, providerEnabled: false });
+    expect((await status(server)).licensedProvider).toMatchObject({ configured: true, enabled: false });
+    expect((await lyricsOf(server, { videoId: PROVIDER_VIDEO })).body.lyrics).toBeNull();
+    expect((await pronounce(server, id, 'latin')).status).toBe(404);
+    expect(calls).toHaveLength(1);
+
+    await setSetting(server, 'lyrics.config', { builtinEnabled: true, providerEnabled: true });
+    expect((await lyricsOf(server, { videoId: PROVIDER_VIDEO })).body.lyrics?.id).toBe(id);
+  });
+
+  it('an answer that may not be shown is refused and reported — the singer gets the built-in lyrics or none [F-M05-06]', async () => {
+    const unlicensed = standIn(() => Promise.resolve({ ...PROVIDER_SONG, rights: undefined }));
+    const server = await start({ app: { lyricsProvider: unlicensed.provider } });
+    const none = await lyricsOf(server, { videoId: PROVIDER_VIDEO, title: '등불 길', artist: '주노 베일' });
+    expect(none.status).toBe(200);
+    expect(none.body.lyrics).toBeNull();
+    expect((await lyricsOf(server, { title: '아리랑' })).body.lyrics?.id).toBe('builtin:arirang');
+    expect(await problems(server)).toEqual(['LYRICS_PROVIDER_BAD_ANSWER']);
+    const logged = (await server.ctx.errorLog.list({ source: 'server' })).find((entry) => entry.code === 'LYRICS_PROVIDER_BAD_ANSWER');
+    expect(logged?.message).toBe('stand-in: no right to show the words is stated');
+
+    for (const broken of [{ ...PROVIDER_SONG, attribution: '' }, { ...PROVIDER_SONG, ref: '' }, 'la la la', { ...PROVIDER_SONG, lines: [] }]) {
+      const faulty = await start({ app: { lyricsProvider: standIn(() => Promise.resolve(broken)).provider } });
+      expect((await lyricsOf(faulty, { videoId: PROVIDER_VIDEO })).body.lyrics, JSON.stringify(broken)).toBeNull();
+      expect(await problems(faulty)).toEqual(['LYRICS_PROVIDER_BAD_ANSWER']);
+    }
+  });
+
+  it('a provider that fails or does not answer in time never reaches the singer [F-M05-07]', async () => {
+    const failing = standIn(() => Promise.reject(new Error('503 from the provider')));
+    const server = await start({ app: { lyricsProvider: failing.provider } });
+    const answer = await lyricsOf(server, { title: 'Amazing Grace', artist: 'Traditional' });
+    expect(answer.status).toBe(200);
+    expect(answer.body.lyrics?.id).toBe('builtin:amazing-grace');
+    expect((await lyricsOf(server, { videoId: PROVIDER_VIDEO })).body).toMatchObject({ lyrics: null, matchedBy: null });
+    // Reported once, not once per request.
+    expect(await problems(server)).toEqual(['LYRICS_PROVIDER_FAILED']);
+    // The same song is not asked again right away.
+    await lyricsOf(server, { videoId: PROVIDER_VIDEO });
+    expect(failing.calls).toHaveLength(2);
+
+    let aborted = false;
+    const silent = standIn(
+      (_query, signal) =>
+        new Promise(() => {
+          signal.addEventListener('abort', () => {
+            aborted = true;
+          });
+        }),
+    );
+    const slow = await start({ app: { lyricsProvider: silent.provider, lyricsProviderTimeoutMs: 40 } });
+    const started = Date.now();
+    const late = await lyricsOf(slow, { videoId: PROVIDER_VIDEO, title: '아리랑' });
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(late.status).toBe(200);
+    expect(late.body.lyrics?.id).toBe('builtin:arirang');
+    expect(aborted).toBe(true);
+    expect(await problems(slow)).toEqual(['LYRICS_PROVIDER_FAILED']);
+  });
+
+  it('refuses a provider with an id that cannot be used in logs and ids', async () => {
+    const server = await start();
+    const provider: LicensedLyricsProvider = { id: 'Bad Id!', name: 'x', find: () => Promise.resolve(null) };
+    expect(() => new LyricsService(server.db, server.ctx.settings, { provider })).toThrow('Invalid lyrics provider id "Bad Id!"');
   });
 });
 

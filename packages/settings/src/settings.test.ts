@@ -124,7 +124,9 @@ describe('M14 browser-side settings [F-M14-05]', () => {
     expect(sanitizePronunciationConfig(null)).toEqual(defaults);
     expect(sanitizePronunciationConfig('x')).toEqual(defaults);
 
-    expect(defaultSetting('lyrics.config')).toEqual({ builtinEnabled: true });
+    expect(defaultSetting('lyrics.config')).toEqual({ builtinEnabled: true, providerEnabled: true });
+    // A value stored before the provider switch existed keeps working.
+    expect(parseSetting('lyrics.config', { builtinEnabled: false })).toEqual({ ok: true, value: { builtinEnabled: false, providerEnabled: true } });
     expect(parseSetting('lyrics.config', { builtinEnabled: 'no' }).ok).toBe(false);
   });
 

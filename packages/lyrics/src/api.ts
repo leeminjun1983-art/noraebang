@@ -2,8 +2,11 @@ import { readPairSupport, type PairSupport } from '@gk/pronunciation';
 import type { ReadingSpan } from './ruby';
 import { isRightsBasis, type LyricsSource } from './types';
 
-/** How the lyrics of a video were found: bound to the video by the operator, or recognised by the song title. */
-export type LyricsMatch = 'video' | 'title';
+/**
+ * How the lyrics of a video were found: bound to the video by the operator, answered by the
+ * licensed lyrics provider, or (built-in songs) recognised by the song title.
+ */
+export type LyricsMatch = 'video' | 'provider' | 'title';
 
 export interface PublicLyricLine {
   timeMs: number | null;
@@ -91,7 +94,7 @@ export function readLyricsResponse(raw: unknown): LyricsResponse | null {
         attribution: origin.attribution,
       },
     },
-    matchedBy: raw.matchedBy === 'video' || raw.matchedBy === 'title' ? raw.matchedBy : null,
+    matchedBy: raw.matchedBy === 'video' || raw.matchedBy === 'provider' || raw.matchedBy === 'title' ? raw.matchedBy : null,
     pronunciation: support,
   };
 }

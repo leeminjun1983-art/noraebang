@@ -125,5 +125,6 @@ describe('reading the lyrics answer of the server', () => {
     // Pronunciation lyrics switched off by the operator: nothing is offered.
     expect(readLyricsResponse(answer({}, { pronunciation: null }))?.pronunciation).toBeNull();
     expect(readLyricsResponse(answer({}, { matchedBy: 'title' }))?.matchedBy).toBe('title');
+    expect(readLyricsResponse(answer({}, { matchedBy: 'provider' }))?.matchedBy).toBe('provider');
   });
 });

@@ -9,6 +9,7 @@ import {
   listBuiltinLyrics,
   parseLrc,
   parseRuby,
+  providerDocument,
   rubyReadings,
   serializeLrc,
   stripRuby,
@@ -172,6 +173,17 @@ describe('built-in songs [F-M05-06]', () => {
     expect(findBuiltinLyrics({ title: 'Twinkle, Twinkle, Little Star (Kids Song)' })?.id).toBe('builtin:twinkle-twinkle');
   });
 
+  it('recognises the song when a video title names it first and the two parts arrive swapped', () => {
+    // "さくらさくら - 日本古謡 (オフボーカル)" is read as performer "さくらさくら", song "日本古謡".
+    expect(findBuiltinLyrics({ title: '日本古謡', artist: 'さくらさくら' })?.id).toBe('builtin:sakura-sakura');
+    expect(findBuiltinLyrics({ title: 'Traditional', artist: 'Amazing Grace' })?.id).toBe('builtin:amazing-grace');
+    expect(findBuiltinLyrics({ title: '唱歌', artist: 'ふるさと' })?.id).toBe('builtin:furusato');
+    // Still strict: the other part must be generic words only, and the name must be exact.
+    expect(findBuiltinLyrics({ title: 'acoustic cover', artist: 'Amazing Grace' })).toBeNull();
+    expect(findBuiltinLyrics({ title: 'Traditional', artist: 'Amazing Grace Band' })).toBeNull();
+    expect(findBuiltinLyrics({ title: 'Karaoke', artist: 'Traditional' })).toBeNull();
+  });
+
   it('never gives a folk song\'s words to another song with a similar title', () => {
     expect(findBuiltinLyrics({ title: '밀양 아리랑', artist: '민요' })).toBeNull();
     expect(findBuiltinLyrics({ title: '진도 아리랑' })).toBeNull();
@@ -181,5 +193,77 @@ describe('built-in songs [F-M05-06]', () => {
     expect(findBuiltinLyrics({ title: '별빛 정류장', artist: '하늘소리' })).toBeNull();
     expect(findBuiltinLyrics({ title: '' })).toBeNull();
     expect(findBuiltinLyrics({ title: 'karaoke' })).toBeNull();
+  });
+});
+
+describe('answers of a licensed lyrics provider [F-M05-06]', () => {
+  const answer = (overrides: Record<string, unknown> = {}) => ({
+    ref: 'song-481516',
+    title: ' Paper Lantern Road ',
+    artist: 'Juno Vale',
+    language: 'EN',
+    lines: [
+      { timeMs: 9500, text: 'Carry all my wishes home' },
+      { timeMs: 5000.4, text: ' Lanterns on the river ' },
+    ],
+    rights: 'licensed',
+    attribution: ' Lyrics licensed from Example Lyrics Ltd. ',
+    ...overrides,
+  });
+
+  it('becomes a document that carries the right and the credit line', () => {
+    const result = providerDocument('prov_0123456789abcdef', answer());
+    expect(result).toEqual({
+      ok: true,
+      document: {
+        id: 'prov_0123456789abcdef',
+        title: 'Paper Lantern Road',
+        artist: 'Juno Vale',
+        language: 'en',
+        synced: true,
+        lines: [
+          { timeMs: 5000, text: 'Lanterns on the river' },
+          { timeMs: 9500, text: 'Carry all my wishes home' },
+        ],
+        source: { kind: 'provider', rights: 'licensed', attribution: 'Lyrics licensed from Example Lyrics Ltd.' },
+      },
+    });
+  });
+
+  it('half-timed lyrics are shown without sync, in the order they were given', () => {
+    const result = providerDocument('prov_0123456789abcdef', answer({ lines: [{ timeMs: 9500, text: 'second' }, { timeMs: null, text: 'first' }] }));
+    expect(result.ok && result.document.synced).toBe(false);
+    expect(result.ok && result.document.lines).toEqual([
+      { timeMs: null, text: 'second' },
+      { timeMs: null, text: 'first' },
+    ]);
+  });
+
+  it('is refused without a stated right, without a credit line, or when it is broken', () => {
+    const refused = (overrides: Record<string, unknown>) => {
+      const result = providerDocument('prov_0123456789abcdef', answer(overrides));
+      return result.ok ? null : result.reason;
+    };
+    expect(refused({ rights: undefined })).toBe('no right to show the words is stated');
+    expect(refused({ rights: 'found-on-the-internet' })).toBe('no right to show the words is stated');
+    expect(refused({ attribution: '' })).toBe('the credit line is missing or too long');
+    expect(refused({ attribution: '  ' })).toBe('the credit line is missing or too long');
+    expect(refused({ title: '' })).toBe('the title is missing or too long');
+    expect(refused({ language: 'english language' })).toBe('the language is not a language code');
+    expect(refused({ lines: [] })).toBe('the lines are missing or too many');
+    expect(refused({ lines: 'la la la' })).toBe('the lines are missing or too many');
+    expect(refused({ lines: [{ timeMs: null, text: '' }, { timeMs: null, text: '  ' }] })).toBe('the lyrics have no words');
+    expect(refused({ lines: [{ timeMs: -1, text: 'la' }] })).toBe('a line has an invalid time');
+    expect(refused({ lines: [{ timeMs: null, text: 'x'.repeat(401) }] })).toBe('a line has no text or is too long');
+    expect(refused({ lines: [{ timeMs: null }] })).toBe('a line has no text or is too long');
+    for (const broken of [null, 'lyrics', 7, []]) {
+      const result = providerDocument('prov_0123456789abcdef', broken);
+      expect(result.ok).toBe(false);
+    }
+  });
+
+  it('control characters never reach the screen', () => {
+    const result = providerDocument('prov_0123456789abcdef', answer({ lines: [{ timeMs: null, text: 'one\ntwo\u0000three' }] }));
+    expect(result.ok && result.document.lines).toEqual([{ timeMs: null, text: 'one two three' }]);
   });
 });

@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import {
   builtinLyrics,
   findBuiltinLyrics,
@@ -6,10 +6,14 @@ import {
   listBuiltinLyrics,
   LYRICS_ERRORS,
   parseLrc,
+  PROVIDER_ID_PATTERN,
+  providerDocument,
   serializeLrc,
+  type LicensedLyricsProvider,
   type LyricLine,
   type LyricsDocument,
   type LyricsMatch,
+  type LyricsProviderQuery,
   type RightsBasis,
 } from '@gk/lyrics';
 import { AppError, isVideoId } from '@gk/shared-types';
@@ -58,8 +62,47 @@ export interface LyricsDetail extends LyricsSummary {
 export interface LyricsAdminStatus {
   operatorCount: number;
   builtin: { enabled: boolean; songs: LyricsSummary[] };
-  /** A licensed lyrics provider for commercial songs: needs a contract (docs/KNOWN_ISSUES.md, X-M05-01). */
-  licensedProvider: { configured: false };
+  /**
+   * The licensed lyrics provider for commercial songs. None ships with the app: connecting one
+   * needs a contract (docs/KNOWN_ISSUES.md, X-M05-01). `enabled` is the operator's switch.
+   */
+  licensedProvider: { configured: boolean; id: string | null; name: string | null; enabled: boolean };
+}
+
+export interface LyricsServiceOptions {
+  /** The licensed lyrics provider, when one is connected to this server. */
+  provider?: LicensedLyricsProvider | null;
+  /** Told when the provider fails or answers something that cannot be shown (at most once a minute per kind). */
+  onProviderProblem?: (problem: { code: string; message: string }) => void;
+  /** How long the provider may take before the singer gets an answer without it. */
+  providerTimeoutMs?: number;
+  now?: () => number;
+}
+
+export const LYRICS_PROVIDER_PROBLEMS = {
+  /** The provider threw, or did not answer in time. */
+  FAILED: 'LYRICS_PROVIDER_FAILED',
+  /** The provider answered lyrics that may not or cannot be shown (no stated right, no credit line, too large …). */
+  BAD_ANSWER: 'LYRICS_PROVIDER_BAD_ANSWER',
+} as const;
+
+const PROVIDER_PREFIX = 'prov_';
+/** What a provider answered is kept in memory only — never in the database — and for this long. */
+const PROVIDER_HOLD_MS = 6 * 60 * 60 * 1000;
+/** "The provider has no lyrics for this song" is remembered for this long before it is asked again. */
+const PROVIDER_MISS_MS = 10 * 60 * 1000;
+/** After a failure the provider is left alone for this long (for the same song). */
+const PROVIDER_RETRY_MS = 30 * 1000;
+const PROVIDER_MAX_HELD = 500;
+const PROVIDER_TIMEOUT_MS = 4000;
+const PROBLEM_REPORT_EVERY_MS = 60 * 1000;
+
+/** Keep a Map from growing without end: the oldest entries go first. */
+function trim<K, V>(map: Map<K, V>, max: number): void {
+  for (const key of map.keys()) {
+    if (map.size <= max) break;
+    map.delete(key);
+  }
 }
 
 interface LyricsRow {
@@ -96,18 +139,32 @@ function toDocument(row: LyricsRow): LyricsDocument {
 /**
  * M05 — where lyrics come from, in this order:
  *  1. lyrics the operator bound to the video (their own registered lyrics, or a built-in song);
- *  2. a licensed lyrics provider — not connected: it needs a contract (X-M05-01);
+ *  2. the licensed lyrics provider, when one is connected (none ships with the app: X-M05-01);
  *  3. built-in public-domain songs recognised by the title.
  * Only documents with a recorded right to show the words exist here (work order §7.3).
  */
 export class LyricsService {
+  private readonly provider: LicensedLyricsProvider | null;
+  private readonly now: () => number;
+  /** Lyrics the provider answered, by document id. */
+  private readonly held = new Map<string, { document: LyricsDocument; until: number }>();
+  /** What the provider answered for a song: a document id, or null for "none". */
+  private readonly asked = new Map<string, { id: string | null; until: number }>();
+  private readonly reported = new Map<string, number>();
+
   constructor(
     private readonly db: Db,
     private readonly settings: SettingsService,
-  ) {}
+    private readonly options: LyricsServiceOptions = {},
+  ) {
+    const provider = options.provider ?? null;
+    if (provider && !PROVIDER_ID_PATTERN.test(provider.id)) throw new Error(`Invalid lyrics provider id "${provider.id}"`);
+    this.provider = provider;
+    this.now = options.now ?? Date.now;
+  }
 
   async find(query: { videoId?: string; title?: string; artist?: string }): Promise<LyricsLookup> {
-    const builtinEnabled = (await this.settings.get('lyrics.config')).builtinEnabled;
+    const config = await this.settings.get('lyrics.config');
     if (query.videoId) {
       const bound = await this.db.query<{ lyrics_id: string }>('SELECT lyrics_id FROM lyrics_videos WHERE video_id = $1', [query.videoId]);
       const id = bound[0]?.lyrics_id;
@@ -116,16 +173,90 @@ export class LyricsService {
         if (lyrics) return { lyrics, matchedBy: 'video' };
       }
     }
-    if (builtinEnabled && query.title) {
+    if (this.provider && config.providerEnabled) {
+      const lyrics = await this.askProvider(this.provider, query);
+      if (lyrics) return { lyrics, matchedBy: 'provider' };
+    }
+    if (config.builtinEnabled && query.title) {
       const lyrics = findBuiltinLyrics({ title: query.title, artist: query.artist });
       if (lyrics) return { lyrics, matchedBy: 'title' };
     }
     return { lyrics: null, matchedBy: null };
   }
 
+  /**
+   * Ask the provider for a song. Whatever goes wrong here — an error, no answer in time, an
+   * answer that may not be shown — the singer simply gets no lyrics from the provider.
+   */
+  private async askProvider(provider: LicensedLyricsProvider, query: LyricsProviderQuery): Promise<LyricsDocument | null> {
+    if (!query.videoId && !query.title) return null;
+    const now = this.now();
+    const key = `${query.videoId ?? ''}\n${query.title ?? ''}\n${query.artist ?? ''}`;
+    const known = this.asked.get(key);
+    if (known && known.until > now) {
+      if (known.id === null) return null;
+      const held = this.held.get(known.id);
+      if (held && held.until > now) return held.document;
+    }
+    const remember = (id: string | null, forMs: number) => {
+      this.asked.delete(key);
+      this.asked.set(key, { id, until: now + forMs });
+      trim(this.asked, PROVIDER_MAX_HELD * 4);
+    };
+
+    const timeoutMs = this.options.providerTimeoutMs ?? PROVIDER_TIMEOUT_MS;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const answer: unknown = await Promise.race([
+        provider.find({ videoId: query.videoId, title: query.title, artist: query.artist }, controller.signal),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error(`no answer within ${timeoutMs} ms`)), timeoutMs);
+        }),
+      ]);
+      if (answer === null || answer === undefined) {
+        remember(null, PROVIDER_MISS_MS);
+        return null;
+      }
+      const ref = typeof answer === 'object' && typeof (answer as { ref?: unknown }).ref === 'string' ? (answer as { ref: string }).ref : '';
+      const id = PROVIDER_PREFIX + createHash('sha256').update(`${provider.id}\n${ref}`).digest('hex').slice(0, 16);
+      const result = ref === '' ? ({ ok: false, reason: 'the answer has no id of its own' } as const) : providerDocument(id, answer);
+      if (!result.ok) {
+        this.reportProviderProblem(LYRICS_PROVIDER_PROBLEMS.BAD_ANSWER, `${provider.id}: ${result.reason}`);
+        remember(null, PROVIDER_MISS_MS);
+        return null;
+      }
+      this.held.delete(id);
+      this.held.set(id, { document: result.document, until: now + PROVIDER_HOLD_MS });
+      trim(this.held, PROVIDER_MAX_HELD);
+      remember(id, PROVIDER_HOLD_MS);
+      return result.document;
+    } catch (error) {
+      this.reportProviderProblem(LYRICS_PROVIDER_PROBLEMS.FAILED, `${provider.id}: ${error instanceof Error ? error.message : String(error)}`);
+      remember(null, PROVIDER_RETRY_MS);
+      return null;
+    } finally {
+      clearTimeout(timer);
+      controller.abort();
+    }
+  }
+
+  private reportProviderProblem(code: string, message: string): void {
+    const now = this.now();
+    if ((this.reported.get(code) ?? -Infinity) + PROBLEM_REPORT_EVERY_MS > now) return;
+    this.reported.set(code, now);
+    this.options.onProviderProblem?.({ code, message });
+  }
+
   async get(id: string): Promise<LyricsDocument | null> {
     if (id.startsWith(BUILTIN_PREFIX)) {
       return (await this.settings.get('lyrics.config')).builtinEnabled ? builtinLyrics(id) : null;
+    }
+    if (id.startsWith(PROVIDER_PREFIX)) {
+      // Provider lyrics exist only while they are held in memory (and while the provider is switched on).
+      const held = this.held.get(id);
+      if (!this.provider || !held || held.until <= this.now()) return null;
+      return (await this.settings.get('lyrics.config')).providerEnabled ? held.document : null;
     }
     const rows = await this.db.query<LyricsRow>('SELECT * FROM lyrics WHERE id = $1', [id]);
     return rows[0] ? toDocument(rows[0]) : null;
@@ -163,7 +294,9 @@ export class LyricsService {
     return {
       operatorCount: count[0]?.n ?? 0,
       builtin: { enabled: config.builtinEnabled, songs: listBuiltinLyrics().map((document) => this.summary(document, bindings, null)) },
-      licensedProvider: { configured: false },
+      licensedProvider: this.provider
+        ? { configured: true, id: this.provider.id, name: this.provider.name, enabled: config.providerEnabled }
+        : { configured: false, id: null, name: null, enabled: config.providerEnabled },
     };
   }
 
