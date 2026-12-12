@@ -1,0 +1,214 @@
+# 구조 설계서 (ARCHITECTURE)
+
+기준 문서: 「글로벌 스마트 노래방 플랫폼 — 통합 개발 작업지시서 v2.0」.
+이 문서는 전체 구조와 모듈별 구현 계획·테스트 기준을 설명합니다. 각 모듈의 **현재 구현 상태**는
+자동 생성 문서 [TEST_REPORT.md](./TEST_REPORT.md)와 [PROGRESS.md](./PROGRESS.md)가 기준입니다.
+이 문서에 "계획"이라고 적힌 부분은 아직 만들어지지 않은 설계입니다.
+
+## 1. 한눈에 보기
+
+```
+┌──────────── 브라우저 ────────────┐        ┌────────────── 서버 (Node.js 프로세스 1개) ──────────────┐
+│ apps/web   사용자 화면            │  HTTP  │ apps/server                                            │
+│  (휴대폰·PC·TV·차량·리모컨)       │ ─────▶ │  /api/*      공개 API · 관리자 API                      │
+│ apps/admin 관리자 화면 (/admin/)  │  WS    │  /ws         룸 실시간 통신 (4단계)                     │
+│                                   │ ◀────▶ │  /           apps/web 정적 파일                         │
+│ YouTube 공식 IFrame 플레이어      │        │  /admin/     apps/admin 정적 파일                       │
+└───────────────────────────────────┘        │  PostgreSQL (없으면 내장 DB PGlite)                     │
+                                             └───────┬────────────────────────────────────────────────┘
+                                                     │ (서버에서만 호출, API 키는 환경변수)
+                                                     ▼
+                                             YouTube Data API v3 (검색)
+```
+
+- **운영 시 프로세스는 하나**입니다. `apps/server`가 API, 실시간 통신, 사용자 화면, 관리자 화면을 모두 제공합니다.
+- 사용자 화면과 관리자 화면은 Next.js **정적 내보내기** 결과물입니다. 서버 없이 CDN에 올릴 수도 있습니다.
+- 영상은 항상 **YouTube 공식 IFrame 플레이어**로 재생합니다. 영상·음원을 서버가 가져오거나 가공하지 않습니다.
+- 외부 API 키와 관리자 비밀번호는 **환경변수**로만 받습니다 (`.env.example` 참고). 저장소에는 넣지 않습니다.
+
+## 2. 폴더 구조
+
+```
+apps/
+  web/        사용자 화면 (Next.js, Tailwind, zustand)
+  admin/      관리자 화면 (Next.js, /admin 경로)
+  server/     API · 실시간 통신 · 정적 파일 제공 (Fastify, ws, PostgreSQL)
+packages/     모듈별 독립 패키지 (@gk/*) — 아래 4장 참고
+tests/
+  unit/ integration/ e2e/ visual/     자동 테스트
+  support/                            테스트 도구 (테스트 서버, 가짜 YouTube 플레이어, 화면 검사 도구)
+  device-checklists/results.json      실기기 검사 결과 기록
+docs/         문서 (이 폴더)
+scripts/      빌드·개발·검수 실행 스크립트
+reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
+```
+
+패키지는 빌드 없이 TypeScript 소스를 그대로 가져다 씁니다 (`exports: { ".": "./src/index.ts" }`).
+모든 패키지는 `공개 인터페이스(src/index.ts)`, `데이터 모델`, `오류 코드`, `테스트(*.test.ts)`를 가집니다.
+
+## 3. 공통 설계 원칙
+
+| 주제 | 설계 |
+| --- | --- |
+| 모듈 독립성 | 모듈은 `@gk/shared-types`(영상 모델, 오류 기반, 유틸)에만 공통으로 의존합니다. 화면(apps)이 모듈을 조립합니다. |
+| 오류 처리 | 모든 오류는 `AppError(code, message, {status, module, retryable})`. 서버는 `{ error: { code, message, status } }` 형식으로 응답하고, 화면은 코드로 번역 문구를 고릅니다. |
+| 입력 검증 | 서버는 모든 API 입력을 zod 스키마로 검증합니다. 브라우저 쪽 코드에는 검증 라이브러리를 싣지 않습니다(용량). 공유 패키지는 브라우저용 가벼운 검사(`@gk/settings/public`, `@gk/shared-types`)와 서버용 스키마(`…/schemas`)를 나눠 제공합니다. |
+| 다국어 | 주소가 언어를 정합니다(`/ko/…`, `/en/…`). `/`는 저장된 선택 → 브라우저 언어 순으로 이동합니다. 번역이 없는 문구는 영어로 대체합니다. 번역 키 누락은 테스트로 막습니다. |
+| 스킨 | 스킨은 데이터(디자인 토큰)입니다 → CSS 변수 → Tailwind 색상 이름. 화면 코드는 색상 값을 직접 쓰지 않으므로 스킨을 바꿔도 기능 코드는 그대로입니다. 글자 대비(WCAG AA)는 자동 검사합니다. |
+| 화면 크기 | 크기 단위는 rem입니다. TV·차량 화면은 루트 글자 크기를 화면 폭에 맞춰 키워 전체가 함께 커집니다. |
+| 설정 | 운영자 설정은 DB의 `settings` 테이블(키별 JSON). 저장할 때와 읽을 때 모두 검증하고, 잘못된 값은 저장을 거부하거나 기본값으로 동작합니다. 변경은 `audit_log`에 남습니다. |
+| 개인정보 | 회원가입이 없습니다. 사용자 설정·즐겨찾기·기록은 브라우저(localStorage)에만 저장합니다. 오류 보고에는 닉네임·검색어·토큰을 넣지 않고, 서버에서도 한 번 더 지웁니다. |
+| 호환성 | 오래된 TV 브라우저를 고려해 최신 문법(예: 정규식 look-behind)을 클라이언트 코드에 쓰지 않습니다. |
+
+## 4. 모듈과 패키지
+
+상태 표시: ✅ 구현·검증됨 / 🔨 일부 구현 / 📝 계획(미구현). 정확한 판정은 TEST_REPORT.md를 따릅니다.
+
+| 모듈 | 패키지 / 위치 | 단계 | 상태 |
+| --- | --- | --- | --- |
+| M01 국가·언어 | `@gk/i18n`, `apps/web/src/shell` | 1 | 🔨 (영어·한국어 2개 언어. 나머지 15개 언어는 6단계) |
+| M02 검색 | `@gk/search`, `apps/server` | 2 | 📝 |
+| M03 재생 | `@gk/youtube-player` | 2 | 📝 |
+| M04 예약 | `@gk/queue` | 2 | 📝 |
+| M05 가사 | `@gk/lyrics` | 3 | 📝 |
+| M06 발음 가사 | `@gk/pronunciation` | 3 | 📝 |
+| M07 TV·QR 리모컨 | `@gk/tv-remote`, `@gk/rooms` | 4 | 📝 (방향키 이동 로직만 있음) |
+| M08 룸 | `@gk/rooms`, `apps/server` | 4 | 📝 |
+| M09 무선 마이크(실험) | `@gk/microphone` | 6 | 📝 |
+| M10 차량 모드 | `@gk/car-mode` | 6 | 📝 |
+| M11 스킨 | `@gk/themes`, `@gk/ui` | 1 | ✅ (TV 전용 배치는 4단계) |
+| M12 댄스 코치 | `@gk/dance-coach` | 5 | 📝 |
+| M13 댄스 캐릭터 | `@gk/dance-characters` | 5 | 📝 |
+| M14 관리자 | `apps/admin`, `@gk/settings`, `apps/server` | 1~7 | 🔨 (인증·설정·이력·검수 결과·오류·사용량. 모듈별 설정 화면은 각 단계에서 추가) |
+| M15 광고 | `@gk/advertising` | 6 | 📝 |
+| M16 자동 검수 | `@gk/quality-check`, `scripts/qa-*.ts`, `tests/` | 1~7 | ✅ (기능이 늘 때마다 테스트 추가) |
+| M17 사용자 설정 | `@gk/user-prefs`, `apps/web/src/state` | 1~2 | 🔨 (설정 저장·초기화 완료. 즐겨찾기·최근 기록 화면은 2단계) |
+| M18 오류·성능·보안 | `apps/server`, `apps/web/src/lib` | 1 | ✅ |
+| M19 배포·버전 | `scripts/`, `apps/server` | 1, 7 | 🔨 (버전·상태 API·필수 설정 검사 완료. 컨테이너·자동 빌드는 7단계) |
+
+## 5. 모듈별 구현 계획과 테스트 기준
+
+테스트 기준은 기능 등록부의 기능 번호입니다 ([REQUIREMENTS.md](./REQUIREMENTS.md)). 기능 번호가 붙은
+테스트가 통과해야 완료로 인정하며, 사용자가 보는 기능은 브라우저 테스트 통과가 필수입니다.
+
+### M01 국가·언어 (`@gk/i18n`) — 테스트 기준 F-M01-01~05
+- 공개 인터페이스: `LOCALES`, `matchLocale()`, `parseAcceptLanguage()`, `guessCountry()`, `createTranslator()`, `getMessages()`.
+- 데이터: `locales/<언어>.json` (키 → 문구). 영어가 기준이며 다른 언어는 키가 모두 있어야 합니다.
+- 동작: 브라우저 언어 우선. 국가 추정(CDN 헤더 → 시간대 → 브라우저 언어)은 검색 우선순위에만 쓰고 사용자가 바꿀 수 있습니다.
+
+### M02 검색 (`@gk/search`) — F-M02-01~12 (계획)
+- 공개 인터페이스: `SearchProvider`(제공자 공통 인터페이스), `planQueries()`(국가별 키워드 프로필 적용), `classifyVideo()`(노래방 반주/가사/공식 MV/기타 분류), `rankResults()`(제목·가수 일치, 유형, 지역 적합도, 신뢰 채널 점수 합산).
+- 제공자: `youtube`(YouTube Data API v3, 서버에서만 호출), `fixture`(자동 테스트 전용 가짜 데이터 — 운영 환경에서는 시작 거부).
+- 서버: `GET /api/search`, `GET /api/search/suggestions`, `GET /api/videos/:id`(링크로 추가). 결과 캐시(`search_cache` 테이블)와 일일 사용량 한도(`api_usage`)로 할당량을 보호합니다.
+- 설정(관리자): `search.keywordProfiles`(국가별 키워드), `search.rules`(유형별 가중치, 신뢰 채널, 제외 규칙).
+- 오류 코드: `SEARCH_PROVIDER_NOT_CONFIGURED`, `SEARCH_QUOTA_EXCEEDED`, `SEARCH_PROVIDER_ERROR`, `SEARCH_QUERY_INVALID`, `SEARCH_DISABLED`.
+- 브랜드명(TJ, KY, JOYSOUND, DAM 등)은 검색 키워드로만 쓰며, 해당 회사의 DB와 연결됐다고 표시하지 않습니다.
+
+### M03 재생 (`@gk/youtube-player`) — F-M03-01~07 (계획)
+- 공개 인터페이스: `loadYouTubeApi()`, `createPlayerController()` — 재생·일시정지·불러오기·위치 조회, 이벤트(상태 변화, 종료, 오류, 자동 재생 차단).
+- 오류 구분: 삭제·비공개(100), 임베드 금지·지역 제한(101/150), 잘못된 영상(2), 재생 오류(5), API 불러오기 실패.
+- 정책: 플레이어 필수 요소를 가리지 않고, 추출·다운로드·광고 차단·지역 우회 기능을 만들지 않습니다.
+- 오류 코드: `PLAYER_API_LOAD_FAILED`, `PLAYER_VIDEO_UNAVAILABLE`, `PLAYER_EMBED_BLOCKED`, `PLAYER_AUTOPLAY_BLOCKED`, `PLAYER_UNKNOWN`.
+
+### M04 예약 (`@gk/queue`) — F-M04-01~09 (계획)
+- 공개 인터페이스: 순수 함수 `queueReducer(state, action)` — 추가, 다음 곡으로 추가, 취소, 순서 변경, 전체 삭제, 다음 곡, 지금 재생, 재생 실패 처리.
+- 데이터: `QueueItem { id, video, addedBy { id, nickname }, addedAt }`, `QueueState { current, items, settings.duplicatePolicy }`.
+- 혼자 쓸 때는 브라우저가(localStorage 저장), 룸에서는 서버가 같은 함수를 실행합니다. 동시에 들어온 요청의 순서는 서버가 정합니다.
+- 오류 코드: `QUEUE_DUPLICATE`, `QUEUE_FULL`, `QUEUE_ITEM_NOT_FOUND`, `QUEUE_INVALID_MOVE`.
+
+### M05 가사 (`@gk/lyrics`) — F-M05-01~08 (계획)
+- 공개 인터페이스: `parseLrc()`, `serializeLrc()`, `findActiveLine()`, 내장 가사 목록(저작권이 소멸한 전통곡만).
+- 데이터: `LyricsDocument { lines[{ timeMs | null, text }], language, synced, source { kind, license, attribution } }`.
+- 서버: `GET /api/lyrics`, 관리자 등록 API. 등록 시 사용 권한 확인 항목이 필수입니다. 가사가 없으면 빈 결과를 돌려주고 재생·예약에는 영향이 없습니다.
+- 오류 코드: `LYRICS_INVALID_LRC`, `LYRICS_LICENSE_REQUIRED`.
+
+### M06 발음 가사 (`@gk/pronunciation`) — F-M06-01~13 (계획)
+- 공개 인터페이스: `PronunciationAdapter { source, target, level, convert() }`, 지원 표(`supportMatrix`), `detectLanguage()`.
+- 변환기: 일본어→한글, 일본어→로마자(형태소 사전 kuromoji), 한국어→로마자, 한국어→가타카나(규칙 기반), 영어→한글(CMU 발음 사전 기반), 중국어→병음(pinyin-pro).
+- 서버: `POST /api/pronunciation`(캐시 `pronunciation_cache`, 관리자 수정 `pronunciation_overrides` 우선 적용), 사용자 수정 제안 접수.
+- 번역이 아니라 "읽는 소리"를 사용자의 문자로 적는 기능이며, 정확도를 보장한다고 표시하지 않습니다.
+- 오류 코드: `PRONUNCIATION_UNSUPPORTED_PAIR`, `PRONUNCIATION_TOO_LONG`.
+
+### M07 TV·QR 리모컨 / M08 룸 (`@gk/rooms`, `@gk/tv-remote`) — F-M07-01~08, F-M08-01~08 (계획)
+- 공개 인터페이스: `roomReducer()`(룸 상태 = 참여자 + 예약 + 재생 상태 + 화면 설정), 통신 규약(`hello`/`welcome`/`action`/`state`/`error`/`ended`), 권한 표(호스트·게스트).
+- 서버: `/ws` 실시간 통신. 룸 상태는 서버가 기준이며 변경마다 번호(rev)를 붙여 모든 화면에 보냅니다. 끊겼다 다시 붙으면 현재 상태 전체를 받습니다. 상태는 DB(`rooms`)에 저장해 서버가 재시작돼도 복구합니다.
+- 보안: 접속 주소에는 추측하기 어려운 128비트 토큰을 쓰고(주소의 `#` 뒤에 넣어 서버 기록에 남지 않음), 룸이 끝나면 즉시 무효화합니다. 짧은 접속 코드는 시도 횟수를 제한합니다.
+- 오류 코드: `ROOM_NOT_FOUND`, `ROOM_ENDED`, `ROOM_FULL`, `ROOM_FORBIDDEN`, `ROOM_BAD_TOKEN`, `ROOM_KICKED`.
+
+### M09 무선 마이크 — 실험 기능 (`@gk/microphone`) — F-M09-01~05 (계획)
+- 휴대폰 마이크 → WebRTC → TV 화면 기기 스피커. 연결 신호는 룸 통신으로 교환합니다.
+- 지연 시간을 측정해 보여주고, 크면 실시간 품질을 보장하지 않는다고 안내합니다. 미지원 환경은 감지해 일반 노래방으로 계속 쓰게 합니다.
+- 오류 코드: `MIC_UNSUPPORTED`, `MIC_PERMISSION_DENIED`, `MIC_CONNECTION_FAILED`.
+
+### M10 차량 모드 (`@gk/car-mode`) — F-M10-01~04 (계획)
+- 큰 버튼 화면, 운전자 안전 안내 확인 후 시작, 화면 꺼짐 방지(지원 기기), 잠금 화면·백그라운드 제한 안내. 블루투스를 제어한다고 표시하지 않습니다.
+
+### M11 스킨 (`@gk/themes`, `@gk/ui`) — F-M11-01~06
+- 공개 인터페이스: `SKINS`, `resolveSkins()`, `skinsToCss()`, `validateSkin()`(대비 검사), Tailwind 프리셋.
+- 스킨: Premium Dark(기본), Neon Club, Minimal Light, Luxury Gold. 선택은 브라우저에 저장하고 첫 화면부터 적용합니다(깜빡임 없음).
+
+### M12 댄스 코치 / M13 캐릭터 (`@gk/dance-coach`, `@gk/dance-characters`) — F-M12-01~13, F-M13-01~05 (계획)
+- 안무 데이터: `Move { 관절 자세 키프레임, 박자 수, 안내 문구 }`, `Routine { 난이도, 구간[] }`. 난이도는 속도가 아니라 **동작 구성**이 다릅니다.
+- 외형(캐릭터)과 동작 데이터는 분리합니다. 모든 캐릭터가 같은 뼈대와 동작 인터페이스를 씁니다.
+- 3D(Three.js)는 댄스 코치를 열 때만 불러옵니다. 3D를 못 쓰는 기기는 2D 표시로 대체합니다.
+- 카메라 분석(§16)은 동의 후에만 켜고, 영상은 기기 안에서만 처리합니다(서버 전송·저장 없음). 결과는 참고용입니다.
+- 실제 곡의 안무는 권리 확보가 필요하므로 포함하지 않으며, 그런 곡은 "기본 연습 동작만 지원"으로 표시합니다.
+
+### M14 관리자 (`apps/admin`, `@gk/settings`) — F-M14-01~10
+- 인증: 비밀번호는 환경변수(`ADMIN_PASSWORD` 12자 이상 또는 `ADMIN_PASSWORD_HASH`). 기본 계정 없음. 로그인 5회 실패 시 15분 잠금.
+- 세션: httpOnly·SameSite=Strict 쿠키(`/api/admin` 경로 한정). 변경 요청은 허용된 출처 + 전용 헤더가 있어야 합니다.
+- 화면: 서비스 상태, 기능 켜기·끄기, 스킨, 검수 결과, 오류 기록, API 사용량, 변경 이력, 전체 설정(JSON 편집·기본값 복원). 모듈별 설정 화면은 해당 단계에서 추가합니다.
+
+### M15 광고 (`@gk/advertising`) — F-M15-01~04 (계획)
+- 관리자가 광고 영역과 자체 홍보 문구를 관리합니다. YouTube 플레이어와 조작 버튼 위에는 절대 올리지 않습니다. 광고 제공자가 없어도 정상 동작합니다.
+
+### M16 자동 검수 (`@gk/quality-check`) — F-M16-01~06
+- 기능 등록부(`registry.ts`) ↔ 테스트 제목의 기능 번호(`[F-M04-02]`, `[S07]`)로 회귀 범위를 관리합니다.
+- `pnpm qa`: 타입 검사 → 코드 규칙 검사 → 단위·통합 테스트 → 운영용 빌드 → 브라우저 테스트(사용자 시나리오 + 화면 검사) → 보고서.
+- 판정: 통과 / 실패 / 미실행 / 외부 서비스 설정 필요 / 실기기 검사 필요. 실패 기록에는 오류 메시지·재현 명령·화면 캡처·서버 기록·시각·코드 버전이 남습니다.
+- `pnpm qa:gate`: 배포 차단 판정. 핵심·보안 기능이 검증되지 않았거나 실패가 있으면 차단합니다. 보고서가 현재 코드와 다르면(소스 지문 불일치) 역시 차단합니다.
+
+### M17 사용자 설정 (`@gk/user-prefs`) — F-M17-01~05
+- 설정, 즐겨찾기, 최근 재생·검색, 영상별 가사 싱크 오프셋을 브라우저에 저장합니다. 저장값이 손상돼도 항목별로 기본값으로 복구합니다.
+
+### M18 오류·성능·보안 — F-M18-01~08
+- 브라우저 오류 보고(`POST /api/errors`), 앱 시작 실패 감지, 보안 헤더(CSP 등), API 요청 횟수 제한(화면 파일은 제한하지 않음), 첫 화면 용량 기준 검사, 비밀값 저장소 유입 검사.
+
+### M19 배포·버전 — F-M19-01~06
+- `GET /api/health`, `GET /api/version`(버전·코드 버전·빌드 시각·소스 지문). 운영 환경에서 필수 설정이 없으면 시작하지 않습니다. DB 구조 변경은 시작할 때 자동 적용합니다.
+
+## 6. 서버
+
+- 프레임워크: Fastify 5. 진입점 `apps/server/src/index.ts`, 앱 구성 `src/app.ts`.
+- 현재 API:
+
+| 주소 | 설명 |
+| --- | --- |
+| `GET /api/health`, `GET /api/version`, `GET /api/config` | 상태, 버전, 브라우저용 공개 설정(비밀값 없음) |
+| `POST /api/errors` | 브라우저 오류 보고 |
+| `POST /api/admin/login`, `POST /api/admin/logout`, `GET /api/admin/session` | 관리자 인증 |
+| `GET /api/admin/status` | 서비스 상태 |
+| `GET/PUT /api/admin/settings/:key`, `POST …/reset`, `POST /api/admin/settings/reset-all` | 설정 조회·변경·기본값 복원 |
+| `GET /api/admin/audit`, `GET/DELETE /api/admin/errors`, `GET /api/admin/usage`, `GET /api/admin/qa` | 변경 이력, 오류 기록, API 사용량, 검수 결과 |
+
+- DB 테이블(현재): `settings`, `audit_log`, `admin_sessions`, `error_log`, `api_usage`, `schema_migrations`.
+- DB는 `Db` 인터페이스 뒤에 있고 PostgreSQL(`pg`)과 내장 DB(PGlite) 두 구현이 있습니다. `DATABASE_URL`이 없으면 내장 DB를 씁니다(서버 1대 전용).
+
+## 7. 사용자 화면 (apps/web)
+
+- 주소: `/{언어}/`(기본 화면), 이후 단계에서 `/{언어}/tv/`, `/{언어}/remote/`, `/{언어}/car/`, `/j/`(QR 접속)가 추가됩니다.
+- 한 화면(Stage) 안에서 검색·재생·예약·댄스 코치 패널을 전환해, 화면을 바꿔도 플레이어가 끊기지 않게 합니다(2단계).
+- 상태: `usePrefs`(사용자 설정), `useConfig`(서버 공개 설정, 실패 시 저장된 값·기본값으로 동작).
+- 앱 코드가 뜨기 전에 실행되는 짧은 시작 스크립트가 저장된 스킨을 적용하고, 초기 오류와 시작 실패(15초)를 감지해 사용자에게 알리고 서버에 보고합니다.
+
+## 8. 테스트 구조
+
+| 종류 | 도구 | 대상 |
+| --- | --- | --- |
+| 단위 | Vitest (`packages/*/src/*.test.ts`, `tests/unit`) | 모듈의 순수 로직 |
+| 통합 | Vitest (`tests/integration`) | 서버 + DB (내장 DB 또는 `TEST_DATABASE_URL`의 PostgreSQL) |
+| 사용자 시나리오 | Playwright (`tests/e2e`) | **운영용 빌드**를 실제 브라우저로 조작 |
+| 화면 검사 | Playwright (`tests/visual`) | 휴대폰·태블릿·PC·TV 크기 × 언어 × 스킨: 가로 스크롤, 잘림, 가려짐, 글자 대비, 터치 영역, 화면 캡처 |
+
+외부 서비스는 테스트에서 대역으로 바꿉니다: 검색은 `fixture` 제공자, YouTube 플레이어 스크립트는 가짜 플레이어.
+그래서 **실제 YouTube 검색·재생은 자동 테스트로 확인되지 않으며**, "외부 서비스 설정 필요"·"실기기 검사 필요" 항목으로 따로 추적합니다.
