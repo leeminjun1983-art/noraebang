@@ -1,9 +1,8 @@
 import type { Page } from '@playwright/test';
-import { LOCALE_CODES } from '@gk/i18n';
-import { DEFAULT_SKIN_ID, SKIN_IDS } from '@gk/themes';
+import { SKIN_IDS } from '@gk/themes';
 import { expect, openAdmin, test, type AdminClient } from '../support/e2e';
 import { finishFakeVideo, presetFakeYouTube } from '../support/fake-youtube';
-import { auditLayout, captureScreen, hasVisibleFocus, VIEWPORT_NAMES, VIEWPORTS, type ViewportName } from '../support/layout';
+import { auditLayout, captureScreen, hasVisibleFocus, PLAYER_EMBED, SCREEN_COMBINATIONS, useSkin, VIEWPORT_NAMES, VIEWPORTS, type ViewportName } from '../support/layout';
 import { pauseSong, seekTo, videoIdOf } from '../support/stage';
 
 /**
@@ -29,9 +28,6 @@ const dialog = (opener: string, id: string) => async (page: Page) => {
   await expect(page.getByTestId(id)).toBeVisible();
   return `[data-testid="${id}"]`;
 };
-
-/** The video itself belongs to YouTube: its inside is not ours to audit (and never restyled). */
-const PLAYER_EMBED = '[data-player-host]';
 
 const isPhoneLayout = (page: Page) => page.getByTestId('bottom-nav').isVisible();
 
@@ -242,21 +238,6 @@ const SCREENS: Screen[] = [
   { id: 'not-found', path: '/no-such-page/', ready: 'not-found' },
 ];
 
-/** All languages with the default skin + every other skin in Korean. */
-const COMBINATIONS: Array<{ locale: string; skin: string }> = [
-  ...LOCALE_CODES.map((locale) => ({ locale, skin: DEFAULT_SKIN_ID })),
-  ...SKIN_IDS.filter((skin) => skin !== DEFAULT_SKIN_ID).map((skin) => ({ locale: 'ko', skin })),
-];
-
-/** Start from an empty browser (no queue, favorites or history of the previous combination) with this skin. */
-async function useSkin(page: Page, skin: string): Promise<void> {
-  await page.evaluate((id) => {
-    localStorage.clear();
-    localStorage.setItem('gk.prefs.v1', JSON.stringify({ skin: id }));
-    localStorage.setItem('gk.skin', id);
-  }, skin);
-}
-
 for (const viewport of VIEWPORT_NAMES) {
   test.describe(`screens at ${viewport} size`, () => {
     test.use({ viewport: VIEWPORTS[viewport], hasTouch: viewport === 'phone' || viewport === 'tablet' });
@@ -269,7 +250,7 @@ for (const viewport of VIEWPORT_NAMES) {
         const problems: string[] = [];
         let cleanup: (() => Promise<void>) | undefined;
         try {
-          for (const { locale, skin } of COMBINATIONS) {
+          for (const { locale, skin } of SCREEN_COMBINATIONS) {
             await page.goto(`/${locale}/`);
             await useSkin(page, skin);
             await page.goto(`/${locale}${screen.path}`);
@@ -290,14 +271,17 @@ for (const viewport of VIEWPORT_NAMES) {
   });
 }
 
-const ADMIN_SECTIONS = ['overview', 'features', 'search', 'lyrics', 'pronunciation', 'skins', 'qa', 'errors', 'usage', 'audit', 'settings'];
+const ADMIN_SECTIONS = ['overview', 'features', 'search', 'lyrics', 'pronunciation', 'rooms', 'skins', 'qa', 'errors', 'usage', 'audit', 'settings'];
 
 for (const viewport of ['phone', 'tablet', 'pc'] as ViewportName[]) {
   test.describe(`admin screens at ${viewport} size`, () => {
     test.use({ viewport: VIEWPORTS[viewport], hasTouch: viewport !== 'pc' });
 
-    test(`the dashboard has no layout problems in Korean or English (${viewport}) [F-M16-06][F-M14-07]`, async ({ page, adminSession }, testInfo) => {
+    test(`the dashboard has no layout problems in Korean or English (${viewport}) [F-M16-06][F-M14-07]`, async ({ page, request, server, adminSession }, testInfo) => {
       test.slow();
+      // A room is open, so the room list is checked with an entry in it.
+      const opened = await request.post(`${server.url}/api/rooms`, { data: { name: 'Screen', device: 'screen' }, headers: { origin: server.url } });
+      expect(opened.status()).toBe(201);
       const problems: string[] = [];
       const touch = viewport !== 'pc';
       const languages = ['ko', 'en'];

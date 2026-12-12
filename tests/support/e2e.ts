@@ -97,6 +97,22 @@ function createAdminClient(request: APIRequestContext, baseURL: string, session:
   };
 }
 
+/**
+ * Collect what a page reports as broken: uncaught exceptions and console errors. `label` tells
+ * the pages of one test apart (a TV and several phones).
+ */
+export function trackPageErrors(page: Page, errors: string[], label = ''): void {
+  const prefix = label ? `[${label}] ` : '';
+  page.on('pageerror', (error) => errors.push(`${prefix}pageerror: ${error.message}`));
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    const text = message.text();
+    // Expected: failed HTTP responses are asserted by the tests themselves.
+    if (text.startsWith('Failed to load resource')) return;
+    errors.push(`${prefix}console.error: ${text}`);
+  });
+}
+
 interface WorkerFixtures {
   server: TestServer;
   /** One admin login per worker (see createAdminSession). Tests that sign out must log in themselves. */
@@ -133,6 +149,8 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
           SEARCH_PROVIDER: 'fixture',
           // All tests of a worker come from one address; the limit itself is tested in tests/integration.
           SEARCH_RATE_LIMIT_PER_MINUTE: '5000',
+          ROOM_RATE_LIMIT_PER_MINUTE: '5000',
+          ROOM_WRONG_CODE_LIMIT: '5000',
           YOUTUBE_API_KEY: '',
           LOG_LEVEL: 'warn',
           QA_REPORT_PATH: qaReportPath,
@@ -191,14 +209,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
 
   pageErrors: async ({ page }, use) => {
     const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(`pageerror: ${error.message}`));
-    page.on('console', (message) => {
-      if (message.type() !== 'error') return;
-      const text = message.text();
-      // Expected: failed HTTP responses are asserted by the tests themselves.
-      if (text.startsWith('Failed to load resource')) return;
-      errors.push(`console.error: ${text}`);
-    });
+    trackPageErrors(page, errors);
     await use(errors);
   },
 

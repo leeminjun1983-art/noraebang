@@ -2,6 +2,8 @@ import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Page, TestInfo } from '@playwright/test';
+import { LOCALE_CODES } from '@gk/i18n';
+import { DEFAULT_SKIN_ID, SKIN_IDS } from '@gk/themes';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const SCREENS_DIR = resolve(ROOT, 'reports/screens');
@@ -15,6 +17,24 @@ export const VIEWPORTS = {
 } as const;
 export type ViewportName = keyof typeof VIEWPORTS;
 export const VIEWPORT_NAMES = Object.keys(VIEWPORTS) as ViewportName[];
+
+/** What every screen is checked in: all languages with the default skin, and every other skin in Korean. */
+export const SCREEN_COMBINATIONS: Array<{ locale: string; skin: string }> = [
+  ...LOCALE_CODES.map((locale) => ({ locale, skin: DEFAULT_SKIN_ID })),
+  ...SKIN_IDS.filter((skin) => skin !== DEFAULT_SKIN_ID).map((skin) => ({ locale: 'ko', skin })),
+];
+
+/** Start from an empty browser (no queue, favorites, history or room of the previous combination) with this skin. */
+export async function useSkin(page: Page, skin: string): Promise<void> {
+  await page.evaluate((id) => {
+    localStorage.clear();
+    localStorage.setItem('gk.prefs.v1', JSON.stringify({ skin: id }));
+    localStorage.setItem('gk.skin', id);
+  }, skin);
+}
+
+/** The video itself belongs to YouTube: its inside is not ours to audit (and never restyled). */
+export const PLAYER_EMBED = '[data-player-host]';
 
 export interface LayoutProblem {
   kind: 'overflow' | 'offscreen' | 'clipped-text' | 'covered' | 'contrast' | 'small-target' | 'small-text';
