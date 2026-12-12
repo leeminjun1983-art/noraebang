@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react';
 import { LOCALES, isLocaleCode } from '@gk/i18n';
 import { Button, Dialog, Notice, SelectField, TextField, toast } from '@gk/ui';
-import { NICKNAME_MAX, cleanNickname } from '@gk/user-prefs';
+import { DEFAULT_PREFS, NICKNAME_MAX, cleanNickname } from '@gk/user-prefs';
 import { useLocale, useT } from '@/i18n/I18nProvider';
-import { useConfig } from '@/state/config';
+import { useConfig, useFeature } from '@/state/config';
 import { usePrefs } from '@/state/prefs';
 import { AUTO_COUNTRY, useCountryOptions } from './country-options';
 import { switchLocale } from './LanguageDialog';
@@ -30,6 +30,9 @@ export function SettingsDialog({ open, onClose, extra }: { open: boolean; onClos
   const prefs = usePrefs((state) => state.prefs);
   const update = usePrefs((state) => state.update);
   const reset = usePrefs((state) => state.reset);
+  const updateDance = usePrefs((state) => state.updateDance);
+  const danceOn = useFeature('danceCoach');
+  const danceChanged = (Object.keys(DEFAULT_PREFS.dance) as Array<keyof typeof DEFAULT_PREFS.dance>).some((key) => prefs.dance[key] !== DEFAULT_PREFS.dance[key]);
   const version = useConfig((state) => state.config.version);
   const status = useConfig((state) => state.status);
   const [nickname, setNickname] = useState(prefs.nickname);
@@ -101,6 +104,26 @@ export function SettingsDialog({ open, onClose, extra }: { open: boolean; onClos
           }}
         />
       </Section>
+
+      {danceOn ? (
+        <Section title={t('dance.title')}>
+          <p className="text-sm text-muted">{t('settings.danceHint')}</p>
+          <div>
+            {/* Work order §15: the chosen character is kept until it is reset here. */}
+            <Button
+              icon="restart"
+              disabled={!danceChanged}
+              data-testid="settings-dance-reset"
+              onClick={() => {
+                updateDance({ ...DEFAULT_PREFS.dance });
+                toast.show(t('settings.danceResetDone'), { tone: 'success' });
+              }}
+            >
+              {t('settings.danceReset')}
+            </Button>
+          </div>
+        </Section>
+      ) : null}
 
       <Section title={t('settings.data')}>
         <p className="text-sm text-muted">{t('settings.privacy')}</p>

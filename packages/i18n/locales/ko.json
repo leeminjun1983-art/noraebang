@@ -565,6 +565,9 @@
   "settings.about": "정보",
   "settings.serverUnreachable": "서버에 연결할 수 없습니다. 저장된 설정으로 실행 중이며 검색과 방 기능이 작동하지 않을 수 있습니다.",
   "settings.youtubeNotice": "영상은 YouTube 공식 플레이어로 재생합니다. 이 서비스는 영상·음원을 다운로드, 추출, 재가공하지 않습니다.",
+  "settings.danceHint": "고른 캐릭터·난이도·좌우 반전은 노래가 바뀌어도 유지됩니다.",
+  "settings.danceReset": "캐릭터와 댄스 설정 초기화",
+  "settings.danceResetDone": "댄스 설정을 초기화했습니다.",
 
   "favorites.title": "즐겨찾기",
   "favorites.empty": "즐겨찾기가 없습니다. 노래의 별표를 눌러 저장하세요.",

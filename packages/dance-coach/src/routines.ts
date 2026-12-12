@@ -27,7 +27,7 @@ export const PRACTICE_PARTS: readonly RoutinePart[] = [
     moves: {
       easy: ['sway-clap', 'sway-clap', 'wave-hands', 'wave-hands'],
       medium: ['step-touch', 'step-touch', 'twist', 'twist'],
-      hard: ['step-touch', 'step-turn', 'twist', 'body-wave'],
+      hard: ['step-turn', 'step-touch', 'body-wave', 'twist'],
     },
   },
   {

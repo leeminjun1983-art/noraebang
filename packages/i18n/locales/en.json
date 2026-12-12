@@ -565,6 +565,9 @@
   "settings.about": "About",
   "settings.serverUnreachable": "The server could not be reached. The app is running on saved settings; search and rooms may not work.",
   "settings.youtubeNotice": "Videos are played with the official YouTube player. This service does not download, extract or modify videos or audio.",
+  "settings.danceHint": "Your character, difficulty and mirror view are kept when the song changes.",
+  "settings.danceReset": "Reset character and dance settings",
+  "settings.danceResetDone": "Dance settings were reset.",
 
   "favorites.title": "Favorites",
   "favorites.empty": "No favorites yet. Tap the star on a song to save it.",
