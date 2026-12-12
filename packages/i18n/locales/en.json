@@ -599,5 +599,15 @@
   "library.clearFavoritesConfirm": "Remove all favorites?",
   "library.clearHistoryConfirm": "Clear the recently played songs and recent searches?",
   "library.cleared": "Cleared.",
-  "library.view": "Saved songs"
+  "library.view": "Saved songs",
+  "ads.region": "Service news",
+  "ads.more": "Learn more",
+  "ads.newTab": "(opens in a new tab)",
+  "ads.builtin.tv.title": "Sing on the big screen",
+  "ads.builtin.tv.body": "Open the TV screen on a television or laptop and use your phone as the remote.",
+  "ads.builtin.tv.link": "Open the TV screen",
+  "ads.builtin.remote.title": "Reserve songs together",
+  "ads.builtin.remote.body": "Friends can scan the room's QR code and add songs from their own phones.",
+  "ads.builtin.dance.title": "Try Dance Coach",
+  "ads.builtin.dance.body": "A character shows practice moves in time with the song that is playing."
 }

@@ -5,6 +5,7 @@ import { FeatureFlagsSchema } from './schemas/features';
 import { ThemesConfigSchema } from './schemas/themes';
 import { LyricsConfigSchema, PronunciationConfigSchema } from './schemas/pronunciation';
 import { RoomsConfigSchema } from './schemas/rooms';
+import { AdsConfigSchema } from './schemas/ads';
 import { DanceConfigSchema } from './schemas/dance';
 
 export * from './registry';
@@ -12,6 +13,7 @@ export * from './schemas/features';
 export * from './schemas/themes';
 export * from './schemas/pronunciation';
 export * from './schemas/rooms';
+export * from './schemas/ads';
 export * from './schemas/dance';
 export * from './public';
 
@@ -91,6 +93,15 @@ export const SETTINGS = {
     description: 'Characters on offer and the default character, practice moves for songs without registered choreography, the default tempo, the 3D view, and where the pose model for camera analysis is loaded from.',
     descriptionKo: '제공할 캐릭터와 기본 캐릭터, 안무가 등록되지 않은 곡의 기본 연습 동작 제공 여부, 기본 템포, 3D 화면 사용 여부, 카메라 분석용 자세 인식 모델을 불러올 위치를 정합니다.',
     schema: DanceConfigSchema,
+  }),
+  'ads.config': defineSetting({
+    key: 'ads.config',
+    module: 'M15',
+    title: 'Ad spaces and house promotions',
+    titleKo: '광고 영역·자체 홍보',
+    description: 'Which ad spaces are shown, the built-in notes about the service, your own promotions, and the external ad provider (none is connected unless one is named here and built in).',
+    descriptionKo: '보여 줄 광고 영역, 서비스 자체 안내, 직접 쓴 홍보 문구, 외부 광고 제공자(여기에 지정하고 앱에 포함된 경우에만 연결됨)를 관리합니다.',
+    schema: AdsConfigSchema,
   }),
 } as const;
 

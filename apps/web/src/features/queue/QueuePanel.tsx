@@ -5,6 +5,7 @@ import { queueStats, type QueueCommand, type QueueEntry } from '@gk/queue';
 import { formatDuration } from '@gk/shared-types';
 import { Badge, Button, EmptyState, Notice, Panel, Switch, toast } from '@gk/ui';
 import { useT } from '@/i18n/I18nProvider';
+import { AdSlot } from '@/features/ads/AdSlot';
 import { useReserverName } from '@/features/player/PlayerPanel';
 import { roomErrorKey } from '@/features/room/messages';
 import { Thumbnail, songTitle } from '@/features/search/SongCard';
@@ -214,6 +215,8 @@ export function QueuePanel() {
             </ol>
           </>
         )}
+
+        <AdSlot slot="queue" />
 
         {/* A rule of the queue: in a room it is the host's to set. */}
         {rights.manage ? (

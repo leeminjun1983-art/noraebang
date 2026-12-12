@@ -79,8 +79,8 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 | M11 스킨 | `@gk/themes`, `@gk/ui` | 1, 4 | ✅ (TV 전용 배치 포함) |
 | M12 댄스 코치 | `@gk/dance-coach`, `apps/web/src/features/dance`, `apps/server/src/services/dance.ts` | 5 | ✅ (실제 곡 안무는 외부 설정 필요, 실제 카메라는 실기기 검사) |
 | M13 댄스 캐릭터 | `@gk/dance-characters` | 5 | ✅ (저사양 기기 성능은 실기기 검사) |
-| M14 관리자 | `apps/admin`, `@gk/settings`, `apps/server` | 1~7 | 🔨 (인증·설정·이력·검수 결과·오류·사용량·노래 검색·가사·발음 가사. 안무·캐릭터·광고 화면은 해당 단계에서 추가) |
-| M15 광고 | `@gk/advertising` | 6 | 📝 |
+| M14 관리자 | `apps/admin`, `@gk/settings`, `apps/server` | 1~7 | 🔨 (인증·설정·이력·검수 결과·오류·사용량·노래 검색·가사·발음 가사. 댄스 코치, 광고·홍보) |
+| M15 광고 | `@gk/advertising`, `apps/web/src/features/ads`, `apps/admin/src/sections/Ads.tsx` | 6 | ✅ (자체 홍보. 외부 광고 제공자는 외부 설정 필요) |
 | M16 자동 검수 | `@gk/quality-check`, `scripts/qa-*.ts`, `tests/` | 1~7 | ✅ (기능이 늘 때마다 테스트 추가) |
 | M17 사용자 설정 | `@gk/user-prefs`, `apps/web/src/state`, `apps/web/src/features/library` | 1~2 | ✅ (설정 저장·초기화, 즐겨찾기, 최근 재생·최근 검색) |
 | M18 오류·성능·보안 | `apps/server`, `apps/web/src/lib` | 1 | ✅ |
@@ -201,16 +201,19 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 - 외형(캐릭터)과 동작 데이터는 분리되어 있고, 모든 캐릭터가 같은 뼈대와 동작 인터페이스를 씁니다.
 - 화면(`apps/web/src/features/dance`): `use-dance-session.ts`가 공식 플레이어의 위치를 읽어 박자를 계산하고(`seekTo`, `setPlaybackRate`만 사용), `DancePanel`이 캐릭터·동작 설명·조작을 보여 줍니다. 캐릭터는 영상 옆 영역에 그리며 플레이어를 덮지 않습니다.
 - 서버: `GET /api/dance?videoId=`(지원 상태와 등록 안무), 관리자 API `/api/admin/dance/*`(안무 등록·수정·삭제·검사, 영상별 끄기), 설정 `dance.config`.
+
+### M15 광고·홍보 (`@gk/advertising`)
+- 의존성 없는 순수 로직: 영역 목록(`home`·`search`·`queue`), 설정 정리(`sanitizeAdsConfig`), 안전한 링크 검사, 영역에 보여 줄 항목 고르기(`slotItems`, `pickSlotItem`), 외부 제공자 판정(`resolveAdProvider`). 등록된 외부 제공자는 없다(`AD_PROVIDERS = []`).
+- 설정 `ads.config`(엄격한 검사는 `packages/settings/src/schemas/ads.ts`)가 공개 설정(`/api/config`)의 `ads`로 내려간다.
+- 화면: `apps/web/src/features/ads/AdSlot.tsx` 한 컴포넌트가 검색 패널과 예약 목록 안의 흐름 속 칸으로 들어간다. 플레이어·가사·TV 화면에는 없다.
+- 관리자: "광고·홍보" 섹션(`apps/admin/src/sections/Ads.tsx`).
 - 카메라 분석(§16): `CameraCoach`가 동의 창 뒤에만 카메라를 요청하고, `pose-engine.ts`가 이 앱이 제공하는 `/pose/` 파일(빌드 때 설치된 패키지에서 복사)을 불러 기기 안에서 분석합니다. 영상·좌표는 서버로 가지 않습니다. 결과는 참고용입니다.
 - 실제 곡의 안무는 권리 확보가 필요하므로 포함하지 않으며, 그런 곡은 "기본 연습 동작만 지원"으로 표시합니다.
 
 ### M14 관리자 (`apps/admin`, `@gk/settings`) — F-M14-01~11
 - 인증: 비밀번호는 환경변수(`ADMIN_PASSWORD` 12자 이상 또는 `ADMIN_PASSWORD_HASH`). 기본 계정 없음. 로그인 5회 실패 시 15분 잠금.
 - 세션: httpOnly·SameSite=Strict 쿠키(`/api/admin` 경로 한정). 변경 요청은 허용된 출처 + 전용 헤더가 있어야 합니다.
-- 화면: 서비스 상태, 기능 켜기·끄기, 노래 검색(제공자 상태·사용량·캐시, 우선순위·제외 규칙, 국가별 키워드, 순위 미리보기), 가사(제공 업체 연결 상태·끄기, 등록·수정·삭제, 영상 연결, 내장 가사 보기·끄기), 발음 가사(변환기 상태·끄기, 언어별 기본 문자, 시험 변환, 낱말·줄 수정, 사용자 제안 검토, 변환 캐시), 룸(열린 룸 수·연결 수·룸별 숫자, 강제 종료, 인원·룸 수·보관 시간·게스트 권한 기본값), 스킨, 검수 결과, 오류 기록, API 사용량, 변경 이력, 전체 설정(JSON 편집·기본값 복원). 안무·캐릭터·광고 화면은 해당 단계에서 추가합니다.
-
-### M15 광고 (`@gk/advertising`) — F-M15-01~04 (계획)
-- 관리자가 광고 영역과 자체 홍보 문구를 관리합니다. YouTube 플레이어와 조작 버튼 위에는 절대 올리지 않습니다. 광고 제공자가 없어도 정상 동작합니다.
+- 화면: 서비스 상태, 기능 켜기·끄기, 노래 검색(제공자 상태·사용량·캐시, 우선순위·제외 규칙, 국가별 키워드, 순위 미리보기), 가사(제공 업체 연결 상태·끄기, 등록·수정·삭제, 영상 연결, 내장 가사 보기·끄기), 발음 가사(변환기 상태·끄기, 언어별 기본 문자, 시험 변환, 낱말·줄 수정, 사용자 제안 검토, 변환 캐시), 룸(열린 룸 수·연결 수·룸별 숫자, 강제 종료, 인원·룸 수·보관 시간·게스트 권한 기본값), 스킨, 검수 결과, 오류 기록, API 사용량, 변경 이력, 전체 설정(JSON 편집·기본값 복원). 댄스 코치(안무·캐릭터), 광고·홍보 화면 포함.
 
 ### M16 자동 검수 (`@gk/quality-check`) — F-M16-01~06
 - 기능 등록부(`registry.ts`) ↔ 테스트 제목의 기능 번호(`[F-M04-02]`, `[S07]`)로 회귀 범위를 관리합니다.

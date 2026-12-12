@@ -477,6 +477,9 @@ importers:
 
   packages/settings:
     dependencies:
+      '@gk/advertising':
+        specifier: workspace:*
+        version: link:../advertising
       '@gk/dance-characters':
         specifier: workspace:*
         version: link:../dance-characters

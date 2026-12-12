@@ -15,6 +15,7 @@
     "@gk/themes": "workspace:*",
     "@gk/search": "workspace:*",
     "@gk/pronunciation": "workspace:*",
-    "@gk/dance-characters": "workspace:*"
+    "@gk/dance-characters": "workspace:*",
+    "@gk/advertising": "workspace:*"
   }
 }

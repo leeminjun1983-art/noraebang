@@ -12,6 +12,7 @@ import { useLibrary } from '@/state/library';
 import { usePrefs } from '@/state/prefs';
 import { LINK_INVALID, useSearch } from '@/state/search';
 import { LINK_INPUT_ID, focusField } from '@/state/ui';
+import { AdSlot } from '@/features/ads/AdSlot';
 import { PlayReserveButtons, SongCard, songTitle, useSongActions } from './SongCard';
 
 function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
@@ -391,6 +392,8 @@ export function SearchPanel() {
       <ProviderNotice />
       <LinkResult />
       {status === 'idle' ? <HomeContent onSearch={onSearch} /> : <Results onSearch={onSearch} />}
+      {/* M15: a space of its own below the songs — never between a song and its buttons. */}
+      {status === 'idle' ? <AdSlot slot="home" /> : status === 'done' ? <AdSlot slot="search" /> : null}
       {linkOn ? <AddByLink /> : null}
       {searchOn ? <SearchCountry /> : null}
       <div className="flex flex-col gap-1 text-xs text-muted">

@@ -2,6 +2,7 @@ import { isCountryCode } from '@gk/shared-types';
 import { DEFAULT_FEATURES, sanitizeFeatures, type FeatureFlags } from './features';
 import { defaultThemesConfig, sanitizeThemesConfig, type ThemesConfig } from './themes-config';
 import { defaultPronunciationConfig, sanitizePronunciationConfig, type PronunciationConfig } from './pronunciation-config';
+import { defaultAdsConfig, sanitizeAdsConfig, type AdsConfig } from './ads-config';
 import { defaultDanceConfig, sanitizeDanceConfig, type DanceConfig } from './dance-config';
 
 /**
@@ -35,6 +36,8 @@ export interface PublicConfig {
   pronunciation: PronunciationConfig;
   /** M12 / M13: characters on offer, practice routine, view. */
   dance: DanceConfig;
+  /** M15: ad spaces and house promotions. */
+  ads: AdsConfig;
 }
 
 export function defaultPublicConfig(version = '0.0.0'): PublicConfig {
@@ -46,6 +49,7 @@ export function defaultPublicConfig(version = '0.0.0'): PublicConfig {
     search: { state: 'unknown', sample: false },
     pronunciation: defaultPronunciationConfig(),
     dance: defaultDanceConfig(),
+    ads: defaultAdsConfig(),
   };
 }
 
@@ -73,5 +77,6 @@ export function sanitizePublicConfig(raw: unknown, fallbackVersion = '0.0.0'): P
     search: sanitizeSearchStatus(source.search),
     pronunciation: sanitizePronunciationConfig(source.pronunciation),
     dance: sanitizeDanceConfig(source.dance),
+    ads: sanitizeAdsConfig(source.ads),
   };
 }

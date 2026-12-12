@@ -5,5 +5,6 @@
 export * from './features';
 export * from './themes-config';
 export * from './pronunciation-config';
+export * from './ads-config';
 export * from './dance-config';
 export * from './public-config';
