@@ -2,6 +2,7 @@ import type { ComponentType } from 'react';
 import type { IconName } from '@gk/ui';
 import { AllSettingsSection } from './AllSettings';
 import { AuditSection } from './Audit';
+import { DanceSection } from './Dance';
 import { ErrorsSection } from './Errors';
 import { FeaturesSection } from './Features';
 import { LyricsSection } from './Lyrics';
@@ -29,6 +30,7 @@ export const SECTIONS: readonly AdminSection[] = [
   { id: 'search', icon: 'search', title: ['노래 검색', 'Song search'], group: 'content', component: SearchSection },
   { id: 'lyrics', icon: 'lyrics', title: ['가사', 'Lyrics'], group: 'content', component: LyricsSection },
   { id: 'pronunciation', icon: 'globe', title: ['발음 가사', 'Pronunciation lyrics'], group: 'content', component: PronunciationSection },
+  { id: 'dance', icon: 'dance', title: ['댄스 코치', 'Dance Coach'], group: 'content', component: DanceSection },
   { id: 'rooms', icon: 'users', title: ['룸 (TV 연결·리모컨)', 'Rooms (TV link & remotes)'], group: 'content', component: RoomsSection },
   { id: 'skins', icon: 'palette', title: ['디자인 스킨', 'Design skins'], group: 'content', component: SkinsSection },
   { id: 'qa', icon: 'check', title: ['검수 결과', 'QA results'], group: 'operations', component: QaSection },
