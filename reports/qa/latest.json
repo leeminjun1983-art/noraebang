@@ -1,33 +1,33 @@
 {
- "generatedAt": "2026-12-12T12:55:30.522Z",
- "codeVersion": "83e85820beb0+uncommitted",
+ "generatedAt": "2026-12-12T19:49:29.821Z",
+ "codeVersion": "4df780afb68f",
  "appVersion": "0.1.0",
- "sourceFingerprint": "02aff51f97f6f88f",
+ "sourceFingerprint": "bd7c7345c8d9407f",
  "steps": [
   {
    "name": "타입 검사 (typecheck)",
    "ok": true,
-   "durationMs": 7017
+   "durationMs": 10126
   },
   {
    "name": "코드 규칙 검사 (lint)",
    "ok": true,
-   "durationMs": 3386
+   "durationMs": 5152
   },
   {
    "name": "단위·통합 테스트 (vitest)",
    "ok": true,
-   "durationMs": 46057
+   "durationMs": 56461
   },
   {
    "name": "운영용 빌드 (build)",
    "ok": true,
-   "durationMs": 12112
+   "durationMs": 21853
   },
   {
    "name": "브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright)",
    "ok": true,
-   "durationMs": 263471
+   "durationMs": 343904
   },
   {
    "name": "실기기 검사 기록 확인 (device sign-offs)",
@@ -36,17 +36,17 @@
   }
  ],
  "totals": {
-  "tests": 704,
-  "passed": 704,
+  "tests": 843,
+  "passed": 843,
   "failed": 0,
   "skipped": 0
  },
  "counts": {
-  "pass": 105,
+  "pass": 126,
   "fail": 0,
-  "not_run": 57,
+  "not_run": 37,
   "needs_external": 7,
-  "needs_device": 19
+  "needs_device": 21
  },
  "items": [
   {
@@ -107,6 +107,12 @@
      "runner": "playwright",
      "file": "tests/e2e/foundation.spec.ts",
      "title": "first visit and language [M01] › the language-neutral entry page redirects without the server redirect [F-M01-01]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "rooms in Korean and on small phones [M08] › the invitation address works without a language, and the remote fits a small phone [F-M08-01][F-M01-01]",
      "status": "passed"
     }
    ]
@@ -1630,10 +1636,41 @@
     "ko": "여러 사용자가 동시에 예약해도 서버 기준으로 순서가 정해진다",
     "en": "With concurrent reservations the server decides the order"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": true,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 many people at once [F-M04-08][F-M08-08] › everyone ends up with the same queue, in the order the server received the reservations",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 many people at once [F-M04-08][F-M08-08] › two people reserving the same song at once: one gets it, the other is told",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 many people at once [F-M04-08][F-M08-08] › \"the song ended\" from two screens, or twice, moves on by one song only",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › the same commands in the same order always give the same room [F-M08-08][F-M04-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "rooms [M08] › three phones reserve at the same moment: every device shows the same order [S13][F-M04-08][F-M08-08]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M04-09",
@@ -1789,6 +1826,18 @@
      "runner": "vitest",
      "file": "packages/lyrics/src/lyrics.test.ts",
      "title": "finding the line being sung [F-M05-03] › keeps a stored correction inside the allowed range",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M07 where the song is, as a remote sees it [F-M05-03] › a playing song moves on with the clock of the phone; a paused one stands still",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M07 where the song is, as a remote sees it [F-M05-03] › never runs past the end of the song or backwards",
      "status": "passed"
     },
     {
@@ -3463,10 +3512,35 @@
     "ko": "TV 화면에 QR코드와 접속 코드를 표시한다",
     "en": "The TV screen shows a QR code and a connection code"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": true,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M07 the QR code of a room [F-M07-01] › is a square code with the three finder patterns in its corners",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M07 the QR code of a room [F-M07-01] › different links give different codes; the same link always gives the same code",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M07 the QR code of a room [F-M07-01] › is drawn dark on light with the margin scanners need, and covers every dark module exactly once",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "TV mode [M07] › TV mode opens a room and shows a QR code and a code to join [S11][F-M07-01][F-M08-01]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M07-02",
@@ -3476,10 +3550,53 @@
     "ko": "휴대폰 리모컨으로 검색·예약·대기열·재생·일시정지·다음 곡·가사 모드를 조작한다",
     "en": "The phone remote controls search, reservations, queue, play / pause, next and lyrics mode"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": true,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M07 remote control of the screen [F-M07-02] › play, pause, restart and seek go to the screen only",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M07 remote control of the screen [F-M07-02] › says so when no screen is connected",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M07 remote control of the screen [F-M07-02] › passes what the screen’s player is doing on to the remotes, also to someone who joins later",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M07 remote control of the screen [F-M07-02] › next song, lyrics mode and skin of the screen can be changed from a phone",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "TV mode [M07] › a phone that scans the QR code searches, reserves and controls the TV [S12][F-M07-02][F-M07-03][F-M08-01][F-M08-02]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "TV mode [M07] › a wider remote restarts the song, and the TV moves on by itself when a song ends [F-M07-02][F-M07-03]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "TV mode [M07] › the phone changes the lyrics and the skin of the TV, when the host allows it [F-M07-02][F-M08-03]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M07-03",
@@ -3489,10 +3606,107 @@
     "ko": "실시간 양방향 통신으로 화면이 즉시 동기화된다",
     "en": "Screens stay in sync through real-time two-way messaging"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": true,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M07 the room connection [F-M07-03] › welcomes a member with the whole state and tells everyone who is connected",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M07 the room connection [F-M07-03] › a reservation appears on every screen at once, with the name of who reserved it [F-M08-02]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M07 the room connection [F-M07-03] › refuses a wrong key, an unknown room and an unknown member with one and the same answer [F-M08-07]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M07 the room connection [F-M07-03] › closes connections that do not follow the protocol [F-M18-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M07 the room connection [F-M07-03] › refuses the upgrade for other sites and other paths",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M07 the room connection [F-M07-03] › drops a connection that floods the server, and limits connections per address [F-M18-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M07 the room connection [F-M07-03] › takes the number of connections per address from the operator setting [F-M18-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M07 the room connection [F-M07-03] › answers a ping, so a browser can tell a dead connection from a quiet one",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M07 the room connection of a browser [F-M07-03] › says hello with the member key and takes the state the server sends",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M07 the room connection of a browser [F-M07-03] › a command resolves with the answer of the server, whichever it is",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M07 the room connection of a browser [F-M07-03] › never leaves a command hanging: not connected, connection lost, or no answer in time",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M07 the room connection of a browser [F-M07-03] › passes on what the screen is doing, and what a screen is asked to do",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "TV mode [M07] › a phone that scans the QR code searches, reserves and controls the TV [S12][F-M07-02][F-M07-03][F-M08-01][F-M08-02]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "TV mode [M07] › a wider remote restarts the song, and the TV moves on by itself when a song ends [F-M07-02][F-M07-03]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "staying connected [M07] › without a screen nothing plays, and the remote says so; songs wait for the screen [F-M07-03]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "rooms on the start screen [M08] › the start screen opens a room without interrupting the song, and keeps the songs when the room ends [F-M08-01][F-M08-05][F-M07-03]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M07-04",
@@ -3502,10 +3716,83 @@
     "ko": "연결이 끊기면 다시 접속해 서버의 현재 상태를 반영한다",
     "en": "After a disconnect the client reconnects and applies the server state"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": true,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 the same person twice, and coming back [F-M08-07][F-M07-04] › a second connection of the same member replaces the first one",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 the same person twice, and coming back [F-M08-07][F-M07-04] › joining again from the same browser continues the same place instead of adding a member",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 the same person twice, and coming back [F-M08-07][F-M07-04] › after losing the connection a phone comes back to the current state of the room",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 the same person twice, and coming back [F-M08-07][F-M07-04] › a connection that died silently is noticed and marked offline",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M07 coming back after the connection was lost [F-M07-04] › tries again with growing pauses and takes the server’s current state when it is back",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M07 coming back after the connection was lost [F-M07-04] › the pauses double up to a ceiling, with some spread so that a whole room does not return in step",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M07 coming back after the connection was lost [F-M07-04] › a server that accepts the connection but never welcomes it is given up on and tried again",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M07 coming back after the connection was lost [F-M07-04] › notices a connection that went silent (no close event) by its own pings",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M07 coming back after the connection was lost [F-M07-04] › waits while the device has no network and returns at once when it is back",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M07 coming back after the connection was lost [F-M07-04] › a page that wakes up skips the pause, and checks a connection it has not heard from for long",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "staying connected [M07] › a phone that loses the network catches up when it is back; reloads continue the same place [F-M07-04][F-M08-07]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "rooms on the start screen [M08] › a browser that opened a room comes back to it after a reload [F-M07-04]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M07-05",
@@ -3515,8 +3802,7 @@
     "ko": "TV 리모컨(방향키)으로 포커스를 이동해 조작할 수 있다",
     "en": "The TV remote (arrow keys) moves focus between controls"
    },
-   "status": "not_run",
-   "note": "로직 테스트만 통과 — 화면(브라우저) 검증 테스트가 아직 없음 / logic tests pass, but there is no passing browser test yet",
+   "status": "pass",
    "critical": false,
    "security": false,
    "tests": [
@@ -3543,6 +3829,12 @@
      "file": "packages/ui/src/ui.test.ts",
      "title": "M07 TV remote focus navigation [F-M07-05] › never picks an element behind the travel direction",
      "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "TV mode [M07] › every control of the TV screen is reached with the arrow keys, and media keys work [F-M07-05][F-M07-08]",
+     "status": "passed"
     }
    ]
   },
@@ -3554,10 +3846,83 @@
     "ko": "추측하기 어려운 룸 토큰을 쓰고 룸이 끝나면 무효화한다",
     "en": "Room tokens are unguessable and invalidated when the room ends"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": true,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 removing members, leaving, ending the room [F-M08-04][F-M08-05][F-M07-06] › a removed guest is disconnected and the key stops working; a new invitation keeps them out",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 removing members, leaving, ending the room [F-M08-04][F-M08-05][F-M07-06] › a member leaves; the last host cannot",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 removing members, leaving, ending the room [F-M08-04][F-M08-05][F-M07-06] › ending the room disconnects everyone and invalidates the code, the links and every key",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 unused rooms go away by themselves [F-M07-06] › a room nobody is connected to expires; a room in use does not",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 unused rooms go away by themselves [F-M07-06] › the operator’s idle time applies, and a room that left the memory is found again in the database",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 unused rooms go away by themselves [F-M07-06] › guests who have been away for a long time are forgotten; the room does not grow for ever",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 invitation codes and links [F-M08-07][F-M07-06] › reads a code the way people type it, in the digits of their own keyboard",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 invitation codes and links [F-M08-07][F-M07-06] › refuses everything that is not a complete code",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 invitation codes and links [F-M08-07][F-M07-06] › shows a code in two groups",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 invitation codes and links [F-M08-07][F-M07-06] › puts the token after \"#\" so it is never sent to a server, and reads it back",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 invitation codes and links [F-M08-07][F-M07-06] › does not accept a malformed link",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "rooms [M08] › the host removes a guest, renews the invitation and ends the room; old codes and links stop working [F-M08-04][F-M08-05][F-M07-06]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M07-07",
@@ -3580,10 +3945,47 @@
     "ko": "TV 화면은 큰 글씨와 분명한 포커스 표시를 사용한다",
     "en": "The TV layout uses large type and a clear focus indicator"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "TV mode [M07] › every control of the TV screen is reached with the arrow keys, and media keys work [F-M07-05][F-M07-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "TV mode [M07] › the TV layout is its own, in large type, drawn with the tokens of the skin [F-M07-08][F-M11-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at phone size › TV mode has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05][F-M11-06][F-M07-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at tablet size › TV mode has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05][F-M11-06][F-M07-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at pc size › TV mode has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05][F-M11-06][F-M07-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at tv size › TV mode has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05][F-M11-06][F-M07-08]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M08-01",
@@ -3593,10 +3995,137 @@
     "ko": "룸 생성, QR·코드로 참여, 닉네임 입력",
     "en": "Create a room, join by QR or code, enter a nickname"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": true,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 opening and joining a room [F-M08-01] › opens a room: the opener is the host and gets a code, a QR token and the only copy of the host token",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 opening and joining a room [F-M08-01] › joins by code (typed any way), by QR token and by host link; names are kept apart",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 opening and joining a room [F-M08-01] › brings the opener’s songs into the room; the song on screen keeps its id",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 opening and joining a room [F-M08-01] › answers a wrong code, a wrong link and a malformed request without giving anything away [F-M08-07]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 opening and joining a room [F-M08-01] › makes an address wait after too many wrong codes, even with the right code [F-M08-07][F-M18-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 opening and joining a room [F-M08-01] › takes the number of wrong codes an address may try from the operator setting [F-M08-07][F-M18-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 opening and joining a room [F-M08-01] › limits how many rooms one address opens per minute, and how many rooms the server keeps [F-M18-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 opening and joining a room [F-M08-01] › refuses pages of other sites, and everything while the operator has rooms switched off",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 opening and joining a room [F-M08-01] › a full room refuses a newcomer while everyone is connected, and gives the place of someone who is away",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 members and names [F-M08-01][F-M08-02] › numbers members in the order they joined",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 members and names [F-M08-01][F-M08-02] › cleans names: invisible characters, extra spaces and length",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 members and names [F-M08-01][F-M08-02] › gives the second person with the same name a number",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 members and names [F-M08-01][F-M08-02] › refuses a member without a name, and a guest who wants to be the screen",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 members and names [F-M08-01][F-M08-02] › a full room lets the guest who has been away the longest go; connected people and hosts stay",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 members and names [F-M08-01][F-M08-02] › forgets guests who have been away for a long time, never hosts or connected people",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 members and names [F-M08-01][F-M08-02] › the snapshot for members holds no key hashes and says who is connected",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "TV mode [M07] › TV mode opens a room and shows a QR code and a code to join [S11][F-M07-01][F-M08-01]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "TV mode [M07] › a phone that scans the QR code searches, reserves and controls the TV [S12][F-M07-02][F-M07-03][F-M08-01][F-M08-02]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "rooms [M08] › phones join with the code; wrong codes are refused; scanning twice does not join twice [F-M08-01][F-M08-07]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "rooms on the start screen [M08] › the start screen opens a room without interrupting the song, and keeps the songs when the room ends [F-M08-01][F-M08-05][F-M07-03]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "rooms in Korean and on small phones [M08] › the invitation address works without a language, and the remote fits a small phone [F-M08-01][F-M01-01]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M08-02",
@@ -3606,10 +4135,77 @@
     "ko": "참여자 목록과 예약자 표시",
     "en": "Member list and reserver names"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M07 the room connection [F-M07-03] › a reservation appears on every screen at once, with the name of who reserved it [F-M08-02]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 members and names [F-M08-01][F-M08-02] › numbers members in the order they joined",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 members and names [F-M08-01][F-M08-02] › cleans names: invisible characters, extra spaces and length",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 members and names [F-M08-01][F-M08-02] › gives the second person with the same name a number",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 members and names [F-M08-01][F-M08-02] › refuses a member without a name, and a guest who wants to be the screen",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 members and names [F-M08-01][F-M08-02] › a full room lets the guest who has been away the longest go; connected people and hosts stay",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 members and names [F-M08-01][F-M08-02] › forgets guests who have been away for a long time, never hosts or connected people",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 members and names [F-M08-01][F-M08-02] › the snapshot for members holds no key hashes and says who is connected",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "TV mode [M07] › a phone that scans the QR code searches, reserves and controls the TV [S12][F-M07-02][F-M07-03][F-M08-01][F-M08-02]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "rooms [M08] › guests reserve and cancel their own songs; the host decides what else they may do [F-M08-03][F-M08-02]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "rooms [M08] › a guest leaves; the room goes on with their songs [F-M08-02]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M08-03",
@@ -3619,10 +4215,83 @@
     "ko": "호스트와 게스트의 권한을 구분한다",
     "en": "Host and guest permissions are separated"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": true,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 host and guest rights over the connection [F-M08-03] › a guest cannot manage the room or the order; a refused command changes nothing for anyone",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 host and guest rights over the connection [F-M08-03] › the host opens and closes rights while the party is going on",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 host and guest rights over the connection [F-M08-03] › a host phone (joined with the host link) manages the room; a new room starts with the operator’s defaults",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 host and guest rights [F-M08-03] › every member may reserve; the reservation carries the name the server knows, not one from the message",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 host and guest rights [F-M08-03] › a guest cancels their own reservation but not someone else’s",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 host and guest rights [F-M08-03] › by default a guest cannot change the order, play at once, jump the line or clear the list",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 host and guest rights [F-M08-03] › the host’s switches open playback, order and display to guests",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 host and guest rights [F-M08-03] › only a screen says \"the song ended\" or \"the song failed\"; anyone allowed to control playback may skip",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 host and guest rights [F-M08-03] › guests cannot remove members, change the invitation or end the room",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "TV mode [M07] › the phone changes the lyrics and the skin of the TV, when the host allows it [F-M07-02][F-M08-03]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "rooms [M08] › guests reserve and cancel their own songs; the host decides what else they may do [F-M08-03][F-M08-02]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "rooms [M08] › a second device of the host gets all permissions through the host QR code [F-M08-03]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M08-04",
@@ -3632,10 +4301,155 @@
     "ko": "호스트가 사용자를 내보낼 수 있다",
     "en": "The host can remove a member"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 removing members, leaving, ending the room [F-M08-04][F-M08-05][F-M07-06] › a removed guest is disconnected and the key stops working; a new invitation keeps them out",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 removing members, leaving, ending the room [F-M08-04][F-M08-05][F-M07-06] › a member leaves; the last host cannot",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 removing members, leaving, ending the room [F-M08-04][F-M08-05][F-M07-06] › ending the room disconnects everyone and invalidates the code, the links and every key",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › the host removes a guest; the guest’s waiting songs stay for the others",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › a host is not removed by another host; an unknown member is reported",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › members leave; the last host cannot (the room is ended instead)",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › ending the room and renewing the invitation are passed on to the server without changing the state",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › renaming a member renames their reservations too, and keeps names apart",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › play / pause / seek are passed to the screen and are not part of the stored state",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › display changes keep valid values only",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › counts every accepted change and never changes the record it was given",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › the same commands in the same order always give the same room [F-M08-08][F-M04-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › \"ended\" is final: no further attempts",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › \"kicked\" is final: no further attempts",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › \"left\" is final: no further attempts",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › \"replaced\" is final: no further attempts",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › \"unauthorized\" is final: no further attempts",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › \"disabled\" is final: no further attempts",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › \"invalid\" is final: no further attempts",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › the close code alone is enough when the goodbye message was lost",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › a restarting server (\"shutdown\") or a refused burst is not final: the browser comes back",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › closing on purpose ends everything quietly",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › messages of a connection that was already replaced are ignored",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "rooms [M08] › the host removes a guest, renews the invitation and ends the room; old codes and links stop working [F-M08-04][F-M08-05][F-M07-06]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M08-05",
@@ -3645,10 +4459,167 @@
     "ko": "룸 종료",
     "en": "End the room"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 removing members, leaving, ending the room [F-M08-04][F-M08-05][F-M07-06] › a removed guest is disconnected and the key stops working; a new invitation keeps them out",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 removing members, leaving, ending the room [F-M08-04][F-M08-05][F-M07-06] › a member leaves; the last host cannot",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 removing members, leaving, ending the room [F-M08-04][F-M08-05][F-M07-06] › ending the room disconnects everyone and invalidates the code, the links and every key",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › the host removes a guest; the guest’s waiting songs stay for the others",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › a host is not removed by another host; an unknown member is reported",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › members leave; the last host cannot (the room is ended instead)",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › ending the room and renewing the invitation are passed on to the server without changing the state",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › renaming a member renames their reservations too, and keeps names apart",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › play / pause / seek are passed to the screen and are not part of the stored state",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › display changes keep valid values only",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › counts every accepted change and never changes the record it was given",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › the same commands in the same order always give the same room [F-M08-08][F-M04-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › \"ended\" is final: no further attempts",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › \"kicked\" is final: no further attempts",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › \"left\" is final: no further attempts",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › \"replaced\" is final: no further attempts",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › \"unauthorized\" is final: no further attempts",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › \"disabled\" is final: no further attempts",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › \"invalid\" is final: no further attempts",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › the close code alone is enough when the goodbye message was lost",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › a restarting server (\"shutdown\") or a refused burst is not final: the browser comes back",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › closing on purpose ends everything quietly",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › messages of a connection that was already replaced are ignored",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-rooms.spec.ts",
+     "title": "rooms in the dashboard [M08][M14] › the operator sees the open rooms — numbers only — and ends one [F-M14-11][F-M08-05][F-M14-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "rooms [M08] › the host removes a guest, renews the invitation and ends the room; old codes and links stop working [F-M08-04][F-M08-05][F-M07-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "rooms on the start screen [M08] › the start screen opens a room without interrupting the song, and keeps the songs when the room ends [F-M08-01][F-M08-05][F-M07-03]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M08-06",
@@ -3658,10 +4629,59 @@
     "ko": "서버가 재시작돼도 룸 상태가 복구된다",
     "en": "Room state survives a server restart"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 rooms survive a restart of the server [F-M08-06] › members, songs, rights and the invitation are all back; every key still works",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 rooms survive a restart of the server [F-M08-06] › nothing is lost when the server dies without a goodbye: every accepted change was already written",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 rooms survive a restart of the server [F-M08-06] › a damaged row does not stop the server; that room is simply gone",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 a failing database does not take the room down [F-M08-06] › the room keeps working from memory, the problem is logged, and the state is written once the database is back",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 stored rooms and messages are read forgivingly [F-M08-06] › a stored room comes back as it was",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 stored rooms and messages are read forgivingly [F-M08-06] › damaged parts are dropped or replaced by defaults instead of breaking the room",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 stored rooms and messages are read forgivingly [F-M08-06] › a queue brought into a room is shown as reserved by the member who brought it",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 stored rooms and messages are read forgivingly [F-M08-06] › browsers read the server’s messages without trusting their shape",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M08-07",
@@ -3671,10 +4691,197 @@
     "ko": "중복 접속과 잘못된 코드를 처리한다",
     "en": "Duplicate connections and bad codes are handled"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": true,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 opening and joining a room [F-M08-01] › answers a wrong code, a wrong link and a malformed request without giving anything away [F-M08-07]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 opening and joining a room [F-M08-01] › makes an address wait after too many wrong codes, even with the right code [F-M08-07][F-M18-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 opening and joining a room [F-M08-01] › takes the number of wrong codes an address may try from the operator setting [F-M08-07][F-M18-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M07 the room connection [F-M07-03] › refuses a wrong key, an unknown room and an unknown member with one and the same answer [F-M08-07]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 the same person twice, and coming back [F-M08-07][F-M07-04] › a second connection of the same member replaces the first one",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 the same person twice, and coming back [F-M08-07][F-M07-04] › joining again from the same browser continues the same place instead of adding a member",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 the same person twice, and coming back [F-M08-07][F-M07-04] › after losing the connection a phone comes back to the current state of the room",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 the same person twice, and coming back [F-M08-07][F-M07-04] › a connection that died silently is noticed and marked offline",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 invitation codes and links [F-M08-07][F-M07-06] › reads a code the way people type it, in the digits of their own keyboard",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 invitation codes and links [F-M08-07][F-M07-06] › refuses everything that is not a complete code",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 invitation codes and links [F-M08-07][F-M07-06] › shows a code in two groups",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 invitation codes and links [F-M08-07][F-M07-06] › puts the token after \"#\" so it is never sent to a server, and reads it back",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 invitation codes and links [F-M08-07][F-M07-06] › does not accept a malformed link",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M07 messages of browsers are validated strictly [F-M18-06][F-M08-07] › accepts the messages of the protocol",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M07 messages of browsers are validated strictly [F-M18-06][F-M08-07] › refuses everything else",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M07 messages of browsers are validated strictly [F-M18-06][F-M08-07] › a message never names who is acting: \"by\" and \"at\" are not part of what a browser sends",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M07 messages of browsers are validated strictly [F-M18-06][F-M08-07] › joining needs exactly one of code, guest link or host link",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › \"ended\" is final: no further attempts",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › \"kicked\" is final: no further attempts",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › \"left\" is final: no further attempts",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › \"replaced\" is final: no further attempts",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › \"unauthorized\" is final: no further attempts",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › \"disabled\" is final: no further attempts",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › \"invalid\" is final: no further attempts",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › the close code alone is enough when the goodbye message was lost",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › a restarting server (\"shutdown\") or a refused burst is not final: the browser comes back",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › closing on purpose ends everything quietly",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/tv-remote/src/tv-remote.test.ts",
+     "title": "M08 when the room says goodbye [F-M08-04][F-M08-05][F-M08-07] › messages of a connection that was already replaced are ignored",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "rooms [M08] › phones join with the code; wrong codes are refused; scanning twice does not join twice [F-M08-01][F-M08-07]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "staying connected [M07] › a phone that loses the network catches up when it is back; reloads continue the same place [F-M07-04][F-M08-07]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "staying connected [M07] › the same guest in two tabs: the newer one takes over, and either can take it back [F-M08-07]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M08-08",
@@ -3684,10 +4891,41 @@
     "ko": "여러 사람이 동시에 조작해도 상태가 일관된다",
     "en": "State stays consistent under concurrent actions"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": true,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 many people at once [F-M04-08][F-M08-08] › everyone ends up with the same queue, in the order the server received the reservations",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 many people at once [F-M04-08][F-M08-08] › two people reserving the same song at once: one gets it, the other is told",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 many people at once [F-M04-08][F-M08-08] › \"the song ended\" from two screens, or twice, moves on by one song only",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M08 room commands [F-M08-04][F-M08-05] › the same commands in the same order always give the same room [F-M08-08][F-M04-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "rooms [M08] › three phones reserve at the same moment: every device shows the same order [S13][F-M04-08][F-M08-08]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M09-01",
@@ -3980,6 +5218,78 @@
      "runner": "playwright",
      "file": "tests/e2e/foundation.spec.ts",
      "title": "settings and resilience [M17][M18] › the start screen has no sideways scrolling on a small phone [F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at phone size › TV mode has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05][F-M11-06][F-M07-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at phone size › the phone remote has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at phone size › rooms on the start screen have no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at tablet size › TV mode has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05][F-M11-06][F-M07-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at tablet size › the phone remote has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at tablet size › rooms on the start screen have no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at pc size › TV mode has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05][F-M11-06][F-M07-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at pc size › the phone remote has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at pc size › rooms on the start screen have no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at tv size › TV mode has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05][F-M11-06][F-M07-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at tv size › the phone remote has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at tv size › rooms on the start screen have no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
      "status": "passed"
     },
     {
@@ -4424,10 +5734,41 @@
     "ko": "TV 화면은 같은 디자인 토큰으로 별도 배치를 쓴다",
     "en": "The TV layout is separate but shares the same tokens"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "TV mode [M07] › the TV layout is its own, in large type, drawn with the tokens of the skin [F-M07-08][F-M11-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at phone size › TV mode has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05][F-M11-06][F-M07-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at tablet size › TV mode has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05][F-M11-06][F-M07-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at pc size › TV mode has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05][F-M11-06][F-M07-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at tv size › TV mode has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05][F-M11-06][F-M07-08]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M12-01",
@@ -4804,6 +6145,18 @@
      "status": "passed"
     },
     {
+     "runner": "vitest",
+     "file": "packages/settings/src/settings.test.ts",
+     "title": "M14 browser-side settings [F-M14-05] › room limits have safe defaults and refuse values outside their range [F-M14-02]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-rooms.spec.ts",
+     "title": "rooms in the dashboard [M08][M14] › limits and guest rights set by the operator apply to the next room [F-M14-11][F-M14-03][F-M14-02]",
+     "status": "passed"
+    },
+    {
      "runner": "playwright",
      "file": "tests/e2e/admin-search.spec.ts",
      "title": "search settings in the dashboard [M02][M14] › rule values that make no sense are refused and nothing changes [F-M14-02][F-M14-05]",
@@ -4879,6 +6232,12 @@
     },
     {
      "runner": "playwright",
+     "file": "tests/e2e/admin-rooms.spec.ts",
+     "title": "rooms in the dashboard [M08][M14] › limits and guest rights set by the operator apply to the next room [F-M14-11][F-M14-03][F-M14-02]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
      "file": "tests/e2e/admin-search.spec.ts",
      "title": "search settings in the dashboard [M02][M14] › ranking and exclusion rules are edited in the dashboard and change what users find [F-M02-06][F-M14-10][F-M14-03]",
      "status": "passed"
@@ -4900,6 +6259,12 @@
      "file": "tests/e2e/karaoke.spec.ts",
      "title": "favorites and history [M17] › favorites and history can be switched off by the operator [F-M14-03]",
      "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "rooms on the start screen [M08] › with rooms switched off by the operator nothing offers them [F-M14-03]",
+     "status": "passed"
     }
    ]
   },
@@ -4919,6 +6284,12 @@
      "runner": "playwright",
      "file": "tests/e2e/admin-lyrics.spec.ts",
      "title": "lyrics in the dashboard [M05][M14] › the operator registers timed lyrics for a video, singers get them, and changes and removal follow [F-M05-08][F-M14-10][F-M14-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-rooms.spec.ts",
+     "title": "rooms in the dashboard [M08][M14] › the operator sees the open rooms — numbers only — and ends one [F-M14-11][F-M08-05][F-M14-04]",
      "status": "passed"
     },
     {
@@ -4957,6 +6328,12 @@
      "runner": "vitest",
      "file": "packages/settings/src/settings.test.ts",
      "title": "M14 browser-side settings [F-M14-05] › pronunciation settings: converters can be switched off and the default script follows the app language [F-M06-12]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/settings/src/settings.test.ts",
+     "title": "M14 browser-side settings [F-M14-05] › room limits have safe defaults and refuse values outside their range [F-M14-02]",
      "status": "passed"
     },
     {
@@ -5118,6 +6495,18 @@
    "security": false,
    "tests": [
     {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 the operator’s view of the rooms [F-M14-09] › lists the rooms without their secrets and can end one; signing in is required",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 the operator’s view of the rooms [F-M14-09] › switching rooms off disconnects everyone at the next upkeep run",
+     "status": "passed"
+    },
+    {
      "runner": "playwright",
      "file": "tests/e2e/admin-search.spec.ts",
      "title": "search settings in the dashboard [M02][M14] › shows the provider status, quota use and cache, and the cache can be cleared [F-M14-10][F-M14-09]",
@@ -5189,6 +6578,38 @@
      "runner": "playwright",
      "file": "tests/e2e/admin-search.spec.ts",
      "title": "search settings in the dashboard [M02][M14] › ranking and exclusion rules are edited in the dashboard and change what users find [F-M02-06][F-M14-10][F-M14-03]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M14-11",
+   "kind": "feature",
+   "module": "M14",
+   "title": {
+    "ko": "운영자가 열려 있는 룸을 확인·종료하고 룸 제한 값을 관리한다",
+    "en": "The operator sees the open rooms, can end one and manages the room limits"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-rooms.spec.ts",
+     "title": "rooms in the dashboard [M08][M14] › the operator sees the open rooms — numbers only — and ends one [F-M14-11][F-M08-05][F-M14-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-rooms.spec.ts",
+     "title": "rooms in the dashboard [M08][M14] › limits and guest rights set by the operator apply to the next room [F-M14-11][F-M14-03][F-M14-02]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-rooms.spec.ts",
+     "title": "rooms in the dashboard [M08][M14] › the dashboard says when rooms are switched off [F-M14-11]",
      "status": "passed"
     }
    ]
@@ -5585,6 +7006,78 @@
    "critical": false,
    "security": false,
    "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at phone size › TV mode has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05][F-M11-06][F-M07-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at phone size › the phone remote has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at phone size › rooms on the start screen have no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at tablet size › TV mode has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05][F-M11-06][F-M07-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at tablet size › the phone remote has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at tablet size › rooms on the start screen have no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at pc size › TV mode has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05][F-M11-06][F-M07-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at pc size › the phone remote has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at pc size › rooms on the start screen have no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at tv size › TV mode has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05][F-M11-06][F-M07-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at tv size › the phone remote has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/room-screens.spec.ts",
+     "title": "room screens at tv size › rooms on the start screen have no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
     {
      "runner": "playwright",
      "file": "tests/visual/screens.spec.ts",
@@ -6378,6 +7871,36 @@
      "file": "tests/integration/foundation.test.ts",
      "title": "M18 request limits [F-M18-05] › limits API calls per client but never the pages and their files",
      "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 opening and joining a room [F-M08-01] › makes an address wait after too many wrong codes, even with the right code [F-M08-07][F-M18-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 opening and joining a room [F-M08-01] › takes the number of wrong codes an address may try from the operator setting [F-M08-07][F-M18-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M08 opening and joining a room [F-M08-01] › limits how many rooms one address opens per minute, and how many rooms the server keeps [F-M18-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M07 the room connection [F-M07-03] › drops a connection that floods the server, and limits connections per address [F-M18-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M07 the room connection [F-M07-03] › takes the number of connections per address from the operator setting [F-M18-05]",
+     "status": "passed"
     }
    ]
   },
@@ -6409,6 +7932,36 @@
      "runner": "vitest",
      "file": "tests/integration/foundation.test.ts",
      "title": "M18 error log [F-M18-01] › rejects malformed and oversized reports [F-M18-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M07 the room connection [F-M07-03] › closes connections that do not follow the protocol [F-M18-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M07 messages of browsers are validated strictly [F-M18-06][F-M08-07] › accepts the messages of the protocol",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M07 messages of browsers are validated strictly [F-M18-06][F-M08-07] › refuses everything else",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M07 messages of browsers are validated strictly [F-M18-06][F-M08-07] › a message never names who is acting: \"by\" and \"at\" are not part of what a browser sends",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/rooms/src/rooms.test.ts",
+     "title": "M07 messages of browsers are validated strictly [F-M18-06][F-M08-07] › joining needs exactly one of code, guest link or host link",
      "status": "passed"
     }
    ]
@@ -6888,10 +8441,17 @@
     "ko": "TV 룸 생성",
     "en": "Create a TV room"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": true,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "TV mode [M07] › TV mode opens a room and shows a QR code and a code to join [S11][F-M07-01][F-M08-01]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "S12",
@@ -6901,10 +8461,17 @@
     "ko": "QR 리모컨 연결",
     "en": "Connect the QR remote"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": true,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "TV mode [M07] › a phone that scans the QR code searches, reserves and controls the TV [S12][F-M07-02][F-M07-03][F-M08-01][F-M08-02]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "S13",
@@ -6914,10 +8481,17 @@
     "ko": "여러 사용자 동시 예약",
     "en": "Concurrent reservations"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": true,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/rooms.spec.ts",
+     "title": "rooms [M08] › three phones reserve at the same moment: every device shows the same order [S13][F-M04-08][F-M08-08]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "S14",
@@ -7310,12 +8884,38 @@
    "tests": []
   },
   {
+   "id": "D-M07-05",
+   "kind": "device",
+   "module": "M07",
+   "title": {
+    "ko": "TV에서 확인 버튼으로 시작해 소리와 함께 재생",
+    "en": "Start with OK on a TV and play with sound"
+   },
+   "status": "needs_device",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
    "id": "D-M08-01",
    "kind": "device",
    "module": "M08",
    "title": {
     "ko": "여러 대의 휴대폰 동시 참여",
     "en": "Several phones at once"
+   },
+   "status": "needs_device",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "D-M08-02",
+   "kind": "device",
+   "module": "M08",
+   "title": {
+    "ko": "휴대폰 화면이 꺼졌다 켜진 뒤 다시 연결",
+    "en": "Reconnect after the phone slept"
    },
    "status": "needs_device",
    "critical": false,
@@ -7861,56 +9461,6 @@
   "blockers": [
    {
     "reason": "core-not-verified",
-    "detail": "F-M04-08 With concurrent reservations the server decides the order",
-    "itemId": "F-M04-08"
-   },
-   {
-    "reason": "core-not-verified",
-    "detail": "F-M07-01 The TV screen shows a QR code and a connection code",
-    "itemId": "F-M07-01"
-   },
-   {
-    "reason": "core-not-verified",
-    "detail": "F-M07-02 The phone remote controls search, reservations, queue, play / pause, next and lyrics mode",
-    "itemId": "F-M07-02"
-   },
-   {
-    "reason": "core-not-verified",
-    "detail": "F-M07-03 Screens stay in sync through real-time two-way messaging",
-    "itemId": "F-M07-03"
-   },
-   {
-    "reason": "core-not-verified",
-    "detail": "F-M07-04 After a disconnect the client reconnects and applies the server state",
-    "itemId": "F-M07-04"
-   },
-   {
-    "reason": "security-not-verified",
-    "detail": "F-M07-06 Room tokens are unguessable and invalidated when the room ends",
-    "itemId": "F-M07-06"
-   },
-   {
-    "reason": "core-not-verified",
-    "detail": "F-M08-01 Create a room, join by QR or code, enter a nickname",
-    "itemId": "F-M08-01"
-   },
-   {
-    "reason": "security-not-verified",
-    "detail": "F-M08-03 Host and guest permissions are separated",
-    "itemId": "F-M08-03"
-   },
-   {
-    "reason": "security-not-verified",
-    "detail": "F-M08-07 Duplicate connections and bad codes are handled",
-    "itemId": "F-M08-07"
-   },
-   {
-    "reason": "core-not-verified",
-    "detail": "F-M08-08 State stays consistent under concurrent actions",
-    "itemId": "F-M08-08"
-   },
-   {
-    "reason": "core-not-verified",
     "detail": "F-M12-02 Easy / medium / hard differ in the moves themselves, not just speed",
     "itemId": "F-M12-02"
    },
@@ -7936,21 +9486,6 @@
    },
    {
     "reason": "core-not-verified",
-    "detail": "S11 Create a TV room",
-    "itemId": "S11"
-   },
-   {
-    "reason": "core-not-verified",
-    "detail": "S12 Connect the QR remote",
-    "itemId": "S12"
-   },
-   {
-    "reason": "core-not-verified",
-    "detail": "S13 Concurrent reservations",
-    "itemId": "S13"
-   },
-   {
-    "reason": "core-not-verified",
     "detail": "S15 Run Dance Coach",
     "itemId": "S15"
    },
@@ -7966,9 +9501,9 @@
    }
   ],
   "warnings": [
-   "핵심이 아닌 기능 36개에 아직 통과한 테스트가 없음 / 36 non-core feature(s) have no passing test yet",
+   "핵심이 아닌 기능 29개에 아직 통과한 테스트가 없음 / 29 non-core feature(s) have no passing test yet",
    "외부 서비스·계약이 필요한 항목 7개 / 7 item(s) need an external service or contract",
-   "실제 기기 확인이 남은 항목 19개 / 19 item(s) still need a real-device check"
+   "실제 기기 확인이 남은 항목 21개 / 21 item(s) still need a real-device check"
   ]
  }
 }
