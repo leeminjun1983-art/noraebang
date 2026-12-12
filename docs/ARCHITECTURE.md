@@ -67,9 +67,9 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 | 모듈 | 패키지 / 위치 | 단계 | 상태 |
 | --- | --- | --- | --- |
 | M01 국가·언어 | `@gk/i18n`, `apps/web/src/shell` | 1 | 🔨 (영어·한국어 2개 언어. 나머지 15개 언어는 6단계) |
-| M02 검색 | `@gk/search`, `apps/server` | 2 | 📝 |
-| M03 재생 | `@gk/youtube-player` | 2 | 📝 |
-| M04 예약 | `@gk/queue` | 2 | 📝 |
+| M02 검색 | `@gk/search`, `apps/server`, `apps/web/src/features/search` | 2 | ✅ (자동 테스트는 샘플 데이터 기준. 실제 YouTube 검색은 API 키가 있어야 확인됨 — X-M02-01) |
+| M03 재생 | `@gk/youtube-player`, `apps/web/src/features/player` | 2 | ✅ (자동 테스트는 가짜 플레이어 기준. 실제 재생은 실기기 검사 항목 D-M03-01~04) |
+| M04 예약 | `@gk/queue`, `apps/web/src/state/session.ts` | 2, 4 | 🔨 (혼자 부르기 완료. 여러 사용자 동시 예약의 서버 판정은 4단계 룸) |
 | M05 가사 | `@gk/lyrics` | 3 | 📝 |
 | M06 발음 가사 | `@gk/pronunciation` | 3 | 📝 |
 | M07 TV·QR 리모컨 | `@gk/tv-remote`, `@gk/rooms` | 4 | 📝 (방향키 이동 로직만 있음) |
@@ -79,10 +79,10 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 | M11 스킨 | `@gk/themes`, `@gk/ui` | 1 | ✅ (TV 전용 배치는 4단계) |
 | M12 댄스 코치 | `@gk/dance-coach` | 5 | 📝 |
 | M13 댄스 캐릭터 | `@gk/dance-characters` | 5 | 📝 |
-| M14 관리자 | `apps/admin`, `@gk/settings`, `apps/server` | 1~7 | 🔨 (인증·설정·이력·검수 결과·오류·사용량. 모듈별 설정 화면은 각 단계에서 추가) |
+| M14 관리자 | `apps/admin`, `@gk/settings`, `apps/server` | 1~7 | 🔨 (인증·설정·이력·검수 결과·오류·사용량·노래 검색 설정. 나머지 모듈별 설정 화면은 각 단계에서 추가) |
 | M15 광고 | `@gk/advertising` | 6 | 📝 |
 | M16 자동 검수 | `@gk/quality-check`, `scripts/qa-*.ts`, `tests/` | 1~7 | ✅ (기능이 늘 때마다 테스트 추가) |
-| M17 사용자 설정 | `@gk/user-prefs`, `apps/web/src/state` | 1~2 | 🔨 (설정 저장·초기화 완료. 즐겨찾기·최근 기록 화면은 2단계) |
+| M17 사용자 설정 | `@gk/user-prefs`, `apps/web/src/state`, `apps/web/src/features/library` | 1~2 | ✅ (설정 저장·초기화, 즐겨찾기, 최근 재생·최근 검색) |
 | M18 오류·성능·보안 | `apps/server`, `apps/web/src/lib` | 1 | ✅ |
 | M19 배포·버전 | `scripts/`, `apps/server` | 1, 7 | 🔨 (버전·상태 API·필수 설정 검사 완료. 컨테이너·자동 빌드는 7단계) |
 
@@ -96,25 +96,32 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 - 데이터: `locales/<언어>.json` (키 → 문구). 영어가 기준이며 다른 언어는 키가 모두 있어야 합니다.
 - 동작: 브라우저 언어 우선. 국가 추정(CDN 헤더 → 시간대 → 브라우저 언어)은 검색 우선순위에만 쓰고 사용자가 바꿀 수 있습니다.
 
-### M02 검색 (`@gk/search`) — F-M02-01~12 (계획)
-- 공개 인터페이스: `SearchProvider`(제공자 공통 인터페이스), `planQueries()`(국가별 키워드 프로필 적용), `classifyVideo()`(노래방 반주/가사/공식 MV/기타 분류), `rankResults()`(제목·가수 일치, 유형, 지역 적합도, 신뢰 채널 점수 합산).
-- 제공자: `youtube`(YouTube Data API v3, 서버에서만 호출), `fixture`(자동 테스트 전용 가짜 데이터 — 운영 환경에서는 시작 거부).
-- 서버: `GET /api/search`, `GET /api/search/suggestions`, `GET /api/videos/:id`(링크로 추가). 결과 캐시(`search_cache` 테이블)와 일일 사용량 한도(`api_usage`)로 할당량을 보호합니다.
-- 설정(관리자): `search.keywordProfiles`(국가별 키워드), `search.rules`(유형별 가중치, 신뢰 채널, 제외 규칙).
-- 오류 코드: `SEARCH_PROVIDER_NOT_CONFIGURED`, `SEARCH_QUOTA_EXCEEDED`, `SEARCH_PROVIDER_ERROR`, `SEARCH_QUERY_INVALID`, `SEARCH_DISABLED`.
-- 브랜드명(TJ, KY, JOYSOUND, DAM 등)은 검색 키워드로만 쓰며, 해당 회사의 DB와 연결됐다고 표시하지 않습니다.
+### M02 검색 (`@gk/search`) — F-M02-01~12
+- 공개 인터페이스(`@gk/search`): `SearchProvider`(제공자 공통 인터페이스), `planQueries()`(검색어 → 제공자 호출 계획), `classifyVideo()`(노래방 반주/가사/공식 MV/기타), `parseSongInfo()`(제목에서 곡명·가수 추정), `scoreVideos()`·`rankVideos()`(제외 규칙 적용 + 점수 계산), `runSearch()`(계획 → 호출 → 순위를 묶은 검색 한 번), `DEFAULT_SEARCH_RULES`, `DEFAULT_KEYWORD_PROFILES`.
+- 나눠 내보내기: `@gk/search/api`(브라우저와 서버가 함께 쓰는 응답 형식과 검사 함수, 검증 라이브러리 없음), `@gk/search/server`(제공자 구현 — 서버에서만 사용), `@gk/search/schemas`(관리자 설정 검증용 zod 스키마).
+- 제공자: `youtube`(YouTube Data API v3의 search.list + videos.list, 서버에서만 호출), `fixture`(자동 테스트 전용 샘플 데이터 — 운영 환경에서는 시작 거부), `oembed`(링크로 추가할 때 제목만 알아내는 보조 수단).
+- 검색 한 번의 흐름: ① 검색어 정리(전각 문자를 일반 문자로, 제어 문자 제거, 100자 제한, 제공자의 검색 연산자 `|`·맨 앞 `-` 무력화) → ② 호출 계획("검색어 + 노래방 키워드" 먼저, 부족하면 "검색어 그대로") → ③ 호출마다 캐시 확인 → 하루 한도 확인 → 제공자 호출 → ④ 제외 규칙 → 유형 분류 → 점수 계산 → 정렬. 자세한 규칙은 DECISIONS D-018~D-020.
+- 서버 API: `GET /api/search?q=&country=&limit=`, `GET /api/search/home?country=`(첫 화면의 빠른 검색어·인기곡·검색 상태), `GET /api/videos/:id?country=`(링크로 추가할 때 재생 가능 여부 확인). 관리자: `GET /api/admin/search/status`, `GET /api/admin/search/preview`(점수 내역이 보이는 순위 미리보기), `POST /api/admin/search/cache/clear`.
+- 검색 상태: `ready`(정상) / `not_configured`(API 키 없음) / `quota_exceeded`(오늘 한도 소진) / `unknown`. 화면은 상태를 그대로 안내하고 "링크로 추가"를 대안으로 보여줍니다.
+- 데이터: `search_cache`(제공자 답 캐시, 기본 24시간·최대 30일), `api_usage`(제공자별 하루 사용 단위).
+- 설정(관리자 "노래 검색" 화면): `search.rules`(유형별 점수, 신뢰 채널, 제외 단어·채널, 길이 범위, 결과 수, 캐시 시간, 하루 한도), `search.keywordProfiles`(국가별 노래방 키워드·브랜드 키워드·가사 키워드·빠른 검색어).
+- 오류 코드: `SEARCH_PROVIDER_NOT_CONFIGURED`, `SEARCH_QUOTA_EXCEEDED`, `SEARCH_PROVIDER_ERROR`, `SEARCH_QUERY_INVALID`, `SEARCH_VIDEO_NOT_FOUND`. 관리자가 검색 기능을 끄면 화면은 공개 설정(`features.search`)을 보고 검색창 대신 안내를 보여주고, API를 직접 부르면 공통 코드 `FEATURE_DISABLED`(403)로 거부합니다.
+- 브랜드명(TJ, KY, JOYSOUND, DAM 등)은 검색 키워드로만 쓰며, 해당 회사의 DB와 연결됐다고 표시하지 않습니다. 검색 화면과 관리자 화면에 이 사실을 적어 둡니다.
 
-### M03 재생 (`@gk/youtube-player`) — F-M03-01~07 (계획)
-- 공개 인터페이스: `loadYouTubeApi()`, `createPlayerController()` — 재생·일시정지·불러오기·위치 조회, 이벤트(상태 변화, 종료, 오류, 자동 재생 차단).
-- 오류 구분: 삭제·비공개(100), 임베드 금지·지역 제한(101/150), 잘못된 영상(2), 재생 오류(5), API 불러오기 실패.
-- 정책: 플레이어 필수 요소를 가리지 않고, 추출·다운로드·광고 차단·지역 우회 기능을 만들지 않습니다.
-- 오류 코드: `PLAYER_API_LOAD_FAILED`, `PLAYER_VIDEO_UNAVAILABLE`, `PLAYER_EMBED_BLOCKED`, `PLAYER_AUTOPLAY_BLOCKED`, `PLAYER_UNKNOWN`.
+### M03 재생 (`@gk/youtube-player`) — F-M03-01~07
+- 공개 인터페이스: `loadYouTubeApi()`(공식 스크립트 불러오기), `createPlayerController()`(영상 싣기·재생·일시정지·위치 이동·위치 조회·재생 속도·다시 시도·정리, 상태 변화·끝남·오류 알림), `buildPlayerVars()`, `reducePlayerState()`(플레이어 이벤트 → 상태), `mapPlayerError()`.
+- 상태: `idle` / `loading` / `cued` / `buffering` / `playing` / `paused` / `ended` / `blocked`(자동 재생 차단) / `error`.
+- 자동 재생 차단 감지: 재생을 요청했는데 3.5초 안에 시작되지 않으면 `blocked`로 바꾸고 큰 재생 버튼을 보여줍니다.
+- 오류 구분: 삭제·비공개(100), 다른 사이트 재생 금지·지역 제한(101/150), 잘못된 영상 번호(2), 재생 오류(5), 플레이어 설정 오류(153), 스크립트 불러오기 실패. 영상 자체의 문제면 다음 곡으로 넘기고, 불러오기 실패면 다시 시도를 안내합니다(DECISIONS D-024).
+- 정책: 플레이어 필수 요소를 가리지 않고(화면 검사에서 플레이어 위에 다른 요소가 없는지 확인, 최소 크기 200×200), 추출·다운로드·광고 차단·지역 우회 기능을 만들지 않습니다.
+- 오류 코드: `PLAYER_API_LOAD_FAILED`, `PLAYER_VIDEO_NOT_FOUND`, `PLAYER_EMBED_BLOCKED`, `PLAYER_INVALID_VIDEO`, `PLAYER_PLAYBACK_ERROR`, `PLAYER_CONFIG_ERROR`, `PLAYER_UNKNOWN_ERROR`.
 
-### M04 예약 (`@gk/queue`) — F-M04-01~09 (계획)
-- 공개 인터페이스: 순수 함수 `queueReducer(state, action)` — 추가, 다음 곡으로 추가, 취소, 순서 변경, 전체 삭제, 다음 곡, 지금 재생, 재생 실패 처리.
-- 데이터: `QueueItem { id, video, addedBy { id, nickname }, addedAt }`, `QueueState { current, items, settings.duplicatePolicy }`.
-- 혼자 쓸 때는 브라우저가(localStorage 저장), 룸에서는 서버가 같은 함수를 실행합니다. 동시에 들어온 요청의 순서는 서버가 정합니다.
-- 오류 코드: `QUEUE_DUPLICATE`, `QUEUE_FULL`, `QUEUE_ITEM_NOT_FOUND`, `QUEUE_INVALID_MOVE`.
+### M04 예약 (`@gk/queue`) — F-M04-01~09
+- 공개 인터페이스: 순수 함수 `applyQueueCommand(state, command)` → `{ ok: true, state, entry?, currentChanged }` 또는 `{ ok: false, state, error }`. 명령: `add`(끝에 / 다음 곡으로), `playNow`, `remove`, `move`, `playNext`, `jump`(대기 곡 바로 재생), `advance`(끝남·건너뛰기·오류로 다음 곡), `clear`, `updateSettings`, `describe`(영상 제목 보완). 그 밖에 `createQueueState()`, `sanitizeQueueState()`(저장된 값 복구), `queueStats()`.
+- 데이터: `QueueEntry { id, video, addedBy { id, name }, addedAt }`, `QueueState { revision, phase(idle/playing/finished), current, items, settings { allowDuplicates, maxItems } }`. `revision`은 받아들인 변경마다 1씩 늘어, 화면이 놓친 변경을 알아챌 수 있게 합니다.
+- 같은 곡이 끝난 것을 두 번 처리하지 않도록 `advance`는 "지금 재생 중인 항목 번호"가 맞을 때만 적용됩니다.
+- 혼자 쓸 때는 브라우저가 이 함수를 실행하고 결과를 저장합니다(`apps/web/src/state/session.ts`, DECISIONS D-023). 룸(4단계)에서는 서버가 같은 함수를 실행하며, 동시에 들어온 요청의 순서는 서버가 정합니다.
+- 오류 코드: `QUEUE_DUPLICATE`, `QUEUE_FULL`, `QUEUE_ITEM_NOT_FOUND`, `QUEUE_INVALID_MOVE`, `QUEUE_INVALID_VIDEO`, `QUEUE_STALE`.
 
 ### M05 가사 (`@gk/lyrics`) — F-M05-01~08 (계획)
 - 공개 인터페이스: `parseLrc()`, `serializeLrc()`, `findActiveLine()`, 내장 가사 목록(저작권이 소멸한 전통곡만).
@@ -157,7 +164,7 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 ### M14 관리자 (`apps/admin`, `@gk/settings`) — F-M14-01~10
 - 인증: 비밀번호는 환경변수(`ADMIN_PASSWORD` 12자 이상 또는 `ADMIN_PASSWORD_HASH`). 기본 계정 없음. 로그인 5회 실패 시 15분 잠금.
 - 세션: httpOnly·SameSite=Strict 쿠키(`/api/admin` 경로 한정). 변경 요청은 허용된 출처 + 전용 헤더가 있어야 합니다.
-- 화면: 서비스 상태, 기능 켜기·끄기, 스킨, 검수 결과, 오류 기록, API 사용량, 변경 이력, 전체 설정(JSON 편집·기본값 복원). 모듈별 설정 화면은 해당 단계에서 추가합니다.
+- 화면: 서비스 상태, 기능 켜기·끄기, 노래 검색(제공자 상태·사용량·캐시, 우선순위·제외 규칙, 국가별 키워드, 순위 미리보기), 스킨, 검수 결과, 오류 기록, API 사용량, 변경 이력, 전체 설정(JSON 편집·기본값 복원). 나머지 모듈별 설정 화면은 해당 단계에서 추가합니다.
 
 ### M15 광고 (`@gk/advertising`) — F-M15-01~04 (계획)
 - 관리자가 광고 영역과 자체 홍보 문구를 관리합니다. YouTube 플레이어와 조작 버튼 위에는 절대 올리지 않습니다. 광고 제공자가 없어도 정상 동작합니다.
@@ -170,9 +177,10 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 
 ### M17 사용자 설정 (`@gk/user-prefs`) — F-M17-01~05
 - 설정, 즐겨찾기, 최근 재생·검색, 영상별 가사 싱크 오프셋을 브라우저에 저장합니다. 저장값이 손상돼도 항목별로 기본값으로 복구합니다.
+- 화면: "보관함"(즐겨찾기 / 최근 재생), 검색 첫 화면의 최근 검색어, 설정 창의 "기록 지우기". 관리자가 "즐겨찾기" 기능을 끄면 함께 꺼집니다(DECISIONS D-027).
 
 ### M18 오류·성능·보안 — F-M18-01~08
-- 브라우저 오류 보고(`POST /api/errors`), 앱 시작 실패 감지, 보안 헤더(CSP 등), API 요청 횟수 제한(화면 파일은 제한하지 않음), 첫 화면 용량 기준 검사, 비밀값 저장소 유입 검사.
+- 브라우저 오류 보고(`POST /api/errors`), 앱 시작 실패 감지, 보안 헤더(CSP 등), API 요청 횟수 제한(화면 파일은 제한하지 않음. 검색 API는 따로 분당 30회 기본, `SEARCH_RATE_LIMIT_PER_MINUTE`로 조정), 첫 화면 용량 기준 검사, 비밀값 저장소 유입 검사.
 
 ### M19 배포·버전 — F-M19-01~06
 - `GET /api/health`, `GET /api/version`(버전·코드 버전·빌드 시각·소스 지문). 운영 환경에서 필수 설정이 없으면 시작하지 않습니다. DB 구조 변경은 시작할 때 자동 적용합니다.
@@ -186,19 +194,30 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 | --- | --- |
 | `GET /api/health`, `GET /api/version`, `GET /api/config` | 상태, 버전, 브라우저용 공개 설정(비밀값 없음) |
 | `POST /api/errors` | 브라우저 오류 보고 |
+| `GET /api/search`, `GET /api/search/home`, `GET /api/videos/:id` | 노래 검색, 첫 화면 추천, 링크로 추가할 영상 확인 |
 | `POST /api/admin/login`, `POST /api/admin/logout`, `GET /api/admin/session` | 관리자 인증 |
 | `GET /api/admin/status` | 서비스 상태 |
 | `GET/PUT /api/admin/settings/:key`, `POST …/reset`, `POST /api/admin/settings/reset-all` | 설정 조회·변경·기본값 복원 |
 | `GET /api/admin/audit`, `GET/DELETE /api/admin/errors`, `GET /api/admin/usage`, `GET /api/admin/qa` | 변경 이력, 오류 기록, API 사용량, 검수 결과 |
+| `GET /api/admin/search/status`, `GET /api/admin/search/preview`, `POST /api/admin/search/cache/clear` | 검색 제공자 상태·사용량, 순위 미리보기, 검색 캐시 비우기 |
 
-- DB 테이블(현재): `settings`, `audit_log`, `admin_sessions`, `error_log`, `api_usage`, `schema_migrations`.
+- DB 테이블(현재): `settings`, `audit_log`, `admin_sessions`, `error_log`, `api_usage`, `search_cache`, `schema_migrations`.
 - DB는 `Db` 인터페이스 뒤에 있고 PostgreSQL(`pg`)과 내장 DB(PGlite) 두 구현이 있습니다. `DATABASE_URL`이 없으면 내장 DB를 씁니다(서버 1대 전용).
 
 ## 7. 사용자 화면 (apps/web)
 
-- 주소: `/{언어}/`(기본 화면), 이후 단계에서 `/{언어}/tv/`, `/{언어}/remote/`, `/{언어}/car/`, `/j/`(QR 접속)가 추가됩니다.
-- 한 화면(Stage) 안에서 검색·재생·예약·댄스 코치 패널을 전환해, 화면을 바꿔도 플레이어가 끊기지 않게 합니다(2단계).
-- 상태: `usePrefs`(사용자 설정), `useConfig`(서버 공개 설정, 실패 시 저장된 값·기본값으로 동작).
+- 주소: `/{언어}/`(노래방 화면). 이후 단계에서 `/{언어}/tv/`, `/{언어}/remote/`, `/{언어}/car/`, `/j/`(QR 접속)가 추가됩니다.
+- 한 화면(Stage) 안에서 영역을 전환합니다. 페이지를 옮기지 않으므로 검색하거나 예약 목록을 보는 동안에도 플레이어가 끊기지 않습니다.
+
+| 화면 폭 | 배치 |
+| --- | --- |
+| 휴대폰 (768px 미만) | 영상을 위에 고정 + 아래 탭(검색 / 예약 목록 / 보관함)으로 한 영역씩 표시 |
+| 태블릿 (768px 이상) | 2열: 왼쪽에 플레이어와 예약 목록, 오른쪽에 검색·보관함 |
+| PC·TV (1280px 이상) | 3열: 검색·보관함 / 플레이어 / 예약 목록 |
+
+- 화면 구성 파일: `features/stage`(배치와 하단 탭), `features/search`(검색창, 결과, 추천, 링크로 추가), `features/player`(플레이어, 현재 곡, 오류·자동 재생 차단·끝남 안내), `features/queue`(예약 목록), `features/library`(즐겨찾기, 최근 재생).
+- 상태(zustand): `usePrefs`(사용자 설정), `useConfig`(서버 공개 설정 — 실패하면 저장된 값·기본값으로 동작), `useSession`(예약 목록과 현재 곡, 브라우저에 저장), `useSearch`(검색 요청과 결과, 늦게 도착한 이전 검색 결과는 버림), `usePlayer`(플레이어 상태), `useLibrary`(즐겨찾기·최근 기록), `useUi`(보고 있는 탭).
+- 흐름: 검색 → "지금 재생" 또는 "예약" → 재생 → 끝나면 다음 예약곡 자동 재생 → 예약이 없으면 "모든 노래가 끝났습니다" 화면과 검색 안내. 자동 재생이 막히면 큰 재생 버튼을 보여줍니다.
 - 앱 코드가 뜨기 전에 실행되는 짧은 시작 스크립트가 저장된 스킨을 적용하고, 초기 오류와 시작 실패(15초)를 감지해 사용자에게 알리고 서버에 보고합니다.
 
 ## 8. 테스트 구조
