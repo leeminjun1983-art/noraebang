@@ -741,6 +741,11 @@ export class RoomService {
 
   // ---- operator -------------------------------------------------------------------------------
 
+  /** Wrong codes or links one network address may try, as in effect now. */
+  get wrongCodePolicy(): { limit: number; windowMinutes: number } {
+    return { limit: this.badAttemptLimit, windowMinutes: Math.round(this.badAttemptWindowMs / 60_000) };
+  }
+
   async adminList(limit = 200): Promise<{ total: number; connections: number; rooms: AdminRoom[] }> {
     const now = this.now();
     const rows = await this.db.query<{ id: string; created_at: Date; updated_at: Date; expires_at: Date; members: number; waiting: number; playing: boolean }>(

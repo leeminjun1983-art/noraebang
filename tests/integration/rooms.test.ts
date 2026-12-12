@@ -177,6 +177,16 @@ describe('M08 opening and joining a room [F-M08-01]', () => {
     expect((await joinRoom(server, { code: room.invite.code, name: 'Eve' })).status).toBe(200);
   });
 
+  it('takes the number of wrong codes an address may try from the operator setting [F-M08-07][F-M18-05]', async () => {
+    const { server } = await start({ env: { ROOM_WRONG_CODE_LIMIT: '2' } });
+    const room = await openRoom(server);
+    const wrong = room.invite.code === '11111111' ? '22222222' : '11111111';
+    for (let attempt = 0; attempt < 2; attempt += 1) expect((await joinRoom(server, { code: wrong, name: 'Eve' })).status).toBe(404);
+    const blocked = await joinRoom(server, { code: room.invite.code, name: 'Eve' });
+    expect([blocked.status, blocked.body.error?.code]).toEqual([429, ROOM_ERRORS.ROOM_TOO_MANY_ATTEMPTS]);
+    await expect(createTestServer({ env: { ROOM_WRONG_CODE_LIMIT: '0' } })).rejects.toThrow(/ROOM_WRONG_CODE_LIMIT/);
+  });
+
   it('limits how many rooms one address opens per minute, and how many rooms the server keeps [F-M18-05]', async () => {
     const { server } = await start({ env: { ROOM_RATE_LIMIT_PER_MINUTE: '2' } });
     expect((await createRoom(server)).status).toBe(201);
@@ -799,7 +809,14 @@ describe('M08 the operator’s view of the rooms [F-M14-09]', () => {
     const admin = await server.admin();
     const list = await admin({ method: 'GET', url: '/api/admin/rooms' });
     expect(list.statusCode).toBe(200);
-    expect(list.json()).toMatchObject({ total: 1, connections: 3, rooms: [{ id: room.roomId, members: 3, online: 3, screens: 1, waiting: 1, playing: true }] });
+    expect(list.json()).toMatchObject({
+      total: 1,
+      connections: 3,
+      enabled: true,
+      // The limits of a server started without any room setting.
+      limits: { createsPerMinute: 10, joinsPerMinute: 60, wrongCodes: { limit: 10, windowMinutes: 10 } },
+      rooms: [{ id: room.roomId, members: 3, online: 3, screens: 1, waiting: 1, playing: true }],
+    });
     for (const secret of [room.invite.code, room.invite.token, room.hostToken, room.memberKey]) expect(list.body).not.toContain(secret);
 
     expect((await admin({ method: 'POST', url: '/api/admin/rooms/r_0000000000000000/end' })).statusCode).toBe(404);

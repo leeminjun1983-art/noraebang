@@ -137,6 +137,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     // M06: the dictionaries are large, so nothing is loaded until the first song needs one.
     pronunciation: new PronunciationService({ db, settings, errorLog, resources: options.pronunciationResources ?? createNodeResources() }),
     rooms: new RoomService(db, settings, {
+      badAttemptLimit: env.ROOM_WRONG_CODE_LIMIT,
       ...options.rooms,
       now,
       onProblem: (problem) => {

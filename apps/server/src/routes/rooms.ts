@@ -42,7 +42,16 @@ export async function registerRoomRoutes(app: FastifyInstance, ctx: ServerContex
 
 /** Operator view of the rooms. Registered inside the admin scope (signed in, allowed origin, CSRF header). */
 export function registerAdminRoomRoutes(admin: FastifyInstance, ctx: ServerContext, actor: string): void {
-  admin.get('/api/admin/rooms', async () => ctx.rooms.adminList());
+  admin.get('/api/admin/rooms', async () => ({
+    ...(await ctx.rooms.adminList()),
+    enabled: (await ctx.settings.get('features')).rooms,
+    // Fixed when the server starts (environment); listed so the operator sees what is in effect.
+    limits: {
+      createsPerMinute: ctx.env.ROOM_RATE_LIMIT_PER_MINUTE,
+      joinsPerMinute: ctx.env.ROOM_RATE_LIMIT_PER_MINUTE * 6,
+      wrongCodes: ctx.rooms.wrongCodePolicy,
+    },
+  }));
 
   admin.post('/api/admin/rooms/:id/end', async (req) => {
     const { id } = parseInput(z.object({ id: z.string().regex(/^r_[0-9a-f]{16}$/, 'invalid room id') }), req.params);
