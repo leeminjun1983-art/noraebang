@@ -1,0 +1,14 @@
+/**
+ * M02 global song search — browser-safe entry: plain types, default rules and the pure
+ * classification / planning / ranking logic. Providers live in `@gk/search/server`, validation
+ * schemas in `@gk/search/schemas`.
+ */
+export * from './types';
+export * from './errors';
+export * from './text';
+export * from './profiles';
+export * from './rules';
+export * from './classify';
+export * from './plan';
+export * from './rank';
+export * from './engine';

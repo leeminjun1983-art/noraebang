@@ -1,0 +1,98 @@
+import { clamp } from '@gk/shared-types';
+import { KARAOKE_MARKERS, LYRICS_MARKERS } from '../classify';
+import { DEFAULT_KEYWORD_PROFILES } from '../profiles';
+import { queryMatch, tokenize } from '../text';
+import type { ProviderResult, ProviderSearchParams, RawVideo, SearchProvider } from '../types';
+import { FIXTURE_VIDEOS, type FixtureVideo } from './fixture-catalog';
+import { YOUTUBE_UNIT_COST, type ProviderUsageListener } from './youtube';
+
+export interface FixtureProviderOptions {
+  onUsage?: ProviderUsageListener;
+  /** Replace the built-in sample catalog (tests). */
+  videos?: readonly FixtureVideo[];
+}
+
+const MARKER_PHRASES: string[][] = [...KARAOKE_MARKERS, ...LYRICS_MARKERS, ...DEFAULT_KEYWORD_PROFILES.flatMap((profile) => [...profile.karaoke, ...profile.lyrics])]
+  .map((marker) => tokenize(marker))
+  .filter((parts) => parts.length > 0)
+  .sort((a, b) => b.length - a.length);
+
+/** Split query words into the song part and the "karaoke / lyrics" keywords. */
+function splitQuery(query: string): { content: string[]; markers: string[] } {
+  const tokens = tokenize(query);
+  const isMarker = tokens.map(() => false);
+  for (const phrase of MARKER_PHRASES) {
+    for (let i = 0; i + phrase.length <= tokens.length; i += 1) {
+      if (phrase.every((part, offset) => tokens[i + offset] === part && !isMarker[i + offset])) {
+        for (let offset = 0; offset < phrase.length; offset += 1) isMarker[i + offset] = true;
+      }
+    }
+  }
+  return { content: tokens.filter((_, i) => !isMarker[i]), markers: tokens.filter((_, i) => isMarker[i]) };
+}
+
+const strip = ({ searchText: _searchText, country: _country, variant: _variant, ...video }: FixtureVideo): RawVideo => ({
+  ...video,
+  blockedIn: video.blockedIn ? [...video.blockedIn] : null,
+  allowedIn: video.allowedIn ? [...video.allowedIn] : null,
+});
+
+/**
+ * Stand-in search provider with a built-in sample catalog. It behaves like the real one where it
+ * matters for the rest of the system: all query words must match (typos and spacing tolerated,
+ * other spellings found through aliases), results come in relevance order, and calls report the
+ * same quota units as the YouTube Data API. Used for development and automated tests only.
+ */
+export function createFixtureProvider(options: FixtureProviderOptions = {}): SearchProvider {
+  const catalog = options.videos ?? FIXTURE_VIDEOS;
+  const byId = new Map(catalog.map((video) => [video.videoId, video]));
+  const report: ProviderUsageListener = (endpoint, units, ok) => {
+    try {
+      options.onUsage?.(endpoint, units, ok);
+    } catch {
+      // Usage accounting must never break a search.
+    }
+  };
+
+  return {
+    id: 'fixture',
+    configured: true,
+    cost: { search: YOUTUBE_UNIT_COST.searchList + YOUTUBE_UNIT_COST.videosList, videos: YOUTUBE_UNIT_COST.videosList, popular: YOUTUBE_UNIT_COST.videosList },
+
+    async search(params: ProviderSearchParams): Promise<ProviderResult> {
+      const { content, markers } = splitQuery(params.query);
+      const matches: Array<{ video: FixtureVideo; relevance: number }> = [];
+      for (const video of catalog) {
+        const haystack = `${video.title} ${video.searchText}`;
+        const songMatch = content.length > 0 ? queryMatch(content, haystack) : 1;
+        if (content.length > 0 && songMatch < 0.6) continue;
+        const markerMatch = markers.length > 0 ? queryMatch(markers, video.title) : 0;
+        if (content.length === 0 && markerMatch === 0) continue;
+        // Among full matches the title closest to what was typed comes first, as on a real service.
+        const exactness = content.join('').length / Math.max(1, tokenize(video.title).join('').length);
+        matches.push({ video, relevance: songMatch + 0.5 * markerMatch + 0.2 * Math.min(1, exactness) });
+      }
+      matches.sort((a, b) => b.relevance - a.relevance || (b.video.viewCount ?? 0) - (a.video.viewCount ?? 0));
+      const max = clamp(Math.floor(params.maxResults) || 25, 1, 50);
+      report('search.list', YOUTUBE_UNIT_COST.searchList, true);
+      report('videos.list', YOUTUBE_UNIT_COST.videosList, true);
+      return { videos: matches.slice(0, max).map((match) => strip(match.video)), units: YOUTUBE_UNIT_COST.searchList + YOUTUBE_UNIT_COST.videosList };
+    },
+
+    async videos(ids: readonly string[]): Promise<ProviderResult> {
+      report('videos.list', YOUTUBE_UNIT_COST.videosList, true);
+      return { videos: ids.flatMap((id) => (byId.has(id) ? [strip(byId.get(id)!)] : [])), units: YOUTUBE_UNIT_COST.videosList };
+    },
+
+    async popular(regionCode: string | null, maxResults: number): Promise<ProviderResult> {
+      const region = regionCode?.toUpperCase() ?? 'US';
+      const songs = catalog.filter((video) => video.variant === 'official' || video.variant === 'other');
+      const local = songs.filter((video) => video.country === region);
+      const list = (local.length >= 3 ? local : [...local, ...songs.filter((video) => video.country === 'US')])
+        .slice()
+        .sort((a, b) => (b.viewCount ?? 0) - (a.viewCount ?? 0));
+      report('videos.list(chart)', YOUTUBE_UNIT_COST.videosList, true);
+      return { videos: list.slice(0, clamp(Math.floor(maxResults) || 12, 1, 50)).map(strip), units: YOUTUBE_UNIT_COST.videosList };
+    },
+  };
+}

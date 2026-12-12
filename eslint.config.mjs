@@ -43,8 +43,14 @@ export default tseslint.config(
   {
     // The browser bundle of the karaoke app stays free of the validation library (download size on
     // phones). Shared packages offer plain guards for the browser and strict schemas for the server.
-    files: ['apps/web/**/*.{ts,tsx}', 'packages/{ui,user-prefs,themes,i18n}/src/**/*.{ts,tsx}'],
-    ignores: ['**/*.test.ts'],
+    // Packages with a server part keep it in separate entry files (`server.ts`, `schemas.ts`,
+    // `providers/`), which are the only places allowed to use it.
+    files: [
+      'apps/web/**/*.{ts,tsx}',
+      'packages/{ui,user-prefs,themes,i18n,queue,youtube-player}/src/**/*.{ts,tsx}',
+      'packages/search/src/*.ts',
+    ],
+    ignores: ['**/*.test.ts', 'packages/*/src/schemas.ts', 'packages/*/src/server.ts'],
     rules: {
       'no-restricted-imports': [
         'error',
@@ -52,7 +58,10 @@ export default tseslint.config(
           paths: [
             { name: 'zod', message: 'Browser code must not bundle the validation library — use the plain guards.' },
             { name: '@gk/settings', message: 'Use @gk/settings/public in browser code.' },
-            { name: '@gk/shared-types/schemas', message: 'Schemas are server-side — use the plain guards from @gk/shared-types.' },
+          ],
+          patterns: [
+            { group: ['@gk/*/schemas', '@gk/*/server', '**/providers/*', './schemas', './server'], message: 'Server-side entry (validation schemas, external providers) — not for browser code.' },
+            { group: ['node:*'], message: 'Browser code cannot use Node.js modules.' },
           ],
         },
       ],

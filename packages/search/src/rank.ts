@@ -1,0 +1,169 @@
+import type { Video, VideoKind } from '@gk/shared-types';
+import { classifyVideo, KARAOKE_MARKERS, matchTrustedChannel, parseSongInfo } from './classify';
+import { containsKeyword, queryMatch, tokenMatch, tokenize } from './text';
+import type { KeywordProfile, RawVideo, SearchRules } from './types';
+
+export interface RankContext {
+  /** The user's query (already sanitized). */
+  query: string;
+  /** The user's search country, or null when unknown. */
+  country: string | null;
+  /** Keyword profile of that country. */
+  profile: KeywordProfile;
+  rules: SearchRules;
+}
+
+export type ExclusionReason = 'keyword' | 'channel' | 'duration' | 'not_embeddable' | 'region_blocked' | 'live';
+
+const squash = (text: string) => tokenize(text).join('');
+
+/**
+ * Why a video must not be listed, or null when it may be. Applied before ranking:
+ * operator exclusion rules, videos that cannot be played in an embedded player, videos blocked in
+ * the user's country (they are hidden, never unblocked), live broadcasts and implausible lengths.
+ */
+export function exclusionReason(video: RawVideo, context: Pick<RankContext, 'country' | 'rules'> & { query?: string }): ExclusionReason | null {
+  const { rules } = context;
+  if (video.live) return 'live';
+  if (video.embeddable === false) return 'not_embeddable';
+  const country = context.country?.toUpperCase();
+  if (country) {
+    if (video.blockedIn?.includes(country)) return 'region_blocked';
+    if (video.allowedIn && !video.allowedIn.includes(country)) return 'region_blocked';
+  }
+  if (video.durationSec !== null && (video.durationSec < rules.minDurationSec || video.durationSec > rules.maxDurationSec)) return 'duration';
+  const titleTokens = tokenize(video.title);
+  const titleSquashed = titleTokens.join('');
+  // A word the user typed is never held against a result: "chain reaction" may contain "reaction".
+  const queryTokens = tokenize(context.query ?? '');
+  const querySquashed = queryTokens.join('');
+  const applies = (keyword: string) => containsKeyword(titleTokens, titleSquashed, keyword) && !containsKeyword(queryTokens, querySquashed, keyword);
+  if (rules.excludeKeywords.some(applies)) return 'keyword';
+  const channelName = squash(video.channelTitle);
+  for (const entry of rules.excludeChannels) {
+    const value = entry.trim();
+    if (!value) continue;
+    if (video.channelId === value) return 'channel';
+    const name = squash(value);
+    if (name && channelName.includes(name)) return 'channel';
+  }
+  return null;
+}
+
+/** Query words used for matching: karaoke words the user typed ("노래방") say nothing about the song. */
+export function contentTokens(query: string, profile: KeywordProfile): string[] {
+  const tokens = tokenize(query);
+  const markers = new Set<string>();
+  for (const marker of [...KARAOKE_MARKERS, ...profile.karaoke]) {
+    const parts = tokenize(marker);
+    if (parts.length === 1) markers.add(parts[0]!);
+  }
+  const content = tokens.filter((token) => !markers.has(token));
+  return content.length > 0 ? content : tokens;
+}
+
+const CHANNEL_NOISE = new Set(['official', 'channel', 'vevo', 'topic', 'music', 'tv', '공식', 'オフィシャル', '公式']);
+
+/**
+ * Is the performer of a video named in the query? Returns the match (0 – 1) and the query words
+ * that belong to the performer's name. The performer is the name parsed from the title; for
+ * official videos the channel name counts as well ("Aurora Lane Official").
+ */
+function artistMatch(queryTokens: readonly string[], artist: string, channelTitle: string, kind: VideoKind): { score: number; nameTokens: string[] } {
+  const names = [tokenize(artist)];
+  if (kind === 'official_mv') names.push(tokenize(channelTitle).filter((token) => !CHANNEL_NOISE.has(token)));
+  const queryText = queryTokens.join(' ');
+  let best = { score: 0, nameTokens: [] as string[] };
+  for (const nameTokens of names) {
+    if (nameTokens.length === 0) continue;
+    const score = queryMatch(nameTokens, queryText);
+    if (score > best.score) best = { score, nameTokens };
+  }
+  return best;
+}
+
+/**
+ * How well a video fits the user's country (0 – 1): a trusted source listed for that country or a
+ * local karaoke brand keyword in the title counts fully, the country's own karaoke word partly.
+ */
+function regionFit(video: RawVideo, context: RankContext): number {
+  const country = context.country?.toUpperCase() ?? null;
+  const trusted = matchTrustedChannel(video, context.rules.trustedChannels);
+  if (trusted && country && trusted.countries.includes(country)) return 1;
+  const tokens = tokenize(`${video.title} ${video.channelTitle}`);
+  const squashed = tokens.join('');
+  if (context.profile.brands.some((brand) => containsKeyword(tokens, squashed, brand))) return 1;
+  const local = context.profile.karaoke[0];
+  if (local && containsKeyword(tokens, squashed, local)) return 0.6;
+  return 0;
+}
+
+export interface ScoredVideo {
+  video: Video;
+  score: number;
+  /** The parts of the score, for the operator's preview and for tests. */
+  parts: { tier: number; title: number; artist: number; region: number };
+}
+
+/** The base score of a video type; trusted karaoke sources are lifted (work order §4.3 order). */
+export function tierScore(kind: VideoKind, trusted: boolean, rules: SearchRules): number {
+  const base = rules.kindWeights[kind] ?? 0;
+  if (!trusted) return base;
+  return kind === 'karaoke' ? base + rules.trustedBonus : Math.max(base, rules.trustedTierWeight);
+}
+
+/**
+ * Classify, filter and order provider results:
+ *   score = type tier + title match + artist match + regional fit
+ * with the provider's own order as the tie-breaker. Results that share no word with the query are
+ * kept (the provider matched them in another language or script); they simply rank by type.
+ */
+export function scoreVideos(videos: readonly RawVideo[], context: RankContext): ScoredVideo[] {
+  const { rules } = context;
+  const queryTokens = contentTokens(context.query, context.profile);
+  const seen = new Set<string>();
+  const scored: Array<ScoredVideo & { order: number }> = [];
+  videos.forEach((raw, order) => {
+    if (seen.has(raw.videoId)) return;
+    seen.add(raw.videoId);
+    if (exclusionReason(raw, context) !== null) return;
+    const kind = classifyVideo(raw, context.profile);
+    const trusted = matchTrustedChannel(raw, rules.trustedChannels) !== null;
+    const info = parseSongInfo(raw.title, raw.channelTitle);
+    const artist = artistMatch(queryTokens, info.artist, raw.channelTitle, kind);
+    // The words that name the performer are not counted a second time as a title match.
+    const nameSquashed = artist.nameTokens.join('');
+    const songTokens = artist.score > 0 ? queryTokens.filter((token) => tokenMatch(token, artist.nameTokens, nameSquashed) < 1) : queryTokens;
+    // When the whole query is one name, it cannot be told apart from a song title (titles are
+    // written both as "artist - song" and "song - artist"): it counts as a title match only.
+    const namesPerformer = artist.score > 0 && songTokens.length > 0;
+    const parts = {
+      tier: tierScore(kind, trusted, rules),
+      title: queryMatch(namesPerformer ? songTokens : queryTokens, raw.title) * rules.titleMatchWeight,
+      artist: namesPerformer ? artist.score * rules.artistMatchWeight : 0,
+      region: regionFit(raw, context) * rules.regionFitWeight,
+    };
+    scored.push({
+      order,
+      parts,
+      score: parts.tier + parts.title + parts.artist + parts.region,
+      video: {
+        videoId: raw.videoId,
+        title: raw.title,
+        channelId: raw.channelId,
+        channelTitle: raw.channelTitle,
+        durationSec: raw.durationSec,
+        kind,
+        trusted,
+        songTitle: info.songTitle,
+        artist: info.artist,
+      },
+    });
+  });
+  scored.sort((a, b) => b.score - a.score || a.order - b.order);
+  return scored.map(({ video, score, parts }) => ({ video, score, parts }));
+}
+
+export function rankVideos(videos: readonly RawVideo[], context: RankContext): Video[] {
+  return scoreVideos(videos, context).map((entry) => entry.video);
+}
