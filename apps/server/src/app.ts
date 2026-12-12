@@ -12,12 +12,14 @@ import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { ServerContext } from './context';
 import type { Db } from './db';
 import type { Env } from './env';
+import { attachRoomSocket, type RoomSocketOptions } from './http/room-socket';
 import { buildCspDirectives, PERMISSIONS_POLICY } from './http/security';
 import { registerStatic, resolveStaticDirs } from './http/static';
 import { connectLyricsProvider } from './providers/lyrics-provider';
 import { registerAdminRoutes } from './routes/admin';
 import { registerLyricsRoutes } from './routes/lyrics';
 import { registerPublicRoutes } from './routes/public';
+import { registerRoomRoutes } from './routes/rooms';
 import { registerSearchRoutes } from './routes/search';
 import { AdminAuthService } from './services/admin-auth';
 import { ApiUsageService } from './services/api-usage';
@@ -25,6 +27,7 @@ import { ErrorLogService } from './services/error-log';
 import { LyricsService } from './services/lyrics';
 import { PronunciationService } from './services/pronunciation';
 import { QaReportService } from './services/qa-report';
+import { RoomService, type RoomServiceOptions } from './services/rooms';
 import { SearchService } from './services/search';
 import { SettingsService } from './services/settings';
 import { getBuildInfo } from './version';
@@ -54,6 +57,9 @@ export interface BuildAppOptions {
   lyricsProvider?: LicensedLyricsProvider | null;
   /** How long the lyrics provider may take (tests shorten it). */
   lyricsProviderTimeoutMs?: number;
+  /** Limits and timers of the rooms and of the room connection (tests shorten them). */
+  rooms?: Omit<RoomServiceOptions, 'now' | 'onProblem'>;
+  roomSocket?: RoomSocketOptions;
 }
 
 export interface BuiltApp {
@@ -130,6 +136,14 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     }),
     // M06: the dictionaries are large, so nothing is loaded until the first song needs one.
     pronunciation: new PronunciationService({ db, settings, errorLog, resources: options.pronunciationResources ?? createNodeResources() }),
+    rooms: new RoomService(db, settings, {
+      ...options.rooms,
+      now,
+      onProblem: (problem) => {
+        app.log.warn(problem, 'room problem');
+        void errorLog.record({ source: 'server', level: 'warn', module: 'M08', code: problem.code, message: problem.message, context: problem.detail });
+      },
+    }),
   };
   await ctx.apiUsage.warmUp();
   // Expired search answers are removed at start and on a timer, not only while people search.
@@ -205,8 +219,17 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   await registerPublicRoutes(app, ctx);
   await registerSearchRoutes(app, ctx);
   await registerLyricsRoutes(app, ctx);
+  await registerRoomRoutes(app, ctx);
   await registerAdminRoutes(app, ctx);
   await registerStatic(app, resolveStaticDirs(env, serverDir));
+
+  // ---- Room connection (WebSocket on the same server and port) ---------------------------------
+  const roomSocket = attachRoomSocket(app, ctx, options.roomSocket);
+  // Before the server stops listening: say goodbye to the connected browsers and write every room.
+  app.addHook('preClose', async () => {
+    await ctx.rooms.close();
+    await roomSocket.close();
+  });
 
   return { app, ctx };
 }

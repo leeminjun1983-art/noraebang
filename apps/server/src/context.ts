@@ -7,6 +7,7 @@ import type { ErrorLogService } from './services/error-log';
 import type { LyricsService } from './services/lyrics';
 import type { PronunciationService } from './services/pronunciation';
 import type { QaReportService } from './services/qa-report';
+import type { RoomService } from './services/rooms';
 import type { SearchService } from './services/search';
 import type { SettingsService } from './services/settings';
 import type { BuildInfo } from './version';
@@ -27,4 +28,5 @@ export interface ServerContext {
   search: SearchService;
   lyrics: LyricsService;
   pronunciation: PronunciationService;
+  rooms: RoomService;
 }

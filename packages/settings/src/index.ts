@@ -4,11 +4,13 @@ import { KeywordProfilesSchema, SearchRulesSchema } from '@gk/search/schemas';
 import { FeatureFlagsSchema } from './schemas/features';
 import { ThemesConfigSchema } from './schemas/themes';
 import { LyricsConfigSchema, PronunciationConfigSchema } from './schemas/pronunciation';
+import { RoomsConfigSchema } from './schemas/rooms';
 
 export * from './registry';
 export * from './schemas/features';
 export * from './schemas/themes';
 export * from './schemas/pronunciation';
+export * from './schemas/rooms';
 export * from './public';
 
 /**
@@ -69,6 +71,15 @@ export const SETTINGS = {
     description: 'Converters that are offered, and the script each app language gets by default.',
     descriptionKo: '제공할 변환기와, 앱 표시 언어별로 기본으로 보여 줄 문자를 정합니다.',
     schema: PronunciationConfigSchema,
+  }),
+  'rooms.config': defineSetting({
+    key: 'rooms.config',
+    module: 'M08',
+    title: 'Rooms (TV link and remotes)',
+    titleKo: '룸 설정 (TV 연결·리모컨)',
+    description: 'How many people fit in a room, how many rooms the server keeps, when an unused room is removed, and what guests may do in a new room.',
+    descriptionKo: '한 룸의 최대 인원, 서버가 유지할 룸 수, 쓰지 않는 룸을 지우는 시간, 새 룸에서 손님에게 허용할 조작을 정합니다.',
+    schema: RoomsConfigSchema,
   }),
 } as const;
 

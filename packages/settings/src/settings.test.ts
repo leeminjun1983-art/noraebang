@@ -130,6 +130,17 @@ describe('M14 browser-side settings [F-M14-05]', () => {
     expect(parseSetting('lyrics.config', { builtinEnabled: 'no' }).ok).toBe(false);
   });
 
+  it('room limits have safe defaults and refuse values outside their range [F-M14-02]', () => {
+    expect(defaultSetting('rooms.config')).toEqual({ maxMembers: 30, maxRooms: 300, idleHours: 12, guestPermissions: { playback: true, queueOrder: false, display: true } });
+    expect(parseSetting('rooms.config', { maxMembers: 8, guestPermissions: { queueOrder: true } })).toEqual({
+      ok: true,
+      value: { maxMembers: 8, maxRooms: 300, idleHours: 12, guestPermissions: { playback: true, queueOrder: true, display: true } },
+    });
+    for (const bad of [{ maxMembers: 1 }, { maxMembers: 101 }, { maxMembers: 2.5 }, { maxRooms: 0 }, { idleHours: 0 }, { idleHours: 1000 }, { guestPermissions: { playback: 'yes' } }]) {
+      expect(parseSetting('rooms.config', bad).ok, JSON.stringify(bad)).toBe(false);
+    }
+  });
+
   it('the search settings of the registry are the defaults of the search module [F-M02-06]', () => {
     expect(defaultSetting('search.rules')).toEqual(defaultSearchRules());
     expect(defaultSetting('search.keywordProfiles')).toEqual(defaultKeywordProfiles());

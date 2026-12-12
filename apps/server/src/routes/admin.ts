@@ -7,6 +7,7 @@ import { notFound, parseInput } from '../http/helpers';
 import { isAllowedOrigin } from '../http/security';
 import { ADMIN_ERRORS } from '../services/admin-auth';
 import { registerAdminLyricsRoutes } from './admin-lyrics';
+import { registerAdminRoomRoutes } from './rooms';
 
 export const ADMIN_COOKIE = 'gk_admin';
 const ACTOR = 'admin';
@@ -185,5 +186,8 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
 
     // M05 / M06 — lyrics, pronunciation corrections and suggestions.
     registerAdminLyricsRoutes(admin, ctx, ACTOR);
+
+    // M07 / M08 — rooms.
+    registerAdminRoomRoutes(admin, ctx, ACTOR);
   });
 }

@@ -71,6 +71,9 @@ importers:
       '@types/node':
         specifier: ^22.19.0
         version: 22.20.8
+      '@types/ws':
+        specifier: ^8.18.2
+        version: 8.18.2
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2
@@ -95,6 +98,9 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.8)(vite@8.4.2(@types/node@22.20.8)(esbuild@0.28.2)(jiti@1.21.7)(tsx@4.23.15))
+      ws:
+        specifier: ^8.23.2
+        version: 8.23.2
 
   apps/admin:
     dependencies:

@@ -27,6 +27,9 @@ const EnvSchema = z.object({
   /** Searches (and link look-ups) one network address may make per minute. */
   SEARCH_RATE_LIMIT_PER_MINUTE: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(100_000).default(30)),
 
+  /** Rooms one network address may open per minute (joining: six times as many). */
+  ROOM_RATE_LIMIT_PER_MINUTE: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(100_000).default(10)),
+
   ICE_SERVERS: csv.default(['stun:stun.l.google.com:19302']),
 
   STATIC_WEB_DIR: z.preprocess(emptyToUndefined, z.string().optional()),

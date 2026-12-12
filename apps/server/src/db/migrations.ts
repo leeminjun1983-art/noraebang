@@ -147,6 +147,30 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX pronunciation_suggestions_status_idx ON pronunciation_suggestions (status, created_at DESC);
     `,
   },
+  {
+    id: '004_rooms',
+    sql: `
+      -- M07 / M08: rooms. The row is the copy that survives a restart; the running server keeps
+      -- the rooms people are connected to in memory and writes every change back here.
+      -- code and join_token let guests in (shown on the TV); the host token and the members'
+      -- keys are stored as hashes only. A room that ends is deleted, which invalidates all of them.
+      CREATE TABLE rooms (
+        id text PRIMARY KEY,
+        code text NOT NULL,
+        join_token text NOT NULL,
+        host_token_hash text NOT NULL,
+        state jsonb NOT NULL,
+        rev integer NOT NULL DEFAULT 0,
+        created_at timestamptz NOT NULL,
+        updated_at timestamptz NOT NULL,
+        expires_at timestamptz NOT NULL
+      );
+      CREATE UNIQUE INDEX rooms_code_idx ON rooms (code);
+      CREATE UNIQUE INDEX rooms_join_token_idx ON rooms (join_token);
+      CREATE UNIQUE INDEX rooms_host_token_idx ON rooms (host_token_hash);
+      CREATE INDEX rooms_expires_idx ON rooms (expires_at);
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {
