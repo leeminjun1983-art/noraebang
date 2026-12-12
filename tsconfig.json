@@ -12,6 +12,8 @@
     "tests/e2e/**/*.ts",
     "tests/visual/**/*.ts",
     "tests/support/**/*.ts",
+    "scripts/**/*.ts",
+    "scripts/**/*.mts",
     "vitest.config.ts",
     "playwright.config.ts"
   ],

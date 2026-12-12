@@ -18,6 +18,8 @@ playwright-report/
 test-results/
 reports/tmp/
 reports/raw/
+reports/screens/
+reports/qa/failures/
 
 # secrets — never commit real values (this repository is public)
 .env
