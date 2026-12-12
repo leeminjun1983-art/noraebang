@@ -11,7 +11,7 @@
 ┌──────────── 브라우저 ────────────┐        ┌────────────── 서버 (Node.js 프로세스 1개) ──────────────┐
 │ apps/web   사용자 화면            │  HTTP  │ apps/server                                            │
 │  (휴대폰·PC·TV·차량·리모컨)       │ ─────▶ │  /api/*      공개 API · 관리자 API                      │
-│ apps/admin 관리자 화면 (/admin/)  │  WS    │  /ws         룸 실시간 통신 (4단계)                     │
+│ apps/admin 관리자 화면 (/admin/)  │  WS    │  /ws         룸 실시간 통신                             │
 │                                   │ ◀────▶ │  /           apps/web 정적 파일                         │
 │ YouTube 공식 IFrame 플레이어      │        │  /admin/     apps/admin 정적 파일                       │
 └───────────────────────────────────┘        │  PostgreSQL (없으면 내장 DB PGlite)                     │
@@ -69,14 +69,14 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 | M01 국가·언어 | `@gk/i18n`, `apps/web/src/shell` | 1 | 🔨 (영어·한국어 2개 언어. 나머지 15개 언어는 6단계) |
 | M02 검색 | `@gk/search`, `apps/server`, `apps/web/src/features/search` | 2 | ✅ (자동 테스트는 샘플 데이터 기준. 실제 YouTube 검색은 API 키가 있어야 확인됨 — X-M02-01) |
 | M03 재생 | `@gk/youtube-player`, `apps/web/src/features/player` | 2 | ✅ (자동 테스트는 가짜 플레이어 기준. 실제 재생은 실기기 검사 항목 D-M03-01~04) |
-| M04 예약 | `@gk/queue`, `apps/web/src/state/session.ts` | 2, 4 | 🔨 (혼자 부르기 완료. 여러 사용자 동시 예약의 서버 판정은 4단계 룸) |
+| M04 예약 | `@gk/queue`, `apps/web/src/state/session.ts`, `apps/server` | 2, 4 | ✅ (혼자 부를 때는 브라우저가, 룸에서는 서버가 같은 규칙으로 판정) |
 | M05 가사 | `@gk/lyrics`, `apps/server`, `apps/web/src/features/lyrics` | 3 | ✅ (내장 전통곡 7곡 + 운영자 등록 가사. 상용 곡 가사는 라이선스 계약이 있어야 함 — X-M05-01) |
 | M06 발음 가사 | `@gk/pronunciation`, `apps/server`, `apps/web/src/features/lyrics` | 3 | ✅ (변환기 6종. 그 밖의 언어 쌍은 "미지원"으로 표시하고 원문만 보여 줌) |
-| M07 TV·QR 리모컨 | `@gk/tv-remote`, `@gk/rooms` | 4 | 📝 (방향키 이동 로직만 있음) |
-| M08 룸 | `@gk/rooms`, `apps/server` | 4 | 📝 |
+| M07 TV·QR 리모컨 | `@gk/tv-remote`, `@gk/rooms`, `apps/web/src/features/tv`, `apps/web/src/features/room` | 4 | 🔨 (TV 모드·QR·리모컨 완료. 리모컨의 댄스 난이도·캐릭터 변경은 5단계. 실제 TV·휴대폰 확인은 실기기 검사) |
+| M08 룸 | `@gk/rooms`, `apps/server`, `apps/web/src/state/room.ts` | 4 | ✅ (서버 한 대 기준) |
 | M09 무선 마이크(실험) | `@gk/microphone` | 6 | 📝 |
 | M10 차량 모드 | `@gk/car-mode` | 6 | 📝 |
-| M11 스킨 | `@gk/themes`, `@gk/ui` | 1 | ✅ (TV 전용 배치는 4단계) |
+| M11 스킨 | `@gk/themes`, `@gk/ui` | 1, 4 | ✅ (TV 전용 배치 포함) |
 | M12 댄스 코치 | `@gk/dance-coach` | 5 | 📝 |
 | M13 댄스 캐릭터 | `@gk/dance-characters` | 5 | 📝 |
 | M14 관리자 | `apps/admin`, `@gk/settings`, `apps/server` | 1~7 | 🔨 (인증·설정·이력·검수 결과·오류·사용량·노래 검색·가사·발음 가사. 안무·캐릭터·광고 화면은 해당 단계에서 추가) |
@@ -158,11 +158,25 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 - 오류 코드: `PRONUNCIATION_UNAVAILABLE`(사전을 불러오지 못함 — 원문은 계속 표시), `SUGGESTIONS_FULL`, `SUGGESTION_REJECTED`.
 - 사전은 서버에서만, 처음 쓸 때 불러옵니다(메모리 사용량은 [DEPLOYMENT.md](./DEPLOYMENT.md) 참고). 브라우저에는 사전을 싣지 않습니다.
 
-### M07 TV·QR 리모컨 / M08 룸 (`@gk/rooms`, `@gk/tv-remote`) — F-M07-01~08, F-M08-01~08 (계획)
-- 공개 인터페이스: `roomReducer()`(룸 상태 = 참여자 + 예약 + 재생 상태 + 화면 설정), 통신 규약(`hello`/`welcome`/`action`/`state`/`error`/`ended`), 권한 표(호스트·게스트).
-- 서버: `/ws` 실시간 통신. 룸 상태는 서버가 기준이며 변경마다 번호(rev)를 붙여 모든 화면에 보냅니다. 끊겼다 다시 붙으면 현재 상태 전체를 받습니다. 상태는 DB(`rooms`)에 저장해 서버가 재시작돼도 복구합니다.
-- 보안: 접속 주소에는 추측하기 어려운 128비트 토큰을 쓰고(주소의 `#` 뒤에 넣어 서버 기록에 남지 않음), 룸이 끝나면 즉시 무효화합니다. 짧은 접속 코드는 시도 횟수를 제한합니다.
-- 오류 코드: `ROOM_NOT_FOUND`, `ROOM_ENDED`, `ROOM_FULL`, `ROOM_FORBIDDEN`, `ROOM_BAD_TOKEN`, `ROOM_KICKED`.
+### M07 TV·QR 리모컨 / M08 룸 (`@gk/rooms`, `@gk/tv-remote`) — F-M07-01~08, F-M08-01~08
+설계 판단의 이유는 DECISIONS D-039~D-050에 있습니다.
+
+- **`@gk/rooms` (룸의 규칙, 순수 함수)**: `createRoomRecord()`, `addMember()`, `applyRoomCommand(record, actor, command, now)` → 새 상태 + 해야 할 일(화면에 전달, 내보내기, 종료 등), `authorize()`(권한 판정), `rightsOf()`(화면이 버튼을 보여 줄지 정할 때 쓰는 같은 판정), `toSnapshot()`(기기에 보내는 모습), 코드·링크 도구(`normalizeRoomCode()`, `formatRoomCode()`, `buildInvitePath()`, `parseInviteFragment()`), 통신 규약(`protocol.ts`). 서버 전용 입력 검증은 `@gk/rooms/server`에 따로 있어 브라우저 묶음에 검증 라이브러리가 실리지 않습니다.
+- **데이터**: `RoomRecord { id, rev, members[], queue(@gk/queue의 상태), permissions, display { lyricsMode, lyricsTarget, skin } }`. 참가자 `{ id, no, name, role(host/guest), device(screen/remote), keyHash, joinedAt, lastSeenAt }`. 기기에 보내는 `RoomSnapshot`에는 키가 없고, 초대(코드·링크)는 룸 안의 참가자에게만 들어갑니다.
+- **통신 규약** (WebSocket `/ws`, JSON 문자열, 규약 버전 1)
+  - 브라우저 → 서버: `hello`(룸·참가자·키) / `cmd`(번호 + 조작) / `report`(화면만: 재생 상태) / `ping`
+  - 서버 → 브라우저: `welcome`(나는 누구 + 전체 상태 + 재생 상태) / `state`(받아들인 변경마다 전체 상태) / `playback` / `transport`(화면만: 재생·일시정지·처음부터·이동) / `ack`(조작별 수락·거절) / `bye`(종료 이유) / `pong`
+  - 조작 종류: `queue`(예약 명령, M04와 같은 명령) · `transport` · `display` · `rename` · `permissions` · `kick` · `rotateInvite` · `end` · `leave`
+  - 종료 이유(닫힘 코드 4000번대): `ended` `kicked` `left` `replaced` `unauthorized` `invalid` `rate` `full` `disabled` `shutdown`
+- **`@gk/tv-remote` (브라우저 쪽 연결)**: `createRoomConnection()` — 자동 재접속(0.5초~15초, 흩뜨림), 신호 주고받기, 조작별 응답 대기(10초), 네트워크 꺼짐/켜짐 대응. `estimatePosition()` — 리모컨의 재생 위치 추정. `qrMatrix()` / `qrSvgPath()` — QR코드 생성(외부 서비스에 주소를 보내지 않음).
+- **서버** (`apps/server/src/services/rooms.ts`, `http/room-socket.ts`, `routes/rooms.ts`): 룸 만들기·참여는 HTTP, 그 뒤는 `/ws`. 룸 상태는 서버가 기준이고 `rooms` 표에 저장해 재시작 후 복구합니다. 문 앞 검사(출처, 메시지 크기, 속도, 주소별 연결 수)는 소켓 계층이, 권한과 규칙은 룸 서비스가 맡습니다.
+- **화면** (`apps/web`)
+  - `state/room.ts`: 이 브라우저가 어느 룸의 누구인지(접속 정보 저장·복구), 연결 상태, 현재 룸 상태. `state/session.ts`의 `dispatch`가 룸 안에서는 명령을 서버로 보내고 결과(`confirmed`)를 돌려줍니다 — 검색·예약·재생 화면은 혼자 부를 때와 같은 코드를 씁니다.
+  - `features/room/RoomRuntime.tsx`: 룸과 플레이어를 잇는 부분(화면이면 재생 지시를 실행하고 상태를 보고, 리모컨이면 위치를 추정).
+  - `features/room/`: 초대 카드(QR·코드), 룸 대화상자(참가자·권한·내보내기·종료), 리모컨 화면. `features/tv/`: TV 모드.
+  - 주소: `/{언어}/tv/`(TV 모드), `/{언어}/remote/`(리모컨), `/j/`(초대 링크·코드 입력으로 가는 짧은 주소).
+- 오류 코드: `ROOM_NOT_FOUND`, `ROOM_FULL`, `ROOM_LIMIT_REACHED`, `ROOM_TOO_MANY_ATTEMPTS`, `ROOM_UNAUTHORIZED`, `ROOM_FORBIDDEN`, `ROOM_LAST_HOST`, `ROOM_MEMBER_NOT_FOUND`, `ROOM_NO_SCREEN`, `ROOM_INVALID_MESSAGE`, `ROOM_INVALID_NAME`, `ROOM_RATE_LIMITED`. 연결 쪽(`CONNECTION_ERRORS`): `ROOM_OFFLINE`, `ROOM_CONNECTION_LOST`, `ROOM_TIMEOUT`.
+- 아직 없는 것: 리모컨에서 댄스 난이도·캐릭터 바꾸기(F-M07-07, 5단계), 화면 여러 대의 재생 위치 맞추기, 서버 여러 대 구성.
 
 ### M09 무선 마이크 — 실험 기능 (`@gk/microphone`) — F-M09-01~05 (계획)
 - 휴대폰 마이크 → WebRTC → TV 화면 기기 스피커. 연결 신호는 룸 통신으로 교환합니다.
@@ -183,10 +197,10 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 - 카메라 분석(§16)은 동의 후에만 켜고, 영상은 기기 안에서만 처리합니다(서버 전송·저장 없음). 결과는 참고용입니다.
 - 실제 곡의 안무는 권리 확보가 필요하므로 포함하지 않으며, 그런 곡은 "기본 연습 동작만 지원"으로 표시합니다.
 
-### M14 관리자 (`apps/admin`, `@gk/settings`) — F-M14-01~10
+### M14 관리자 (`apps/admin`, `@gk/settings`) — F-M14-01~11
 - 인증: 비밀번호는 환경변수(`ADMIN_PASSWORD` 12자 이상 또는 `ADMIN_PASSWORD_HASH`). 기본 계정 없음. 로그인 5회 실패 시 15분 잠금.
 - 세션: httpOnly·SameSite=Strict 쿠키(`/api/admin` 경로 한정). 변경 요청은 허용된 출처 + 전용 헤더가 있어야 합니다.
-- 화면: 서비스 상태, 기능 켜기·끄기, 노래 검색(제공자 상태·사용량·캐시, 우선순위·제외 규칙, 국가별 키워드, 순위 미리보기), 가사(제공 업체 연결 상태·끄기, 등록·수정·삭제, 영상 연결, 내장 가사 보기·끄기), 발음 가사(변환기 상태·끄기, 언어별 기본 문자, 시험 변환, 낱말·줄 수정, 사용자 제안 검토, 변환 캐시), 스킨, 검수 결과, 오류 기록, API 사용량, 변경 이력, 전체 설정(JSON 편집·기본값 복원). 안무·캐릭터·광고 화면은 해당 단계에서 추가합니다.
+- 화면: 서비스 상태, 기능 켜기·끄기, 노래 검색(제공자 상태·사용량·캐시, 우선순위·제외 규칙, 국가별 키워드, 순위 미리보기), 가사(제공 업체 연결 상태·끄기, 등록·수정·삭제, 영상 연결, 내장 가사 보기·끄기), 발음 가사(변환기 상태·끄기, 언어별 기본 문자, 시험 변환, 낱말·줄 수정, 사용자 제안 검토, 변환 캐시), 룸(열린 룸 수·연결 수·룸별 숫자, 강제 종료, 인원·룸 수·보관 시간·게스트 권한 기본값), 스킨, 검수 결과, 오류 기록, API 사용량, 변경 이력, 전체 설정(JSON 편집·기본값 복원). 안무·캐릭터·광고 화면은 해당 단계에서 추가합니다.
 
 ### M15 광고 (`@gk/advertising`) — F-M15-01~04 (계획)
 - 관리자가 광고 영역과 자체 홍보 문구를 관리합니다. YouTube 플레이어와 조작 버튼 위에는 절대 올리지 않습니다. 광고 제공자가 없어도 정상 동작합니다.
@@ -223,14 +237,17 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 | `GET/PUT /api/admin/settings/:key`, `POST …/reset`, `POST /api/admin/settings/reset-all` | 설정 조회·변경·기본값 복원 |
 | `GET /api/admin/audit`, `GET/DELETE /api/admin/errors`, `GET /api/admin/usage`, `GET /api/admin/qa` | 변경 이력, 오류 기록, API 사용량, 검수 결과 |
 | `GET /api/admin/search/status`, `GET /api/admin/search/preview`, `POST /api/admin/search/cache/clear` | 검색 제공자 상태·사용량, 순위 미리보기, 검색 캐시 비우기 |
+| `POST /api/rooms`, `POST /api/rooms/join` | 룸 만들기, 참여(코드·QR 링크·호스트 링크 — 모두 요청 본문으로) |
+| `GET /ws` (WebSocket) | 룸 실시간 통신 |
+| `GET /api/admin/rooms`, `POST /api/admin/rooms/:id/end` | 운영자용 룸 목록(숫자만)과 강제 종료 |
 | `/api/admin/lyrics…`, `/api/admin/pronunciation/…` | 가사 등록·영상 연결, 발음 변환기 상태·수정·제안 검토·시험 변환 (5장 M05·M06 참고) |
 
-- DB 테이블(현재): `settings`, `audit_log`, `admin_sessions`, `error_log`, `api_usage`, `search_cache`, `lyrics`, `lyrics_videos`, `pronunciation_cache`, `pronunciation_overrides`, `pronunciation_suggestions`, `schema_migrations`.
+- DB 테이블(현재): `settings`, `audit_log`, `admin_sessions`, `error_log`, `api_usage`, `search_cache`, `lyrics`, `lyrics_videos`, `pronunciation_cache`, `pronunciation_overrides`, `pronunciation_suggestions`, `rooms`(룸 상태 JSON, 초대 코드·참여 토큰, 호스트 토큰의 해시, 기한), `schema_migrations`.
 - DB는 `Db` 인터페이스 뒤에 있고 PostgreSQL(`pg`)과 내장 DB(PGlite) 두 구현이 있습니다. `DATABASE_URL`이 없으면 내장 DB를 씁니다(서버 1대 전용).
 
 ## 7. 사용자 화면 (apps/web)
 
-- 주소: `/{언어}/`(노래방 화면). 이후 단계에서 `/{언어}/tv/`, `/{언어}/remote/`, `/{언어}/car/`, `/j/`(QR 접속)가 추가됩니다.
+- 주소: `/{언어}/`(노래방 화면), `/{언어}/tv/`(TV 모드), `/{언어}/remote/`(휴대폰 리모컨), `/j/`(QR·코드 접속용 짧은 주소). `/{언어}/car/`(차량 모드)는 6단계에서 추가됩니다.
 - 한 화면(Stage) 안에서 영역을 전환합니다. 페이지를 옮기지 않으므로 검색하거나 예약 목록을 보는 동안에도 플레이어가 끊기지 않습니다.
 
 | 화면 폭 | 배치 |
@@ -243,6 +260,8 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 - 가사는 영상 위에 겹쳐 그리지 않습니다(YouTube 플레이어를 가리지 않음). 보기 방식은 원문 / 발음 / 둘 다 / 숨김이며, 글자 크기·줄 간격·배경 투명도·강조 색·발음 글자 크기·싱크 보정을 바꿀 수 있습니다. 가사 줄 부품(`LyricsLines`)은 4단계 TV 화면에서 다시 씁니다.
 - 상태(zustand): `usePrefs`(사용자 설정), `useConfig`(서버 공개 설정 — 실패하면 저장된 값·기본값으로 동작), `useSession`(예약 목록과 현재 곡, 브라우저에 저장), `useSearch`(검색 요청과 결과, 늦게 도착한 이전 검색 결과는 버림), `usePlayer`(플레이어 상태), `useLyrics`(지금 곡의 가사와 발음 가사, 영상별 싱크 보정 — 곡이 바뀐 뒤 늦게 도착한 답은 버림), `useLibrary`(즐겨찾기·최근 기록), `useUi`(보고 있는 탭).
 - 흐름: 검색 → "지금 재생" 또는 "예약" → 재생 → 끝나면 다음 예약곡 자동 재생 → 예약이 없으면 "모든 노래가 끝났습니다" 화면과 검색 안내. 자동 재생이 막히면 큰 재생 버튼을 보여줍니다.
+- TV 모드(`features/tv`)는 전용 배치입니다: 왼쪽에 영상·현재 곡·가사, 오른쪽에 초대(QR·코드)와 다음 곡 목록. 글자와 간격이 화면 폭에 비례해 커지고, 방향키로 모든 조작에 닿습니다. 리모컨(`features/room/RemoteScreen.tsx`)은 위 Stage 화면을 그대로 쓰되 영상 자리에 "지금 재생 중인 곡 + 조작 버튼"을 둡니다.
+- 룸 안에서는 예약 목록과 화면 설정의 기준이 서버입니다(`useRoom`). `useSession`은 같은 모양으로 그 상태를 보여 주므로 검색·예약·가사 화면 코드는 혼자 부를 때와 같습니다.
 - 앱 코드가 뜨기 전에 실행되는 짧은 시작 스크립트가 저장된 스킨을 적용하고, 초기 오류와 시작 실패(15초)를 감지해 사용자에게 알리고 서버에 보고합니다.
 
 ## 8. 테스트 구조
@@ -253,6 +272,8 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 | 통합 | Vitest (`tests/integration`) | 서버 + DB (내장 DB 또는 `TEST_DATABASE_URL`의 PostgreSQL) |
 | 사용자 시나리오 | Playwright (`tests/e2e`) | **운영용 빌드**를 실제 브라우저로 조작 |
 | 화면 검사 | Playwright (`tests/visual`) | 휴대폰·태블릿·PC·TV 크기 × 언어 × 스킨: 가로 스크롤, 잘림, 가려짐, 글자 대비, 터치 영역, 화면 캡처 |
+
+룸 테스트는 기기마다 브라우저 컨텍스트를 따로 열어(TV 1대 + 휴대폰 여러 대) 실제 서버에 붙이고, 휴대폰은 화면의 QR코드를 찍어 해독하거나 코드를 입력해 들어옵니다(`tests/support/room-pages.ts`).
 
 외부 서비스는 테스트에서 대역으로 바꿉니다: 검색은 `fixture` 제공자, YouTube 플레이어 스크립트는 가짜 플레이어.
 그래서 **실제 YouTube 검색·재생은 자동 테스트로 확인되지 않으며**, "외부 서비스 설정 필요"·"실기기 검사 필요" 항목으로 따로 추적합니다.
