@@ -302,6 +302,7 @@ describe('M05 lyrics: the place where a licensed lyrics provider is connected', 
     return { provider, calls };
   }
   const knowsOneSong = () => standIn((query) => Promise.resolve(query.videoId === PROVIDER_VIDEO || query.title === '등불 길' ? PROVIDER_SONG : null));
+  /** What the server logged about the provider. Logging never makes the singer wait, so entries may arrive a moment after the answer. */
   const problems = async (s: TestServer) => (await s.ctx.errorLog.list({ source: 'server' })).filter((entry) => entry.module === 'M05').map((entry) => entry.code);
   const status = async (s: TestServer) => {
     const admin = await s.admin();
@@ -389,14 +390,14 @@ describe('M05 lyrics: the place where a licensed lyrics provider is connected', 
     expect(none.status).toBe(200);
     expect(none.body.lyrics).toBeNull();
     expect((await lyricsOf(server, { title: '아리랑' })).body.lyrics?.id).toBe('builtin:arirang');
-    expect(await problems(server)).toEqual(['LYRICS_PROVIDER_BAD_ANSWER']);
+    await expect.poll(() => problems(server)).toEqual(['LYRICS_PROVIDER_BAD_ANSWER']);
     const logged = (await server.ctx.errorLog.list({ source: 'server' })).find((entry) => entry.code === 'LYRICS_PROVIDER_BAD_ANSWER');
     expect(logged?.message).toBe('stand-in: no right to show the words is stated');
 
     for (const broken of [{ ...PROVIDER_SONG, attribution: '' }, { ...PROVIDER_SONG, ref: '' }, 'la la la', { ...PROVIDER_SONG, lines: [] }]) {
       const faulty = await start({ app: { lyricsProvider: standIn(() => Promise.resolve(broken)).provider } });
       expect((await lyricsOf(faulty, { videoId: PROVIDER_VIDEO })).body.lyrics, JSON.stringify(broken)).toBeNull();
-      expect(await problems(faulty)).toEqual(['LYRICS_PROVIDER_BAD_ANSWER']);
+      await expect.poll(() => problems(faulty)).toEqual(['LYRICS_PROVIDER_BAD_ANSWER']);
     }
   });
 
@@ -408,10 +409,11 @@ describe('M05 lyrics: the place where a licensed lyrics provider is connected', 
     expect(answer.body.lyrics?.id).toBe('builtin:amazing-grace');
     expect((await lyricsOf(server, { videoId: PROVIDER_VIDEO })).body).toMatchObject({ lyrics: null, matchedBy: null });
     // Reported once, not once per request.
-    expect(await problems(server)).toEqual(['LYRICS_PROVIDER_FAILED']);
+    await expect.poll(() => problems(server)).toEqual(['LYRICS_PROVIDER_FAILED']);
     // The same song is not asked again right away.
     await lyricsOf(server, { videoId: PROVIDER_VIDEO });
     expect(failing.calls).toHaveLength(2);
+    expect(await problems(server)).toEqual(['LYRICS_PROVIDER_FAILED']);
 
     let aborted = false;
     const silent = standIn(
@@ -429,7 +431,7 @@ describe('M05 lyrics: the place where a licensed lyrics provider is connected', 
     expect(late.status).toBe(200);
     expect(late.body.lyrics?.id).toBe('builtin:arirang');
     expect(aborted).toBe(true);
-    expect(await problems(slow)).toEqual(['LYRICS_PROVIDER_FAILED']);
+    await expect.poll(() => problems(slow)).toEqual(['LYRICS_PROVIDER_FAILED']);
   });
 
   it('refuses a provider with an id that cannot be used in logs and ids', async () => {

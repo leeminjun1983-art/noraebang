@@ -1,33 +1,33 @@
 {
- "generatedAt": "2026-12-12T07:22:38.343Z",
- "codeVersion": "48e31513d9df",
+ "generatedAt": "2026-12-12T12:55:30.522Z",
+ "codeVersion": "83e85820beb0+uncommitted",
  "appVersion": "0.1.0",
- "sourceFingerprint": "142b45a912a8d2b2",
+ "sourceFingerprint": "02aff51f97f6f88f",
  "steps": [
   {
    "name": "타입 검사 (typecheck)",
    "ok": true,
-   "durationMs": 5842
+   "durationMs": 7017
   },
   {
    "name": "코드 규칙 검사 (lint)",
    "ok": true,
-   "durationMs": 2487
+   "durationMs": 3386
   },
   {
    "name": "단위·통합 테스트 (vitest)",
    "ok": true,
-   "durationMs": 30131
+   "durationMs": 46057
   },
   {
    "name": "운영용 빌드 (build)",
    "ok": true,
-   "durationMs": 7318
+   "durationMs": 12112
   },
   {
    "name": "브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright)",
    "ok": true,
-   "durationMs": 160098
+   "durationMs": 263471
   },
   {
    "name": "실기기 검사 기록 확인 (device sign-offs)",
@@ -36,17 +36,17 @@
   }
  ],
  "totals": {
-  "tests": 394,
-  "passed": 394,
+  "tests": 704,
+  "passed": 704,
   "failed": 0,
   "skipped": 0
  },
  "counts": {
-  "pass": 82,
+  "pass": 105,
   "fail": 0,
-  "not_run": 80,
+  "not_run": 57,
   "needs_external": 7,
-  "needs_device": 17
+  "needs_device": 19
  },
  "items": [
   {
@@ -1681,10 +1681,29 @@
     "ko": "가사 패널은 영상과 독립적이며 원문·발음·동시·숨김 모드를 지원한다",
     "en": "The lyrics panel is independent of the video with original / pronunciation / both / hidden modes"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/lyrics.spec.ts",
+     "title": "lyrics panel [M05] › the lyrics of the song on screen appear in a panel of their own, in four display modes [F-M05-01][F-M05-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/lyrics.spec.ts",
+     "title": "lyrics on a phone › the lyrics tab is a singing view: the video and the words fill the screen [F-M05-01]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/lyrics.spec.ts",
+     "title": "lyrics on a tablet › the lyrics are one of the views next to the video [F-M05-01]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M05-02",
@@ -1694,10 +1713,35 @@
     "ko": "글자 크기·줄 간격·배경 투명도·강조 색을 조절할 수 있다",
     "en": "Font size, line spacing, background opacity and highlight color are adjustable"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/unit/lyrics-view.test.ts",
+     "title": "highlight color of the line being sung [F-M05-02] › uses the skin color unless the singer chose one",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/unit/lyrics-view.test.ts",
+     "title": "highlight color of the line being sung [F-M05-02] › colors the words only where they stay readable; otherwise the color marks the line with a bar",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/unit/lyrics-view.test.ts",
+     "title": "highlight color of the line being sung [F-M05-02] › every offered color is readable on at least one built-in skin, and each skin has a readable choice",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/lyrics.spec.ts",
+     "title": "lyrics panel [M05] › text size, line spacing, background and highlight color follow the singer’s settings [F-M05-02][S09]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M05-03",
@@ -1707,10 +1751,53 @@
     "ko": "시간 정보가 있으면 현재 줄을 강조한다",
     "en": "With timing data the current line is highlighted"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M05 lyrics: only words the service may show › the operator registers timed lyrics for a video, changes them and removes them [F-M05-08][F-M05-03]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/api.test.ts",
+     "title": "reading the lyrics answer of the server › lines are followed only when every line has a time [F-M05-03][F-M05-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "finding the line being sung [F-M05-03] › is the last line that has started",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "finding the line being sung [F-M05-03] › a positive correction shows the lyrics later, a negative one earlier [F-M05-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "finding the line being sung [F-M05-03] › lyrics without timing have no current line [F-M05-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "finding the line being sung [F-M05-03] › keeps a stored correction inside the allowed range",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/lyrics.spec.ts",
+     "title": "lyrics panel [M05] › with timing data the line being sung is marked and kept in view, together with its pronunciation [F-M05-03][F-M06-08]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M05-04",
@@ -1720,10 +1807,29 @@
     "ko": "시간 정보가 없으면 일반 가사와 \"싱크 미지원\" 안내를 보여준다",
     "en": "Without timing data plain lyrics and a \"sync not supported\" notice are shown"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/api.test.ts",
+     "title": "reading the lyrics answer of the server › lines are followed only when every line has a time [F-M05-03][F-M05-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "finding the line being sung [F-M05-03] › lyrics without timing have no current line [F-M05-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/lyrics.spec.ts",
+     "title": "lyrics panel [M05] › the lyrics of the song on screen appear in a panel of their own, in four display modes [F-M05-01][F-M05-04]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M05-05",
@@ -1733,10 +1839,35 @@
     "ko": "영상별 싱크 오프셋을 조정하고 저장한다",
     "en": "A per-video sync offset can be adjusted and is saved"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/unit/lyrics-view.test.ts",
+     "title": "sync correction [F-M05-05] › is shown with its direction and one decimal",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/unit/lyrics-view.test.ts",
+     "title": "sync correction [F-M05-05] › the limit saved by the browser and the limit applied to the lines are the same",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "finding the line being sung [F-M05-03] › a positive correction shows the lyrics later, a negative one earlier [F-M05-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/lyrics.spec.ts",
+     "title": "lyrics panel [M05] › the sync correction of a video is adjusted with two buttons and saved for that video only [F-M05-05]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M05-06",
@@ -1746,10 +1877,107 @@
     "ko": "사용 권한이 확인된 가사만 표시한다",
     "en": "Only rights-cleared lyrics are shown"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": true,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M05 lyrics: only words the service may show › knows the built-in public-domain songs by their title and invents nothing for other songs [F-M05-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M05 lyrics: only words the service may show › refuses to store lyrics without a confirmed right to show them [F-M05-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M05 lyrics: the place where a licensed lyrics provider is connected › without a provider nothing changes: the dashboard says that none is connected [F-M05-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M05 lyrics: the place where a licensed lyrics provider is connected › is asked after the lyrics of the operator and before the built-in songs, and what it answers is shown with its credit line [F-M05-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M05 lyrics: the place where a licensed lyrics provider is connected › an answer that may not be shown is refused and reported — the singer gets the built-in lyrics or none [F-M05-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/api.test.ts",
+     "title": "reading the lyrics answer of the server › lyrics that do not say why they may be shown are not shown [F-M05-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "built-in songs [F-M05-06] › every built-in song is in the public domain and says why",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "built-in songs [F-M05-06] › covers Korean, Japanese, English and Chinese",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "built-in songs [F-M05-06] › recognises a song by its title, whatever the recording is called",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "built-in songs [F-M05-06] › recognises the song when a video title names it first and the two parts arrive swapped",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "built-in songs [F-M05-06] › never gives a folk song's words to another song with a similar title",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "answers of a licensed lyrics provider [F-M05-06] › becomes a document that carries the right and the credit line",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "answers of a licensed lyrics provider [F-M05-06] › half-timed lyrics are shown without sync, in the order they were given",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "answers of a licensed lyrics provider [F-M05-06] › is refused without a stated right, without a credit line, or when it is broken",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "answers of a licensed lyrics provider [F-M05-06] › control characters never reach the screen",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/lyrics.spec.ts",
+     "title": "lyrics panel [M05] › lyrics answered by a licensed provider are shown with the credit line of its contract [F-M05-06]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M05-07",
@@ -1759,10 +1987,41 @@
     "ko": "가사가 없어도 재생과 예약은 정상 동작한다",
     "en": "Playback and reservations work without lyrics"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": true,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M05 lyrics: only words the service may show › with lyrics switched off, searching and adding songs keep working [F-M05-07]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M05 lyrics: the place where a licensed lyrics provider is connected › a provider that fails or does not answer in time never reaches the singer [F-M05-07]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/api.test.ts",
+     "title": "reading the lyrics answer of the server › a song without lyrics is an ordinary answer, not an error [F-M05-07]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/api.test.ts",
+     "title": "reading the lyrics answer of the server › an unusable payload is refused as a whole instead of breaking the page [F-M05-07]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/lyrics.spec.ts",
+     "title": "lyrics panel [M05] › a song without lyrics, a failing lyrics service or lyrics switched off never stop playback or reservations [F-M05-07]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M05-08",
@@ -1772,10 +2031,71 @@
     "ko": "관리자가 LRC 형식 가사를 등록할 수 있다",
     "en": "The operator can register lyrics in LRC format"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M05 lyrics: only words the service may show › the operator registers timed lyrics for a video, changes them and removes them [F-M05-08][F-M05-03]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "reading LRC lyrics [F-M05-08] › reads time tags, metadata and the words",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "reading LRC lyrics [F-M05-08] › a line with several time tags is sung several times, and lines are put in time order",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "reading LRC lyrics [F-M05-08] › applies the offset tag and drops word-level tags",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "reading LRC lyrics [F-M05-08] › keeps empty timed lines: they clear the highlight between verses",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "reading LRC lyrics [F-M05-08] › text without time tags is lyrics without timing; blank rows separate verses",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "reading LRC lyrics [F-M05-08] › warns about what it had to leave out instead of failing",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "reading LRC lyrics [F-M05-08] › refuses text without lyrics and text beyond the limits",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/lyrics/src/lyrics.test.ts",
+     "title": "reading LRC lyrics [F-M05-08] › writes lyrics back as LRC that reads the same",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-lyrics.spec.ts",
+     "title": "lyrics in the dashboard [M05][M14] › the operator registers timed lyrics for a video, singers get them, and changes and removal follow [F-M05-08][F-M14-10][F-M14-04]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M06-01",
@@ -1785,10 +2105,29 @@
     "ko": "일본어 → 한글 발음",
     "en": "Japanese → Hangul pronunciation"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M06 pronunciation lyrics through the API › converts the built-in songs with the six converters, line for line [F-M06-01][F-M06-02][F-M06-03][F-M06-04][F-M06-05][F-M06-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/engine.test.ts",
+     "title": "the six converters on real lyrics lines › Japanese → Hangul [F-M06-01]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/japanese.test.ts",
+     "title": "Japanese → Hangul [F-M06-01] › follows the pronunciation and joins particles to their word",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M06-02",
@@ -1798,10 +2137,41 @@
     "ko": "일본어 → 로마자",
     "en": "Japanese → romaji"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M06 pronunciation lyrics through the API › converts the built-in songs with the six converters, line for line [F-M06-01][F-M06-02][F-M06-03][F-M06-04][F-M06-05][F-M06-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/engine.test.ts",
+     "title": "the six converters on real lyrics lines › Japanese → Latin letters [F-M06-02]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/japanese.test.ts",
+     "title": "Japanese → Latin letters [F-M06-02] › reads kanji through the dictionary and separates words",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/japanese.test.ts",
+     "title": "Japanese → Latin letters [F-M06-02] › reads the particles は / へ / を as wa / e / o",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/japanese.test.ts",
+     "title": "Japanese → Latin letters [F-M06-02] › keeps verb endings and prefixes with their word",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M06-03",
@@ -1811,10 +2181,287 @@
     "ko": "한국어 → 로마자",
     "en": "Korean → romanisation"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M06 pronunciation lyrics through the API › converts the built-in songs with the six converters, line for line [F-M06-01][F-M06-02][F-M06-03][F-M06-04][F-M06-05][F-M06-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/engine.test.ts",
+     "title": "the six converters on real lyrics lines › Korean → Latin letters [F-M06-03]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 밥을 → babeul",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 한국어 → hangugeo",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 있어 → isseo",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 읽어 → ilgeo",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 앉아 → anja",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 값이 → gapsi",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 좋아 → joa",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 많이 → mani",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 싫어 → sireo",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 않다 → anta",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 많고 → manko",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 축하 → chuka",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 못하다 → motada",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 같이 → gachi",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 해돋이 → haedoji",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 닫히다 → dachida",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 국물 → gungmul",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 백마 → baengma",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 감사합니다 → gamsahamnida",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 독립 → dongnip",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 종로 → jongno",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 왕십리 → wangsimni",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 신라 → silla",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 설날 → seollal",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 꽃 → kkot",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 부엌 → bueok",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 꽃이 → kkochi",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 없어 → eopseo",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 닭고기 → dakgogi",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 읽고 → ilgo",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 맛없다 → madeopda",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 꽃잎 → kkonnip",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 못잊어 → modijeo",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 안녕하세요 → annyeonghaseyo",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 사랑해 → saranghae",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 학교 → hakgyo",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 떡볶이 → tteokbokki",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 오빠 → oppa",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 김치 → gimchi",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 비빔밥 → bibimbap",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 한국 → hanguk",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › 행복 → haengbok",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › romanises whole lines and keeps everything that is not Hangul",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → Latin letters [F-M06-03] › follows the sound, not the letters",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M06-04",
@@ -1824,10 +2471,287 @@
     "ko": "한국어 → 가타카나",
     "en": "Korean → katakana"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M06 pronunciation lyrics through the API › converts the built-in songs with the six converters, line for line [F-M06-01][F-M06-02][F-M06-03][F-M06-04][F-M06-05][F-M06-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/engine.test.ts",
+     "title": "the six converters on real lyrics lines › Korean → katakana [F-M06-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 밥을 → (babeul) → パブル",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 한국어 → (hangugeo) → ハングゴ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 있어 → (isseo) → イッソ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 읽어 → (ilgeo) → イルゴ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 앉아 → (anja) → アンジャ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 값이 → (gapsi) → カプシ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 좋아 → (joa) → チョア",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 많이 → (mani) → マニ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 싫어 → (sireo) → シロ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 않다 → (anta) → アンタ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 많고 → (manko) → マンコ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 축하 → (chuka) → チュカ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 못하다 → (motada) → モタダ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 같이 → (gachi) → カチ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 해돋이 → (haedoji) → ヘドジ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 닫히다 → (dachida) → タチダ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 국물 → (gungmul) → クンムル",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 백마 → (baengma) → ペンマ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 감사합니다 → (gamsahamnida) → カムサハムニダ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 독립 → (dongnip) → トンニプ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 종로 → (jongno) → チョンノ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 왕십리 → (wangsimni) → ワンシムニ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 신라 → (silla) → シルラ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 설날 → (seollal) → ソルラル",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 꽃 → (kkot) → コッ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 부엌 → (bueok) → プオク",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 꽃이 → (kkochi) → コチ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 없어 → (eopseo) → オプソ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 닭고기 → (dakgogi) → タッコギ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 읽고 → (ilgo) → イルコ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 맛없다 → (madeopda) → マドプタ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 꽃잎 → (kkonnip) → コンニプ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 못잊어 → (modijeo) → モディジョ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 안녕하세요 → (annyeonghaseyo) → アンニョンハセヨ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 사랑해 → (saranghae) → サランヘ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 학교 → (hakgyo) → ハッキョ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 떡볶이 → (tteokbokki) → トクポッキ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 오빠 → (oppa) → オッパ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 김치 → (gimchi) → キムチ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 비빔밥 → (bibimbap) → ピビムバプ",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 한국 → (hanguk) → ハングク",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › 행복 → (haengbok) → ヘンボク",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › writes whole lines and keeps everything that is not Hangul",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/korean.test.ts",
+     "title": "Korean → katakana [F-M06-04] › plain consonants are voiceless at the start of a word and voiced inside it",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M06-05",
@@ -1837,10 +2761,389 @@
     "ko": "영어 → 한글 (철자 치환이 아닌 발음 사전 기반)",
     "en": "English → Hangul (pronunciation dictionary, not letter substitution)"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M06 pronunciation lyrics through the API › converts the built-in songs with the six converters, line for line [F-M06-01][F-M06-02][F-M06-03][F-M06-04][F-M06-05][F-M06-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/engine.test.ts",
+     "title": "the six converters on real lyrics lines › English → Hangul through the pronouncing dictionary [F-M06-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › amazing (AH0 M EY1 Z IH0 NG) → 어메이징",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › grace (G R EY1 S) → 그레이스",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › sweet (S W IY1 T) → 스위트",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › sound (S AW1 N D) → 사운드",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › night (N AY1 T) → 나이트",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › love (L AH1 V) → 러브",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › cat (K AE1 T) → 캣",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › book (B UH1 K) → 북",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › act (AE1 K T) → 액트",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › make (M EY1 K) → 메이크",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › heart (HH AA1 R T) → 하트",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › week (W IY1 K) → 위크",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › hello (HH AH0 L OW1) → 헐로",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › blue (B L UW1) → 블루",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › believe (B IH0 L IY1 V) → 빌리브",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › lovely (L AH1 V L IY0) → 러블리",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › street (S T R IY1 T) → 스트리트",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › three (TH R IY1) → 스리",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › next (N EH1 K S T) → 넥스트",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › thanks (TH AE1 NG K S) → 생크스",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › film (F IH1 L M) → 필름",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › singing (S IH1 NG IH0 NG) → 싱잉",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › here (HH IY1 R) → 히어",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › there (DH EH1 R) → 데어",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › more (M AO1 R) → 모어",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › short (SH AO1 R T) → 쇼트",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › war (W AO1 R) → 워",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › power (P AW1 ER0) → 파워",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › fire (F AY1 ER0) → 파이어",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › hurry (HH ER1 IY0) → 허리",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › world (W ER1 L D) → 월드",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › queen (K W IY1 N) → 퀸",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › always (AO1 L W EY2 Z) → 올웨이즈",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › want (W AA1 N T) → 원트",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › music (M Y UW1 Z IH0 K) → 뮤직",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › you (Y UW1) → 유",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › she (SH IY1) → 시",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › show (SH OW1) → 쇼",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › fish (F IH1 SH) → 피시",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › shrimp (SH R IH1 M P) → 슈림프",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › much (M AH1 CH) → 머치",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › bridge (B R IH1 JH) → 브리지",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › it's (IH1 T S) → 이츠",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › friends (F R EH1 N D Z) → 프렌즈",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › apple (AE1 P AH0 L) → 애플",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › little (L IH1 T AH0 L) → 리틀",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › heaven (HH EH1 V AH0 N) → 헤븐",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › reason (R IY1 Z AH0 N) → 리즌",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › didn't (D IH1 D AH0 N T) → 디든트",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › wonderful (W AH1 N D ER0 F AH0 L) → 원더풀",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › happiness (HH AE1 P IY0 N AH0 S) → 해피니스",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › kisses (K IH1 S AH0 Z) → 키시즈",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English pronunciation → Hangul [F-M06-05] › returns nothing for a pronunciation without a vowel",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English words → Hangul [F-M06-05] › uses the pronunciation, not the letters: the same letters \"ough\" give four different sounds",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English words → Hangul [F-M06-05] › silent letters stay silent, and capitals or accents do not matter",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English words → Hangul [F-M06-05] › builds forms the dictionary does not list from the word they come from",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English words → Hangul [F-M06-05] › reads abbreviations letter by letter",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English words → Hangul [F-M06-05] › uses the usual Korean spelling of very common words",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English words → Hangul [F-M06-05] › marks words that are not in the dictionary as guessed",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English words → Hangul [F-M06-05] › leaves sounds without a vowel as they are",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English words → Hangul [F-M06-05] › an operator correction wins over the dictionary and the built-in list [F-M06-10]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M06-06",
@@ -1850,10 +3153,23 @@
     "ko": "중국어 → 병음",
     "en": "Chinese → pinyin"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M06 pronunciation lyrics through the API › converts the built-in songs with the six converters, line for line [F-M06-01][F-M06-02][F-M06-03][F-M06-04][F-M06-05][F-M06-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/engine.test.ts",
+     "title": "the six converters on real lyrics lines › Chinese → pinyin with tone marks [F-M06-06]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M06-07",
@@ -1863,10 +3179,77 @@
     "ko": "언어 쌍별 지원 수준을 표시하고, 미지원 쌍은 원문과 상태를 안내한다",
     "en": "Support level is shown per language pair; unsupported pairs show the original with a notice"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M06 pronunciation lyrics through the API › tells what each script can offer, and shows the original where there is no converter [F-M06-07]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M06 pronunciation lyrics through the API › when a dictionary cannot be loaded the lyrics are still shown and the cause is logged once per request [F-M06-07]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M06 pronunciation lyrics through the API › the operator switches converters off and chooses the default scripts; the app is told [F-M06-07][F-M06-12]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/api.test.ts",
+     "title": "reading what a script can offer › an entry with an unknown script or level is not offered at all [F-M06-07]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/engine.test.ts",
+     "title": "support levels [F-M06-07] › describes every pair: supported, limited, same script or unsupported",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/engine.test.ts",
+     "title": "support levels [F-M06-07] › every converter names its known limits",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/engine.test.ts",
+     "title": "support levels [F-M06-07] › an unsupported pair returns the original lines and loads no dictionary",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/engine.test.ts",
+     "title": "support levels [F-M06-07] › lists the scripts a language can be converted into",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/engine.test.ts",
+     "title": "support levels [F-M06-07] › a converter the operator switched off behaves like an unsupported pair",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-lyrics.spec.ts",
+     "title": "pronunciation lyrics in the dashboard [M06][M14] › converters are listed with their real support level, can be tried on a text and switched off [F-M14-10][F-M06-07][F-M06-13][F-M06-12]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/lyrics.spec.ts",
+     "title": "pronunciation lyrics [M06] › foreign lyrics are written in a script the singer reads, chosen by the app language and changeable at any time [F-M06-07][F-M06-08][F-M06-12][F-M06-13][S10]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M06-08",
@@ -1876,10 +3259,29 @@
     "ko": "발음 켜기·끄기, 표시 문자 변경, 크기 조절, 줄 단위 동기화",
     "en": "Pronunciation on/off, target script, size, per-line sync"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/lyrics.spec.ts",
+     "title": "lyrics panel [M05] › with timing data the line being sung is marked and kept in view, together with its pronunciation [F-M05-03][F-M06-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/lyrics.spec.ts",
+     "title": "pronunciation lyrics [M06] › foreign lyrics are written in a script the singer reads, chosen by the app language and changeable at any time [F-M06-07][F-M06-08][F-M06-12][F-M06-13][S10]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/lyrics.spec.ts",
+     "title": "pronunciation lyrics [M06] › the operator can switch pronunciation lyrics off; original lyrics stay [F-M06-08]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M06-09",
@@ -1889,10 +3291,17 @@
     "ko": "변환 결과를 캐시한다",
     "en": "Conversion results are cached"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M06 pronunciation lyrics through the API › stores a conversion and serves it again without converting — even when the dictionaries are gone [F-M06-09]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M06-10",
@@ -1902,10 +3311,41 @@
     "ko": "관리자가 수정한 발음을 우선 적용한다",
     "en": "Operator corrections take priority"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M06 pronunciation lyrics through the API › corrections by the operator are used before the converters [F-M06-10]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/engine.test.ts",
+     "title": "operator word corrections [F-M06-10] › replace what the converters would have written, in every language",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/english.test.ts",
+     "title": "English words → Hangul [F-M06-05] › an operator correction wins over the dictionary and the built-in list [F-M06-10]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/japanese.test.ts",
+     "title": "operator corrections and unreadable words › a corrected word replaces the dictionary reading; particles still join it [F-M06-10]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-lyrics.spec.ts",
+     "title": "pronunciation lyrics in the dashboard [M06][M14] › a word and a line corrected in the dashboard are what singers get, and removing a correction brings the converter back [F-M06-10][F-M14-10]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M06-11",
@@ -1915,10 +3355,35 @@
     "ko": "사용자가 발음 수정을 제안할 수 있다",
     "en": "Users can suggest pronunciation corrections"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M06 pronunciation lyrics through the API › a singer suggests a better line; the operator accepts or rejects it [F-M06-11]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M06 pronunciation lyrics through the API › suggestions are checked, limited per visitor and can be switched off [F-M06-11]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-lyrics.spec.ts",
+     "title": "pronunciation lyrics in the dashboard [M06][M14] › suggestions from singers are reviewed in the dashboard: an accepted one, edited or not, becomes a line correction [F-M06-11][F-M14-10]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/lyrics.spec.ts",
+     "title": "pronunciation lyrics [M06] › a singer suggests a better pronunciation; it is used once the operator accepts it [F-M06-11]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M06-12",
@@ -1928,10 +3393,41 @@
     "ko": "위치보다 앱 표시 언어를 기준으로 발음 문자를 고른다",
     "en": "The target script follows the app language, not the location"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/lyrics.test.ts",
+     "title": "M06 pronunciation lyrics through the API › the operator switches converters off and chooses the default scripts; the app is told [F-M06-07][F-M06-12]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/pronunciation/src/engine.test.ts",
+     "title": "default script [F-M06-12] › follows the language chosen for the app",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/settings/src/settings.test.ts",
+     "title": "M14 browser-side settings [F-M14-05] › pronunciation settings: converters can be switched off and the default script follows the app language [F-M06-12]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-lyrics.spec.ts",
+     "title": "pronunciation lyrics in the dashboard [M06][M14] › converters are listed with their real support level, can be tried on a text and switched off [F-M14-10][F-M06-07][F-M06-13][F-M06-12]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/lyrics.spec.ts",
+     "title": "pronunciation lyrics [M06] › foreign lyrics are written in a script the singer reads, chosen by the app language and changeable at any time [F-M06-07][F-M06-08][F-M06-12][F-M06-13][S10]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M06-13",
@@ -1941,10 +3437,23 @@
     "ko": "발음 변환 정확도를 보장한다고 표시하지 않는다 (참고용 안내)",
     "en": "No accuracy guarantee is claimed (shown as an aid)"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-lyrics.spec.ts",
+     "title": "pronunciation lyrics in the dashboard [M06][M14] › converters are listed with their real support level, can be tried on a text and switched off [F-M14-10][F-M06-07][F-M06-13][F-M06-12]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/lyrics.spec.ts",
+     "title": "pronunciation lyrics [M06] › foreign lyrics are written in a script the singer reads, chosen by the app language and changeable at any time [F-M06-07][F-M06-08][F-M06-12][F-M06-13][S10]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M07-01",
@@ -2524,6 +4033,42 @@
     {
      "runner": "playwright",
      "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"lyrics\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"lyrics-synced\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"lyrics-none\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"lyrics-furigana\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"lyrics-settings\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"lyrics-suggest\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
      "title": "screens at phone size › \"settings\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
      "status": "passed"
     },
@@ -2591,6 +4136,42 @@
      "runner": "playwright",
      "file": "tests/visual/screens.spec.ts",
      "title": "screens at tablet size › \"autoplay-blocked\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"lyrics\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"lyrics-synced\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"lyrics-none\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"lyrics-furigana\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"lyrics-settings\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"lyrics-suggest\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
      "status": "passed"
     },
     {
@@ -2668,6 +4249,42 @@
     {
      "runner": "playwright",
      "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"lyrics\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"lyrics-synced\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"lyrics-none\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"lyrics-furigana\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"lyrics-settings\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"lyrics-suggest\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
      "title": "screens at pc size › \"settings\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
      "status": "passed"
     },
@@ -2735,6 +4352,42 @@
      "runner": "playwright",
      "file": "tests/visual/screens.spec.ts",
      "title": "screens at tv size › \"autoplay-blocked\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"lyrics\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"lyrics-synced\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"lyrics-none\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"lyrics-furigana\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"lyrics-settings\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"lyrics-suggest\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
      "status": "passed"
     },
     {
@@ -3214,6 +4867,18 @@
     },
     {
      "runner": "playwright",
+     "file": "tests/e2e/admin-lyrics.spec.ts",
+     "title": "lyrics in the dashboard [M05][M14] › built-in songs can be read, bound to a video that does not name them, and switched off [F-M14-10][F-M14-03]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-lyrics.spec.ts",
+     "title": "lyrics in the dashboard [M05][M14] › the lyrics provider is shown as it is: not connected — or, once one is connected to the server, with its name and a switch [F-M14-10][F-M14-03]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
      "file": "tests/e2e/admin-search.spec.ts",
      "title": "search settings in the dashboard [M02][M14] › ranking and exclusion rules are edited in the dashboard and change what users find [F-M02-06][F-M14-10][F-M14-03]",
      "status": "passed"
@@ -3252,6 +4917,12 @@
    "tests": [
     {
      "runner": "playwright",
+     "file": "tests/e2e/admin-lyrics.spec.ts",
+     "title": "lyrics in the dashboard [M05][M14] › the operator registers timed lyrics for a video, singers get them, and changes and removal follow [F-M05-08][F-M14-10][F-M14-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
      "file": "tests/e2e/admin.spec.ts",
      "title": "admin dashboard [M14] › a setting change is validated, applied to the app and recorded [F-M14-02][F-M14-04][S19]",
      "status": "passed"
@@ -3280,6 +4951,12 @@
      "runner": "vitest",
      "file": "packages/settings/src/settings.test.ts",
      "title": "M14 browser-side settings [F-M14-05] › the plain defaults used by the browser are exactly what the strict schemas produce",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/settings/src/settings.test.ts",
+     "title": "M14 browser-side settings [F-M14-05] › pronunciation settings: converters can be switched off and the default script follows the app language [F-M06-12]",
      "status": "passed"
     },
     {
@@ -3466,6 +5143,42 @@
    "critical": false,
    "security": false,
    "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-lyrics.spec.ts",
+     "title": "lyrics in the dashboard [M05][M14] › the operator registers timed lyrics for a video, singers get them, and changes and removal follow [F-M05-08][F-M14-10][F-M14-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-lyrics.spec.ts",
+     "title": "lyrics in the dashboard [M05][M14] › built-in songs can be read, bound to a video that does not name them, and switched off [F-M14-10][F-M14-03]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-lyrics.spec.ts",
+     "title": "lyrics in the dashboard [M05][M14] › the lyrics provider is shown as it is: not connected — or, once one is connected to the server, with its name and a switch [F-M14-10][F-M14-03]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-lyrics.spec.ts",
+     "title": "pronunciation lyrics in the dashboard [M06][M14] › converters are listed with their real support level, can be tried on a text and switched off [F-M14-10][F-M06-07][F-M06-13][F-M06-12]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-lyrics.spec.ts",
+     "title": "pronunciation lyrics in the dashboard [M06][M14] › a word and a line corrected in the dashboard are what singers get, and removing a correction brings the converter back [F-M06-10][F-M14-10]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-lyrics.spec.ts",
+     "title": "pronunciation lyrics in the dashboard [M06][M14] › suggestions from singers are reviewed in the dashboard: an accepted one, edited or not, becomes a line correction [F-M06-11][F-M14-10]",
+     "status": "passed"
+    },
     {
      "runner": "playwright",
      "file": "tests/e2e/admin-search.spec.ts",
@@ -3923,6 +5636,42 @@
     {
      "runner": "playwright",
      "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"lyrics\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"lyrics-synced\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"lyrics-none\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"lyrics-furigana\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"lyrics-settings\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"lyrics-suggest\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
      "title": "screens at phone size › \"settings\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
      "status": "passed"
     },
@@ -3990,6 +5739,42 @@
      "runner": "playwright",
      "file": "tests/visual/screens.spec.ts",
      "title": "screens at tablet size › \"autoplay-blocked\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"lyrics\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"lyrics-synced\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"lyrics-none\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"lyrics-furigana\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"lyrics-settings\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"lyrics-suggest\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
      "status": "passed"
     },
     {
@@ -4067,6 +5852,42 @@
     {
      "runner": "playwright",
      "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"lyrics\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"lyrics-synced\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"lyrics-none\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"lyrics-furigana\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"lyrics-settings\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"lyrics-suggest\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
      "title": "screens at pc size › \"settings\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
      "status": "passed"
     },
@@ -4134,6 +5955,42 @@
      "runner": "playwright",
      "file": "tests/visual/screens.spec.ts",
      "title": "screens at tv size › \"autoplay-blocked\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"lyrics\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"lyrics-synced\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"lyrics-none\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"lyrics-furigana\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"lyrics-settings\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"lyrics-suggest\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
      "status": "passed"
     },
     {
@@ -4991,10 +6848,17 @@
     "ko": "가사 표시 설정",
     "en": "Lyrics display settings"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": true,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/lyrics.spec.ts",
+     "title": "lyrics panel [M05] › text size, line spacing, background and highlight color follow the singer’s settings [F-M05-02][S09]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "S10",
@@ -5004,10 +6868,17 @@
     "ko": "발음 가사 전환",
     "en": "Switch pronunciation lyrics"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": true,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/lyrics.spec.ts",
+     "title": "pronunciation lyrics [M06] › foreign lyrics are written in a script the singer reads, chosen by the app language and changeable at any time [F-M06-07][F-M06-08][F-M06-12][F-M06-13][S10]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "S11",
@@ -5361,6 +7232,32 @@
    "tests": []
   },
   {
+   "id": "D-M05-01",
+   "kind": "device",
+   "module": "M05",
+   "title": {
+    "ko": "실제 재생에 맞춘 가사 싱크",
+    "en": "Lyrics sync against real playback"
+   },
+   "status": "needs_device",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
+   "id": "D-M06-01",
+   "kind": "device",
+   "module": "M06",
+   "title": {
+    "ko": "실제 기기 글꼴로 발음 가사 표시",
+    "en": "Pronunciation lyrics in the fonts of real devices"
+   },
+   "status": "needs_device",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
    "id": "D-M07-01",
    "kind": "device",
    "module": "M07",
@@ -5521,8 +7418,332 @@
  "untagged": [
   {
    "runner": "vitest",
+   "file": "tests/integration/lyrics.test.ts",
+   "title": "M05 lyrics: only words the service may show › the songs of the sample catalog that are traditional get their lyrics from a search result",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "tests/integration/lyrics.test.ts",
+   "title": "M05 lyrics: only words the service may show › Japanese lyrics state the readings the songwriter chose; other languages keep 《 》 as written",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "tests/integration/lyrics.test.ts",
+   "title": "M05 lyrics: only words the service may show › a built-in song can be bound to a video whose title does not name it, and the built-in songs can be switched off",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "tests/integration/lyrics.test.ts",
+   "title": "M05 lyrics: only words the service may show › answers wrong input with a clear error instead of failing",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "tests/integration/lyrics.test.ts",
+   "title": "M05 lyrics: the place where a licensed lyrics provider is connected › the operator can switch the provider off; its lyrics are gone at once",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "tests/integration/lyrics.test.ts",
+   "title": "M05 lyrics: the place where a licensed lyrics provider is connected › refuses a provider with an id that cannot be used in logs and ids",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "tests/integration/lyrics.test.ts",
+   "title": "M06 pronunciation lyrics through the API › changing registered lyrics makes a new conversion",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "tests/integration/lyrics.test.ts",
+   "title": "M06 pronunciation lyrics through the API › refuses new suggestions while too many wait for a decision",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "tests/integration/lyrics.test.ts",
+   "title": "M06 pronunciation lyrics through the API › only the operator can convert free text; visitors can only read registered lyrics",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
    "file": "tests/integration/search.test.ts",
    "title": "M02 search API with the sample catalog › can be switched off by the operator without affecting \"add by link\"",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/lyrics/src/api.test.ts",
+   "title": "reading the lyrics answer of the server › keeps a well-formed answer as it is",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/lyrics/src/api.test.ts",
+   "title": "reading the lyrics answer of the server › readings are kept only where they can be drawn above the words",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/lyrics/src/api.test.ts",
+   "title": "reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/lyrics/src/lyrics.test.ts",
+   "title": "readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/lyrics/src/lyrics.test.ts",
+   "title": "readings written into the lyrics › gives the plain words and where each reading applies",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/lyrics/src/lyrics.test.ts",
+   "title": "readings written into the lyrics › leaves text without the notation alone",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/api.test.ts",
+   "title": "reading what a script can offer › keeps a well-formed entry",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/api.test.ts",
+   "title": "reading what a script can offer › unknown details are replaced by neutral values",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/api.test.ts",
+   "title": "reading converted lyrics › keeps a well-formed answer",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/api.test.ts",
+   "title": "reading converted lyrics › an answer for other lyrics, another script or another number of lines is ignored as a whole",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/api.test.ts",
+   "title": "reading converted lyrics › missing details of a line get neutral values",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/engine.test.ts",
+   "title": "lines that mix scripts › converts each part with the converter of its own language",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/engine.test.ts",
+   "title": "lines that mix scripts › reports how much of a line was converted and which words were guessed",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/engine.test.ts",
+   "title": "lines that mix scripts › Korean words in Korean lyrics shown in Hangul need no conversion",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/engine.test.ts",
+   "title": "loading › loads only the dictionaries the lyrics need",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/engine.test.ts",
+   "title": "readings stated by the lyrics › replace the dictionary reading of exactly those characters",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/engine.test.ts",
+   "title": "readings stated by the lyrics › a reading for part of a word keeps the rest of the word, and one over several words joins them",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/english.test.ts",
+   "title": "guessing words that are not in the dictionary › blackpink → B L AE K P IH NG K",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/english.test.ts",
+   "title": "guessing words that are not in the dictionary › time → T AY M",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/english.test.ts",
+   "title": "guessing words that are not in the dictionary › luv → L AH V",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/english.test.ts",
+   "title": "guessing words that are not in the dictionary › sky → S K AY",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/english.test.ts",
+   "title": "guessing words that are not in the dictionary › phone → F OW N",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/english.test.ts",
+   "title": "guessing words that are not in the dictionary › gives up on words without a vowel",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/japanese.test.ts",
+   "title": "kana → Latin letters and Hangul › さくら → sakura / 사쿠라",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/japanese.test.ts",
+   "title": "kana → Latin letters and Hangul › やよい → yayoi / 야요이",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/japanese.test.ts",
+   "title": "kana → Latin letters and Hangul › ふるさと → furusato / 후루사토",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/japanese.test.ts",
+   "title": "kana → Latin letters and Hangul › とうきょう → toukyou / 토우쿄우",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/japanese.test.ts",
+   "title": "kana → Latin letters and Hangul › トーキョー → tookyoo / 토오쿄오",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/japanese.test.ts",
+   "title": "kana → Latin letters and Hangul › ラーメン → raamen / 라아멘",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/japanese.test.ts",
+   "title": "kana → Latin letters and Hangul › きっと → kitto / 킷토",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/japanese.test.ts",
+   "title": "kana → Latin letters and Hangul › ずっと → zutto / 즛토",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/japanese.test.ts",
+   "title": "kana → Latin letters and Hangul › まっちゃ → matcha / 맛차",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/japanese.test.ts",
+   "title": "kana → Latin letters and Hangul › がっこう → gakkou / 갓코우",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/japanese.test.ts",
+   "title": "kana → Latin letters and Hangul › さんぽ → sanpo / 삼포",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/japanese.test.ts",
+   "title": "kana → Latin letters and Hangul › げんき → genki / 겡키",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/japanese.test.ts",
+   "title": "kana → Latin letters and Hangul › おんな → onna / 온나",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/japanese.test.ts",
+   "title": "kana → Latin letters and Hangul › こんや → kon'ya / 콘야",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/japanese.test.ts",
+   "title": "kana → Latin letters and Hangul › にゃんこ → nyanko / 냥코",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/japanese.test.ts",
+   "title": "kana → Latin letters and Hangul › ちゅうい → chuui / 추우이",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/japanese.test.ts",
+   "title": "kana → Latin letters and Hangul › りょうり → ryouri / 료우리",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/japanese.test.ts",
+   "title": "kana → Latin letters and Hangul › チェック → chekku / 쳇쿠",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/japanese.test.ts",
+   "title": "kana → Latin letters and Hangul › ファイト → faito / 파이토",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/japanese.test.ts",
+   "title": "kana → Latin letters and Hangul › ウィンク → winku / 윙쿠",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/japanese.test.ts",
+   "title": "kana → Latin letters and Hangul › つづく → tsuzuku / 츠즈쿠",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/pronunciation/src/japanese.test.ts",
+   "title": "operator corrections and unreadable words › a word the dictionary cannot read stays as written and is reported",
    "status": "passed"
   },
   {
@@ -5644,16 +7865,6 @@
     "itemId": "F-M04-08"
    },
    {
-    "reason": "security-not-verified",
-    "detail": "F-M05-06 Only rights-cleared lyrics are shown",
-    "itemId": "F-M05-06"
-   },
-   {
-    "reason": "core-not-verified",
-    "detail": "F-M05-07 Playback and reservations work without lyrics",
-    "itemId": "F-M05-07"
-   },
-   {
     "reason": "core-not-verified",
     "detail": "F-M07-01 The TV screen shows a QR code and a connection code",
     "itemId": "F-M07-01"
@@ -5725,16 +7936,6 @@
    },
    {
     "reason": "core-not-verified",
-    "detail": "S09 Lyrics display settings",
-    "itemId": "S09"
-   },
-   {
-    "reason": "core-not-verified",
-    "detail": "S10 Switch pronunciation lyrics",
-    "itemId": "S10"
-   },
-   {
-    "reason": "core-not-verified",
     "detail": "S11 Create a TV room",
     "itemId": "S11"
    },
@@ -5765,9 +7966,9 @@
    }
   ],
   "warnings": [
-   "핵심이 아닌 기능 55개에 아직 통과한 테스트가 없음 / 55 non-core feature(s) have no passing test yet",
+   "핵심이 아닌 기능 36개에 아직 통과한 테스트가 없음 / 36 non-core feature(s) have no passing test yet",
    "외부 서비스·계약이 필요한 항목 7개 / 7 item(s) need an external service or contract",
-   "실제 기기 확인이 남은 항목 17개 / 17 item(s) still need a real-device check"
+   "실제 기기 확인이 남은 항목 19개 / 19 item(s) still need a real-device check"
   ]
  }
 }

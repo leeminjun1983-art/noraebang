@@ -70,8 +70,8 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 | M02 검색 | `@gk/search`, `apps/server`, `apps/web/src/features/search` | 2 | ✅ (자동 테스트는 샘플 데이터 기준. 실제 YouTube 검색은 API 키가 있어야 확인됨 — X-M02-01) |
 | M03 재생 | `@gk/youtube-player`, `apps/web/src/features/player` | 2 | ✅ (자동 테스트는 가짜 플레이어 기준. 실제 재생은 실기기 검사 항목 D-M03-01~04) |
 | M04 예약 | `@gk/queue`, `apps/web/src/state/session.ts` | 2, 4 | 🔨 (혼자 부르기 완료. 여러 사용자 동시 예약의 서버 판정은 4단계 룸) |
-| M05 가사 | `@gk/lyrics` | 3 | 📝 |
-| M06 발음 가사 | `@gk/pronunciation` | 3 | 📝 |
+| M05 가사 | `@gk/lyrics`, `apps/server`, `apps/web/src/features/lyrics` | 3 | ✅ (내장 전통곡 7곡 + 운영자 등록 가사. 상용 곡 가사는 라이선스 계약이 있어야 함 — X-M05-01) |
+| M06 발음 가사 | `@gk/pronunciation`, `apps/server`, `apps/web/src/features/lyrics` | 3 | ✅ (변환기 6종. 그 밖의 언어 쌍은 "미지원"으로 표시하고 원문만 보여 줌) |
 | M07 TV·QR 리모컨 | `@gk/tv-remote`, `@gk/rooms` | 4 | 📝 (방향키 이동 로직만 있음) |
 | M08 룸 | `@gk/rooms`, `apps/server` | 4 | 📝 |
 | M09 무선 마이크(실험) | `@gk/microphone` | 6 | 📝 |
@@ -79,7 +79,7 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 | M11 스킨 | `@gk/themes`, `@gk/ui` | 1 | ✅ (TV 전용 배치는 4단계) |
 | M12 댄스 코치 | `@gk/dance-coach` | 5 | 📝 |
 | M13 댄스 캐릭터 | `@gk/dance-characters` | 5 | 📝 |
-| M14 관리자 | `apps/admin`, `@gk/settings`, `apps/server` | 1~7 | 🔨 (인증·설정·이력·검수 결과·오류·사용량·노래 검색 설정. 나머지 모듈별 설정 화면은 각 단계에서 추가) |
+| M14 관리자 | `apps/admin`, `@gk/settings`, `apps/server` | 1~7 | 🔨 (인증·설정·이력·검수 결과·오류·사용량·노래 검색·가사·발음 가사. 안무·캐릭터·광고 화면은 해당 단계에서 추가) |
 | M15 광고 | `@gk/advertising` | 6 | 📝 |
 | M16 자동 검수 | `@gk/quality-check`, `scripts/qa-*.ts`, `tests/` | 1~7 | ✅ (기능이 늘 때마다 테스트 추가) |
 | M17 사용자 설정 | `@gk/user-prefs`, `apps/web/src/state`, `apps/web/src/features/library` | 1~2 | ✅ (설정 저장·초기화, 즐겨찾기, 최근 재생·최근 검색) |
@@ -123,18 +123,40 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 - 혼자 쓸 때는 브라우저가 이 함수를 실행하고 결과를 저장합니다(`apps/web/src/state/session.ts`, DECISIONS D-023). 룸(4단계)에서는 서버가 같은 함수를 실행하며, 동시에 들어온 요청의 순서는 서버가 정합니다.
 - 오류 코드: `QUEUE_DUPLICATE`, `QUEUE_FULL`, `QUEUE_ITEM_NOT_FOUND`, `QUEUE_INVALID_MOVE`, `QUEUE_INVALID_VIDEO`, `QUEUE_STALE`.
 
-### M05 가사 (`@gk/lyrics`) — F-M05-01~08 (계획)
-- 공개 인터페이스: `parseLrc()`, `serializeLrc()`, `findActiveLine()`, 내장 가사 목록(저작권이 소멸한 전통곡만).
-- 데이터: `LyricsDocument { lines[{ timeMs | null, text }], language, synced, source { kind, license, attribution } }`.
-- 서버: `GET /api/lyrics`, 관리자 등록 API. 등록 시 사용 권한 확인 항목이 필수입니다. 가사가 없으면 빈 결과를 돌려주고 재생·예약에는 영향이 없습니다.
-- 오류 코드: `LYRICS_INVALID_LRC`, `LYRICS_LICENSE_REQUIRED`.
+### M05 가사 (`@gk/lyrics`) — F-M05-01~08
+- 공개 인터페이스(`@gk/lyrics`): `parseLrc()`·`serializeLrc()`(LRC 형식 읽기·쓰기, 고칠 점은 경고 목록으로 돌려줌), `findActiveLine()`(재생 시간 → 지금 줄), `clampOffset()`, 읽기 표기 `parseRuby()`·`readLine()`·`stripRuby()`(일본어 가사의 `漢字《かんじ》`), 내장 가사 `BUILTIN_SONGS`·`findBuiltinLyrics()`, 응답 검사 `readLyricsResponse()`. 브라우저용 가벼운 입구는 `@gk/lyrics/client`(내장 가사 본문과 LRC 해석기를 싣지 않음).
+- 데이터: `LyricsDocument { id, title, artist, language, synced, lines[{ timeMs | null, text }], source { kind(builtin/operator/provider), rights, attribution } }`. `rights`는 표시 근거 4종(`public-domain` 저작권 소멸 / `licensed` 계약 / `own-work` 직접 쓴 가사 / `open-license` 공개 라이선스)입니다. 근거와 출처 문구가 없는 가사는 저장도 표시도 하지 않습니다(DECISIONS D-029).
+- 가사를 찾는 순서: ① 운영자가 그 영상에 연결해 둔 가사(등록한 가사 또는 내장 곡) → ② 가사 제공 업체(연결돼 있고 켜져 있을 때) → ③ 영상 제목에서 추정한 곡명이 내장 곡 이름과 정확히 일치. 어느 것도 아니면 `lyrics: null`이고 화면은 "가사 없음"을 안내하며 재생·예약은 그대로 동작합니다.
+- 내장 가사: 저작권이 소멸한 전통곡 7곡(아리랑, Amazing Grace, Auld Lang Syne, Twinkle Twinkle Little Star, さくらさくら, 故郷, 茉莉花). 모두 시간 정보가 없어 "싱크 미지원"으로 표시합니다. 운영자가 `lyrics.config`로 끌 수 있습니다.
+- 가사 제공 업체: 앱에 들어 있는 업체는 없습니다(계약 필요, X-M05-01). 꽂는 자리는 `LicensedLyricsProvider { id, name, find(query, signal) }`(`@gk/lyrics`)이고, 서버는 `apps/server/src/providers/lyrics-provider.ts`의 `connectLyricsProvider()`가 돌려주는 업체를 씁니다(지금은 항상 없음). 업체의 답은 `providerDocument()`가 검사하며(표시 근거·출처 문구·크기), 실패·시간 초과(4초)는 노래하는 사람에게 전달되지 않습니다. 업체의 가사와 발음 표기는 메모리에만 두고 DB에 쓰지 않습니다(DECISIONS D-038).
+- 설정: `lyrics.config { builtinEnabled, providerEnabled }`.
+- 싱크: 줄 단위. 시간 정보가 있는 가사는 재생 위치(0.2초마다 확인)에 맞는 줄을 강조하고 가운데로 옮깁니다. 영상별 보정값(±30초)은 브라우저에 저장합니다(`@gk/user-prefs`). 사용자가 직접 스크롤하면 4초 동안 자동 이동을 멈춥니다.
+- 서버 API: `GET /api/lyrics?videoId=&title=&artist=` → `{ lyrics, matchedBy, pronunciation }`. `matchedBy`는 `video`(운영자 연결) / `provider`(제공 업체) / `title`(내장 곡 제목 일치)입니다. 관리자: `GET/POST /api/admin/lyrics`, `GET/PUT/DELETE /api/admin/lyrics/:id`, `PUT/DELETE /api/admin/lyrics/bindings/:videoId`(내장 곡에 영상 연결). 저장할 때마다 "표시할 권리가 있음" 확인이 필수이며 변경은 이력에 남습니다.
+- 데이터 저장: `lyrics`(가사 본문·표시 근거·출처), `lyrics_videos`(영상 ↔ 가사 연결).
+- 오류 코드: `LYRICS_INVALID_LRC`, `LYRICS_LICENSE_REQUIRED`, `LYRICS_NOT_FOUND`. 관리자가 가사 기능을 끄면 `FEATURE_DISABLED`(403). 오류 기록에만 남는 코드: `LYRICS_PROVIDER_FAILED`, `LYRICS_PROVIDER_BAD_ANSWER`.
 
-### M06 발음 가사 (`@gk/pronunciation`) — F-M06-01~13 (계획)
-- 공개 인터페이스: `PronunciationAdapter { source, target, level, convert() }`, 지원 표(`supportMatrix`), `detectLanguage()`.
-- 변환기: 일본어→한글, 일본어→로마자(형태소 사전 kuromoji), 한국어→로마자, 한국어→가타카나(규칙 기반), 영어→한글(CMU 발음 사전 기반), 중국어→병음(pinyin-pro).
-- 서버: `POST /api/pronunciation`(캐시 `pronunciation_cache`, 관리자 수정 `pronunciation_overrides` 우선 적용), 사용자 수정 제안 접수.
-- 번역이 아니라 "읽는 소리"를 사용자의 문자로 적는 기능이며, 정확도를 보장한다고 표시하지 않습니다.
-- 오류 코드: `PRONUNCIATION_UNSUPPORTED_PAIR`, `PRONUNCIATION_TOO_LONG`.
+### M06 발음 가사 (`@gk/pronunciation`) — F-M06-01~13
+- 번역이 아니라 **가사의 소리를 사용자가 읽을 수 있는 문자로 옮겨 적는** 기능입니다. 정확도를 보장한다고 표시하지 않으며, 발음 가사가 보일 때마다 "자동 생성된 참고용" 안내와 변환기별 알려진 한계를 함께 보여 줍니다.
+- 나눠 내보내기: `@gk/pronunciation`(브라우저에서도 쓰는 지원 표 `ADAPTERS`·`describePair()`·`convertibleTargets()`·`defaultTargetFor()`와 응답 검사 — 사전 없음), `@gk/pronunciation/engine`(변환기 6종의 규칙 — 사전은 밖에서 넣어 줌), `@gk/pronunciation/server`(Node 전용: 사전 3종을 처음 쓸 때 불러옴).
+- 변환기와 지원 수준:
+
+| 변환기 | 방식 | 수준 |
+| --- | --- | --- |
+| 일본어 → 한글 (`ja-hangul`) | 형태소 분석(kuromoji + IPADIC)으로 한자 읽기 → 가나 → 한글 | 지원 |
+| 일본어 → 로마자 (`ja-latin`) | 같은 읽기 → 헵번식 로마자 | 지원 |
+| 한국어 → 로마자 (`ko-latin`) | 표준 발음 규칙(연음·비음화·유음화·구개음화·ㅎ 축약) → 국어의 로마자 표기법 | 지원 |
+| 한국어 → 가타카나 (`ko-katakana`) | 같은 발음 규칙 → 가타카나 | 제한 지원(가타카나로 구분할 수 없는 소리가 있음) |
+| 영어 → 한글 (`en-hangul`) | CMU 발음 사전의 소리 → 외래어 표기법. 사전에 없는 낱말만 철자로 추정(화면에 표시) | 지원 |
+| 중국어 → 병음 (`zh-latin`) | pinyin-pro 사전 → 성조 부호가 붙은 병음 | 지원 |
+
+- 지원 수준은 `supported` / `limited` / `unsupported`(변환기 없음 — 원문만 표시) / `same`(이미 그 문자로 쓰인 가사) 네 가지이며 화면에 그대로 표시합니다. 다른 문자로 몰래 바꿔 보여 주지 않습니다(DECISIONS D-033).
+- 어떤 문자로 보여 줄지는 **앱 표시 언어**가 정합니다(한국어 앱 → 한글, 일본어 앱 → 가타카나, 그 밖 → 로마자가 기본. 위치는 쓰지 않음). 사용자가 언제든 바꿀 수 있고 선택은 브라우저에 저장됩니다. 운영자는 언어별 기본 문자를 바꿀 수 있습니다.
+- 적용 순서: 줄 수정(운영자) → 낱말 수정(운영자) → 변환기. 변환 결과는 `pronunciation_cache`에 저장해 다시 계산하지 않으며, 수정·설정이 바뀌면 해당 캐시를 지웁니다.
+- 서버 API: `GET /api/lyrics/:id/pronunciation?target=`(서비스가 가진 가사만 변환 — 방문자가 보낸 글을 변환하는 API는 없음), `POST /api/lyrics/:id/suggestions`(사용자 수정 제안: 익명, 방문자당 분당 6건, 대기 500건까지). 관리자: `GET /api/admin/pronunciation/status`, `GET/PUT /api/admin/pronunciation/overrides`, `DELETE …/overrides/:id`, `GET …/lines`(가사 한 곡의 줄별 현재 표기), `GET …/suggestions`, `POST …/suggestions/:id/review`(반영 / 거절), `POST …/preview`(운영자가 넣은 글을 시험 변환), `POST …/cache/clear`.
+- 데이터 저장: `pronunciation_cache`, `pronunciation_overrides`(낱말·줄 수정), `pronunciation_suggestions`(사용자 제안. 결정된 제안은 90일 뒤 삭제).
+- 설정: `pronunciation.config { disabledAdapters, defaults, fallback }`(변환기별 끄기, 언어별 기본 문자, 기본 문자 대체값).
+- 오류 코드: `PRONUNCIATION_UNAVAILABLE`(사전을 불러오지 못함 — 원문은 계속 표시), `SUGGESTIONS_FULL`, `SUGGESTION_REJECTED`.
+- 사전은 서버에서만, 처음 쓸 때 불러옵니다(메모리 사용량은 [DEPLOYMENT.md](./DEPLOYMENT.md) 참고). 브라우저에는 사전을 싣지 않습니다.
 
 ### M07 TV·QR 리모컨 / M08 룸 (`@gk/rooms`, `@gk/tv-remote`) — F-M07-01~08, F-M08-01~08 (계획)
 - 공개 인터페이스: `roomReducer()`(룸 상태 = 참여자 + 예약 + 재생 상태 + 화면 설정), 통신 규약(`hello`/`welcome`/`action`/`state`/`error`/`ended`), 권한 표(호스트·게스트).
@@ -164,7 +186,7 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 ### M14 관리자 (`apps/admin`, `@gk/settings`) — F-M14-01~10
 - 인증: 비밀번호는 환경변수(`ADMIN_PASSWORD` 12자 이상 또는 `ADMIN_PASSWORD_HASH`). 기본 계정 없음. 로그인 5회 실패 시 15분 잠금.
 - 세션: httpOnly·SameSite=Strict 쿠키(`/api/admin` 경로 한정). 변경 요청은 허용된 출처 + 전용 헤더가 있어야 합니다.
-- 화면: 서비스 상태, 기능 켜기·끄기, 노래 검색(제공자 상태·사용량·캐시, 우선순위·제외 규칙, 국가별 키워드, 순위 미리보기), 스킨, 검수 결과, 오류 기록, API 사용량, 변경 이력, 전체 설정(JSON 편집·기본값 복원). 나머지 모듈별 설정 화면은 해당 단계에서 추가합니다.
+- 화면: 서비스 상태, 기능 켜기·끄기, 노래 검색(제공자 상태·사용량·캐시, 우선순위·제외 규칙, 국가별 키워드, 순위 미리보기), 가사(제공 업체 연결 상태·끄기, 등록·수정·삭제, 영상 연결, 내장 가사 보기·끄기), 발음 가사(변환기 상태·끄기, 언어별 기본 문자, 시험 변환, 낱말·줄 수정, 사용자 제안 검토, 변환 캐시), 스킨, 검수 결과, 오류 기록, API 사용량, 변경 이력, 전체 설정(JSON 편집·기본값 복원). 안무·캐릭터·광고 화면은 해당 단계에서 추가합니다.
 
 ### M15 광고 (`@gk/advertising`) — F-M15-01~04 (계획)
 - 관리자가 광고 영역과 자체 홍보 문구를 관리합니다. YouTube 플레이어와 조작 버튼 위에는 절대 올리지 않습니다. 광고 제공자가 없어도 정상 동작합니다.
@@ -195,13 +217,15 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 | `GET /api/health`, `GET /api/version`, `GET /api/config` | 상태, 버전, 브라우저용 공개 설정(비밀값 없음) |
 | `POST /api/errors` | 브라우저 오류 보고 |
 | `GET /api/search`, `GET /api/search/home`, `GET /api/videos/:id` | 노래 검색, 첫 화면 추천, 링크로 추가할 영상 확인 |
+| `GET /api/lyrics`, `GET /api/lyrics/:id/pronunciation`, `POST /api/lyrics/:id/suggestions` | 영상의 가사, 발음 가사, 발음 수정 제안 |
 | `POST /api/admin/login`, `POST /api/admin/logout`, `GET /api/admin/session` | 관리자 인증 |
 | `GET /api/admin/status` | 서비스 상태 |
 | `GET/PUT /api/admin/settings/:key`, `POST …/reset`, `POST /api/admin/settings/reset-all` | 설정 조회·변경·기본값 복원 |
 | `GET /api/admin/audit`, `GET/DELETE /api/admin/errors`, `GET /api/admin/usage`, `GET /api/admin/qa` | 변경 이력, 오류 기록, API 사용량, 검수 결과 |
 | `GET /api/admin/search/status`, `GET /api/admin/search/preview`, `POST /api/admin/search/cache/clear` | 검색 제공자 상태·사용량, 순위 미리보기, 검색 캐시 비우기 |
+| `/api/admin/lyrics…`, `/api/admin/pronunciation/…` | 가사 등록·영상 연결, 발음 변환기 상태·수정·제안 검토·시험 변환 (5장 M05·M06 참고) |
 
-- DB 테이블(현재): `settings`, `audit_log`, `admin_sessions`, `error_log`, `api_usage`, `search_cache`, `schema_migrations`.
+- DB 테이블(현재): `settings`, `audit_log`, `admin_sessions`, `error_log`, `api_usage`, `search_cache`, `lyrics`, `lyrics_videos`, `pronunciation_cache`, `pronunciation_overrides`, `pronunciation_suggestions`, `schema_migrations`.
 - DB는 `Db` 인터페이스 뒤에 있고 PostgreSQL(`pg`)과 내장 DB(PGlite) 두 구현이 있습니다. `DATABASE_URL`이 없으면 내장 DB를 씁니다(서버 1대 전용).
 
 ## 7. 사용자 화면 (apps/web)
@@ -211,12 +235,13 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 
 | 화면 폭 | 배치 |
 | --- | --- |
-| 휴대폰 (768px 미만) | 영상을 위에 고정 + 아래 탭(검색 / 예약 목록 / 보관함)으로 한 영역씩 표시 |
-| 태블릿 (768px 이상) | 2열: 왼쪽에 플레이어와 예약 목록, 오른쪽에 검색·보관함 |
-| PC·TV (1280px 이상) | 3열: 검색·보관함 / 플레이어 / 예약 목록 |
+| 휴대폰 (768px 미만) | 영상을 위에 고정 + 아래 탭(검색 / 예약 목록 / 가사 / 보관함)으로 한 영역씩 표시. 노래하는 중에 가사 탭을 열면 머리글을 숨겨 가사 줄 수를 늘림 |
+| 태블릿 (768px 이상) | 2열: 왼쪽에 플레이어와 예약 목록, 오른쪽에 검색 / 보관함 / 가사 (보기 전환) |
+| PC·TV (1280px 이상) | 3열: 검색·보관함 / 플레이어와 그 아래 가사 / 예약 목록 |
 
-- 화면 구성 파일: `features/stage`(배치와 하단 탭), `features/search`(검색창, 결과, 추천, 링크로 추가), `features/player`(플레이어, 현재 곡, 오류·자동 재생 차단·끝남 안내), `features/queue`(예약 목록), `features/library`(즐겨찾기, 최근 재생).
-- 상태(zustand): `usePrefs`(사용자 설정), `useConfig`(서버 공개 설정 — 실패하면 저장된 값·기본값으로 동작), `useSession`(예약 목록과 현재 곡, 브라우저에 저장), `useSearch`(검색 요청과 결과, 늦게 도착한 이전 검색 결과는 버림), `usePlayer`(플레이어 상태), `useLibrary`(즐겨찾기·최근 기록), `useUi`(보고 있는 탭).
+- 화면 구성 파일: `features/stage`(배치와 하단 탭), `features/search`(검색창, 결과, 추천, 링크로 추가), `features/player`(플레이어, 현재 곡, 오류·자동 재생 차단·끝남 안내), `features/queue`(예약 목록), `features/library`(즐겨찾기, 최근 재생), `features/lyrics`(가사 패널, 가사 줄, 가사 설정 창, 발음 수정 제안 창).
+- 가사는 영상 위에 겹쳐 그리지 않습니다(YouTube 플레이어를 가리지 않음). 보기 방식은 원문 / 발음 / 둘 다 / 숨김이며, 글자 크기·줄 간격·배경 투명도·강조 색·발음 글자 크기·싱크 보정을 바꿀 수 있습니다. 가사 줄 부품(`LyricsLines`)은 4단계 TV 화면에서 다시 씁니다.
+- 상태(zustand): `usePrefs`(사용자 설정), `useConfig`(서버 공개 설정 — 실패하면 저장된 값·기본값으로 동작), `useSession`(예약 목록과 현재 곡, 브라우저에 저장), `useSearch`(검색 요청과 결과, 늦게 도착한 이전 검색 결과는 버림), `usePlayer`(플레이어 상태), `useLyrics`(지금 곡의 가사와 발음 가사, 영상별 싱크 보정 — 곡이 바뀐 뒤 늦게 도착한 답은 버림), `useLibrary`(즐겨찾기·최근 기록), `useUi`(보고 있는 탭).
 - 흐름: 검색 → "지금 재생" 또는 "예약" → 재생 → 끝나면 다음 예약곡 자동 재생 → 예약이 없으면 "모든 노래가 끝났습니다" 화면과 검색 안내. 자동 재생이 막히면 큰 재생 버튼을 보여줍니다.
 - 앱 코드가 뜨기 전에 실행되는 짧은 시작 스크립트가 저장된 스킨을 적용하고, 초기 오류와 시작 실패(15초)를 감지해 사용자에게 알리고 서버에 보고합니다.
 

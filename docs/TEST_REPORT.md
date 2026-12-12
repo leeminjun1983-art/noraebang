@@ -2,10 +2,10 @@
 
 > 이 문서는 자동으로 만들어집니다 (`pnpm qa`). 직접 고치지 마세요 — 다음 검수 때 덮어씁니다.
 
-- 검수 시각: 2026-12-12T07:22:38.343Z
-- 코드 버전: `48e31513d9df` (소스 지문 `142b45a912a8d2b2`)
+- 검수 시각: 2026-12-12T12:55:30.522Z
+- 코드 버전: `83e85820beb0+uncommitted` (소스 지문 `02aff51f97f6f88f`)
 - 앱 버전: 0.1.0
-- **배포 판정: ⛔ 배포 차단 (사유 25건)**
+- **배포 판정: ⛔ 배포 차단 (사유 21건)**
 
 판정 표시: ✅ 통과 · ❌ 실패 · ⬜ 미실행(아직 구현되지 않았거나 테스트가 없음) · 🔑 외부 서비스 설정 필요 · 📱 실기기 검사 필요
 
@@ -13,26 +13,26 @@
 
 | 단계 | 결과 | 소요 시간 | 비고 |
 | --- | --- | --- | --- |
-| 타입 검사 (typecheck) | ✅ 성공 | 5.8초 |  |
-| 코드 규칙 검사 (lint) | ✅ 성공 | 2.5초 |  |
-| 단위·통합 테스트 (vitest) | ✅ 성공 | 30.1초 |  |
-| 운영용 빌드 (build) | ✅ 성공 | 7.3초 |  |
-| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 160.1초 |  |
+| 타입 검사 (typecheck) | ✅ 성공 | 7.0초 |  |
+| 코드 규칙 검사 (lint) | ✅ 성공 | 3.4초 |  |
+| 단위·통합 테스트 (vitest) | ✅ 성공 | 46.1초 |  |
+| 운영용 빌드 (build) | ✅ 성공 | 12.1초 |  |
+| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 263.5초 |  |
 | 실기기 검사 기록 확인 (device sign-offs) | ✅ 성공 | 0.0초 |  |
 
 ## 2. 자동 테스트 합계
 
-전체 394건 — 통과 394 · 실패 0 · 건너뜀 0
+전체 704건 — 통과 704 · 실패 0 · 건너뜀 0
 
 ## 3. 항목별 판정 합계
 
 | 판정 | 건수 |
 | --- | --- |
-| ✅ 통과 | 82 |
+| ✅ 통과 | 105 |
 | ❌ 실패 | 0 |
-| ⬜ 미실행 | 80 |
+| ⬜ 미실행 | 57 |
 | 🔑 외부 서비스 설정 필요 | 7 |
-| 📱 실기기 검사 필요 | 17 |
+| 📱 실기기 검사 필요 | 19 |
 
 ## 4. 모듈별 현황
 
@@ -42,8 +42,8 @@
 | M02 | 글로벌 노래 검색 | 2단계 | 12 | 12 | 0 | 0 | 2 | 0 |
 | M03 | YouTube 영상 재생 | 2단계 | 7 | 7 | 0 | 0 | 0 | 4 |
 | M04 | 예약 대기열 | 2단계 | 9 | 8 | 0 | 1 | 0 | 1 |
-| M05 | 원어 가사·싱크 | 3단계 | 8 | 0 | 0 | 8 | 1 | 0 |
-| M06 | 국가별 발음 가사 | 3단계 | 13 | 0 | 0 | 13 | 0 | 0 |
+| M05 | 원어 가사·싱크 | 3단계 | 8 | 8 | 0 | 0 | 1 | 1 |
+| M06 | 국가별 발음 가사 | 3단계 | 13 | 13 | 0 | 0 | 0 | 1 |
 | M07 | TV 연결·QR 리모컨 | 4단계 | 8 | 0 | 0 | 8 | 0 | 4 |
 | M08 | 다중 사용자 룸 | 4단계 | 8 | 0 | 0 | 8 | 0 | 1 |
 | M09 | 휴대폰 무선 마이크 (실험) | 6단계 | 5 | 0 | 0 | 5 | 1 | 2 |
@@ -63,8 +63,6 @@
 | 사유 | 내용 |
 | --- | --- |
 | 핵심 기능이 아직 검증되지 않음 | F-M04-08 여러 사용자가 동시에 예약해도 서버 기준으로 순서가 정해진다 |
-| 보안 관련 기능이 아직 검증되지 않음 | F-M05-06 사용 권한이 확인된 가사만 표시한다 |
-| 핵심 기능이 아직 검증되지 않음 | F-M05-07 가사가 없어도 재생과 예약은 정상 동작한다 |
 | 핵심 기능이 아직 검증되지 않음 | F-M07-01 TV 화면에 QR코드와 접속 코드를 표시한다 |
 | 핵심 기능이 아직 검증되지 않음 | F-M07-02 휴대폰 리모컨으로 검색·예약·대기열·재생·일시정지·다음 곡·가사 모드를 조작한다 |
 | 핵심 기능이 아직 검증되지 않음 | F-M07-03 실시간 양방향 통신으로 화면이 즉시 동기화된다 |
@@ -79,8 +77,6 @@
 | 보안 관련 기능이 아직 검증되지 않음 | F-M12-12 분석 결과는 참고용임을 알리고 카메라 영상을 서버에 저장하지 않는다 |
 | 보안 관련 기능이 아직 검증되지 않음 | F-M15-02 광고는 플레이어와 조작 버튼을 가리지 않는다 |
 | 핵심 기능이 아직 검증되지 않음 | F-M15-03 광고 제공자가 없어도 서비스가 정상 동작한다 |
-| 핵심 기능이 아직 검증되지 않음 | S09 가사 표시 설정 |
-| 핵심 기능이 아직 검증되지 않음 | S10 발음 가사 전환 |
 | 핵심 기능이 아직 검증되지 않음 | S11 TV 룸 생성 |
 | 핵심 기능이 아직 검증되지 않음 | S12 QR 리모컨 연결 |
 | 핵심 기능이 아직 검증되지 않음 | S13 여러 사용자 동시 예약 |
@@ -90,9 +86,9 @@
 
 참고 사항:
 
-- 핵심이 아닌 기능 55개에 아직 통과한 테스트가 없음 / 55 non-core feature(s) have no passing test yet
+- 핵심이 아닌 기능 36개에 아직 통과한 테스트가 없음 / 36 non-core feature(s) have no passing test yet
 - 외부 서비스·계약이 필요한 항목 7개 / 7 item(s) need an external service or contract
-- 실제 기기 확인이 남은 항목 17개 / 17 item(s) still need a real-device check
+- 실제 기기 확인이 남은 항목 19개 / 19 item(s) still need a real-device check
 
 ## 6. 실패 기록
 
@@ -157,32 +153,32 @@
 
 | 번호 | 기능 | 구분 | 판정 | 연결된 테스트 | 비고 |
 | --- | --- | --- | --- | --- | --- |
-| F-M05-01 | 가사 패널은 영상과 독립적이며 원문·발음·동시·숨김 모드를 지원한다 |  | ⬜ 미실행 | 0건 |  |
-| F-M05-02 | 글자 크기·줄 간격·배경 투명도·강조 색을 조절할 수 있다 |  | ⬜ 미실행 | 0건 |  |
-| F-M05-03 | 시간 정보가 있으면 현재 줄을 강조한다 |  | ⬜ 미실행 | 0건 |  |
-| F-M05-04 | 시간 정보가 없으면 일반 가사와 "싱크 미지원" 안내를 보여준다 |  | ⬜ 미실행 | 0건 |  |
-| F-M05-05 | 영상별 싱크 오프셋을 조정하고 저장한다 |  | ⬜ 미실행 | 0건 |  |
-| F-M05-06 | 사용 권한이 확인된 가사만 표시한다 | 보안 | ⬜ 미실행 | 0건 |  |
-| F-M05-07 | 가사가 없어도 재생과 예약은 정상 동작한다 | 핵심 | ⬜ 미실행 | 0건 |  |
-| F-M05-08 | 관리자가 LRC 형식 가사를 등록할 수 있다 |  | ⬜ 미실행 | 0건 |  |
+| F-M05-01 | 가사 패널은 영상과 독립적이며 원문·발음·동시·숨김 모드를 지원한다 |  | ✅ 통과 | 3건 |  |
+| F-M05-02 | 글자 크기·줄 간격·배경 투명도·강조 색을 조절할 수 있다 |  | ✅ 통과 | 4건 |  |
+| F-M05-03 | 시간 정보가 있으면 현재 줄을 강조한다 |  | ✅ 통과 | 7건 |  |
+| F-M05-04 | 시간 정보가 없으면 일반 가사와 "싱크 미지원" 안내를 보여준다 |  | ✅ 통과 | 3건 |  |
+| F-M05-05 | 영상별 싱크 오프셋을 조정하고 저장한다 |  | ✅ 통과 | 4건 |  |
+| F-M05-06 | 사용 권한이 확인된 가사만 표시한다 | 보안 | ✅ 통과 | 16건 |  |
+| F-M05-07 | 가사가 없어도 재생과 예약은 정상 동작한다 | 핵심 | ✅ 통과 | 5건 |  |
+| F-M05-08 | 관리자가 LRC 형식 가사를 등록할 수 있다 |  | ✅ 통과 | 10건 |  |
 
 ### M06 국가별 발음 가사
 
 | 번호 | 기능 | 구분 | 판정 | 연결된 테스트 | 비고 |
 | --- | --- | --- | --- | --- | --- |
-| F-M06-01 | 일본어 → 한글 발음 |  | ⬜ 미실행 | 0건 |  |
-| F-M06-02 | 일본어 → 로마자 |  | ⬜ 미실행 | 0건 |  |
-| F-M06-03 | 한국어 → 로마자 |  | ⬜ 미실행 | 0건 |  |
-| F-M06-04 | 한국어 → 가타카나 |  | ⬜ 미실행 | 0건 |  |
-| F-M06-05 | 영어 → 한글 (철자 치환이 아닌 발음 사전 기반) |  | ⬜ 미실행 | 0건 |  |
-| F-M06-06 | 중국어 → 병음 |  | ⬜ 미실행 | 0건 |  |
-| F-M06-07 | 언어 쌍별 지원 수준을 표시하고, 미지원 쌍은 원문과 상태를 안내한다 |  | ⬜ 미실행 | 0건 |  |
-| F-M06-08 | 발음 켜기·끄기, 표시 문자 변경, 크기 조절, 줄 단위 동기화 |  | ⬜ 미실행 | 0건 |  |
-| F-M06-09 | 변환 결과를 캐시한다 |  | ⬜ 미실행 | 0건 |  |
-| F-M06-10 | 관리자가 수정한 발음을 우선 적용한다 |  | ⬜ 미실행 | 0건 |  |
-| F-M06-11 | 사용자가 발음 수정을 제안할 수 있다 |  | ⬜ 미실행 | 0건 |  |
-| F-M06-12 | 위치보다 앱 표시 언어를 기준으로 발음 문자를 고른다 |  | ⬜ 미실행 | 0건 |  |
-| F-M06-13 | 발음 변환 정확도를 보장한다고 표시하지 않는다 (참고용 안내) |  | ⬜ 미실행 | 0건 |  |
+| F-M06-01 | 일본어 → 한글 발음 |  | ✅ 통과 | 3건 |  |
+| F-M06-02 | 일본어 → 로마자 |  | ✅ 통과 | 5건 |  |
+| F-M06-03 | 한국어 → 로마자 |  | ✅ 통과 | 46건 |  |
+| F-M06-04 | 한국어 → 가타카나 |  | ✅ 통과 | 46건 |  |
+| F-M06-05 | 영어 → 한글 (철자 치환이 아닌 발음 사전 기반) |  | ✅ 통과 | 63건 |  |
+| F-M06-06 | 중국어 → 병음 |  | ✅ 통과 | 2건 |  |
+| F-M06-07 | 언어 쌍별 지원 수준을 표시하고, 미지원 쌍은 원문과 상태를 안내한다 |  | ✅ 통과 | 11건 |  |
+| F-M06-08 | 발음 켜기·끄기, 표시 문자 변경, 크기 조절, 줄 단위 동기화 |  | ✅ 통과 | 3건 |  |
+| F-M06-09 | 변환 결과를 캐시한다 |  | ✅ 통과 | 1건 |  |
+| F-M06-10 | 관리자가 수정한 발음을 우선 적용한다 |  | ✅ 통과 | 5건 |  |
+| F-M06-11 | 사용자가 발음 수정을 제안할 수 있다 |  | ✅ 통과 | 4건 |  |
+| F-M06-12 | 위치보다 앱 표시 언어를 기준으로 발음 문자를 고른다 |  | ✅ 통과 | 5건 |  |
+| F-M06-13 | 발음 변환 정확도를 보장한다고 표시하지 않는다 (참고용 안내) |  | ✅ 통과 | 2건 |  |
 
 ### M07 TV 연결·QR 리모컨
 
@@ -237,7 +233,7 @@
 | F-M11-02 | 색상·글꼴·간격·둥근 정도·그림자·움직임을 디자인 토큰으로 정의하고 대비를 자동 검사한다 |  | ✅ 통과 | 7건 |  |
 | F-M11-03 | 스킨 선택을 브라우저에 저장하고 첫 화면부터 적용한다 |  | ✅ 통과 | 4건 |  |
 | F-M11-04 | 관리자가 스킨 사용 여부·기본 스킨·색상을 관리하며 읽기 어려운 색은 거부된다 |  | ✅ 통과 | 2건 |  |
-| F-M11-05 | 스킨이나 화면 크기를 바꿔도 화면이 잘리거나 가로로 밀리지 않는다 |  | ✅ 통과 | 49건 |  |
+| F-M11-05 | 스킨이나 화면 크기를 바꿔도 화면이 잘리거나 가로로 밀리지 않는다 |  | ✅ 통과 | 73건 |  |
 | F-M11-06 | TV 화면은 같은 디자인 토큰으로 별도 배치를 쓴다 |  | ⬜ 미실행 | 0건 |  |
 
 ### M12 댄스 코치
@@ -274,14 +270,14 @@
 | --- | --- | --- | --- | --- | --- |
 | F-M14-01 | 관리자 화면은 인증이 필요하다 (기본 계정 없음, 반복 실패 시 잠금) | 핵심·보안 | ✅ 통과 | 9건 |  |
 | F-M14-02 | 설정 입력값을 검증한다 |  | ✅ 통과 | 13건 |  |
-| F-M14-03 | 설정 변경이 서비스에 반영된다 |  | ✅ 통과 | 9건 |  |
-| F-M14-04 | 설정 변경 이력을 남긴다 |  | ✅ 통과 | 1건 |  |
-| F-M14-05 | 잘못된 설정은 저장되지 않고, 저장된 값이 손상돼도 기본값으로 동작한다 | 핵심 | ✅ 통과 | 8건 |  |
+| F-M14-03 | 설정 변경이 서비스에 반영된다 |  | ✅ 통과 | 11건 |  |
+| F-M14-04 | 설정 변경 이력을 남긴다 |  | ✅ 통과 | 2건 |  |
+| F-M14-05 | 잘못된 설정은 저장되지 않고, 저장된 값이 손상돼도 기본값으로 동작한다 | 핵심 | ✅ 통과 | 9건 |  |
 | F-M14-06 | 기본값으로 복원할 수 있다 |  | ✅ 통과 | 1건 |  |
 | F-M14-07 | 관리자 화면을 휴대폰 크기에서도 쓸 수 있다 |  | ✅ 통과 | 4건 |  |
 | F-M14-08 | 기능별 완료 상태와 검수 결과를 관리자 화면에 표시한다 |  | ✅ 통과 | 6건 |  |
 | F-M14-09 | 서비스 상태·API 사용량·배포 버전을 표시한다 |  | ✅ 통과 | 2건 |  |
-| F-M14-10 | 검색·발음·가사·안무·캐릭터·광고 설정을 관리자 화면에서 관리한다 |  | ✅ 통과 | 2건 |  |
+| F-M14-10 | 검색·발음·가사·안무·캐릭터·광고 설정을 관리자 화면에서 관리한다 |  | ✅ 통과 | 8건 |  |
 
 ### M15 광고·수익화
 
@@ -301,7 +297,7 @@
 | F-M16-03 | 실패 시 오류 메시지·재현 방법·첨부·시각·코드 버전을 기록한다 |  | ✅ 통과 | 2건 |  |
 | F-M16-04 | 주요 기능 실패·보안 문제·필수 설정 누락 시 배포를 차단한다 | 핵심 | ✅ 통과 | 16건 |  |
 | F-M16-05 | 실기기 검사 항목을 따로 추적한다 |  | ✅ 통과 | 4건 |  |
-| F-M16-06 | 휴대폰·태블릿·PC·TV 화면 크기에서 화면 검사를 한다 |  | ✅ 통과 | 51건 |  |
+| F-M16-06 | 휴대폰·태블릿·PC·TV 화면 크기에서 화면 검사를 한다 |  | ✅ 통과 | 75건 |  |
 
 ### M17 사용자 설정·즐겨찾기·최근 기록
 
@@ -349,8 +345,8 @@
 | S06 | 예약 순서 변경 | ✅ 통과 | 1건 |  |
 | S07 | 재생 시작 | ✅ 통과 | 1건 |  |
 | S08 | 다음 곡 재생 | ✅ 통과 | 2건 |  |
-| S09 | 가사 표시 설정 | ⬜ 미실행 | 0건 |  |
-| S10 | 발음 가사 전환 | ⬜ 미실행 | 0건 |  |
+| S09 | 가사 표시 설정 | ✅ 통과 | 1건 |  |
+| S10 | 발음 가사 전환 | ✅ 통과 | 1건 |  |
 | S11 | TV 룸 생성 | ⬜ 미실행 | 0건 |  |
 | S12 | QR 리모컨 연결 | ⬜ 미실행 | 0건 |  |
 | S13 | 여러 사용자 동시 예약 | ⬜ 미실행 | 0건 |  |
@@ -387,6 +383,8 @@
 | D-M03-03 | 지역 제한·임베드 금지 영상 처리 | 📱 실기기 검사 필요 |  |
 | D-M03-04 | 작은 휴대폰에서 영상 고정과 안내 버튼 | 📱 실기기 검사 필요 |  |
 | D-M04-01 | 새로 고침 후 이어 부르기 | 📱 실기기 검사 필요 |  |
+| D-M05-01 | 실제 재생에 맞춘 가사 싱크 | 📱 실기기 검사 필요 |  |
+| D-M06-01 | 실제 기기 글꼴로 발음 가사 표시 | 📱 실기기 검사 필요 |  |
 | D-M07-01 | 스마트TV 브라우저에서 TV 모드 표시 | 📱 실기기 검사 필요 |  |
 | D-M07-02 | TV 리모컨 방향키 조작 | 📱 실기기 검사 필요 |  |
 | D-M07-03 | 휴대폰 카메라로 QR 접속 | 📱 실기기 검사 필요 |  |
@@ -402,11 +400,65 @@
 
 ## 11. 기능 번호와 연결되지 않은 테스트
 
-기능 번호 없이 실행된 테스트: 19건
+기능 번호 없이 실행된 테스트: 73건
 
 | 파일 | 테스트 | 결과 |
 | --- | --- | --- |
+| tests/integration/lyrics.test.ts | M05 lyrics: only words the service may show › the songs of the sample catalog that are traditional get their lyrics from a search result | passed |
+| tests/integration/lyrics.test.ts | M05 lyrics: only words the service may show › Japanese lyrics state the readings the songwriter chose; other languages keep 《 》 as written | passed |
+| tests/integration/lyrics.test.ts | M05 lyrics: only words the service may show › a built-in song can be bound to a video whose title does not name it, and the built-in songs can be switched off | passed |
+| tests/integration/lyrics.test.ts | M05 lyrics: only words the service may show › answers wrong input with a clear error instead of failing | passed |
+| tests/integration/lyrics.test.ts | M05 lyrics: the place where a licensed lyrics provider is connected › the operator can switch the provider off; its lyrics are gone at once | passed |
+| tests/integration/lyrics.test.ts | M05 lyrics: the place where a licensed lyrics provider is connected › refuses a provider with an id that cannot be used in logs and ids | passed |
+| tests/integration/lyrics.test.ts | M06 pronunciation lyrics through the API › changing registered lyrics makes a new conversion | passed |
+| tests/integration/lyrics.test.ts | M06 pronunciation lyrics through the API › refuses new suggestions while too many wait for a decision | passed |
+| tests/integration/lyrics.test.ts | M06 pronunciation lyrics through the API › only the operator can convert free text; visitors can only read registered lyrics | passed |
 | tests/integration/search.test.ts | M02 search API with the sample catalog › can be switched off by the operator without affecting "add by link" | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › keeps a well-formed answer as it is | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › readings are kept only where they can be drawn above the words | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › gives the plain words and where each reading applies | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
+| packages/pronunciation/src/api.test.ts | reading what a script can offer › keeps a well-formed entry | passed |
+| packages/pronunciation/src/api.test.ts | reading what a script can offer › unknown details are replaced by neutral values | passed |
+| packages/pronunciation/src/api.test.ts | reading converted lyrics › keeps a well-formed answer | passed |
+| packages/pronunciation/src/api.test.ts | reading converted lyrics › an answer for other lyrics, another script or another number of lines is ignored as a whole | passed |
+| packages/pronunciation/src/api.test.ts | reading converted lyrics › missing details of a line get neutral values | passed |
+| packages/pronunciation/src/engine.test.ts | lines that mix scripts › converts each part with the converter of its own language | passed |
+| packages/pronunciation/src/engine.test.ts | lines that mix scripts › reports how much of a line was converted and which words were guessed | passed |
+| packages/pronunciation/src/engine.test.ts | lines that mix scripts › Korean words in Korean lyrics shown in Hangul need no conversion | passed |
+| packages/pronunciation/src/engine.test.ts | loading › loads only the dictionaries the lyrics need | passed |
+| packages/pronunciation/src/engine.test.ts | readings stated by the lyrics › replace the dictionary reading of exactly those characters | passed |
+| packages/pronunciation/src/engine.test.ts | readings stated by the lyrics › a reading for part of a word keeps the rest of the word, and one over several words joins them | passed |
+| packages/pronunciation/src/english.test.ts | guessing words that are not in the dictionary › blackpink → B L AE K P IH NG K | passed |
+| packages/pronunciation/src/english.test.ts | guessing words that are not in the dictionary › time → T AY M | passed |
+| packages/pronunciation/src/english.test.ts | guessing words that are not in the dictionary › luv → L AH V | passed |
+| packages/pronunciation/src/english.test.ts | guessing words that are not in the dictionary › sky → S K AY | passed |
+| packages/pronunciation/src/english.test.ts | guessing words that are not in the dictionary › phone → F OW N | passed |
+| packages/pronunciation/src/english.test.ts | guessing words that are not in the dictionary › gives up on words without a vowel | passed |
+| packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › さくら → sakura / 사쿠라 | passed |
+| packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › やよい → yayoi / 야요이 | passed |
+| packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › ふるさと → furusato / 후루사토 | passed |
+| packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › とうきょう → toukyou / 토우쿄우 | passed |
+| packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › トーキョー → tookyoo / 토오쿄오 | passed |
+| packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › ラーメン → raamen / 라아멘 | passed |
+| packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › きっと → kitto / 킷토 | passed |
+| packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › ずっと → zutto / 즛토 | passed |
+| packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › まっちゃ → matcha / 맛차 | passed |
+| packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › がっこう → gakkou / 갓코우 | passed |
+| packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › さんぽ → sanpo / 삼포 | passed |
+| packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › げんき → genki / 겡키 | passed |
+| packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › おんな → onna / 온나 | passed |
+| packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › こんや → kon'ya / 콘야 | passed |
+| packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › にゃんこ → nyanko / 냥코 | passed |
+| packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › ちゅうい → chuui / 추우이 | passed |
+| packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › りょうり → ryouri / 료우리 | passed |
+| packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › チェック → chekku / 쳇쿠 | passed |
+| packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › ファイト → faito / 파이토 | passed |
+| packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › ウィンク → winku / 윙쿠 | passed |
+| packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › つづく → tsuzuku / 츠즈쿠 | passed |
+| packages/pronunciation/src/japanese.test.ts | operator corrections and unreadable words › a word the dictionary cannot read stays as written and is reported | passed |
 | packages/queue/src/queue.test.ts | M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › omits the region for countries the API does not know and retries without it when rejected | passed |
