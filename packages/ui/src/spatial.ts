@@ -1,0 +1,106 @@
+/**
+ * Spatial (D-pad) focus navigation for TV remotes and keyboards.
+ * `pickSpatialTarget` is pure geometry so it can be unit-tested without a browser.
+ */
+export type Direction = 'up' | 'down' | 'left' | 'right';
+
+export interface Box {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+const center = (b: Box) => ({ x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 });
+
+function overlap(aStart: number, aEnd: number, bStart: number, bEnd: number): number {
+  return Math.max(0, Math.min(aEnd, bEnd) - Math.max(aStart, bStart));
+}
+
+/**
+ * Choose the best candidate in the given direction, or -1 when there is none.
+ * Candidates sharing the row/column with the current element are strongly preferred, then distance.
+ */
+export function pickSpatialTarget(current: Box, candidates: readonly Box[], direction: Direction): number {
+  const c = center(current);
+  let best = -1;
+  let bestScore = Number.POSITIVE_INFINITY;
+  const horizontal = direction === 'left' || direction === 'right';
+
+  candidates.forEach((box, index) => {
+    const p = center(box);
+    const dx = p.x - c.x;
+    const dy = p.y - c.y;
+    // Must lie beyond the current element's edge in the travel direction.
+    const ahead =
+      direction === 'right' ? box.left >= current.right - 1 || dx > (current.right - current.left) / 2
+      : direction === 'left' ? box.right <= current.left + 1 || -dx > (current.right - current.left) / 2
+      : direction === 'down' ? box.top >= current.bottom - 1 || dy > (current.bottom - current.top) / 2
+      : box.bottom <= current.top + 1 || -dy > (current.bottom - current.top) / 2;
+    if (!ahead) return;
+
+    const primary = horizontal
+      ? direction === 'right' ? Math.max(0, box.left - current.right) : Math.max(0, current.left - box.right)
+      : direction === 'down' ? Math.max(0, box.top - current.bottom) : Math.max(0, current.top - box.bottom);
+    const aligned = horizontal ? overlap(current.top, current.bottom, box.top, box.bottom) : overlap(current.left, current.right, box.left, box.right);
+    const orthogonal = horizontal ? Math.abs(dy) : Math.abs(dx);
+    // Aligned candidates win; otherwise sideways distance is penalized more than forward distance.
+    const score = primary + (aligned > 0 ? 0 : orthogonal * 3 + 1000);
+    if (score < bestScore) {
+      bestScore = score;
+      best = index;
+    }
+  });
+  return best;
+}
+
+const FOCUSABLE =
+  'a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+
+const KEY_DIRECTION: Record<string, Direction> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+
+function isVisible(el: HTMLElement): boolean {
+  const rect = el.getBoundingClientRect();
+  return rect.width > 0 && rect.height > 0 && el.offsetParent !== null;
+}
+
+/** Handle one keydown. Returns true when focus was moved (the caller should preventDefault). */
+export function handleSpatialKey(event: KeyboardEvent, root: ParentNode = document): boolean {
+  const direction = KEY_DIRECTION[event.key];
+  if (!direction || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return false;
+
+  const active = document.activeElement as HTMLElement | null;
+  if (active) {
+    const tag = active.tagName;
+    const type = (active as HTMLInputElement).type;
+    if (active.isContentEditable || tag === 'SELECT' || tag === 'TEXTAREA') return false;
+    if (tag === 'INPUT') {
+      // Range sliders use left/right; text inputs use left/right for the caret.
+      if (type === 'range') {
+        if (direction === 'left' || direction === 'right') return false;
+      } else if (direction === 'left' || direction === 'right') {
+        return false;
+      }
+    }
+    // Radio groups and tab lists manage their own arrow keys.
+    if (active.closest('[data-arrow-keys="native"]')) return false;
+  }
+
+  // While a dialog is open, navigation stays inside it.
+  const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"]');
+  const scope: ParentNode = dialogs.length > 0 ? dialogs[dialogs.length - 1]! : root;
+  const all = Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(isVisible);
+  if (all.length === 0) return false;
+
+  if (!active || active === document.body || !all.includes(active)) {
+    all[0]!.focus();
+    return true;
+  }
+  const others = all.filter((el) => el !== active);
+  const index = pickSpatialTarget(active.getBoundingClientRect(), others.map((el) => el.getBoundingClientRect()), direction);
+  const target = others[index];
+  if (!target) return false;
+  target.focus();
+  target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  return true;
+}

@@ -1,0 +1,152 @@
+import { clamp, TARGET_SCRIPTS, type TargetScript } from '@gk/shared-types';
+import { readJson, STORAGE_KEYS, writeJson, type KeyValueStore } from './storage';
+
+export const LYRICS_MODES = ['original', 'pronunciation', 'both', 'hidden'] as const;
+export type LyricsMode = (typeof LYRICS_MODES)[number];
+
+export const DANCE_DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
+export type DanceDifficulty = (typeof DANCE_DIFFICULTIES)[number];
+
+export interface LyricsPrefs {
+  mode: LyricsMode;
+  /** Multiplier of the base lyric size (0.7 – 2.0). */
+  fontScale: number;
+  /** CSS line-height (1.1 – 2.4). */
+  lineHeight: number;
+  /** Panel background opacity (0 – 1). */
+  bgOpacity: number;
+  /** Highlight color override (#rrggbb) or null to follow the skin. */
+  highlightColor: string | null;
+  /** Pronunciation line size relative to the original line (0.5 – 1.5). */
+  pronScale: number;
+  /** Script to read pronunciation in; null = choose from the UI language. */
+  target: TargetScript | null;
+}
+
+export interface DancePrefs {
+  difficulty: DanceDifficulty;
+  /** Chosen character id; null = operator default. Kept across songs (work order §15). */
+  characterId: string | null;
+  mirror: boolean;
+  /** Practice speed multiplier (0.5 – 1.25). */
+  speed: number;
+}
+
+export interface UserPrefs {
+  /** Explicit UI language; null = follow the browser. */
+  locale: string | null;
+  /** Explicit search country; null = use the estimate. */
+  country: string | null;
+  /** Chosen skin; null = operator default. */
+  skin: string | null;
+  /** Name shown next to reserved songs. */
+  nickname: string;
+  lyrics: LyricsPrefs;
+  dance: DancePrefs;
+}
+
+export const DEFAULT_PREFS: UserPrefs = Object.freeze({
+  locale: null,
+  country: null,
+  skin: null,
+  nickname: '',
+  lyrics: Object.freeze({ mode: 'both', fontScale: 1, lineHeight: 1.5, bgOpacity: 0.85, highlightColor: null, pronScale: 0.8, target: null }),
+  dance: Object.freeze({ difficulty: 'easy', characterId: null, mirror: true, speed: 1 }),
+}) as UserPrefs;
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const str = (v: unknown, max: number): string | null => (typeof v === 'string' && v.length > 0 && v.length <= max ? v : null);
+const num = (v: unknown, min: number, max: number, fallback: number): number => (typeof v === 'number' && Number.isFinite(v) ? clamp(v, min, max) : fallback);
+const oneOf = <T extends string>(v: unknown, options: readonly T[], fallback: T): T => (options.includes(v as T) ? (v as T) : fallback);
+
+export const NICKNAME_MAX = 20;
+
+// Control characters, zero-width characters and bidirectional overrides (written with escapes so
+// the source file itself contains no invisible characters).
+const INVISIBLE_CHARS = new RegExp('[\\u0000-\\u001f\\u007f\\u200b-\\u200f\\u2028-\\u202e]', 'g');
+
+/** Trim, strip control characters and cap the length of a nickname. */
+export function cleanNickname(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  return Array.from(value.replace(INVISIBLE_CHARS, '').trim()).slice(0, NICKNAME_MAX).join('');
+}
+
+/** Turn anything read from storage into valid preferences (unknown / out-of-range values → defaults). */
+export function sanitizePrefs(raw: unknown): UserPrefs {
+  const r = isRecord(raw) ? raw : {};
+  const lyrics = isRecord(r.lyrics) ? r.lyrics : {};
+  const dance = isRecord(r.dance) ? r.dance : {};
+  const d = DEFAULT_PREFS;
+  const highlight = str(lyrics.highlightColor, 7);
+  return {
+    locale: str(r.locale, 16),
+    country: typeof r.country === 'string' && /^[A-Z]{2}$/.test(r.country) ? r.country : null,
+    skin: str(r.skin, 40),
+    nickname: cleanNickname(r.nickname),
+    lyrics: {
+      mode: oneOf(lyrics.mode, LYRICS_MODES, d.lyrics.mode),
+      fontScale: num(lyrics.fontScale, 0.7, 2, d.lyrics.fontScale),
+      lineHeight: num(lyrics.lineHeight, 1.1, 2.4, d.lyrics.lineHeight),
+      bgOpacity: num(lyrics.bgOpacity, 0, 1, d.lyrics.bgOpacity),
+      highlightColor: highlight && /^#[0-9a-fA-F]{6}$/.test(highlight) ? highlight : null,
+      pronScale: num(lyrics.pronScale, 0.5, 1.5, d.lyrics.pronScale),
+      target: TARGET_SCRIPTS.includes(lyrics.target as TargetScript) ? (lyrics.target as TargetScript) : null,
+    },
+    dance: {
+      difficulty: oneOf(dance.difficulty, DANCE_DIFFICULTIES, d.dance.difficulty),
+      characterId: str(dance.characterId, 40),
+      mirror: typeof dance.mirror === 'boolean' ? dance.mirror : d.dance.mirror,
+      speed: num(dance.speed, 0.5, 1.25, d.dance.speed),
+    },
+  };
+}
+
+export function loadPrefs(store: KeyValueStore): UserPrefs {
+  return sanitizePrefs(readJson(store, STORAGE_KEYS.prefs));
+}
+
+export function savePrefs(store: KeyValueStore, prefs: UserPrefs): void {
+  const clean = sanitizePrefs(prefs);
+  writeJson(store, STORAGE_KEYS.prefs, clean);
+  // Mirrors for the inline boot scripts (applied before first paint).
+  if (clean.skin) store.setItem(STORAGE_KEYS.skinMirror, clean.skin);
+  else store.removeItem(STORAGE_KEYS.skinMirror);
+  if (clean.locale) store.setItem(STORAGE_KEYS.localeMirror, clean.locale);
+  else store.removeItem(STORAGE_KEYS.localeMirror);
+}
+
+/** Reset everything to defaults (work order §15 "사용자 설정에서 초기화"). */
+export function resetPrefs(store: KeyValueStore): UserPrefs {
+  store.removeItem(STORAGE_KEYS.prefs);
+  store.removeItem(STORAGE_KEYS.skinMirror);
+  store.removeItem(STORAGE_KEYS.localeMirror);
+  return sanitizePrefs(undefined);
+}
+
+// ---- Per-video lyric timing offsets (work order §7.2) ---------------------------------------
+
+const MAX_OFFSETS = 300;
+export const LYRIC_OFFSET_LIMIT_SEC = 30;
+
+export function loadLyricOffsets(store: KeyValueStore): Record<string, number> {
+  const raw = readJson(store, STORAGE_KEYS.lyricOffsets);
+  const out: Record<string, number> = {};
+  if (!isRecord(raw)) return out;
+  for (const [videoId, value] of Object.entries(raw)) {
+    if (/^[A-Za-z0-9_-]{6,32}$/.test(videoId) && typeof value === 'number' && Number.isFinite(value)) {
+      out[videoId] = clamp(value, -LYRIC_OFFSET_LIMIT_SEC, LYRIC_OFFSET_LIMIT_SEC);
+    }
+  }
+  return out;
+}
+
+export function saveLyricOffset(store: KeyValueStore, videoId: string, offsetSec: number): Record<string, number> {
+  const all = loadLyricOffsets(store);
+  delete all[videoId];
+  const rounded = Math.round(clamp(offsetSec, -LYRIC_OFFSET_LIMIT_SEC, LYRIC_OFFSET_LIMIT_SEC) * 10) / 10;
+  if (rounded !== 0) all[videoId] = rounded; // re-inserted last = most recent
+  const entries = Object.entries(all).slice(-MAX_OFFSETS);
+  const next = Object.fromEntries(entries);
+  writeJson(store, STORAGE_KEYS.lyricOffsets, next);
+  return next;
+}
