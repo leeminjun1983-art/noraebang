@@ -201,6 +201,39 @@ describe('M02 search API with the sample catalog', () => {
     expect((await search(server, 'neon skyline')).body.cached).toBe(false);
   });
 
+  it('removes expired answers from storage without waiting for the next search [F-M02-10]', async () => {
+    let now = Date.UTC(2026, 0, 10, 12);
+    server = await createTestServer({ app: { now: () => now } });
+    const db = server.db;
+    const stored = async () => (await db.query<{ count: number }>('SELECT count(*)::int AS count FROM search_cache'))[0]?.count ?? 0;
+    await search(server, 'amazing grace');
+    expect(await stored()).toBeGreaterThan(0);
+
+    // Inside the cache time the clean-up keeps the answers.
+    await server.ctx.search.prune();
+    expect(await stored()).toBeGreaterThan(0);
+
+    // A day later nobody searches: the timer alone removes what has expired.
+    now += 25 * 3_600_000;
+    const stop = server.ctx.search.startMaintenance({ intervalMs: 10 });
+    try {
+      await expect.poll(stored, { timeout: 3000 }).toBe(0);
+    } finally {
+      stop();
+    }
+
+    // A server that starts after the cache time cleans up at start.
+    await search(server, 'amazing grace');
+    expect(await stored()).toBeGreaterThan(0);
+    now += 25 * 3_600_000;
+    const restarted = await createTestServer({ db, app: { now: () => now } });
+    try {
+      await expect.poll(stored, { timeout: 3000 }).toBe(0);
+    } finally {
+      await restarted.app.close();
+    }
+  });
+
   it('keeps cached answers across a server restart and ignores damaged cache rows [F-M02-10]', async () => {
     server = await createTestServer();
     await search(server, 'amazing grace');

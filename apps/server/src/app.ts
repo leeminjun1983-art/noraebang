@@ -105,6 +105,9 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     search,
   };
   await ctx.apiUsage.warmUp();
+  // Expired search answers are removed at start and on a timer, not only while people search.
+  const stopSearchMaintenance = search.startMaintenance({ onError: (error) => app.log.warn({ err: error }, 'search cache clean-up failed') });
+  app.addHook('onClose', async () => stopSearchMaintenance());
 
   // ---- Security middleware --------------------------------------------------------------
   await app.register(helmet, {

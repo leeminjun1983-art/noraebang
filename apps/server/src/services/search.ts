@@ -65,6 +65,8 @@ const MINUTE = 60_000;
 const NOT_CONFIGURED_PAUSE_MS = 5 * MINUTE;
 const QUOTA_PAUSE_MS = 30 * MINUTE;
 const MAX_CACHE_ROWS = 20_000;
+/** How often expired answers are removed when nobody is searching. */
+const CACHE_PRUNE_INTERVAL_MS = 60 * MINUTE;
 /** For a video the user picked by link only playability counts, not the operator's search filters. */
 const hardRulesOnly = (rules: SearchRules): SearchRules => ({ ...rules, excludeKeywords: [], excludeChannels: [], minDurationSec: 0, maxDurationSec: Number.MAX_SAFE_INTEGER });
 
@@ -196,6 +198,21 @@ export class SearchService {
     if (count > MAX_CACHE_ROWS) {
       await db.query('DELETE FROM search_cache WHERE key IN (SELECT key FROM search_cache ORDER BY created_at ASC LIMIT $1)', [count - MAX_CACHE_ROWS + Math.floor(MAX_CACHE_ROWS / 10)]);
     }
+  }
+
+  /**
+   * Clean-up that must not depend on traffic: expired answers are removed now and then on a timer,
+   * so stored provider data does not outlive its cache time on a quiet service (the cache time is
+   * capped at 30 days for that reason). Returns the function that stops the timer.
+   */
+  startMaintenance(options: { intervalMs?: number; onError?: (error: unknown) => void } = {}): () => void {
+    const run = (): void => {
+      this.prune().catch((error: unknown) => options.onError?.(error));
+    };
+    run();
+    const timer = setInterval(run, options.intervalMs ?? CACHE_PRUNE_INTERVAL_MS);
+    timer.unref();
+    return () => clearInterval(timer);
   }
 
   async clearCache(): Promise<number> {
