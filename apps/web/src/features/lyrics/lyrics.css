@@ -92,9 +92,14 @@
   height: 0.9em;
 }
 
+/*
+ * Small text has a floor: whatever sizes the singer picks, pronunciation and readings never go
+ * below 12 px. (The first declaration is for browsers without max(), e.g. older TV browsers.)
+ */
 .gk-lyrics-pron {
   display: block;
   font-size: calc(1em * var(--gk-lyrics-pron-scale, 0.8));
+  font-size: max(calc(1em * var(--gk-lyrics-pron-scale, 0.8)), 0.75rem);
   font-weight: 500;
 }
 
@@ -107,7 +112,8 @@
   ruby-align: center;
 }
 .gk-lyrics rt {
-  font-size: 0.5em;
+  font-size: 0.6em;
+  font-size: max(0.6em, 0.75rem);
   font-weight: 400;
   line-height: 1.1;
   /* Readings are an aid: never selectable as part of the words. */

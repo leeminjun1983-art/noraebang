@@ -202,6 +202,23 @@ const SCREENS: Screen[] = [
     },
   },
   {
+    // Japanese lyrics: readings above the words (furigana) and a pronunciation line below them.
+    id: 'lyrics-furigana',
+    path: '/',
+    ready: 'app-header',
+    open: async (page) => {
+      await searchFor(page, 'さくらさくら');
+      await page.getByTestId('search-result').filter({ hasText: '【カラオケ】さくらさくら / 日本古謡' }).first().getByTestId('play-now').click();
+      await expect(page.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
+      await showLyrics(page);
+      await expect(page.getByTestId('lyrics-panel')).toHaveAttribute('data-status', 'ready');
+      await page.getByTestId('lyrics-mode').locator('[data-value="both"]').click();
+      await expect(page.getByTestId('lyrics-lines').locator('rt').first()).toBeVisible();
+      await expect(page.getByTestId('lyrics-line-pron').first()).toBeVisible();
+      await toastsGone(page);
+    },
+  },
+  {
     id: 'lyrics-settings',
     path: '/',
     ready: 'app-header',
