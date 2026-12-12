@@ -12,7 +12,7 @@ const snapshot = (rev: number): RoomSnapshot => ({
   createdAt: 1,
   members: [{ id: credentials.memberId, no: 1, name: 'Mina', role: 'guest', device: 'remote', online: true, joinedAt: 1 }],
   queue: createQueueState(),
-  display: { lyricsMode: 'both', lyricsTarget: null, skin: null },
+  display: { lyricsMode: 'both', lyricsTarget: null, skin: null, dance: false, danceDifficulty: 'easy', danceCharacter: null },
   permissions: { playback: true, queueOrder: false, display: true },
   invite: { code: '12345678', token: 'ZyXwVuTsRqPoNmLkJiHgFe' },
 });

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MEMBER_ID_PATTERN, ROOM_ID_PATTERN, ROOM_TOKEN_PATTERN } from './codes';
 import type { ClientMessage } from './protocol';
-import { ROOM_DEVICES, ROOM_LYRICS_MODES, ROOM_PLAYBACK_STATUSES, TRANSPORT_ACTIONS } from './types';
+import { ROOM_DANCE_DIFFICULTIES, ROOM_DEVICES, ROOM_LYRICS_MODES, ROOM_PLAYBACK_STATUSES, TRANSPORT_ACTIONS } from './types';
 
 /**
  * Server entry point (`@gk/rooms/server`): strict schemas for everything a browser sends.
@@ -36,6 +36,9 @@ const DisplayPatch = z.object({
   lyricsMode: z.enum(ROOM_LYRICS_MODES).optional(),
   lyricsTarget: z.string().max(16).nullable().optional(),
   skin: z.string().max(32).nullable().optional(),
+  dance: z.boolean().optional(),
+  danceDifficulty: z.enum(ROOM_DANCE_DIFFICULTIES).optional(),
+  danceCharacter: z.string().max(40).nullable().optional(),
 });
 
 const PermissionsPatch = z.object({ playback: z.boolean().optional(), queueOrder: z.boolean().optional(), display: z.boolean().optional() });
