@@ -1,16 +1,18 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import type { QueueEntry } from '@gk/queue';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { QUEUE_ERRORS, type QueueEntry } from '@gk/queue';
 import { formatDuration, youtubeWatchUrl } from '@gk/shared-types';
 import { Button, EmptyState, Icon, Notice, Panel, toast } from '@gk/ui';
 import { PLAYER_ERRORS, type PlayerErrorCode, type PlayerErrorInfo } from '@gk/youtube-player';
 import type { MessageKey } from '@gk/i18n';
 import { useT } from '@/i18n/I18nProvider';
+import { roomErrorKey } from '@/features/room/messages';
 import { FavoriteButton, songTitle } from '@/features/search/SongCard';
 import { reportError } from '@/lib/report-error';
 import { togglePlayback, usePlayer } from '@/state/player';
-import { advance, clearPlaybackPosition, useSession } from '@/state/session';
+import { useRoom } from '@/state/room';
+import { SESSION_ERRORS, advance, clearPlaybackPosition, useSession, type SessionResult } from '@/state/session';
 import { openSearch } from '@/state/ui';
 import { PlayerSurface } from './PlayerSurface';
 
@@ -32,9 +34,9 @@ export function useReserverName(): (entry: QueueEntry) => string {
   return (entry) => entry.addedBy.name || t('settings.nicknameDefault');
 }
 
-function skipSong(entry: QueueEntry, reason: 'skip' | 'error'): void {
+function skipSong(entry: QueueEntry, reason: 'skip' | 'error'): SessionResult {
   clearPlaybackPosition();
-  advance(reason, entry.id);
+  return advance(reason, entry.id);
 }
 
 /** The video failed (work order §5.1): say why, then move on — or offer a retry when moving on would not help. */
@@ -53,9 +55,14 @@ function ErrorNotice({ entry, error }: { entry: QueueEntry; error: PlayerErrorIn
     if (seconds === null) return;
     if (seconds <= 0) {
       if (skipped.current) return;
+      const result = skipSong(entry, 'error');
+      // In a room the next song is the server's decision: without a connection, try again shortly.
+      if (!result.ok && result.error === SESSION_ERRORS.ROOM_OFFLINE) {
+        setSeconds(SKIP_AFTER_SECONDS);
+        return;
+      }
       skipped.current = true;
       toast.show(t('player.skipped', { title }), { tone: 'warning', durationMs: 6000 });
-      skipSong(entry, 'error');
       return;
     }
     const timer = setTimeout(() => setSeconds((value) => (value === null ? null : value - 1)), 1000);
@@ -110,7 +117,7 @@ function ErrorNotice({ entry, error }: { entry: QueueEntry; error: PlayerErrorIn
 }
 
 /** Messages that need the user: autoplay was blocked, or the video / the player failed. Always outside the video. */
-function PlayerNotices({ entry }: { entry: QueueEntry }) {
+export function PlayerNotices({ entry }: { entry: QueueEntry }) {
   const t = useT();
   const state = usePlayer((store) => store.state);
   if (state.status === 'blocked') {
@@ -134,15 +141,19 @@ function PlayerNotices({ entry }: { entry: QueueEntry }) {
   return null;
 }
 
-/** Current song and the playback controls (work order §3.1 "현재 재생곡", §5.1). */
-function NowPlayingBar({ entry }: { entry: QueueEntry }) {
+/**
+ * Current song and the playback controls (work order §3.1 "현재 재생곡", §5.1). On a phone remote
+ * the same controls act on the screen of the room; what the host has not allowed is switched off.
+ */
+export function NowPlayingBar({ entry, statusLabel, children }: { entry: QueueEntry; /** Replaces the player's own status text. */ statusLabel?: string; /** More buttons, before the playback controls. */ children?: ReactNode }) {
   const t = useT();
   const reserver = useReserverName();
   const status = usePlayer((store) => store.state.status);
   const ready = usePlayer((store) => store.controller !== null);
   const next = useSession((state) => state.queue.items[0] ?? null);
+  const mayControl = useRoom((state) => state.rights.playback);
   const active = status === 'playing' || status === 'buffering';
-  const canToggle = ready && status !== 'error' && status !== 'idle';
+  const canToggle = ready && mayControl && status !== 'error' && status !== 'idle';
   const toggleLabel = active ? t('common.pause') : t('common.play');
   const byline = [entry.video.artist || entry.video.channelTitle, formatDuration(entry.video.durationSec), t('queue.addedBy', { name: reserver(entry) })].filter(Boolean).join(' · ');
 
@@ -153,7 +164,7 @@ function NowPlayingBar({ entry }: { entry: QueueEntry }) {
           <p className="flex flex-wrap items-center gap-x-2 text-xs font-semibold text-primary-text">
             <span>{t('player.nowPlaying')}</span>
             <span className="font-normal text-muted" role="status" data-testid="player-status" data-status={status}>
-              {t.raw(`player.status.${status}`)}
+              {statusLabel ?? t.raw(`player.status.${status}`)}
             </span>
           </p>
           <p className="truncate font-semibold" data-testid="now-playing-title" data-entry-id={entry.id} data-video-id={entry.video.videoId}>
@@ -162,6 +173,7 @@ function NowPlayingBar({ entry }: { entry: QueueEntry }) {
           <p className="truncate text-sm text-muted">{byline}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
+          {children}
           <FavoriteButton song={entry.video} className="max-xs:hidden" />
           <Button
             variant="ghost"
@@ -172,14 +184,21 @@ function NowPlayingBar({ entry }: { entry: QueueEntry }) {
             title={t('player.restart')}
             data-testid="player-restart"
             className="max-xs:hidden"
-            onClick={() => {
-              const controller = usePlayer.getState().controller;
-              controller?.seekTo(0);
-              controller?.play();
-            }}
+            onClick={() => usePlayer.getState().controller?.restart()}
           />
           <Button variant="primary" icon={active ? 'pause' : 'play'} iconOnly disabled={!canToggle} aria-label={toggleLabel} title={toggleLabel} data-testid="player-toggle" onClick={togglePlayback} />
-          <Button icon="next" iconOnly aria-label={t('common.next')} title={t('common.next')} data-testid="player-next" onClick={() => skipSong(entry, 'skip')} />
+          <Button
+            icon="next"
+            iconOnly
+            disabled={!mayControl}
+            aria-label={t('common.next')}
+            title={t('common.next')}
+            data-testid="player-next"
+            onClick={() => {
+              const result = skipSong(entry, 'skip');
+              if (!result.ok && result.error !== QUEUE_ERRORS.QUEUE_STALE) toast.show(t(roomErrorKey(result.error)), { tone: 'warning' });
+            }}
+          />
         </div>
       </div>
       <p className="hidden truncate text-sm text-muted md:block" data-testid="up-next">

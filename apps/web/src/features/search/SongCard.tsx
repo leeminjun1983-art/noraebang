@@ -1,14 +1,15 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { QUEUE_ERRORS, type QueueErrorCode } from '@gk/queue';
 import { formatDuration, videoThumbnailUrl, type VideoKind } from '@gk/shared-types';
 import { Badge, Button, Icon, cn, toast } from '@gk/ui';
 import { useT } from '@/i18n/I18nProvider';
 import type { Translator } from '@gk/i18n';
+import { roomErrorKey } from '@/features/room/messages';
 import { useFeature } from '@/state/config';
 import { useLibrary } from '@/state/library';
-import { playNow, reserve, type SongLike } from '@/state/session';
+import { useRoom } from '@/state/room';
+import { playNow, reserve, whenDone, type SongLike } from '@/state/session';
 
 /** Title shown for a song; one added by link has no title until it plays. */
 export function songTitle(song: Pick<SongLike, 'videoId' | 'title'>, t: Translator): string {
@@ -79,11 +80,8 @@ export function FavoriteButton({ song, className }: { song: SongLike; className?
 /** The "reserved" confirmation currently on screen, if any. */
 let reservedToast: number | null = null;
 
-function queueErrorText(code: QueueErrorCode, t: Translator): string {
-  if (code === QUEUE_ERRORS.QUEUE_DUPLICATE) return t('queue.duplicate');
-  if (code === QUEUE_ERRORS.QUEUE_FULL) return t('queue.full');
-  return t('error.generic');
-}
+/** Why a song could not be played or reserved (in a room also: no connection, or not allowed by the host). */
+const queueErrorText = (code: string, t: Translator): string => t(roomErrorKey(code));
 
 /** "Play now" and "Reserve" with their messages — the same behaviour wherever a song is listed. */
 export function useSongActions(): { playNow: (song: SongLike) => void; reserve: (song: SongLike) => void } {
@@ -102,9 +100,11 @@ export function useSongActions(): { playNow: (song: SongLike) => void; reserve: 
         }
         // A reservation made while nothing is on screen starts right away — the player says so itself.
         if (result.currentChanged) return;
-        // Reserving several songs in a row shows one confirmation at a time, not a pile.
-        if (reservedToast !== null) toast.dismiss(reservedToast);
-        reservedToast = toast.show(t('search.reservedToast', { title: songTitle(song, t) }), { tone: 'success', durationMs: 2500 });
+        whenDone(result, () => {
+          // Reserving several songs in a row shows one confirmation at a time, not a pile.
+          if (reservedToast !== null) toast.dismiss(reservedToast);
+          reservedToast = toast.show(t('search.reservedToast', { title: songTitle(song, t) }), { tone: 'success', durationMs: 2500 });
+        });
       },
     }),
     [t],
@@ -114,12 +114,16 @@ export function useSongActions(): { playNow: (song: SongLike) => void; reserve: 
 export function PlayReserveButtons({ song }: { song: SongLike }) {
   const t = useT();
   const actions = useSongActions();
+  // In a room, replacing the song on screen is for the host and the guests the host trusts with it.
+  const mayPlayNow = useRoom((state) => state.rights.playNow);
   return (
     <>
-      <Button variant="primary" icon="play" data-testid="play-now" onClick={() => actions.playNow(song)}>
-        {t('search.playNow')}
-      </Button>
-      <Button icon="plus" data-testid="reserve" onClick={() => actions.reserve(song)}>
+      {mayPlayNow ? (
+        <Button variant="primary" icon="play" data-testid="play-now" onClick={() => actions.playNow(song)}>
+          {t('search.playNow')}
+        </Button>
+      ) : null}
+      <Button variant={mayPlayNow ? 'secondary' : 'primary'} icon="plus" data-testid="reserve" onClick={() => actions.reserve(song)}>
         {t('search.reserve')}
       </Button>
     </>

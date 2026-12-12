@@ -1,13 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import { queueStats, type QueueEntry } from '@gk/queue';
+import { queueStats, type QueueCommand, type QueueEntry } from '@gk/queue';
 import { formatDuration } from '@gk/shared-types';
 import { Badge, Button, EmptyState, Notice, Panel, Switch, toast } from '@gk/ui';
 import { useT } from '@/i18n/I18nProvider';
 import { useReserverName } from '@/features/player/PlayerPanel';
+import { roomErrorKey } from '@/features/room/messages';
 import { Thumbnail, songTitle } from '@/features/search/SongCard';
-import { clearPlaybackPosition, useSession } from '@/state/session';
+import { useRoom } from '@/state/room';
+import { clearPlaybackPosition, useSession, whenDone, type SessionResult } from '@/state/session';
 import { openSearch } from '@/state/ui';
 
 /** Artist (or channel), length and who reserved the song. */
@@ -31,12 +33,40 @@ function CurrentRow({ entry }: { entry: QueueEntry }) {
   );
 }
 
+/** Run a queue command and say why when it was refused (in a room: no connection, or not allowed). */
+function useQueueActions(): (command: QueueCommand) => SessionResult {
+  const t = useT();
+  const dispatch = useSession((state) => state.dispatch);
+  return (command) => {
+    const result = dispatch(command);
+    if (!result.ok) toast.show(t(roomErrorKey(result.error)), { tone: 'warning' });
+    return result;
+  };
+}
+
 function WaitingRow({ entry, index, count }: { entry: QueueEntry; index: number; count: number }) {
   const t = useT();
   const reserver = useReserverName();
-  const dispatch = useSession((state) => state.dispatch);
+  const dispatch = useQueueActions();
+  // In a room the host decides what guests may do; a guest can always cancel their own songs.
+  const rights = useRoom((state) => state.rights);
+  const mine = useRoom((state) => state.me === null || state.me.id === entry.addedBy.id);
   const title = songTitle(entry.video, t);
   const order = index + 1;
+  const removeButton =
+    rights.removeAny || mine ? (
+      <Button
+        variant="ghost"
+        icon="trash"
+        iconOnly
+        aria-label={t('queue.remove')}
+        title={t('queue.remove')}
+        data-testid="queue-remove"
+        onClick={() => {
+          whenDone(dispatch({ type: 'remove', entryId: entry.id }), () => toast.show(t('queue.removed', { title }), { durationMs: 2500 }));
+        }}
+      />
+    ) : null;
   return (
     <li className="flex flex-col gap-1.5 rounded-skin-md border border-line bg-surface p-2" data-testid="queue-item" data-entry-id={entry.id} data-video-id={entry.video.videoId}>
       <div className="flex items-center gap-2.5">
@@ -52,55 +82,49 @@ function WaitingRow({ entry, index, count }: { entry: QueueEntry; index: number;
             {entryByline(entry, t('queue.addedBy', { name: reserver(entry) }))}
           </p>
         </div>
+        {/* A guest who may not change the order has one button at most: it sits next to the song. */}
+        {rights.reorder ? null : removeButton}
       </div>
-      <div className="flex flex-wrap items-center justify-end gap-1">
-        <Button
-          variant="ghost"
-          icon="play"
-          iconOnly
-          aria-label={t('queue.jump')}
-          title={t('queue.jump')}
-          data-testid="queue-jump"
-          onClick={() => {
-            clearPlaybackPosition();
-            dispatch({ type: 'jump', entryId: entry.id });
-          }}
-        />
-        <Button
-          variant="ghost"
-          icon="top"
-          iconOnly
-          disabled={index === 0}
-          aria-label={t('queue.playNext')}
-          title={t('queue.playNext')}
-          data-testid="queue-play-next"
-          onClick={() => {
-            if (dispatch({ type: 'playNext', entryId: entry.id }).ok) toast.show(t('queue.movedNext', { title }), { tone: 'success', durationMs: 2500 });
-          }}
-        />
-        <Button variant="ghost" icon="up" iconOnly disabled={index === 0} aria-label={t('queue.moveUp')} title={t('queue.moveUp')} data-testid="queue-up" onClick={() => dispatch({ type: 'move', entryId: entry.id, toIndex: index - 1 })} />
-        <Button
-          variant="ghost"
-          icon="down"
-          iconOnly
-          disabled={index === count - 1}
-          aria-label={t('queue.moveDown')}
-          title={t('queue.moveDown')}
-          data-testid="queue-down"
-          onClick={() => dispatch({ type: 'move', entryId: entry.id, toIndex: index + 1 })}
-        />
-        <Button
-          variant="ghost"
-          icon="trash"
-          iconOnly
-          aria-label={t('queue.remove')}
-          title={t('queue.remove')}
-          data-testid="queue-remove"
-          onClick={() => {
-            if (dispatch({ type: 'remove', entryId: entry.id }).ok) toast.show(t('queue.removed', { title }), { durationMs: 2500 });
-          }}
-        />
-      </div>
+      {rights.reorder ? (
+        <div className="flex flex-wrap items-center justify-end gap-1" data-testid="queue-actions">
+          <Button
+            variant="ghost"
+            icon="play"
+            iconOnly
+            aria-label={t('queue.jump')}
+            title={t('queue.jump')}
+            data-testid="queue-jump"
+            onClick={() => {
+              clearPlaybackPosition();
+              dispatch({ type: 'jump', entryId: entry.id });
+            }}
+          />
+          <Button
+            variant="ghost"
+            icon="top"
+            iconOnly
+            disabled={index === 0}
+            aria-label={t('queue.playNext')}
+            title={t('queue.playNext')}
+            data-testid="queue-play-next"
+            onClick={() => {
+              whenDone(dispatch({ type: 'playNext', entryId: entry.id }), () => toast.show(t('queue.movedNext', { title }), { tone: 'success', durationMs: 2500 }));
+            }}
+          />
+          <Button variant="ghost" icon="up" iconOnly disabled={index === 0} aria-label={t('queue.moveUp')} title={t('queue.moveUp')} data-testid="queue-up" onClick={() => dispatch({ type: 'move', entryId: entry.id, toIndex: index - 1 })} />
+          <Button
+            variant="ghost"
+            icon="down"
+            iconOnly
+            disabled={index === count - 1}
+            aria-label={t('queue.moveDown')}
+            title={t('queue.moveDown')}
+            data-testid="queue-down"
+            onClick={() => dispatch({ type: 'move', entryId: entry.id, toIndex: index + 1 })}
+          />
+          {removeButton}
+        </div>
+      ) : null}
     </li>
   );
 }
@@ -112,7 +136,8 @@ function WaitingRow({ entry, index, count }: { entry: QueueEntry; index: number;
 export function QueuePanel() {
   const t = useT();
   const queue = useSession((state) => state.queue);
-  const dispatch = useSession((state) => state.dispatch);
+  const dispatch = useQueueActions();
+  const rights = useRoom((state) => state.rights);
   const [confirmClear, setConfirmClear] = useState(false);
   const stats = queueStats(queue);
   const total = formatDuration(stats.totalDurationSec);
@@ -130,7 +155,7 @@ export function QueuePanel() {
               {t('queue.count', { count: waiting })}
             </span>
           </Badge>
-          {waiting > 0 ? (
+          {waiting > 0 && rights.reorder ? (
             <Button size="md" variant="ghost" icon="trash" data-testid="queue-clear" onClick={() => setConfirmClear(true)}>
               {t('queue.clear')}
             </Button>
@@ -150,9 +175,8 @@ export function QueuePanel() {
                   variant="danger"
                   data-testid="queue-clear-yes"
                   onClick={() => {
-                    dispatch({ type: 'clear' });
                     setConfirmClear(false);
-                    toast.show(t('queue.cleared'), { tone: 'success' });
+                    whenDone(dispatch({ type: 'clear' }), () => toast.show(t('queue.cleared'), { tone: 'success' }));
                   }}
                 >
                   {t('queue.clear')}
@@ -191,14 +215,17 @@ export function QueuePanel() {
           </>
         )}
 
-        <div className="border-t border-line pt-1">
-          <Switch
-            label={t('queue.allowDuplicates')}
-            checked={queue.settings.allowDuplicates}
-            testId="queue-allow-duplicates"
-            onChange={(allowDuplicates) => dispatch({ type: 'updateSettings', settings: { allowDuplicates } })}
-          />
-        </div>
+        {/* A rule of the queue: in a room it is the host's to set. */}
+        {rights.manage ? (
+          <div className="border-t border-line pt-1">
+            <Switch
+              label={t('queue.allowDuplicates')}
+              checked={queue.settings.allowDuplicates}
+              testId="queue-allow-duplicates"
+              onChange={(allowDuplicates) => dispatch({ type: 'updateSettings', settings: { allowDuplicates } })}
+            />
+          </div>
+        ) : null}
       </div>
     </Panel>
   );

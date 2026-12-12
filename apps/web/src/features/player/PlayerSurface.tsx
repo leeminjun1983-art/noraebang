@@ -83,6 +83,7 @@ export function PlayerSurface({ entry }: { entry: QueueEntry }) {
     if (!controller) return;
     const next = entryRef.current;
     loadedEntryId.current = next.id;
+    usePlayer.getState().setEntry(next.id);
     controller.load(next.video.videoId, { startSeconds: readPlaybackPosition(next.id, next.video.durationSec) });
   }, [entry.id, entry.video.videoId]);
 

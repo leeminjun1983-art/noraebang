@@ -7,6 +7,7 @@ import {
   sanitizeQueueState,
   type AdvanceReason,
   type QueueCommand,
+  type QueueEntry,
   type QueueMember,
   type QueueResult,
   type QueueState,
@@ -16,9 +17,13 @@ import { readJson, writeJson } from '@gk/user-prefs';
 import { browserStore, usePrefs } from './prefs';
 
 /**
- * The karaoke session of this browser (singing without a room): the reservation queue of
- * `@gk/queue`, kept in localStorage so a reload continues where it was (work order §6).
- * Rooms (M07/M08) use the same commands with the server as the authority.
+ * The karaoke session of this page: the reservation queue of `@gk/queue`.
+ *
+ *  - Singing alone ("solo"): the queue lives in this browser and is kept in localStorage, so a
+ *    reload continues where it was (work order §6).
+ *  - In a room (M07 / M08): the queue is a copy of the server's. Commands are sent to the server,
+ *    which decides the order for everyone; nothing is stored here and nothing is applied before
+ *    the server said so.
  */
 export const SESSION_KEY = 'gk.session.v1';
 export const POSITION_KEY = 'gk.session.pos.v1';
@@ -41,20 +46,93 @@ function writeSession(queue: QueueState, now: number): void {
   writeJson(browserStore(), SESSION_KEY, { v: 1, savedAt: now, queue });
 }
 
+/** Why a command was not even sent to the room. */
+export const SESSION_ERRORS = {
+  /** Not connected to the room right now. */
+  ROOM_OFFLINE: 'ROOM_OFFLINE',
+  /** The host has not allowed this to guests. */
+  ROOM_FORBIDDEN: 'ROOM_FORBIDDEN',
+} as const;
+export type SessionErrorCode = (typeof SESSION_ERRORS)[keyof typeof SESSION_ERRORS];
+
+/**
+ * Result of a command. In a room an accepted result is what the server is expected to answer
+ * (worked out on the copy of the queue); the queue on screen changes when the server's state
+ * arrives, and `confirmed` says whether the server did accept the command.
+ */
+export type SessionResult = (QueueResult & { confirmed?: Promise<boolean> }) | { ok: false; state: QueueState; error: SessionErrorCode };
+
+/**
+ * Run `then` once a command has really gone through: at once when singing alone, after the
+ * server's answer in a room (two people can ask for the same thing in the same moment, and only
+ * one of them gets it).
+ */
+export function whenDone(result: SessionResult, then: () => void): void {
+  if (!result.ok) return;
+  if (!result.confirmed) then();
+  else
+    void result.confirmed.then((accepted) => {
+      if (accepted) then();
+    });
+}
+
+/** The room this page is in, as far as the queue needs to know it. Provided by `state/room.ts`. */
+export interface RoomBridge {
+  /** This browser's member of the room. */
+  member(): QueueMember | null;
+  /** Why this command cannot be sent now, or null when it can. */
+  refusal(command: QueueCommand): SessionErrorCode | null;
+  /** Send the command to the room; resolves with whether the server accepted it. */
+  send(command: QueueCommand): Promise<boolean>;
+}
+
+let roomBridge: RoomBridge | null = null;
+
+export function setRoomBridge(bridge: RoomBridge | null): void {
+  roomBridge = bridge;
+}
+
 interface SessionState {
   queue: QueueState;
+  /** `room`: the queue mirrors a room; this browser's own saved queue is neither read nor written. */
+  mode: 'solo' | 'room';
   /** False until the saved session was read (the first render matches the server: an empty queue). */
   hydrated: boolean;
+  /** Read the queue saved in this browser. Does nothing in a room. */
   hydrate: () => void;
   /** Apply one queue command; accepted changes are saved. Rejected commands change nothing. */
-  dispatch: (command: QueueCommand) => QueueResult;
+  dispatch: (command: QueueCommand) => SessionResult;
+  /**
+   * Switch to room mode. `keep`: leave the songs on screen until the server's state arrives (the
+   * browser that opens a room brings its songs along, and the song on screen keeps playing).
+   */
+  enterRoom: (options?: { keep?: boolean }) => void;
+  /** Room mode: the server's queue. */
+  mirrorRoom: (queue: QueueState) => void;
+  /**
+   * Back to singing alone. With a queue, these songs become this browser's own queue (the room is
+   * over and its songs stay on this screen); without, the saved queue is read again.
+   */
+  leaveRoom: (queue: QueueState | null) => void;
 }
 
 export const useSession = create<SessionState>((set, get) => ({
   queue: createQueueState(),
+  mode: 'solo',
   hydrated: false,
-  hydrate: () => set({ queue: readSession(Date.now()), hydrated: true }),
+  hydrate: () => {
+    if (get().mode === 'room') return;
+    set({ queue: readSession(Date.now()), hydrated: true });
+  },
   dispatch: (command) => {
+    if (get().mode === 'room') {
+      const before = get().queue;
+      const refusal = roomBridge ? roomBridge.refusal(command) : SESSION_ERRORS.ROOM_OFFLINE;
+      if (refusal) return { ok: false, state: before, error: refusal };
+      const expected = applyQueueCommand(before, command);
+      if (!expected.ok || !roomBridge) return expected;
+      return { ...expected, confirmed: roomBridge.send(command) };
+    }
     // Never overwrite a saved session with a command applied to the empty start state.
     if (!get().hydrated) get().hydrate();
     const before = get().queue;
@@ -65,10 +143,39 @@ export const useSession = create<SessionState>((set, get) => ({
     }
     return result;
   },
+  enterRoom: (options = {}) => {
+    const { mode, queue } = get();
+    // The songs moved into the room; this browser's own saved queue keeps only its settings.
+    if (mode === 'solo' && options.keep) writeSession(createQueueState(queue.settings), Date.now());
+    set({ mode: 'room', hydrated: true, queue: options.keep ? queue : createQueueState() });
+  },
+  mirrorRoom: (queue) => {
+    if (get().mode === 'room') set({ queue });
+  },
+  leaveRoom: (queue) => {
+    if (queue) {
+      // The members of the room are gone; the songs belong to this browser again.
+      const own = usePrefs.getState().prefs.nickname;
+      const mine = { id: 'local', name: own };
+      const adopt = (entry: QueueEntry): QueueEntry => ({ ...entry, addedBy: mine });
+      const kept: QueueState = { ...queue, current: queue.current ? adopt(queue.current) : null, items: queue.items.map(adopt) };
+      writeSession(kept, Date.now());
+      set({ mode: 'solo', hydrated: true, queue: kept });
+      return;
+    }
+    set({ mode: 'solo', hydrated: true, queue: readSession(Date.now()) });
+  },
 }));
 
-/** Who reserves songs in this browser. The name is the nickname from the settings (may be empty). */
+/**
+ * Who reserves songs from this page: the member of the room, or — singing alone — "local" with
+ * the nickname from the settings (may be empty).
+ */
 export function localMember(): QueueMember {
+  if (useSession.getState().mode === 'room') {
+    const member = roomBridge?.member();
+    if (member) return member;
+  }
   return { id: 'local', name: usePrefs.getState().prefs.nickname };
 }
 
@@ -86,11 +193,11 @@ export function toQueueVideo(song: SongLike): QueueVideo {
   };
 }
 
-export function playNow(song: SongLike): QueueResult {
+export function playNow(song: SongLike): SessionResult {
   return useSession.getState().dispatch({ type: 'playNow', video: toQueueVideo(song), by: localMember(), at: Date.now() });
 }
 
-export function reserve(song: SongLike, position: 'end' | 'next' = 'end'): QueueResult {
+export function reserve(song: SongLike, position: 'end' | 'next' = 'end'): SessionResult {
   return useSession.getState().dispatch({ type: 'add', video: toQueueVideo(song), by: localMember(), at: Date.now(), position });
 }
 
@@ -98,7 +205,7 @@ export function reserve(song: SongLike, position: 'end' | 'next' = 'end'): Queue
  * Go to the next song. Pass the entry believed to be on screen so that a late "ended" event of a
  * song that was already replaced never skips another one.
  */
-export function advance(reason: AdvanceReason, currentEntryId?: string | null): QueueResult {
+export function advance(reason: AdvanceReason, currentEntryId?: string | null): SessionResult {
   return useSession.getState().dispatch({ type: 'advance', reason, ...(currentEntryId !== undefined ? { currentEntryId } : {}) });
 }
 
