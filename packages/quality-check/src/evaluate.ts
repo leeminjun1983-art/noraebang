@@ -182,7 +182,7 @@ export function evaluateGate(input: GateInput): GateResult {
     if (security) blockers.push({ reason: 'security-test-failed', detail: label });
     else if (core) blockers.push({ reason: 'core-test-failed', detail: label });
     else if (input.strict) blockers.push({ reason: 'test-failed', detail: label });
-    else warnings.push(`Non-core test failed: ${label}`);
+    else warnings.push(`핵심이 아닌 테스트 실패 / Non-core test failed: ${label}`);
   }
 
   for (const item of input.items) {
@@ -199,12 +199,12 @@ export function evaluateGate(input: GateInput): GateResult {
   for (const problem of input.configProblems) blockers.push({ reason: 'missing-configuration', detail: problem });
 
   const notRun = input.items.filter((item) => (item.kind === 'feature' || item.kind === 'scenario') && item.status === 'not_run' && !item.critical && !item.security).length;
-  if (notRun > 0) warnings.push(`${notRun} non-core feature(s) have no passing test yet`);
+  if (notRun > 0) warnings.push(`핵심이 아닌 기능 ${notRun}개에 아직 통과한 테스트가 없음 / ${notRun} non-core feature(s) have no passing test yet`);
   const external = input.items.filter((item) => item.status === 'needs_external').length;
-  if (external > 0) warnings.push(`${external} item(s) need an external service or contract`);
+  if (external > 0) warnings.push(`외부 서비스·계약이 필요한 항목 ${external}개 / ${external} item(s) need an external service or contract`);
   const device = input.items.filter((item) => item.status === 'needs_device').length;
-  if (device > 0) warnings.push(`${device} item(s) still need a real-device check`);
-  if (input.unknownTags.length > 0) warnings.push(`Unknown ids in test titles: ${input.unknownTags.join(', ')}`);
+  if (device > 0) warnings.push(`실제 기기 확인이 남은 항목 ${device}개 / ${device} item(s) still need a real-device check`);
+  if (input.unknownTags.length > 0) warnings.push(`등록되지 않은 번호가 테스트 제목에 있음 / Unknown ids in test titles: ${input.unknownTags.join(', ')}`);
 
   return { ok: blockers.length === 0, blockers, warnings };
 }

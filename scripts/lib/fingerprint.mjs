@@ -1,40 +1,49 @@
-// Source fingerprint: one hash over every source file that can change a test result.
+// Source fingerprint: one hash over every file of the repository that can change a test result.
 // The QA report stores it; the deploy gate and the admin dashboard compare it with the
 // current source / running build to tell whether the report still describes this code.
+//
+// "Every file" is literal: the secret scan (tests/unit/repository-secrets.test.ts) reads
+// documents and example configuration too, so they are part of the fingerprint. Only outputs
+// are left out: dependencies, build results, local data, local secrets and the files the QA run
+// itself writes.
+//
 // It does not use git so that it gives the same answer inside a container build.
 import { createHash } from 'node:crypto';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-const ROOT_FILES = ['package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'tsconfig.json', 'tsconfig.base.json', 'vitest.config.ts', 'playwright.config.ts', 'eslint.config.mjs'];
-const SOURCE_DIRS = ['apps', 'packages', 'tests', 'scripts'];
-const SKIP_DIR_NAMES = new Set(['node_modules', '.next', 'out', 'dist', 'coverage', 'test-results', 'playwright-report', '.turbo']);
-const SKIP_PATHS = new Set(['apps/server/data']);
-const SKIP_FILES = [/\.tsbuildinfo$/, /^next-env\.d\.ts$/, /\.log$/, /^\.DS_Store$/];
+/** Written by `pnpm qa` itself — they describe a run, they are not input to it. */
+export const GENERATED_PATHS = ['reports', 'docs/TEST_REPORT.md', 'docs/REQUIREMENTS.md', 'docs/DEVICE_TESTS.md'];
 
-function listFiles(root) {
-  const files = ROOT_FILES.filter((name) => existsSync(join(root, name)));
+const SKIP_DIR_NAMES = new Set(['.git', 'node_modules', '.next', 'out', 'dist', 'coverage', 'test-results', 'playwright-report', '.turbo', '.idea', '.vscode']);
+const SKIP_PATHS = new Set([...GENERATED_PATHS, 'data', 'apps/server/data']);
+const SKIP_FILES = [/\.tsbuildinfo$/, /^next-env\.d\.ts$/, /\.log$/, /^\.DS_Store$/];
+// Local secret files (.env, .env.local, …) never count; the committed example does.
+const isLocalEnvFile = (name) => /^\.env(\..+)?$/.test(name) && name !== '.env.example';
+
+/** Repository-relative paths of the fingerprinted files, sorted. */
+export function fingerprintFiles(rootDir) {
+  const root = resolve(rootDir);
+  const files = [];
   const walk = (relativeDir) => {
     for (const entry of readdirSync(join(root, relativeDir), { withFileTypes: true })) {
-      const relativePath = `${relativeDir}/${entry.name}`;
+      const relativePath = relativeDir ? `${relativeDir}/${entry.name}` : entry.name;
+      if (SKIP_PATHS.has(relativePath)) continue;
       if (entry.isDirectory()) {
-        if (SKIP_DIR_NAMES.has(entry.name) || SKIP_PATHS.has(relativePath)) continue;
-        walk(relativePath);
-      } else if (entry.isFile() && !SKIP_FILES.some((pattern) => pattern.test(entry.name))) {
+        if (!SKIP_DIR_NAMES.has(entry.name)) walk(relativePath);
+      } else if (entry.isFile() && !isLocalEnvFile(entry.name) && !SKIP_FILES.some((pattern) => pattern.test(entry.name))) {
         files.push(relativePath);
       }
     }
   };
-  for (const dir of SOURCE_DIRS) {
-    if (existsSync(join(root, dir)) && statSync(join(root, dir)).isDirectory()) walk(dir);
-  }
+  walk('');
   return files.sort();
 }
 
 /** @returns {{ fingerprint: string, files: number }} */
 export function sourceFingerprint(rootDir) {
   const root = resolve(rootDir);
-  const files = listFiles(root);
+  const files = fingerprintFiles(root);
   const hash = createHash('sha256');
   for (const file of files) {
     hash.update(file);

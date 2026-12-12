@@ -62,8 +62,12 @@ if (blockers.length === 0) {
 }
 
 console.error(`\n⛔ 배포 차단 (deployment blocked) — ${blockers.length}건`);
+// Registered items are shown with their Korean title (the stored detail is English).
+const titleOf = new Map((report?.items ?? []).map((item) => [item.id, item.title.ko]));
+const describe = (blocker: GateResult['blockers'][number]) =>
+  blocker.itemId && titleOf.has(blocker.itemId) ? `${blocker.itemId} ${titleOf.get(blocker.itemId)}` : blocker.detail;
 const grouped = new Map<string, string[]>();
-for (const blocker of blockers) grouped.set(blocker.reason, [...(grouped.get(blocker.reason) ?? []), blocker.detail]);
+for (const blocker of blockers) grouped.set(blocker.reason, [...(grouped.get(blocker.reason) ?? []), describe(blocker)]);
 for (const [reason, details] of grouped) {
   const label = GATE_REASON_LABELS[reason];
   console.error(`\n■ ${label ? `${label.ko} / ${label.en}` : reason} (${details.length})`);

@@ -32,7 +32,7 @@ import {
   type QaReport,
   type TestResult,
 } from '@gk/quality-check';
-import { sourceFingerprint } from './lib/fingerprint.mjs';
+import { GENERATED_PATHS, sourceFingerprint } from './lib/fingerprint.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const RAW_DIR = resolve(ROOT, 'reports/raw');
@@ -70,8 +70,8 @@ function git(args: string[]): string {
 
 function codeVersion(): string {
   const sha = git(['rev-parse', '--short=12', 'HEAD']) || 'unknown';
-  // Generated reports do not count as "uncommitted changes".
-  const dirty = git(['status', '--porcelain', '--', '.', ':!docs', ':!reports']) !== '';
+  // What the QA run writes itself does not count as "uncommitted changes".
+  const dirty = git(['status', '--porcelain', '--', '.', ...GENERATED_PATHS.map((path) => `:!${path}`)]) !== '';
   return dirty ? `${sha}+uncommitted` : sha;
 }
 
