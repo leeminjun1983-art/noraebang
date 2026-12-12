@@ -72,13 +72,13 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 | M04 예약 | `@gk/queue`, `apps/web/src/state/session.ts`, `apps/server` | 2, 4 | ✅ (혼자 부를 때는 브라우저가, 룸에서는 서버가 같은 규칙으로 판정) |
 | M05 가사 | `@gk/lyrics`, `apps/server`, `apps/web/src/features/lyrics` | 3 | ✅ (내장 전통곡 7곡 + 운영자 등록 가사. 상용 곡 가사는 라이선스 계약이 있어야 함 — X-M05-01) |
 | M06 발음 가사 | `@gk/pronunciation`, `apps/server`, `apps/web/src/features/lyrics` | 3 | ✅ (변환기 6종. 그 밖의 언어 쌍은 "미지원"으로 표시하고 원문만 보여 줌) |
-| M07 TV·QR 리모컨 | `@gk/tv-remote`, `@gk/rooms`, `apps/web/src/features/tv`, `apps/web/src/features/room` | 4 | 🔨 (TV 모드·QR·리모컨 완료. 리모컨의 댄스 난이도·캐릭터 변경은 5단계. 실제 TV·휴대폰 확인은 실기기 검사) |
+| M07 TV·QR 리모컨 | `@gk/tv-remote`, `@gk/rooms`, `apps/web/src/features/tv`, `apps/web/src/features/room` | 4 | ✅ (실제 TV·휴대폰 확인은 실기기 검사) |
 | M08 룸 | `@gk/rooms`, `apps/server`, `apps/web/src/state/room.ts` | 4 | ✅ (서버 한 대 기준) |
 | M09 무선 마이크(실험) | `@gk/microphone` | 6 | 📝 |
 | M10 차량 모드 | `@gk/car-mode` | 6 | 📝 |
 | M11 스킨 | `@gk/themes`, `@gk/ui` | 1, 4 | ✅ (TV 전용 배치 포함) |
-| M12 댄스 코치 | `@gk/dance-coach` | 5 | 📝 |
-| M13 댄스 캐릭터 | `@gk/dance-characters` | 5 | 📝 |
+| M12 댄스 코치 | `@gk/dance-coach`, `apps/web/src/features/dance`, `apps/server/src/services/dance.ts` | 5 | ✅ (실제 곡 안무는 외부 설정 필요, 실제 카메라는 실기기 검사) |
+| M13 댄스 캐릭터 | `@gk/dance-characters` | 5 | ✅ (저사양 기기 성능은 실기기 검사) |
 | M14 관리자 | `apps/admin`, `@gk/settings`, `apps/server` | 1~7 | 🔨 (인증·설정·이력·검수 결과·오류·사용량·노래 검색·가사·발음 가사. 안무·캐릭터·광고 화면은 해당 단계에서 추가) |
 | M15 광고 | `@gk/advertising` | 6 | 📝 |
 | M16 자동 검수 | `@gk/quality-check`, `scripts/qa-*.ts`, `tests/` | 1~7 | ✅ (기능이 늘 때마다 테스트 추가) |
@@ -176,7 +176,7 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
   - `features/room/`: 초대 카드(QR·코드), 룸 대화상자(참가자·권한·내보내기·종료), 리모컨 화면. `features/tv/`: TV 모드.
   - 주소: `/{언어}/tv/`(TV 모드), `/{언어}/remote/`(리모컨), `/j/`(초대 링크·코드 입력으로 가는 짧은 주소).
 - 오류 코드: `ROOM_NOT_FOUND`, `ROOM_FULL`, `ROOM_LIMIT_REACHED`, `ROOM_TOO_MANY_ATTEMPTS`, `ROOM_UNAUTHORIZED`, `ROOM_FORBIDDEN`, `ROOM_LAST_HOST`, `ROOM_MEMBER_NOT_FOUND`, `ROOM_NO_SCREEN`, `ROOM_INVALID_MESSAGE`, `ROOM_INVALID_NAME`, `ROOM_RATE_LIMITED`. 연결 쪽(`CONNECTION_ERRORS`): `ROOM_OFFLINE`, `ROOM_CONNECTION_LOST`, `ROOM_TIMEOUT`.
-- 아직 없는 것: 리모컨에서 댄스 난이도·캐릭터 바꾸기(F-M07-07, 5단계), 화면 여러 대의 재생 위치 맞추기, 서버 여러 대 구성.
+- 아직 없는 것: 화면 여러 대의 재생 위치 맞추기, 서버 여러 대 구성.
 
 ### M09 무선 마이크 — 실험 기능 (`@gk/microphone`) — F-M09-01~05 (계획)
 - 휴대폰 마이크 → WebRTC → TV 화면 기기 스피커. 연결 신호는 룸 통신으로 교환합니다.
@@ -190,11 +190,18 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 - 공개 인터페이스: `SKINS`, `resolveSkins()`, `skinsToCss()`, `validateSkin()`(대비 검사), Tailwind 프리셋.
 - 스킨: Premium Dark(기본), Neon Club, Minimal Light, Luxury Gold. 선택은 브라우저에 저장하고 첫 화면부터 적용합니다(깜빡임 없음).
 
-### M12 댄스 코치 / M13 캐릭터 (`@gk/dance-coach`, `@gk/dance-characters`) — F-M12-01~13, F-M13-01~05 (계획)
-- 안무 데이터: `Move { 관절 자세 키프레임, 박자 수, 안내 문구 }`, `Routine { 난이도, 구간[] }`. 난이도는 속도가 아니라 **동작 구성**이 다릅니다.
-- 외형(캐릭터)과 동작 데이터는 분리합니다. 모든 캐릭터가 같은 뼈대와 동작 인터페이스를 씁니다.
-- 3D(Three.js)는 댄스 코치를 열 때만 불러옵니다. 3D를 못 쓰는 기기는 2D 표시로 대체합니다.
-- 카메라 분석(§16)은 동의 후에만 켜고, 영상은 기기 안에서만 처리합니다(서버 전송·저장 없음). 결과는 참고용입니다.
+### M12 댄스 코치 / M13 캐릭터 (`@gk/dance-coach`, `@gk/dance-characters`) — F-M12-01~13, F-M13-01~05
+- `@gk/dance-coach`(브라우저·서버 공용, 외부 라이브러리 없음)
+  - 뼈대와 자세: `rig.ts`(관절 값 25개, `solvePose()`로 관절 위치 계산, `mirrorRig()`), `motion.ts`(동작 = 박자별 자세 목록)
+  - 동작과 순서: `moves.ts`(직접 만든 동작), `routines.ts`(난이도별 연습 순서 — 속도가 아니라 **동작이 다름**), `timeline.ts`(지금 박자의 동작·자세, 복잡도 계산)
+  - 운영자 안무: `choreography.ts`(`parseChoreography()` — 서버와 관리자 화면이 같은 검사를 씀), `info.ts`(서버 응답)
+  - 박자와 연습: `clock.ts`(템포, 탭 템포, 재생 위치 추정), `practice.ts`(지원 상태, 구간 반복, 진행 상태)
+  - 카메라 점수: `scoring.ts`(`PoseScorer` — 팔 동작 유사도·몸 방향·타이밍)
+- `@gk/dance-characters`: `definitions.ts`(외형 데이터 5종, 운영자 목록), `figure.ts`(외형 + 관절 위치 → 도형 목록), `render3d.ts`(Three.js)·`render2d.ts`(캔버스)가 같은 도형 목록을 그림, `stage.ts`(3D → 2D → 기본 댄서 순서의 대체).
+- 외형(캐릭터)과 동작 데이터는 분리되어 있고, 모든 캐릭터가 같은 뼈대와 동작 인터페이스를 씁니다.
+- 화면(`apps/web/src/features/dance`): `use-dance-session.ts`가 공식 플레이어의 위치를 읽어 박자를 계산하고(`seekTo`, `setPlaybackRate`만 사용), `DancePanel`이 캐릭터·동작 설명·조작을 보여 줍니다. 캐릭터는 영상 옆 영역에 그리며 플레이어를 덮지 않습니다.
+- 서버: `GET /api/dance?videoId=`(지원 상태와 등록 안무), 관리자 API `/api/admin/dance/*`(안무 등록·수정·삭제·검사, 영상별 끄기), 설정 `dance.config`.
+- 카메라 분석(§16): `CameraCoach`가 동의 창 뒤에만 카메라를 요청하고, `pose-engine.ts`가 이 앱이 제공하는 `/pose/` 파일(빌드 때 설치된 패키지에서 복사)을 불러 기기 안에서 분석합니다. 영상·좌표는 서버로 가지 않습니다. 결과는 참고용입니다.
 - 실제 곡의 안무는 권리 확보가 필요하므로 포함하지 않으며, 그런 곡은 "기본 연습 동작만 지원"으로 표시합니다.
 
 ### M14 관리자 (`apps/admin`, `@gk/settings`) — F-M14-01~11
