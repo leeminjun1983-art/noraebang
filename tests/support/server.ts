@@ -73,27 +73,36 @@ export async function createTestServer(options: TestServerOptions = {}): Promise
   await migrate(db);
   const { app, ctx } = await buildApp({ env, db, logger: false, rateLimitMax: 100_000, settingsCacheTtlMs: 0, ...options.app });
   await app.ready();
+  let adminCookie: string | null = null;
 
   return {
     app,
     ctx,
     db,
     env,
-    async admin() {
-      const login = await app.inject({
-        method: 'POST',
-        url: '/api/admin/login',
-        headers: { 'x-gk-csrf': '1' },
-        payload: { password: env.ADMIN_PASSWORD ?? TEST_ADMIN_PASSWORD },
-      });
-      if (login.statusCode !== 200) throw new Error(`admin login failed: ${login.statusCode} ${login.body}`);
-      const cookie = login.cookies.find((c) => c.name === 'gk_admin');
-      if (!cookie) throw new Error('admin login did not set a cookie');
+    /**
+     * A logged-in admin request helper. The session is created once per test server and reused
+     * (the login endpoint is rate limited); pass `{ fresh: true }` to force a new login.
+     */
+    async admin(options: { fresh?: boolean } = {}) {
+      if (!adminCookie || options.fresh) {
+        const login = await app.inject({
+          method: 'POST',
+          url: '/api/admin/login',
+          headers: { 'x-gk-csrf': '1' },
+          payload: { password: env.ADMIN_PASSWORD ?? TEST_ADMIN_PASSWORD },
+        });
+        if (login.statusCode !== 200) throw new Error(`admin login failed: ${login.statusCode} ${login.body}`);
+        const cookie = login.cookies.find((c) => c.name === 'gk_admin');
+        if (!cookie) throw new Error('admin login did not set a cookie');
+        adminCookie = cookie.value;
+      }
+      const value = adminCookie;
       return (request: InjectOptions) =>
         app.inject({
           ...request,
           headers: { 'x-gk-csrf': '1', ...(request.headers as Record<string, string> | undefined) },
-          cookies: { gk_admin: cookie.value, ...(request.cookies ?? {}) },
+          cookies: { gk_admin: value, ...(request.cookies ?? {}) },
         });
     },
     async close() {

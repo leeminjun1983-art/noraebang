@@ -21,7 +21,7 @@ describe('M18/M19 service basics [F-M19-01]', () => {
     expect(version.json()).toHaveProperty('gitSha');
   });
 
-  it('sends security headers', async () => {
+  it('sends security headers [F-M18-04]', async () => {
     const res = await server.app.inject({ method: 'GET', url: '/api/health' });
     expect(res.headers['content-security-policy']).toContain("frame-ancestors 'none'");
     expect(res.headers['content-security-policy']).toContain('https://www.youtube.com');
@@ -132,7 +132,7 @@ describe('M14 settings management [F-M14-02] [F-M14-03]', () => {
     expect(keys).toContain('themes.config');
   });
 
-  it('rejects invalid values without changing anything', async () => {
+  it('rejects invalid values without changing anything [F-M18-06]', async () => {
     const admin = await server.admin();
     const res = await admin({ method: 'PUT', url: '/api/admin/settings/features', payload: { value: { search: 'maybe' } } });
     expect(res.statusCode).toBe(400);
@@ -162,7 +162,7 @@ describe('M14 settings management [F-M14-02] [F-M14-03]', () => {
     expect(after.json().features.microphone).toBe(true);
   });
 
-  it('keeps serving defaults when a stored value is corrupt [F-M14-04]', async () => {
+  it('keeps serving defaults when a stored value is corrupt [F-M14-05]', async () => {
     await server.db.query(
       `INSERT INTO settings (key, value) VALUES ('themes.config', $1::jsonb)
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
@@ -184,7 +184,7 @@ describe('M14 settings management [F-M14-02] [F-M14-03]', () => {
     expect(clean.json().storedIssues).toEqual([]);
   });
 
-  it('returns 404 for unknown setting keys', async () => {
+  it('returns 404 for unknown setting keys [F-M18-06]', async () => {
     const admin = await server.admin();
     expect((await admin({ method: 'GET', url: '/api/admin/settings/nope' })).statusCode).toBe(404);
     expect((await admin({ method: 'PUT', url: '/api/admin/settings/__proto__', payload: { value: {} } })).statusCode).toBe(404);
@@ -211,10 +211,55 @@ describe('M18 error log [F-M18-01]', () => {
     expect(status.json()).toMatchObject({ database: { ok: true }, environment: 'test' });
   });
 
-  it('rejects malformed and oversized reports', async () => {
+  it('never stores secrets that slipped into a report', async () => {
+    const report = await server.app.inject({
+      method: 'POST', url: '/api/errors',
+      payload: { message: 'join failed token=SUPERSECRETVALUE1', context: { stack: 'at ws https://x.test/ws?t=k3J9sLq0PzX81mNa72Bv5Q', extra: { note: 'key=abc123' } } },
+    });
+    expect(report.statusCode).toBe(204);
+    const admin = await server.admin();
+    const body = (await admin({ method: 'GET', url: '/api/admin/errors?source=client&limit=5' })).json();
+    const stored = JSON.stringify(body.entries[0]);
+    expect(stored).not.toContain('SUPERSECRETVALUE1');
+    expect(stored).not.toContain('k3J9sLq0PzX81mNa72Bv5Q');
+    expect(stored).not.toContain('abc123');
+    expect(body.entries[0].message).toBe('join failed token=[redacted]');
+  });
+
+  it('rejects malformed and oversized reports [F-M18-06]', async () => {
     const empty = await server.app.inject({ method: 'POST', url: '/api/errors', payload: { message: '' } });
     expect(empty.statusCode).toBe(400);
     const huge = await server.app.inject({ method: 'POST', url: '/api/errors', payload: { message: 'x', context: { stack: 'y'.repeat(20_000) } } });
     expect([400, 413]).toContain(huge.statusCode);
+  });
+});
+
+describe('M18 request limits [F-M18-05]', () => {
+  it('limits API calls per client but never the pages and their files', async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const webDir = mkdtempSync(join(tmpdir(), 'gk-web-'));
+    mkdirSync(join(webDir, 'en'));
+    writeFileSync(join(webDir, 'index.html'), '<!doctype html><title>entry</title>');
+    writeFileSync(join(webDir, 'en', 'index.html'), '<!doctype html><title>app</title>');
+    const limited = await createTestServer({ env: { STATIC_WEB_DIR: webDir }, app: { rateLimitMax: 5 } });
+    try {
+      // A party on one Wi-Fi address opening the app at the same time: far more page loads than the API limit.
+      for (let i = 0; i < 30; i += 1) {
+        const page = await limited.app.inject({ method: 'GET', url: '/en/' });
+        expect(page.statusCode).toBe(200);
+      }
+      const statuses: number[] = [];
+      for (let i = 0; i < 7; i += 1) statuses.push((await limited.app.inject({ method: 'GET', url: '/api/health' })).statusCode);
+      expect(statuses).toEqual([200, 200, 200, 200, 200, 429, 429]);
+      const blocked = await limited.app.inject({ method: 'GET', url: '/api/health' });
+      expect(blocked.json()).toMatchObject({ error: { code: 'RATE_LIMITED', retryable: true } });
+      // …and the pages still open while the API is throttled.
+      expect((await limited.app.inject({ method: 'GET', url: '/en/' })).statusCode).toBe(200);
+    } finally {
+      await limited.close();
+      rmSync(webDir, { recursive: true, force: true });
+    }
   });
 });
