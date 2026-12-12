@@ -6,16 +6,41 @@ import { defaultThemesConfig, sanitizeThemesConfig, type ThemesConfig } from './
  * The subset of configuration the browser needs, assembled by the server (`GET /api/config`).
  * It never contains secrets. If the request fails, the web app runs on `defaultPublicConfig()`.
  */
+/**
+ * Whether song search can be used right now:
+ *  ready            the provider is connected
+ *  not_configured   no API key (or the key was rejected) — songs can still be added by link
+ *  quota_exceeded   today's provider quota is used up
+ *  unknown          the browser has not heard from the server yet
+ */
+export const SEARCH_STATES = ['ready', 'not_configured', 'quota_exceeded', 'unknown'] as const;
+export type SearchState = (typeof SEARCH_STATES)[number];
+
+export interface PublicSearchStatus {
+  state: SearchState;
+  /** True for the built-in sample catalog (development / automated tests) — not real search results. */
+  sample: boolean;
+}
+
 export interface PublicConfig {
   version: string;
   features: FeatureFlags;
   themes: ThemesConfig;
   /** Country reported by a CDN / reverse-proxy geo header, when available. */
   geo: { country: string | null };
+  search: PublicSearchStatus;
 }
 
 export function defaultPublicConfig(version = '0.0.0'): PublicConfig {
-  return { version, features: { ...DEFAULT_FEATURES }, themes: defaultThemesConfig(), geo: { country: null } };
+  return { version, features: { ...DEFAULT_FEATURES }, themes: defaultThemesConfig(), geo: { country: null }, search: { state: 'unknown', sample: false } };
+}
+
+export function sanitizeSearchStatus(raw: unknown): PublicSearchStatus {
+  const source = (typeof raw === 'object' && raw !== null ? raw : {}) as { state?: unknown; sample?: unknown };
+  return {
+    state: (SEARCH_STATES as readonly unknown[]).includes(source.state) ? (source.state as SearchState) : 'unknown',
+    sample: source.sample === true,
+  };
 }
 
 /**
@@ -31,5 +56,6 @@ export function sanitizePublicConfig(raw: unknown, fallbackVersion = '0.0.0'): P
     features: sanitizeFeatures(source.features),
     themes: sanitizeThemesConfig(source.themes),
     geo: { country: isCountryCode(geo.country) ? geo.country : null },
+    search: sanitizeSearchStatus(source.search),
   };
 }

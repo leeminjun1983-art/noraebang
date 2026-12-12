@@ -1,5 +1,6 @@
 import type { z } from 'zod';
 import { defineSetting, loadWith, parseWith, type LoadedSetting, type ParseResult } from './registry';
+import { KeywordProfilesSchema, SearchRulesSchema } from '@gk/search/schemas';
 import { FeatureFlagsSchema } from './schemas/features';
 import { ThemesConfigSchema } from './schemas/themes';
 
@@ -30,6 +31,24 @@ export const SETTINGS = {
     description: 'Enabled skins, default skin and color overrides (contrast is validated).',
     descriptionKo: '제공할 스킨, 기본 스킨, 색상 조정을 관리합니다 (글자 대비를 자동 검사합니다).',
     schema: ThemesConfigSchema,
+  }),
+  'search.rules': defineSetting({
+    key: 'search.rules',
+    module: 'M02',
+    title: 'Search ranking and exclusion rules',
+    titleKo: '검색 우선순위·제외 규칙',
+    description: 'Weights per video type, trusted karaoke sources, excluded words and channels, cache time and the daily quota budget.',
+    descriptionKo: '영상 유형별 가중치, 신뢰 채널, 제외 단어·채널, 캐시 시간, 하루 API 사용 한도를 관리합니다.',
+    schema: SearchRulesSchema,
+  }),
+  'search.keywordProfiles': defineSetting({
+    key: 'search.keywordProfiles',
+    module: 'M02',
+    title: 'Search keyword profiles per country',
+    titleKo: '국가별 검색 키워드 프로필',
+    description: 'Karaoke keywords, brand keywords and quick searches per country. Brand names are search keywords only.',
+    descriptionKo: '국가별 노래방 키워드, 브랜드 키워드, 빠른 검색어를 관리합니다. 브랜드명은 검색 키워드로만 쓰입니다.',
+    schema: KeywordProfilesSchema,
   }),
 } as const;
 

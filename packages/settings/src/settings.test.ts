@@ -1,3 +1,4 @@
+import { defaultKeywordProfiles, defaultSearchRules } from '@gk/search';
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_FEATURES,
@@ -11,6 +12,7 @@ import {
   parseSetting,
   sanitizeFeatures,
   sanitizePublicConfig,
+  sanitizeSearchStatus,
   sanitizeThemesConfig,
   SETTING_KEYS,
   SETTINGS,
@@ -75,7 +77,29 @@ describe('M14 browser-side settings [F-M14-05]', () => {
     expect(defaultSetting('features')).toEqual(DEFAULT_FEATURES);
     expect(Object.keys(FeatureFlagsSchema.shape)).toEqual(FEATURE_NAMES);
     expect(defaultSetting('themes.config')).toEqual(defaultThemesConfig());
-    expect(defaultPublicConfig('1.2.3')).toEqual({ version: '1.2.3', features: DEFAULT_FEATURES, themes: defaultThemesConfig(), geo: { country: null } });
+    expect(defaultPublicConfig('1.2.3')).toEqual({
+      version: '1.2.3',
+      features: DEFAULT_FEATURES,
+      themes: defaultThemesConfig(),
+      geo: { country: null },
+      search: { state: 'unknown', sample: false },
+    });
+  });
+
+  it('the search settings of the registry are the defaults of the search module [F-M02-06]', () => {
+    expect(defaultSetting('search.rules')).toEqual(defaultSearchRules());
+    expect(defaultSetting('search.keywordProfiles')).toEqual(defaultKeywordProfiles());
+    expect(parseSetting('search.rules', { maxProviderCalls: 0 }).ok).toBe(false);
+    expect(parseSetting('search.keywordProfiles', { profiles: [{ country: 'KR', karaoke: [] }] }).ok).toBe(false);
+    expect(loadSetting('search.rules', { cacheTtlHours: 'forever' })).toMatchObject({ usedDefault: true, value: defaultSearchRules() });
+    expect(isSettingKey('search.rules')).toBe(true);
+  });
+
+  it('reads the search status defensively', () => {
+    expect(sanitizeSearchStatus({ state: 'ready', sample: true })).toEqual({ state: 'ready', sample: true });
+    expect(sanitizeSearchStatus({ state: 'quota_exceeded' })).toEqual({ state: 'quota_exceeded', sample: false });
+    expect(sanitizeSearchStatus({ state: 'on fire', sample: 'yes' })).toEqual({ state: 'unknown', sample: false });
+    expect(sanitizeSearchStatus(null)).toEqual({ state: 'unknown', sample: false });
   });
 
   it('a valid server payload is read unchanged', () => {
@@ -84,6 +108,7 @@ describe('M14 browser-side settings [F-M14-05]', () => {
       features: { ...DEFAULT_FEATURES, carMode: false, ads: false },
       themes: { enabled: ['neon-club', 'premium-dark'], defaultSkin: 'neon-club', overrides: { 'premium-dark': { accent: '#5cb0ff' } } },
       geo: { country: 'KR' },
+      search: { state: 'not_configured', sample: false },
     };
     expect(sanitizePublicConfig(payload)).toEqual(payload);
     // …and whatever the strict schema accepts, the browser reader accepts as well.
@@ -108,6 +133,7 @@ describe('M14 browser-side settings [F-M14-05]', () => {
       features: { ...DEFAULT_FEATURES, carMode: false },
       themes: { enabled: ['neon-club'], defaultSkin: 'neon-club', overrides: { 'neon-club': { fg: '#ffffff' } } },
       geo: { country: null },
+      search: { state: 'unknown', sample: false },
     });
     expect(sanitizePublicConfig({ themes: { enabled: [] } })?.themes).toEqual(defaultThemesConfig());
     expect(sanitizeFeatures(undefined)).toEqual(DEFAULT_FEATURES);

@@ -453,6 +453,9 @@ importers:
 
   packages/settings:
     dependencies:
+      '@gk/search':
+        specifier: workspace:*
+        version: link:../search
       '@gk/shared-types':
         specifier: workspace:*
         version: link:../shared-types

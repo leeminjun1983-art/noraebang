@@ -1,0 +1,362 @@
+import { createHash } from 'node:crypto';
+import {
+  exclusionReason,
+  profileFor,
+  runSearch,
+  sanitizeQuery,
+  scoreVideos,
+  SEARCH_ERRORS,
+  toVideo,
+  type ExclusionReason,
+  type KeywordProfile,
+  type ProviderResult,
+  type RawVideo,
+  type ScoredVideo,
+  type SearchOutcome,
+  type SearchProvider,
+  type SearchRules,
+  type StepResult,
+} from '@gk/search';
+import type { PublicSearchStatus, SearchState } from '@gk/settings';
+import { AppError, isVideoId, type Video } from '@gk/shared-types';
+import type { Db } from '../db';
+import type { ApiUsageService } from './api-usage';
+import type { ErrorLogService } from './error-log';
+import type { SettingsService } from './settings';
+
+export interface SearchResponse extends SearchOutcome {
+  /** True when every provider answer came from the cache. */
+  cached: boolean;
+  /** True for the built-in sample catalog — not real search results. */
+  sample: boolean;
+}
+
+export interface HomeResponse {
+  country: string | null;
+  /** Quick searches of the country's keyword profile. */
+  quickSearches: string[];
+  /** Popular music videos of the country (empty when the provider cannot be asked). */
+  popular: Video[];
+  search: PublicSearchStatus;
+}
+
+export interface VideoLookup {
+  video: Video;
+  /** False when the provider could not be asked and only the id (and maybe the title) is known. */
+  known: boolean;
+  /** False when the provider reports that the video cannot be played in an embedded player here. */
+  playable: boolean;
+  reason: ExclusionReason | null;
+}
+
+export interface SearchAdminStatus {
+  provider: string;
+  configured: boolean;
+  state: SearchState;
+  /** Why the provider is paused, when it is. */
+  pausedReason: string | null;
+  pausedUntil: string | null;
+  unitsToday: number;
+  dailyUnitBudget: number;
+  costPerSearchCall: number;
+  cache: { entries: number; ttlHours: number };
+}
+
+export interface SearchServiceDeps {
+  db: Db;
+  settings: SettingsService;
+  apiUsage: ApiUsageService;
+  errorLog: ErrorLogService;
+  provider: SearchProvider;
+  now: () => number;
+  /** Labels a video added by link when the provider cannot be asked (YouTube oEmbed). */
+  describeByLink?: (videoId: string) => Promise<{ title: string; channelTitle: string } | null>;
+}
+
+const MINUTE = 60_000;
+const NOT_CONFIGURED_PAUSE_MS = 5 * MINUTE;
+const QUOTA_PAUSE_MS = 30 * MINUTE;
+const MAX_CACHE_ROWS = 20_000;
+/** For a video the user picked by link only playability counts, not the operator's search filters. */
+const hardRulesOnly = (rules: SearchRules): SearchRules => ({ ...rules, excludeKeywords: [], excludeChannels: [], minDurationSec: 0, maxDurationSec: Number.MAX_SAFE_INTEGER });
+
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const stringList = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : null);
+
+/** Read a cached provider answer defensively — a damaged row counts as a miss. */
+export function reviveRawVideos(payload: unknown): RawVideo[] | null {
+  if (!Array.isArray(payload)) return null;
+  const videos: RawVideo[] = [];
+  for (const item of payload) {
+    if (!isObject(item) || !isVideoId(item.videoId) || typeof item.title !== 'string') return null;
+    videos.push({
+      videoId: item.videoId,
+      title: item.title,
+      channelId: typeof item.channelId === 'string' ? item.channelId : '',
+      channelTitle: typeof item.channelTitle === 'string' ? item.channelTitle : '',
+      durationSec: typeof item.durationSec === 'number' && Number.isFinite(item.durationSec) ? item.durationSec : null,
+      embeddable: typeof item.embeddable === 'boolean' ? item.embeddable : null,
+      blockedIn: stringList(item.blockedIn),
+      allowedIn: stringList(item.allowedIn),
+      viewCount: typeof item.viewCount === 'number' && Number.isFinite(item.viewCount) ? item.viewCount : null,
+      live: item.live === true,
+    });
+  }
+  return videos;
+}
+
+/**
+ * M02 on the server: runs searches through the configured provider with
+ *  - a time-limited cache of provider answers (so repeated searches cost no quota),
+ *  - a daily quota budget, checked before every provider call,
+ *  - a pause after "key rejected" / "quota exceeded" answers instead of hammering the provider,
+ *  - usage accounting and one error-log entry per problem.
+ * Ranking and exclusion always use the operator's current rules, also for cached answers.
+ */
+export class SearchService {
+  private paused: { reason: 'not_configured' | 'quota_exceeded'; until: number } | null = null;
+  private readonly inflight = new Map<string, Promise<RawVideo[]>>();
+  private readonly lastLogged = new Map<string, number>();
+  private readonly linkLabels = new Map<string, { title: string; channelTitle: string } | null>();
+  private writesSincePrune = 0;
+
+  constructor(private readonly deps: SearchServiceDeps) {}
+
+  get provider(): SearchProvider {
+    return this.deps.provider;
+  }
+
+  private async config(): Promise<{ rules: SearchRules; profiles: KeywordProfile[] }> {
+    const [rules, profiles] = await Promise.all([this.deps.settings.get('search.rules'), this.deps.settings.get('search.keywordProfiles')]);
+    return { rules, profiles: profiles.profiles };
+  }
+
+  private state(rules: SearchRules): SearchState {
+    const { provider, apiUsage, now } = this.deps;
+    if (!provider.configured) return 'not_configured';
+    if (this.paused && this.paused.until > now()) return this.paused.reason;
+    if (apiUsage.unitsToday(provider.id) + provider.cost.search > rules.dailyUnitBudget) return 'quota_exceeded';
+    return 'ready';
+  }
+
+  /** What the browser is told up front (the search API's error codes remain the source of truth). */
+  async publicStatus(): Promise<PublicSearchStatus> {
+    const { rules } = await this.config();
+    return { state: this.state(rules), sample: this.deps.provider.id === 'fixture' };
+  }
+
+  async adminStatus(): Promise<SearchAdminStatus> {
+    const { rules } = await this.config();
+    const { provider, apiUsage, db, now } = this.deps;
+    const paused = this.paused && this.paused.until > now() ? this.paused : null;
+    let entries = 0;
+    try {
+      entries = (await db.query<{ count: number }>('SELECT count(*)::int AS count FROM search_cache WHERE expires_at > $1', [new Date(now())]))[0]?.count ?? 0;
+    } catch {
+      entries = 0;
+    }
+    return {
+      provider: provider.id,
+      configured: provider.configured,
+      state: this.state(rules),
+      pausedReason: paused?.reason ?? null,
+      pausedUntil: paused ? new Date(paused.until).toISOString() : null,
+      unitsToday: apiUsage.unitsToday(provider.id),
+      dailyUnitBudget: rules.dailyUnitBudget,
+      costPerSearchCall: provider.cost.search,
+      cache: { entries, ttlHours: rules.cacheTtlHours },
+    };
+  }
+
+  // ---- cache ---------------------------------------------------------------------------------
+
+  private cacheKey(endpoint: string, params: unknown): string {
+    return createHash('sha256').update(JSON.stringify([this.deps.provider.id, endpoint, params])).digest('hex');
+  }
+
+  private async readCache(key: string): Promise<RawVideo[] | null> {
+    try {
+      const rows = await this.deps.db.query<{ payload: unknown }>('SELECT payload FROM search_cache WHERE key = $1 AND expires_at > $2', [key, new Date(this.deps.now())]);
+      return rows[0] ? reviveRawVideos(rows[0].payload) : null;
+    } catch {
+      return null; // The cache is an optimisation; a database hiccup must not fail the search.
+    }
+  }
+
+  private async writeCache(key: string, endpoint: string, videos: RawVideo[], ttlMs: number): Promise<void> {
+    const now = this.deps.now();
+    try {
+      await this.deps.db.query(
+        `INSERT INTO search_cache (key, provider, endpoint, payload, created_at, expires_at) VALUES ($1, $2, $3, $4::jsonb, $5, $6)
+         ON CONFLICT (key) DO UPDATE SET payload = EXCLUDED.payload, created_at = EXCLUDED.created_at, expires_at = EXCLUDED.expires_at`,
+        [key, this.deps.provider.id, endpoint, JSON.stringify(videos), new Date(now), new Date(now + ttlMs)],
+      );
+      if (++this.writesSincePrune >= 50) {
+        this.writesSincePrune = 0;
+        await this.prune();
+      }
+    } catch {
+      // see readCache
+    }
+  }
+
+  /** Remove expired answers, and the oldest ones when the table grows too large. */
+  async prune(): Promise<void> {
+    const { db, now } = this.deps;
+    await db.query('DELETE FROM search_cache WHERE expires_at <= $1', [new Date(now())]);
+    const count = (await db.query<{ count: number }>('SELECT count(*)::int AS count FROM search_cache'))[0]?.count ?? 0;
+    if (count > MAX_CACHE_ROWS) {
+      await db.query('DELETE FROM search_cache WHERE key IN (SELECT key FROM search_cache ORDER BY created_at ASC LIMIT $1)', [count - MAX_CACHE_ROWS + Math.floor(MAX_CACHE_ROWS / 10)]);
+    }
+  }
+
+  async clearCache(): Promise<number> {
+    const rows = await this.deps.db.query<{ key: string }>('DELETE FROM search_cache RETURNING key');
+    return rows.length;
+  }
+
+  // ---- provider calls ------------------------------------------------------------------------
+
+  private notConfigured(): AppError {
+    return new AppError(SEARCH_ERRORS.SEARCH_PROVIDER_NOT_CONFIGURED, 'Song search is not connected to a provider', { module: 'M02', status: 503 });
+  }
+
+  private quotaExceeded(): AppError {
+    return new AppError(SEARCH_ERRORS.SEARCH_QUOTA_EXCEEDED, 'The daily search quota is used up', { module: 'M02', status: 503 });
+  }
+
+  /** Remember provider answers that make further calls pointless for a while, and log them once. */
+  private noteFailure(error: unknown): void {
+    if (!(error instanceof AppError)) return;
+    const now = this.deps.now();
+    if (error.code === SEARCH_ERRORS.SEARCH_PROVIDER_NOT_CONFIGURED) this.paused = { reason: 'not_configured', until: now + NOT_CONFIGURED_PAUSE_MS };
+    if (error.code === SEARCH_ERRORS.SEARCH_QUOTA_EXCEEDED) this.paused = { reason: 'quota_exceeded', until: now + QUOTA_PAUSE_MS };
+    const last = this.lastLogged.get(error.code) ?? 0;
+    if (now - last < 10 * MINUTE) return;
+    this.lastLogged.set(error.code, now);
+    void this.deps.errorLog.record({ source: 'server', level: 'error', module: 'M02', code: error.code, message: error.message, context: { provider: this.deps.provider.id, detail: error.cause ?? null } });
+  }
+
+  /**
+   * One provider call behind the cache. Returns 'budget' when the call was not made because the
+   * daily budget is used up; throws an AppError when the provider is unavailable or failed.
+   */
+  private async cachedCall(endpoint: string, params: unknown, rules: SearchRules, cost: number, call: () => Promise<ProviderResult>): Promise<StepResult | 'budget'> {
+    const { provider, apiUsage, now } = this.deps;
+    const key = this.cacheKey(endpoint, params);
+    const ttlMs = rules.cacheTtlHours * 3_600_000;
+    if (ttlMs > 0) {
+      const hit = await this.readCache(key);
+      if (hit) return { videos: hit, cached: true };
+    }
+    const running = this.inflight.get(key);
+    if (running) return { videos: await running, cached: true };
+
+    if (!provider.configured) throw this.notConfigured();
+    if (this.paused && this.paused.until > now()) throw this.paused.reason === 'quota_exceeded' ? this.quotaExceeded() : this.notConfigured();
+    if (apiUsage.unitsToday(provider.id) + cost > rules.dailyUnitBudget) return 'budget';
+
+    const request = (async () => {
+      const result = await call();
+      if (ttlMs > 0) await this.writeCache(key, endpoint, result.videos, ttlMs);
+      return result.videos;
+    })();
+    this.inflight.set(key, request);
+    try {
+      const videos = await request;
+      this.paused = null;
+      return { videos, cached: false };
+    } catch (error) {
+      this.noteFailure(error);
+      throw error;
+    } finally {
+      this.inflight.delete(key);
+    }
+  }
+
+  private fetchStepFor(rules: SearchRules) {
+    const { provider } = this.deps;
+    return (step: { query: string; regionCode: string | null }) =>
+      this.cachedCall('search', { q: step.query.toLowerCase(), region: step.regionCode, max: rules.providerMaxResults }, rules, provider.cost.search, () =>
+        provider.search({ query: step.query, regionCode: step.regionCode, maxResults: rules.providerMaxResults }),
+      );
+  }
+
+  // ---- public operations ---------------------------------------------------------------------
+
+  async search(request: { query: string; country: string | null; limit?: number }): Promise<SearchResponse> {
+    const { rules, profiles } = await this.config();
+    const outcome = await runSearch(request, { profiles, rules, fetchStep: this.fetchStepFor(rules) });
+    return { ...outcome, cached: outcome.steps.length > 0 && outcome.steps.every((step) => step.cached), sample: this.deps.provider.id === 'fixture' };
+  }
+
+  /** The same search with the score of every result — for the operator's ranking preview. */
+  async preview(request: { query: string; country: string | null }): Promise<{ outcome: SearchResponse; scored: ScoredVideo[] }> {
+    const { rules, profiles } = await this.config();
+    const collected: RawVideo[] = [];
+    const fetchStep = this.fetchStepFor(rules);
+    const outcome = await runSearch(request, {
+      profiles,
+      rules,
+      fetchStep: async (step) => {
+        const result = await fetchStep(step);
+        if (result !== 'budget') collected.push(...result.videos);
+        return result;
+      },
+    });
+    const scored = scoreVideos(collected, { query: sanitizeQuery(request.query), country: outcome.country, profile: profileFor(outcome.country, profiles), rules }).slice(0, rules.maxResults);
+    return { outcome: { ...outcome, cached: outcome.steps.every((step) => step.cached), sample: this.deps.provider.id === 'fixture' }, scored };
+  }
+
+  /** Start-screen content: quick searches and popular songs. Never fails — worst case the lists are empty. */
+  async home(country: string | null): Promise<HomeResponse> {
+    const { rules, profiles } = await this.config();
+    const profile = profileFor(country, profiles);
+    let popular: Video[] = [];
+    try {
+      const result = await this.cachedCall('popular', { region: country, max: 12 }, rules, this.deps.provider.cost.popular, () => this.deps.provider.popular(country, 12));
+      if (result !== 'budget') {
+        popular = result.videos.filter((video) => exclusionReason(video, { country, rules }) === null).map((video) => toVideo(video, profile, rules));
+      }
+    } catch {
+      popular = [];
+    }
+    return { country, quickSearches: [...profile.quickSearches], popular, search: { state: this.state(rules), sample: this.deps.provider.id === 'fixture' } };
+  }
+
+  /** Look up one video for "add by link" (work order §4.2). */
+  async video(videoId: string, country: string | null): Promise<VideoLookup> {
+    const { rules, profiles } = await this.config();
+    const profile = profileFor(country, profiles);
+    let answer: RawVideo[] | null = null;
+    try {
+      const result = await this.cachedCall('videos', { id: videoId }, rules, this.deps.provider.cost.videos, () => this.deps.provider.videos([videoId]));
+      if (result !== 'budget') answer = result.videos;
+    } catch {
+      answer = null; // provider unavailable: the link can still be added, the player decides
+    }
+    if (answer) {
+      const raw = answer.find((video) => video.videoId === videoId);
+      if (!raw) throw new AppError(SEARCH_ERRORS.SEARCH_VIDEO_NOT_FOUND, 'This video does not exist or is private', { module: 'M02', status: 404 });
+      const reason = exclusionReason(raw, { country, rules: hardRulesOnly(rules) });
+      return { video: toVideo(raw, profile, rules), known: true, playable: reason === null, reason };
+    }
+    const label = await this.labelByLink(videoId);
+    const raw: RawVideo = { videoId, title: label?.title ?? '', channelId: '', channelTitle: label?.channelTitle ?? '', durationSec: null, embeddable: null, blockedIn: null, allowedIn: null, viewCount: null, live: false };
+    return { video: toVideo(raw, profile, rules), known: false, playable: true, reason: null };
+  }
+
+  private async labelByLink(videoId: string): Promise<{ title: string; channelTitle: string } | null> {
+    if (!this.deps.describeByLink) return null;
+    if (this.linkLabels.has(videoId)) return this.linkLabels.get(videoId) ?? null;
+    let label: { title: string; channelTitle: string } | null = null;
+    try {
+      label = await this.deps.describeByLink(videoId);
+    } catch {
+      label = null;
+    }
+    if (this.linkLabels.size >= 500) this.linkLabels.delete(this.linkLabels.keys().next().value as string);
+    this.linkLabels.set(videoId, label);
+    return label;
+  }
+}

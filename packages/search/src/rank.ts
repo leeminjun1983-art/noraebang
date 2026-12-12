@@ -98,6 +98,22 @@ function regionFit(video: RawVideo, context: RankContext): number {
   return 0;
 }
 
+/** A provider result in the shape the rest of the app uses: classified, with parsed song info. */
+export function toVideo(raw: RawVideo, profile: KeywordProfile | undefined, rules: Pick<SearchRules, 'trustedChannels'>): Video {
+  const info = parseSongInfo(raw.title, raw.channelTitle);
+  return {
+    videoId: raw.videoId,
+    title: raw.title,
+    channelId: raw.channelId,
+    channelTitle: raw.channelTitle,
+    durationSec: raw.durationSec,
+    kind: classifyVideo(raw, profile),
+    trusted: matchTrustedChannel(raw, rules.trustedChannels) !== null,
+    songTitle: info.songTitle,
+    artist: info.artist,
+  };
+}
+
 export interface ScoredVideo {
   video: Video;
   score: number;
@@ -127,10 +143,9 @@ export function scoreVideos(videos: readonly RawVideo[], context: RankContext): 
     if (seen.has(raw.videoId)) return;
     seen.add(raw.videoId);
     if (exclusionReason(raw, context) !== null) return;
-    const kind = classifyVideo(raw, context.profile);
-    const trusted = matchTrustedChannel(raw, rules.trustedChannels) !== null;
-    const info = parseSongInfo(raw.title, raw.channelTitle);
-    const artist = artistMatch(queryTokens, info.artist, raw.channelTitle, kind);
+    const video = toVideo(raw, context.profile, rules);
+    const { kind, trusted } = video;
+    const artist = artistMatch(queryTokens, video.artist, raw.channelTitle, kind);
     // The words that name the performer are not counted a second time as a title match.
     const nameSquashed = artist.nameTokens.join('');
     const songTokens = artist.score > 0 ? queryTokens.filter((token) => tokenMatch(token, artist.nameTokens, nameSquashed) < 1) : queryTokens;
@@ -147,17 +162,7 @@ export function scoreVideos(videos: readonly RawVideo[], context: RankContext): 
       order,
       parts,
       score: parts.tier + parts.title + parts.artist + parts.region,
-      video: {
-        videoId: raw.videoId,
-        title: raw.title,
-        channelId: raw.channelId,
-        channelTitle: raw.channelTitle,
-        durationSec: raw.durationSec,
-        kind,
-        trusted,
-        songTitle: info.songTitle,
-        artist: info.artist,
-      },
+      video,
     });
   });
   scored.sort((a, b) => b.score - a.score || a.order - b.order);

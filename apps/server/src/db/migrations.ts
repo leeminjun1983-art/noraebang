@@ -64,6 +64,21 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    id: '002_search',
+    sql: `
+      -- M02: answers of the search provider, kept for a limited time (never longer than 30 days).
+      CREATE TABLE search_cache (
+        key text PRIMARY KEY,
+        provider text NOT NULL,
+        endpoint text NOT NULL,
+        payload jsonb NOT NULL,
+        created_at timestamptz NOT NULL,
+        expires_at timestamptz NOT NULL
+      );
+      CREATE INDEX search_cache_expires_idx ON search_cache (expires_at);
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

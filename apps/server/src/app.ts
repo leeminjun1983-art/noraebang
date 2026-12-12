@@ -2,6 +2,8 @@ import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
+import { YOUTUBE_REGION_CODES } from '@gk/i18n';
+import { createFixtureProvider, createYouTubeProvider, fetchOEmbed, type ProviderUsageListener } from '@gk/search/server';
 import { isAppError } from '@gk/shared-types';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { ServerContext } from './context';
@@ -11,10 +13,12 @@ import { buildCspDirectives, PERMISSIONS_POLICY } from './http/security';
 import { registerStatic, resolveStaticDirs } from './http/static';
 import { registerAdminRoutes } from './routes/admin';
 import { registerPublicRoutes } from './routes/public';
+import { registerSearchRoutes } from './routes/search';
 import { AdminAuthService } from './services/admin-auth';
 import { ApiUsageService } from './services/api-usage';
 import { ErrorLogService } from './services/error-log';
 import { QaReportService } from './services/qa-report';
+import { SearchService } from './services/search';
 import { SettingsService } from './services/settings';
 import { getBuildInfo } from './version';
 
@@ -32,6 +36,8 @@ export interface BuildAppOptions {
   rateLimitMax?: number;
   /** Settings cache TTL override (tests use 0 to observe changes immediately). */
   settingsCacheTtlMs?: number;
+  /** Outbound HTTP used for external providers (tests inject a stand-in; nothing else uses it). */
+  fetch?: typeof fetch;
 }
 
 export interface BuiltApp {
@@ -56,6 +62,34 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   });
 
   const errorLog = new ErrorLogService(db, build.version, (error) => app.log.error({ err: error }, 'error log write failed'));
+  const apiUsage = new ApiUsageService(db, now, (error) => app.log.error({ err: error }, 'api usage write failed'));
+  const settings = new SettingsService(db, {
+    now,
+    cacheTtlMs: options.settingsCacheTtlMs,
+    onProblem: (message, detail) => {
+      app.log.warn({ detail }, message);
+      void errorLog.record({ source: 'server', level: 'warn', module: 'M14', code: 'SETTINGS_FALLBACK', message, context: detail });
+    },
+  });
+
+  // M02: the search provider. The sample catalog is for development and tests only (env.ts refuses it in production).
+  const providerId = env.SEARCH_PROVIDER === 'fixture' ? 'fixture' : 'youtube';
+  const onUsage: ProviderUsageListener = (endpoint, units, ok) => void apiUsage.record(providerId, endpoint, units, ok);
+  const provider =
+    providerId === 'fixture'
+      ? createFixtureProvider({ onUsage })
+      : createYouTubeProvider({ apiKey: env.YOUTUBE_API_KEY, regionCodes: YOUTUBE_REGION_CODES, onUsage, fetch: options.fetch });
+  const search = new SearchService({
+    db,
+    settings,
+    apiUsage,
+    errorLog,
+    provider,
+    now,
+    // Automated tests never reach out to external hosts unless they inject their own stand-in.
+    describeByLink: options.fetch || env.NODE_ENV !== 'test' ? (videoId) => fetchOEmbed(videoId, { fetch: options.fetch }) : undefined,
+  });
+
   const ctx: ServerContext = {
     env,
     build,
@@ -63,18 +97,12 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     now,
     log: app.log,
     startedAt: now(),
-    settings: new SettingsService(db, {
-      now,
-      cacheTtlMs: options.settingsCacheTtlMs,
-      onProblem: (message, detail) => {
-        app.log.warn({ detail }, message);
-        void errorLog.record({ source: 'server', level: 'warn', module: 'M14', code: 'SETTINGS_FALLBACK', message, context: detail });
-      },
-    }),
+    settings,
     adminAuth: new AdminAuthService(db, { password: env.ADMIN_PASSWORD, passwordHash: env.ADMIN_PASSWORD_HASH, now }),
     errorLog,
-    apiUsage: new ApiUsageService(db, now, (error) => app.log.error({ err: error }, 'api usage write failed')),
+    apiUsage,
     qaReport: new QaReportService(env, build, serverDir),
+    search,
   };
   await ctx.apiUsage.warmUp();
 
@@ -145,6 +173,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
 
   // ---- Routes ------------------------------------------------------------------------------
   await registerPublicRoutes(app, ctx);
+  await registerSearchRoutes(app, ctx);
   await registerAdminRoutes(app, ctx);
   await registerStatic(app, resolveStaticDirs(env, serverDir));
 

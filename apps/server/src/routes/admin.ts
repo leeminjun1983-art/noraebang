@@ -162,6 +162,21 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
     // M16 — QA results for the dashboard (work order §1 rule 8, §17).
     admin.get('/api/admin/qa', async () => ctx.qaReport.load());
 
+    // M02 — provider status, ranking preview and cache control for the search settings screen.
+    admin.get('/api/admin/search/status', async () => ctx.search.adminStatus());
+
+    admin.get('/api/admin/search/preview', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+      const query = parseInput(z.object({ q: z.string().trim().min(1).max(200), country: z.string().regex(/^[A-Za-z]{2}$/).optional() }), req.query);
+      const { outcome, scored } = await ctx.search.preview({ query: query.q, country: query.country?.toUpperCase() ?? null });
+      return { query: outcome.query, country: outcome.country, steps: outcome.steps, partial: outcome.partial, sample: outcome.sample, results: scored };
+    });
+
+    admin.post('/api/admin/search/cache/clear', async () => {
+      const removed = await ctx.search.clearCache();
+      await ctx.settings.recordAudit(ACTOR, 'search.cache_clear', '', { note: `${removed} entries` });
+      return { ok: true, removed };
+    });
+
     admin.get('/api/admin/usage', async (req) => {
       const query = parseInput(z.object({ days: z.coerce.number().int().min(1).max(90).default(14) }), req.query);
       return { rows: await ctx.apiUsage.list(query.days) };

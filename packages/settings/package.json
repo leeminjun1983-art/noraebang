@@ -12,6 +12,7 @@
   "dependencies": {
     "zod": "^4.6.7",
     "@gk/shared-types": "workspace:*",
-    "@gk/themes": "workspace:*"
+    "@gk/themes": "workspace:*",
+    "@gk/search": "workspace:*"
   }
 }

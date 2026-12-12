@@ -5,6 +5,7 @@ import type { AdminAuthService } from './services/admin-auth';
 import type { ApiUsageService } from './services/api-usage';
 import type { ErrorLogService } from './services/error-log';
 import type { QaReportService } from './services/qa-report';
+import type { SearchService } from './services/search';
 import type { SettingsService } from './services/settings';
 import type { BuildInfo } from './version';
 
@@ -21,4 +22,5 @@ export interface ServerContext {
   errorLog: ErrorLogService;
   apiUsage: ApiUsageService;
   qaReport: QaReportService;
+  search: SearchService;
 }

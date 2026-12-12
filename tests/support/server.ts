@@ -13,7 +13,7 @@ export interface TestServer {
   db: Db;
   env: Env;
   /** Log in as admin and return a request helper that sends the session cookie + CSRF header. */
-  admin(): Promise<(options: InjectOptions) => Promise<LightMyRequestResponse>>;
+  admin(options?: { fresh?: boolean }): Promise<(options: InjectOptions) => Promise<LightMyRequestResponse>>;
   close(): Promise<void>;
 }
 
