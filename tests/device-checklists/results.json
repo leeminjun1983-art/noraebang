@@ -1,0 +1,4 @@
+{
+  "//": "Real-device check results. Add one record per finished check — see docs/DEVICE_TESTS.md for the list and the format. Nothing is recorded yet: no check has been done on real hardware.",
+  "records": []
+}

@@ -1,0 +1,321 @@
+import type { ModuleId } from '@gk/shared-types';
+import type { DeviceCheckInfo, ExternalCheckInfo, FeatureInfo, ModuleInfo, ScenarioInfo } from './types';
+
+/**
+ * Feature registry — the single source of truth that links the work order's requirements to
+ * automated tests (regression mapping, §19.5). A test covers a feature by carrying its id in the
+ * test title, e.g. `it('… [F-M04-02]')`. A feature without a passing test is reported as
+ * "미실행" (not run) and can never be shown as complete (§1 rule 5).
+ */
+
+export const MODULES: readonly ModuleInfo[] = [
+  { id: 'M01', title: { ko: '국가·언어 자동 감지', en: 'Country & language detection' }, spec: '§3', stage: 1 },
+  { id: 'M02', title: { ko: '글로벌 노래 검색', en: 'Global song search' }, spec: '§4', stage: 2 },
+  { id: 'M03', title: { ko: 'YouTube 영상 재생', en: 'YouTube playback' }, spec: '§5', stage: 2 },
+  { id: 'M04', title: { ko: '예약 대기열', en: 'Reservation queue' }, spec: '§6', stage: 2 },
+  { id: 'M05', title: { ko: '원어 가사·싱크', en: 'Lyrics & sync' }, spec: '§7', stage: 3 },
+  { id: 'M06', title: { ko: '국가별 발음 가사', en: 'Pronunciation lyrics' }, spec: '§8', stage: 3 },
+  { id: 'M07', title: { ko: 'TV 연결·QR 리모컨', en: 'TV link & QR remote' }, spec: '§9', stage: 4 },
+  { id: 'M08', title: { ko: '다중 사용자 룸', en: 'Multi-user rooms' }, spec: '§10', stage: 4 },
+  { id: 'M09', title: { ko: '휴대폰 무선 마이크 (실험)', en: 'Phone wireless microphone (experimental)' }, spec: '§11', stage: 6 },
+  { id: 'M10', title: { ko: '차량 블루투스 모드', en: 'Car mode' }, spec: '§12', stage: 6 },
+  { id: 'M11', title: { ko: '디자인 스킨', en: 'Design skins' }, spec: '§13', stage: 1 },
+  { id: 'M12', title: { ko: '댄스 코치', en: 'Dance Coach' }, spec: '§14, §16', stage: 5 },
+  { id: 'M13', title: { ko: '댄스 캐릭터', en: 'Dance characters' }, spec: '§15', stage: 5 },
+  { id: 'M14', title: { ko: '관리자 대시보드', en: 'Admin dashboard' }, spec: '§17', stage: 1 },
+  { id: 'M15', title: { ko: '광고·수익화', en: 'Advertising' }, spec: '§18', stage: 6 },
+  { id: 'M16', title: { ko: '자동 검수·테스트', en: 'Automated QA' }, spec: '§19', stage: 7 },
+  { id: 'M17', title: { ko: '사용자 설정·즐겨찾기·최근 기록', en: 'User settings, favorites, history' }, spec: '§3, §15', stage: 1 },
+  { id: 'M18', title: { ko: '오류 로그·성능·보안', en: 'Error log, performance, security' }, spec: '§17, §20', stage: 1 },
+  { id: 'M19', title: { ko: '배포·업데이트·버전', en: 'Deployment & versioning' }, spec: '§19.8, §23', stage: 7 },
+];
+
+/**
+ * Features whose behaviour is server-side, data or policy only. Every other feature is something
+ * the user sees or does and therefore needs a passing browser test before it counts as verified.
+ */
+const LOGIC_ONLY = new Set([
+  'F-M01-04',
+  'F-M02-03', 'F-M02-04', 'F-M02-10', 'F-M02-12',
+  'F-M03-07',
+  'F-M04-05', 'F-M04-08',
+  'F-M05-06',
+  'F-M06-01', 'F-M06-02', 'F-M06-03', 'F-M06-04', 'F-M06-05', 'F-M06-06', 'F-M06-09', 'F-M06-10',
+  'F-M07-06',
+  'F-M08-03', 'F-M08-06', 'F-M08-07', 'F-M08-08',
+  'F-M09-05',
+  'F-M12-02', 'F-M12-11',
+  'F-M13-02',
+  'F-M14-02', 'F-M14-04', 'F-M14-05',
+  'F-M15-04',
+  'F-M16-01', 'F-M16-02', 'F-M16-03', 'F-M16-04', 'F-M16-05',
+  'F-M18-04', 'F-M18-05', 'F-M18-06', 'F-M18-07', 'F-M18-08',
+  'F-M19-01', 'F-M19-04', 'F-M19-05', 'F-M19-06',
+]);
+
+type Flag = 'critical' | 'security';
+
+function f(id: string, spec: string, ko: string, en: string, ...flags: Flag[]): FeatureInfo {
+  const module = /^F-(M\d\d)-\d\d$/.exec(id)?.[1] as ModuleId | undefined;
+  if (!module) throw new Error(`Bad feature id: ${id}`);
+  return { id, module, spec, title: { ko, en }, critical: flags.includes('critical'), security: flags.includes('security'), evidence: LOGIC_ONLY.has(id) ? 'any' : 'browser' };
+}
+
+export const FEATURES: readonly FeatureInfo[] = [
+  // ---- M01 국가·언어 ---------------------------------------------------------------------
+  f('F-M01-01', '§3.1', '브라우저 언어로 화면 언어를 자동 선택한다 (미지원 언어는 영어)', 'The UI language follows the browser language (English when unsupported)', 'critical'),
+  f('F-M01-02', '§3.1', '국가 추정은 검색 우선순위의 보조 신호로만 쓰고, 사용자가 검색 국가를 바꿀 수 있다', 'The country estimate only prioritises search; the user can change the search country'),
+  f('F-M01-03', '§3.1', '사용자가 언어를 직접 바꿀 수 있고 선택이 유지된다', 'The user can change the language and the choice is remembered'),
+  f('F-M01-04', '§2', '제공하는 모든 언어의 번역이 빠짐없이 존재한다', 'Every offered language has a complete translation'),
+  f('F-M01-05', '§2', '오른쪽에서 왼쪽으로 쓰는 언어의 화면 방향을 지원한다', 'Right-to-left languages are laid out correctly'),
+
+  // ---- M02 검색 --------------------------------------------------------------------------
+  f('F-M02-01', '§4.1, §4.5', '제목·가수·조합으로 검색하고 결과에 썸네일·제목·채널·길이·재생·예약 버튼을 보여준다', 'Search by title / artist / both; results show thumbnail, title, channel, length, play and reserve', 'critical'),
+  f('F-M02-02', '§4.1', '어떤 언어로 검색해도 다른 나라 노래를 찾을 수 있다 (한국어 검색을 한국 노래로 제한하지 않음)', 'Songs from any country can be found whatever the query language'),
+  f('F-M02-03', '§4.1', '오타·띄어쓰기 차이를 허용한다', 'Typos and spacing differences are tolerated'),
+  f('F-M02-04', '§4.3', '국가별 검색 키워드 프로필을 적용한다', 'Per-country search keyword profiles are applied'),
+  f('F-M02-05', '§4.4', '결과 우선순위: 노래방 반주 > 신뢰 채널 > 가사 영상 > 공식 MV > 기타', 'Ranking: karaoke backing > trusted source > lyrics video > official MV > other', 'critical'),
+  f('F-M02-06', '§4.4', '관리자가 우선순위·제외 규칙과 키워드 프로필을 조정할 수 있다', 'The operator can adjust ranking / exclusion rules and keyword profiles'),
+  f('F-M02-07', '§1, §4.2', '검색 제공자 미설정·할당량 초과·오류를 사실대로 안내하고 대안을 제시한다', 'Missing provider, exceeded quota and errors are reported truthfully with an alternative'),
+  f('F-M02-08', '§4.2', 'YouTube 링크나 영상 ID로 곡을 직접 추가할 수 있다', 'A song can be added by YouTube link or video id', 'critical'),
+  f('F-M02-09', '§3.1', '첫 화면에 추천·빠른 검색 영역을 제공한다', 'The start screen offers recommendations and quick searches'),
+  f('F-M02-10', '§4.2, §17', '검색 결과를 캐시하고 API 사용량을 기록한다', 'Search results are cached and API usage is recorded'),
+  f('F-M02-11', '§4.3', '브랜드명은 검색 키워드일 뿐 제휴 DB가 아님을 알린다', 'Brand names are disclosed as search keywords only, not partner databases'),
+  f('F-M02-12', '§4.2', '검색 API는 입력을 검증하고 요청 횟수를 제한한다', 'The search API validates input and is rate limited', 'security'),
+
+  // ---- M03 재생 --------------------------------------------------------------------------
+  f('F-M03-01', '§5.1', 'YouTube 공식 플레이어로 재생·일시정지한다', 'Play and pause with the official YouTube player', 'critical'),
+  f('F-M03-02', '§5.1', '재생 종료를 감지해 다음 예약곡을 자동으로 재생한다', 'The end of a video is detected and the next reserved song starts', 'critical'),
+  f('F-M03-03', '§5.1', '삭제·비공개·임베드 금지·지역 제한 영상을 감지해 안내하고 다음 곡으로 넘어간다', 'Removed / private / embed-blocked / region-restricted videos are detected, explained and skipped', 'critical'),
+  f('F-M03-04', '§3.2', '자동 재생이 막히면 명확한 재생 버튼을 보여준다', 'When autoplay is blocked a clear play button is shown'),
+  f('F-M03-05', '§5.1, §5.2', '플레이어가 화면 크기에 맞게 조정되고 필수 요소를 가리지 않는다', 'The player is responsive and nothing covers its required elements'),
+  f('F-M03-06', '§5.1', '플레이어를 불러오지 못하면 안내하고 다시 시도할 수 있다', 'A player loading failure is explained and can be retried'),
+  f('F-M03-07', '§5.2', '영상·음원 추출, 다운로드, 광고 차단, 지역 제한 우회를 하지 않는다', 'No extraction, download, ad blocking or region bypass', 'security'),
+
+  // ---- M04 예약 --------------------------------------------------------------------------
+  f('F-M04-01', '§6', '예약 추가·취소', 'Add and cancel reservations', 'critical'),
+  f('F-M04-02', '§6', '순서 변경과 우선 재생(다음 곡으로 올리기)', 'Reorder and play-next', 'critical'),
+  f('F-M04-03', '§6', '전체 삭제', 'Clear all'),
+  f('F-M04-04', '§6', '현재 곡과 대기 곡을 구분하고 제목·가수·순서·예약자·길이를 보여준다', 'Now-playing and waiting songs are distinguished with title, artist, order, reserver and length'),
+  f('F-M04-05', '§6', '중복 예약 정책을 룸 설정에 따라 적용한다', 'The duplicate policy follows the room setting'),
+  f('F-M04-06', '§6', '새로고침 후에도 대기열이 복구된다', 'The queue is restored after a reload', 'critical'),
+  f('F-M04-07', '§3.2', '대기열이 비면 종료 화면과 검색 안내를 보여준다', 'An empty queue shows the finished screen and a hint to search'),
+  f('F-M04-08', '§6', '여러 사용자가 동시에 예약해도 서버 기준으로 순서가 정해진다', 'With concurrent reservations the server decides the order', 'critical'),
+  f('F-M04-09', '§6', '다음 곡·곡 건너뛰기', 'Skip to the next song', 'critical'),
+
+  // ---- M05 가사 --------------------------------------------------------------------------
+  f('F-M05-01', '§7.1', '가사 패널은 영상과 독립적이며 원문·발음·동시·숨김 모드를 지원한다', 'The lyrics panel is independent of the video with original / pronunciation / both / hidden modes'),
+  f('F-M05-02', '§7.1', '글자 크기·줄 간격·배경 투명도·강조 색을 조절할 수 있다', 'Font size, line spacing, background opacity and highlight color are adjustable'),
+  f('F-M05-03', '§7.2', '시간 정보가 있으면 현재 줄을 강조한다', 'With timing data the current line is highlighted'),
+  f('F-M05-04', '§7.2', '시간 정보가 없으면 일반 가사와 "싱크 미지원" 안내를 보여준다', 'Without timing data plain lyrics and a "sync not supported" notice are shown'),
+  f('F-M05-05', '§7.2', '영상별 싱크 오프셋을 조정하고 저장한다', 'A per-video sync offset can be adjusted and is saved'),
+  f('F-M05-06', '§7.3', '사용 권한이 확인된 가사만 표시한다', 'Only rights-cleared lyrics are shown', 'security'),
+  f('F-M05-07', '§7.3', '가사가 없어도 재생과 예약은 정상 동작한다', 'Playback and reservations work without lyrics', 'critical'),
+  f('F-M05-08', '§7.2, §17', '관리자가 LRC 형식 가사를 등록할 수 있다', 'The operator can register lyrics in LRC format'),
+
+  // ---- M06 발음 --------------------------------------------------------------------------
+  f('F-M06-01', '§8.2', '일본어 → 한글 발음', 'Japanese → Hangul pronunciation'),
+  f('F-M06-02', '§8.2', '일본어 → 로마자', 'Japanese → romaji'),
+  f('F-M06-03', '§8.2', '한국어 → 로마자', 'Korean → romanisation'),
+  f('F-M06-04', '§8.2', '한국어 → 가타카나', 'Korean → katakana'),
+  f('F-M06-05', '§8.3', '영어 → 한글 (철자 치환이 아닌 발음 사전 기반)', 'English → Hangul (pronunciation dictionary, not letter substitution)'),
+  f('F-M06-06', '§8.2', '중국어 → 병음', 'Chinese → pinyin'),
+  f('F-M06-07', '§8.3', '언어 쌍별 지원 수준을 표시하고, 미지원 쌍은 원문과 상태를 안내한다', 'Support level is shown per language pair; unsupported pairs show the original with a notice'),
+  f('F-M06-08', '§8.4', '발음 켜기·끄기, 표시 문자 변경, 크기 조절, 줄 단위 동기화', 'Pronunciation on/off, target script, size, per-line sync'),
+  f('F-M06-09', '§8.5', '변환 결과를 캐시한다', 'Conversion results are cached'),
+  f('F-M06-10', '§8.5', '관리자가 수정한 발음을 우선 적용한다', 'Operator corrections take priority'),
+  f('F-M06-11', '§8.4', '사용자가 발음 수정을 제안할 수 있다', 'Users can suggest pronunciation corrections'),
+  f('F-M06-12', '§8.5', '위치보다 앱 표시 언어를 기준으로 발음 문자를 고른다', 'The target script follows the app language, not the location'),
+  f('F-M06-13', '§8.5', '발음 변환 정확도를 보장한다고 표시하지 않는다 (참고용 안내)', 'No accuracy guarantee is claimed (shown as an aid)'),
+
+  // ---- M07 TV·리모컨 ---------------------------------------------------------------------
+  f('F-M07-01', '§9.1', 'TV 화면에 QR코드와 접속 코드를 표시한다', 'The TV screen shows a QR code and a connection code', 'critical'),
+  f('F-M07-02', '§9.1', '휴대폰 리모컨으로 검색·예약·대기열·재생·일시정지·다음 곡·가사 모드를 조작한다', 'The phone remote controls search, reservations, queue, play / pause, next and lyrics mode', 'critical'),
+  f('F-M07-03', '§9.2', '실시간 양방향 통신으로 화면이 즉시 동기화된다', 'Screens stay in sync through real-time two-way messaging', 'critical'),
+  f('F-M07-04', '§9.2', '연결이 끊기면 다시 접속해 서버의 현재 상태를 반영한다', 'After a disconnect the client reconnects and applies the server state', 'critical'),
+  f('F-M07-05', '§3.1', 'TV 리모컨(방향키)으로 포커스를 이동해 조작할 수 있다', 'The TV remote (arrow keys) moves focus between controls'),
+  f('F-M07-06', '§9.2', '추측하기 어려운 룸 토큰을 쓰고 룸이 끝나면 무효화한다', 'Room tokens are unguessable and invalidated when the room ends', 'security'),
+  f('F-M07-07', '§9.1', '리모컨에서 댄스 난이도·캐릭터·스킨을 바꿀 수 있다 (허용된 경우)', 'The remote can change dance difficulty, character and skin when permitted'),
+  f('F-M07-08', '§3.1', 'TV 화면은 큰 글씨와 분명한 포커스 표시를 사용한다', 'The TV layout uses large type and a clear focus indicator'),
+
+  // ---- M08 룸 ----------------------------------------------------------------------------
+  f('F-M08-01', '§10', '룸 생성, QR·코드로 참여, 닉네임 입력', 'Create a room, join by QR or code, enter a nickname', 'critical'),
+  f('F-M08-02', '§10', '참여자 목록과 예약자 표시', 'Member list and reserver names'),
+  f('F-M08-03', '§9.2, §10', '호스트와 게스트의 권한을 구분한다', 'Host and guest permissions are separated', 'security'),
+  f('F-M08-04', '§10', '호스트가 사용자를 내보낼 수 있다', 'The host can remove a member'),
+  f('F-M08-05', '§10', '룸 종료', 'End the room'),
+  f('F-M08-06', '§10', '서버가 재시작돼도 룸 상태가 복구된다', 'Room state survives a server restart'),
+  f('F-M08-07', '§10', '중복 접속과 잘못된 코드를 처리한다', 'Duplicate connections and bad codes are handled', 'security'),
+  f('F-M08-08', '§10', '여러 사람이 동시에 조작해도 상태가 일관된다', 'State stays consistent under concurrent actions', 'critical'),
+
+  // ---- M09 마이크 ------------------------------------------------------------------------
+  f('F-M09-01', '§11', '마이크 권한 요청, 켜기·끄기, 연결 상태 표시', 'Microphone permission, on / off and connection status'),
+  f('F-M09-02', '§11', '지연 시간을 측정해 보여주고, 지연이 크면 실시간 품질을 보장하지 않는다고 알린다', 'Latency is measured and shown; high latency is disclosed'),
+  f('F-M09-03', '§11', '하울링 주의 안내', 'Feedback (howling) warning'),
+  f('F-M09-04', '§11', '지원되지 않는 환경을 감지하고 일반 노래방으로 계속 사용할 수 있다', 'Unsupported environments are detected and normal karaoke keeps working'),
+  f('F-M09-05', '§11', '룸을 통한 WebRTC 연결 신호 교환', 'WebRTC signalling through the room'),
+
+  // ---- M10 차량 --------------------------------------------------------------------------
+  f('F-M10-01', '§12', '큰 버튼 화면에서 검색·예약·재생 제어·현재 곡 확인', 'Large-button screen for search, reservations, playback and the current song'),
+  f('F-M10-02', '§12', '운전자 안전 안내를 확인해야 시작한다', 'A driver safety notice must be acknowledged first'),
+  f('F-M10-03', '§12', '잠금 화면·백그라운드 재생 제한을 알리고 블루투스를 제어한다고 표시하지 않는다', 'Lock-screen / background limits are disclosed; no claim of controlling Bluetooth'),
+  f('F-M10-04', '§12', '지원 기기에서 화면 꺼짐을 방지한다', 'The screen is kept awake on supported devices'),
+
+  // ---- M11 스킨 --------------------------------------------------------------------------
+  f('F-M11-01', '§13.1, §13.2', 'Premium Dark(기본)·Neon Club 스킨을 제공하고 선택 즉시 적용한다', 'Premium Dark (default) and Neon Club skins; a choice applies immediately'),
+  f('F-M11-02', '§13.4', '색상·글꼴·간격·둥근 정도·그림자·움직임을 디자인 토큰으로 정의하고 대비를 자동 검사한다', 'Colors, fonts, spacing, radius, shadow and motion are design tokens with automatic contrast checks'),
+  f('F-M11-03', '§13.4', '스킨 선택을 브라우저에 저장하고 첫 화면부터 적용한다', 'The chosen skin is stored locally and applied from the first paint'),
+  f('F-M11-04', '§13.3, §17', '관리자가 스킨 사용 여부·기본 스킨·색상을 관리하며 읽기 어려운 색은 거부된다', 'The operator manages enabled skins, the default and colors; unreadable colors are rejected'),
+  f('F-M11-05', '§19.4', '스킨이나 화면 크기를 바꿔도 화면이 잘리거나 가로로 밀리지 않는다', 'No clipping or sideways scrolling when the skin or screen size changes'),
+  f('F-M11-06', '§13.4', 'TV 화면은 같은 디자인 토큰으로 별도 배치를 쓴다', 'The TV layout is separate but shares the same tokens'),
+
+  // ---- M12 댄스 코치 ---------------------------------------------------------------------
+  f('F-M12-01', '§14.1', '화면을 뮤직비디오·가사·댄스 캐릭터·조작 버튼 영역으로 나눈다', 'Split screen: video, lyrics, dance character, controls'),
+  f('F-M12-02', '§14.2', '초급·중급·고급은 속도가 아니라 동작 구성 자체가 다르다', 'Easy / medium / hard differ in the moves themselves, not just speed', 'critical'),
+  f('F-M12-03', '§14.3', '구간 반복과 시작 위치 선택', 'Section repeat and start position'),
+  f('F-M12-04', '§14.3', '동작별 안내 표시', 'Per-move guidance'),
+  f('F-M12-05', '§14.3', '거울 보기', 'Mirror view'),
+  f('F-M12-06', '§14.3', '속도 조절', 'Speed control'),
+  f('F-M12-07', '§14.3', '연습 진행률', 'Practice progress'),
+  f('F-M12-08', '§14.4', '곡별 안무 지원 상태(전체·일부·기본 연습 동작만·미지원)를 표시한다', 'Per-song support status: full / partial / basic practice only / unsupported'),
+  f('F-M12-09', '§14.3', '곡의 박자에 맞춘다 (박자 직접 맞추기 포함)', 'Moves follow the song tempo (including tap tempo)'),
+  f('F-M12-10', '§16', '사용자가 동의한 경우에만 카메라를 켠다', 'The camera is only enabled after explicit consent', 'security'),
+  f('F-M12-11', '§16', '관절 위치로 팔 동작 유사도·몸 방향·타이밍을 비교해 점수를 낸다', 'Joint positions are compared for arm similarity, body direction and timing to give a score'),
+  f('F-M12-12', '§16', '분석 결과는 참고용임을 알리고 카메라 영상을 서버에 저장하지 않는다', 'Results are marked as reference only and camera video never reaches the server', 'security'),
+  f('F-M12-13', '§16', '카메라가 없어도 댄스 코치를 쓸 수 있다', 'Dance Coach works without a camera'),
+
+  // ---- M13 캐릭터 ------------------------------------------------------------------------
+  f('F-M13-01', '§15', '아이돌·로봇·닌자·귀여운 동물·기본 댄서 캐릭터를 고를 수 있다', 'Choose idol, robot, ninja, cute animal or basic dancer'),
+  f('F-M13-02', '§15', '외형과 동작 데이터를 분리하고 공통 뼈대·동작 인터페이스를 쓴다', 'Appearance is separate from motion data; a common rig and animation interface'),
+  f('F-M13-03', '§15', '선택한 캐릭터는 곡이 바뀌어도 유지되고 설정에서 초기화할 수 있다', 'The chosen character persists across songs and can be reset'),
+  f('F-M13-04', '§15', '캐릭터를 불러오지 못하면 기본 캐릭터로 대체한다', 'A character that fails to load is replaced by the basic one'),
+  f('F-M13-05', '§15, §20', '3D를 쓸 수 없는 기기에서는 간단한 2D 표시로 대체한다', 'Devices without 3D support get a simple 2D view'),
+
+  // ---- M14 관리자 ------------------------------------------------------------------------
+  f('F-M14-01', '§17', '관리자 화면은 인증이 필요하다 (기본 계정 없음, 반복 실패 시 잠금)', 'The dashboard requires authentication (no default account, lock-out on repeated failures)', 'critical', 'security'),
+  f('F-M14-02', '§17', '설정 입력값을 검증한다', 'Setting values are validated'),
+  f('F-M14-03', '§17', '설정 변경이 서비스에 반영된다', 'Setting changes take effect in the service'),
+  f('F-M14-04', '§17', '설정 변경 이력을 남긴다', 'Setting changes are recorded in a history'),
+  f('F-M14-05', '§17', '잘못된 설정은 저장되지 않고, 저장된 값이 손상돼도 기본값으로 동작한다', 'Invalid settings are never stored; a corrupt stored value falls back to defaults', 'critical'),
+  f('F-M14-06', '§17', '기본값으로 복원할 수 있다', 'Settings can be restored to defaults'),
+  f('F-M14-07', '§1', '관리자 화면을 휴대폰 크기에서도 쓸 수 있다', 'The dashboard is usable on a phone-sized screen'),
+  f('F-M14-08', '§1, §17', '기능별 완료 상태와 검수 결과를 관리자 화면에 표시한다', 'Per-feature completion and QA results are shown in the dashboard'),
+  f('F-M14-09', '§17', '서비스 상태·API 사용량·배포 버전을 표시한다', 'Service status, API usage and the deployed version are shown'),
+  f('F-M14-10', '§17', '검색·발음·가사·안무·캐릭터·광고 설정을 관리자 화면에서 관리한다', 'Search, pronunciation, lyrics, choreography, character and ad settings are managed in the dashboard'),
+
+  // ---- M15 광고 --------------------------------------------------------------------------
+  f('F-M15-01', '§18', '관리자가 광고 영역과 자체 홍보 문구를 관리한다', 'The operator manages ad slots and house promotions'),
+  f('F-M15-02', '§18', '광고는 플레이어와 조작 버튼을 가리지 않는다', 'Ads never cover the player or the controls', 'security'),
+  f('F-M15-03', '§18', '광고 제공자가 없어도 서비스가 정상 동작한다', 'The service works without any ad provider', 'critical'),
+  f('F-M15-04', '§18', '외부 광고 제공자는 설정된 경우에만 불러온다', 'An external ad provider is loaded only when configured'),
+
+  // ---- M16 검수 --------------------------------------------------------------------------
+  f('F-M16-01', '§19.5', '기능 등록부와 테스트를 연결해 회귀 테스트 범위를 관리한다', 'The feature registry maps features to tests for regression coverage'),
+  f('F-M16-02', '§19.6', '검수 결과를 통과·실패·미실행·외부 서비스 설정 필요·실기기 검사 필요로 구분한다', 'Results use the five required states'),
+  f('F-M16-03', '§19.7', '실패 시 오류 메시지·재현 방법·첨부·시각·코드 버전을 기록한다', 'Failures record message, reproduction, attachments, time and code version'),
+  f('F-M16-04', '§19.8', '주요 기능 실패·보안 문제·필수 설정 누락 시 배포를 차단한다', 'Deployment is blocked on core failures, security problems or missing required settings', 'critical'),
+  f('F-M16-05', '§19.9', '실기기 검사 항목을 따로 추적한다', 'Real-device checks are tracked separately'),
+  f('F-M16-06', '§19.4', '휴대폰·태블릿·PC·TV 화면 크기에서 화면 검사를 한다', 'Screens are checked at phone, tablet, PC and TV sizes'),
+
+  // ---- M17 사용자 설정 -------------------------------------------------------------------
+  f('F-M17-01', '§2', '가입 없이 설정을 브라우저에 저장한다', 'Settings are stored in the browser without an account'),
+  f('F-M17-02', '§2', '즐겨찾기', 'Favorites'),
+  f('F-M17-03', '§2', '최근 재생·최근 검색', 'Recently played and recent searches'),
+  f('F-M17-04', '§15', '설정을 초기화할 수 있다', 'Settings can be reset'),
+  f('F-M17-05', '§1', '저장된 데이터가 손상돼도 앱이 정상 동작한다', 'Corrupt saved data never breaks the app'),
+
+  // ---- M18 오류·성능·보안 ----------------------------------------------------------------
+  f('F-M18-01', '§17', '브라우저 오류를 개인정보·비밀값 없이 운영자에게 보고한다', 'Browser errors are reported to the operator without personal data or secrets', 'security'),
+  f('F-M18-02', '§1', '앱이 시작되지 못한 경우를 감지해 사용자에게 알리고 기록한다', 'A failed start is detected, shown to the user and recorded'),
+  f('F-M18-03', '§1', '서버에 연결할 수 없어도 화면을 띄우고 상태를 알린다', 'The app opens and explains the situation when the server is unreachable'),
+  f('F-M18-04', '§20', '보안 헤더(콘텐츠 보안 정책 등)를 적용한다', 'Security headers (content security policy etc.) are applied', 'security'),
+  f('F-M18-05', '§20', '요청 횟수를 제한한다', 'Requests are rate limited', 'security'),
+  f('F-M18-06', '§20', 'API 입력을 검증한다', 'API input is validated', 'security'),
+  f('F-M18-07', '§20', 'API 키와 관리자 비밀번호는 환경변수로만 관리하고 저장소에 넣지 않는다', 'API keys and the admin password come only from the environment, never from the repository', 'critical', 'security'),
+  f('F-M18-08', '§1', '첫 화면에 필요한 프로그램 용량을 기준 이하로 유지한다', 'The start screen stays within its script size budget'),
+
+  // ---- M19 배포 --------------------------------------------------------------------------
+  f('F-M19-01', '§17', '상태 확인·버전 API', 'Health and version endpoints', 'critical'),
+  f('F-M19-02', '§17', '사용자·관리자 화면에 버전을 표시한다', 'The version is shown to users and operators'),
+  f('F-M19-03', '§1', '없는 주소는 안내 화면(404)으로 처리한다', 'Unknown addresses get a helpful 404 page'),
+  f('F-M19-04', '§19.8', '운영 환경에서 필수 설정이 없으면 시작하지 않는다', 'Production refuses to start without required settings', 'critical', 'security'),
+  f('F-M19-05', '§20', '데이터베이스 구조 변경을 자동 적용한다', 'Database migrations are applied automatically'),
+  f('F-M19-06', '§20', '컨테이너·자동 빌드 구성을 제공한다', 'Container and CI configuration is provided'),
+];
+
+/** §19.3 — the twenty user scenarios. Referenced from test titles as `[S01]` … `[S20]`. */
+export const SCENARIOS: readonly ScenarioInfo[] = [
+  { id: 'S01', title: { ko: '첫 접속', en: 'First visit' } },
+  { id: 'S02', title: { ko: '언어 자동 설정', en: 'Automatic language' } },
+  { id: 'S03', title: { ko: '노래 검색', en: 'Song search' } },
+  { id: 'S04', title: { ko: '검색 결과 표시', en: 'Search results' } },
+  { id: 'S05', title: { ko: '예약 추가', en: 'Add a reservation' } },
+  { id: 'S06', title: { ko: '예약 순서 변경', en: 'Reorder reservations' } },
+  { id: 'S07', title: { ko: '재생 시작', en: 'Start playback' } },
+  { id: 'S08', title: { ko: '다음 곡 재생', en: 'Play the next song' } },
+  { id: 'S09', title: { ko: '가사 표시 설정', en: 'Lyrics display settings' } },
+  { id: 'S10', title: { ko: '발음 가사 전환', en: 'Switch pronunciation lyrics' } },
+  { id: 'S11', title: { ko: 'TV 룸 생성', en: 'Create a TV room' } },
+  { id: 'S12', title: { ko: 'QR 리모컨 연결', en: 'Connect the QR remote' } },
+  { id: 'S13', title: { ko: '여러 사용자 동시 예약', en: 'Concurrent reservations' } },
+  { id: 'S14', title: { ko: '스킨 변경', en: 'Change the skin' } },
+  { id: 'S15', title: { ko: '댄스 코치 실행', en: 'Run Dance Coach' } },
+  { id: 'S16', title: { ko: '난이도 변경', en: 'Change the difficulty' } },
+  { id: 'S17', title: { ko: '캐릭터 변경', en: 'Change the character' } },
+  { id: 'S18', title: { ko: '관리자 로그인', en: 'Admin sign-in' } },
+  { id: 'S19', title: { ko: '관리자 설정 변경', en: 'Change an admin setting' } },
+  { id: 'S20', title: { ko: '오류 발생 후 복구', en: 'Recover after an error' } },
+];
+
+function x(id: string, module: ModuleId, ko: string, en: string, requiresKo: string, requiresEn: string): ExternalCheckInfo {
+  return { id, module, title: { ko, en }, requires: { ko: requiresKo, en: requiresEn } };
+}
+
+/**
+ * Things that cannot be verified without an external account, contract or paid service (§1 rule 4).
+ * They stay "외부 서비스 설정 필요" until a live test tagged with the id passes.
+ */
+export const EXTERNAL_CHECKS: readonly ExternalCheckInfo[] = [
+  x('X-M02-01', 'M02', '실제 YouTube Data API로 검색 결과를 받아온다', 'Real YouTube Data API search returns results', 'YouTube Data API v3 키 (Google Cloud 계정)', 'YouTube Data API v3 key (Google Cloud account)'),
+  x('X-M02-02', 'M02', '실제 서비스 규모에 맞는 YouTube API 할당량 확보', 'YouTube API quota sized for real traffic', 'Google에 할당량 증설 신청 (기본 하루 10,000 단위 ≈ 검색 100회)', 'Quota extension request to Google (default 10,000 units/day ≈ 100 searches)'),
+  x('X-M05-01', 'M05', '상용 곡 가사 제공', 'Lyrics for commercial songs', '가사 사용 권한 계약 (정식 가사 제공 업체)', 'A lyrics licensing contract (licensed lyrics provider)'),
+  x('X-M09-01', 'M09', '서로 다른 통신망 사이의 마이크 연결', 'Microphone connections across different networks', 'TURN 중계 서버 (유료 또는 자체 운영)', 'A TURN relay server (paid or self-hosted)'),
+  x('X-M12-01', 'M12', '실제 곡의 안무 데이터 제공', 'Choreography data for real songs', '안무 사용 권한 확보 또는 자체 제작 데이터', 'Choreography rights or self-produced data'),
+  x('X-M15-01', 'M15', '외부 광고 노출', 'External ad delivery', '광고 제공자 계정과 승인', 'An ad provider account and approval'),
+  x('X-M19-01', 'M19', '실제 운영 서버 배포', 'Production deployment', '호스팅 계정·도메인·HTTPS 인증서', 'Hosting account, domain and HTTPS certificate'),
+];
+
+function d(id: string, module: ModuleId, device: DeviceCheckInfo['device'], ko: [string, string, string], en: [string, string, string]): DeviceCheckInfo {
+  return { id, module, device, title: { ko: ko[0], en: en[0] }, steps: { ko: ko[1], en: en[1] }, expected: { ko: ko[2], en: en[2] } };
+}
+
+/**
+ * Checks only a person with real hardware can do (§19.9). They stay "실기기 검사 필요" until a
+ * sign-off is recorded in tests/device-checklists/results.json.
+ */
+export const DEVICE_CHECKS: readonly DeviceCheckInfo[] = [
+  d('D-M03-01', 'M03', 'phone', ['휴대폰에서 실제 YouTube 영상 재생', '휴대폰 브라우저에서 곡을 검색해 "지금 재생"을 누른다', '영상과 소리가 재생되고 끝나면 다음 곡으로 넘어간다'], ['Real YouTube playback on a phone', 'Search a song in a phone browser and press "Play now"', 'Video and sound play; the next song starts when it ends']),
+  d('D-M03-02', 'M03', 'phone', ['자동 재생 차단 동작 (iOS Safari, Android Chrome)', '새 탭에서 처음 접속해 예약곡을 재생한다', '자동 재생이 막히면 재생 버튼이 보이고 누르면 재생된다'], ['Autoplay blocking (iOS Safari, Android Chrome)', 'Open a fresh tab and start a reserved song', 'If autoplay is blocked a play button appears and works']),
+  d('D-M03-03', 'M03', 'any', ['지역 제한·임베드 금지 영상 처리', '재생이 제한된 영상을 링크로 추가해 재생한다', '안내 문구가 나오고 다음 곡으로 넘어간다'], ['Region-restricted / embed-blocked videos', 'Add a restricted video by link and play it', 'A notice appears and the next song starts']),
+  d('D-M07-01', 'M07', 'smart-tv', ['스마트TV 브라우저에서 TV 모드 표시', '삼성·LG TV 브라우저로 TV 주소를 연다', '화면이 잘리지 않고 글자가 읽히며 QR코드가 보인다'], ['TV mode in a smart-TV browser', 'Open the TV address in a Samsung / LG TV browser', 'Nothing is clipped, text is readable, the QR code is visible']),
+  d('D-M07-02', 'M07', 'smart-tv', ['TV 리모컨 방향키 조작', 'TV 리모컨 방향키와 확인 버튼으로 메뉴를 이동한다', '포커스가 분명히 보이고 모든 버튼에 도달할 수 있다'], ['TV remote arrow keys', 'Move through the menus with the remote arrows and OK', 'Focus is clearly visible and every button is reachable']),
+  d('D-M07-03', 'M07', 'phone', ['휴대폰 카메라로 QR 접속', 'TV의 QR코드를 휴대폰 카메라로 찍는다', '리모컨 화면이 열리고 예약이 TV에 바로 반영된다'], ['Join by scanning the QR code', 'Scan the TV QR code with a phone camera', 'The remote opens and reservations appear on the TV immediately']),
+  d('D-M07-04', 'M07', 'smart-tv', ['HDMI·화면 미러링 연결', '휴대폰·PC를 HDMI나 미러링으로 TV에 연결해 사용한다', '영상과 가사가 TV에 정상 표시된다'], ['HDMI / screen mirroring', 'Connect a phone or PC to the TV by HDMI or mirroring', 'Video and lyrics display correctly on the TV']),
+  d('D-M08-01', 'M08', 'phone', ['여러 대의 휴대폰 동시 참여', '휴대폰 3대 이상으로 같은 룸에 들어가 동시에 예약한다', '모든 화면의 대기열 순서가 같다'], ['Several phones at once', 'Join one room with three or more phones and reserve simultaneously', 'Every screen shows the same queue order']),
+  d('D-M09-01', 'M09', 'phone', ['휴대폰 마이크 실제 지연 시간', '휴대폰 마이크를 켜고 TV 쪽 스피커로 소리를 듣는다', '지연 시간이 표시되고, 크면 경고가 나온다'], ['Real microphone latency', 'Turn on the phone microphone and listen on the TV speakers', 'Latency is shown; a warning appears when it is high']),
+  d('D-M09-02', 'M09', 'phone', ['하울링 발생 여부', '마이크를 스피커 가까이 가져간다', '하울링 주의 안내가 보이고 음량을 줄이면 멈춘다'], ['Feedback (howling)', 'Bring the microphone close to the speakers', 'The warning is visible and lowering the volume stops it']),
+  d('D-M10-01', 'M10', 'car', ['차량 블루투스로 소리 출력', '휴대폰을 차량 블루투스에 연결하고 차량 모드로 재생한다', '차량 스피커로 소리가 나온다 (기기 설정에 따름)'], ['Sound through car Bluetooth', 'Pair the phone with the car and play in car mode', 'Sound comes from the car speakers (depends on the device settings)']),
+  d('D-M10-02', 'M10', 'phone', ['잠금 화면·백그라운드 재생 제한', '재생 중 화면을 잠그거나 다른 앱으로 전환한다', '안내한 대로 재생이 멈출 수 있고, 돌아오면 계속 사용할 수 있다'], ['Lock screen / background limits', 'Lock the screen or switch apps while playing', 'Playback may stop as disclosed and resumes on return']),
+  d('D-M12-01', 'M12', 'phone', ['카메라 동작 분석 (실제 카메라)', '카메라 사용에 동의하고 동작을 따라 한다', '점수가 표시되고 영상이 서버로 전송되지 않는다'], ['Camera motion analysis (real camera)', 'Consent to the camera and follow the moves', 'A score is shown and no video leaves the device']),
+  d('D-M13-01', 'M13', 'phone', ['저사양 휴대폰에서 3D 캐릭터 성능', '보급형 휴대폰에서 댄스 코치를 실행한다', '캐릭터가 끊기지 않거나 2D 표시로 자동 전환된다'], ['3D character performance on a low-end phone', 'Run Dance Coach on an entry-level phone', 'The character animates smoothly or switches to the 2D view']),
+  d('D-M11-01', 'M11', 'tablet', ['태블릿 가로·세로 화면', '태블릿을 돌려 가며 주요 화면을 확인한다', '화면이 잘리거나 겹치지 않는다'], ['Tablet portrait / landscape', 'Rotate a tablet through the main screens', 'Nothing is clipped or overlapping']),
+];
+
+export function getModule(id: ModuleId): ModuleInfo | undefined {
+  return MODULES.find((m) => m.id === id);
+}
+
+/** Every id a test title may reference. */
+export function knownItemIds(): Set<string> {
+  return new Set<string>([...FEATURES.map((i) => i.id), ...SCENARIOS.map((i) => i.id), ...EXTERNAL_CHECKS.map((i) => i.id), ...DEVICE_CHECKS.map((i) => i.id)]);
+}
