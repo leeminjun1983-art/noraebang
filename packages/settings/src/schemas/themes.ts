@@ -1,5 +1,6 @@
 import { applyColorOverrides, DEFAULT_SKIN_ID, getSkin, isHexColor, isSkinId, SKIN_COLOR_KEYS, SKIN_IDS, validateSkin } from '@gk/themes';
 import { z } from 'zod';
+import type { ThemesConfig } from '../public/themes-config';
 
 const HexColor = z.string().refine(isHexColor, 'expected a color like #1a2b3c');
 
@@ -35,4 +36,7 @@ export const ThemesConfigSchema = z
       }
     }
   });
-export type ThemesConfig = z.infer<typeof ThemesConfigSchema>;
+
+// Compile-time proof that the schema output matches the plain `ThemesConfig` used by the browser.
+const themesShapeMatches: z.infer<typeof ThemesConfigSchema> extends ThemesConfig ? true : false = true;
+void themesShapeMatches;

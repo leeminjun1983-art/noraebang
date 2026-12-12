@@ -3,13 +3,16 @@ import {
   AppError,
   appErrorFromJSON,
   formatDuration,
+  isCountryCode,
+  isVideoId,
   normalizeText,
   parseYouTubeVideoId,
+  scrubSecrets,
   squashText,
   toAppError,
-  VideoSchema,
   videoThumbnailUrl,
 } from './index';
+import { CountryCodeSchema, LanguageTagSchema, VideoIdSchema, VideoSchema } from './schemas';
 
 describe('shared-types / video', () => {
   it('parses video ids from common YouTube link shapes', () => {
@@ -69,5 +72,38 @@ describe('shared-types / text + errors', () => {
     expect(appErrorFromJSON('nope').code).toBe('INTERNAL_ERROR');
     expect(toAppError(new Error('boom')).message).toBe('boom');
     expect(toAppError(e)).toBe(e);
+  });
+});
+
+describe('shared-types / scrubSecrets [F-M18-01]', () => {
+  it('redacts token-like parameters wherever they appear', () => {
+    expect(scrubSecrets('failed token=abc123SECRET here')).toBe('failed token=[redacted] here');
+    expect(scrubSecrets('GET /j/?t=Zx81kQpLm20 HTTP')).toBe('GET /j/?t=[redacted] HTTP');
+    expect(scrubSecrets('url https://x.test/en/remote/#k=AAAA1111BBBB2222&x=1')).not.toContain('AAAA1111BBBB2222');
+    expect(scrubSecrets('password: hunter2hunter2')).toBe('password: [redacted]');
+    expect(scrubSecrets('Authorization: Bearer')).toBe('Authorization: [redacted]');
+  });
+
+  it('redacts long opaque identifiers but keeps ordinary text and short ids', () => {
+    const token = 'k3J9sLq0PzX81mNa72Bv5Q';
+    expect(scrubSecrets(`room ${token} closed`)).toBe('room [redacted] closed');
+    expect(scrubSecrets(`${token}`)).toBe('[redacted]');
+    expect(scrubSecrets('at chunk 2k4lbr3g4j3xr.js:1:2345 video dQw4w9WgXcQ')).toBe('at chunk 2k4lbr3g4j3xr.js:1:2345 video dQw4w9WgXcQ');
+    expect(scrubSecrets('installGlobalErrorReporting is not a function')).toBe('installGlobalErrorReporting is not a function');
+    expect(scrubSecrets('노래를 찾을 수 없습니다')).toBe('노래를 찾을 수 없습니다');
+  });
+});
+
+describe('shared-types / plain guards match the server schemas', () => {
+  it('video ids', () => {
+    for (const value of ['dQw4w9WgXcQ', 'TESTVIDEO01', 'abc', 'bad id', '', 'x'.repeat(33), 42, null]) {
+      expect(isVideoId(value), String(value)).toBe(VideoIdSchema.safeParse(value).success);
+    }
+  });
+
+  it('country codes and language tags', () => {
+    for (const value of ['KR', 'kr', 'KOR', '', 7]) expect(isCountryCode(value), String(value)).toBe(CountryCodeSchema.safeParse(value).success);
+    expect(LanguageTagSchema.safeParse('zh-TW').success).toBe(true);
+    expect(LanguageTagSchema.safeParse('not a tag').success).toBe(false);
   });
 });

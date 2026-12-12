@@ -1,4 +1,4 @@
-import { VIDEO_KINDS, VideoIdSchema, type Video, type VideoKind } from '@gk/shared-types';
+import { VIDEO_KINDS, isVideoId, type Video, type VideoKind } from '@gk/shared-types';
 import { readJson, STORAGE_KEYS, writeJson, type KeyValueStore } from './storage';
 
 /** A song kept in favorites or history. Stored only in this browser — there are no accounts. */
@@ -34,7 +34,7 @@ export function toSavedSong(video: Pick<Video, 'videoId' | 'title' | 'channelTit
 function sanitizeSong(raw: unknown): SavedSong | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as Record<string, unknown>;
-  if (!VideoIdSchema.safeParse(r.videoId).success) return null;
+  if (!isVideoId(r.videoId)) return null;
   if (typeof r.title !== 'string' || r.title.trim() === '') return null;
   const text = (v: unknown, max: number) => (typeof v === 'string' ? v.slice(0, max) : '');
   return {

@@ -1,5 +1,3 @@
-import { z } from 'zod';
-
 /**
  * Video classification used for search ranking (work order §4.3).
  *  - karaoke: backing-track / karaoke video
@@ -11,24 +9,31 @@ export const VIDEO_KINDS = ['karaoke', 'lyrics', 'official_mv', 'other'] as cons
 export type VideoKind = (typeof VIDEO_KINDS)[number];
 
 /** YouTube video ids are 11 chars of [A-Za-z0-9_-]. A wider range is accepted for test fixtures. */
-export const VideoIdSchema = z.string().regex(/^[A-Za-z0-9_-]{6,32}$/, 'invalid video id');
+export const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{6,32}$/;
 
-export const VideoSchema = z.object({
-  videoId: VideoIdSchema,
+export function isVideoId(value: unknown): value is string {
+  return typeof value === 'string' && VIDEO_ID_PATTERN.test(value);
+}
+
+/**
+ * A playable video as every module sees it. This file has no runtime dependencies so that it can
+ * be used in the browser; the validating schema lives in `@gk/shared-types/schemas` (server side).
+ */
+export interface Video {
+  videoId: string;
   /** Raw video title as published. */
-  title: z.string().trim().min(1).max(300),
-  channelId: z.string().max(128).default(''),
-  channelTitle: z.string().max(200).default(''),
+  title: string;
+  channelId: string;
+  channelTitle: string;
   /** Length in seconds; null when the provider did not report it. */
-  durationSec: z.number().int().min(0).max(86_400).nullable().default(null),
-  kind: z.enum(VIDEO_KINDS).default('other'),
+  durationSec: number | null;
+  kind: VideoKind;
   /** True when the channel is on the operator-managed trusted karaoke source list. */
-  trusted: z.boolean().default(false),
+  trusted: boolean;
   /** Best-effort song title / artist parsed from the video title (may be empty). */
-  songTitle: z.string().max(200).default(''),
-  artist: z.string().max(200).default(''),
-});
-export type Video = z.infer<typeof VideoSchema>;
+  songTitle: string;
+  artist: string;
+}
 
 /**
  * Thumbnails are always derived from the video id — URLs supplied by clients are never trusted

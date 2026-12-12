@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { defaultSetting, isSettingKey, loadSetting, parseSetting, SETTING_KEYS, SETTINGS } from './index';
+import {
+  DEFAULT_FEATURES,
+  FEATURE_NAMES,
+  FeatureFlagsSchema,
+  defaultPublicConfig,
+  defaultSetting,
+  defaultThemesConfig,
+  isSettingKey,
+  loadSetting,
+  parseSetting,
+  sanitizeFeatures,
+  sanitizePublicConfig,
+  sanitizeThemesConfig,
+  SETTING_KEYS,
+  SETTINGS,
+} from './index';
 
 describe('M14 settings registry [F-M14-02]', () => {
   it('every setting parses {} into a complete default value', () => {
@@ -52,5 +67,50 @@ describe('M14 settings registry [F-M14-02]', () => {
     expect(isSettingKey('features')).toBe(true);
     expect(isSettingKey('constructor')).toBe(false);
     expect(isSettingKey('nope')).toBe(false);
+  });
+});
+
+describe('M14 browser-side settings [F-M14-05]', () => {
+  it('the plain defaults used by the browser are exactly what the strict schemas produce', () => {
+    expect(defaultSetting('features')).toEqual(DEFAULT_FEATURES);
+    expect(Object.keys(FeatureFlagsSchema.shape)).toEqual(FEATURE_NAMES);
+    expect(defaultSetting('themes.config')).toEqual(defaultThemesConfig());
+    expect(defaultPublicConfig('1.2.3')).toEqual({ version: '1.2.3', features: DEFAULT_FEATURES, themes: defaultThemesConfig(), geo: { country: null } });
+  });
+
+  it('a valid server payload is read unchanged', () => {
+    const payload = {
+      version: '0.1.0',
+      features: { ...DEFAULT_FEATURES, carMode: false, ads: false },
+      themes: { enabled: ['neon-club', 'premium-dark'], defaultSkin: 'neon-club', overrides: { 'premium-dark': { accent: '#5cb0ff' } } },
+      geo: { country: 'KR' },
+    };
+    expect(sanitizePublicConfig(payload)).toEqual(payload);
+    // …and whatever the strict schema accepts, the browser reader accepts as well.
+    expect(parseSetting('themes.config', payload.themes)).toEqual({ ok: true, value: payload.themes });
+  });
+
+  it('a damaged payload falls back field by field and never throws', () => {
+    expect(sanitizePublicConfig(null)).toBeNull();
+    expect(sanitizePublicConfig('nope')).toBeNull();
+    expect(sanitizePublicConfig([])).toBeNull();
+    const repaired = sanitizePublicConfig(
+      {
+        version: 42,
+        features: { search: 'yes', carMode: false, unknownSwitch: true },
+        themes: { enabled: ['nope', 'neon-club', 'neon-club'], defaultSkin: 'premium-dark', overrides: { 'neon-club': { accent: 'red', fg: '#ffffff', nope: '#000000' }, nope: { fg: '#ffffff' } } },
+        geo: { country: 'korea' },
+      },
+      '9.9.9',
+    );
+    expect(repaired).toEqual({
+      version: '9.9.9',
+      features: { ...DEFAULT_FEATURES, carMode: false },
+      themes: { enabled: ['neon-club'], defaultSkin: 'neon-club', overrides: { 'neon-club': { fg: '#ffffff' } } },
+      geo: { country: null },
+    });
+    expect(sanitizePublicConfig({ themes: { enabled: [] } })?.themes).toEqual(defaultThemesConfig());
+    expect(sanitizeFeatures(undefined)).toEqual(DEFAULT_FEATURES);
+    expect(sanitizeThemesConfig('x')).toEqual(defaultThemesConfig());
   });
 });

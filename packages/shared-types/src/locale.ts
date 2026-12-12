@@ -1,11 +1,13 @@
-import { z } from 'zod';
-
 /** ISO 3166-1 alpha-2, upper case (e.g. KR, JP, US). */
-export const CountryCodeSchema = z.string().regex(/^[A-Z]{2}$/, 'invalid country code');
 export type CountryCode = string;
+export const COUNTRY_CODE_PATTERN = /^[A-Z]{2}$/;
+
+export function isCountryCode(value: unknown): value is CountryCode {
+  return typeof value === 'string' && COUNTRY_CODE_PATTERN.test(value);
+}
 
 /** BCP 47 language tag (loosely validated). */
-export const LanguageTagSchema = z.string().regex(/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/, 'invalid language tag');
+export const LANGUAGE_TAG_PATTERN = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
 
 /**
  * Writing systems the pronunciation module can render into (work order §8).

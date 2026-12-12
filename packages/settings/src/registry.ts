@@ -14,6 +14,7 @@ export interface SettingDefinition<S extends z.ZodType = z.ZodType> {
   title: string;
   titleKo: string;
   description: string;
+  descriptionKo: string;
   schema: S;
 }
 

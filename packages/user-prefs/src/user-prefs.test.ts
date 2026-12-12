@@ -81,7 +81,7 @@ describe('M17 preferences [F-M17-01]', () => {
   });
 });
 
-describe('M17 favorites and history [F-M17-02]', () => {
+describe('M17 favorites and history [F-M17-02][F-M17-03]', () => {
   it('toggles favorites, newest first', () => {
     let list: SavedSong[] = [];
     list = toggleFavorite(list, song('AAAAAAAAAAA'));

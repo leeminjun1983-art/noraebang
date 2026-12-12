@@ -1,0 +1,7 @@
+/**
+ * Browser entry point of the settings package (`@gk/settings/public`): plain types, defaults and
+ * forgiving readers, without the validation library. The web app imports only this.
+ */
+export * from './features';
+export * from './themes-config';
+export * from './public-config';

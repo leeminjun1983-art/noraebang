@@ -42,3 +42,19 @@ export function squashText(input: string): string {
 export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
+
+const SECRET_PARAM = /\b(t|token|key|hostkey|k|code|secret|password|passwd|pw|auth|authorization|session|sid)(=|:\s?|%3D)([^&#\s"',;)]+)/gi;
+// Long opaque strings that mix letters and digits (room tokens, session ids, API keys).
+// (No look-behind: older smart-TV browsers fail to parse it.)
+const OPAQUE = /(^|[^A-Za-z0-9_-])(?=[A-Za-z0-9_-]*\d)(?=[A-Za-z0-9_-]*[A-Za-z])[A-Za-z0-9_-]{20,}(?![A-Za-z0-9_-])/g;
+
+/**
+ * Remove things that must never end up in logs: `token=…`-style parameters, URL fragments that
+ * carry keys, and long opaque identifiers. Used for both browser error reports and the server log.
+ */
+export function scrubSecrets(text: string): string {
+  return text
+    .replace(SECRET_PARAM, (_match, name: string, separator: string) => `${name}${separator}[redacted]`)
+    .replace(/#[A-Za-z0-9_-]{12,}/g, '#[redacted]')
+    .replace(OPAQUE, '$1[redacted]');
+}
