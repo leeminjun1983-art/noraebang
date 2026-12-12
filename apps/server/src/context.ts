@@ -4,6 +4,7 @@ import type { Env } from './env';
 import type { AdminAuthService } from './services/admin-auth';
 import type { ApiUsageService } from './services/api-usage';
 import type { ErrorLogService } from './services/error-log';
+import type { QaReportService } from './services/qa-report';
 import type { SettingsService } from './services/settings';
 import type { BuildInfo } from './version';
 
@@ -19,4 +20,5 @@ export interface ServerContext {
   adminAuth: AdminAuthService;
   errorLog: ErrorLogService;
   apiUsage: ApiUsageService;
+  qaReport: QaReportService;
 }

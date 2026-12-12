@@ -17,6 +17,7 @@ export interface SettingMeta<K extends SettingKey = SettingKey> {
   title: string;
   titleKo: string;
   description: string;
+  descriptionKo: string;
   value: SettingValue<K>;
   defaultValue: SettingValue<K>;
   /** True when no valid stored value exists and the defaults are in effect. */
@@ -72,7 +73,7 @@ export class SettingsService {
 
   private describe<K extends SettingKey>(key: K) {
     const def = SETTINGS[key];
-    return { key, module: def.module, title: def.title, titleKo: def.titleKo, description: def.description };
+    return { key, module: def.module, title: def.title, titleKo: def.titleKo, description: def.description, descriptionKo: def.descriptionKo };
   }
 
   async getMeta<K extends SettingKey>(key: K): Promise<SettingMeta<K>> {

@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { sourceFingerprint } from '../../scripts/lib/fingerprint.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const rootPkg = JSON.parse(readFileSync(resolve(here, '../../package.json'), 'utf8'));
@@ -43,6 +44,8 @@ await build({
   define: {
     __APP_VERSION__: JSON.stringify(rootPkg.version),
     __GIT_SHA__: JSON.stringify(gitSha()),
-    __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
+    __BUILD_TIME__: JSON.stringify(process.env.BUILD_TIME || new Date().toISOString()),
+    // Lets the dashboard tell whether the stored QA report was made for exactly this code.
+    __SOURCE_FINGERPRINT__: JSON.stringify(process.env.SOURCE_FINGERPRINT || sourceFingerprint(resolve(here, '../..')).fingerprint),
   },
 });

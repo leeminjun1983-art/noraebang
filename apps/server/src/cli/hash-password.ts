@@ -1,4 +1,3 @@
-/* eslint-disable no-console */
 /**
  * Prints a scrypt hash for ADMIN_PASSWORD_HASH.
  * The password is read from standard input (not from an argument) so that it does not end up in

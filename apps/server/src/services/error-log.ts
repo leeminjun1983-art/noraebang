@@ -1,4 +1,5 @@
 import type { Db } from '../db';
+import { scrubSecrets } from '@gk/shared-types';
 
 export interface ErrorLogInput {
   source: 'server' | 'client';
@@ -29,7 +30,7 @@ export function sanitizeContext(context: unknown): unknown {
   if (context === undefined || context === null) return null;
   let json: string;
   try {
-    json = JSON.stringify(context, (_key, value: unknown) => (typeof value === 'string' ? clip(value, 2_000) : value));
+    json = JSON.stringify(context, (_key, value: unknown) => (typeof value === 'string' ? clip(scrubSecrets(value), 2_000) : value));
   } catch {
     return { note: 'context was not serializable' };
   }
@@ -61,7 +62,7 @@ export class ErrorLogService {
           input.level,
           clip(input.module ?? '', 16),
           clip(input.code ?? '', 64),
-          clip(input.message || '(no message)', MAX_MESSAGE),
+          clip(scrubSecrets(input.message || '(no message)'), MAX_MESSAGE),
           JSON.stringify(sanitizeContext(input.context)),
           this.version,
         ],

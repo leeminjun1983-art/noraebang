@@ -159,6 +159,9 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
       return { ok: true };
     });
 
+    // M16 — QA results for the dashboard (work order §1 rule 8, §17).
+    admin.get('/api/admin/qa', async () => ctx.qaReport.load());
+
     admin.get('/api/admin/usage', async (req) => {
       const query = parseInput(z.object({ days: z.coerce.number().int().min(1).max(90).default(14) }), req.query);
       return { rows: await ctx.apiUsage.list(query.days) };

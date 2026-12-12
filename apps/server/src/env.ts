@@ -34,6 +34,7 @@ const EnvSchema = z.object({
   APP_VERSION: z.preprocess(emptyToUndefined, z.string().optional()),
   GIT_SHA: z.preprocess(emptyToUndefined, z.string().optional()),
   BUILD_TIME: z.preprocess(emptyToUndefined, z.string().optional()),
+  SOURCE_FINGERPRINT: z.preprocess(emptyToUndefined, z.string().optional()),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

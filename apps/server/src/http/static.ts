@@ -20,9 +20,12 @@ export function resolveStaticDirs(env: Pick<Env, 'STATIC_WEB_DIR' | 'STATIC_ADMI
   };
 }
 
-function setCacheHeaders(reply: FastifyReply, path: string): void {
+function setCacheHeaders(reply: FastifyReply, servedPath: string): void {
+  // A pre-compressed copy (index.html.br) follows the rules of the file it stands for.
+  const path = servedPath.replace(/\.(br|gz)$/, '');
   // Next.js fingerprints everything under /_next/static, so it can be cached forever.
   if (path.includes('/_next/static/')) reply.header('Cache-Control', 'public, max-age=31536000, immutable');
+  // Pages must be revalidated: after a deployment an old page would point at files that are gone.
   else if (path.endsWith('.html')) reply.header('Cache-Control', 'no-cache');
   else reply.header('Cache-Control', 'public, max-age=3600');
 }
@@ -33,12 +36,14 @@ function setCacheHeaders(reply: FastifyReply, path: string): void {
  */
 export async function registerStatic(app: FastifyInstance, dirs: StaticDirs): Promise<void> {
   if (dirs.admin) {
+    app.get('/admin', async (_req, reply) => reply.redirect('/admin/', 301));
     await app.register(fastifyStatic, {
       root: dirs.admin,
       prefix: '/admin/',
       decorateReply: false,
       redirect: true,
       index: ['index.html'],
+      preCompressed: true,
       setHeaders: (reply, path) => setCacheHeaders(reply, path),
     });
   }
@@ -50,6 +55,8 @@ export async function registerStatic(app: FastifyInstance, dirs: StaticDirs): Pr
       wildcard: true,
       redirect: true,
       index: ['index.html'],
+      // scripts/build.mjs writes .br / .gz copies next to each text asset.
+      preCompressed: true,
       setHeaders: (reply, path) => setCacheHeaders(reply, path),
     });
 

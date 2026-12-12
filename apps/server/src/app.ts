@@ -14,6 +14,7 @@ import { registerPublicRoutes } from './routes/public';
 import { AdminAuthService } from './services/admin-auth';
 import { ApiUsageService } from './services/api-usage';
 import { ErrorLogService } from './services/error-log';
+import { QaReportService } from './services/qa-report';
 import { SettingsService } from './services/settings';
 import { getBuildInfo } from './version';
 
@@ -27,7 +28,7 @@ export interface BuildAppOptions {
   logger?: boolean;
   /** Directory of the running server file (used to locate the exported web/admin apps). */
   serverDir?: string;
-  /** Requests per minute per client address (default 600). */
+  /** API requests per minute per client address (default 600). Pages and assets are not counted. */
   rateLimitMax?: number;
   /** Settings cache TTL override (tests use 0 to observe changes immediately). */
   settingsCacheTtlMs?: number;
@@ -43,6 +44,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   const now = options.now ?? Date.now;
   const build = getBuildInfo(env);
   const production = env.NODE_ENV === 'production';
+  const serverDir = options.serverDir ?? import.meta.dirname;
 
   const app = Fastify({
     logger:
@@ -72,6 +74,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     adminAuth: new AdminAuthService(db, { password: env.ADMIN_PASSWORD, passwordHash: env.ADMIN_PASSWORD_HASH, now }),
     errorLog,
     apiUsage: new ApiUsageService(db, now, (error) => app.log.error({ err: error }, 'api usage write failed')),
+    qaReport: new QaReportService(env, build, serverDir),
   };
   await ctx.apiUsage.warmUp();
 
@@ -101,10 +104,13 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     });
   }
 
+  // Only API calls are counted. Pages and their script / style files are cheap to serve, and a
+  // whole party behind one Wi-Fi address opening the app at once must never be locked out.
   await app.register(rateLimit, {
     global: true,
     max: options.rateLimitMax ?? 600,
     timeWindow: '1 minute',
+    allowList: (req) => !req.url.startsWith('/api/'),
   });
 
   // ---- Error handling --------------------------------------------------------------------
@@ -140,7 +146,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   // ---- Routes ------------------------------------------------------------------------------
   await registerPublicRoutes(app, ctx);
   await registerAdminRoutes(app, ctx);
-  await registerStatic(app, resolveStaticDirs(env, options.serverDir ?? import.meta.dirname));
+  await registerStatic(app, resolveStaticDirs(env, serverDir));
 
   return { app, ctx };
 }
