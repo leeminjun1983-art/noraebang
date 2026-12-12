@@ -7,7 +7,7 @@ import { pronounceKorean } from './korean-phonology';
 import { isHangulSyllable } from './hangul';
 import { mapPunctuation, normalizeWidth, splitRuns, tidySpaces, type Run } from './scripts';
 import { describePair, primaryLanguage } from './support';
-import type { ConvertedLine, ConvertRequest, ConvertResult, TargetScript, WordOverrides } from './types';
+import type { ConvertedLine, ConvertRequest, ConvertResult, LineInput, TargetScript, WordOverrides } from './types';
 
 /**
  * The dictionaries the converters need. They are large (the Japanese one alone needs about
@@ -46,14 +46,22 @@ function languageOfRun(run: Run, document: string, lineHasKana: boolean): RunLan
   }
 }
 
+interface Piece extends Run {
+  language: RunLanguage;
+  /** Position of the piece in the line. */
+  start: number;
+}
+
 /** Kana and ideographs that touch belong to one Japanese phrase (君の名前 is not 君 + の + 名前). */
-function mergeJapanese(runs: readonly Run[], document: string, lineHasKana: boolean): Array<Run & { language: RunLanguage }> {
-  const merged: Array<Run & { language: RunLanguage }> = [];
+function mergeJapanese(runs: readonly Run[], document: string, lineHasKana: boolean): Piece[] {
+  const merged: Piece[] = [];
+  let start = 0;
   for (const run of runs) {
     const language = languageOfRun(run, document, lineHasKana);
     const last = merged[merged.length - 1];
     if (last && language === 'ja' && last.language === 'ja') last.text += run.text;
-    else merged.push({ ...run, language });
+    else merged.push({ ...run, language, start });
+    start += run.text.length;
   }
   return merged;
 }
@@ -81,14 +89,18 @@ function convertKorean(text: string, target: TargetScript, overrides: ReadonlyMa
   return null;
 }
 
-function convertPiece(text: string, language: RunLanguage, target: TargetScript, available: Available, overrides: WordOverrides, guessed: string[]): { text: string; state: PieceState } {
+type Readings = NonNullable<LineInput['readings']>;
+
+function convertPiece(
+  text: string, language: RunLanguage, target: TargetScript, available: Available, overrides: WordOverrides, guessed: string[], readings: Readings,
+): { text: string; state: PieceState } {
   const unchanged = { text, state: 'none' as const };
   if (language === 'ko' && available.korean) {
     const result = convertKorean(text, target, overrides.ko);
     return result === null ? unchanged : { text: result, state: 'full' };
   }
   if (language === 'ja' && available.japanese && (target === 'latin' || target === 'hangul')) {
-    const options = { overrides: overrides.ja };
+    const options = { overrides: overrides.ja, readings };
     const result = target === 'latin' ? japaneseToRomaji(text, available.japanese, options) : japaneseToHangul(text, available.japanese, options);
     // A word the dictionary cannot read stays as written inside the result.
     const unread = unreadJapanese(text, available.japanese, options).length > 0;
@@ -108,8 +120,13 @@ function convertPiece(text: string, language: RunLanguage, target: TargetScript,
   return unchanged;
 }
 
-function convertLine(line: string, document: string, target: TargetScript, available: Available, overrides: WordOverrides): ConvertedLine {
-  const runs = splitRuns(normalizeWidth(line));
+const textOf = (line: string | LineInput): string => (typeof line === 'string' ? line : line.text);
+
+function convertLine(input: string | LineInput, document: string, target: TargetScript, available: Available, overrides: WordOverrides): ConvertedLine {
+  const line = textOf(input);
+  const hints: Readings = typeof input === 'string' ? [] : (input.readings ?? []);
+  // Stated readings point at positions in the text, so such a line is taken exactly as written.
+  const runs = splitRuns(hints.length > 0 ? line : normalizeWidth(line));
   const lineHasKana = runs.some((run) => run.kind === 'kana');
   const out: string[] = [];
   const guessed: string[] = [];
@@ -129,7 +146,11 @@ function convertLine(line: string, document: string, target: TargetScript, avail
     let text = piece.text;
     let changed = false;
     if (needsConversion) {
-      const result = convertPiece(piece.text, piece.language, target, available, overrides, guessed);
+      const end = piece.start + piece.text.length;
+      const readings = hints
+        .filter((hint) => hint.start >= piece.start && hint.end <= end && hint.end > hint.start)
+        .map((hint) => ({ start: hint.start - piece.start, end: hint.end - piece.start, reading: hint.reading }));
+      const result = convertPiece(piece.text, piece.language, target, available, overrides, guessed, readings);
       states.push(result.state);
       text = result.text;
       changed = result.state !== 'none';
@@ -160,12 +181,12 @@ export function createPronunciationEngine(resources: PronunciationResources, opt
       const support = describePair(document, target, disabled);
       if (support.level === 'unsupported' || support.level === 'same') {
         const coverage = support.level === 'same' ? 'same' : 'none';
-        return { support, lines: request.lines.map((text) => ({ text, coverage, guessed: [] })) };
+        return { support, lines: request.lines.map((line) => ({ text: textOf(line), coverage, guessed: [] })) };
       }
 
       // Load only the dictionaries these lyrics need for this script.
       const kinds = new Set<string>();
-      for (const line of request.lines) for (const run of splitRuns(normalizeWidth(line))) kinds.add(run.kind);
+      for (const line of request.lines) for (const run of splitRuns(normalizeWidth(textOf(line)))) kinds.add(run.kind);
       const on = (adapter: string): boolean => !disabled.includes(adapter);
       const available: Available = { korean: (target === 'latin' || target === 'katakana') && on(`ko-${target}`) };
       if ((target === 'latin' || target === 'hangul') && on(`ja-${target}`) && (kinds.has('kana') || (kinds.has('han') && document === 'ja'))) {

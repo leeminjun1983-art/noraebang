@@ -22,9 +22,19 @@ export interface JapaneseToken {
 
 export type JapaneseTokenizer = (text: string) => JapaneseToken[];
 
+/** A reading stated by the lyrics themselves for the characters from `start` to `end` of the text. */
+export interface ReadingHint {
+  start: number;
+  end: number;
+  /** Kana. */
+  reading: string;
+}
+
 export interface JapaneseOptions {
   /** Operator corrections: a word as written → its form in the target script. */
   overrides?: ReadonlyMap<string, string>;
+  /** Readings given by the lyrics (故郷 sung as ふるさと); they replace the dictionary reading. */
+  readings?: readonly ReadingHint[];
 }
 
 const known = (value: string | undefined): value is string => typeof value === 'string' && value !== '' && value !== '*';
@@ -53,6 +63,76 @@ const JOINED_PARTICLES = new Set(['て', 'で', 'ば', 'ちゃ', 'じゃ', 'た�
 const COPULAS = new Set(['だ', 'です', 'だっ', 'でし', 'だろ', 'でしょ', 'なら', 'な', 'らしい', 'みたい']);
 /** Spoken contractions of て + verb: 愛してる → aishiteru, 食べちゃった → tabechatta. */
 const CONTRACTION = /^[てでちじとど]/u;
+
+const allKana = (text: string): boolean => Array.from(text).every(isKana);
+
+/**
+ * Give the words named by `readings` the stated reading. A hint that covers several tokens joins
+ * them into one word; the part of a token outside the hint must be kana (見渡《みわた》す), else
+ * the dictionary reading is kept.
+ */
+function applyReadings(tokens: readonly JapaneseToken[], readings: readonly ReadingHint[] | undefined): JapaneseToken[] {
+  if (!readings || readings.length === 0) return [...tokens];
+  const starts: number[] = [];
+  let offset = 0;
+  for (const token of tokens) {
+    starts.push(offset);
+    offset += token.surface_form.length;
+  }
+  const out: JapaneseToken[] = [];
+  const hints = [...readings].sort((a, b) => a.start - b.start);
+  for (let index = 0; index < tokens.length; ) {
+    const tokenStart = starts[index]!;
+    const tokenEnd = tokenStart + tokens[index]!.surface_form.length;
+    const first = hints.find((entry) => entry.start < tokenEnd && entry.end > tokenStart);
+    if (!first) {
+      out.push(tokens[index]!);
+      index += 1;
+      continue;
+    }
+    // Extend over every token and every further hint that overlaps the growing span.
+    let last = index;
+    let spanEnd = tokenEnd;
+    let covered = [first];
+    for (let grew = true; grew; ) {
+      grew = false;
+      const reach = Math.max(spanEnd, ...covered.map((entry) => entry.end));
+      while (last + 1 < tokens.length && starts[last + 1]! < reach) {
+        last += 1;
+        spanEnd = starts[last]! + tokens[last]!.surface_form.length;
+        grew = true;
+      }
+      const inside = hints.filter((entry) => entry.start < spanEnd && entry.end > tokenStart);
+      if (inside.length !== covered.length) {
+        covered = inside;
+        grew = true;
+      }
+    }
+    const surface = tokens.slice(index, last + 1).map((entry) => entry.surface_form).join('');
+    let reading = '';
+    let cursor = tokenStart;
+    let readable = true;
+    for (const hint of covered) {
+      const between = surface.slice(cursor - tokenStart, Math.max(cursor, hint.start) - tokenStart);
+      if (!allKana(between)) readable = false;
+      reading += between + hint.reading;
+      cursor = Math.max(cursor, hint.end);
+    }
+    const tail = surface.slice(cursor - tokenStart);
+    if (!allKana(tail)) readable = false;
+    reading = toKatakana(reading + tail);
+    if (readable && allKana(reading)) {
+      // The joined word behaves like its main part (小 + 鮒 is a noun, not a prefix).
+      const span = tokens.slice(index, last + 1);
+      const head = span.find((entry) => entry.pos !== '接頭詞') ?? span[0]!;
+      out.push({ surface_form: surface, pos: head.pos, pos_detail_1: head.pos_detail_1, reading, pronunciation: reading });
+    } else {
+      out.push(...tokens.slice(index, last + 1));
+    }
+    index = last + 1;
+  }
+  return out;
+}
 
 /** Replace runs of tokens that spell an operator-corrected word by one token carrying the correction. */
 function applyOverrides(tokens: readonly JapaneseToken[], overrides: ReadonlyMap<string, string> | undefined): Array<JapaneseToken & { literal?: string }> {
@@ -149,19 +229,23 @@ function render(pieces: readonly Piece[], convert: (kana: string) => string): st
   return out.join('').replace(/\s+/g, ' ').trim();
 }
 
+function prepare(text: string, tokenize: JapaneseTokenizer, options: JapaneseOptions): Array<JapaneseToken & { literal?: string }> {
+  return applyOverrides(applyReadings(tokenize(text), options.readings), options.overrides);
+}
+
 /** Japanese → Latin letters (Hepburn; long vowels as written: とうきょう → toukyou). */
 export function japaneseToRomaji(text: string, tokenize: JapaneseTokenizer, options: JapaneseOptions = {}): string {
-  return render(toPieces(applyOverrides(tokenize(text), options.overrides), { kana: 'written', attachParticles: false }), kanaToRomaji);
+  return render(toPieces(prepare(text, tokenize, options), { kana: 'written', attachParticles: false }), kanaToRomaji);
 }
 
 /** Japanese → Hangul, following the pronunciation (トーキョー → 토오쿄오); particles join their word. */
 export function japaneseToHangul(text: string, tokenize: JapaneseTokenizer, options: JapaneseOptions = {}): string {
-  return render(toPieces(applyOverrides(tokenize(text), options.overrides), { kana: 'spoken', attachParticles: true }), kanaToHangul);
+  return render(toPieces(prepare(text, tokenize, options), { kana: 'spoken', attachParticles: true }), kanaToHangul);
 }
 
 /** Kanji words the dictionary could not read (they are left as written in the result). */
 export function unreadJapanese(text: string, tokenize: JapaneseTokenizer, options: JapaneseOptions = {}): string[] {
-  return applyOverrides(tokenize(text), options.overrides)
+  return prepare(text, tokenize, options)
     .filter((token) => token.literal === undefined && !known(token.reading) && /[㐀-鿿豈-﫿]/u.test(token.surface_form))
     .map((token) => token.surface_form);
 }

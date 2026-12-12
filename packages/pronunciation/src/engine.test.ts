@@ -48,7 +48,7 @@ describe('the six converters on real lyrics lines', () => {
   });
 
   it('Chinese → pinyin with tone marks [F-M06-06]', async () => {
-    expect(await convert('zh', 'latin', '好一朵美丽的茉莉花', '我爱你，不要走！')).toEqual(['hǎo yì duǒ měi lì de mò lì huā', 'wǒ ài nǐ, bú yào zǒu!']);
+    expect(await convert('zh', 'latin', '满园花草香也香不过它', '我爱你，不要走！')).toEqual(['mǎn yuán huā cǎo xiāng yě xiāng bú guò tā', 'wǒ ài nǐ, bú yào zǒu!']);
   });
 });
 
@@ -101,9 +101,9 @@ describe('support levels [F-M06-07]', () => {
 
   it('an unsupported pair returns the original lines and loads no dictionary', async () => {
     const spy: PronunciationResources = { japanese: vi.fn(resources.japanese), english: vi.fn(resources.english), chinese: vi.fn(resources.chinese) };
-    const result = await createPronunciationEngine(spy).convert({ language: 'zh', target: 'hangul', lines: ['好一朵美丽的茉莉花'] });
+    const result = await createPronunciationEngine(spy).convert({ language: 'zh', target: 'hangul', lines: ['好一朵茉莉花'] });
     expect(result.support.level).toBe('unsupported');
-    expect(result.lines).toEqual([{ text: '好一朵美丽的茉莉花', coverage: 'none', guessed: [] }]);
+    expect(result.lines).toEqual([{ text: '好一朵茉莉花', coverage: 'none', guessed: [] }]);
     expect(spy.chinese).not.toHaveBeenCalled();
     expect(spy.japanese).not.toHaveBeenCalled();
   });
@@ -152,6 +152,25 @@ describe('operator word corrections [F-M06-10]', () => {
     expect((await engine.convert({ language: 'zh', target: 'latin', lines: ['好一朵茉莉花'], wordOverrides })).lines[0]!.text).toBe('hǎo yì duǒ MÒLÌHUĀ');
     const english = await engine.convert({ language: 'en', target: 'hangul', lines: ['Good night'], wordOverrides: { en: new Map([['night', '나잇']]) } });
     expect(english.lines[0]!.text).toBe('굿 나잇');
+  }, 30_000);
+});
+
+describe('readings stated by the lyrics', () => {
+  it('replace the dictionary reading of exactly those characters', async () => {
+    // 故郷 is "kokyou" in the dictionary; this song sings it as "furusato".
+    const plain = await engine.convert({ language: 'ja', target: 'latin', lines: ['忘れがたき 故郷'] });
+    expect(plain.lines[0]!.text).toBe('wasuregataki kokyou');
+    const lines = [{ text: '忘れがたき 故郷', readings: [{ start: 6, end: 8, reading: 'ふるさと' }] }];
+    expect((await engine.convert({ language: 'ja', target: 'latin', lines })).lines[0]!.text).toBe('wasuregataki furusato');
+    expect((await engine.convert({ language: 'ja', target: 'hangul', lines })).lines[0]!.text).toBe('와스레가타키 후루사토');
+  }, 30_000);
+
+  it('a reading for part of a word keeps the rest of the word, and one over several words joins them', async () => {
+    const lines = [
+      { text: '見渡す限り', readings: [{ start: 0, end: 2, reading: 'みわた' }, { start: 3, end: 4, reading: 'かぎ' }] },
+      { text: '小鮒釣りし かの川', readings: [{ start: 0, end: 2, reading: 'こぶな' }, { start: 2, end: 5, reading: 'つりし' }, { start: 8, end: 9, reading: 'かわ' }] },
+    ];
+    expect((await engine.convert({ language: 'ja', target: 'latin', lines })).lines.map((line) => line.text)).toEqual(['miwatasu kagiri', 'kobuna tsurishi kano kawa']);
   }, 30_000);
 });
 

@@ -70,8 +70,14 @@ export interface ConvertedLine {
 /** Operator corrections for single words, per language of the word: written form → target script. */
 export type WordOverrides = Readonly<Partial<Record<'ja' | 'ko' | 'en' | 'zh', ReadonlyMap<string, string>>>>;
 
+/** A line whose lyrics state some readings themselves (positions refer to `text`). */
+export interface LineInput {
+  text: string;
+  readings?: ReadonlyArray<{ start: number; end: number; reading: string }>;
+}
+
 export interface ConvertRequest {
-  lines: readonly string[];
+  lines: ReadonlyArray<string | LineInput>;
   /** Language the lyrics are written in (BCP 47; only the primary part is used). */
   language: string;
   target: TargetScript;
