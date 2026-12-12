@@ -55,6 +55,7 @@ export interface AdminClient {
   get: <T = unknown>(path: string) => Promise<T>;
   put: <T = unknown>(path: string, body: unknown) => Promise<T>;
   post: <T = unknown>(path: string, body?: unknown) => Promise<T>;
+  delete: <T = unknown>(path: string) => Promise<T>;
   /** Set one operator setting (validated by the server like the dashboard does). */
   setSetting: (key: string, value: unknown) => Promise<void>;
 }
@@ -89,6 +90,7 @@ function createAdminClient(request: APIRequestContext, baseURL: string, session:
     get: async (path) => parse(await request.get(`${baseURL}/api/admin${path}`, { headers })),
     put: async (path, body) => parse(await request.put(`${baseURL}/api/admin${path}`, { headers, data: body })),
     post: async (path, body = {}) => parse(await request.post(`${baseURL}/api/admin${path}`, { headers, data: body })),
+    delete: async (path) => parse(await request.delete(`${baseURL}/api/admin${path}`, { headers })),
     setSetting: async (key, value) => {
       await parse(await request.put(`${baseURL}/api/admin/settings/${encodeURIComponent(key)}`, { headers, data: { value } }));
     },

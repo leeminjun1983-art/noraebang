@@ -152,14 +152,15 @@ export interface SegmentedProps<T extends string> {
   value: T;
   options: ReadonlyArray<{ value: T; label: string; icon?: IconName; disabled?: boolean }>;
   onChange: (value: T) => void;
-  size?: 'md' | 'lg';
+  /** `sm` is for toolbars: denser text, same touch height as `md`. */
+  size?: 'sm' | 'md' | 'lg';
   testId?: string;
 }
 
 /** Single-choice button group (radio semantics). */
 export function Segmented<T extends string>({ label, value, options, onChange, size = 'md', testId }: SegmentedProps<T>) {
   return (
-    <div role="radiogroup" aria-label={label} data-testid={testId} className="flex flex-wrap gap-1.5">
+    <div role="radiogroup" aria-label={label} data-testid={testId} className={cn('flex flex-wrap', size === 'sm' ? 'gap-1' : 'gap-1.5')}>
       {options.map((option) => {
         const active = option.value === value;
         return (
@@ -173,7 +174,7 @@ export function Segmented<T extends string>({ label, value, options, onChange, s
             onClick={() => onChange(option.value)}
             className={cn(
               'gk-focusable inline-flex items-center justify-center gap-1.5 rounded-skin-pill border font-semibold transition duration-fast disabled:opacity-50',
-              size === 'lg' ? 'min-h-[3.25rem] px-5 text-lg' : 'min-h-11 px-4',
+              size === 'lg' ? 'min-h-[3.25rem] px-5 text-lg' : size === 'sm' ? 'min-h-11 px-2.5 text-sm' : 'min-h-11 px-4',
               active ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface-alt text-fg hover:border-primary-text',
             )}
           >

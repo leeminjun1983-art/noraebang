@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { Icon, cn, type IconName } from '@gk/ui';
 import { useT } from '@/i18n/I18nProvider';
 import { useFeature } from '@/state/config';
+import { useLyrics } from '@/state/lyrics';
 import { useSession } from '@/state/session';
 import { useUi, type StageTab } from '@/state/ui';
 
@@ -11,11 +12,13 @@ import { useUi, type StageTab } from '@/state/ui';
  * Bottom tabs of the phone layout (work order §3.1 "하단 탭 중심의 간단한 화면"). Larger screens
  * show every panel at once, so the tabs are hidden there.
  */
-export function BottomNav() {
+export function BottomNav({ tab }: { tab: StageTab }) {
   const t = useT();
-  const tab = useUi((state) => state.tab);
   const waiting = useSession((state) => state.queue.items.length);
   const libraryOn = useFeature('favorites');
+  const lyricsOn = useFeature('lyrics');
+  // A quiet hint that the song on screen has lyrics (the panel is one tap away, never forced open).
+  const lyricsReady = useLyrics((state) => state.status === 'ready');
 
   // Reserve room at the bottom of the page (and move the toasts up) while the tabs exist.
   useEffect(() => {
@@ -23,9 +26,10 @@ export function BottomNav() {
     return () => document.documentElement.removeAttribute('data-bottom-nav');
   }, []);
 
-  const items: Array<{ id: StageTab; icon: IconName; label: string; badge?: number }> = [
+  const items: Array<{ id: StageTab; icon: IconName; label: string; badge?: number; dot?: string }> = [
     { id: 'search', icon: 'search', label: t('nav.search') },
     { id: 'queue', icon: 'queue', label: t('nav.queue'), badge: waiting },
+    ...(lyricsOn ? [{ id: 'lyrics' as const, icon: 'lyrics' as const, label: t('nav.lyrics'), dot: lyricsReady && tab !== 'lyrics' ? t('nav.lyrics.available') : undefined }] : []),
     ...(libraryOn ? [{ id: 'library' as const, icon: 'star' as const, label: t('nav.library') }] : []),
   ];
 
@@ -52,6 +56,11 @@ export function BottomNav() {
                   {item.badge ? (
                     <span className="absolute -end-3 -top-1.5 min-w-5 rounded-skin-pill bg-primary px-1 text-center text-xs font-bold leading-5 text-on-primary" data-testid={`nav-${item.id}-badge`}>
                       {item.badge > 99 ? '99+' : item.badge}
+                    </span>
+                  ) : null}
+                  {item.dot ? (
+                    <span className="absolute -end-1.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-primary" data-testid={`nav-${item.id}-dot`}>
+                      <span className="sr-only">{item.dot}</span>
                     </span>
                   ) : null}
                 </span>

@@ -1,0 +1,141 @@
+/*
+ * Lyrics panel (work order §7). The panel is an ordinary block of the page — it is never drawn
+ * over the video. Sizes come from the singer's settings through custom properties; colors come
+ * from the skin (and the singer's highlight color, when it is readable on that skin).
+ */
+
+.gk-lyrics-panel {
+  /* The singer's "background opacity": the panel color over the page background. */
+  background-color: rgb(var(--gk-color-surface) / var(--gk-lyrics-bg, 0.85));
+}
+
+/*
+ * Toolbar: the groups of controls flow like words — as many per row as fit — and the settings
+ * button floats in the top corner, so only the first row is shortened by it.
+ */
+.gk-lyrics-toolbar {
+  display: flow-root;
+  padding: 0.5rem 0.75rem 0;
+  /* Rows are exactly as tall as their controls. */
+  line-height: 0;
+}
+.gk-lyrics-toolgroup {
+  display: inline-flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.5rem;
+  margin-block-end: 0.5rem;
+  margin-inline-end: 0.75rem;
+  vertical-align: top;
+  line-height: 1.5;
+}
+/* The first group always leaves room for the settings button (its own buttons wrap if they must). */
+.gk-lyrics-toolgroup--first {
+  max-width: calc(100% - 3.5rem);
+}
+.gk-lyrics-toolbar > .gk-lyrics-toolbar-end {
+  float: inline-end;
+  min-width: 2.75rem;
+  margin-block-end: 0.5rem;
+  padding-inline: 0;
+}
+
+.gk-lyrics-scroll {
+  position: relative;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.gk-lyrics {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15em;
+  margin: 0;
+  padding: 0.5rem 0.75rem 1rem;
+  list-style: none;
+  font-size: calc(1.125rem * var(--gk-lyrics-scale, 1));
+  line-height: var(--gk-lyrics-leading, 1.5);
+  text-align: center;
+  /* Long words and URLs must never widen the page. */
+  overflow-wrap: anywhere;
+}
+
+.gk-lyrics-line {
+  border-inline-start: 0.25rem solid transparent;
+  border-radius: var(--gk-radius-sm);
+  padding: 0.2em 0.5em;
+  color: rgb(var(--gk-color-lyric-inactive));
+  transition: color var(--gk-motion-fast) var(--gk-motion-ease), background-color var(--gk-motion-fast) var(--gk-motion-ease);
+}
+
+/* Lyrics without timing are all "current": nothing is dimmed. */
+.gk-lyrics[data-synced='false'] .gk-lyrics-line {
+  color: rgb(var(--gk-color-fg));
+}
+
+.gk-lyrics-line[data-active='true'] {
+  border-inline-start-color: var(--gk-lyrics-mark, rgb(var(--gk-color-lyric-active)));
+  background-color: rgb(var(--gk-color-surface-alt));
+  color: var(--gk-lyrics-text, rgb(var(--gk-color-lyric-active)));
+  font-weight: 700;
+}
+
+/*
+ * Lines already sung (`data-past`) look like the lines still to come: the inactive color is the
+ * dimmest a skin can go and stay readable (4.5:1), so nothing is faded below it.
+ */
+
+.gk-lyrics-gap {
+  height: 0.9em;
+}
+
+.gk-lyrics-pron {
+  display: block;
+  font-size: calc(1em * var(--gk-lyrics-pron-scale, 0.8));
+  font-weight: 500;
+}
+
+/* Pronunciation under the original: a step quieter than the words themselves. */
+.gk-lyrics-line[data-active='true'] .gk-lyrics-pron {
+  font-weight: 600;
+}
+
+.gk-lyrics ruby {
+  ruby-align: center;
+}
+.gk-lyrics rt {
+  font-size: 0.5em;
+  font-weight: 400;
+  line-height: 1.1;
+  /* Readings are an aid: never selectable as part of the words. */
+  user-select: none;
+}
+
+/* ---- size of the scrolling area ----------------------------------------------------------------
+ * The lines take the room the panel has (the stage layout gives the panel its height) and scroll
+ * inside it. Where the page itself scrolls (very short screens) the list is limited instead.
+ */
+.gk-lyrics-scroll {
+  flex: 1 1 auto;
+  max-height: 70vh;
+}
+@media (min-height: 560px) {
+  .gk-stage-area--lyrics .gk-lyrics-scroll {
+    max-height: none;
+  }
+}
+/* Phones give the panel a height only once there are lyrics to show. */
+@media (max-width: 767.98px) {
+  .gk-stage-area--lyrics:not([data-ready='true']) .gk-lyrics-scroll {
+    max-height: 70vh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gk-lyrics-line {
+    transition: none;
+  }
+}

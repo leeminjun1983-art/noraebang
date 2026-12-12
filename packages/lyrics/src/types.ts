@@ -47,7 +47,7 @@ export const LYRICS_LIMITS = {
   maxLineLength: 400,
   maxTextLength: 200_000,
   /** Largest sync correction a singer can set, in milliseconds (either direction). */
-  maxOffsetMs: 15_000,
+  maxOffsetMs: 30_000,
 } as const;
 
 export const LYRICS_ERRORS = {

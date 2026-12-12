@@ -1,10 +1,7 @@
-/** Scripts a song's words can be shown in for people who cannot read the original. */
-export const TARGET_SCRIPTS = ['hangul', 'latin', 'katakana'] as const;
-export type TargetScript = (typeof TARGET_SCRIPTS)[number];
+import { isTargetScript, TARGET_SCRIPTS, type TargetScript } from '@gk/shared-types';
 
-export function isTargetScript(value: unknown): value is TargetScript {
-  return typeof value === 'string' && (TARGET_SCRIPTS as readonly string[]).includes(value);
-}
+/** Scripts a song's words can be shown in for people who cannot read the original (one list for the whole app). */
+export { isTargetScript, TARGET_SCRIPTS, type TargetScript };
 
 /**
  * How well a language is converted into a script:

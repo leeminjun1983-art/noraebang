@@ -25,6 +25,15 @@
 .gk-stage-area--browse {
   grid-area: browse;
 }
+.gk-stage-area--lyrics {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  grid-area: lyrics;
+}
+.gk-stage-area--lyrics > .gk-lyrics-panel {
+  flex: 1 1 auto;
+}
 
 /*
  * The embedded player keeps its 16:9 shape, is limited to a share of the screen height and never
@@ -62,6 +71,25 @@
   html[data-bottom-nav] {
     --gk-bottom-nav: calc(4rem + var(--gk-safe-bottom));
   }
+  /*
+   * Singing view: with a song on screen the lyrics tab shows the video and the words only. The
+   * page header (search, language, skin, settings) is one tap away on the other tabs.
+   */
+  .gk-app[data-focus='lyrics'] .gk-app-header {
+    display: none;
+  }
+  .gk-app[data-focus='lyrics'] .gk-stage {
+    padding-top: var(--gk-safe-top);
+  }
+  /*
+   * Lyrics fill what is left of the screen under the video and above the tabs, and scroll inside
+   * that space: the video and the line being sung stay on screen together.
+   */
+  .gk-stage-area--lyrics[data-ready='true'] {
+    height: calc(100vh - var(--gk-player-h, 0px) - var(--gk-bottom-nav, 0px) - var(--gk-safe-top));
+    height: calc(100dvh - var(--gk-player-h, 0px) - var(--gk-bottom-nav, 0px) - var(--gk-safe-top));
+    min-height: 15rem;
+  }
 }
 
 /* The video stays on screen while results and the queue scroll — unless the screen is very short. */
@@ -75,6 +103,19 @@
     max-height: calc(100dvh - var(--gk-bottom-nav, 0px));
     overflow: hidden auto;
     overscroll-behavior: contain;
+  }
+}
+
+/*
+ * Tablets: the lyrics are one of the views of the side column (next to the video, with the queue
+ * still in sight); wide screens show them under the video instead (further down).
+ */
+@media (min-width: 768px) and (max-width: 1279.98px) {
+  .gk-stage-area--lyrics {
+    grid-area: browse;
+  }
+  .gk-stage-area[data-side-hidden='true'] {
+    display: none;
   }
 }
 
@@ -116,30 +157,47 @@
     min-height: 0;
     overflow-y: auto;
   }
+  /* The lyrics take the height of their area; only the lines scroll. */
+  .gk-app--fixed .gk-stage-area--lyrics {
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .gk-app--fixed .gk-stage-area--lyrics > .gk-lyrics-panel {
+    min-height: 12rem;
+  }
 }
 
 @media (min-width: 1280px) {
   .gk-stage {
     grid-template-columns: minmax(22rem, 1fr) minmax(0, 1.6fr) minmax(20rem, 0.9fr);
-    grid-template-rows: 1fr;
-    grid-template-areas: 'browse player queue';
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      'browse player queue'
+      'browse lyrics queue';
   }
   .gk-video-frame {
     --gk-video-max: 56vh;
+  }
+  /* With lyrics on screen the video gives up some height so that several lines fit below it. */
+  [data-lyrics='on'] .gk-video-frame {
+    --gk-video-max: 40vh;
   }
   @supports (height: 1dvh) {
     .gk-video-frame {
       --gk-video-max: 56dvh;
     }
+    [data-lyrics='on'] .gk-video-frame {
+      --gk-video-max: 40dvh;
+    }
+  }
+  /* Nothing is playing: no empty lyrics box under the start hint. */
+  .gk-stage-area--lyrics[data-idle='true'] {
+    display: none;
   }
 }
 
 @media (min-width: 1280px) and (min-height: 560px) {
   .gk-app--fixed .gk-stage {
-    grid-template-rows: minmax(0, 1fr);
-  }
-  .gk-app--fixed .gk-stage-area--player {
-    min-height: 0;
-    overflow-y: auto;
+    grid-template-rows: auto minmax(0, 1fr);
   }
 }

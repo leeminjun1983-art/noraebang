@@ -6,9 +6,9 @@ import {
   describePair,
   TARGET_SCRIPTS,
   type AdapterId,
-  type ConvertedLine,
   type ConvertResult,
   type LineInput,
+  type LyricsPronunciation,
   type PairSupport,
   type TargetScript,
   type WordOverrides,
@@ -41,23 +41,6 @@ export const PRONUNCIATION_LIMITS = {
   /** Lines of free text the operator can try at once. */
   maxPreviewLines: 60,
 } as const;
-
-export interface PronunciationLine {
-  text: string;
-  coverage: ConvertedLine['coverage'];
-  /** Words whose pronunciation was guessed from the spelling. */
-  guessed: string[];
-  /** True when the operator wrote this line by hand. */
-  corrected: boolean;
-}
-
-export interface LyricsPronunciation {
-  lyricsId: string;
-  target: TargetScript;
-  support: PairSupport;
-  /** One entry per line of the lyrics, in the same order. */
-  lines: PronunciationLine[];
-}
 
 export interface OverrideRecord {
   id: number;

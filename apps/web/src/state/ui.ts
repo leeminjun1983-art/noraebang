@@ -2,14 +2,17 @@
 
 import { create } from 'zustand';
 
-/** Panels of the start screen. Phones show one at a time (bottom tabs); larger screens show all. */
-export type StageTab = 'search' | 'queue' | 'library';
-export type BrowseView = 'search' | 'library';
+/** Panels of the start screen. Phones show one at a time (bottom tabs); larger screens show several. */
+export type StageTab = 'search' | 'queue' | 'lyrics' | 'library';
+/**
+ * What the side column shows on larger screens, where the queue is always visible. Tablets show
+ * the lyrics there too; wide screens have room for the lyrics under the video.
+ */
+export type BrowseView = 'search' | 'library' | 'lyrics';
 
 interface UiState {
   /** The panel shown on a phone. */
   tab: StageTab;
-  /** What the "find songs" area shows on larger screens, where the queue is always visible. */
   browse: BrowseView;
   show: (tab: StageTab) => void;
 }

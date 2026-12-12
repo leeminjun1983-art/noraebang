@@ -10,7 +10,7 @@
     "./client": "./src/client.ts"
   },
   "dependencies": {
-    "zod": "^4.6.7",
-    "@gk/shared-types": "workspace:*"
+    "@gk/shared-types": "workspace:*",
+    "@gk/pronunciation": "workspace:*"
   }
 }

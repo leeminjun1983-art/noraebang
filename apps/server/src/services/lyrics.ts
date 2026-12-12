@@ -9,14 +9,12 @@ import {
   serializeLrc,
   type LyricLine,
   type LyricsDocument,
+  type LyricsMatch,
   type RightsBasis,
 } from '@gk/lyrics';
 import { AppError, isVideoId } from '@gk/shared-types';
 import type { Db, Queryable } from '../db';
 import type { SettingsService } from './settings';
-
-/** How the lyrics of a video were found: bound to the video by the operator, or recognised by the song title. */
-export type LyricsMatch = 'video' | 'title';
 
 export interface LyricsLookup {
   lyrics: LyricsDocument | null;

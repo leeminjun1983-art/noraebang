@@ -1,12 +1,11 @@
-import { readLine, type LyricsDocument } from '@gk/lyrics';
-import { TARGET_SCRIPTS, type PairSupport } from '@gk/pronunciation';
+import { readLine, type LyricsDocument, type LyricsResponse, type PublicLyrics } from '@gk/lyrics';
+import { TARGET_SCRIPTS } from '@gk/pronunciation';
 import { AppError, COMMON_ERRORS, VIDEO_ID_PATTERN } from '@gk/shared-types';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { ServerContext } from '../context';
 import { featureDisabled, notFound, parseInput } from '../http/helpers';
 import { isAllowedOrigin } from '../http/security';
-import type { LyricsMatch } from '../services/lyrics';
 import { PRONUNCIATION_ERRORS } from '../services/pronunciation';
 
 /** Ids of lyrics: a built-in song or lyrics registered by the operator. */
@@ -19,31 +18,6 @@ const LyricsQuerySchema = z.object({
 });
 
 const TargetSchema = z.enum(TARGET_SCRIPTS);
-
-export interface PublicLyricLine {
-  timeMs: number | null;
-  /** The words as shown. */
-  text: string;
-  /** Readings the lyrics state for some words (shown above them); positions refer to `text`. */
-  readings?: Array<{ start: number; end: number; reading: string }>;
-}
-
-export interface PublicLyrics {
-  id: string;
-  title: string;
-  artist: string;
-  language: string;
-  synced: boolean;
-  lines: PublicLyricLine[];
-  source: LyricsDocument['source'];
-}
-
-export interface LyricsResponse {
-  lyrics: PublicLyrics | null;
-  matchedBy: LyricsMatch | null;
-  /** What each script can offer for these lyrics; null when pronunciation lyrics are switched off. */
-  pronunciation: PairSupport[] | null;
-}
 
 function toPublic(document: LyricsDocument): PublicLyrics {
   return {

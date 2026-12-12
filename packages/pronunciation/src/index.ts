@@ -7,3 +7,4 @@
  */
 export * from './types';
 export { ADAPTERS, adapterFor, convertibleTargets, defaultTargetFor, describePair, primaryLanguage } from './support';
+export { readLyricsPronunciation, readPairSupport, type LyricsPronunciation, type PronunciationLine } from './api';

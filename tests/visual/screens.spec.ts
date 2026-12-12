@@ -1,9 +1,10 @@
 import type { Page } from '@playwright/test';
 import { LOCALE_CODES } from '@gk/i18n';
 import { DEFAULT_SKIN_ID, SKIN_IDS } from '@gk/themes';
-import { expect, openAdmin, test } from '../support/e2e';
+import { expect, openAdmin, test, type AdminClient } from '../support/e2e';
 import { finishFakeVideo, presetFakeYouTube } from '../support/fake-youtube';
 import { auditLayout, captureScreen, hasVisibleFocus, VIEWPORT_NAMES, VIEWPORTS, type ViewportName } from '../support/layout';
+import { pauseSong, seekTo, videoIdOf } from '../support/stage';
 
 /**
  * Screen checks (work order §19.4): every screen is opened at phone, tablet, PC and TV size,
@@ -19,6 +20,8 @@ interface Screen {
   /** Bring the screen into the state to check; returns the selector to audit (or nothing = page). */
   open?: (page: Page) => Promise<string | void>;
   ready: string;
+  /** Data the screen needs on the server (as the operator); returns how to remove it again. */
+  prepare?: (admin: AdminClient, page: Page) => Promise<() => Promise<void>>;
 }
 
 const dialog = (opener: string, id: string) => async (page: Page) => {
@@ -51,6 +54,30 @@ async function startSinging(page: Page): Promise<void> {
   await expect(page.getByTestId('queue-count')).toHaveAttribute('data-count', '3');
   await toastsGone(page);
 }
+
+/** The switch of the side column: tablets list search / library / lyrics, wide screens search / library. */
+const sideSwitch = async (page: Page) => page.getByTestId((await page.getByTestId('side-switch').isVisible()) ? 'side-switch' : 'browse-switch');
+
+/** Bring the lyrics on screen: a tab on phones, a view of the side column on tablets, always there on wide screens. */
+async function showLyrics(page: Page): Promise<void> {
+  if (await isPhoneLayout(page)) await page.getByTestId('nav-lyrics').click();
+  else if (await page.getByTestId('side-switch').isVisible()) await page.getByTestId('side-switch').locator('[data-value="lyrics"]').click();
+  await expect(page.getByTestId('lyrics-panel')).toBeVisible();
+}
+
+/** A song with built-in lyrics on screen, original words and Latin-letter pronunciation together. */
+async function singWithLyrics(page: Page): Promise<void> {
+  await startSinging(page);
+  await showLyrics(page);
+  await expect(page.getByTestId('lyrics-panel')).toHaveAttribute('data-status', 'ready');
+  await page.getByTestId('lyrics-mode').locator('[data-value="both"]').click();
+  await page.getByTestId('lyrics-target').locator('[data-value="latin"]').click();
+  await expect(page.getByTestId('lyrics-line-pron').first()).toBeVisible();
+}
+
+/** Words written for these checks (the operator's own work), one line every three seconds. */
+const TIMED_SONG = { query: '별빛 정류장', title: '별빛 정류장 - 하늘소리 (노래방 반주)' };
+const TIMED_LINES = ['별빛이 내리는 정류장에서', '마지막 버스를 기다려요', '주머니 속 작은 손난로처럼', '그대 이름을 꼭 쥐고서', '창밖으로 번지는 불빛들이', '우리 이야기를 싣고 가요', '내일은 조금 더 가까워질까', '같은 노래를 흥얼거리며'];
 
 async function playFromPlayerTests(page: Page, videoId: string): Promise<void> {
   await searchFor(page, 'player test');
@@ -88,7 +115,7 @@ const SCREENS: Screen[] = [
       await searchFor(page, 'arirang');
       for (const index of [0, 1]) await page.getByTestId('search-result').nth(index).getByTestId('favorite-toggle').click();
       if (await isPhoneLayout(page)) await page.getByTestId('nav-library').click();
-      else await page.getByTestId('browse-switch').locator('[data-value="library"]').click();
+      else await (await sideSwitch(page)).locator('[data-value="library"]').click();
       await expect(page.getByTestId('library-song')).toHaveCount(2);
       await toastsGone(page);
     },
@@ -125,6 +152,73 @@ const SCREENS: Screen[] = [
       await expect(page.getByTestId('autoplay-blocked')).toBeVisible();
     },
   },
+  { id: 'lyrics', path: '/', ready: 'app-header', open: singWithLyrics },
+  {
+    // Timed lyrics: sync controls in the toolbar and a marked line in the middle of the list.
+    id: 'lyrics-synced',
+    path: '/',
+    ready: 'app-header',
+    prepare: async (admin, page) => {
+      const videoId = await videoIdOf(page, TIMED_SONG.query, TIMED_SONG.title);
+      const created = await admin.post<{ id: string }>('/lyrics', {
+        title: '별빛 정류장',
+        artist: '하늘소리',
+        language: 'ko',
+        lrc: TIMED_LINES.map((text, index) => `[00:${String(2 + index * 3).padStart(2, '0')}.00]${text}`).join('\n'),
+        videoIds: [videoId],
+        rights: 'own-work',
+        attribution: 'Words written for the automated tests',
+        rightsConfirmed: true,
+      });
+      return async () => {
+        await admin.delete(`/lyrics/${created.id}`);
+      };
+    },
+    open: async (page) => {
+      await searchFor(page, TIMED_SONG.query);
+      await page.getByTestId('search-result').filter({ hasText: TIMED_SONG.title }).first().getByTestId('play-now').click();
+      await expect(page.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
+      await showLyrics(page);
+      await expect(page.getByTestId('lyrics-panel')).toHaveAttribute('data-synced', 'true');
+      await page.getByTestId('lyrics-target').locator('[data-value="latin"]').click();
+      await expect(page.getByTestId('lyrics-line-pron').first()).toBeVisible();
+      if (await isPhoneLayout(page)) await page.getByTestId('lyrics-offset-later').click();
+      await pauseSong(page);
+      await seekTo(page, 12.5);
+      await expect(page.getByTestId('lyrics-lines')).toHaveAttribute('data-active-index', '3');
+      await toastsGone(page);
+    },
+  },
+  {
+    id: 'lyrics-none',
+    path: '/',
+    ready: 'app-header',
+    open: async (page) => {
+      await searchFor(page, 'neon skyline');
+      await page.getByTestId('search-result').first().getByTestId('play-now').click();
+      await expect(page.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
+      await showLyrics(page);
+      await expect(page.getByTestId('lyrics-none')).toBeVisible();
+    },
+  },
+  {
+    id: 'lyrics-settings',
+    path: '/',
+    ready: 'app-header',
+    open: async (page) => {
+      await singWithLyrics(page);
+      return dialog('lyrics-settings-open', 'lyrics-settings')(page);
+    },
+  },
+  {
+    id: 'lyrics-suggest',
+    path: '/',
+    ready: 'app-header',
+    open: async (page) => {
+      await singWithLyrics(page);
+      return dialog('pron-suggest-open', 'suggest-dialog')(page);
+    },
+  },
   { id: 'settings', path: '/', ready: 'app-header', open: dialog('open-settings', 'settings-dialog') },
   { id: 'language', path: '/', ready: 'app-header', open: dialog('open-language', 'language-dialog') },
   { id: 'skins', path: '/', ready: 'app-header', open: dialog('open-skin', 'skin-dialog') },
@@ -151,21 +245,27 @@ for (const viewport of VIEWPORT_NAMES) {
     test.use({ viewport: VIEWPORTS[viewport], hasTouch: viewport === 'phone' || viewport === 'tablet' });
 
     for (const screen of SCREENS) {
-      test(`"${screen.id}" has no layout problems in any language or skin (${viewport}) [F-M16-06][F-M11-05]`, async ({ page }, testInfo) => {
+      test(`"${screen.id}" has no layout problems in any language or skin (${viewport}) [F-M16-06][F-M11-05]`, async ({ page, admin }, testInfo) => {
         test.slow();
         // Songs keep playing while a screen is checked (the test double's default is 8 seconds).
         await presetFakeYouTube(page, { defaultDuration: 3600 });
         const problems: string[] = [];
-        for (const { locale, skin } of COMBINATIONS) {
-          await page.goto(`/${locale}/`);
-          await useSkin(page, skin);
-          await page.goto(`/${locale}${screen.path}`);
-          await expect(page.getByTestId(screen.ready)).toBeVisible();
-          await expect(page.locator('html')).toHaveAttribute('data-skin', skin);
-          const root = (await screen.open?.(page)) ?? undefined;
-          await captureScreen(page, testInfo, viewport, `${screen.id}.${locale}.${skin}`);
-          const found = await auditLayout(page, { root, touch: viewport === 'phone' || viewport === 'tablet', ignore: [PLAYER_EMBED] });
-          for (const problem of found) problems.push(`[${locale} · ${skin}] ${problem.kind}: ${problem.detail}`);
+        let cleanup: (() => Promise<void>) | undefined;
+        try {
+          for (const { locale, skin } of COMBINATIONS) {
+            await page.goto(`/${locale}/`);
+            await useSkin(page, skin);
+            await page.goto(`/${locale}${screen.path}`);
+            await expect(page.getByTestId(screen.ready)).toBeVisible();
+            await expect(page.locator('html')).toHaveAttribute('data-skin', skin);
+            if (screen.prepare && !cleanup) cleanup = await screen.prepare(admin, page);
+            const root = (await screen.open?.(page)) ?? undefined;
+            await captureScreen(page, testInfo, viewport, `${screen.id}.${locale}.${skin}`);
+            const found = await auditLayout(page, { root, touch: viewport === 'phone' || viewport === 'tablet', ignore: [PLAYER_EMBED] });
+            for (const problem of found) problems.push(`[${locale} · ${skin}] ${problem.kind}: ${problem.detail}`);
+          }
+        } finally {
+          await cleanup?.();
         }
         expect(problems, problems.join('\n')).toEqual([]);
       });

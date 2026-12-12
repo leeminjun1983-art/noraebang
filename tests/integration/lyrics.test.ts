@@ -2,9 +2,10 @@ import type { PronunciationResources } from '@gk/pronunciation/engine';
 import { createNodeResources } from '@gk/pronunciation/server';
 import type { Video } from '@gk/shared-types';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { LyricsResponse } from '../../apps/server/src/routes/lyrics';
+import type { LyricsResponse } from '@gk/lyrics';
+import type { LyricsPronunciation } from '@gk/pronunciation';
 import type { LyricsDetail, LyricsSummary } from '../../apps/server/src/services/lyrics';
-import type { LyricsPronunciation, OverrideRecord, PronunciationAdminStatus, SuggestionRecord } from '../../apps/server/src/services/pronunciation';
+import type { OverrideRecord, PronunciationAdminStatus, SuggestionRecord } from '../../apps/server/src/services/pronunciation';
 import { createTestServer, type TestServer, type TestServerOptions } from '../support/server';
 
 interface ErrorBody {

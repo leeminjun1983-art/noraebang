@@ -1,10 +1,11 @@
 'use client';
 
 import './stage.css';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Panel, Segmented, cn } from '@gk/ui';
 import { useLocale, useT } from '@/i18n/I18nProvider';
 import { LibraryDataButtons, LibraryPanel } from '@/features/library/LibraryPanel';
+import { LyricsPanel } from '@/features/lyrics/LyricsPanel';
 import { PlayerPanel } from '@/features/player/PlayerPanel';
 import { QueuePanel } from '@/features/queue/QueuePanel';
 import { SearchBox } from '@/features/search/SearchBox';
@@ -12,33 +13,51 @@ import { SearchPanel } from '@/features/search/SearchPanel';
 import { AppHeader } from '@/shell/AppHeader';
 import { useConfig, useFeature, useSearchCountry } from '@/state/config';
 import { syncLibraryAcrossTabs, useLibrary } from '@/state/library';
+import { useLyrics } from '@/state/lyrics';
 import { usePrefs } from '@/state/prefs';
 import { useSearch } from '@/state/search';
 import { syncSessionAcrossTabs, useSession } from '@/state/session';
-import { useUi } from '@/state/ui';
+import { useUi, type BrowseView } from '@/state/ui';
 import { BottomNav } from './BottomNav';
 
-/** "Find songs": search, or the songs saved in this browser. */
-function BrowsePanel() {
+/**
+ * Switch of the side column on screens that show several panels. Wide screens have the lyrics
+ * under the video, so only tablets list them here.
+ */
+function SideSwitch({ value, withLyrics, testId }: { value: BrowseView; withLyrics: boolean; testId: string }) {
   const t = useT();
   const libraryOn = useFeature('favorites');
-  const browse = useUi((state) => state.browse);
-  const view = libraryOn ? browse : 'search';
+  return (
+    <Segmented
+      label={t('nav.browse')}
+      value={value}
+      onChange={(next) => useUi.getState().show(next)}
+      testId={testId}
+      options={[
+        { value: 'search' as const, label: t('nav.search'), icon: 'search' as const },
+        ...(libraryOn ? [{ value: 'library' as const, label: t('nav.library'), icon: 'star' as const }] : []),
+        ...(withLyrics ? [{ value: 'lyrics' as const, label: t('nav.lyrics'), icon: 'lyrics' as const }] : []),
+      ]}
+    />
+  );
+}
+
+/** "Find songs": search, or the songs saved in this browser. */
+function BrowsePanel({ browse }: { browse: BrowseView }) {
+  const libraryOn = useFeature('favorites');
+  const lyricsOn = useFeature('lyrics');
+  const view = browse === 'library' && libraryOn ? 'library' : 'search';
   return (
     <Panel testId="browse-panel" className="max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:shadow-none">
+      {/* Phones switch with the bottom tabs instead. */}
+      {libraryOn || lyricsOn ? (
+        <div className="hidden border-b border-line p-2 md:block xl:hidden">
+          <SideSwitch value={view} withLyrics={lyricsOn} testId="side-switch" />
+        </div>
+      ) : null}
       {libraryOn ? (
-        // Phones switch with the bottom tabs instead.
-        <div className="border-b border-line p-2 max-md:hidden">
-          <Segmented
-            label={t('nav.browse')}
-            value={view}
-            onChange={(next) => useUi.getState().show(next)}
-            testId="browse-switch"
-            options={[
-              { value: 'search', label: t('nav.search'), icon: 'search' },
-              { value: 'library', label: t('nav.library'), icon: 'star' },
-            ]}
-          />
+        <div className="hidden border-b border-line p-2 xl:block">
+          <SideSwitch value={view} withLyrics={false} testId="browse-switch" />
         </div>
       ) : null}
       <div className={cn(view !== 'search' && 'hidden')}>
@@ -62,10 +81,19 @@ export function StageScreen() {
   const t = useT();
   const locale = useLocale();
   const { country } = useSearchCountry(locale);
-  const tab = useUi((state) => state.tab);
+  const chosenTab = useUi((state) => state.tab);
+  const chosenBrowse = useUi((state) => state.browse);
   const phase = useSession((state) => state.queue.phase);
   const playing = useSession((state) => state.queue.current !== null);
   const searchOn = useFeature('search');
+  const lyricsOn = useFeature('lyrics');
+  const libraryOn = useFeature('favorites');
+  const lyricsReady = useLyrics((state) => state.status === 'ready');
+  // A panel the operator switched off cannot stay selected.
+  const tab = (chosenTab === 'lyrics' && !lyricsOn) || (chosenTab === 'library' && !libraryOn) ? 'search' : chosenTab;
+  const browse = (chosenBrowse === 'lyrics' && !lyricsOn) || (chosenBrowse === 'library' && !libraryOn) ? 'search' : chosenBrowse;
+  const appRef = useRef<HTMLDivElement>(null);
+  const playerRef = useRef<HTMLElement>(null);
   const configSettled = useConfig((state) => state.status !== 'loading');
   const prefsReady = usePrefs((state) => state.hydrated);
 
@@ -80,13 +108,35 @@ export function StageScreen() {
     };
   }, []);
 
+  // The height of the video block, for panels that fill the rest of a phone screen (the lyrics).
+  useEffect(() => {
+    const app = appRef.current;
+    const player = playerRef.current;
+    if (!app || !player || typeof ResizeObserver === 'undefined') return;
+    const publish = () => app.style.setProperty('--gk-player-h', `${Math.round(player.getBoundingClientRect().height)}px`);
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(player);
+    return () => observer.disconnect();
+  }, []);
+
   // Recommendations for the search country — asked once the country is known (not for every guess).
   useEffect(() => {
     if (configSettled && prefsReady && searchOn) void useSearch.getState().loadHome(country);
   }, [configSettled, prefsReady, searchOn, country]);
 
   return (
-    <div className="gk-app gk-app--fixed" data-testid="stage" data-phase={phase} data-tab={tab}>
+    <div
+      ref={appRef}
+      className="gk-app gk-app--fixed"
+      data-testid="stage"
+      data-phase={phase}
+      data-tab={tab}
+      data-browse={browse}
+      data-lyrics={lyricsOn && playing && lyricsReady ? 'on' : 'off'}
+      // Phones: with a song on screen the lyrics tab is a singing view — the video and the words only.
+      data-focus={lyricsOn && playing && tab === 'lyrics' ? 'lyrics' : undefined}
+    >
       <a href="#main" className="gk-skip-link">
         {t('a11y.skipToContent')}
       </a>
@@ -94,17 +144,26 @@ export function StageScreen() {
       <main id="main" className="gk-stage">
         <h1 className="sr-only">{t('app.name')}</h1>
         {/* On phones the video stays on screen while the panels below scroll. */}
-        <section className={cn('gk-stage-area gk-stage-area--player', playing && 'gk-stage-sticky')} aria-label={t('nav.nowPlaying')}>
+        <section ref={playerRef} className={cn('gk-stage-area gk-stage-area--player', playing && 'gk-stage-sticky')} aria-label={t('nav.nowPlaying')}>
           <PlayerPanel />
         </section>
         <section className="gk-stage-area gk-stage-area--queue" data-inactive={tab !== 'queue'} aria-label={t('nav.queue')}>
           <QueuePanel />
         </section>
-        <section className="gk-stage-area gk-stage-area--browse" data-inactive={tab === 'queue'} aria-label={t('nav.browse')}>
-          <BrowsePanel />
+        <section className="gk-stage-area gk-stage-area--browse" data-inactive={tab === 'queue' || tab === 'lyrics'} data-side-hidden={browse === 'lyrics'} aria-label={t('nav.browse')}>
+          <BrowsePanel browse={browse} />
         </section>
+        {lyricsOn ? (
+          // Its own block next to / below the video — never on top of it (work order §5.2, §7.1).
+          <div className="gk-stage-area gk-stage-area--lyrics" data-inactive={tab !== 'lyrics'} data-side-hidden={browse !== 'lyrics'} data-idle={!playing} data-ready={lyricsReady}>
+            <div className="hidden rounded-skin-lg border border-line bg-surface p-2 md:block xl:hidden">
+              <SideSwitch value={browse} withLyrics testId="lyrics-side-switch" />
+            </div>
+            <LyricsPanel />
+          </div>
+        ) : null}
       </main>
-      <BottomNav />
+      <BottomNav tab={tab} />
     </div>
   );
 }

@@ -51,8 +51,11 @@ export const CONTRAST_RULES: readonly ContrastRule[] = [
   { fg: 'primaryText', bg: 'surfaceAlt', min: 4.5 },
   { fg: 'lyricActive', bg: 'canvas', min: 4.5 },
   { fg: 'lyricActive', bg: 'surface', min: 4.5 },
-  { fg: 'lyricInactive', bg: 'canvas', min: 3 },
-  { fg: 'lyricInactive', bg: 'surface', min: 3 },
+  // The line being sung is drawn on the raised surface.
+  { fg: 'lyricActive', bg: 'surfaceAlt', min: 4.5 },
+  // Singers can make the lyrics small, so the other lines count as body text too.
+  { fg: 'lyricInactive', bg: 'canvas', min: 4.5 },
+  { fg: 'lyricInactive', bg: 'surface', min: 4.5 },
   { fg: 'focus', bg: 'canvas', min: 3 },
   { fg: 'focus', bg: 'surface', min: 3 },
   { fg: 'focus', bg: 'surfaceAlt', min: 3 },
