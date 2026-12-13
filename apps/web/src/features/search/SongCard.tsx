@@ -185,8 +185,8 @@ export function SongCard({ song, children, testId = 'song-card', note }: SongCar
           <div className="flex flex-wrap gap-1.5">
             <KindBadge kind={song.kind} />
             {song.playback === 'blocked' ? (
-              <span data-testid="song-blocked" className="inline-flex">
-                <Badge tone="warning">
+              <span data-testid="song-blocked" className="inline-flex min-w-0 max-w-full">
+                <Badge tone="warning" className="max-w-full whitespace-normal text-start">
                   <Icon name="alert" size="1em" />
                   {t('search.blockedHere')}
                 </Badge>
@@ -197,8 +197,8 @@ export function SongCard({ song, children, testId = 'song-card', note }: SongCar
                 {t('search.trusted')}
               </Badge>
             ) : song.playback === 'ok' ? (
-              <span data-testid="song-played-here" className="inline-flex">
-                <Badge tone="success">
+              <span data-testid="song-played-here" className="inline-flex min-w-0 max-w-full">
+                <Badge tone="success" className="max-w-full whitespace-normal text-start">
                   <Icon name="check" size="1em" />
                   {t('search.playedHere')}
                 </Badge>
