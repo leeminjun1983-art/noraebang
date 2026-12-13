@@ -164,7 +164,6 @@ pnpm qa:gate --check-env   # 배포 가능 여부 판정 (+ 운영 환경변수 
 
 ## 12. 아직 없는 것
 
-- Dockerfile / docker-compose, GitHub Actions 자동 검사 — 7단계
 - 실제 호스팅 계정에의 배포 — 사용자 계정이 필요합니다
 - 서버 여러 대 구성(룸 상태 공유) — 범위 밖, KNOWN_ISSUES 참고
 
@@ -191,3 +190,38 @@ pnpm qa:gate --check-env   # 배포 가능 여부 판정 (+ 운영 환경변수 
 - **모델 파일**(약 6MB): 기본으로 사용자의 브라우저가 `https://storage.googleapis.com/mediapipe-models/…/pose_landmarker_lite.task`에서 받습니다. 외부 주소 접속을 원하지 않으면 그 파일을 직접 내려받아 서버의 정적 파일 위치(예: `apps/web/public/pose/pose_landmarker_lite.task`, 빌드 후에는 `apps/web/out/pose/`)에 두고, 관리자 → 댄스 코치 → "카메라 분석 모델 파일 경로"에 `/pose/pose_landmarker_lite.task`를 적으세요. `pnpm build`는 `public/pose/` 폴더를 새로 만들므로 모델 파일은 빌드 뒤에 `out/pose/`에 넣거나 배포 스크립트에서 복사해야 합니다.
 - 카메라는 HTTPS(또는 localhost)에서만 동작합니다(6장). 서버는 카메라 영상이나 관절 좌표를 받는 API가 없습니다.
 - **이 구성은 실제 카메라와 실제 모델로 확인되지 않았습니다**(DEVICE_TESTS D-M12-01). 공개 전에 실제 휴대폰으로 확인하세요.
+
+## 15. 컨테이너로 실행하기 (Docker)
+
+이미지 하나에 서버·사용자 화면·관리자 화면이 모두 들어 있습니다. 비밀값은 이미지에 넣지 않고 실행할 때 줍니다.
+
+```bash
+# 이미지 만들기
+docker build --build-arg GIT_SHA=$(git rev-parse --short=12 HEAD) -t global-karaoke .
+
+# (가) 내장 DB로 한 대만 실행 — 데이터는 gk-data 볼륨에 남습니다
+docker run -d --env-file .env -p 4000:4000 -v gk-data:/app/data global-karaoke
+
+# (나) PostgreSQL과 함께 실행 — .env에 POSTGRES_PASSWORD를 반드시 넣어야 합니다
+docker compose up -d --build
+```
+
+- 컨테이너는 관리자 권한이 없는 사용자(`node`)로 실행되고, `/api/health`로 상태를 스스로 점검합니다(`docker ps`에 healthy 표시).
+- `NODE_ENV=production`이 기본이므로 4장의 필수 설정(관리자 비밀번호, `PUBLIC_BASE_URL`)이 없으면 시작하지 않습니다.
+- 컨테이너 앞에 HTTPS를 처리하는 프록시를 두고 `TRUST_PROXY=true`를 설정합니다(6장, 13장). WebSocket(`/api/rooms/ws`)도 전달해야 합니다.
+- compose의 DB는 호스트에 포트를 열지 않습니다. DB 비밀번호에 기본값은 없습니다.
+- 사내 프록시가 HTTPS를 검사하는 환경에서는 인증서를 빌드에 전달합니다: `docker build --secret id=extra_ca,src=/path/ca.crt …`
+- 이미지에는 빌드 시점의 검수 보고서(`reports/qa/latest.json`)가 들어가 관리자 화면에 표시됩니다. 검수(`pnpm qa`)를 먼저 돌리고 이미지를 만드세요.
+
+**직접 확인한 것(개발 환경의 Docker 29):** 이미지 빌드 성공(약 605MB), 단독 실행에서 `/api/health`·`/ko/`·`/ar/`·`/admin/` 응답과 healthy 상태, 재시작 후 데이터 유지, compose로 PostgreSQL과 함께 실행해 DB 구조 자동 적용과 정상 응답.
+**확인하지 못한 것:** 실제 호스팅 서비스에서의 실행, HTTPS 프록시 뒤에서의 동작, ARM 서버용 이미지.
+
+## 16. 자동 검사 (GitHub Actions)
+
+`.github/workflows/ci.yml`이 push와 pull request마다 두 가지를 실행합니다.
+
+1. `pnpm qa` 전체(타입 검사·코드 규칙·단위·통합(PostgreSQL)·빌드·브라우저 시나리오·화면 검사) 후 `pnpm qa:gate`. 보고서는 실행 결과에 첨부됩니다.
+2. 컨테이너 이미지를 만들고 띄워서 healthy가 되는지와 화면이 열리는지 확인.
+
+비밀값은 필요하지 않습니다(검색은 내장 예제 목록, 영상 플레이어는 테스트용 대역 사용). 화면 검사가 17개 언어를 모두 돌기 때문에 30~40분이 걸릴 수 있습니다.
+**이 워크플로는 아직 GitHub에서 실제로 실행된 결과를 확인하지 못했습니다.** 같은 명령을 개발 환경에서 직접 실행해 통과한 것만 확인했습니다.

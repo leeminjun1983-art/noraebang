@@ -1,0 +1,83 @@
+# Runs the same independent QA as `pnpm qa` on every push and pull request, then the deploy gate.
+# No secrets are needed: search uses the built-in sample catalog and the video player is a test double.
+name: CI
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qa:
+    name: QA (types, lint, tests, build, browser scenarios, screen checks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: gk
+          POSTGRES_PASSWORD: gk_ci_only
+          POSTGRES_DB: gk_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gk -d gk_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      # Throw-away database of this job only.
+      TEST_DATABASE_URL: postgres://gk:gk_ci_only@localhost:5432/gk_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Independent QA run
+        run: pnpm qa
+      - name: Deploy gate
+        run: pnpm qa:gate
+      - name: Keep the reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-report
+          path: |
+            reports/qa
+            docs/TEST_REPORT.md
+          if-no-files-found: warn
+          retention-days: 14
+
+  container:
+    name: Container image builds and starts
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build --build-arg GIT_SHA="${GITHUB_SHA::12}" -t global-karaoke:ci .
+      - name: Start it and wait until it reports healthy
+        run: |
+          docker run -d --name gk -p 4000:4000 -e ADMIN_PASSWORD="ci-only-$(openssl rand -hex 12)" -e PUBLIC_BASE_URL=https://karaoke.example.com global-karaoke:ci
+          for i in $(seq 1 30); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' gk)
+            [ "$status" = "healthy" ] && break
+            sleep 2
+          done
+          docker logs gk
+          [ "$status" = "healthy" ]
+          curl -fsS http://127.0.0.1:4000/api/health
+          curl -fsS -o /dev/null http://127.0.0.1:4000/en/
+          curl -fsS -o /dev/null http://127.0.0.1:4000/admin/

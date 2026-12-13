@@ -1,0 +1,26 @@
+# Only outputs and local files are left out. Sources, tests and documents stay in the build
+# context because the source fingerprint (scripts/lib/fingerprint.mjs) covers them.
+.git
+**/node_modules
+**/.next
+**/out
+**/dist
+**/*.tsbuildinfo
+**/next-env.d.ts
+apps/web/public/pose
+data
+apps/server/data
+coverage
+playwright-report
+test-results
+reports/tmp
+reports/raw
+reports/screens
+reports/qa/failures
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.idea
+.vscode

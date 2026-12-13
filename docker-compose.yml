@@ -1,0 +1,40 @@
+# Global Karaoke with PostgreSQL. Settings come from .env (copy .env.example; see docs/DEPLOYMENT.md).
+#   docker compose up -d --build
+# Put a reverse proxy with HTTPS in front of port 4000 (docs/DEPLOYMENT.md §6) and set TRUST_PROXY=true.
+services:
+  app:
+    build:
+      context: .
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}
+    image: global-karaoke:local
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+      DATABASE_URL: postgres://karaoke:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/karaoke
+    ports:
+      - "${APP_PORT:-4000}:4000"
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: karaoke
+      POSTGRES_DB: karaoke
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U karaoke -d karaoke"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  db-data:
