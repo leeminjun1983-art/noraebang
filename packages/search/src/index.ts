@@ -13,3 +13,4 @@ export * from './plan';
 export * from './rank';
 export * from './engine';
 export * from './api';
+export * from './suggest';

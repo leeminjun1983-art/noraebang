@@ -200,7 +200,7 @@ function buildCatalog(): FixtureVideo[] {
   return videos;
 }
 
-const special = (videoId: string, title: string, extra: Partial<RawVideo> = {}): FixtureVideo => ({
+const special = (videoId: string, title: string, extra: Partial<FixtureVideo> = {}): FixtureVideo => ({
   videoId,
   title,
   channelId: 'UCfxplayertest',
@@ -216,6 +216,24 @@ const special = (videoId: string, title: string, extra: Partial<RawVideo> = {}):
   variant: 'special',
   ...extra,
 });
+
+const lantern = (videoId: string, title: string, channelTitle: string, extra: Partial<RawVideo> = {}): FixtureVideo =>
+  special(videoId, title, {
+    channelId: `UCfx${hash(channelTitle).toString(36).padStart(8, '0')}`,
+    channelTitle,
+    durationSec: 205,
+    viewCount: 5000,
+    searchText: 'quartz harbor mossfield',
+    ...extra,
+  });
+
+const REFUSED_SONG: readonly FixtureVideo[] = [
+  lantern('ERR150lantn', 'Mossfield - Quartz Harbor (Karaoke Version)', 'Closed Door Karaoke [sample]', { viewCount: 900_000 }),
+  lantern('ERR101lantn', 'Mossfield - Quartz Harbor (Karaoke Version) | Key +2', 'Closed Door Karaoke [sample]', { viewCount: 800_000 }),
+  lantern('fxlanternk1', 'Quartz Harbor - Mossfield | Instrumental with Lyrics', 'Sing Along Lab [sample]'),
+  lantern('fxlanternl1', 'Mossfield - Quartz Harbor (Lyrics)', 'Lyric Lantern [sample]'),
+  lantern('fxlanternm1', 'Mossfield - Quartz Harbor (Official Video)', 'Mossfield Official'),
+];
 
 /**
  * Entries for exercising failure handling. The ids starting with ERR / BLOCKED are understood by
@@ -234,6 +252,10 @@ export const FIXTURE_SPECIAL_VIDEOS: readonly FixtureVideo[] = [
   special('fxlongloop1', 'Player Test - three hour loop (Karaoke)', { durationSec: 10_800 }),
   special('fxreaction1', 'Player Test - karaoke reaction video'),
   special('fxnolength1', 'Player Test - unknown length (Karaoke)', { durationSec: null }),
+  // One made-up song whose best-ranked backing videos are refused by the player ("the owner does
+  // not allow playback on other websites") although the provider reports them as embeddable —
+  // the situation found with the official channels of karaoke companies. The other videos play.
+  ...REFUSED_SONG,
 ];
 
 export const FIXTURE_VIDEOS: readonly FixtureVideo[] = [...buildCatalog(), ...FIXTURE_SPECIAL_VIDEOS];

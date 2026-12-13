@@ -8,6 +8,8 @@ import {
   SEARCH_ERRORS,
   toVideo,
   type KeywordProfile,
+  playbackStatus,
+  type PlaybackLookup,
   type ProviderResult,
   type RawVideo,
   type ScoredVideo,
@@ -57,6 +59,8 @@ export interface SearchServiceDeps {
   errorLog: ErrorLogService;
   provider: SearchProvider;
   now: () => number;
+  /** What real players reported for a video or its channel (M03); absent = nothing is known. */
+  playback?: PlaybackLookup;
   /** Labels a video added by link when the provider cannot be asked (YouTube oEmbed). */
   describeByLink?: (videoId: string) => Promise<{ title: string; channelTitle: string } | null>;
 }
@@ -109,6 +113,8 @@ export class SearchService {
   private readonly lastLogged = new Map<string, number>();
   private readonly linkLabels = new Map<string, { title: string; channelTitle: string } | null>();
   private writesSincePrune = 0;
+  /** Channel of the videos this server listed lately — a playback report often knows only the video id. */
+  private readonly channels = new Map<string, string>();
 
   constructor(private readonly deps: SearchServiceDeps) {}
 
@@ -291,7 +297,8 @@ export class SearchService {
 
   async search(request: { query: string; country: string | null; limit?: number }): Promise<SearchResponse> {
     const { rules, profiles } = await this.config();
-    const outcome = await runSearch(request, { profiles, rules, fetchStep: this.fetchStepFor(rules) });
+    const outcome = await runSearch(request, { profiles, rules, fetchStep: this.fetchStepFor(rules), playback: this.deps.playback });
+    this.noteChannels(outcome.results);
     return { ...outcome, cached: outcome.steps.length > 0 && outcome.steps.every((step) => step.cached), sample: this.deps.provider.id === 'fixture' };
   }
 
@@ -303,13 +310,14 @@ export class SearchService {
     const outcome = await runSearch(request, {
       profiles,
       rules,
+      playback: this.deps.playback,
       fetchStep: async (step) => {
         const result = await fetchStep(step);
         if (result !== 'budget') collected.push(...result.videos);
         return result;
       },
     });
-    const scored = scoreVideos(collected, { query: sanitizeQuery(request.query), country: outcome.country, profile: profileFor(outcome.country, profiles), rules }).slice(0, rules.maxResults);
+    const scored = scoreVideos(collected, { query: sanitizeQuery(request.query), country: outcome.country, profile: profileFor(outcome.country, profiles), rules, playback: this.deps.playback }).slice(0, rules.maxResults);
     return { outcome: { ...outcome, cached: outcome.steps.every((step) => step.cached), sample: this.deps.provider.id === 'fixture' }, scored };
   }
 
@@ -321,12 +329,41 @@ export class SearchService {
     try {
       const result = await this.cachedCall('popular', { region: country, max: 12 }, rules, this.deps.provider.cost.popular, () => this.deps.provider.popular(country, 12));
       if (result !== 'budget') {
-        popular = result.videos.filter((video) => exclusionReason(video, { country, rules }) === null).map((video) => toVideo(video, profile, rules));
+        // Recommendations never include a video that is known not to play inside this site.
+        popular = result.videos
+          .filter((video) => exclusionReason(video, { country, rules }) === null)
+          .map((video) => toVideo(video, profile, rules, this.playbackOf(video, country, rules)))
+          .filter((video) => video.playback !== 'blocked');
+        this.noteChannels(popular);
       }
     } catch {
       popular = [];
     }
     return { country, quickSearches: [...profile.quickSearches], popular, search: { state: this.state(rules), sample: this.deps.provider.id === 'fixture' } };
+  }
+
+  private noteChannels(videos: readonly Pick<Video, 'videoId' | 'channelId'>[]): void {
+    for (const video of videos) {
+      if (!video.channelId) continue;
+      if (!this.channels.has(video.videoId) && this.channels.size >= 5000) this.channels.delete(this.channels.keys().next().value as string);
+      this.channels.set(video.videoId, video.channelId);
+    }
+  }
+
+  /** The channel of a video that was listed lately, or '' when this server has not seen it. */
+  channelIdOf(videoId: string): string {
+    return this.channels.get(videoId) ?? '';
+  }
+
+  private playbackOf(video: RawVideo, country: string | null, rules: SearchRules) {
+    return playbackStatus(video, { country, rules, playback: this.deps.playback });
+  }
+
+  /** Song names of the start screen (popular chart + quick searches), for suggestions while typing. */
+  async startScreenTitles(country: string | null): Promise<string[]> {
+    const home = await this.home(country);
+    const titles = home.popular.map((video) => [video.songTitle, video.artist].filter(Boolean).join(' ').trim() || video.title);
+    return [...titles, ...home.quickSearches].filter((title) => title.length > 0 && title.length <= 80);
   }
 
   /** Look up one video for "add by link" (work order §4.2). */
@@ -343,12 +380,13 @@ export class SearchService {
     if (answer) {
       const raw = answer.find((video) => video.videoId === videoId);
       if (!raw) throw new AppError(SEARCH_ERRORS.SEARCH_VIDEO_NOT_FOUND, 'This video does not exist or is private', { module: 'M02', status: 404 });
+      this.noteChannels([raw]);
       const reason = exclusionReason(raw, { country, rules: hardRulesOnly(rules) });
-      return { video: toVideo(raw, profile, rules), known: true, playable: reason === null, reason };
+      return { video: toVideo(raw, profile, rules, this.playbackOf(raw, country, rules)), known: true, playable: reason === null, reason };
     }
     const label = await this.labelByLink(videoId);
     const raw: RawVideo = { videoId, title: label?.title ?? '', channelId: '', channelTitle: label?.channelTitle ?? '', durationSec: null, embeddable: null, blockedIn: null, allowedIn: null, viewCount: null, live: false };
-    return { video: toVideo(raw, profile, rules), known: false, playable: true, reason: null };
+    return { video: toVideo(raw, profile, rules, this.playbackOf(raw, country, rules)), known: false, playable: true, reason: null };
   }
 
   private async labelByLink(videoId: string): Promise<{ title: string; channelTitle: string } | null> {

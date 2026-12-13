@@ -1,4 +1,4 @@
-import type { Video, VideoKind } from '@gk/shared-types';
+import type { PlaybackStatus, Video, VideoKind } from '@gk/shared-types';
 import { classifyVideo, KARAOKE_MARKERS, matchTrustedChannel, parseSongInfo } from './classify';
 import { containsKeyword, queryMatch, tokenMatch, tokenize } from './text';
 import type { KeywordProfile, RawVideo, SearchRules } from './types';
@@ -11,6 +11,28 @@ export interface RankContext {
   /** Keyword profile of that country. */
   profile: KeywordProfile;
   rules: SearchRules;
+  /** What real playback has shown so far (see `PlaybackLookup`). */
+  playback?: PlaybackLookup | undefined;
+}
+
+/**
+ * What the players of real visitors reported for a video or its channel in a country:
+ * 'ok' = it played inside this site, 'blocked' = the official player refused it, null = unknown.
+ */
+export type PlaybackLookup = (video: Pick<RawVideo, 'videoId' | 'channelId'>, country: string | null) => PlaybackStatus | null;
+
+/**
+ * Can the video be played inside this site, as far as is known? Reports from real players come
+ * first (a video that just played is playable whatever list its channel is on); otherwise the
+ * operator's list of channels that block playback on other websites decides.
+ */
+export function playbackStatus(video: RawVideo, context: Pick<RankContext, 'country' | 'rules' | 'playback'>): PlaybackStatus | null {
+  const country = context.country?.toUpperCase() ?? null;
+  const reported = context.playback?.(video, country) ?? null;
+  if (reported) return reported;
+  const listed = matchTrustedChannel(video, context.rules.blockedChannels ?? []);
+  if (listed && (listed.countries.length === 0 || (country !== null && listed.countries.includes(country)))) return 'blocked';
+  return null;
 }
 
 export type ExclusionReason = 'keyword' | 'channel' | 'duration' | 'not_embeddable' | 'region_blocked' | 'live';
@@ -99,7 +121,7 @@ function regionFit(video: RawVideo, context: RankContext): number {
 }
 
 /** A provider result in the shape the rest of the app uses: classified, with parsed song info. */
-export function toVideo(raw: RawVideo, profile: KeywordProfile | undefined, rules: Pick<SearchRules, 'trustedChannels'>): Video {
+export function toVideo(raw: RawVideo, profile: KeywordProfile | undefined, rules: Pick<SearchRules, 'trustedChannels'>, playback: PlaybackStatus | null = null): Video {
   const info = parseSongInfo(raw.title, raw.channelTitle);
   return {
     videoId: raw.videoId,
@@ -108,7 +130,9 @@ export function toVideo(raw: RawVideo, profile: KeywordProfile | undefined, rule
     channelTitle: raw.channelTitle,
     durationSec: raw.durationSec,
     kind: classifyVideo(raw, profile),
-    trusted: matchTrustedChannel(raw, rules.trustedChannels) !== null,
+    // A source whose video cannot be played here is not a source to recommend.
+    trusted: playback !== 'blocked' && matchTrustedChannel(raw, rules.trustedChannels) !== null,
+    ...(playback ? { playback } : {}),
     songTitle: info.songTitle,
     artist: info.artist,
   };
@@ -118,7 +142,7 @@ export interface ScoredVideo {
   video: Video;
   score: number;
   /** The parts of the score, for the operator's preview and for tests. */
-  parts: { tier: number; title: number; artist: number; region: number };
+  parts: { tier: number; title: number; artist: number; region: number; verified: number };
 }
 
 /** The base score of a video type; trusted karaoke sources are lifted (work order §4.3 order). */
@@ -130,8 +154,9 @@ export function tierScore(kind: VideoKind, trusted: boolean, rules: SearchRules)
 
 /**
  * Classify, filter and order provider results:
- *   score = type tier + title match + artist match + regional fit
- * with the provider's own order as the tie-breaker. Results that share no word with the query are
+ *   score = type tier + title match + artist match + regional fit + "played here before" bonus
+ * with the provider's own order as the tie-breaker. Videos known not to play inside this site are
+ * kept — the user sees why the song they expected is not offered — but always come last. Results that share no word with the query are
  * kept (the provider matched them in another language or script); they simply rank by type.
  */
 export function scoreVideos(videos: readonly RawVideo[], context: RankContext): ScoredVideo[] {
@@ -143,7 +168,7 @@ export function scoreVideos(videos: readonly RawVideo[], context: RankContext): 
     if (seen.has(raw.videoId)) return;
     seen.add(raw.videoId);
     if (exclusionReason(raw, context) !== null) return;
-    const video = toVideo(raw, context.profile, rules);
+    const video = toVideo(raw, context.profile, rules, playbackStatus(raw, context));
     const { kind, trusted } = video;
     const artist = artistMatch(queryTokens, video.artist, raw.channelTitle, kind);
     // The words that name the performer are not counted a second time as a title match.
@@ -157,15 +182,17 @@ export function scoreVideos(videos: readonly RawVideo[], context: RankContext): 
       title: queryMatch(namesPerformer ? songTokens : queryTokens, raw.title) * rules.titleMatchWeight,
       artist: namesPerformer ? artist.score * rules.artistMatchWeight : 0,
       region: regionFit(raw, context) * rules.regionFitWeight,
+      verified: video.playback === 'ok' ? (rules.verifiedBonus ?? 0) : 0,
     };
     scored.push({
       order,
       parts,
-      score: parts.tier + parts.title + parts.artist + parts.region,
+      score: parts.tier + parts.title + parts.artist + parts.region + parts.verified,
       video,
     });
   });
-  scored.sort((a, b) => b.score - a.score || a.order - b.order);
+  const blocked = (entry: ScoredVideo) => (entry.video.playback === 'blocked' ? 1 : 0);
+  scored.sort((a, b) => blocked(a) - blocked(b) || b.score - a.score || a.order - b.order);
   return scored.map(({ video, score, parts }) => ({ video, score, parts }));
 }
 

@@ -128,7 +128,10 @@ describe('M02 video classification [F-M02-05]', () => {
     expect(isTrusted({ channelId: 'UC123', channelTitle: 'whatever' }, rules)).toBe(true);
     expect(isTrusted({ channelId: 'UC999', channelTitle: 'SAMPLE  KARAOKE Studio' }, rules)).toBe(true);
     expect(isTrusted({ channelId: 'UC999', channelTitle: 'Other' }, rules)).toBe(false);
-    expect(matchTrustedChannel({ channelId: 'x', channelTitle: 'TJ노래방 TJ KARAOKE' }, DEFAULT_SEARCH_RULES.trustedChannels)?.countries).toEqual(['KR']);
+    expect(matchTrustedChannel({ channelId: 'x', channelTitle: 'JOYSOUND CHANNEL' }, DEFAULT_SEARCH_RULES.trustedChannels)?.countries).toEqual(['JP']);
+    // Channels found to refuse playback on other websites are not "trusted" any more: they are in the blocked list.
+    expect(matchTrustedChannel({ channelId: 'x', channelTitle: 'TJ노래방 TJ KARAOKE' }, DEFAULT_SEARCH_RULES.trustedChannels)).toBeNull();
+    expect(matchTrustedChannel({ channelId: 'x', channelTitle: 'TJ노래방 TJ KARAOKE' }, DEFAULT_SEARCH_RULES.blockedChannels)).not.toBeNull();
     expect(matchTrustedChannel({ channelId: 'x', channelTitle: 'x' }, [{ match: 'name', value: '   ', countries: [] }])).toBeNull();
   });
 

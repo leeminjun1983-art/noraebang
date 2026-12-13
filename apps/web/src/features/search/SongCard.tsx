@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { formatDuration, videoThumbnailUrl, type VideoKind } from '@gk/shared-types';
+import { formatDuration, videoThumbnailUrl, youtubeWatchUrl, type PlaybackStatus, type VideoKind } from '@gk/shared-types';
 import { Badge, Button, Icon, cn, toast } from '@gk/ui';
 import { useT } from '@/i18n/I18nProvider';
 import type { Translator } from '@gk/i18n';
@@ -111,11 +111,26 @@ export function useSongActions(): { playNow: (song: SongLike) => void; reserve: 
   );
 }
 
-export function PlayReserveButtons({ song }: { song: SongLike }) {
+export function PlayReserveButtons({ song }: { song: SongLike & { playback?: PlaybackStatus | undefined } }) {
   const t = useT();
   const actions = useSongActions();
   // In a room, replacing the song on screen is for the host and the guests the host trusts with it.
   const mayPlayNow = useRoom((state) => state.rights.playNow);
+  // A video the official player refuses here is not offered for playing: it can be opened on YouTube.
+  if (song.playback === 'blocked') {
+    return (
+      <a
+        href={youtubeWatchUrl(song.videoId)}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-testid="song-open-youtube"
+        className="gk-focusable inline-flex min-h-11 items-center justify-center gap-2 rounded-skin-pill border border-line bg-surface-alt px-4 font-semibold text-fg hover:border-primary-text"
+      >
+        <Icon name="external" />
+        {t('player.error.openOnYouTube')}
+      </a>
+    );
+  }
   return (
     <>
       {mayPlayNow ? (
@@ -131,7 +146,7 @@ export function PlayReserveButtons({ song }: { song: SongLike }) {
 }
 
 export interface SongCardProps {
-  song: SongLike & { trusted?: boolean };
+  song: SongLike & { trusted?: boolean; playback?: PlaybackStatus | undefined };
   /** Buttons under the text (default: play now + reserve). */
   children?: ReactNode;
   testId?: string;
@@ -145,7 +160,7 @@ export function SongCard({ song, children, testId = 'song-card', note }: SongCar
   const title = songTitle(song, t);
   const duration = formatDuration(song.durationSec);
   return (
-    <li data-testid={testId} data-video-id={song.videoId} data-kind={song.kind} className="flex flex-col gap-2 rounded-skin-md border border-line bg-surface p-2.5">
+    <li data-testid={testId} data-video-id={song.videoId} data-kind={song.kind} data-playback={song.playback ?? ''} className="flex flex-col gap-2 rounded-skin-md border border-line bg-surface p-2.5">
       <div className="flex gap-3">
         <Thumbnail videoId={song.videoId} className="w-28 self-start sm:w-32" />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -169,13 +184,32 @@ export function SongCard({ song, children, testId = 'song-card', note }: SongCar
           </p>
           <div className="flex flex-wrap gap-1.5">
             <KindBadge kind={song.kind} />
-            {song.trusted ? (
+            {song.playback === 'blocked' ? (
+              <span data-testid="song-blocked" className="inline-flex">
+                <Badge tone="warning">
+                  <Icon name="alert" size="1em" />
+                  {t('search.blockedHere')}
+                </Badge>
+              </span>
+            ) : song.trusted ? (
               <Badge tone="success">
                 <Icon name="check" size="1em" />
                 {t('search.trusted')}
               </Badge>
+            ) : song.playback === 'ok' ? (
+              <span data-testid="song-played-here" className="inline-flex">
+                <Badge tone="success">
+                  <Icon name="check" size="1em" />
+                  {t('search.playedHere')}
+                </Badge>
+              </span>
             ) : null}
           </div>
+          {song.playback === 'blocked' ? (
+            <p className="text-xs text-muted" data-testid="song-blocked-note">
+              {t('search.blockedHere.note')}
+            </p>
+          ) : null}
           {note}
         </div>
       </div>

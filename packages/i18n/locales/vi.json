@@ -620,5 +620,15 @@
   "mic.incoming.end": "Ngắt kết nối",
   "mic.incoming.endAria": "Ngắt kết nối micro của {name}",
   "mic.incoming.blocked": "Trình duyệt đang chặn âm thanh micro cho đến khi bạn nhấn một nút.",
-  "mic.incoming.unblock": "Bật âm thanh"
+  "mic.incoming.unblock": "Bật âm thanh",
+  "search.blockedHere": "Không phát được ở đây",
+  "search.blockedHere.note": "Chủ sở hữu không cho phép phát bên ngoài YouTube. Bạn vẫn có thể xem trên YouTube.",
+  "search.playedHere": "Phát được ở đây",
+  "search.suggest.label": "Gợi ý tìm kiếm",
+  "player.alt.title": "Video khác bạn có thể phát",
+  "player.alt.play": "Phát video này",
+  "player.alt.find": "Tìm video khác",
+  "lyrics.inVideo.title": "Lời bài hát hiển thị trong video",
+  "lyrics.inVideo.body": "Đây là video karaoke hoặc video có lời hiển thị trên màn hình. Nếu chữ nhỏ, hãy dùng nút toàn màn hình của video.",
+  "error.serverUnreachable": "Không kết nối được với máy chủ karaoke nên tìm kiếm, lời bài hát và phòng hiện không hoạt động. Hãy thử lại sau ít phút hoặc báo cho đơn vị vận hành."
 }

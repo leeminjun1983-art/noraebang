@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import { COUNTRY_CODE_PATTERN, LANGUAGE_TAG_PATTERN } from './locale';
-import { VIDEO_ID_PATTERN, VIDEO_KINDS, type Video } from './video';
+import { PLAYBACK_STATUSES, VIDEO_ID_PATTERN, VIDEO_KINDS, type Video } from './video';
 
 export const CountryCodeSchema = z.string().regex(COUNTRY_CODE_PATTERN, 'invalid country code');
 export const LanguageTagSchema = z.string().regex(LANGUAGE_TAG_PATTERN, 'invalid language tag');
@@ -19,6 +19,7 @@ export const VideoSchema = z.object({
   durationSec: z.number().int().min(0).max(86_400).nullable().default(null),
   kind: z.enum(VIDEO_KINDS).default('other'),
   trusted: z.boolean().default(false),
+  playback: z.enum(PLAYBACK_STATUSES).optional(),
   songTitle: z.string().max(200).default(''),
   artist: z.string().max(200).default(''),
 });

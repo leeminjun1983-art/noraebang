@@ -20,6 +20,8 @@ const SONG = {
   neon: 'Aurora Lane - Neon Skyline (Karaoke Version)',
   /** Another video of the same song: lyrics bound to the karaoke version do not apply to it. */
   neonInstrumental: 'Neon Skyline - Aurora Lane | Instrumental with Lyrics',
+  /** Not a backing or lyric video: nothing in the picture shows the words. */
+  neonOfficial: 'Aurora Lane - Neon Skyline (Official Video)',
 };
 
 /** Words written for these tests (the operator's own work), one line every three seconds. */
@@ -321,7 +323,7 @@ test.describe('lyrics panel [M05]', () => {
   test('a song without lyrics, a failing lyrics service or lyrics switched off never stop playback or reservations [F-M05-07]', async ({ page, admin, pageErrors }) => {
     await page.goto('/en/');
     // No lyrics the service may show: the panel says so, everything else works.
-    await playSong(page, 'neon skyline', SONG.neonInstrumental);
+    await playSong(page, 'neon skyline', SONG.neonOfficial);
     await expect(panel(page)).toHaveAttribute('data-status', 'none');
     await expect(page.getByTestId('lyrics-none')).toBeVisible();
     await expect(page.getByTestId('lyrics-none')).toContainText('rights are cleared');
@@ -363,6 +365,26 @@ test.describe('lyrics panel [M05]', () => {
     await search(page, 'arirang');
     await card(page, SONG.arirang).getByTestId('play-now').click();
     await expectPlaying(page, SONG.arirang);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('a backing or lyric video without registered lyrics says that the lyrics are in the video [F-M05-09]', async ({ page, pageErrors }) => {
+    for (const viewport of [{ width: 1366, height: 800 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await page.goto('/en/');
+      await playSong(page, 'neon skyline', SONG.neonInstrumental);
+      if (viewport.width < 768) await page.getByTestId('tab-lyrics').click();
+      await expect(panel(page)).toHaveAttribute('data-status', 'in-video');
+      await expect(page.getByTestId('lyrics-in-video')).toContainText('The lyrics are shown in the video');
+      await expect(page.getByTestId('lyrics-none')).toHaveCount(0);
+      await expect(lines(page)).toHaveCount(0);
+      await expect(page.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    }
+    // Registered lyrics still win over the notice.
+    await playSong(page, 'arirang', SONG.arirang);
+    await ready(page, 'builtin:arirang');
+    await expect(page.getByTestId('lyrics-in-video')).toHaveCount(0);
     expect(pageErrors).toEqual([]);
   });
 

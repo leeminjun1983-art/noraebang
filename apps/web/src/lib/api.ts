@@ -50,6 +50,13 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
     payload = null;
   }
 
+  // A web page instead of data means that what answered is not the API server (for example only
+  // the screen files are being served): for the user that is "the server cannot be reached".
+  const isJson = (response.headers.get('content-type') ?? '').includes('json');
+  if (payload === null && !isJson) {
+    throw new AppError(COMMON_ERRORS.NETWORK_ERROR, `The API did not answer with data (${response.status})`, { status: response.status, retryable: true });
+  }
+
   if (!response.ok) {
     const errorPayload = (payload as { error?: unknown } | null)?.error;
     if (errorPayload) {

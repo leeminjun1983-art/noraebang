@@ -1,0 +1,198 @@
+import type { PlaybackLookup } from '@gk/search';
+import type { PlaybackStatus } from '@gk/shared-types';
+import type { Db } from '../db';
+
+/**
+ * What the players of real visitors reported (M03 → M02).
+ *
+ * Why this exists: the search provider reports some videos as "may be embedded" although the
+ * official player then refuses them with "the owner does not allow playback on other websites"
+ * (rights-holder policy, e.g. the official channels of karaoke companies). The only way to know is
+ * to play the video in the official player, so every browser reports how that went and the
+ * search ranking uses it: videos and channels that played move up, those that were refused are
+ * marked and move to the end.
+ *
+ * Stored: video id, channel id, country and counters — no titles, no addresses, nothing about the
+ * visitor. A "refused" report counts for 7 days (the owner may change the setting) and a "played"
+ * report for 30 days; rows are removed 30 days after their last report.
+ */
+export interface PlaybackReport {
+  videoId: string;
+  /** Empty when unknown (a song added by link before its details were read). */
+  channelId: string;
+  /** The visitor's search country; restrictions can differ between countries. */
+  country: string | null;
+  outcome: PlaybackStatus;
+  /** The player's error code for a refusal (e.g. PLAYER_EMBED_BLOCKED). */
+  code?: string | undefined;
+}
+
+export interface PlaybackRow {
+  videoId: string;
+  channelId: string;
+  country: string;
+  okCount: number;
+  blockedCount: number;
+  lastOkAt: number | null;
+  lastBlockedAt: number | null;
+  lastCode: string;
+}
+
+export interface PlaybackAdminView {
+  videos: Array<PlaybackRow & { status: PlaybackStatus | null }>;
+  channels: Array<{ channelId: string; country: string; status: PlaybackStatus; okVideos: number; blockedVideos: number }>;
+  blockedTtlDays: number;
+  okTtlDays: number;
+}
+
+const DAY = 86_400_000;
+export const PLAYBACK_BLOCKED_TTL_MS = 7 * DAY;
+export const PLAYBACK_OK_TTL_MS = 30 * DAY;
+const ROW_TTL_MS = 30 * DAY;
+const MAX_ROWS = 50_000;
+/** A channel counts as refusing playback once this many of its videos were refused and none played. */
+const CHANNEL_BLOCKED_MIN_VIDEOS = 2;
+const PRUNE_INTERVAL_MS = 6 * 3_600_000;
+
+const rowKey = (country: string, videoId: string) => `${country}|${videoId}`;
+const time = (value: unknown): number | null => (value instanceof Date ? value.getTime() : typeof value === 'string' && value ? Date.parse(value) || null : null);
+
+export class PlaybackService {
+  private readonly rows = new Map<string, PlaybackRow>();
+  private channels: Map<string, { status: PlaybackStatus | null; okVideos: number; blockedVideos: number }> | null = null;
+  private loaded = false;
+
+  constructor(
+    private readonly db: Db,
+    private readonly now: () => number,
+  ) {}
+
+  /** Read the stored reports once (the table is small: ids and counters only). */
+  async load(): Promise<void> {
+    const rows = await this.db.query<Record<string, unknown>>(
+      'SELECT video_id, channel_id, country, ok_count, blocked_count, last_ok_at, last_blocked_at, last_code FROM playback_reports WHERE updated_at > $1 ORDER BY updated_at DESC LIMIT $2',
+      [new Date(this.now() - ROW_TTL_MS), MAX_ROWS],
+    );
+    this.rows.clear();
+    for (const row of rows) {
+      const entry: PlaybackRow = {
+        videoId: String(row.video_id),
+        channelId: String(row.channel_id ?? ''),
+        country: String(row.country ?? ''),
+        okCount: Number(row.ok_count) || 0,
+        blockedCount: Number(row.blocked_count) || 0,
+        lastOkAt: time(row.last_ok_at),
+        lastBlockedAt: time(row.last_blocked_at),
+        lastCode: String(row.last_code ?? ''),
+      };
+      this.rows.set(rowKey(entry.country, entry.videoId), entry);
+    }
+    this.channels = null;
+    this.loaded = true;
+  }
+
+  private statusOf(row: PlaybackRow): PlaybackStatus | null {
+    const now = this.now();
+    const blocked = row.lastBlockedAt !== null && now - row.lastBlockedAt < PLAYBACK_BLOCKED_TTL_MS && (row.lastOkAt === null || row.lastOkAt < row.lastBlockedAt);
+    if (blocked) return 'blocked';
+    return row.lastOkAt !== null && now - row.lastOkAt < PLAYBACK_OK_TTL_MS ? 'ok' : null;
+  }
+
+  private channelIndex() {
+    if (this.channels) return this.channels;
+    const index = new Map<string, { status: PlaybackStatus | null; okVideos: number; blockedVideos: number }>();
+    for (const row of this.rows.values()) {
+      if (!row.channelId) continue;
+      const status = this.statusOf(row);
+      if (!status) continue;
+      const key = rowKey(row.country, row.channelId);
+      const entry = index.get(key) ?? { status: null, okVideos: 0, blockedVideos: 0 };
+      if (status === 'ok') entry.okVideos += 1;
+      else entry.blockedVideos += 1;
+      index.set(key, entry);
+    }
+    for (const entry of index.values()) {
+      if (entry.okVideos === 0 && entry.blockedVideos >= CHANNEL_BLOCKED_MIN_VIDEOS) entry.status = 'blocked';
+      else if (entry.okVideos > entry.blockedVideos) entry.status = 'ok';
+    }
+    this.channels = index;
+    return index;
+  }
+
+  /** For the search ranking: the video's own reports first, then what is known about its channel. */
+  readonly lookup: PlaybackLookup = (video, country) => {
+    const where = country?.toUpperCase() ?? '';
+    const row = this.rows.get(rowKey(where, video.videoId));
+    const own = row ? this.statusOf(row) : null;
+    if (own) return own;
+    if (!video.channelId) return null;
+    return this.channelIndex().get(rowKey(where, video.channelId))?.status ?? null;
+  };
+
+  async report(report: PlaybackReport): Promise<void> {
+    if (!this.loaded) await this.load();
+    const now = this.now();
+    const country = report.country?.toUpperCase() ?? '';
+    const key = rowKey(country, report.videoId);
+    const row = this.rows.get(key) ?? { videoId: report.videoId, channelId: '', country, okCount: 0, blockedCount: 0, lastOkAt: null, lastBlockedAt: null, lastCode: '' };
+    if (report.channelId) row.channelId = report.channelId;
+    if (report.outcome === 'ok') {
+      row.okCount += 1;
+      row.lastOkAt = now;
+    } else {
+      row.blockedCount += 1;
+      row.lastBlockedAt = now;
+      row.lastCode = (report.code ?? '').slice(0, 64);
+    }
+    if (!this.rows.has(key) && this.rows.size >= MAX_ROWS) this.rows.delete(this.rows.keys().next().value as string);
+    this.rows.set(key, row);
+    this.channels = null;
+    await this.db.query(
+      `INSERT INTO playback_reports (video_id, country, channel_id, ok_count, blocked_count, last_ok_at, last_blocked_at, last_code, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+       ON CONFLICT (video_id, country) DO UPDATE SET channel_id = EXCLUDED.channel_id, ok_count = EXCLUDED.ok_count, blocked_count = EXCLUDED.blocked_count,
+         last_ok_at = EXCLUDED.last_ok_at, last_blocked_at = EXCLUDED.last_blocked_at, last_code = EXCLUDED.last_code, updated_at = EXCLUDED.updated_at`,
+      [row.videoId, row.country, row.channelId, row.okCount, row.blockedCount, row.lastOkAt ? new Date(row.lastOkAt) : null, row.lastBlockedAt ? new Date(row.lastBlockedAt) : null, row.lastCode, new Date(now)],
+    );
+  }
+
+  /** For the operator: what is currently marked, newest refusals first. */
+  async adminView(limit = 200): Promise<PlaybackAdminView> {
+    if (!this.loaded) await this.load();
+    const videos = [...this.rows.values()]
+      .map((row) => ({ ...row, status: this.statusOf(row) }))
+      .sort((a, b) => Number(b.status === 'blocked') - Number(a.status === 'blocked') || Math.max(b.lastBlockedAt ?? 0, b.lastOkAt ?? 0) - Math.max(a.lastBlockedAt ?? 0, a.lastOkAt ?? 0))
+      .slice(0, limit);
+    const channels = [...this.channelIndex().entries()]
+      .filter((entry): entry is [string, { status: PlaybackStatus; okVideos: number; blockedVideos: number }] => entry[1].status !== null)
+      .map(([key, value]) => ({ country: key.slice(0, key.indexOf('|')), channelId: key.slice(key.indexOf('|') + 1), ...value }))
+      .sort((a, b) => Number(b.status === 'blocked') - Number(a.status === 'blocked'))
+      .slice(0, limit);
+    return { videos, channels, blockedTtlDays: PLAYBACK_BLOCKED_TTL_MS / DAY, okTtlDays: PLAYBACK_OK_TTL_MS / DAY };
+  }
+
+  /** Forget the reports of one video (every country), or all reports. Returns how many rows were removed. */
+  async clear(videoId?: string): Promise<number> {
+    const removed = videoId
+      ? await this.db.query<{ video_id: string }>('DELETE FROM playback_reports WHERE video_id = $1 RETURNING video_id', [videoId])
+      : await this.db.query<{ video_id: string }>('DELETE FROM playback_reports RETURNING video_id');
+    await this.load();
+    return removed.length;
+  }
+
+  async prune(): Promise<void> {
+    await this.db.query('DELETE FROM playback_reports WHERE updated_at <= $1', [new Date(this.now() - ROW_TTL_MS)]);
+    await this.load();
+  }
+
+  /** Load at start and remove old reports on a timer. Returns the function that stops the timer. */
+  startMaintenance(onError?: (error: unknown) => void): () => void {
+    const run = (): void => {
+      this.prune().catch((error: unknown) => onError?.(error));
+    };
+    run();
+    const timer = setInterval(run, PRUNE_INTERVAL_MS);
+    timer.unref();
+    return () => clearInterval(timer);
+  }
+}

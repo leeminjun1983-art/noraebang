@@ -121,7 +121,7 @@ describe('M02 ranking [F-M02-05]', () => {
     const otherSong = raw('여름밤의 편지 - 하늘소리 (노래방 반주)');
     const ranked = scoreVideos([otherSong, otherArtist, right], context('하늘소리 별빛 정류장', 'KR'));
     expect(titlesOf(ranked.map((entry) => entry.video))).toEqual([right.title, otherArtist.title, otherSong.title]);
-    expect(ranked[0]!.parts).toEqual({ tier: 100, title: 30, artist: 15, region: 6 });
+    expect(ranked[0]!.parts).toEqual({ tier: 100, title: 30, artist: 15, region: 6, verified: 0 });
     expect(ranked[1]!.parts).toMatchObject({ title: 20, artist: 0 });
     // Same performer, different song: the performer's name is not counted again as a title match.
     expect(ranked[2]!.parts).toMatchObject({ title: 0, artist: 15 });
@@ -134,7 +134,7 @@ describe('M02 ranking [F-M02-05]', () => {
 
     // A query that is one name only counts as a title match, whichever way the title is written.
     const nameOnly = scoreVideos([raw('Neon Skyline - Aurora Lane (Karaoke)'), raw('Aurora Lane - Neon Skyline (Karaoke)')], context('neon skyline'));
-    expect(nameOnly.map((entry) => entry.parts)).toEqual([{ tier: 100, title: 30, artist: 0, region: 6 }, { tier: 100, title: 30, artist: 0, region: 6 }]);
+    expect(nameOnly.map((entry) => entry.parts)).toEqual([{ tier: 100, title: 30, artist: 0, region: 6, verified: 0 }, { tier: 100, title: 30, artist: 0, region: 6, verified: 0 }]);
 
   });
 
@@ -171,6 +171,52 @@ describe('M02 ranking [F-M02-05]', () => {
     expect(titlesOf(rankVideos([a, b], context('zzz')))).toEqual([a.title, b.title]);
     expect(titlesOf(rankVideos([b, a], context('zzz')))).toEqual([b.title, a.title]);
     expect(rankVideos([a, { ...a }], context('song'))).toHaveLength(1);
+  });
+});
+
+describe('M02 playback knowledge in the ranking [F-M02-14]', () => {
+  it('lists channels known to refuse playback last, without the trusted mark, whatever their score', () => {
+    const tj = raw('Neon Skyline - Aurora Lane (Karaoke)', { channelTitle: 'TJ노래방 TJ KARAOKE' });
+    const ky = raw('Neon Skyline - Aurora Lane (Karaoke)', { channelTitle: '금영노래방 KY Karaoke' });
+    const fan = raw('Neon Skyline - Aurora Lane (Instrumental)');
+    const live = raw('Neon Skyline live clip');
+    const ranked = scoreVideos([tj, ky, fan, live], context('neon skyline aurora lane', 'KR'));
+    expect(ranked.map((entry) => entry.video.videoId)).toEqual([fan.videoId, live.videoId, tj.videoId, ky.videoId]);
+    expect(ranked[2]!.video).toMatchObject({ playback: 'blocked', trusted: false });
+    expect(ranked[0]!.video.playback).toBeUndefined();
+    // A listed channel can be limited to countries.
+    const limited = { ...rules, blockedChannels: [{ match: 'name' as const, value: 'TJ노래방', countries: ['KR'] }] };
+    expect(scoreVideos([tj], context('neon skyline', 'US', limited))[0]!.video.playback).toBeUndefined();
+    expect(scoreVideos([tj], context('neon skyline', 'KR', limited))[0]!.video.playback).toBe('blocked');
+  });
+
+  it('uses what real players reported: played videos get the bonus, refused ones go last, and a report beats the channel list', () => {
+    const a = raw('Neon Skyline - Aurora Lane (Karaoke)');
+    const b = raw('Neon Skyline - Aurora Lane (Karaoke)');
+    const c = raw('Neon Skyline - Aurora Lane (Karaoke)', { channelTitle: 'TJ노래방' });
+    const seen: Array<string | null> = [];
+    const playback = (video: { videoId: string }, country: string | null) => {
+      seen.push(country);
+      return video.videoId === a.videoId ? ('blocked' as const) : video.videoId === b.videoId || video.videoId === c.videoId ? ('ok' as const) : null;
+    };
+    const ranked = scoreVideos([a, b, c], { ...context('neon skyline aurora lane', 'KR'), playback });
+    expect(ranked.map((entry) => entry.video.videoId).slice(0, 2).sort()).toEqual([b.videoId, c.videoId].sort());
+    expect(ranked[2]!.video).toMatchObject({ videoId: a.videoId, playback: 'blocked' });
+    const played = ranked.find((entry) => entry.video.videoId === b.videoId)!;
+    expect(played.parts.verified).toBe(rules.verifiedBonus);
+    expect(played.score - ranked[2]!.score).toBe(rules.verifiedBonus);
+    // The channel is on the "does not play" list, but a real player played this video.
+    expect(ranked.find((entry) => entry.video.videoId === c.videoId)!.video.playback).toBe('ok');
+    expect(new Set(seen)).toEqual(new Set(['KR']));
+  });
+
+  it('does not count refused backing videos as "enough karaoke results"', async () => {
+    const blockedOnly = [raw('Neon Skyline (Karaoke)', { channelTitle: 'TJ노래방' }), raw('Neon Skyline (Karaoke)', { channelTitle: 'TJ노래방' }), raw('Neon Skyline (Karaoke)', { channelTitle: 'TJ노래방' })];
+    const fetchStep: StepFetcher = vi.fn(async (step) => ({ videos: step.purpose === 'karaoke' ? blockedOnly : [raw('Neon Skyline (Lyrics)')], cached: false }));
+    const outcome = await runSearch({ query: 'neon skyline', country: 'KR' }, { profiles, rules: { ...rules, minKaraokeResults: 3 }, fetchStep });
+    expect(outcome.steps.length).toBeGreaterThan(1);
+    expect(outcome.results[0]!.kind).toBe('lyrics');
+    expect(outcome.results.at(-1)!.playback).toBe('blocked');
   });
 });
 

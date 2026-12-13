@@ -60,8 +60,12 @@ pnpm start    # http://localhost:4000 (관리자: /admin/) — 실제 운영에�
 
 **Windows**: 위 명령을 명령 프롬프트(cmd)나 PowerShell에서 그대로 씁니다. `cp .env.example .env` 대신
 `copy .env.example .env` 를 쓰고, `NODE_ENV=production pnpm start` 처럼 앞에 값을 붙이는 방식은 Windows에서
-동작하지 않으므로 값은 `.env` 파일에 적습니다. Windows에서의 실행은 개발 환경(Linux)에서 직접 확인하지
-못했습니다 — [docs/DEVICE_TESTS.md](docs/DEVICE_TESTS.md)의 D-M19-01 항목(테스트 미완료).
+동작하지 않으므로 값은 `.env` 파일에 적습니다. Windows에서의 빌드·실행은 사용자 PC에서 확인되었습니다
+([docs/DEVICE_TESTS.md](docs/DEVICE_TESTS.md)의 D-M19-01).
+
+**재생되는 노래만**: 노래방 회사 공식 채널처럼 소유자가 다른 웹사이트에서의 재생을 막아 둔 영상은
+"이 사이트에서 재생 불가"로 표시되어 목록 맨 아래로 가고, 재생이 거부되면 재생 가능한 다른 영상을 바로
+보여 줍니다. 제한을 우회하지 않습니다. 자세한 내용과 한계는 [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) 3.2절.
 
 컨테이너로 실행:
 
@@ -86,7 +90,7 @@ docker run -d --env-file .env -p 4000:4000 -v gk-data:/app/data global-karaoke
 | 중계(TURN) 서버 | 서로 다른 통신망 사이에서 휴대폰 마이크가 연결되지 않을 수 있음 |
 | 외부 광고 제공자 계정 | 자체 안내 문구만 표시 |
 | 번역 원어민 검토 | 15개 언어가 AI 번역 상태로 남음 |
-| 실제 기기 확인 23개 항목 | [docs/DEVICE_TESTS.md](docs/DEVICE_TESTS.md)의 항목이 "실기기 검사 필요"로 남음 |
+| 실제 기기 확인 25개 항목(1개 확인됨) | [docs/DEVICE_TESTS.md](docs/DEVICE_TESTS.md)의 항목이 "실기기 검사 필요"로 남음 |
 
 ## 검수
 

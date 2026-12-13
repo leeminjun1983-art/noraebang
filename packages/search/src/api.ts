@@ -1,4 +1,4 @@
-import { VIDEO_KINDS, isVideoId, type Video, type VideoKind } from '@gk/shared-types';
+import { PLAYBACK_STATUSES, VIDEO_KINDS, isVideoId, type PlaybackStatus, type Video, type VideoKind } from '@gk/shared-types';
 import type { SearchOutcome } from './engine';
 import type { ExclusionReason } from './rank';
 
@@ -54,6 +54,7 @@ export function parseVideo(raw: unknown): Video | null {
     durationSec: typeof raw.durationSec === 'number' && Number.isFinite(raw.durationSec) && raw.durationSec >= 0 ? Math.floor(raw.durationSec) : null,
     kind: VIDEO_KINDS.includes(raw.kind as VideoKind) ? (raw.kind as VideoKind) : 'other',
     trusted: raw.trusted === true,
+    ...(PLAYBACK_STATUSES.includes(raw.playback as PlaybackStatus) ? { playback: raw.playback as PlaybackStatus } : {}),
     songTitle: text(raw.songTitle, 200),
     artist: text(raw.artist, 200),
   };

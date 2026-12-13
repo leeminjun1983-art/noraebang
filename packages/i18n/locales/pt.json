@@ -642,5 +642,15 @@
   "mic.incoming.end": "Desconectar",
   "mic.incoming.endAria": "Desconectar o microfone de {name}",
   "mic.incoming.blocked": "O navegador está segurando o som do microfone até você pressionar um botão.",
-  "mic.incoming.unblock": "Ativar o som"
+  "mic.incoming.unblock": "Ativar o som",
+  "search.blockedHere": "Não toca aqui",
+  "search.blockedHere.note": "O proprietário não permite a reprodução fora do YouTube. Você ainda pode assistir no YouTube.",
+  "search.playedHere": "Toca aqui",
+  "search.suggest.label": "Sugestões de busca",
+  "player.alt.title": "Outros vídeos que você pode reproduzir",
+  "player.alt.play": "Reproduzir este",
+  "player.alt.find": "Buscar outro vídeo",
+  "lyrics.inVideo.title": "A letra aparece no vídeo",
+  "lyrics.inVideo.body": "Este é um vídeo de karaokê ou com letra que mostra a letra na tela. Se o texto estiver pequeno, use o botão de tela cheia do vídeo.",
+  "error.serverUnreachable": "Não foi possível acessar o servidor de karaokê, então a busca, as letras e as salas não funcionam no momento. Tente de novo em instantes ou avise o operador."
 }

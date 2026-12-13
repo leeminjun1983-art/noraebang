@@ -2,18 +2,21 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { QUEUE_ERRORS, type QueueEntry } from '@gk/queue';
-import { formatDuration, youtubeWatchUrl } from '@gk/shared-types';
+import { formatDuration, youtubeWatchUrl, type Video } from '@gk/shared-types';
 import { Button, EmptyState, Icon, Notice, Panel, toast } from '@gk/ui';
 import { PLAYER_ERRORS, type PlayerErrorCode, type PlayerErrorInfo } from '@gk/youtube-player';
 import type { MessageKey } from '@gk/i18n';
 import { useT } from '@/i18n/I18nProvider';
 import { roomErrorKey } from '@/features/room/messages';
-import { FavoriteButton, songTitle } from '@/features/search/SongCard';
+import { FavoriteButton, Thumbnail, songTitle } from '@/features/search/SongCard';
+import { useLocale } from '@/i18n/I18nProvider';
 import { reportError } from '@/lib/report-error';
 import { togglePlayback, usePlayer } from '@/state/player';
 import { useRoom } from '@/state/room';
 import { SESSION_ERRORS, advance, clearPlaybackPosition, useSession, type SessionResult } from '@/state/session';
-import { useFeature } from '@/state/config';
+import { useFeature, useSearchCountry } from '@/state/config';
+import { useSearch } from '@/state/search';
+import { playNow } from '@/state/session';
 import { isDanceMode, openSearch, useUi } from '@/state/ui';
 import { PlayerSurface } from './PlayerSurface';
 
@@ -40,10 +43,99 @@ function skipSong(entry: QueueEntry, reason: 'skip' | 'error'): SessionResult {
   return advance(reason, entry.id);
 }
 
+const MAX_ALTERNATIVES = 3;
+const VIDEO_REFUSED: readonly string[] = [PLAYER_ERRORS.PLAYER_EMBED_BLOCKED, PLAYER_ERRORS.PLAYER_VIDEO_NOT_FOUND, PLAYER_ERRORS.PLAYER_INVALID_VIDEO];
+
+/**
+ * Other videos of the search the refused video came from, best first: not the refused video, not
+ * one known to be refused here, and not from the same channel (a channel that blocks playback on
+ * other websites usually does so for all its videos).
+ */
+function alternativesFor(entry: QueueEntry, results: readonly Video[]): Video[] {
+  const failed = results.find((video) => video.videoId === entry.video.videoId);
+  if (!failed) return [];
+  return results.filter((video) => video.videoId !== failed.videoId && video.playback !== 'blocked' && (!failed.channelId || video.channelId !== failed.channelId)).slice(0, MAX_ALTERNATIVES);
+}
+
+/**
+ * The official player refused the video: show videos that can be played instead. They come from
+ * the search results already on this device (no extra search is made); when the song did not come
+ * from a search, one button starts a search for it. YouTube's restriction is never worked around.
+ */
+function Alternatives({ entry }: { entry: QueueEntry }) {
+  const t = useT();
+  const locale = useLocale();
+  const { country } = useSearchCountry(locale);
+  const results = useSearch((state) => state.results);
+  const searchOn = useFeature('search');
+  const mayPlayNow = useRoom((state) => state.rights.playNow);
+  const alternatives = alternativesFor(entry, results);
+  const query = [entry.video.artist, entry.video.songTitle].filter(Boolean).join(' ').trim() || entry.video.title.trim();
+
+  if (alternatives.length === 0) {
+    if (!searchOn || !query) return null;
+    return (
+      <Button
+        icon="search"
+        data-testid="player-alt-find"
+        onClick={() => {
+          openSearch();
+          void useSearch.getState().search(query, country);
+        }}
+      >
+        {t('player.alt.find')}
+      </Button>
+    );
+  }
+  return (
+    <div className="mt-2 flex w-full flex-col gap-2" data-testid="player-alternatives">
+      <p className="text-sm font-semibold">{t('player.alt.title')}</p>
+      <ul className="flex flex-col gap-2">
+        {alternatives.map((video) => (
+          <li key={video.videoId} className="flex items-center gap-2 rounded-skin-md border border-line bg-surface p-2" data-testid="player-alternative" data-video-id={video.videoId}>
+            <Thumbnail videoId={video.videoId} className="w-20 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <p className="gk-clamp-2 text-sm font-semibold leading-snug" dir="auto">
+                {songTitle(video, t)}
+              </p>
+              <p className="truncate text-xs text-muted" dir="auto">
+                {[video.channelTitle, formatDuration(video.durationSec)].filter(Boolean).join(' · ')}
+              </p>
+            </div>
+            {mayPlayNow ? (
+              <Button
+                variant="primary"
+                icon="play"
+                iconOnly
+                aria-label={`${t('player.alt.play')}: ${songTitle(video, t)}`}
+                title={t('player.alt.play')}
+                data-testid="player-alternative-play"
+                onClick={() => {
+                  clearPlaybackPosition();
+                  const result = playNow(video);
+                  if (!result.ok) toast.show(t(roomErrorKey(result.error)), { tone: 'warning' });
+                }}
+              />
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 /** The video failed (work order §5.1): say why, then move on — or offer a retry when moving on would not help. */
 function ErrorNotice({ entry, error }: { entry: QueueEntry; error: PlayerErrorInfo }) {
   const t = useT();
-  const [seconds, setSeconds] = useState<number | null>(error.videoUnplayable ? SKIP_AFTER_SECONDS : null);
+  const refused = VIDEO_REFUSED.includes(error.code);
+  // With a playable alternative on screen and no other song waiting, moving on by itself would
+  // only take the choice away (the next screen would be "all songs are done").
+  const [autoSkip] = useState(() => {
+    const { results } = useSearch.getState();
+    const waiting = useSession.getState().queue.items.length > 0;
+    return error.videoUnplayable && (waiting || !refused || alternativesFor(entry, results).length === 0);
+  });
+  const [seconds, setSeconds] = useState<number | null>(autoSkip ? SKIP_AFTER_SECONDS : null);
   const skipped = useRef(false);
   const title = songTitle(entry.video, t);
 
@@ -113,6 +205,7 @@ function ErrorNotice({ entry, error }: { entry: QueueEntry; error: PlayerErrorIn
           {t('player.error.skipIn', { seconds })}
         </p>
       ) : null}
+      {refused ? <Alternatives entry={entry} /> : null}
     </Notice>
   );
 }

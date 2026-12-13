@@ -34,6 +34,8 @@ export const SearchRulesSchema = z
     artistMatchWeight: weight(D.artistMatchWeight),
     regionFitWeight: weight(D.regionFitWeight),
     trustedChannels: z.array(TrustedChannelSchema).max(200).default(() => defaultSearchRules().trustedChannels),
+    blockedChannels: z.array(TrustedChannelSchema).max(200).default(() => defaultSearchRules().blockedChannels),
+    verifiedBonus: weight(D.verifiedBonus),
     excludeKeywords: z.array(word(60)).max(200).default(() => [...D.excludeKeywords]),
     excludeChannels: z.array(word(100)).max(500).default(() => [...D.excludeChannels]),
     minDurationSec: z.number().int().min(0).max(3600).default(D.minDurationSec),

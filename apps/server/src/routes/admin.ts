@@ -180,6 +180,25 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
       return { ok: true, removed };
     });
 
+    // M03 → M02 — what real players reported (videos / channels that were refused or played).
+    admin.get('/api/admin/playback', async () => ctx.playback.adminView());
+
+    admin.post('/api/admin/playback/clear', async (req) => {
+      const body = parseInput(z.object({ videoId: z.string().regex(/^[A-Za-z0-9_-]{6,32}$/).optional() }), req.body ?? {});
+      const removed = await ctx.playback.clear(body.videoId);
+      await ctx.settings.recordAudit(ACTOR, 'playback.clear', body.videoId ?? '', { note: `${removed} rows` });
+      return { ok: true, removed };
+    });
+
+    // M02 — searches remembered for the suggestions shown while typing.
+    admin.get('/api/admin/search/terms', async () => ctx.suggest.adminView());
+
+    admin.post('/api/admin/search/terms/clear', async () => {
+      const removed = await ctx.suggest.clear();
+      await ctx.settings.recordAudit(ACTOR, 'search.terms_clear', '', { note: `${removed} terms` });
+      return { ok: true, removed };
+    });
+
     admin.get('/api/admin/usage', async (req) => {
       const query = parseInput(z.object({ days: z.coerce.number().int().min(1).max(90).default(14) }), req.query);
       return { rows: await ctx.apiUsage.list(query.days) };

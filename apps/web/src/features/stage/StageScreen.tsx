@@ -2,7 +2,7 @@
 
 import './stage.css';
 import { useEffect, useRef } from 'react';
-import { Panel, Segmented, cn } from '@gk/ui';
+import { Button, Notice, Panel, Segmented, cn } from '@gk/ui';
 import { useLocale, useT } from '@/i18n/I18nProvider';
 import { LazyDancePanel as DancePanel } from '@/features/dance/LazyDancePanel';
 import { LibraryDataButtons, LibraryPanel } from '@/features/library/LibraryPanel';
@@ -112,6 +112,7 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
   const appRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<HTMLElement>(null);
   const configSettled = useConfig((state) => state.status !== 'loading');
+  const serverUnreachable = useConfig((state) => state.status === 'unreachable');
   const prefsReady = usePrefs((state) => state.hydrated);
 
   const roomPhase = useRoom((state) => state.phase);
@@ -169,6 +170,21 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
       <RoomRuntime kind={variant} />
       <AppHeader center={<SearchBox />} actions={<RoomButton kind={variant} />} stickyFrom="md" settingsExtra={<LibraryDataButtons />} />
       <RoomStatusBar />
+      {serverUnreachable ? (
+        // Without the server nothing but the video player works; say so where it cannot be missed.
+        <Notice
+          tone="warning"
+          className="mx-3 mt-2 md:mx-auto md:w-full md:max-w-3xl"
+          testId="server-unreachable-banner"
+          action={
+            <Button icon="restart" data-testid="server-unreachable-retry" onClick={() => void useConfig.getState().load()}>
+              {t('common.retry')}
+            </Button>
+          }
+        >
+          {t('error.serverUnreachable')}
+        </Notice>
+      ) : null}
       {variant === 'stage' ? <MicIncoming className="mx-3 mt-2 md:mx-auto md:w-full md:max-w-3xl" /> : null}
       <main id="main" className="gk-stage">
         <h1 className="sr-only">{variant === 'remote' ? t('remote.title') : t('app.name')}</h1>

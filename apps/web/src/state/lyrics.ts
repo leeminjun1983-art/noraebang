@@ -6,6 +6,7 @@ import { readLyricsPronunciation, type LyricsPronunciation, type PairSupport, ty
 import { COMMON_ERRORS, isAppError } from '@gk/shared-types';
 import { loadLyricOffsets, saveLyricOffset } from '@gk/user-prefs';
 import { api } from '@/lib/api';
+import { reportError } from '@/lib/report-error';
 import { browserStore } from './prefs';
 
 /**
@@ -33,6 +34,8 @@ interface LyricsState {
   /** The song the rest of the state belongs to. */
   key: string | null;
   status: LyricsStatus;
+  /** Why the lyrics could not be asked for (status 'error'): the error code, e.g. NETWORK_ERROR. */
+  errorCode: string | null;
   lyrics: PublicLyrics | null;
   matchedBy: LyricsMatch | null;
   /** What each script can offer for these lyrics; null when pronunciation lyrics are switched off. */
@@ -46,7 +49,7 @@ interface LyricsState {
   setOffset: (videoId: string, seconds: number) => void;
 }
 
-const EMPTY = { status: 'idle' as const, lyrics: null, matchedBy: null, support: null, pronunciation: {} };
+const EMPTY = { status: 'idle' as const, errorCode: null as string | null, lyrics: null, matchedBy: null, support: null, pronunciation: {} };
 
 const keyOf = (song: LyricsSong): string => `${song.videoId}\n${song.title}\n${song.artist}`;
 
@@ -77,7 +80,13 @@ export const useLyrics = create<LyricsState>((set, get) => ({
       if (get().key !== key) return;
       // Switched off by the operator: the same as "no lyrics", not a failure.
       const off = isAppError(error) && error.code === COMMON_ERRORS.FEATURE_DISABLED;
-      set({ ...EMPTY, status: off ? 'none' : 'error' });
+      const errorCode = isAppError(error) ? error.code : COMMON_ERRORS.INTERNAL_ERROR;
+      set({ ...EMPTY, status: off ? 'none' : 'error', errorCode: off ? null : errorCode });
+      // "The server cannot be reached" is shown as such; anything else is a fault the operator
+      // should see in the error log (the cause used to be recorded nowhere).
+      if (!off && errorCode !== COMMON_ERRORS.NETWORK_ERROR && errorCode !== COMMON_ERRORS.RATE_LIMITED) {
+        reportError(error instanceof Error ? error : new Error('Lyrics could not be loaded'), { module: 'M05', code: errorCode, level: 'warn' });
+      }
     }
   },
 

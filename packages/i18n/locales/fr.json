@@ -642,5 +642,15 @@
   "mic.incoming.end": "Déconnecter",
   "mic.incoming.endAria": "Déconnecter le micro de {name}",
   "mic.incoming.blocked": "Le navigateur retient le son du micro jusqu'à ce que vous appuyiez sur un bouton.",
-  "mic.incoming.unblock": "Activer le son"
+  "mic.incoming.unblock": "Activer le son",
+  "search.blockedHere": "Lecture impossible ici",
+  "search.blockedHere.note": "Le propriétaire n'autorise pas la lecture en dehors de YouTube. Vous pouvez toujours la regarder sur YouTube.",
+  "search.playedHere": "Lisible ici",
+  "search.suggest.label": "Suggestions de recherche",
+  "player.alt.title": "Autres vidéos que vous pouvez lire",
+  "player.alt.play": "Lire celle-ci",
+  "player.alt.find": "Chercher une autre vidéo",
+  "lyrics.inVideo.title": "Les paroles sont affichées dans la vidéo",
+  "lyrics.inVideo.body": "C'est une vidéo de karaoké ou de paroles, avec les paroles à l'écran. Si le texte est petit, utilisez le bouton plein écran de la vidéo.",
+  "error.serverUnreachable": "Le serveur de karaoké est injoignable : la recherche, les paroles et les salles ne fonctionnent pas pour le moment. Réessayez dans un instant ou prévenez l'exploitant."
 }

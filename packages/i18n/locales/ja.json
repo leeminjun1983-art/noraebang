@@ -620,5 +620,15 @@
   "mic.incoming.end": "切断",
   "mic.incoming.endAria": "{name} さんのマイクを切断",
   "mic.incoming.blocked": "ボタンを押すまで、ブラウザがマイクの音を止めています。",
-  "mic.incoming.unblock": "音をオンにする"
+  "mic.incoming.unblock": "音をオンにする",
+  "search.blockedHere": "ここでは再生できません",
+  "search.blockedHere.note": "所有者が YouTube 以外での再生を許可していません。YouTube では視聴できます。",
+  "search.playedHere": "再生確認済み",
+  "search.suggest.label": "検索候補",
+  "player.alt.title": "再生できるほかの動画",
+  "player.alt.play": "この動画に切り替える",
+  "player.alt.find": "ほかの動画を探す",
+  "lyrics.inVideo.title": "歌詞は動画内に表示されます",
+  "lyrics.inVideo.body": "画面に歌詞が入ったカラオケ動画または歌詞動画です。文字が小さい場合は、動画の全画面ボタンを使ってください。",
+  "error.serverUnreachable": "カラオケサーバーに接続できないため、検索・歌詞・ルームは現在使えません。しばらくしてからもう一度試すか、運営者にお知らせください。"
 }

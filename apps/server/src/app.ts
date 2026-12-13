@@ -27,6 +27,8 @@ import { ApiUsageService } from './services/api-usage';
 import { ErrorLogService } from './services/error-log';
 import { DanceService } from './services/dance';
 import { LyricsService } from './services/lyrics';
+import { PlaybackService } from './services/playback';
+import { SuggestService } from './services/suggest';
 import { PronunciationService } from './services/pronunciation';
 import { QaReportService } from './services/qa-report';
 import { RoomService, type RoomServiceOptions } from './services/rooms';
@@ -103,8 +105,10 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     providerId === 'fixture'
       ? createFixtureProvider({ onUsage })
       : createYouTubeProvider({ apiKey: env.YOUTUBE_API_KEY, regionCodes: YOUTUBE_REGION_CODES, onUsage, fetch: options.fetch });
+  const playback = new PlaybackService(db, now);
   const search = new SearchService({
     db,
+    playback: playback.lookup,
     settings,
     apiUsage,
     errorLog,
@@ -127,6 +131,8 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     apiUsage,
     qaReport: new QaReportService(env, build, serverDir),
     search,
+    playback,
+    suggest: new SuggestService({ db, now, startScreenTitles: (country) => search.startScreenTitles(country) }),
     lyrics: new LyricsService(db, settings, {
       provider: options.lyricsProvider === undefined ? connectLyricsProvider(env) : options.lyricsProvider,
       providerTimeoutMs: options.lyricsProviderTimeoutMs,
@@ -153,6 +159,13 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   // Expired search answers are removed at start and on a timer, not only while people search.
   const stopSearchMaintenance = search.startMaintenance({ onError: (error) => app.log.warn({ err: error }, 'search cache clean-up failed') });
   app.addHook('onClose', async () => stopSearchMaintenance());
+  // Playback reports and stored searches are read at start and old ones removed on a timer.
+  const stopPlaybackMaintenance = ctx.playback.startMaintenance((error) => app.log.warn({ err: error }, 'playback report clean-up failed'));
+  const stopSuggestMaintenance = ctx.suggest.startMaintenance((error) => app.log.warn({ err: error }, 'search suggestion clean-up failed'));
+  app.addHook('onClose', async () => {
+    stopPlaybackMaintenance();
+    stopSuggestMaintenance();
+  });
 
   // ---- Security middleware --------------------------------------------------------------
   await app.register(helmet, {

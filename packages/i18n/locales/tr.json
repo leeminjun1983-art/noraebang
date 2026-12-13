@@ -642,5 +642,15 @@
   "mic.incoming.end": "Bağlantıyı kes",
   "mic.incoming.endAria": "Mikrofonun bağlantısını kes: {name}",
   "mic.incoming.blocked": "Sen bir düğmeye basana kadar tarayıcı mikrofon sesini bekletiyor.",
-  "mic.incoming.unblock": "Sesi aç"
+  "mic.incoming.unblock": "Sesi aç",
+  "search.blockedHere": "Burada oynatılamıyor",
+  "search.blockedHere.note": "Video sahibi YouTube dışında oynatmaya izin vermiyor. Videoyu YouTube'da izleyebilirsin.",
+  "search.playedHere": "Burada oynatılıyor",
+  "search.suggest.label": "Arama önerileri",
+  "player.alt.title": "Oynatabileceğin diğer videolar",
+  "player.alt.play": "Bunu oynat",
+  "player.alt.find": "Başka video bul",
+  "lyrics.inVideo.title": "Sözler videoda gösteriliyor",
+  "lyrics.inVideo.body": "Bu, sözlerin ekranda yer aldığı bir karaoke veya şarkı sözü videosu. Yazı küçükse videonun tam ekran düğmesini kullan.",
+  "error.serverUnreachable": "Karaoke sunucusuna ulaşılamıyor; arama, sözler ve odalar şu anda çalışmıyor. Biraz sonra tekrar dene veya işletmeciye haber ver."
 }

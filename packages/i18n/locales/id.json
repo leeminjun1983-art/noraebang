@@ -620,5 +620,15 @@
   "mic.incoming.end": "Putuskan",
   "mic.incoming.endAria": "Putuskan mikrofon {name}",
   "mic.incoming.blocked": "Browser menahan suara mikrofon sampai Anda menekan tombol.",
-  "mic.incoming.unblock": "Nyalakan suara"
+  "mic.incoming.unblock": "Nyalakan suara",
+  "search.blockedHere": "Tidak bisa diputar di sini",
+  "search.blockedHere.note": "Pemilik tidak mengizinkan pemutaran di luar YouTube. Anda tetap bisa menontonnya di YouTube.",
+  "search.playedHere": "Bisa diputar di sini",
+  "search.suggest.label": "Saran pencarian",
+  "player.alt.title": "Video lain yang bisa diputar",
+  "player.alt.play": "Putar yang ini",
+  "player.alt.find": "Cari video lain",
+  "lyrics.inVideo.title": "Lirik ditampilkan di dalam video",
+  "lyrics.inVideo.body": "Ini video karaoke atau video lirik dengan lirik di layar. Jika teksnya kecil, gunakan tombol layar penuh pada video.",
+  "error.serverUnreachable": "Server karaoke tidak dapat dijangkau, sehingga pencarian, lirik, dan ruang tidak berfungsi saat ini. Coba lagi sebentar lagi atau beri tahu pengelola."
 }

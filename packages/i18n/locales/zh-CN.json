@@ -620,5 +620,15 @@
   "mic.incoming.end": "断开",
   "mic.incoming.endAria": "断开 {name} 的麦克风",
   "mic.incoming.blocked": "在你按下按钮之前，浏览器会暂时拦住麦克风的声音。",
-  "mic.incoming.unblock": "开启声音"
+  "mic.incoming.unblock": "开启声音",
+  "search.blockedHere": "无法在此播放",
+  "search.blockedHere.note": "视频所有者不允许在 YouTube 以外播放。你仍可在 YouTube 上观看。",
+  "search.playedHere": "可在此播放",
+  "search.suggest.label": "搜索建议",
+  "player.alt.title": "其他可播放的视频",
+  "player.alt.play": "改播这个",
+  "player.alt.find": "找其他视频",
+  "lyrics.inVideo.title": "歌词显示在视频中",
+  "lyrics.inVideo.body": "这是画面中带歌词的卡拉OK或歌词视频。如果文字太小，请使用视频的全屏按钮。",
+  "error.serverUnreachable": "无法连接卡拉OK服务器，搜索、歌词和房间暂时无法使用。请稍后再试，或告知运营方。"
 }

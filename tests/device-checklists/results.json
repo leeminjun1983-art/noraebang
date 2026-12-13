@@ -1,4 +1,13 @@
 {
-  "//": "Real-device check results. Add one record per finished check — see docs/DEVICE_TESTS.md for the list and the format. Nothing is recorded yet: no check has been done on real hardware.",
-  "records": []
+  "//": "Real-device check results. Add one record per finished check — see docs/DEVICE_TESTS.md for the list and the format.",
+  "records": [
+    {
+      "id": "D-M19-01",
+      "result": "pass",
+      "date": "2026-12-13",
+      "device": "Windows PC (Node.js 26.14, pnpm, Chrome)",
+      "tester": "운영자 (사용자 PC에서 직접 확인)",
+      "notes": "pnpm install → pnpm build → pnpm start 후 화면 접속, 노래 검색(결과 20개), 일반 영상 재생까지 확인. 수정 전에는 'build web failed (exit null)'로 빌드가 멈췄음."
+    }
+  ]
 }

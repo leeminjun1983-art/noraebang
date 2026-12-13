@@ -92,6 +92,14 @@ export interface SearchRules {
   artistMatchWeight: number;
   regionFitWeight: number;
   trustedChannels: TrustedChannel[];
+  /**
+   * Channels whose videos are known not to play inside other websites (the rights holder blocks
+   * embedded playback). Their videos stay listed, marked "cannot be played here" and placed last.
+   * Same shape as a trusted source; `countries` empty = everywhere.
+   */
+  blockedChannels: TrustedChannel[];
+  /** Extra score for a video (or channel) that real visitors could play inside this site. */
+  verifiedBonus: number;
   /** A video whose title contains one of these is never listed. */
   excludeKeywords: string[];
   /** Channel ids or channel names that are never listed. */

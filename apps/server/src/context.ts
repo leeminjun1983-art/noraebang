@@ -6,11 +6,13 @@ import type { ApiUsageService } from './services/api-usage';
 import type { DanceService } from './services/dance';
 import type { ErrorLogService } from './services/error-log';
 import type { LyricsService } from './services/lyrics';
+import type { PlaybackService } from './services/playback';
 import type { PronunciationService } from './services/pronunciation';
 import type { QaReportService } from './services/qa-report';
 import type { RoomService } from './services/rooms';
 import type { SearchService } from './services/search';
 import type { SettingsService } from './services/settings';
+import type { SuggestService } from './services/suggest';
 import type { BuildInfo } from './version';
 
 /** Shared services handed to every route module. Later stages extend this interface. */
@@ -27,6 +29,10 @@ export interface ServerContext {
   apiUsage: ApiUsageService;
   qaReport: QaReportService;
   search: SearchService;
+  /** What real players reported per video (used by the search ranking). */
+  playback: PlaybackService;
+  /** Search suggestions while typing. */
+  suggest: SuggestService;
   lyrics: LyricsService;
   pronunciation: PronunciationService;
   rooms: RoomService;

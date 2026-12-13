@@ -202,6 +202,35 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    id: '006_playback_and_suggestions',
+    sql: `
+      -- M03 → M02: how playing a video inside this site went, reported by the visitors' players.
+      -- Ids and counters only (no titles, nothing about the visitor); rows expire after 30 days.
+      CREATE TABLE playback_reports (
+        video_id text NOT NULL,
+        country text NOT NULL DEFAULT '',
+        channel_id text NOT NULL DEFAULT '',
+        ok_count integer NOT NULL DEFAULT 0,
+        blocked_count integer NOT NULL DEFAULT 0,
+        last_ok_at timestamptz,
+        last_blocked_at timestamptz,
+        last_code text NOT NULL DEFAULT '',
+        updated_at timestamptz NOT NULL,
+        PRIMARY KEY (video_id, country)
+      );
+      CREATE INDEX playback_reports_updated_idx ON playback_reports (updated_at);
+
+      -- M02: searches that found something, for suggestions while typing (text and counter only).
+      CREATE TABLE search_terms (
+        key text PRIMARY KEY,
+        display text NOT NULL,
+        count integer NOT NULL DEFAULT 0,
+        last_at timestamptz NOT NULL
+      );
+      CREATE INDEX search_terms_last_idx ON search_terms (last_at);
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

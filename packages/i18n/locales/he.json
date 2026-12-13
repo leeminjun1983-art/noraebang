@@ -620,5 +620,15 @@
   "mic.incoming.end": "ניתוק",
   "mic.incoming.endAria": "ניתוק המיקרופון של {name}",
   "mic.incoming.blocked": "הדפדפן מעכב את צליל המיקרופון עד שתלחצו על כפתור.",
-  "mic.incoming.unblock": "הפעלת הצליל"
+  "mic.incoming.unblock": "הפעלת הצליל",
+  "search.blockedHere": "לא ניתן להפעיל כאן",
+  "search.blockedHere.note": "בעלי הסרטון אינם מתירים הפעלה מחוץ ל-YouTube. עדיין אפשר לצפות בו ב-YouTube.",
+  "search.playedHere": "מתנגן כאן",
+  "search.suggest.label": "הצעות חיפוש",
+  "player.alt.title": "סרטונים אחרים שאפשר להפעיל",
+  "player.alt.play": "הפעילו את זה במקום",
+  "player.alt.find": "חפשו סרטון אחר",
+  "lyrics.inVideo.title": "המילים מוצגות בסרטון",
+  "lyrics.inVideo.body": "זהו סרטון קריוקי או סרטון מילים שבו המילים מופיעות על המסך. אם הטקסט קטן, השתמשו בכפתור המסך המלא של הסרטון.",
+  "error.serverUnreachable": "אי אפשר להגיע לשרת הקריוקי, ולכן החיפוש, המילים והחדרים אינם פועלים כרגע. נסו שוב בעוד רגע או עדכנו את מפעיל השירות."
 }

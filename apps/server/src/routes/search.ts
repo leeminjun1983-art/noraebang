@@ -1,5 +1,5 @@
 import { SEARCH_ERRORS } from '@gk/search';
-import { AppError, COMMON_ERRORS, isVideoId } from '@gk/shared-types';
+import { AppError, COMMON_ERRORS, PLAYBACK_STATUSES, VIDEO_ID_PATTERN, isVideoId } from '@gk/shared-types';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import type { ServerContext } from '../context';
@@ -41,6 +41,8 @@ export async function registerSearchRoutes(app: FastifyInstance, ctx: ServerCont
     if (!(await ctx.settings.get('features')).search) throw featureDisabled('search');
     try {
       const result = await ctx.search.search({ query: query.q, country: query.country ?? null, limit: query.limit });
+      // A search that found something becomes a suggestion for later typing (text and counter only).
+      if (result.results.length > 0) void ctx.suggest.record(result.query).catch((error: unknown) => ctx.log.warn({ err: error }, 'could not store the search for suggestions'));
       return await reply.header('Cache-Control', 'no-store').send(result);
     } catch (error) {
       return replyExpected(error, reply);
@@ -55,6 +57,36 @@ export async function registerSearchRoutes(app: FastifyInstance, ctx: ServerCont
       return reply.header('Cache-Control', 'no-store').send({ country: query.country ?? null, quickSearches: [], popular: [], search: await ctx.search.publicStatus() });
     }
     return reply.header('Cache-Control', 'no-store').send(await ctx.search.home(query.country ?? null));
+  });
+
+  /**
+   * Suggestions while typing. Answered from what the server already knows (earlier searches, the
+   * start-screen chart) — it never calls the search provider, so typing costs no quota.
+   */
+  app.get('/api/search/suggest', { config: { rateLimit: { max: perMinute * 8, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const query = parseInput(z.object({ q: z.string().trim().min(1).max(100), country: Country }), req.query);
+    if (!(await ctx.settings.get('features')).search) return reply.header('Cache-Control', 'no-store').send({ suggestions: [] });
+    return reply.header('Cache-Control', 'no-store').send({ suggestions: await ctx.suggest.suggest(query.q, query.country ?? null) });
+  });
+
+  /**
+   * A browser tells how playing a video in the official player went: it played, or the player
+   * refused it (the rights holder does not allow playback on other websites). The search ranking
+   * uses this, because the search provider cannot tell it in advance. Ids and counters only.
+   */
+  app.post('/api/playback', { bodyLimit: 2 * 1024, config: { rateLimit: { max: perMinute, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const body = parseInput(
+      z.object({
+        videoId: z.string().regex(VIDEO_ID_PATTERN),
+        channelId: z.string().max(64).regex(/^[A-Za-z0-9_-]*$/).default(''),
+        country: Country,
+        outcome: z.enum(PLAYBACK_STATUSES),
+        code: z.string().max(64).regex(/^[A-Z0-9_]*$/).optional(),
+      }),
+      req.body,
+    );
+    await ctx.playback.report({ videoId: body.videoId, channelId: body.channelId || ctx.search.channelIdOf(body.videoId), country: body.country ?? null, outcome: body.outcome, code: body.code });
+    return reply.status(204).send();
   });
 
   /** "Add by link": details of one video id (works, with less detail, without a search provider). */

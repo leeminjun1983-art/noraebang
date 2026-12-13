@@ -2,14 +2,22 @@
 
 import { useEffect, useRef } from 'react';
 import type { QueueEntry } from '@gk/queue';
-import { createPlayerController, type PlayerController } from '@gk/youtube-player';
+import { PLAYER_ERRORS, createPlayerController, type PlayerController } from '@gk/youtube-player';
 import { useLocale, useT } from '@/i18n/I18nProvider';
+import { reportPlayback } from '@/lib/playback-report';
 import { useConfig } from '@/state/config';
 import { useLibrary } from '@/state/library';
 import { usePlayer } from '@/state/player';
 import { advance, clearPlaybackPosition, readPlaybackPosition, savePlaybackPosition, useSession } from '@/state/session';
 
 const POSITION_SAVE_MS = 5000;
+
+/**
+ * Player errors that are a property of the video (the same for every visitor): refused outside
+ * YouTube, removed or private, not a video. A browser that cannot decode a video says nothing
+ * about the video, so that is not reported.
+ */
+const VIDEO_REFUSED: readonly string[] = [PLAYER_ERRORS.PLAYER_EMBED_BLOCKED, PLAYER_ERRORS.PLAYER_VIDEO_NOT_FOUND, PLAYER_ERRORS.PLAYER_INVALID_VIDEO];
 
 /**
  * The video: the official YouTube embedded player, driven through `@gk/youtube-player`.
@@ -55,7 +63,13 @@ export function PlayerSurface({ entry }: { entry: QueueEntry }) {
       locale,
       onState: (state) => {
         usePlayer.getState().setState(state);
-        if (state.status === 'playing') notePlaying(controller);
+        if (state.status === 'playing') {
+          notePlaying(controller);
+          // The video really plays inside this site: the search ranking learns from that.
+          reportPlayback(entryRef.current.video.videoId, 'ok', locale);
+        } else if (state.status === 'error' && state.error && VIDEO_REFUSED.includes(state.error.code)) {
+          reportPlayback(entryRef.current.video.videoId, 'blocked', locale, state.error.code);
+        }
       },
       onEnded: () => {
         clearPlaybackPosition();

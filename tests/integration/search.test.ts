@@ -335,7 +335,7 @@ describe('M02 search API with the sample catalog', () => {
       steps: unknown[];
     };
     expect(preview.results.map((entry) => entry.video.kind)).toEqual(['karaoke', 'karaoke', 'lyrics', 'official_mv', 'other']);
-    expect(preview.results[0]!.parts).toEqual({ tier: 100, title: 30, artist: 0, region: 6 });
+    expect(preview.results[0]!.parts).toEqual({ tier: 100, title: 30, artist: 0, region: 6, verified: 0 });
     expect(preview.results[0]!.score).toBe(136);
     expect(preview.steps).toHaveLength(2);
     expect((await admin({ method: 'GET', url: '/api/admin/search/preview?q=' })).statusCode).toBe(400);

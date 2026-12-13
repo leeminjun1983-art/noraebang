@@ -620,5 +620,15 @@
   "mic.incoming.end": "中斷連線",
   "mic.incoming.endAria": "中斷 {name} 的麥克風連線",
   "mic.incoming.blocked": "在你按下按鈕之前，瀏覽器會先擋住麥克風的聲音。",
-  "mic.incoming.unblock": "開啟聲音"
+  "mic.incoming.unblock": "開啟聲音",
+  "search.blockedHere": "無法在此播放",
+  "search.blockedHere.note": "影片擁有者不允許在 YouTube 以外播放。你仍可在 YouTube 上觀看。",
+  "search.playedHere": "可在此播放",
+  "search.suggest.label": "搜尋建議",
+  "player.alt.title": "其他可播放的影片",
+  "player.alt.play": "改播這部",
+  "player.alt.find": "找其他影片",
+  "lyrics.inVideo.title": "歌詞顯示在影片中",
+  "lyrics.inVideo.body": "這是畫面中附有歌詞的卡拉OK或歌詞影片。如果文字太小，請使用影片的全螢幕按鈕。",
+  "error.serverUnreachable": "無法連上卡拉OK伺服器，搜尋、歌詞和房間暫時無法使用。請稍後再試，或告知營運方。"
 }

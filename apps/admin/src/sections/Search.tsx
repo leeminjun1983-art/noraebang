@@ -26,7 +26,7 @@ interface SearchStatus {
 interface PreviewRow {
   video: Video;
   score: number;
-  parts: { tier: number; title: number; artist: number; region: number };
+  parts: { tier: number; title: number; artist: number; region: number; verified?: number };
 }
 
 interface PreviewResult {
@@ -178,14 +178,24 @@ function StatusPanel() {
 }
 
 /** Channels whose karaoke videos are preferred: matched by channel id or by a text in the name. */
-function TrustedChannelsEditor({ channels, onChange }: { channels: TrustedChannel[]; onChange: (next: TrustedChannel[]) => void }) {
+function TrustedChannelsEditor({
+  channels,
+  onChange,
+  testId = 'rules-trusted',
+  addLabel,
+}: {
+  channels: TrustedChannel[];
+  onChange: (next: TrustedChannel[]) => void;
+  testId?: string;
+  addLabel?: string;
+}) {
   const tx = useTx();
   const update = (index: number, patch: Partial<TrustedChannel>) => onChange(channels.map((channel, i) => (i === index ? { ...channel, ...patch } : channel)));
   return (
-    <div className="flex flex-col gap-2" data-testid="rules-trusted">
+    <div className="flex flex-col gap-2" data-testid={testId}>
       {channels.length === 0 ? <p className="text-sm text-muted">{tx('(없음)', '(none)')}</p> : null}
       {channels.map((channel, index) => (
-        <div key={index} className="grid items-end gap-2 rounded-skin-md border border-line p-2 sm:grid-cols-[9rem_minmax(0,1fr)_minmax(0,10rem)_auto]" data-testid="rules-trusted-row">
+        <div key={index} className="grid items-end gap-2 rounded-skin-md border border-line p-2 sm:grid-cols-[9rem_minmax(0,1fr)_minmax(0,10rem)_auto]" data-testid={`${testId}-row`}>
           <SelectInput
             label={tx('찾는 방법', 'Match by')}
             value={channel.match}
@@ -195,7 +205,7 @@ function TrustedChannelsEditor({ channels, onChange }: { channels: TrustedChanne
               { value: 'id', label: tx('채널 ID 일치', 'Exact channel id') },
             ]}
           />
-          <TextInput label={tx('값', 'Value')} value={channel.value} onChange={(value) => update(index, { value })} testId="rules-trusted-value" />
+          <TextInput label={tx('값', 'Value')} value={channel.value} onChange={(value) => update(index, { value })} testId={`${testId}-value`} />
           <TextInput
             label={tx('국가 (비우면 전체)', 'Countries (empty = all)')}
             value={channel.countries.join(', ')}
@@ -213,8 +223,8 @@ function TrustedChannelsEditor({ channels, onChange }: { channels: TrustedChanne
         </div>
       ))}
       <div>
-        <Button icon="plus" data-testid="rules-trusted-add" onClick={() => onChange([...channels, { match: 'name', value: '', countries: [] }])}>
-          {tx('신뢰 채널 추가', 'Add a trusted source')}
+        <Button icon="plus" data-testid={`${testId}-add`} onClick={() => onChange([...channels, { match: 'name', value: '', countries: [] }])}>
+          {addLabel ?? tx('신뢰 채널 추가', 'Add a trusted source')}
         </Button>
       </div>
     </div>
@@ -274,6 +284,30 @@ function RulesForm({ draft, patch }: { draft: SearchRules; patch: (partial: Part
           )}
         </div>
         <TrustedChannelsEditor channels={draft.trustedChannels} onChange={(trustedChannels) => patch({ trustedChannels })} />
+      </Group>
+
+      <Group
+        title={tx('이 사이트에서 재생되지 않는 채널', 'Channels that do not play on this site')}
+        hint={tx(
+          '채널 소유자가 다른 웹사이트에서의 재생을 막아 둔 채널입니다 (예: 노래방 회사 공식 채널). 이 채널의 영상은 결과에서 "이 사이트에서 재생 불가"로 표시되고 목록 맨 아래로 내려가며, YouTube에서 열기 링크만 제공합니다. 검색 제공자는 이런 차단을 미리 알려 주지 않으므로, 실제 재생 결과 기록(아래 "재생 결과 기록")과 이 목록으로 판단합니다.',
+          'Channels whose owner does not allow playback on other websites (for example the official channels of karaoke companies). Their videos are marked "cannot be played on this site", listed last and offered only as a link to YouTube. The search provider does not report such blocks in advance, so they are known from real playback reports (see "Playback reports" below) and from this list.',
+        )}
+      >
+        <div className="grid gap-3 sm:grid-cols-2">
+          {weight(
+            tx('실제 재생이 확인된 영상 가산점', 'Bonus for videos that were really played'),
+            draft.verifiedBonus,
+            (value) => patch({ verifiedBonus: value }),
+            'rules-weight-verified',
+            tx('이 사이트의 플레이어에서 재생에 성공한 영상·채널에 더해집니다.', 'Added for videos and channels that played in this site\u2019s player.'),
+          )}
+        </div>
+        <TrustedChannelsEditor
+          channels={draft.blockedChannels}
+          onChange={(blockedChannels) => patch({ blockedChannels })}
+          testId="rules-blocked"
+          addLabel={tx('재생 불가 채널 추가', 'Add a channel that does not play')}
+        />
       </Group>
 
       <Group title={tx('제외 규칙', 'Exclusions')} hint={tx('해당하는 영상은 검색 결과와 추천에 나오지 않습니다.', 'Matching videos never appear in results or recommendations.')}>
@@ -448,6 +482,8 @@ function PreviewPanel() {
                           <span className="inline-flex flex-wrap gap-1">
                             <Badge tone={row.video.kind === 'karaoke' ? 'primary' : 'neutral'}>{tx(KIND_LABELS[row.video.kind][0], KIND_LABELS[row.video.kind][1])}</Badge>
                             {row.video.trusted ? <Badge tone="success">{tx('신뢰 채널', 'Trusted')}</Badge> : null}
+                            {row.video.playback === 'blocked' ? <Badge tone="danger">{tx('재생 불가', 'Does not play')}</Badge> : null}
+                            {row.video.playback === 'ok' ? <Badge tone="success">{tx('재생 확인', 'Played')}</Badge> : null}
                           </span>
                         </td>
                         <td className="p-2 text-end font-bold tabular-nums" data-testid="preview-score">
@@ -606,6 +642,259 @@ function ProfilesForm({ profiles, onChange }: { profiles: KeywordProfile[]; onCh
 }
 
 /** §4 + §17 검색 설정: 제공자 상태, 우선순위·제외 규칙, 국가별 키워드, 순위 미리 보기. */
+/** Same shape as the server's PlaybackAdminView (apps/server/src/services/playback.ts). */
+interface PlaybackView {
+  videos: Array<{
+    videoId: string;
+    channelId: string;
+    country: string;
+    okCount: number;
+    blockedCount: number;
+    lastOkAt: number | null;
+    lastBlockedAt: number | null;
+    lastCode: string;
+    status: 'ok' | 'blocked' | null;
+  }>;
+  channels: Array<{ channelId: string; country: string; status: 'ok' | 'blocked'; okVideos: number; blockedVideos: number }>;
+  blockedTtlDays: number;
+  okTtlDays: number;
+}
+
+/** What the players of real visitors reported: which videos / channels played and which were refused. */
+function PlaybackPanel() {
+  const tx = useTx();
+  const { lang } = useAdminLang();
+  const state = useAdminData<PlaybackView>('/playback');
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  const clear = async (videoId?: string) => {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await adminApi<{ removed: number }>('/playback/clear', { method: 'POST', body: videoId ? { videoId } : {} });
+      await state.reload();
+    } catch (cause) {
+      setFailure(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+      setConfirm(false);
+    }
+  };
+
+  const badge = (status: 'ok' | 'blocked' | null) =>
+    status === 'blocked' ? <Badge tone="danger">{tx('재생 불가', 'Does not play')}</Badge> : status === 'ok' ? <Badge tone="success">{tx('재생 확인', 'Played')}</Badge> : <Badge>{tx('기간 지남', 'Expired')}</Badge>;
+
+  return (
+    <Panel
+      title={tx('재생 결과 기록', 'Playback reports')}
+      testId="playback-reports"
+      actions={
+        <Button size="md" variant="ghost" icon="restart" onClick={() => void state.reload()} data-testid="playback-reload">
+          {tx('새로고침', 'Refresh')}
+        </Button>
+      }
+    >
+      <div className="flex flex-col gap-4 p-4">
+        <Loadable state={state}>
+          {(view) => (
+            <>
+              <p className="text-sm text-muted">
+                {tx(
+                  `방문자의 플레이어가 알려 준 실제 재생 결과입니다. 영상 ID·채널 ID·국가·횟수만 저장하며 방문자 정보는 저장하지 않습니다. "재생 불가"는 ${view.blockedTtlDays}일, "재생 확인"은 ${view.okTtlDays}일 동안 검색 순위에 반영된 뒤 자동으로 만료됩니다. 한 채널에서 2개 이상의 영상이 거부되고 재생된 영상이 없으면 그 채널 전체를 재생 불가로 봅니다.`,
+                  `Real playback results reported by visitors’ players. Only video id, channel id, country and counters are stored, nothing about the visitor. "Does not play" counts for ${view.blockedTtlDays} days and "Played" for ${view.okTtlDays} days in the ranking, then expires. A channel counts as not playing once two or more of its videos were refused and none played.`,
+                )}
+              </p>
+              {failure ? <Notice tone="danger">{failure}</Notice> : null}
+              {view.videos.length === 0 ? (
+                <EmptyState icon="play" title={tx('아직 기록이 없습니다', 'No reports yet')} testId="playback-empty" />
+              ) : (
+                <>
+                  {view.channels.length > 0 ? (
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[28rem] text-sm" data-testid="playback-channels">
+                        <thead>
+                          <tr className="border-b border-line text-start text-muted">
+                            <th className="p-2 text-start">{tx('채널 ID', 'Channel id')}</th>
+                            <th className="p-2 text-start">{tx('국가', 'Country')}</th>
+                            <th className="p-2 text-start">{tx('상태', 'Status')}</th>
+                            <th className="p-2 text-end">{tx('재생된 영상', 'Played videos')}</th>
+                            <th className="p-2 text-end">{tx('거부된 영상', 'Refused videos')}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {view.channels.map((channel) => (
+                            <tr key={`${channel.country}|${channel.channelId}`} className="border-b border-line" data-testid="playback-channel-row">
+                              <td className="break-all p-2 font-mono text-xs">{channel.channelId}</td>
+                              <td className="p-2">{channel.country || '—'}</td>
+                              <td className="p-2">{badge(channel.status)}</td>
+                              <td className="p-2 text-end tabular-nums">{channel.okVideos}</td>
+                              <td className="p-2 text-end tabular-nums">{channel.blockedVideos}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : null}
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[40rem] text-sm" data-testid="playback-videos">
+                      <thead>
+                        <tr className="border-b border-line text-muted">
+                          <th className="p-2 text-start">{tx('영상 ID', 'Video id')}</th>
+                          <th className="p-2 text-start">{tx('국가', 'Country')}</th>
+                          <th className="p-2 text-start">{tx('상태', 'Status')}</th>
+                          <th className="p-2 text-end">{tx('재생', 'Played')}</th>
+                          <th className="p-2 text-end">{tx('거부', 'Refused')}</th>
+                          <th className="p-2 text-start">{tx('마지막 보고', 'Last report')}</th>
+                          <th className="p-2" />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {view.videos.map((video) => {
+                          const last = Math.max(video.lastOkAt ?? 0, video.lastBlockedAt ?? 0);
+                          return (
+                            <tr key={`${video.country}|${video.videoId}`} className="border-b border-line" data-testid="playback-video-row" data-status={video.status ?? 'expired'}>
+                              <td className="p-2 font-mono text-xs">
+                                <a className="underline" href={`https://www.youtube.com/watch?v=${encodeURIComponent(video.videoId)}`} target="_blank" rel="noreferrer noopener">
+                                  {video.videoId}
+                                </a>
+                              </td>
+                              <td className="p-2">{video.country || '—'}</td>
+                              <td className="p-2">
+                                <span className="inline-flex flex-wrap items-center gap-1">
+                                  {badge(video.status)}
+                                  {video.status === 'blocked' && video.lastCode ? <span className="text-xs text-muted">{video.lastCode}</span> : null}
+                                </span>
+                              </td>
+                              <td className="p-2 text-end tabular-nums">{video.okCount}</td>
+                              <td className="p-2 text-end tabular-nums">{video.blockedCount}</td>
+                              <td className="p-2">{last ? formatDateTime(new Date(last).toISOString(), lang) : '—'}</td>
+                              <td className="p-2 text-end">
+                                <Button
+                                  variant="ghost"
+                                  icon="trash"
+                                  iconOnly
+                                  disabled={busy}
+                                  aria-label={`${tx('기록 지우기', 'Forget')}: ${video.videoId}`}
+                                  title={tx('기록 지우기', 'Forget')}
+                                  data-testid="playback-video-clear"
+                                  onClick={() => void clear(video.videoId)}
+                                />
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {confirm ? (
+                      <>
+                        <span className="text-sm">{tx('모든 재생 결과 기록을 지울까요?', 'Forget every playback report?')}</span>
+                        <Button variant="danger" disabled={busy} onClick={() => void clear()} data-testid="playback-clear-confirm">
+                          {tx('모두 지우기', 'Forget all')}
+                        </Button>
+                        <Button variant="ghost" disabled={busy} onClick={() => setConfirm(false)}>
+                          {tx('취소', 'Cancel')}
+                        </Button>
+                      </>
+                    ) : (
+                      <Button icon="trash" onClick={() => setConfirm(true)} data-testid="playback-clear">
+                        {tx('기록 모두 지우기', 'Forget all reports')}
+                      </Button>
+                    )}
+                  </div>
+                </>
+              )}
+            </>
+          )}
+        </Loadable>
+      </div>
+    </Panel>
+  );
+}
+
+/** Same shape as SuggestService.adminView (apps/server/src/services/suggest.ts). */
+interface TermsView {
+  total: number;
+  minCount: number;
+  ttlDays: number;
+  terms: Array<{ text: string; count: number; offered: boolean }>;
+}
+
+/** Searches remembered for the suggestions shown while typing. */
+function TermsPanel() {
+  const tx = useTx();
+  const state = useAdminData<TermsView>('/search/terms');
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+
+  const clear = async () => {
+    setBusy(true);
+    setFailure(null);
+    try {
+      await adminApi<{ removed: number }>('/search/terms/clear', { method: 'POST', body: {} });
+      await state.reload();
+    } catch (cause) {
+      setFailure(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+      setConfirm(false);
+    }
+  };
+
+  return (
+    <Panel title={tx('추천 검색어 기록', 'Remembered searches (suggestions)')} testId="search-terms">
+      <div className="flex flex-col gap-3 p-4">
+        <Loadable state={state}>
+          {(view) => (
+            <>
+              <p className="text-sm text-muted">
+                {tx(
+                  `결과가 있었던 검색어를 글자와 횟수만 저장합니다 (누가 검색했는지는 저장하지 않음). 같은 검색어가 ${view.minCount}번 이상 검색된 뒤에만 다른 방문자에게 추천으로 보이고, ${view.ttlDays}일 동안 다시 검색되지 않으면 삭제됩니다. 입력 중에는 YouTube에 묻지 않으므로 할당량을 쓰지 않습니다.`,
+                  `Searches that found something are stored as text and a counter only (not who searched). A text is offered to other visitors only after it was searched ${view.minCount} times, and is removed when it is not searched again for ${view.ttlDays} days. Nothing is asked from YouTube while typing, so no quota is used.`,
+                )}
+              </p>
+              <Facts items={[{ label: tx('저장된 검색어', 'Stored searches'), value: view.total.toLocaleString(), testId: 'search-terms-total' }]} />
+              {view.terms.length > 0 ? (
+                <ul className="flex flex-wrap gap-2" data-testid="search-terms-list">
+                  {view.terms.map((term) => (
+                    <li key={term.text} className="rounded-skin-md border border-line px-2 py-1 text-sm" data-testid="search-term" data-offered={term.offered ? 'true' : 'false'}>
+                      <span dir="auto">{term.text}</span> <span className="tabular-nums text-muted">×{term.count}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {failure ? <Notice tone="danger">{failure}</Notice> : null}
+              {view.total > 0 ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  {confirm ? (
+                    <>
+                      <span className="text-sm">{tx('저장된 검색어를 모두 지울까요?', 'Forget every stored search?')}</span>
+                      <Button variant="danger" disabled={busy} onClick={() => void clear()} data-testid="search-terms-clear-yes">
+                        {tx('모두 지우기', 'Forget all')}
+                      </Button>
+                      <Button variant="ghost" disabled={busy} onClick={() => setConfirm(false)}>
+                        {tx('취소', 'Cancel')}
+                      </Button>
+                    </>
+                  ) : (
+                    <Button icon="trash" onClick={() => setConfirm(true)} data-testid="search-terms-clear">
+                      {tx('검색어 기록 지우기', 'Forget stored searches')}
+                    </Button>
+                  )}
+                </div>
+              ) : null}
+            </>
+          )}
+        </Loadable>
+      </div>
+    </Panel>
+  );
+}
+
 export function SearchSection() {
   const tx = useTx();
   return (
@@ -620,6 +909,8 @@ export function SearchSection() {
       <StatusPanel />
       <SettingCard settingKey="search.rules">{({ draft, patch }) => <RulesForm draft={draft} patch={patch} />}</SettingCard>
       <PreviewPanel />
+      <PlaybackPanel />
+      <TermsPanel />
       <SettingCard settingKey="search.keywordProfiles">{({ draft, patch }) => <ProfilesForm profiles={draft.profiles} onChange={(profiles) => patch({ profiles })} />}</SettingCard>
     </div>
   );

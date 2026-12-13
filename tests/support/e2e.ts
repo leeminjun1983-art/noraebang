@@ -214,8 +214,18 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     await use(errors);
   },
 
-  page: async ({ page, server }, use, testInfo) => {
+  page: async ({ page, server, adminSession, playwright }, use, testInfo) => {
     await installFakeYouTube(page);
+    // The tests of a worker share one server: what earlier tests played (playback reports) and
+    // searched (suggestions) must not change the ranking or the suggestions of this test.
+    const setup = await playwright.request.newContext();
+    try {
+      const client = createAdminClient(setup, server.url, adminSession);
+      await client.post('/playback/clear', {});
+      await client.post('/search/terms/clear', {});
+    } finally {
+      await setup.dispose();
+    }
     const logStart = server.logs.length;
     await use(page);
     // Failure evidence (work order §19.7): keep what the server logged during the failed test.

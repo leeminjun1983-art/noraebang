@@ -642,5 +642,15 @@
   "mic.incoming.end": "Disconnect",
   "mic.incoming.endAria": "Disconnect {name}'s microphone",
   "mic.incoming.blocked": "The browser is holding the microphone sound back until you press a button.",
-  "mic.incoming.unblock": "Turn the sound on"
+  "mic.incoming.unblock": "Turn the sound on",
+  "search.blockedHere": "Can't be played here",
+  "search.blockedHere.note": "The owner doesn't allow playback outside YouTube. You can still watch it on YouTube.",
+  "search.playedHere": "Plays here",
+  "search.suggest.label": "Search suggestions",
+  "player.alt.title": "Other videos you can play",
+  "player.alt.play": "Play this instead",
+  "player.alt.find": "Find another video",
+  "lyrics.inVideo.title": "The lyrics are shown in the video",
+  "lyrics.inVideo.body": "This is a karaoke or lyric video with the lyrics on screen. If the text is small, use the video's full-screen button.",
+  "error.serverUnreachable": "Can't reach the karaoke server, so search, lyrics and rooms don't work right now. Try again shortly or tell the operator."
 }

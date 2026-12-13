@@ -297,7 +297,7 @@ function Results({ onSearch }: { onSearch: (query: string) => void }) {
     // "Not connected" and "limit reached" are explained by the provider notice above.
     if (errorCode === SEARCH_ERRORS.SEARCH_PROVIDER_NOT_CONFIGURED || errorCode === SEARCH_ERRORS.SEARCH_QUOTA_EXCEEDED) return <div data-testid="search-error" data-code={errorCode} />;
     const off = errorCode === COMMON_ERRORS.FEATURE_DISABLED;
-    const text = off ? t('error.featureDisabled') : errorCode === COMMON_ERRORS.RATE_LIMITED ? t('error.rateLimited') : errorCode === COMMON_ERRORS.NETWORK_ERROR ? t('error.network') : t('search.failed');
+    const text = off ? t('error.featureDisabled') : errorCode === COMMON_ERRORS.RATE_LIMITED ? t('error.rateLimited') : errorCode === COMMON_ERRORS.NETWORK_ERROR ? t('error.serverUnreachable') : t('search.failed');
     return (
       <div data-testid="search-error" data-code={errorCode ?? ''}>
         <Notice

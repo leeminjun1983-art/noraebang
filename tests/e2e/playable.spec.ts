@@ -1,0 +1,304 @@
+import type { Page } from '@playwright/test';
+import { expect, horizontalOverflow, openAdmin, test } from '../support/e2e';
+import { card, expectPlaying, search } from '../support/stage';
+
+/**
+ * "Only what can be played": videos the official player refuses (the owner does not allow playback
+ * on other websites) are marked, listed last and replaced in one tap; and the search box suggests
+ * songs while typing. Every scenario runs at a desktop size and at a phone size.
+ *
+ * The player is a test double (tests/support/fake-youtube.ts): ids starting with ERR150 / ERR101
+ * answer with YouTube's "embedding not allowed" error. Whether real videos are refused on real
+ * devices is a device check (docs/DEVICE_TESTS.md, D-M03-05).
+ */
+
+const LANTERN = {
+  refused: 'Mossfield - Quartz Harbor (Karaoke Version)',
+  refused2: 'Mossfield - Quartz Harbor (Karaoke Version) | Key +2',
+  instrumental: 'Quartz Harbor - Mossfield | Instrumental with Lyrics',
+  lyrics: 'Mossfield - Quartz Harbor (Lyrics)',
+  official: 'Mossfield - Quartz Harbor (Official Video)',
+};
+const SIZES = [
+  { name: 'PC', width: 1366, height: 800 },
+  { name: 'phone', width: 390, height: 844 },
+] as const;
+
+const titles = (page: Page) => page.getByTestId('search-result').getByTestId('song-title').allTextContents();
+const input = (page: Page) => page.getByTestId('search-input');
+const suggestions = (page: Page) => page.getByTestId('search-suggestion');
+const choseong = (text: string) =>
+  [...text.replace(/\s+/g, '')].map((ch) => (ch >= '가' && ch <= '힣' ? 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'[Math.floor((ch.charCodeAt(0) - 0xac00) / 588)]! : ch)).join('');
+
+for (const size of SIZES) {
+  test.describe(`videos that cannot be played here — ${size.name}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height } });
+
+    test('a refused video is explained, playable videos are offered at once and one tap switches [F-M03-08] [F-M02-14]', async ({ page, pageErrors }) => {
+      const reports: Array<Record<string, unknown>> = [];
+      page.on('request', (request) => {
+        if (request.url().endsWith('/api/playback') && request.method() === 'POST') reports.push(request.postDataJSON() as Record<string, unknown>);
+      });
+      await page.goto('/en/');
+      await search(page, 'quartz harbor');
+      // Nothing is known yet: the provider calls every video embeddable, the backing video is first.
+      expect((await titles(page))[0]).toBe(LANTERN.refused);
+      await expect(page.getByTestId('song-blocked')).toHaveCount(0);
+
+      await card(page, LANTERN.refused).getByTestId('play-now').click();
+      await expect(page.getByTestId('player-error-reason')).toHaveAttribute('data-code', 'PLAYER_EMBED_BLOCKED');
+      // Alternatives from other channels, best first; the page does not move on by itself.
+      const alternatives = page.getByTestId('player-alternative');
+      await expect(alternatives).toHaveCount(3);
+      await expect(alternatives.nth(0)).toContainText('Quartz Harbor');
+      await expect(page.getByTestId('player-alternatives')).not.toContainText('Key +2');
+      await expect(page.getByTestId('player-error-countdown')).toHaveCount(0);
+      await expect(page.getByTestId('player-error-open')).toHaveAttribute('href', /youtube\.com\/watch\?v=ERR150lantn/);
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+      // Every alternative button can really be pressed (nothing covers it).
+      await alternatives.nth(0).getByTestId('player-alternative-play').click({ trial: true });
+
+      // The list on screen already shows what was learned: marked, last, only a link to YouTube.
+      const refused = card(page, LANTERN.refused);
+      await expect(refused).toHaveAttribute('data-playback', 'blocked');
+      await expect(refused.getByTestId('song-blocked')).toContainText("Can't be played here");
+      await expect(refused.getByTestId('play-now')).toHaveCount(0);
+      await expect(refused.getByTestId('reserve')).toHaveCount(0);
+      await expect(refused.getByTestId('song-open-youtube')).toHaveAttribute('href', /youtube\.com\/watch\?v=ERR150lantn/);
+      expect((await titles(page)).at(-1)).toBe(LANTERN.refused);
+
+      // One tap replaces the refused video.
+      await alternatives.nth(0).getByTestId('player-alternative-play').click();
+      await expectPlaying(page, LANTERN.instrumental);
+      await expect(page.getByTestId('player-error')).toHaveCount(0);
+
+      // Both outcomes were reported with ids only.
+      await expect.poll(() => reports.map((report) => `${String(report.videoId)}:${String(report.outcome)}`)).toEqual(['ERR150lantn:blocked', 'fxlanternk1:ok']);
+      for (const report of reports) expect(Object.keys(report).every((key) => ['videoId', 'channelId', 'country', 'outcome', 'code'].includes(key))).toBe(true);
+
+      // A later visit (new page, same server) starts from that knowledge.
+      await page.reload();
+      await search(page, 'quartz harbor');
+      const after = await titles(page);
+      expect(after[0]).toBe(LANTERN.instrumental);
+      expect(after.at(-1)).toBe(LANTERN.refused);
+      await expect(card(page, LANTERN.instrumental).getByTestId('song-played-here')).toBeVisible();
+      await expect(card(page, LANTERN.refused).getByTestId('song-blocked-note')).toContainText('YouTube');
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+      expect(pageErrors).toEqual([]);
+    });
+
+    test('a channel with two refused videos is marked as a whole, and a refused link leads to a search for the song [F-M02-14] [F-M03-08]', async ({ page, pageErrors }) => {
+      await page.goto('/en/');
+      for (const videoId of ['ERR150lantn', 'ERR101lantn']) {
+        const response = await page.request.post('/api/playback', { data: { videoId, country: 'US', outcome: 'blocked', code: 'PLAYER_EMBED_BLOCKED' } });
+        // The channel is unknown to the server until it has listed the video once.
+        expect(response.status()).toBe(204);
+      }
+      await search(page, 'quartz harbor');
+      expect((await titles(page)).slice(-2).sort()).toEqual([LANTERN.refused, LANTERN.refused2].sort());
+      await expect(page.getByTestId('song-blocked')).toHaveCount(2);
+      await expect(page.getByTestId('search-result').first().getByTestId('play-now')).toBeVisible();
+
+      // A refused video added by link is not among the results on screen → one button searches for the song.
+      await page.getByTestId('search-clear').click();
+      await page.getByTestId('link-input').fill('https://youtu.be/ERR101lantn');
+      await page.getByTestId('link-submit').click();
+      const linked = page.getByTestId('link-video');
+      await expect(linked.getByTestId('song-title')).toHaveText(LANTERN.refused2);
+      if (await linked.getByTestId('play-now').count()) {
+        await linked.getByTestId('play-now').click();
+        await expect(page.getByTestId('player-error-reason')).toHaveAttribute('data-code', 'PLAYER_EMBED_BLOCKED');
+        await expect(page.getByTestId('player-alternatives')).toHaveCount(0);
+        await page.getByTestId('player-alt-find').click();
+        await expect(card(page, LANTERN.instrumental)).toBeVisible();
+        await card(page, LANTERN.instrumental).getByTestId('play-now').click();
+        await expectPlaying(page, LANTERN.instrumental);
+      } else {
+        // Already known as refused: only the link to YouTube is offered.
+        await expect(linked.getByTestId('song-open-youtube')).toBeVisible();
+      }
+      expect(pageErrors).toEqual([]);
+    });
+
+    test('with a song waiting, a refused video is still skipped by itself [F-M03-03]', async ({ page }) => {
+      await page.goto('/en/');
+      await search(page, 'quartz harbor');
+      await card(page, LANTERN.refused).getByTestId('play-now').click();
+      await card(page, LANTERN.lyrics).getByTestId('reserve').click();
+      await expect(page.getByTestId('player-error-reason')).toHaveAttribute('data-code', 'PLAYER_EMBED_BLOCKED');
+      await page.getByTestId('player-error-skip').click();
+      await expectPlaying(page, LANTERN.lyrics);
+    });
+  });
+
+  test.describe(`search suggestions — ${size.name}`, () => {
+    test.use({ viewport: { width: size.width, height: size.height } });
+
+    test('a few letters suggest songs; a tap or the keyboard searches; typing never asks the search provider [F-M02-13]', async ({ page, pageErrors }) => {
+      const searches: string[] = [];
+      page.on('request', (request) => {
+        if (/\/api\/search\?/.test(request.url())) searches.push(request.url());
+      });
+      await page.goto('/en/');
+      await input(page).click();
+      await input(page).pressSequentially('neo', { delay: 40 });
+      const list = page.getByTestId('search-suggestions');
+      await expect(list).toBeVisible();
+      await expect(suggestions(page).first()).toContainText(/neon skyline/i);
+      await expect(input(page)).toHaveAttribute('aria-expanded', 'true');
+      expect((await suggestions(page).count()) <= 8).toBe(true);
+      expect(searches).toEqual([]);
+
+      // The list stays inside the screen and does not widen the page.
+      const box = (await list.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(size.width + 0.5);
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+
+      // Escape closes it; typing opens it again.
+      await input(page).press('Escape');
+      await expect(list).toBeHidden();
+      await input(page).pressSequentially('n', { delay: 40 });
+      await expect(list).toBeVisible();
+
+      // Tap a suggestion: it is searched at once.
+      const picked = (await suggestions(page).first().innerText()).trim();
+      await suggestions(page).first().click();
+      await expect(page.getByTestId('search-results')).toHaveAttribute('data-query', picked);
+      await expect(list).toBeHidden();
+      await expect(input(page)).toHaveValue(picked);
+      expect(searches).toHaveLength(1);
+      await expect(page.getByTestId('search-result').first()).toBeVisible();
+
+      // Keyboard: arrow down marks, Enter searches the marked one. The visitor's own search is now offered first.
+      await page.getByTestId('search-clear').click();
+      await input(page).pressSequentially(picked.slice(0, 2).toLowerCase(), { delay: 40 });
+      await expect(suggestions(page).first()).toHaveText(picked);
+      await input(page).press('ArrowDown');
+      await expect(suggestions(page).first()).toHaveAttribute('aria-selected', 'true');
+      await input(page).press('Enter');
+      await expect(page.getByTestId('search-results')).toHaveAttribute('data-query', picked);
+
+      // Free text still works: Enter without a marked suggestion searches what was typed.
+      await page.getByTestId('search-clear').click();
+      await input(page).fill('amazing');
+      await input(page).press('Enter');
+      await expect(page.getByTestId('search-results')).toHaveAttribute('data-query', 'amazing');
+      // A pasted link is looked up, never "suggested".
+      await input(page).fill('https://youtu.be/fxnolength1');
+      await expect(suggestions(page)).toHaveCount(0);
+      expect(pageErrors).toEqual([]);
+    });
+
+    test('Korean songs are suggested from the first syllables, from initial consonants and without spaces [F-M02-13]', async ({ page, pageErrors }) => {
+      // Two earlier visitors searched this song: it is now offered to everybody (one search is not enough).
+      const title = '별빛 정류장';
+      await page.request.get(`/api/search?q=${encodeURIComponent('하늘소리')}&country=KR`);
+      for (let i = 0; i < 2; i += 1) await page.request.get(`/api/search?q=${encodeURIComponent(title)}&country=KR`);
+      const wanted = /별빛\s*정류장/;
+      await page.goto('/ko/');
+
+      await input(page).click();
+      await input(page).pressSequentially(title.slice(0, 2), { delay: 40 });
+      await expect(suggestions(page).filter({ hasText: wanted }).first()).toBeVisible();
+
+      await page.getByTestId('search-clear').click();
+      await input(page).pressSequentially(choseong(title).slice(0, 3), { delay: 40 });
+      await expect(suggestions(page).filter({ hasText: wanted }).first()).toBeVisible();
+
+      await page.getByTestId('search-clear').click();
+      await input(page).pressSequentially(title.replace(/\s+/g, '').slice(0, 4), { delay: 40 });
+      const match = suggestions(page).filter({ hasText: wanted }).first();
+      await expect(match).toBeVisible();
+      const text = (await match.innerText()).trim();
+      await match.click();
+      await expect(page.getByTestId('search-results')).toHaveAttribute('data-query', text);
+      await expect(page.getByTestId('search-result').first()).toBeVisible();
+      // Searched only once by somebody else: not offered.
+      await page.getByTestId('search-clear').click();
+      const answered = page.waitForResponse((response) => response.url().includes('/api/search/suggest') && response.url().includes(encodeURIComponent('하늘소')));
+      await input(page).pressSequentially('하늘소', { delay: 40 });
+      await answered;
+      await expect(suggestions(page).filter({ hasText: '하늘소리' })).toHaveCount(0);
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+      expect(pageErrors).toEqual([]);
+    });
+  });
+}
+
+test.describe('what failed is told apart [F-M02-15]', () => {
+  for (const size of SIZES) {
+    test(`a page that cannot reach its server says so on the start screen, in search and in the lyrics panel — ${size.name}`, async ({ page }) => {
+      await page.setViewportSize({ width: size.width, height: size.height });
+      // What a plain file server answers for /api/*: a page instead of data (found on a real PC).
+      let down = true;
+      await page.route('**/api/**', (route) => (down ? route.fulfill({ status: 404, contentType: 'text/html', body: '<!doctype html><title>404</title>Not found' }) : route.fallback()));
+      await page.goto('/en/');
+      const banner = page.getByTestId('server-unreachable-banner');
+      await expect(banner).toContainText("Can't reach the karaoke server");
+      await input(page).fill('amazing grace');
+      await input(page).press('Enter');
+      await expect(page.getByTestId('search-error')).toHaveAttribute('data-code', 'NETWORK_ERROR');
+      await expect(page.getByTestId('search-error')).toContainText("Can't reach the karaoke server");
+      await expect(page.getByTestId('search-empty')).toHaveCount(0);
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+
+      // The server is back: the retry button of the banner brings the page to life.
+      down = false;
+      await page.getByTestId('server-unreachable-retry').click();
+      await expect(banner).toHaveCount(0);
+      await page.getByTestId('search-retry').click();
+      await expect(page.getByTestId('search-result').first()).toBeVisible();
+    });
+  }
+
+  test('the lyrics panel names an unreachable server instead of "no lyrics"', async ({ page }) => {
+    await page.goto('/en/');
+    await search(page, 'arirang');
+    await page.route('**/api/lyrics?**', (route) => route.fulfill({ status: 404, contentType: 'text/html', body: '<!doctype html>Not found' }));
+    await page.getByTestId('search-result').first().getByTestId('play-now').click();
+    await expect(page.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
+    await expect(page.getByTestId('lyrics-panel')).toHaveAttribute('data-status', 'error');
+    await expect(page.getByTestId('lyrics-error-reason')).toHaveAttribute('data-code', 'NETWORK_ERROR');
+    await expect(page.getByTestId('lyrics-error-reason')).toContainText("Can't reach the karaoke server");
+    await expect(page.getByTestId('lyrics-none')).toHaveCount(0);
+  });
+});
+
+test.describe('operator view of playback knowledge [F-M02-14]', () => {
+  test('the dashboard lists reports and remembered searches and can forget them; the "does not play" channels are editable', async ({ page, adminSession, pageErrors }) => {
+    for (const videoId of ['ERR150lantn', 'ERR101lantn']) await page.request.post('/api/playback', { data: { videoId, channelId: 'UCfxclosed', country: 'KR', outcome: 'blocked', code: 'PLAYER_EMBED_BLOCKED' } });
+    await page.request.post('/api/playback', { data: { videoId: 'fxlanternk1', channelId: 'UCfxopen', country: 'KR', outcome: 'ok' } });
+    for (let i = 0; i < 2; i += 1) await page.request.get('/api/search?q=quartz%20harbor&country=US');
+
+    await openAdmin(page, adminSession, '/admin/');
+    await page.getByTestId('admin-nav-search').click();
+    const reports = page.getByTestId('playback-reports');
+    await expect(reports.getByTestId('playback-video-row')).toHaveCount(3);
+    await expect(reports.getByTestId('playback-video-row').first()).toHaveAttribute('data-status', 'blocked');
+    await expect(reports.getByTestId('playback-channel-row').filter({ hasText: 'UCfxclosed' })).toContainText('Does not play');
+    await expect(reports.getByTestId('playback-channel-row').filter({ hasText: 'UCfxopen' })).toContainText('Played');
+
+    // Default "does not play" channels are listed and are no longer among the trusted ones.
+    await expect(page.getByTestId('rules-blocked').getByTestId('rules-blocked-row')).toHaveCount(4);
+    await expect(page.getByTestId('rules-blocked-value').first()).toHaveValue('TJ노래방');
+    for (const value of await page.getByTestId('rules-trusted-value').evaluateAll((nodes) => nodes.map((node) => (node as HTMLInputElement).value))) expect(value).not.toMatch(/TJ|금영|KY/);
+    await expect(page.getByTestId('rules-weight-verified')).toHaveValue('25');
+
+    // Forget one video, then everything.
+    await reports.getByTestId('playback-video-row').filter({ hasText: 'ERR150lantn' }).getByTestId('playback-video-clear').click();
+    await expect(reports.getByTestId('playback-video-row')).toHaveCount(2);
+    await reports.getByTestId('playback-clear').click();
+    await reports.getByTestId('playback-clear-confirm').click();
+    await expect(reports.getByTestId('playback-empty')).toBeVisible();
+
+    const terms = page.getByTestId('search-terms');
+    await expect(terms.getByTestId('search-term').filter({ hasText: 'quartz harbor' })).toHaveAttribute('data-offered', 'true');
+    await terms.getByTestId('search-terms-clear').click();
+    await terms.getByTestId('search-terms-clear-yes').click();
+    await expect(terms.getByTestId('search-terms-total')).toContainText('0');
+    await expect(terms.getByTestId('search-term')).toHaveCount(0);
+    expect(pageErrors).toEqual([]);
+  });
+});

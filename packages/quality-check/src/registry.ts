@@ -82,6 +82,9 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M02-10', '§4.2, §17', '검색 결과를 캐시하고 API 사용량을 기록한다', 'Search results are cached and API usage is recorded'),
   f('F-M02-11', '§4.3', '브랜드명은 검색 키워드일 뿐 제휴 DB가 아님을 알린다', 'Brand names are disclosed as search keywords only, not partner databases'),
   f('F-M02-12', '§4.2', '검색 API는 입력을 검증하고 요청 횟수를 제한한다', 'The search API validates input and is rate limited', 'security'),
+  f('F-M02-13', '§4.1', '검색어를 몇 글자만 입력해도 추천 검색어를 보여준다 (초성 검색 포함, 글자마다 YouTube에 묻지 않음)', 'Typing a few letters shows suggested searches (Hangul initials included; YouTube is not asked per keystroke)'),
+  f('F-M02-14', '§4.2, §5.1', '실제 재생 결과를 기록해 재생되는 영상·채널을 위로, 재생이 막힌 영상·채널은 "이 사이트에서 재생 불가"로 표시해 맨 아래로 보낸다', 'Real playback results are recorded: videos and channels that play move up, refused ones are marked "cannot be played on this site" and listed last'),
+  f('F-M02-15', '§4.5', '검색·가사를 불러오지 못한 원인(서버에 연결할 수 없음 등)을 구분해 알려준다', 'The cause of a failed search or lyrics request (e.g. the server cannot be reached) is told apart and shown'),
 
   // ---- M03 재생 --------------------------------------------------------------------------
   f('F-M03-01', '§5.1', 'YouTube 공식 플레이어로 재생·일시정지한다', 'Play and pause with the official YouTube player', 'critical'),
@@ -91,6 +94,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M03-05', '§5.1, §5.2', '플레이어가 화면 크기에 맞게 조정되고 필수 요소를 가리지 않는다', 'The player is responsive and nothing covers its required elements'),
   f('F-M03-06', '§5.1', '플레이어를 불러오지 못하면 안내하고 다시 시도할 수 있다', 'A player loading failure is explained and can be retried'),
   f('F-M03-07', '§5.2', '영상·음원 추출, 다운로드, 광고 차단, 지역 제한 우회를 하지 않는다', 'No extraction, download, ad blocking or region bypass', 'security'),
+  f('F-M03-08', '§5.1', '재생이 막힌 영상이면 재생 가능한 다른 영상을 바로 보여주고 한 번에 바꿀 수 있다', 'When a video is refused, other playable videos are offered at once and can be switched to with one tap'),
 
   // ---- M04 예약 --------------------------------------------------------------------------
   f('F-M04-01', '§6', '예약 추가·취소', 'Add and cancel reservations', 'critical'),
@@ -112,6 +116,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M05-06', '§7.3', '사용 권한이 확인된 가사만 표시한다', 'Only rights-cleared lyrics are shown', 'security'),
   f('F-M05-07', '§7.3', '가사가 없어도 재생과 예약은 정상 동작한다', 'Playback and reservations work without lyrics', 'critical'),
   f('F-M05-08', '§7.2, §17', '관리자가 LRC 형식 가사를 등록할 수 있다', 'The operator can register lyrics in LRC format'),
+  f('F-M05-09', '§7.3', '가사가 영상 안에 들어 있는 반주·가사 영상은 "가사는 영상 안에 표시됩니다"라고 안내한다', 'For backing and lyric videos that carry their lyrics in the picture the panel says "the lyrics are shown in the video"'),
 
   // ---- M06 발음 --------------------------------------------------------------------------
   f('F-M06-01', '§8.2', '일본어 → 한글 발음', 'Japanese → Hangul pronunciation'),
@@ -299,6 +304,7 @@ export const DEVICE_CHECKS: readonly DeviceCheckInfo[] = [
   d('D-M03-02', 'M03', 'phone', ['자동 재생 차단 동작 (iOS Safari, Android Chrome)', '새 탭에서 처음 접속해 예약곡을 재생한다', '자동 재생이 막히면 재생 버튼이 보이고 누르면 재생된다'], ['Autoplay blocking (iOS Safari, Android Chrome)', 'Open a fresh tab and start a reserved song', 'If autoplay is blocked a play button appears and works']),
   d('D-M03-03', 'M03', 'any', ['지역 제한·임베드 금지 영상 처리', '재생이 제한된 영상을 링크로 추가해 재생한다', '안내 문구가 나오고 다음 곡으로 넘어간다'], ['Region-restricted / embed-blocked videos', 'Add a restricted video by link and play it', 'A notice appears and the next song starts']),
   d('D-M03-04', 'M03', 'phone', ['작은 휴대폰에서 영상 고정과 안내 버튼', '화면이 작은 휴대폰으로 곡을 재생한 채 검색 결과를 아래로 스크롤하고, 재생할 수 없는 영상도 하나 재생해 본다', '영상이 위에 계속 보이고, 안내문의 버튼과 하단 메뉴를 모두 누를 수 있다'], ['Pinned video and notice buttons on a small phone', 'On a small phone, play a song, scroll the search results, and also play a video that cannot be played', 'The video stays visible on top; the notice buttons and the bottom menu can all be pressed']),
+  d('D-M03-05', 'M03', 'any', ['재생이 막힌 실제 영상의 표시와 대체 영상', 'PC와 휴대폰에서 노래방 회사 공식 채널의 영상(예: TJ노래방)을 검색해 "YouTube에서 열기"만 보이는지 확인하고, 링크로 추가해 재생해 본다. 이어서 같은 노래를 다시 검색한다', '막힌 영상에 "이 사이트에서 재생 불가"가 표시되고 목록 맨 아래에 있으며, 재생이 거부되면 재생 가능한 다른 영상이 바로 나오고 한 번 눌러 바꿀 수 있다'], ['Marking of really blocked videos and the alternatives', 'On a PC and a phone search a video of an official karaoke-company channel and check that only "Open on YouTube" is offered; add it by link and play it; then search the same song again', 'Blocked videos are marked "cannot be played on this site" and listed last; when playback is refused other playable videos appear at once and one tap switches']),
   d('D-M04-01', 'M04', 'phone', ['새로 고침 후 이어 부르기', '휴대폰에서 곡을 재생하고 두 곡을 예약한 뒤, 재생 도중에 페이지를 새로 고친다', '예약 목록이 그대로이고 같은 곡이 비슷한 위치부터 이어진다 (자동 재생이 막히면 재생 버튼이 보인다)'], ['Continue after a reload', 'On a phone, play a song, reserve two more, then reload the page during playback', 'The queue is unchanged and the same song continues near the same position (a play button appears if autoplay is blocked)']),
   d('D-M05-01', 'M05', 'phone', ['실제 재생에 맞춘 가사 싱크', '시간 정보가 있는 가사가 등록된 곡을 휴대폰에서 실제로 재생하고, 가사 탭에서 싱크 보정 버튼(빠르게 / 느리게)을 눌러 본다', '지금 부르는 줄이 노래와 함께 넘어가고, 보정한 값이 그 영상을 다시 재생해도 남아 있다'], ['Lyrics sync against real playback', 'Play a song with timed lyrics on a phone and use the sync buttons (earlier / later) in the lyrics tab', 'The marked line follows the song, and the correction is still there when the video is played again']),
   d('D-M06-01', 'M06', 'any', ['실제 기기 글꼴로 발음 가사 표시', '휴대폰과 TV에서 일본어 곡(후리가나), 중국어 곡(병음 성조 부호), 한국어 곡의 가타카나 발음을 차례로 띄운다', '글자가 네모(□)로 깨지지 않고, 후리가나와 발음 줄이 겹치지 않으며 읽을 수 있는 크기다'], ['Pronunciation lyrics in the fonts of real devices', 'On a phone and a TV show a Japanese song (furigana), a Chinese song (pinyin tone marks) and the katakana pronunciation of a Korean song', 'No missing-glyph boxes, furigana and the pronunciation line do not overlap, and the text is large enough to read']),
@@ -317,6 +323,7 @@ export const DEVICE_CHECKS: readonly DeviceCheckInfo[] = [
   d('D-M13-01', 'M13', 'phone', ['저사양 휴대폰에서 3D 캐릭터 성능', '보급형 휴대폰에서 댄스 코치를 실행한다', '캐릭터가 끊기지 않거나 2D 표시로 자동 전환된다'], ['3D character performance on a low-end phone', 'Run Dance Coach on an entry-level phone', 'The character animates smoothly or switches to the 2D view']),
   d('D-M01-01', 'M01', 'phone', ['번역 문구와 오른쪽→왼쪽 화면 (원어민 확인)', '영어·한국어 외의 언어, 특히 아랍어·히브리어로 바꾸고 그 언어 사용자가 검색·예약·재생·설정 화면을 읽어 본다', '문구가 자연스럽고 오역이 없으며, 글자가 깨지거나 잘리지 않고 좌우 배치가 어색하지 않다'], ['Translations and right-to-left screens (native reader)', 'Switch to a language other than English or Korean, especially Arabic or Hebrew, and have a native reader go through search, queue, playback and settings', 'The wording reads naturally with no mistranslation; no broken or clipped glyphs; the mirrored layout feels right']),
   d('D-M19-01', 'M19', 'pc', ['Windows PC에서 설치·빌드·실행', 'Windows에서 pnpm install → pnpm build → pnpm start를 차례로 실행하고 http://localhost:4000/api/health 를 연다', '빌드가 끝까지 진행되고, 서버 창에 "[ready] Karaoke server is running"이 나오며, 상태 확인 주소가 {"ok":true…} 글자로 답한다'], ['Install, build and run on a Windows PC', 'On Windows run pnpm install → pnpm build → pnpm start, then open http://localhost:4000/api/health', 'The build finishes, the server window prints "[ready] Karaoke server is running", and the health address answers with {"ok":true…}']),
+  d('D-M02-01', 'M02', 'phone', ['휴대폰 키보드로 검색어 자동완성', '휴대폰에서 한글 키보드로 노래 제목의 앞 두세 글자 또는 초성만 입력한다', '입력창 아래에 추천 검색어가 나오고, 하나를 누르면 바로 검색된다. 추천 목록이 키보드나 영상에 가려 누를 수 없는 일이 없다'], ['Search suggestions with a phone keyboard', 'On a phone type the first two or three letters (or only the Hangul initials) of a song title', 'Suggestions appear under the box and tapping one searches at once; the list is never hidden behind the keyboard or the video']),
   d('D-M11-01', 'M11', 'tablet', ['태블릿 가로·세로 화면', '태블릿을 돌려 가며 주요 화면을 확인한다', '화면이 잘리거나 겹치지 않는다'], ['Tablet portrait / landscape', 'Rotate a tablet through the main screens', 'Nothing is clipped or overlapping']),
 ];
 

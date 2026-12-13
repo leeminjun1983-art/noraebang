@@ -642,5 +642,15 @@
   "mic.incoming.end": "Trennen",
   "mic.incoming.endAria": "Mikrofon von {name} trennen",
   "mic.incoming.blocked": "Der Browser hält den Mikrofonton zurück, bis du eine Taste drückst.",
-  "mic.incoming.unblock": "Ton einschalten"
+  "mic.incoming.unblock": "Ton einschalten",
+  "search.blockedHere": "Hier nicht abspielbar",
+  "search.blockedHere.note": "Der Inhaber erlaubt keine Wiedergabe außerhalb von YouTube. Auf YouTube kannst du es trotzdem ansehen.",
+  "search.playedHere": "Läuft hier",
+  "search.suggest.label": "Suchvorschläge",
+  "player.alt.title": "Andere Videos, die du abspielen kannst",
+  "player.alt.play": "Dieses abspielen",
+  "player.alt.find": "Anderes Video suchen",
+  "lyrics.inVideo.title": "Der Songtext wird im Video angezeigt",
+  "lyrics.inVideo.body": "Dies ist ein Karaoke- oder Lyric-Video mit eingeblendetem Songtext. Wenn der Text zu klein ist, nutze die Vollbild-Schaltfläche des Videos.",
+  "error.serverUnreachable": "Der Karaoke-Server ist nicht erreichbar, daher funktionieren Suche, Songtexte und Räume gerade nicht. Versuche es gleich noch einmal oder gib dem Betreiber Bescheid."
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { COMMON_ERRORS } from '@gk/shared-types';
 import './lyrics.css';
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import type { PairSupport, TargetScript } from '@gk/pronunciation';
@@ -44,6 +45,7 @@ export function LyricsPanel({ className }: { className?: string }) {
   const updateLyrics = usePrefs((state) => state.updateLyrics);
   const { skins, activeId } = useSkins();
   const status = useLyrics((state) => state.status);
+  const errorCode = useLyrics((state) => state.errorCode);
   const lyrics = useLyrics((state) => state.lyrics);
   const matchedBy = useLyrics((state) => state.matchedBy);
   const support = useLyrics((state) => state.support);
@@ -139,12 +141,20 @@ export function LyricsPanel({ className }: { className?: string }) {
           </Button>
         }
       >
-        {t('lyrics.failed')}
+        <span data-testid="lyrics-error-reason" data-code={errorCode ?? ''}>
+          {errorCode === COMMON_ERRORS.NETWORK_ERROR ? t('error.serverUnreachable') : errorCode === COMMON_ERRORS.RATE_LIMITED ? t('error.rateLimited') : t('lyrics.failed')}
+        </span>
       </Notice>
     );
   } else if (!lyrics) {
-    state = 'none';
-    body = <EmptyState icon="lyrics" title={t('lyrics.none.title')} body={t('lyrics.none.body')} testId="lyrics-none" />;
+    // Karaoke and lyric videos carry the words in the picture: say so instead of "no lyrics".
+    const inVideo = current.video.kind === 'karaoke' || current.video.kind === 'lyrics';
+    state = inVideo ? 'in-video' : 'none';
+    body = inVideo ? (
+      <EmptyState icon="lyrics" title={t('lyrics.inVideo.title')} body={t('lyrics.inVideo.body')} testId="lyrics-in-video" />
+    ) : (
+      <EmptyState icon="lyrics" title={t('lyrics.none.title')} body={t('lyrics.none.body')} testId="lyrics-none" />
+    );
   } else if (mode === 'hidden') {
     state = 'ready';
     body = (

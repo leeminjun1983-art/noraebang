@@ -620,5 +620,15 @@
   "mic.incoming.end": "قطع الاتصال",
   "mic.incoming.endAria": "قطع اتصال ميكروفون {name}",
   "mic.incoming.blocked": "المتصفح يحجب صوت الميكروفون إلى أن تضغط زرًا.",
-  "mic.incoming.unblock": "تشغيل الصوت"
+  "mic.incoming.unblock": "تشغيل الصوت",
+  "search.blockedHere": "لا يمكن تشغيله هنا",
+  "search.blockedHere.note": "صاحب الفيديو لا يسمح بتشغيله خارج YouTube. يمكنك مشاهدته على YouTube.",
+  "search.playedHere": "يعمل هنا",
+  "search.suggest.label": "اقتراحات البحث",
+  "player.alt.title": "فيديوهات أخرى يمكنك تشغيلها",
+  "player.alt.play": "شغّل هذا بدلاً منه",
+  "player.alt.find": "ابحث عن فيديو آخر",
+  "lyrics.inVideo.title": "الكلمات معروضة داخل الفيديو",
+  "lyrics.inVideo.body": "هذا فيديو كاريوكي أو فيديو كلمات تظهر فيه الكلمات على الشاشة. إذا كان النص صغيراً، استخدم زر ملء الشاشة في الفيديو.",
+  "error.serverUnreachable": "تعذّر الوصول إلى خادم الكاريوكي، لذا لا يعمل البحث والكلمات والغرف حالياً. حاول مجدداً بعد قليل أو أبلغ مشغّل الخدمة."
 }

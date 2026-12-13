@@ -3,7 +3,7 @@ import { classifyVideo } from './classify';
 import { SEARCH_ERRORS } from './errors';
 import { planQueries, sanitizeQuery } from './plan';
 import { profileFor } from './profiles';
-import { exclusionReason, rankVideos } from './rank';
+import { exclusionReason, playbackStatus, rankVideos, type PlaybackLookup } from './rank';
 import type { KeywordProfile, QueryPlanStep, RawVideo, SearchRules } from './types';
 
 export interface SearchRequest {
@@ -48,6 +48,8 @@ export interface SearchDeps {
   profiles: readonly KeywordProfile[];
   rules: SearchRules;
   fetchStep: StepFetcher;
+  /** What real playback has shown so far; videos known not to play here do not count as found. */
+  playback?: PlaybackLookup | undefined;
 }
 
 export function invalidQuery(): AppError {
@@ -67,7 +69,7 @@ export async function runSearch(request: SearchRequest, deps: SearchDeps): Promi
   const query = sanitizeQuery(request.query);
   if (!query) throw invalidQuery();
   const country = request.country && /^[A-Za-z]{2}$/.test(request.country) ? request.country.toUpperCase() : null;
-  const { rules, profiles } = deps;
+  const { rules, profiles, playback } = deps;
   const profile = profileFor(country, profiles);
   const plan = planQueries({ query, country, profiles, rules });
 
@@ -98,11 +100,12 @@ export async function runSearch(request: SearchRequest, deps: SearchDeps): Promi
       if (seen.has(video.videoId)) continue;
       seen.add(video.videoId);
       collected.push(video);
-      if (exclusionReason(video, { query, country, rules }) === null && classifyVideo(video, profile) === 'karaoke') karaoke += 1;
+      // A karaoke video that cannot be played here does not make the next planned query unnecessary.
+      if (exclusionReason(video, { query, country, rules }) === null && classifyVideo(video, profile) === 'karaoke' && playbackStatus(video, { country, rules, playback }) !== 'blocked') karaoke += 1;
     }
   }
 
   const limit = clamp(Math.floor(request.limit ?? rules.maxResults) || rules.maxResults, 1, rules.maxResults);
-  const results = rankVideos(collected, { query, country, profile, rules }).slice(0, limit);
+  const results = rankVideos(collected, { query, country, profile, rules, playback }).slice(0, limit);
   return { query, country, results, partial, steps };
 }

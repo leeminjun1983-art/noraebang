@@ -8,6 +8,9 @@
 export const VIDEO_KINDS = ['karaoke', 'lyrics', 'official_mv', 'other'] as const;
 export type VideoKind = (typeof VIDEO_KINDS)[number];
 
+export const PLAYBACK_STATUSES = ['ok', 'blocked'] as const;
+export type PlaybackStatus = (typeof PLAYBACK_STATUSES)[number];
+
 /** YouTube video ids are 11 chars of [A-Za-z0-9_-]. A wider range is accepted for test fixtures. */
 export const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{6,32}$/;
 
@@ -30,6 +33,13 @@ export interface Video {
   kind: VideoKind;
   /** True when the channel is on the operator-managed trusted karaoke source list. */
   trusted: boolean;
+  /**
+   * What real playback inside this site has shown for the video (or its channel) in the user's
+   * country: 'ok' = it played, 'blocked' = the official player refused to play it here (the
+   * rights holder does not allow playback outside YouTube). Absent = not known yet. The search
+   * provider cannot tell this in advance — it is learned from the players of real visitors.
+   */
+  playback?: PlaybackStatus | undefined;
   /** Best-effort song title / artist parsed from the video title (may be empty). */
   songTitle: string;
   artist: string;
