@@ -2,8 +2,8 @@
 
 > 이 문서는 자동으로 만들어집니다 (`pnpm qa`). 직접 고치지 마세요 — 다음 검수 때 덮어씁니다.
 
-- 검수 시각: 2026-12-13T01:27:31.866Z
-- 코드 버전: `67cc87727bcf` (소스 지문 `c8d92a22c31ecef6`)
+- 검수 시각: 2026-12-13T02:01:40.853Z
+- 코드 버전: `d4496df64ec7` (소스 지문 `e64a266b74402d0f`)
 - 앱 버전: 0.1.0
 - **배포 판정: ✅ 배포 가능**
 
@@ -13,24 +13,24 @@
 
 | 단계 | 결과 | 소요 시간 | 비고 |
 | --- | --- | --- | --- |
-| 타입 검사 (typecheck) | ✅ 성공 | 8.4초 |  |
+| 타입 검사 (typecheck) | ✅ 성공 | 8.6초 |  |
 | 코드 규칙 검사 (lint) | ✅ 성공 | 4.4초 |  |
-| 단위·통합 테스트 (vitest) | ✅ 성공 | 71.0초 |  |
-| 운영용 빌드 (build) | ✅ 성공 | 27.6초 |  |
-| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1184.7초 |  |
+| 단위·통합 테스트 (vitest) | ✅ 성공 | 58.3초 |  |
+| 운영용 빌드 (build) | ✅ 성공 | 25.7초 |  |
+| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1159.2초 |  |
 | 실기기 검사 기록 확인 (device sign-offs) | ✅ 성공 | 0.0초 |  |
 
 ## 2. 자동 테스트 합계
 
-전체 1014건 — 통과 1014 · 실패 0 · 건너뜀 0
+전체 1021건 — 통과 1021 · 실패 0 · 건너뜀 0
 
 ## 3. 항목별 판정 합계
 
 | 판정 | 건수 |
 | --- | --- |
-| ✅ 통과 | 162 |
+| ✅ 통과 | 163 |
 | ❌ 실패 | 0 |
-| ⬜ 미실행 | 1 |
+| ⬜ 미실행 | 0 |
 | 🔑 외부 서비스 설정 필요 | 7 |
 | 📱 실기기 검사 필요 | 22 |
 
@@ -56,7 +56,7 @@
 | M16 | 자동 검수·테스트 | 7단계 | 6 | 6 | 0 | 0 | 0 | 0 |
 | M17 | 사용자 설정·즐겨찾기·최근 기록 | 1단계 | 5 | 5 | 0 | 0 | 0 | 0 |
 | M18 | 오류 로그·성능·보안 | 1단계 | 8 | 8 | 0 | 0 | 0 | 0 |
-| M19 | 배포·업데이트·버전 | 7단계 | 6 | 5 | 0 | 1 | 1 | 0 |
+| M19 | 배포·업데이트·버전 | 7단계 | 6 | 6 | 0 | 0 | 1 | 0 |
 
 ## 5. 배포 차단 사유
 
@@ -64,7 +64,6 @@
 
 참고 사항:
 
-- 핵심이 아닌 기능 1개에 아직 통과한 테스트가 없음 / 1 non-core feature(s) have no passing test yet
 - 외부 서비스·계약이 필요한 항목 7개 / 7 item(s) need an external service or contract
 - 실제 기기 확인이 남은 항목 22개 / 22 item(s) still need a real-device check
 
@@ -310,7 +309,7 @@
 | F-M19-03 | 없는 주소는 안내 화면(404)으로 처리한다 |  | ✅ 통과 | 1건 |  |
 | F-M19-04 | 운영 환경에서 필수 설정이 없으면 시작하지 않는다 | 핵심·보안 | ✅ 통과 | 8건 |  |
 | F-M19-05 | 데이터베이스 구조 변경을 자동 적용한다 |  | ✅ 통과 | 2건 |  |
-| F-M19-06 | 컨테이너·자동 빌드 구성을 제공한다 |  | ⬜ 미실행 | 0건 |  |
+| F-M19-06 | 컨테이너·자동 빌드 구성을 제공한다 |  | ✅ 통과 | 7건 |  |
 
 ## 8. 사용자 시나리오 (작업지시서 19.3)
 
@@ -436,6 +435,22 @@
 | packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
 | packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
 | packages/queue/src/queue.test.ts | M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not | passed |
+| packages/search/src/providers.test.ts | M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order | passed |
+| packages/search/src/providers.test.ts | M02 YouTube provider: requests › omits the region for countries the API does not know and retries without it when rejected | passed |
+| packages/search/src/providers.test.ts | M02 YouTube provider: requests › loads video details in batches of 50 and ignores malformed ids | passed |
+| packages/search/src/providers.test.ts | M02 YouTube provider: requests › reads the music chart of a country; a missing chart is an empty list | passed |
+| packages/search/src/providers.test.ts | M02 sample provider (development and tests) › has a valid catalog: unique 11-character ids, no real karaoke brand names | passed |
+| packages/search/src/providers.test.ts | M02 sample provider (development and tests) › finds songs by title, by performer and by both | passed |
+| packages/search/src/providers.test.ts | M02 sample provider (development and tests) › answers details, popular lists and reports quota units like the real API | passed |
+| packages/shared-types/src/shared-types.test.ts | shared-types / video › parses video ids from common YouTube link shapes | passed |
+| packages/shared-types/src/shared-types.test.ts | shared-types / video › rejects non-YouTube links and malformed ids | passed |
+| packages/shared-types/src/shared-types.test.ts | shared-types / video › derives thumbnails from the id only | passed |
+| packages/shared-types/src/shared-types.test.ts | shared-types / video › formats durations | passed |
+| packages/shared-types/src/shared-types.test.ts | shared-types / video › applies defaults and rejects invalid videos | passed |
+| packages/shared-types/src/shared-types.test.ts | shared-types / text + errors › normalizes text across scripts | passed |
+| packages/shared-types/src/shared-types.test.ts | shared-types / text + errors › round-trips AppError through JSON | passed |
+| packages/shared-types/src/shared-types.test.ts | shared-types / plain guards match the server schemas › video ids | passed |
+| packages/shared-types/src/shared-types.test.ts | shared-types / plain guards match the server schemas › country codes and language tags | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › keeps a well-formed entry | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › unknown details are replaced by neutral values | passed |
 | packages/pronunciation/src/api.test.ts | reading converted lyrics › keeps a well-formed answer | passed |
@@ -475,21 +490,5 @@
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › ウィンク → winku / 윙쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › つづく → tsuzuku / 츠즈쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | operator corrections and unreadable words › a word the dictionary cannot read stays as written and is reported | passed |
-| packages/search/src/providers.test.ts | M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order | passed |
-| packages/search/src/providers.test.ts | M02 YouTube provider: requests › omits the region for countries the API does not know and retries without it when rejected | passed |
-| packages/search/src/providers.test.ts | M02 YouTube provider: requests › loads video details in batches of 50 and ignores malformed ids | passed |
-| packages/search/src/providers.test.ts | M02 YouTube provider: requests › reads the music chart of a country; a missing chart is an empty list | passed |
-| packages/search/src/providers.test.ts | M02 sample provider (development and tests) › has a valid catalog: unique 11-character ids, no real karaoke brand names | passed |
-| packages/search/src/providers.test.ts | M02 sample provider (development and tests) › finds songs by title, by performer and by both | passed |
-| packages/search/src/providers.test.ts | M02 sample provider (development and tests) › answers details, popular lists and reports quota units like the real API | passed |
-| packages/shared-types/src/shared-types.test.ts | shared-types / video › parses video ids from common YouTube link shapes | passed |
-| packages/shared-types/src/shared-types.test.ts | shared-types / video › rejects non-YouTube links and malformed ids | passed |
-| packages/shared-types/src/shared-types.test.ts | shared-types / video › derives thumbnails from the id only | passed |
-| packages/shared-types/src/shared-types.test.ts | shared-types / video › formats durations | passed |
-| packages/shared-types/src/shared-types.test.ts | shared-types / video › applies defaults and rejects invalid videos | passed |
-| packages/shared-types/src/shared-types.test.ts | shared-types / text + errors › normalizes text across scripts | passed |
-| packages/shared-types/src/shared-types.test.ts | shared-types / text + errors › round-trips AppError through JSON | passed |
-| packages/shared-types/src/shared-types.test.ts | shared-types / plain guards match the server schemas › video ids | passed |
-| packages/shared-types/src/shared-types.test.ts | shared-types / plain guards match the server schemas › country codes and language tags | passed |
 | packages/ui/src/ui.test.ts | ui / cn › joins truthy class names | passed |
 

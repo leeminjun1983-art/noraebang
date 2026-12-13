@@ -75,7 +75,7 @@ docker run -d --env-file .env -p 4000:4000 -v gk-data:/app/data global-karaoke
 | 중계(TURN) 서버 | 서로 다른 통신망 사이에서 휴대폰 마이크가 연결되지 않을 수 있음 |
 | 외부 광고 제공자 계정 | 자체 안내 문구만 표시 |
 | 번역 원어민 검토 | 15개 언어가 AI 번역 상태로 남음 |
-| 실제 기기 확인 23개 항목 | [docs/DEVICE_TESTS.md](docs/DEVICE_TESTS.md)의 항목이 "실기기 검사 필요"로 남음 |
+| 실제 기기 확인 22개 항목 | [docs/DEVICE_TESTS.md](docs/DEVICE_TESTS.md)의 항목이 "실기기 검사 필요"로 남음 |
 
 ## 검수
 
