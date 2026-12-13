@@ -32,6 +32,7 @@ import {
   type QaReport,
   type TestResult,
 } from '@gk/quality-check';
+import { describeFailure, packageBin } from './lib/bin.mjs';
 import { GENERATED_PATHS, sourceFingerprint } from './lib/fingerprint.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -45,12 +46,23 @@ const docsOnly = process.argv.includes('--docs-only');
 
 const steps: QaReport['steps'] = [];
 
-function runStep(name: string, command: string, args: string[]): boolean {
+/**
+ * One step = one or more Node.js scripts run one after the other (the step fails at the first that fails).
+ * Tools are started with this Node.js program itself, not through `pnpm`, which is a batch file on
+ * Windows and cannot be spawned without a shell.
+ */
+function runStep(name: string, commands: Array<{ script: string; args?: string[] }>): boolean {
   const started = Date.now();
   console.log(`\n━━━ ${name} ━━━`);
-  const result = spawnSync(command, args, { cwd: ROOT, stdio: 'inherit', env: { ...process.env, FORCE_COLOR: process.env.FORCE_COLOR ?? '1' } });
-  const ok = result.status === 0;
-  const detail = result.error ? result.error.message : `exit code ${result.status ?? result.signal}`;
+  let detail = '';
+  for (const { script, args = [] } of commands) {
+    const result = spawnSync(process.execPath, [script, ...args], { cwd: ROOT, stdio: 'inherit', env: { ...process.env, FORCE_COLOR: process.env.FORCE_COLOR ?? '1' } });
+    if (result.status !== 0) {
+      detail = describeFailure(result);
+      break;
+    }
+  }
+  const ok = detail === '';
   steps.push({ name, ok, durationMs: Date.now() - started, ...(ok ? {} : { detail }) });
   return ok;
 }
@@ -121,12 +133,20 @@ function main(): number {
   mkdirSync(RAW_DIR, { recursive: true });
   mkdirSync(QA_DIR, { recursive: true });
 
-  runStep('타입 검사 (typecheck)', 'pnpm', ['typecheck']);
-  runStep('코드 규칙 검사 (lint)', 'pnpm', ['lint']);
-  runStep('단위·통합 테스트 (vitest)', 'pnpm', ['exec', 'vitest', 'run', '--reporter=default', '--reporter=json', `--outputFile.json=${VITEST_JSON}`]);
-  const built = runStep('운영용 빌드 (build)', 'node', ['scripts/build.mjs']);
+  const tsc = packageBin(ROOT, 'typescript', 'tsc');
+  // The same three projects as `pnpm typecheck`.
+  runStep('타입 검사 (typecheck)', [
+    { script: tsc, args: ['--noEmit', '-p', 'tsconfig.json'] },
+    { script: tsc, args: ['--noEmit', '-p', 'apps/web/tsconfig.json'] },
+    { script: tsc, args: ['--noEmit', '-p', 'apps/admin/tsconfig.json'] },
+  ]);
+  runStep('코드 규칙 검사 (lint)', [{ script: packageBin(ROOT, 'eslint'), args: ['.'] }]);
+  runStep('단위·통합 테스트 (vitest)', [
+    { script: packageBin(ROOT, 'vitest'), args: ['run', '--reporter=default', '--reporter=json', `--outputFile.json=${VITEST_JSON}`] },
+  ]);
+  const built = runStep('운영용 빌드 (build)', [{ script: resolve(ROOT, 'scripts/build.mjs') }]);
   if (built) {
-    runStep('브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright)', 'pnpm', ['exec', 'playwright', 'test']);
+    runStep('브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright)', [{ script: packageBin(ROOT, '@playwright/test', 'playwright'), args: ['test'] }]);
   } else {
     // Testing a stale build would produce results for the wrong code.
     steps.push({ name: '브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright)', ok: false, durationMs: 0, detail: 'not run: the build failed' });

@@ -31,8 +31,11 @@ pnpm dev
 
 ```bash
 pnpm build                  # 사용자 화면·관리자 화면(정적 파일) + 서버 묶음 생성
-NODE_ENV=production pnpm start
+NODE_ENV=production pnpm start   # Windows에서는 .env에 NODE_ENV=production 을 적고  pnpm start
 ```
+
+- 서버가 켜지면 `[ready] Karaoke server is running: http://localhost:4000/` 줄이 나옵니다. `GET /api/health`가 `{"ok":true,…}`로 답하는지 확인하세요. 이 주소가 "페이지를 찾을 수 없습니다" 화면을 보여 주면 노래방 서버가 아닌 다른 프로그램(정적 파일 서버 등)이 그 포트에 떠 있는 것입니다. `apps/web/out`만 따로 여는 방식으로는 검색·가사·룸·관리자 화면이 동작하지 않습니다.
+- **Windows**: 빌드·개발·검수 스크립트는 `pnpm` 실행 파일을 직접 띄우지 않고 Node.js로 각 도구의 스크립트를 실행합니다(Windows에서 `pnpm`은 배치 파일이라 직접 띄울 수 없어 `pnpm build`가 "exit null"로 실패하던 문제를 고쳤습니다). 수정은 Linux에서 "PATH에 node만 있는 상태"로 확인했고, **실제 Windows에서의 확인은 아직 하지 못했습니다**(실기기 항목 D-M19-01). Node.js는 22에서만 검증했습니다.
 
 - 프로세스 하나가 `PORT`(기본 4000)에서 사용자 화면(`/`), 관리자 화면(`/admin/`), API(`/api/*`)를 모두 제공합니다.
 - `pnpm start`는 셸 환경변수를 먼저 쓰고, 설정되지 않은 값만 저장소 루트의 `.env`에서 읽습니다.

@@ -11,6 +11,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { copyPoseAssets } from './copy-pose-assets.mjs';
+import { describeFailure, packageBin } from './lib/bin.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const wanted = process.argv.slice(2);
@@ -34,13 +35,14 @@ const env = {
   BUILD_TIME: process.env.BUILD_TIME || new Date().toISOString(),
 };
 
-function run(label, cwd, command, args) {
+/** Runs a Node.js script with this same Node.js program (works without a shell on every system). */
+function run(label, cwd, script, args) {
   const started = Date.now();
   console.log(`\n▶ ${label}`);
-  const result = spawnSync(command, args, { cwd, env, stdio: 'inherit' });
+  const result = spawnSync(process.execPath, [script, ...args], { cwd, env, stdio: 'inherit' });
   if (result.status !== 0) {
-    console.error(`\n✖ ${label} failed (exit ${result.status ?? result.signal})`);
-    process.exit(result.status ?? 1);
+    console.error(`\n✖ ${label} failed (${describeFailure(result)})`);
+    process.exit(result.status || 1);
   }
   console.log(`✔ ${label} (${((Date.now() - started) / 1000).toFixed(1)}s)`);
 }
@@ -80,7 +82,7 @@ for (const app of ['web', 'admin']) {
   rmSync(resolve(dir, 'out'), { recursive: true, force: true });
   // §16 — the pose estimator is served by the app itself (see scripts/copy-pose-assets.mjs).
   if (app === 'web') copyPoseAssets();
-  run(`build ${app}`, dir, 'pnpm', ['exec', 'next', 'build']);
+  run(`build ${app}`, dir, packageBin(dir, 'next'), ['build']);
   if (!existsSync(resolve(dir, 'out', 'index.html'))) {
     console.error(`✖ ${app}: export did not produce out/index.html`);
     process.exit(1);
@@ -89,7 +91,7 @@ for (const app of ['web', 'admin']) {
 }
 
 if (targets.includes('server')) {
-  run('build server', resolve(root, 'apps/server'), 'node', ['build.mjs']);
+  run('build server', resolve(root, 'apps/server'), resolve(root, 'apps/server/build.mjs'), []);
 }
 
 console.log('\nBuild finished. Start with: pnpm start');

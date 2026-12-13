@@ -9,6 +9,8 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { copyPoseAssets } from './copy-pose-assets.mjs';
+import { packageBin } from './lib/bin.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -34,7 +36,7 @@ const processes = [
     name: 'server',
     color: 36,
     cwd: resolve(root, 'apps/server'),
-    args: ['exec', 'tsx', 'watch', 'src/index.ts'],
+    args: [packageBin(root, 'tsx'), 'watch', 'src/index.ts'],
     env: {
       NODE_ENV: 'development',
       PORT: apiPort,
@@ -43,9 +45,12 @@ const processes = [
       PGLITE_DIR: base.PGLITE_DIR ? resolve(root, base.PGLITE_DIR) : resolve(root, 'data/pglite'),
     },
   },
-  { name: 'web', color: 35, cwd: resolve(root, 'apps/web'), args: ['exec', 'next', 'dev', '-p', '3000'], env: { NEXT_PUBLIC_API_BASE: apiBase } },
-  { name: 'admin', color: 33, cwd: resolve(root, 'apps/admin'), args: ['exec', 'next', 'dev', '-p', '3100'], env: { NEXT_PUBLIC_API_BASE: apiBase } },
+  { name: 'web', color: 35, cwd: resolve(root, 'apps/web'), args: [packageBin(resolve(root, 'apps/web'), 'next'), 'dev', '-p', '3000'], env: { NEXT_PUBLIC_API_BASE: apiBase } },
+  { name: 'admin', color: 33, cwd: resolve(root, 'apps/admin'), args: [packageBin(resolve(root, 'apps/admin'), 'next'), 'dev', '-p', '3100'], env: { NEXT_PUBLIC_API_BASE: apiBase } },
 ];
+
+// The camera-analysis program files are served by the web app itself (see scripts/copy-pose-assets.mjs).
+copyPoseAssets();
 
 const children = [];
 let stopping = false;
@@ -58,7 +63,8 @@ function stop(code) {
 }
 
 for (const spec of processes) {
-  const child = spawn('pnpm', spec.args, { cwd: spec.cwd, env: { ...base, ...spec.env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  // Started with this Node.js program itself: `pnpm` is a batch file on Windows and cannot be spawned directly.
+  const child = spawn(process.execPath, spec.args, { cwd: spec.cwd, env: { ...base, ...spec.env }, stdio: ['ignore', 'pipe', 'pipe'] });
   children.push(child);
   const prefix = `\u001b[${spec.color}m[${spec.name}]\u001b[0m `;
   const forward = (stream, target) => {
@@ -71,6 +77,10 @@ for (const spec of processes) {
   };
   forward(child.stdout, process.stdout);
   forward(child.stderr, process.stderr);
+  child.on('error', (error) => {
+    console.error(`${prefix}could not start: ${error.message}`);
+    stop(1);
+  });
   child.on('exit', (code) => {
     if (!stopping) console.error(`${prefix}stopped (exit ${code}) — shutting the others down`);
     stop(code ?? 1);

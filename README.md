@@ -49,8 +49,19 @@ pnpm dev                 # 사용자 화면 http://localhost:3000 · 관리자 h
 
 ```bash
 pnpm build
-NODE_ENV=production pnpm start    # http://localhost:4000 (관리자: /admin/)
+pnpm start    # http://localhost:4000 (관리자: /admin/) — 실제 운영에서는 .env에 NODE_ENV=production
 ```
+
+서버가 켜지면 창에 `[ready] Karaoke server is running: http://localhost:4000/` 이 나옵니다.
+브라우저에서 `http://localhost:4000/api/health` 를 열어 `{"ok":true,…}` 글자가 보이면 정상입니다.
+이 주소에서 "페이지를 찾을 수 없습니다" 화면이 나오면 노래방 서버가 아니라 화면 파일만 보여 주는
+다른 프로그램이 켜져 있는 것입니다(검색·가사·룸·관리자 화면이 모두 동작하지 않습니다).
+`apps/web/out` 폴더를 `serve` 같은 프로그램으로 여는 방식은 쓰지 마세요.
+
+**Windows**: 위 명령을 명령 프롬프트(cmd)나 PowerShell에서 그대로 씁니다. `cp .env.example .env` 대신
+`copy .env.example .env` 를 쓰고, `NODE_ENV=production pnpm start` 처럼 앞에 값을 붙이는 방식은 Windows에서
+동작하지 않으므로 값은 `.env` 파일에 적습니다. Windows에서의 실행은 개발 환경(Linux)에서 직접 확인하지
+못했습니다 — [docs/DEVICE_TESTS.md](docs/DEVICE_TESTS.md)의 D-M19-01 항목(테스트 미완료).
 
 컨테이너로 실행:
 
@@ -75,7 +86,7 @@ docker run -d --env-file .env -p 4000:4000 -v gk-data:/app/data global-karaoke
 | 중계(TURN) 서버 | 서로 다른 통신망 사이에서 휴대폰 마이크가 연결되지 않을 수 있음 |
 | 외부 광고 제공자 계정 | 자체 안내 문구만 표시 |
 | 번역 원어민 검토 | 15개 언어가 AI 번역 상태로 남음 |
-| 실제 기기 확인 22개 항목 | [docs/DEVICE_TESTS.md](docs/DEVICE_TESTS.md)의 항목이 "실기기 검사 필요"로 남음 |
+| 실제 기기 확인 23개 항목 | [docs/DEVICE_TESTS.md](docs/DEVICE_TESTS.md)의 항목이 "실기기 검사 필요"로 남음 |
 
 ## 검수
 
