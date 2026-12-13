@@ -2,10 +2,10 @@
 
 > 이 문서는 자동으로 만들어집니다 (`pnpm qa`). 직접 고치지 마세요 — 다음 검수 때 덮어씁니다.
 
-- 검수 시각: 2026-12-12T23:48:38.005Z
-- 코드 버전: `9209f6098fa4` (소스 지문 `e862f3511afb4fd5`)
+- 검수 시각: 2026-12-13T01:27:31.866Z
+- 코드 버전: `67cc87727bcf` (소스 지문 `c8d92a22c31ecef6`)
 - 앱 버전: 0.1.0
-- **배포 판정: ⛔ 배포 차단 (사유 2건)**
+- **배포 판정: ✅ 배포 가능**
 
 판정 표시: ✅ 통과 · ❌ 실패 · ⬜ 미실행(아직 구현되지 않았거나 테스트가 없음) · 🔑 외부 서비스 설정 필요 · 📱 실기기 검사 필요
 
@@ -13,32 +13,32 @@
 
 | 단계 | 결과 | 소요 시간 | 비고 |
 | --- | --- | --- | --- |
-| 타입 검사 (typecheck) | ✅ 성공 | 9.9초 |  |
-| 코드 규칙 검사 (lint) | ✅ 성공 | 4.3초 |  |
-| 단위·통합 테스트 (vitest) | ✅ 성공 | 62.2초 |  |
-| 운영용 빌드 (build) | ✅ 성공 | 14.6초 |  |
-| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 380.7초 |  |
+| 타입 검사 (typecheck) | ✅ 성공 | 8.4초 |  |
+| 코드 규칙 검사 (lint) | ✅ 성공 | 4.4초 |  |
+| 단위·통합 테스트 (vitest) | ✅ 성공 | 71.0초 |  |
+| 운영용 빌드 (build) | ✅ 성공 | 27.6초 |  |
+| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1184.7초 |  |
 | 실기기 검사 기록 확인 (device sign-offs) | ✅ 성공 | 0.0초 |  |
 
 ## 2. 자동 테스트 합계
 
-전체 930건 — 통과 930 · 실패 0 · 건너뜀 0
+전체 1014건 — 통과 1014 · 실패 0 · 건너뜀 0
 
 ## 3. 항목별 판정 합계
 
 | 판정 | 건수 |
 | --- | --- |
-| ✅ 통과 | 148 |
+| ✅ 통과 | 162 |
 | ❌ 실패 | 0 |
-| ⬜ 미실행 | 15 |
+| ⬜ 미실행 | 1 |
 | 🔑 외부 서비스 설정 필요 | 7 |
-| 📱 실기기 검사 필요 | 21 |
+| 📱 실기기 검사 필요 | 22 |
 
 ## 4. 모듈별 현황
 
 | 모듈 | 이름 | 개발 단계 | 기능 수 | 통과 | 실패 | 미실행 | 외부 설정 필요 | 실기기 필요 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| M01 | 국가·언어 자동 감지 | 1단계 | 5 | 4 | 0 | 1 | 0 | 0 |
+| M01 | 국가·언어 자동 감지 | 1단계 | 5 | 5 | 0 | 0 | 0 | 1 |
 | M02 | 글로벌 노래 검색 | 2단계 | 12 | 12 | 0 | 0 | 2 | 0 |
 | M03 | YouTube 영상 재생 | 2단계 | 7 | 7 | 0 | 0 | 0 | 4 |
 | M04 | 예약 대기열 | 2단계 | 9 | 9 | 0 | 0 | 0 | 1 |
@@ -46,13 +46,13 @@
 | M06 | 국가별 발음 가사 | 3단계 | 13 | 13 | 0 | 0 | 0 | 1 |
 | M07 | TV 연결·QR 리모컨 | 4단계 | 8 | 8 | 0 | 0 | 0 | 5 |
 | M08 | 다중 사용자 룸 | 4단계 | 8 | 8 | 0 | 0 | 0 | 2 |
-| M09 | 휴대폰 무선 마이크 (실험) | 6단계 | 5 | 0 | 0 | 5 | 1 | 2 |
-| M10 | 차량 블루투스 모드 | 6단계 | 4 | 0 | 0 | 4 | 0 | 2 |
+| M09 | 휴대폰 무선 마이크 (실험) | 6단계 | 5 | 5 | 0 | 0 | 1 | 2 |
+| M10 | 차량 블루투스 모드 | 6단계 | 4 | 4 | 0 | 0 | 0 | 2 |
 | M11 | 디자인 스킨 | 1단계 | 6 | 6 | 0 | 0 | 0 | 1 |
 | M12 | 댄스 코치 | 5단계 | 13 | 13 | 0 | 0 | 1 | 1 |
 | M13 | 댄스 캐릭터 | 5단계 | 5 | 5 | 0 | 0 | 0 | 1 |
 | M14 | 관리자 대시보드 | 1단계 | 11 | 11 | 0 | 0 | 0 | 0 |
-| M15 | 광고·수익화 | 6단계 | 4 | 0 | 0 | 4 | 1 | 0 |
+| M15 | 광고·수익화 | 6단계 | 4 | 4 | 0 | 0 | 1 | 0 |
 | M16 | 자동 검수·테스트 | 7단계 | 6 | 6 | 0 | 0 | 0 | 0 |
 | M17 | 사용자 설정·즐겨찾기·최근 기록 | 1단계 | 5 | 5 | 0 | 0 | 0 | 0 |
 | M18 | 오류 로그·성능·보안 | 1단계 | 8 | 8 | 0 | 0 | 0 | 0 |
@@ -60,16 +60,13 @@
 
 ## 5. 배포 차단 사유
 
-| 사유 | 내용 |
-| --- | --- |
-| 보안 관련 기능이 아직 검증되지 않음 | F-M15-02 광고는 플레이어와 조작 버튼을 가리지 않는다 |
-| 핵심 기능이 아직 검증되지 않음 | F-M15-03 광고 제공자가 없어도 서비스가 정상 동작한다 |
+없음
 
 참고 사항:
 
-- 핵심이 아닌 기능 13개에 아직 통과한 테스트가 없음 / 13 non-core feature(s) have no passing test yet
+- 핵심이 아닌 기능 1개에 아직 통과한 테스트가 없음 / 1 non-core feature(s) have no passing test yet
 - 외부 서비스·계약이 필요한 항목 7개 / 7 item(s) need an external service or contract
-- 실제 기기 확인이 남은 항목 21개 / 21 item(s) still need a real-device check
+- 실제 기기 확인이 남은 항목 22개 / 22 item(s) still need a real-device check
 
 ## 6. 실패 기록
 
@@ -81,11 +78,11 @@
 
 | 번호 | 기능 | 구분 | 판정 | 연결된 테스트 | 비고 |
 | --- | --- | --- | --- | --- | --- |
-| F-M01-01 | 브라우저 언어로 화면 언어를 자동 선택한다 (미지원 언어는 영어) | 핵심 | ✅ 통과 | 9건 |  |
+| F-M01-01 | 브라우저 언어로 화면 언어를 자동 선택한다 (미지원 언어는 영어) | 핵심 | ✅ 통과 | 11건 |  |
 | F-M01-02 | 국가 추정은 검색 우선순위의 보조 신호로만 쓰고, 사용자가 검색 국가를 바꿀 수 있다 |  | ✅ 통과 | 7건 |  |
-| F-M01-03 | 사용자가 언어를 직접 바꿀 수 있고 선택이 유지된다 |  | ✅ 통과 | 4건 |  |
-| F-M01-04 | 제공하는 모든 언어의 번역이 빠짐없이 존재한다 |  | ✅ 통과 | 6건 |  |
-| F-M01-05 | 오른쪽에서 왼쪽으로 쓰는 언어의 화면 방향을 지원한다 |  | ⬜ 미실행 | 0건 |  |
+| F-M01-03 | 사용자가 언어를 직접 바꿀 수 있고 선택이 유지된다 |  | ✅ 통과 | 5건 |  |
+| F-M01-04 | 제공하는 모든 언어의 번역이 빠짐없이 존재한다 |  | ✅ 통과 | 39건 |  |
+| F-M01-05 | 오른쪽에서 왼쪽으로 쓰는 언어의 화면 방향을 지원한다 |  | ✅ 통과 | 4건 |  |
 
 ### M02 글로벌 노래 검색
 
@@ -191,20 +188,20 @@
 
 | 번호 | 기능 | 구분 | 판정 | 연결된 테스트 | 비고 |
 | --- | --- | --- | --- | --- | --- |
-| F-M09-01 | 마이크 권한 요청, 켜기·끄기, 연결 상태 표시 |  | ⬜ 미실행 | 0건 |  |
-| F-M09-02 | 지연 시간을 측정해 보여주고, 지연이 크면 실시간 품질을 보장하지 않는다고 알린다 |  | ⬜ 미실행 | 0건 |  |
-| F-M09-03 | 하울링 주의 안내 |  | ⬜ 미실행 | 0건 |  |
-| F-M09-04 | 지원되지 않는 환경을 감지하고 일반 노래방으로 계속 사용할 수 있다 |  | ⬜ 미실행 | 0건 |  |
-| F-M09-05 | 룸을 통한 WebRTC 연결 신호 교환 |  | ⬜ 미실행 | 0건 |  |
+| F-M09-01 | 마이크 권한 요청, 켜기·끄기, 연결 상태 표시 |  | ✅ 통과 | 7건 |  |
+| F-M09-02 | 지연 시간을 측정해 보여주고, 지연이 크면 실시간 품질을 보장하지 않는다고 알린다 |  | ✅ 통과 | 4건 |  |
+| F-M09-03 | 하울링 주의 안내 |  | ✅ 통과 | 1건 |  |
+| F-M09-04 | 지원되지 않는 환경을 감지하고 일반 노래방으로 계속 사용할 수 있다 |  | ✅ 통과 | 8건 |  |
+| F-M09-05 | 룸을 통한 WebRTC 연결 신호 교환 |  | ✅ 통과 | 5건 |  |
 
 ### M10 차량 블루투스 모드
 
 | 번호 | 기능 | 구분 | 판정 | 연결된 테스트 | 비고 |
 | --- | --- | --- | --- | --- | --- |
-| F-M10-01 | 큰 버튼 화면에서 검색·예약·재생 제어·현재 곡 확인 |  | ⬜ 미실행 | 0건 |  |
-| F-M10-02 | 운전자 안전 안내를 확인해야 시작한다 |  | ⬜ 미실행 | 0건 |  |
-| F-M10-03 | 잠금 화면·백그라운드 재생 제한을 알리고 블루투스를 제어한다고 표시하지 않는다 |  | ⬜ 미실행 | 0건 |  |
-| F-M10-04 | 지원 기기에서 화면 꺼짐을 방지한다 |  | ⬜ 미실행 | 0건 |  |
+| F-M10-01 | 큰 버튼 화면에서 검색·예약·재생 제어·현재 곡 확인 |  | ✅ 통과 | 3건 |  |
+| F-M10-02 | 운전자 안전 안내를 확인해야 시작한다 |  | ✅ 통과 | 2건 |  |
+| F-M10-03 | 잠금 화면·백그라운드 재생 제한을 알리고 블루투스를 제어한다고 표시하지 않는다 |  | ✅ 통과 | 2건 |  |
+| F-M10-04 | 지원 기기에서 화면 꺼짐을 방지한다 |  | ✅ 통과 | 3건 |  |
 
 ### M11 디자인 스킨
 
@@ -250,10 +247,10 @@
 | 번호 | 기능 | 구분 | 판정 | 연결된 테스트 | 비고 |
 | --- | --- | --- | --- | --- | --- |
 | F-M14-01 | 관리자 화면은 인증이 필요하다 (기본 계정 없음, 반복 실패 시 잠금) | 핵심·보안 | ✅ 통과 | 9건 |  |
-| F-M14-02 | 설정 입력값을 검증한다 |  | ✅ 통과 | 15건 |  |
+| F-M14-02 | 설정 입력값을 검증한다 |  | ✅ 통과 | 17건 |  |
 | F-M14-03 | 설정 변경이 서비스에 반영된다 |  | ✅ 통과 | 13건 |  |
-| F-M14-04 | 설정 변경 이력을 남긴다 |  | ✅ 통과 | 5건 |  |
-| F-M14-05 | 잘못된 설정은 저장되지 않고, 저장된 값이 손상돼도 기본값으로 동작한다 | 핵심 | ✅ 통과 | 10건 |  |
+| F-M14-04 | 설정 변경 이력을 남긴다 |  | ✅ 통과 | 6건 |  |
+| F-M14-05 | 잘못된 설정은 저장되지 않고, 저장된 값이 손상돼도 기본값으로 동작한다 | 핵심 | ✅ 통과 | 11건 |  |
 | F-M14-06 | 기본값으로 복원할 수 있다 |  | ✅ 통과 | 1건 |  |
 | F-M14-07 | 관리자 화면을 휴대폰 크기에서도 쓸 수 있다 |  | ✅ 통과 | 4건 |  |
 | F-M14-08 | 기능별 완료 상태와 검수 결과를 관리자 화면에 표시한다 |  | ✅ 통과 | 6건 |  |
@@ -265,10 +262,10 @@
 
 | 번호 | 기능 | 구분 | 판정 | 연결된 테스트 | 비고 |
 | --- | --- | --- | --- | --- | --- |
-| F-M15-01 | 관리자가 광고 영역과 자체 홍보 문구를 관리한다 |  | ⬜ 미실행 | 0건 |  |
-| F-M15-02 | 광고는 플레이어와 조작 버튼을 가리지 않는다 | 보안 | ⬜ 미실행 | 0건 |  |
-| F-M15-03 | 광고 제공자가 없어도 서비스가 정상 동작한다 | 핵심 | ⬜ 미실행 | 0건 |  |
-| F-M15-04 | 외부 광고 제공자는 설정된 경우에만 불러온다 |  | ⬜ 미실행 | 0건 |  |
+| F-M15-01 | 관리자가 광고 영역과 자체 홍보 문구를 관리한다 |  | ✅ 통과 | 5건 |  |
+| F-M15-02 | 광고는 플레이어와 조작 버튼을 가리지 않는다 | 보안 | ✅ 통과 | 3건 |  |
+| F-M15-03 | 광고 제공자가 없어도 서비스가 정상 동작한다 | 핵심 | ✅ 통과 | 3건 |  |
+| F-M15-04 | 외부 광고 제공자는 설정된 경우에만 불러온다 |  | ✅ 통과 | 2건 |  |
 
 ### M16 자동 검수·테스트
 
@@ -380,11 +377,12 @@
 | D-M10-02 | 잠금 화면·백그라운드 재생 제한 | 📱 실기기 검사 필요 |  |
 | D-M12-01 | 카메라 동작 분석 (실제 카메라) | 📱 실기기 검사 필요 |  |
 | D-M13-01 | 저사양 휴대폰에서 3D 캐릭터 성능 | 📱 실기기 검사 필요 |  |
+| D-M01-01 | 번역 문구와 오른쪽→왼쪽 화면 (원어민 확인) | 📱 실기기 검사 필요 |  |
 | D-M11-01 | 태블릿 가로·세로 화면 | 📱 실기기 검사 필요 |  |
 
 ## 11. 기능 번호와 연결되지 않은 테스트
 
-기능 번호 없이 실행된 테스트: 103건
+기능 번호 없이 실행된 테스트: 106건
 
 | 파일 | 테스트 | 결과 |
 | --- | --- | --- |
@@ -402,6 +400,8 @@
 | tests/integration/lyrics.test.ts | M06 pronunciation lyrics through the API › refuses new suggestions while too many wait for a decision | passed |
 | tests/integration/lyrics.test.ts | M06 pronunciation lyrics through the API › only the operator can convert free text; visitors can only read registered lyrics | passed |
 | tests/integration/search.test.ts | M02 search API with the sample catalog › can be switched off by the operator without affecting "add by link" | passed |
+| packages/advertising/src/advertising.test.ts | M15 house promotions › the items of a slot take turns | passed |
+| packages/advertising/src/advertising.test.ts | M15 house promotions › the built-in promotions name slots that exist | passed |
 | packages/dance-coach/src/rig-motion.test.ts | common rig › keeps every bone at its length in every pose, for different bodies | passed |
 | packages/dance-coach/src/rig-motion.test.ts | common rig › stands on the floor: the lower foot is at foot height, a jump lifts it | passed |
 | packages/dance-coach/src/rig-motion.test.ts | common rig › has its left side at +x and raises an arm sideways | passed |
@@ -434,6 +434,8 @@
 | packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word | passed |
 | packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › gives the plain words and where each reading applies | passed |
 | packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
+| packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
+| packages/queue/src/queue.test.ts | M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › keeps a well-formed entry | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › unknown details are replaced by neutral values | passed |
 | packages/pronunciation/src/api.test.ts | reading converted lyrics › keeps a well-formed answer | passed |
@@ -473,7 +475,6 @@
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › ウィンク → winku / 윙쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › つづく → tsuzuku / 츠즈쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | operator corrections and unreadable words › a word the dictionary cannot read stays as written and is reported | passed |
-| packages/queue/src/queue.test.ts | M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › omits the region for countries the API does not know and retries without it when rejected | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › loads video details in batches of 50 and ignores malformed ids | passed |

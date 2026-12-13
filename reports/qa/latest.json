@@ -1,33 +1,33 @@
 {
- "generatedAt": "2026-12-12T23:48:38.005Z",
- "codeVersion": "9209f6098fa4",
+ "generatedAt": "2026-12-13T01:27:31.866Z",
+ "codeVersion": "67cc87727bcf",
  "appVersion": "0.1.0",
- "sourceFingerprint": "e862f3511afb4fd5",
+ "sourceFingerprint": "c8d92a22c31ecef6",
  "steps": [
   {
    "name": "타입 검사 (typecheck)",
    "ok": true,
-   "durationMs": 9857
+   "durationMs": 8382
   },
   {
    "name": "코드 규칙 검사 (lint)",
    "ok": true,
-   "durationMs": 4282
+   "durationMs": 4387
   },
   {
    "name": "단위·통합 테스트 (vitest)",
    "ok": true,
-   "durationMs": 62200
+   "durationMs": 71041
   },
   {
    "name": "운영용 빌드 (build)",
    "ok": true,
-   "durationMs": 14631
+   "durationMs": 27593
   },
   {
    "name": "브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright)",
    "ok": true,
-   "durationMs": 380685
+   "durationMs": 1184743
   },
   {
    "name": "실기기 검사 기록 확인 (device sign-offs)",
@@ -36,17 +36,17 @@
   }
  ],
  "totals": {
-  "tests": 930,
-  "passed": 930,
+  "tests": 1014,
+  "passed": 1014,
   "failed": 0,
   "skipped": 0
  },
  "counts": {
-  "pass": 148,
+  "pass": 162,
   "fail": 0,
-  "not_run": 15,
+  "not_run": 1,
   "needs_external": 7,
-  "needs_device": 21
+  "needs_device": 22
  },
  "items": [
   {
@@ -107,6 +107,18 @@
      "runner": "playwright",
      "file": "tests/e2e/foundation.spec.ts",
      "title": "first visit and language [M01] › the language-neutral entry page redirects without the server redirect [F-M01-01]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/locales.spec.ts",
+     "title": "languages [M01] › the browser language picks the matching translation, including regional variants [F-M01-01][F-M01-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/locales.spec.ts",
+     "title": "languages [M01] › a Traditional Chinese browser opens the Traditional Chinese pages without the server redirect [F-M01-01]",
      "status": "passed"
     },
     {
@@ -208,6 +220,12 @@
      "file": "tests/e2e/foundation.spec.ts",
      "title": "first visit and language [M01] › the user can change the language and the choice is remembered [F-M01-03][S02]",
      "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/locales.spec.ts",
+     "title": "languages [M01] › the language picker lists every language under its own name [F-M01-03][F-M01-04]",
+     "status": "passed"
     }
    ]
   },
@@ -256,7 +274,205 @@
     {
      "runner": "vitest",
      "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › ja: same keys as en",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › ja: placeholders match en and no value is empty",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › zh-CN: same keys as en",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › zh-CN: placeholders match en and no value is empty",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › zh-TW: same keys as en",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › zh-TW: placeholders match en and no value is empty",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › es: same keys as en",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › es: placeholders match en and no value is empty",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › pt: same keys as en",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › pt: placeholders match en and no value is empty",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › fr: same keys as en",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › fr: placeholders match en and no value is empty",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › de: same keys as en",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › de: placeholders match en and no value is empty",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › ru: same keys as en",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › ru: placeholders match en and no value is empty",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › tr: same keys as en",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › tr: placeholders match en and no value is empty",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › ar: same keys as en",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › ar: placeholders match en and no value is empty",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › he: same keys as en",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › he: placeholders match en and no value is empty",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › hi: same keys as en",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › hi: placeholders match en and no value is empty",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › id: same keys as en",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › id: placeholders match en and no value is empty",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › vi: same keys as en",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › vi: placeholders match en and no value is empty",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › th: same keys as en",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
+     "title": "M01 message catalogs [F-M01-04] › th: placeholders match en and no value is empty",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/i18n/src/locale-completeness.test.ts",
      "title": "M01 getMessages [F-M01-04] › returns a complete catalog for every locale, and English for unknown ones",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/locales.spec.ts",
+     "title": "languages [M01] › every offered language opens with its own text, direction and no sideways scrolling [F-M01-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/locales.spec.ts",
+     "title": "languages [M01] › the language picker lists every language under its own name [F-M01-03][F-M01-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/locales.spec.ts",
+     "title": "languages [M01] › the browser language picks the matching translation, including regional variants [F-M01-01][F-M01-04]",
      "status": "passed"
     }
    ]
@@ -269,10 +485,35 @@
     "ko": "오른쪽에서 왼쪽으로 쓰는 언어의 화면 방향을 지원한다",
     "en": "Right-to-left languages are laid out correctly"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/locales.spec.ts",
+     "title": "right-to-left languages [M01] › there are right-to-left languages on offer [F-M01-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/locales.spec.ts",
+     "title": "right-to-left languages [M01] › ar: the screen is mirrored and searching, reserving and playing work [F-M01-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/locales.spec.ts",
+     "title": "right-to-left languages [M01] › he: the screen is mirrored and searching, reserving and playing work [F-M01-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/locales.spec.ts",
+     "title": "right-to-left languages [M01] › the wide layout is mirrored too and the TV screen opens right-to-left [F-M01-05]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M02-01",
@@ -4960,10 +5201,53 @@
     "ko": "마이크 권한 요청, 켜기·끄기, 연결 상태 표시",
     "en": "Microphone permission, on / off and connection status"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/microphone/src/microphone.test.ts",
+     "title": "M09 permission, on / off and connection status [F-M09-01] › asks for the microphone, connects to the screen and both ends say \"connected\"",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/microphone/src/microphone.test.ts",
+     "title": "M09 permission, on / off and connection status [F-M09-01] › turning it off releases the microphone, closes the connection and tells the screen",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/microphone/src/microphone.test.ts",
+     "title": "M09 permission, on / off and connection status [F-M09-01] › a refused permission and a missing microphone are told apart, and nothing stays open",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/microphone/src/microphone.test.ts",
+     "title": "M09 permission, on / off and connection status [F-M09-01] › muting keeps the connection and silences the microphone",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/microphone.spec.ts",
+     "title": "Phone microphone [M09] › a phone turns its microphone on after the warnings, the TV plays it, the delay is shown, and off means off [F-M09-01][F-M09-02][F-M09-03][F-M09-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/microphone.spec.ts",
+     "title": "Phone microphone [M09] › the screen can end a microphone, and a phone that leaves takes its microphone with it [F-M09-01]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/microphone.spec.ts",
+     "title": "Phone microphone in the dashboard [M09][M14] › the operator sees the limits, sets how many microphones a screen plays, and a wrong STUN address is refused [F-M09-01][F-M14-05]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M09-02",
@@ -4973,10 +5257,35 @@
     "ko": "지연 시간을 측정해 보여주고, 지연이 크면 실시간 품질을 보장하지 않는다고 알린다",
     "en": "Latency is measured and shown; high latency is disclosed"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/microphone/src/microphone.test.ts",
+     "title": "M09 delay is measured and told honestly [F-M09-02] › estimates from the round trip and the buffer of the screen, never below what devices add",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/microphone/src/microphone.test.ts",
+     "title": "M09 delay is measured and told honestly [F-M09-02] › the phone shows the measured delay once connected, and a slow connection is graded \"poor\"",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/microphone.spec.ts",
+     "title": "Phone microphone [M09] › a phone turns its microphone on after the warnings, the TV plays it, the delay is shown, and off means off [F-M09-01][F-M09-02][F-M09-03][F-M09-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/microphone.spec.ts",
+     "title": "Phone microphone [M09] › a large delay is said in words: not suitable for real-time singing [F-M09-02]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M09-03",
@@ -4986,10 +5295,17 @@
     "ko": "하울링 주의 안내",
     "en": "Feedback (howling) warning"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/microphone.spec.ts",
+     "title": "Phone microphone [M09] › a phone turns its microphone on after the warnings, the TV plays it, the delay is shown, and off means off [F-M09-01][F-M09-02][F-M09-03][F-M09-05]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M09-04",
@@ -4999,10 +5315,59 @@
     "ko": "지원되지 않는 환경을 감지하고 일반 노래방으로 계속 사용할 수 있다",
     "en": "Unsupported environments are detected and normal karaoke keeps working"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/microphone/src/microphone.test.ts",
+     "title": "M09 unsupported environments [F-M09-04] › names what is missing: a secure page, the microphone API, WebRTC",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/microphone/src/microphone.test.ts",
+     "title": "M09 unsupported environments [F-M09-04] › an unsupported phone never asks for the microphone and says why",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/microphone/src/microphone.test.ts",
+     "title": "M09 failure keeps karaoke going [F-M09-04] › no screen to talk to, a connection that never comes up, and one that breaks all end in a named failure with the microphone released",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/microphone/src/microphone.test.ts",
+     "title": "M09 failure keeps karaoke going [F-M09-04] › the screen plays only as many microphones as allowed, can end one, and forgets members who left",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/microphone/src/microphone.test.ts",
+     "title": "M09 failure keeps karaoke going [F-M09-04] › unreadable set-up messages are ignored",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/microphone.spec.ts",
+     "title": "Phone microphone [M09] › where it cannot work the phone says why, offers no button, and karaoke carries on [F-M09-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/microphone.spec.ts",
+     "title": "Phone microphone [M09] › switched off by the operator: no microphone card on phones, and the server passes nothing on [F-M09-04][F-M14-02]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/microphone.spec.ts",
+     "title": "Phone microphone in the dashboard [M09][M14] › a second phone is told the screen is busy when only one microphone is allowed [F-M09-04]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M09-05",
@@ -5012,10 +5377,41 @@
     "ko": "룸을 통한 WebRTC 연결 신호 교환",
     "en": "WebRTC signalling through the room"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M09 microphone connection set-up through the room [F-M09-05] › passes offer, answer and candidates between a phone and the screen only, unread and with the sender named",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M09 microphone connection set-up through the room [F-M09-05] › drops signals between two phones, to oneself, to someone who is not there, and malformed ones close the connection",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M09 microphone connection set-up through the room [F-M09-05] › one member cannot flood the screen: signals beyond the limit are dropped",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/rooms.test.ts",
+     "title": "M09 microphone connection set-up through the room [F-M09-05] › nothing is passed on while the operator has the microphone switched off",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/microphone.spec.ts",
+     "title": "Phone microphone [M09] › a phone turns its microphone on after the warnings, the TV plays it, the delay is shown, and off means off [F-M09-01][F-M09-02][F-M09-03][F-M09-05]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M10-01",
@@ -5025,10 +5421,29 @@
     "ko": "큰 버튼 화면에서 검색·예약·재생 제어·현재 곡 확인",
     "en": "Large-button screen for search, reservations, playback and the current song"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/car.spec.ts",
+     "title": "Car mode [M10] › search, play, reserve, control and the current song with large buttons — phone, sideways phone and car display [F-M10-01]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/car.spec.ts",
+     "title": "Car mode [M10] › the songs are the ones of this device: what was reserved on the start screen is there, and the way back keeps them [F-M10-01]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/car.spec.ts",
+     "title": "Car mode [M10] › switched off by the operator: the page says so, offers nothing to operate, and the links to it are gone [F-M10-01][F-M14-02]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M10-02",
@@ -5038,10 +5453,23 @@
     "ko": "운전자 안전 안내를 확인해야 시작한다",
     "en": "A driver safety notice must be acknowledged first"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/car-mode/src/car-mode.test.ts",
+     "title": "M10 car mode › nothing can be operated until the safety notice is acknowledged, and never while the feature is off [F-M10-02]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/car.spec.ts",
+     "title": "Car mode [M10] › nothing can be operated before the safety notice is acknowledged — on every visit [F-M10-02]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M10-03",
@@ -5051,10 +5479,23 @@
     "ko": "잠금 화면·백그라운드 재생 제한을 알리고 블루투스를 제어한다고 표시하지 않는다",
     "en": "Lock-screen / background limits are disclosed; no claim of controlling Bluetooth"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/car-mode/src/car-mode.test.ts",
+     "title": "M10 car mode › the limits are always stated: Bluetooth is not controlled, background playback stops, no microphone mix [F-M10-03]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/car.spec.ts",
+     "title": "Car mode [M10] › the limits are stated: no Bluetooth control, playback stops in the background, no microphone mix [F-M10-03]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M10-04",
@@ -5064,10 +5505,29 @@
     "ko": "지원 기기에서 화면 꺼짐을 방지한다",
     "en": "The screen is kept awake on supported devices"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/car-mode/src/car-mode.test.ts",
+     "title": "M10 car mode › keeps the screen on, asks again after the page was hidden, and gives the lock back [F-M10-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/car-mode/src/car-mode.test.ts",
+     "title": "M10 car mode › a browser without the API, or one that refuses, is reported as such and never throws [F-M10-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/car.spec.ts",
+     "title": "Car mode [M10] › the screen is kept on where the browser can, and the page says so honestly where it cannot [F-M10-04]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M11-01",
@@ -6636,6 +7096,18 @@
      "file": "tests/e2e/admin.spec.ts",
      "title": "admin dashboard [M14] › a setting change is validated, applied to the app and recorded [F-M14-02][F-M14-04][S19]",
      "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/car.spec.ts",
+     "title": "Car mode [M10] › switched off by the operator: the page says so, offers nothing to operate, and the links to it are gone [F-M10-01][F-M14-02]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/microphone.spec.ts",
+     "title": "Phone microphone [M09] › switched off by the operator: no microphone card on phones, and the server passes nothing on [F-M09-04][F-M14-02]",
+     "status": "passed"
     }
    ]
   },
@@ -6772,6 +7244,12 @@
      "file": "tests/e2e/admin.spec.ts",
      "title": "admin dashboard [M14] › a setting change is validated, applied to the app and recorded [F-M14-02][F-M14-04][S19]",
      "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/ads.spec.ts",
+     "title": "Promotion spaces [M15] › the dashboard: add a promotion, a bad link is refused, the site shows it, and the change is in the history [F-M15-01][F-M14-04]",
+     "status": "passed"
     }
    ]
   },
@@ -6845,6 +7323,12 @@
      "runner": "playwright",
      "file": "tests/e2e/admin.spec.ts",
      "title": "admin dashboard [M14] › invalid settings are rejected and nothing changes [F-M14-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/microphone.spec.ts",
+     "title": "Phone microphone in the dashboard [M09][M14] › the operator sees the limits, sets how many microphones a screen plays, and a wrong STUN address is refused [F-M09-01][F-M14-05]",
      "status": "passed"
     }
    ]
@@ -7121,10 +7605,41 @@
     "ko": "관리자가 광고 영역과 자체 홍보 문구를 관리한다",
     "en": "The operator manages ad slots and house promotions"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/advertising/src/advertising.test.ts",
+     "title": "M15 house promotions › a slot shows the operator's promotions first, then the built-in ones; a slot or the feature that is off shows nothing [F-M15-01][F-M15-03]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/advertising/src/advertising.test.ts",
+     "title": "M15 house promotions › promotions written for one language are shown in that language only; built-in notes about switched-off features are left out [F-M15-01]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/advertising/src/advertising.test.ts",
+     "title": "M15 house promotions › a config from the network is cleaned: broken promotions are dropped, text is trimmed, unsafe links removed [F-M15-01]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/ads.spec.ts",
+     "title": "Promotion spaces [M15] › the operator's promotion appears where it was placed, in its language only, with a safe link [F-M15-01]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/ads.spec.ts",
+     "title": "Promotion spaces [M15] › the dashboard: add a promotion, a bad link is refused, the site shows it, and the change is in the history [F-M15-01][F-M14-04]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M15-02",
@@ -7134,10 +7649,29 @@
     "ko": "광고는 플레이어와 조작 버튼을 가리지 않는다",
     "en": "Ads never cover the player or the controls"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": true,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/advertising/src/advertising.test.ts",
+     "title": "M15 house promotions › links are a path of this site or https — nothing that runs code or leaves by another door [F-M15-02]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/ads.spec.ts",
+     "title": "Promotion spaces [M15] › promotions sit in their own labelled space and never touch the video, the lyrics, the songs or a control — phone, tablet and wide screen [F-M15-02]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/ads.spec.ts",
+     "title": "Promotion spaces [M15] › the big TV screen shows no promotions at all [F-M15-02]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M15-03",
@@ -7147,10 +7681,29 @@
     "ko": "광고 제공자가 없어도 서비스가 정상 동작한다",
     "en": "The service works without any ad provider"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": true,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/advertising/src/advertising.test.ts",
+     "title": "M15 house promotions › a slot shows the operator's promotions first, then the built-in ones; a slot or the feature that is off shows nothing [F-M15-01][F-M15-03]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/advertising/src/advertising.test.ts",
+     "title": "M15 external ad providers › no external provider is part of this build [F-M15-03]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/ads.spec.ts",
+     "title": "Promotion spaces [M15] › without an ad provider — and with one that is named but not part of the build — everything works and nothing is loaded from elsewhere [F-M15-03][F-M15-04]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M15-04",
@@ -7160,10 +7713,23 @@
     "ko": "외부 광고 제공자는 설정된 경우에만 불러온다",
     "en": "An external ad provider is loaded only when configured"
    },
-   "status": "not_run",
+   "status": "pass",
    "critical": false,
    "security": false,
-   "tests": []
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/advertising/src/advertising.test.ts",
+     "title": "M15 external ad providers › a provider is used only when it is in the build, named by the operator and given its account id [F-M15-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/ads.spec.ts",
+     "title": "Promotion spaces [M15] › without an ad provider — and with one that is named but not part of the build — everything works and nothing is loaded from elsewhere [F-M15-03][F-M15-04]",
+     "status": "passed"
+    }
+   ]
   },
   {
    "id": "F-M16-01",
@@ -9521,6 +10087,19 @@
    "tests": []
   },
   {
+   "id": "D-M01-01",
+   "kind": "device",
+   "module": "M01",
+   "title": {
+    "ko": "번역 문구와 오른쪽→왼쪽 화면 (원어민 확인)",
+    "en": "Translations and right-to-left screens (native reader)"
+   },
+   "status": "needs_device",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
    "id": "D-M11-01",
    "kind": "device",
    "module": "M11",
@@ -9618,6 +10197,18 @@
    "runner": "vitest",
    "file": "tests/integration/search.test.ts",
    "title": "M02 search API with the sample catalog › can be switched off by the operator without affecting \"add by link\"",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/advertising/src/advertising.test.ts",
+   "title": "M15 house promotions › the items of a slot take turns",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/advertising/src/advertising.test.ts",
+   "title": "M15 house promotions › the built-in promotions name slots that exist",
    "status": "passed"
   },
   {
@@ -9810,6 +10401,18 @@
    "runner": "vitest",
    "file": "packages/lyrics/src/lyrics.test.ts",
    "title": "readings written into the lyrics › leaves text without the notation alone",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/microphone/src/microphone.test.ts",
+   "title": "M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/queue/src/queue.test.ts",
+   "title": "M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not",
    "status": "passed"
   },
   {
@@ -10048,12 +10651,6 @@
   },
   {
    "runner": "vitest",
-   "file": "packages/queue/src/queue.test.ts",
-   "title": "M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
    "file": "packages/search/src/providers.test.ts",
    "title": "M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order",
    "status": "passed"
@@ -10157,23 +10754,12 @@
  ],
  "unknownTags": [],
  "gate": {
-  "ok": false,
-  "blockers": [
-   {
-    "reason": "security-not-verified",
-    "detail": "F-M15-02 Ads never cover the player or the controls",
-    "itemId": "F-M15-02"
-   },
-   {
-    "reason": "core-not-verified",
-    "detail": "F-M15-03 The service works without any ad provider",
-    "itemId": "F-M15-03"
-   }
-  ],
+  "ok": true,
+  "blockers": [],
   "warnings": [
-   "핵심이 아닌 기능 13개에 아직 통과한 테스트가 없음 / 13 non-core feature(s) have no passing test yet",
+   "핵심이 아닌 기능 1개에 아직 통과한 테스트가 없음 / 1 non-core feature(s) have no passing test yet",
    "외부 서비스·계약이 필요한 항목 7개 / 7 item(s) need an external service or contract",
-   "실제 기기 확인이 남은 항목 21개 / 21 item(s) still need a real-device check"
+   "실제 기기 확인이 남은 항목 22개 / 22 item(s) still need a real-device check"
   ]
  }
 }
