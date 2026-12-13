@@ -81,7 +81,7 @@ export function AdSlot({ slot, className }: { slot: AdSlotId; className?: string
   return (
     <aside className={cn('gk-ad-slot flex flex-col gap-2 rounded-skin-md border border-dashed border-line bg-surface-alt/60 p-3', className)} aria-label={t('ads.region')} data-testid={`ad-slot-${slot}`} data-ad-slot={slot} data-ad-id={id} data-ad-kind={item?.kind ?? 'provider'}>
       {/* Always labelled, so it is never mistaken for a search result or a queue entry. */}
-      <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted" data-testid="ad-label">
+      <p className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted rtl:tracking-normal" data-testid="ad-label">
         <Icon name="info" size={14} />
         {providerReady && !item ? t('ads.label') : t('ads.promo')}
       </p>

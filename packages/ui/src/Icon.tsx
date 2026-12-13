@@ -54,6 +54,8 @@ export type IconName = keyof typeof PATHS;
 export const ICON_NAMES = Object.keys(PATHS) as IconName[];
 
 const FILLED: ReadonlySet<IconName> = new Set<IconName>(['play']);
+/** Icons that point "forward" in reading order; mirrored in right-to-left languages. Media icons are not. */
+const MIRRORED_IN_RTL: ReadonlySet<IconName> = new Set<IconName>(['chevronRight']);
 
 export interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'name'> {
   name: IconName;
@@ -61,8 +63,9 @@ export interface IconProps extends Omit<SVGProps<SVGSVGElement>, 'name'> {
   filled?: boolean;
 }
 
-export function Icon({ name, size = '1.25em', filled, ...rest }: IconProps) {
+export function Icon({ name, size = '1.25em', filled, className, ...rest }: IconProps) {
   const fill = filled ?? FILLED.has(name);
+  const classes = [MIRRORED_IN_RTL.has(name) ? 'rtl:-scale-x-100' : '', className ?? ''].filter(Boolean).join(' ');
   return (
     <svg
       viewBox="0 0 24 24"
@@ -75,6 +78,7 @@ export function Icon({ name, size = '1.25em', filled, ...rest }: IconProps) {
       strokeLinejoin="round"
       aria-hidden="true"
       focusable="false"
+      className={classes || undefined}
       {...rest}
     >
       <path d={PATHS[name]} />
