@@ -71,6 +71,13 @@ function Alternatives({ entry }: { entry: QueueEntry }) {
   const mayPlayNow = useRoom((state) => state.rights.playNow);
   const alternatives = alternativesFor(entry, results);
   const query = [entry.video.artist, entry.video.songTitle].filter(Boolean).join(' ').trim() || entry.video.title.trim();
+  const box = useRef<HTMLDivElement>(null);
+  const shown = alternatives.length > 0;
+  useEffect(() => {
+    // On a phone the player is not pinned while this list is shown (stage.css): bring it into view
+    // for a user who was further down in the results when the video was refused.
+    if (shown && window.matchMedia('(max-width: 767px)').matches) box.current?.closest('section')?.scrollIntoView({ block: 'start' });
+  }, [shown]);
 
   if (alternatives.length === 0) {
     if (!searchOn || !query) return null;
@@ -88,7 +95,7 @@ function Alternatives({ entry }: { entry: QueueEntry }) {
     );
   }
   return (
-    <div className="mt-2 flex w-full flex-col gap-2" data-testid="player-alternatives">
+    <div ref={box} className="gk-player-alternatives mt-2 flex w-full flex-col gap-2" data-testid="player-alternatives">
       <p className="text-sm font-semibold">{t('player.alt.title')}</p>
       <ul className="flex flex-col gap-2">
         {alternatives.map((video) => (

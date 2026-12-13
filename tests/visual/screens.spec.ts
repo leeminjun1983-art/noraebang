@@ -75,7 +75,17 @@ async function singWithLyrics(page: Page): Promise<void> {
 const TIMED_SONG = { query: '별빛 정류장', title: '별빛 정류장 - 하늘소리 (노래방 반주)' };
 const TIMED_LINES = ['별빛이 내리는 정류장에서', '마지막 버스를 기다려요', '주머니 속 작은 손난로처럼', '그대 이름을 꼭 쥐고서', '창밖으로 번지는 불빛들이', '우리 이야기를 싣고 가요', '내일은 조금 더 가까워질까', '같은 노래를 흥얼거리며'];
 
+/**
+ * The same screen is opened once per language and skin against one server. What the player reports
+ * must not accumulate there, or the video of the first round would be listed as "cannot be played
+ * here" (no play button) in the next one. Reporting itself is covered in tests/e2e/playable.spec.ts.
+ */
+async function withoutPlaybackReports(page: Page): Promise<void> {
+  await page.route('**/api/playback', (route) => route.fulfill({ status: 204, body: '' }));
+}
+
 async function playFromPlayerTests(page: Page, videoId: string): Promise<void> {
+  await withoutPlaybackReports(page);
   await searchFor(page, 'player test');
   await page.locator(`[data-testid="search-result"][data-video-id="${videoId}"]`).getByTestId('play-now').click();
 }
@@ -191,10 +201,51 @@ const SCREENS: Screen[] = [
     ready: 'app-header',
     open: async (page) => {
       await searchFor(page, 'neon skyline');
-      await page.getByTestId('search-result').first().getByTestId('play-now').click();
+      // An official video: no registered lyrics and none in the picture.
+      await page.locator('[data-testid="search-result"][data-kind="official_mv"]').first().getByTestId('play-now').click();
       await expect(page.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
       await showLyrics(page);
       await expect(page.getByTestId('lyrics-none')).toBeVisible();
+    },
+  },
+  {
+    // A backing video without registered lyrics: the words are in the picture.
+    id: 'lyrics-in-video',
+    path: '/',
+    ready: 'app-header',
+    open: async (page) => {
+      await searchFor(page, 'neon skyline');
+      await page.locator('[data-testid="search-result"][data-kind="karaoke"]').first().getByTestId('play-now').click();
+      await expect(page.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
+      await showLyrics(page);
+      await expect(page.getByTestId('lyrics-in-video')).toBeVisible();
+    },
+  },
+  {
+    // The player refused the video: playable alternatives in the notice, the refused card marked in the list.
+    id: 'player-alternatives',
+    path: '/',
+    ready: 'app-header',
+    open: async (page) => {
+      await withoutPlaybackReports(page);
+      await searchFor(page, 'quartz harbor');
+      await page.locator('[data-testid="search-result"][data-video-id="ERR150lantn"]').getByTestId('play-now').click();
+      await expect(page.getByTestId('player-alternative')).toHaveCount(3);
+      await expect(page.locator('[data-testid="search-result"][data-video-id="ERR150lantn"]')).toHaveAttribute('data-playback', 'blocked');
+    },
+  },
+  {
+    id: 'search-suggestions',
+    path: '/',
+    ready: 'app-header',
+    open: async (page) => {
+      // Searched twice by earlier visitors → offered to everybody, whatever the country.
+      for (let i = 0; i < 2; i += 1) await page.request.get('/api/search?q=neon%20skyline&country=US');
+      await page.getByTestId('search-input').click();
+      await page.getByTestId('search-input').pressSequentially('ne', { delay: 30 });
+      await expect(page.getByTestId('search-suggestion').first()).toBeVisible();
+      // An open list lies over the page like a menu: the box and its list are what is checked.
+      return '[data-testid="search-form"]';
     },
   },
   {

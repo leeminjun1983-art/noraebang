@@ -29,10 +29,35 @@ export class SuggestService {
   private readonly terms = new Map<string, { text: string; count: number }>();
   private readonly startScreen = new Map<string, { at: number; titles: string[] }>();
   private loaded = false;
+  load(): Promise<void> {
+    return this.serial(() => this.loadNow());
+  }
+  /** Remember a search that found something. Addresses and very long texts are not song names. */
+  record(query: string): Promise<void> {
+    return this.serial(() => this.recordNow(query));
+  }
+  /** Forget every remembered search. Returns how many were removed. */
+  clear(): Promise<number> {
+    return this.serial(() => this.clearNow());
+  }
+  prune(): Promise<void> {
+    return this.serial(() => this.pruneNow());
+  }
+
+  /**
+   * Reads and writes run one after another: a reload (start-up, clean-up timer) that overlapped a
+   * write could otherwise replace the memory copy with a snapshot taken before that write.
+   */
+  private tail: Promise<unknown> = Promise.resolve();
+  private serial<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.tail.then(work, work);
+    this.tail = run.catch(() => undefined);
+    return run;
+  }
 
   constructor(private readonly deps: SuggestServiceDeps) {}
 
-  async load(): Promise<void> {
+  private async loadNow(): Promise<void> {
     const rows = await this.deps.db.query<{ key: string; display: string; count: number }>('SELECT key, display, count FROM search_terms WHERE last_at > $1 ORDER BY count DESC LIMIT $2', [
       new Date(this.deps.now() - TERM_TTL_MS),
       MAX_TERMS,
@@ -43,11 +68,11 @@ export class SuggestService {
   }
 
   /** Remember a search that found something. Addresses and very long texts are not song names. */
-  async record(query: string): Promise<void> {
+  private async recordNow(query: string): Promise<void> {
     const text = query.trim().replace(/\s+/g, ' ');
     const key = suggestKey(text);
     if (key.length < 2 || text.length > MAX_TERM_LENGTH || /https?:|www\.|\.com\b|@/i.test(text)) return;
-    if (!this.loaded) await this.load();
+    if (!this.loaded) await this.loadNow();
     const known = this.terms.get(key);
     if (!known && this.terms.size >= MAX_TERMS) return;
     this.terms.set(key, { text, count: (known?.count ?? 0) + 1 });
@@ -92,15 +117,15 @@ export class SuggestService {
   }
 
   /** Forget every remembered search. Returns how many were removed. */
-  async clear(): Promise<number> {
+  private async clearNow(): Promise<number> {
     const removed = await this.deps.db.query<{ key: string }>('DELETE FROM search_terms RETURNING key');
-    await this.load();
+    await this.loadNow();
     return removed.length;
   }
 
-  async prune(): Promise<void> {
+  private async pruneNow(): Promise<void> {
     await this.deps.db.query('DELETE FROM search_terms WHERE last_at <= $1', [new Date(this.deps.now() - TERM_TTL_MS)]);
-    await this.load();
+    await this.loadNow();
   }
 
   startMaintenance(onError?: (error: unknown) => void): () => void {

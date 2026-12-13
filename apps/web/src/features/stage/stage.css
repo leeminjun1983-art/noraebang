@@ -119,6 +119,16 @@
     overflow: hidden auto;
     overscroll-behavior: contain;
   }
+
+  /*
+   * The player refused the video and offers other videos: that notice is tall and nothing is
+   * playing, so the block is not pinned — it would cover the list the user may want to pick from.
+   */
+  .gk-stage-sticky:has(.gk-player-alternatives) {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
 }
 
 /*

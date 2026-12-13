@@ -373,7 +373,7 @@ test.describe('lyrics panel [M05]', () => {
       await page.setViewportSize(viewport);
       await page.goto('/en/');
       await playSong(page, 'neon skyline', SONG.neonInstrumental);
-      if (viewport.width < 768) await page.getByTestId('tab-lyrics').click();
+      if (viewport.width < 768) await page.getByTestId('nav-lyrics').click();
       await expect(panel(page)).toHaveAttribute('data-status', 'in-video');
       await expect(page.getByTestId('lyrics-in-video')).toContainText('The lyrics are shown in the video');
       await expect(page.getByTestId('lyrics-none')).toHaveCount(0);
@@ -382,6 +382,8 @@ test.describe('lyrics panel [M05]', () => {
       expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
     }
     // Registered lyrics still win over the notice.
+    await page.setViewportSize({ width: 1366, height: 800 });
+    await page.goto('/en/');
     await playSong(page, 'arirang', SONG.arirang);
     await ready(page, 'builtin:arirang');
     await expect(page.getByTestId('lyrics-in-video')).toHaveCount(0);

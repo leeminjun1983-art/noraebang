@@ -61,6 +61,31 @@ export class PlaybackService {
   private readonly rows = new Map<string, PlaybackRow>();
   private channels: Map<string, { status: PlaybackStatus | null; okVideos: number; blockedVideos: number }> | null = null;
   private loaded = false;
+  /** Read the stored reports (the table is small: ids and counters only). */
+  load(): Promise<void> {
+    return this.serial(() => this.loadNow());
+  }
+  report(report: PlaybackReport): Promise<void> {
+    return this.serial(() => this.reportNow(report));
+  }
+  /** Forget the reports of one video (every country), or all reports. Returns how many rows were removed. */
+  clear(videoId?: string): Promise<number> {
+    return this.serial(() => this.clearNow(videoId));
+  }
+  prune(): Promise<void> {
+    return this.serial(() => this.pruneNow());
+  }
+
+  /**
+   * Reads and writes run one after another: a reload (start-up, clean-up timer) that overlapped a
+   * write could otherwise replace the memory copy with a snapshot taken before that write.
+   */
+  private tail: Promise<unknown> = Promise.resolve();
+  private serial<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.tail.then(work, work);
+    this.tail = run.catch(() => undefined);
+    return run;
+  }
 
   constructor(
     private readonly db: Db,
@@ -68,7 +93,7 @@ export class PlaybackService {
   ) {}
 
   /** Read the stored reports once (the table is small: ids and counters only). */
-  async load(): Promise<void> {
+  private async loadNow(): Promise<void> {
     const rows = await this.db.query<Record<string, unknown>>(
       'SELECT video_id, channel_id, country, ok_count, blocked_count, last_ok_at, last_blocked_at, last_code FROM playback_reports WHERE updated_at > $1 ORDER BY updated_at DESC LIMIT $2',
       [new Date(this.now() - ROW_TTL_MS), MAX_ROWS],
@@ -129,8 +154,8 @@ export class PlaybackService {
     return this.channelIndex().get(rowKey(where, video.channelId))?.status ?? null;
   };
 
-  async report(report: PlaybackReport): Promise<void> {
-    if (!this.loaded) await this.load();
+  private async reportNow(report: PlaybackReport): Promise<void> {
+    if (!this.loaded) await this.loadNow();
     const now = this.now();
     const country = report.country?.toUpperCase() ?? '';
     const key = rowKey(country, report.videoId);
@@ -172,17 +197,17 @@ export class PlaybackService {
   }
 
   /** Forget the reports of one video (every country), or all reports. Returns how many rows were removed. */
-  async clear(videoId?: string): Promise<number> {
+  private async clearNow(videoId?: string): Promise<number> {
     const removed = videoId
       ? await this.db.query<{ video_id: string }>('DELETE FROM playback_reports WHERE video_id = $1 RETURNING video_id', [videoId])
       : await this.db.query<{ video_id: string }>('DELETE FROM playback_reports RETURNING video_id');
-    await this.load();
+    await this.loadNow();
     return removed.length;
   }
 
-  async prune(): Promise<void> {
+  private async pruneNow(): Promise<void> {
     await this.db.query('DELETE FROM playback_reports WHERE updated_at <= $1', [new Date(this.now() - ROW_TTL_MS)]);
-    await this.load();
+    await this.loadNow();
   }
 
   /** Load at start and remove old reports on a timer. Returns the function that stops the timer. */
