@@ -1,33 +1,33 @@
 {
- "generatedAt": "2026-12-13T08:10:41.121Z",
- "codeVersion": "80b0a3395948",
+ "generatedAt": "2026-12-13T10:12:05.501Z",
+ "codeVersion": "c9557d07c971",
  "appVersion": "0.1.0",
- "sourceFingerprint": "59b6e1d400a18985",
+ "sourceFingerprint": "45efd206fcf43749",
  "steps": [
   {
    "name": "타입 검사 (typecheck)",
    "ok": true,
-   "durationMs": 7997
+   "durationMs": 8212
   },
   {
    "name": "코드 규칙 검사 (lint)",
    "ok": true,
-   "durationMs": 4109
+   "durationMs": 4453
   },
   {
    "name": "단위·통합 테스트 (vitest)",
    "ok": true,
-   "durationMs": 12911
+   "durationMs": 14237
   },
   {
    "name": "운영용 빌드 (build)",
    "ok": true,
-   "durationMs": 27943
+   "durationMs": 27589
   },
   {
    "name": "브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright)",
    "ok": true,
-   "durationMs": 1179976
+   "durationMs": 1235473
   },
   {
    "name": "실기기 검사 기록 확인 (device sign-offs)",
@@ -36,17 +36,17 @@
   }
  ],
  "totals": {
-  "tests": 1032,
-  "passed": 1032,
+  "tests": 1078,
+  "passed": 1078,
   "failed": 0,
   "skipped": 0
  },
  "counts": {
-  "pass": 163,
+  "pass": 169,
   "fail": 0,
   "not_run": 0,
   "needs_external": 7,
-  "needs_device": 23
+  "needs_device": 24
  },
  "items": [
   {
@@ -1199,6 +1199,24 @@
    "tests": [
     {
      "runner": "vitest",
+     "file": "tests/integration/playback.test.ts",
+     "title": "M02 playback reports › validates reports, keeps them behind the rate limit and lets only the operator read or clear them [F-M02-14] [F-M02-12]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/playback.test.ts",
+     "title": "M02 playback reports › limits how many reports one address may send per minute [F-M02-12]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/playback.test.ts",
+     "title": "M02 search suggestions › validates the input, and answers nothing when search is switched off [F-M02-13] [F-M02-12]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
      "file": "tests/integration/search.test.ts",
      "title": "M02 search API with the sample catalog › validates its input [F-M02-12]",
      "status": "passed"
@@ -1219,6 +1237,228 @@
      "runner": "vitest",
      "file": "packages/search/src/plan-rank.test.ts",
      "title": "M02 query cleaning [F-M02-12] › normalises spacing and width, limits the length and neutralises provider operators",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M02-13",
+   "kind": "feature",
+   "module": "M02",
+   "title": {
+    "ko": "검색어를 몇 글자만 입력해도 추천 검색어를 보여준다 (초성 검색 포함, 글자마다 YouTube에 묻지 않음)",
+    "en": "Typing a few letters shows suggested searches (Hangul initials included; YouTube is not asked per keystroke)"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/playback.test.ts",
+     "title": "M02 search suggestions › suggests start-screen songs from a few letters, by Hangul initials and regardless of spacing, without asking the provider [F-M02-13]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/playback.test.ts",
+     "title": "M02 search suggestions › offers a search of other people only after it was searched twice, and never one that found nothing [F-M02-13]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/playback.test.ts",
+     "title": "M02 search suggestions › validates the input, and answers nothing when search is switched off [F-M02-13] [F-M02-12]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/search/src/suggest.test.ts",
+     "title": "[F-M02-13] search suggestions while typing › ignores spacing, case and punctuation",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/search/src/suggest.test.ts",
+     "title": "[F-M02-13] search suggestions while typing › matches the start of any word and text inside a word",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/search/src/suggest.test.ts",
+     "title": "[F-M02-13] search suggestions while typing › matches Hangul initial consonants",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/search/src/suggest.test.ts",
+     "title": "[F-M02-13] search suggestions while typing › matches a syllable that is still being typed",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/search/src/suggest.test.ts",
+     "title": "[F-M02-13] search suggestions while typing › orders by match quality, then weight, then length, without repeats",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/search/src/suggest.test.ts",
+     "title": "[F-M02-13] search suggestions while typing › offers nothing for empty text and never repeats what was typed",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/playable.spec.ts",
+     "title": "search suggestions — PC › a few letters suggest songs; a tap or the keyboard searches; typing never asks the search provider [F-M02-13]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/playable.spec.ts",
+     "title": "search suggestions — PC › Korean songs are suggested from the first syllables, from initial consonants and without spaces [F-M02-13]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/playable.spec.ts",
+     "title": "search suggestions — phone › a few letters suggest songs; a tap or the keyboard searches; typing never asks the search provider [F-M02-13]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/playable.spec.ts",
+     "title": "search suggestions — phone › Korean songs are suggested from the first syllables, from initial consonants and without spaces [F-M02-13]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M02-14",
+   "kind": "feature",
+   "module": "M02",
+   "title": {
+    "ko": "실제 재생 결과를 기록해 재생되는 영상·채널을 위로, 재생이 막힌 영상·채널은 \"이 사이트에서 재생 불가\"로 표시해 맨 아래로 보낸다",
+    "en": "Real playback results are recorded: videos and channels that play move up, refused ones are marked \"cannot be played on this site\" and listed last"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/playback.test.ts",
+     "title": "M02 playback reports › marks a refused video, lists it last and no longer calls it trusted; a later success clears the mark [F-M02-14]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/playback.test.ts",
+     "title": "M02 playback reports › moves videos that really played ahead of equal ones and treats a channel with two refused videos as refused [F-M02-14]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/playback.test.ts",
+     "title": "M02 playback reports › knows the channel of a video it listed, so a report with only the video id still counts for the channel [F-M02-14]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/playback.test.ts",
+     "title": "M02 playback reports › lists channels the operator named as \"does not play\" last, without the trusted mark [F-M02-14]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/playback.test.ts",
+     "title": "M02 playback reports › validates reports, keeps them behind the rate limit and lets only the operator read or clear them [F-M02-14] [F-M02-12]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/playback.test.ts",
+     "title": "M02 playback reports › keeps reports across a server restart [F-M02-14]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/search/src/plan-rank.test.ts",
+     "title": "M02 playback knowledge in the ranking [F-M02-14] › lists channels known to refuse playback last, without the trusted mark, whatever their score",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/search/src/plan-rank.test.ts",
+     "title": "M02 playback knowledge in the ranking [F-M02-14] › uses what real players reported: played videos get the bonus, refused ones go last, and a report beats the channel list",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/search/src/plan-rank.test.ts",
+     "title": "M02 playback knowledge in the ranking [F-M02-14] › does not count refused backing videos as \"enough karaoke results\"",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/playable.spec.ts",
+     "title": "videos that cannot be played here — PC › a refused video is explained, playable videos are offered at once and one tap switches [F-M03-08] [F-M02-14]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/playable.spec.ts",
+     "title": "videos that cannot be played here — PC › a channel with two refused videos is marked as a whole, and a refused link leads to a search for the song [F-M02-14] [F-M03-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/playable.spec.ts",
+     "title": "videos that cannot be played here — phone › a refused video is explained, playable videos are offered at once and one tap switches [F-M03-08] [F-M02-14]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/playable.spec.ts",
+     "title": "videos that cannot be played here — phone › a channel with two refused videos is marked as a whole, and a refused link leads to a search for the song [F-M02-14] [F-M03-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/playable.spec.ts",
+     "title": "operator view of playback knowledge [F-M02-14] › the dashboard lists reports and remembered searches and can forget them; the \"does not play\" channels are editable",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M02-15",
+   "kind": "feature",
+   "module": "M02",
+   "title": {
+    "ko": "검색·가사를 불러오지 못한 원인(서버에 연결할 수 없음 등)을 구분해 알려준다",
+    "en": "The cause of a failed search or lyrics request (e.g. the server cannot be reached) is told apart and shown"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/playable.spec.ts",
+     "title": "what failed is told apart [F-M02-15] › a page that cannot reach its server says so on the start screen, in search and in the lyrics panel — PC",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/playable.spec.ts",
+     "title": "what failed is told apart [F-M02-15] › a page that cannot reach its server says so on the start screen, in search and in the lyrics panel — phone",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/playable.spec.ts",
+     "title": "what failed is told apart [F-M02-15] › the lyrics panel names an unreachable server instead of \"no lyrics\"",
      "status": "passed"
     }
    ]
@@ -1430,6 +1670,18 @@
      "file": "tests/e2e/karaoke.spec.ts",
      "title": "playback [M03] › the countdown can be stopped, and an unplayable last song ends on the finished screen [F-M03-03]",
      "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/playable.spec.ts",
+     "title": "videos that cannot be played here — PC › with a song waiting, a refused video is still skipped by itself [F-M03-03]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/playable.spec.ts",
+     "title": "videos that cannot be played here — phone › with a song waiting, a refused video is still skipped by itself [F-M03-03]",
+     "status": "passed"
     }
    ]
   },
@@ -1587,6 +1839,44 @@
      "runner": "vitest",
      "file": "packages/youtube-player/src/player.test.ts",
      "title": "M03 player parameters [F-M03-07] › keeps the native YouTube controls and identifies the embedding page",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M03-08",
+   "kind": "feature",
+   "module": "M03",
+   "title": {
+    "ko": "재생이 막힌 영상이면 재생 가능한 다른 영상을 바로 보여주고 한 번에 바꿀 수 있다",
+    "en": "When a video is refused, other playable videos are offered at once and can be switched to with one tap"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/playable.spec.ts",
+     "title": "videos that cannot be played here — PC › a refused video is explained, playable videos are offered at once and one tap switches [F-M03-08] [F-M02-14]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/playable.spec.ts",
+     "title": "videos that cannot be played here — PC › a channel with two refused videos is marked as a whole, and a refused link leads to a search for the song [F-M02-14] [F-M03-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/playable.spec.ts",
+     "title": "videos that cannot be played here — phone › a refused video is explained, playable videos are offered at once and one tap switches [F-M03-08] [F-M02-14]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/playable.spec.ts",
+     "title": "videos that cannot be played here — phone › a channel with two refused videos is marked as a whole, and a refused link leads to a search for the song [F-M02-14] [F-M03-08]",
      "status": "passed"
     }
    ]
@@ -2383,6 +2673,26 @@
      "runner": "playwright",
      "file": "tests/e2e/admin-lyrics.spec.ts",
      "title": "lyrics in the dashboard [M05][M14] › the operator registers timed lyrics for a video, singers get them, and changes and removal follow [F-M05-08][F-M14-10][F-M14-04]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M05-09",
+   "kind": "feature",
+   "module": "M05",
+   "title": {
+    "ko": "가사가 영상 안에 들어 있는 반주·가사 영상은 \"가사는 영상 안에 표시됩니다\"라고 안내한다",
+    "en": "For backing and lyric videos that carry their lyrics in the picture the panel says \"the lyrics are shown in the video\""
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/lyrics.spec.ts",
+     "title": "lyrics panel [M05] › a backing or lyric video without registered lyrics says that the lyrics are in the video [F-M05-09]",
      "status": "passed"
     }
    ]
@@ -5846,6 +6156,24 @@
     {
      "runner": "playwright",
      "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"lyrics-in-video\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"player-alternatives\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"search-suggestions\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
      "title": "screens at phone size › \"lyrics-furigana\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
      "status": "passed"
     },
@@ -5949,6 +6277,24 @@
      "runner": "playwright",
      "file": "tests/visual/screens.spec.ts",
      "title": "screens at tablet size › \"lyrics-none\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"lyrics-in-video\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"player-alternatives\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"search-suggestions\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
      "status": "passed"
     },
     {
@@ -6062,6 +6408,24 @@
     {
      "runner": "playwright",
      "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"lyrics-in-video\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"player-alternatives\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"search-suggestions\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
      "title": "screens at pc size › \"lyrics-furigana\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
      "status": "passed"
     },
@@ -6165,6 +6529,24 @@
      "runner": "playwright",
      "file": "tests/visual/screens.spec.ts",
      "title": "screens at tv size › \"lyrics-none\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"lyrics-in-video\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"player-alternatives\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"search-suggestions\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
      "status": "passed"
     },
     {
@@ -8212,6 +8594,24 @@
     {
      "runner": "playwright",
      "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"lyrics-in-video\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"player-alternatives\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at phone size › \"search-suggestions\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
      "title": "screens at phone size › \"lyrics-furigana\" has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05]",
      "status": "passed"
     },
@@ -8315,6 +8715,24 @@
      "runner": "playwright",
      "file": "tests/visual/screens.spec.ts",
      "title": "screens at tablet size › \"lyrics-none\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"lyrics-in-video\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"player-alternatives\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tablet size › \"search-suggestions\" has no layout problems in any language or skin (tablet) [F-M16-06][F-M11-05]",
      "status": "passed"
     },
     {
@@ -8428,6 +8846,24 @@
     {
      "runner": "playwright",
      "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"lyrics-in-video\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"player-alternatives\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at pc size › \"search-suggestions\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
      "title": "screens at pc size › \"lyrics-furigana\" has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]",
      "status": "passed"
     },
@@ -8531,6 +8967,24 @@
      "runner": "playwright",
      "file": "tests/visual/screens.spec.ts",
      "title": "screens at tv size › \"lyrics-none\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"lyrics-in-video\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"player-alternatives\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/visual/screens.spec.ts",
+     "title": "screens at tv size › \"search-suggestions\" has no layout problems in any language or skin (tv) [F-M16-06][F-M11-05]",
      "status": "passed"
     },
     {
@@ -9988,6 +10442,19 @@
    "tests": []
   },
   {
+   "id": "D-M03-05",
+   "kind": "device",
+   "module": "M03",
+   "title": {
+    "ko": "재생이 막힌 실제 영상의 표시와 대체 영상",
+    "en": "Marking of really blocked videos and the alternatives"
+   },
+   "status": "needs_device",
+   "critical": false,
+   "security": false,
+   "tests": []
+  },
+  {
    "id": "D-M04-01",
    "kind": "device",
    "module": "M04",
@@ -10215,6 +10682,20 @@
    "title": {
     "ko": "Windows PC에서 설치·빌드·실행",
     "en": "Install, build and run on a Windows PC"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [],
+   "note": "2026-12-13 · Windows PC (Node.js 26.14, pnpm, Chrome) · 운영자 (사용자 PC에서 직접 확인) · pnpm install → pnpm build → pnpm start 후 화면 접속, 노래 검색(결과 20개), 일반 영상 재생까지 확인. 수정 전에는 'build web failed (exit null)'로 빌드가 멈췄음."
+  },
+  {
+   "id": "D-M02-01",
+   "kind": "device",
+   "module": "M02",
+   "title": {
+    "ko": "휴대폰 키보드로 검색어 자동완성",
+    "en": "Search suggestions with a phone keyboard"
    },
    "status": "needs_device",
    "critical": false,
@@ -10880,7 +11361,7 @@
   "blockers": [],
   "warnings": [
    "외부 서비스·계약이 필요한 항목 7개 / 7 item(s) need an external service or contract",
-   "실제 기기 확인이 남은 항목 23개 / 23 item(s) still need a real-device check"
+   "실제 기기 확인이 남은 항목 24개 / 24 item(s) still need a real-device check"
   ]
  }
 }
