@@ -1,5 +1,20 @@
 import en from '../locales/en.json';
 import ko from '../locales/ko.json';
+import ja from '../locales/ja.json';
+import zhCN from '../locales/zh-CN.json';
+import zhTW from '../locales/zh-TW.json';
+import es from '../locales/es.json';
+import pt from '../locales/pt.json';
+import fr from '../locales/fr.json';
+import de from '../locales/de.json';
+import ru from '../locales/ru.json';
+import tr from '../locales/tr.json';
+import ar from '../locales/ar.json';
+import he from '../locales/he.json';
+import hi from '../locales/hi.json';
+import id from '../locales/id.json';
+import vi from '../locales/vi.json';
+import th from '../locales/th.json';
 import type { Messages } from './translate';
 
 /**
@@ -12,6 +27,21 @@ import type { Messages } from './translate';
 export const MESSAGE_CATALOGS: Readonly<Record<string, Messages>> = {
   en,
   ko,
+  ja,
+  'zh-CN': zhCN,
+  'zh-TW': zhTW,
+  es,
+  pt,
+  fr,
+  de,
+  ru,
+  tr,
+  ar,
+  he,
+  hi,
+  id,
+  vi,
+  th,
 };
 
 export const EN_MESSAGES: Messages = en;
