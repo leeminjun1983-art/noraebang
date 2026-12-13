@@ -2,8 +2,8 @@
 
 > 이 문서는 자동으로 만들어집니다 (`pnpm qa`). 직접 고치지 마세요 — 다음 검수 때 덮어씁니다.
 
-- 검수 시각: 2026-12-13T11:34:48.659Z
-- 코드 버전: `301b3a0d11c0` (소스 지문 `ed8634ca22fe5a9d`)
+- 검수 시각: 2026-12-13T13:01:33.816Z
+- 코드 버전: `f2469a999961` (소스 지문 `9a36c73f5638c6c5`)
 - 앱 버전: 0.1.0
 - **배포 판정: ✅ 배포 가능**
 
@@ -13,16 +13,16 @@
 
 | 단계 | 결과 | 소요 시간 | 비고 |
 | --- | --- | --- | --- |
-| 타입 검사 (typecheck) | ✅ 성공 | 7.8초 |  |
-| 코드 규칙 검사 (lint) | ✅ 성공 | 4.2초 |  |
-| 단위·통합 테스트 (vitest) | ✅ 성공 | 14.4초 |  |
-| 운영용 빌드 (build) | ✅ 성공 | 27.3초 |  |
-| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1222.6초 |  |
+| 타입 검사 (typecheck) | ✅ 성공 | 10.3초 |  |
+| 코드 규칙 검사 (lint) | ✅ 성공 | 5.0초 |  |
+| 단위·통합 테스트 (vitest) | ✅ 성공 | 14.9초 |  |
+| 운영용 빌드 (build) | ✅ 성공 | 27.7초 |  |
+| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1291.9초 |  |
 | 실기기 검사 기록 확인 (device sign-offs) | ✅ 성공 | 0.0초 |  |
 
 ## 2. 자동 테스트 합계
 
-전체 1078건 — 통과 1078 · 실패 0 · 건너뜀 0
+전체 1084건 — 통과 1084 · 실패 0 · 건너뜀 0
 
 ## 3. 항목별 판정 합계
 
@@ -100,7 +100,7 @@
 | F-M02-11 | 브랜드명은 검색 키워드일 뿐 제휴 DB가 아님을 알린다 |  | ✅ 통과 | 1건 |  |
 | F-M02-12 | 검색 API는 입력을 검증하고 요청 횟수를 제한한다 | 보안 | ✅ 통과 | 7건 |  |
 | F-M02-13 | 검색어를 몇 글자만 입력해도 추천 검색어를 보여준다 (초성 검색 포함, 글자마다 YouTube에 묻지 않음) |  | ✅ 통과 | 13건 |  |
-| F-M02-14 | 실제 재생 결과를 기록해 재생되는 영상·채널을 위로, 재생이 막힌 영상·채널은 "이 사이트에서 재생 불가"로 표시해 맨 아래로 보낸다 |  | ✅ 통과 | 14건 |  |
+| F-M02-14 | 실제 재생 결과를 기록해 재생되는 영상·채널을 위로, 실제로 거부된 영상은 "이 사이트에서 재생 불가"로 맨 아래에, 채널로만 추정되는 영상은 "막혔을 수 있음"으로 그 위에 재생 버튼과 함께 둔다 |  | ✅ 통과 | 16건 |  |
 | F-M02-15 | 검색·가사를 불러오지 못한 원인(서버에 연결할 수 없음 등)을 구분해 알려준다 |  | ✅ 통과 | 3건 |  |
 
 ### M03 YouTube 영상 재생
@@ -114,7 +114,7 @@
 | F-M03-05 | 플레이어가 화면 크기에 맞게 조정되고 필수 요소를 가리지 않는다 |  | ✅ 통과 | 3건 |  |
 | F-M03-06 | 플레이어를 불러오지 못하면 안내하고 다시 시도할 수 있다 |  | ✅ 통과 | 6건 |  |
 | F-M03-07 | 영상·음원 추출, 다운로드, 광고 차단, 지역 제한 우회를 하지 않는다 | 보안 | ✅ 통과 | 5건 |  |
-| F-M03-08 | 재생이 막힌 영상이면 재생 가능한 다른 영상을 바로 보여주고 한 번에 바꿀 수 있다 |  | ✅ 통과 | 4건 |  |
+| F-M03-08 | 재생이 막힌 영상이면 재생 가능한 다른 영상을 바로 보여주고 한 번에 바꿀 수 있다 |  | ✅ 통과 | 6건 |  |
 
 ### M04 예약 대기열
 
@@ -215,7 +215,7 @@
 | F-M11-02 | 색상·글꼴·간격·둥근 정도·그림자·움직임을 디자인 토큰으로 정의하고 대비를 자동 검사한다 |  | ✅ 통과 | 7건 |  |
 | F-M11-03 | 스킨 선택을 브라우저에 저장하고 첫 화면부터 적용한다 |  | ✅ 통과 | 4건 |  |
 | F-M11-04 | 관리자가 스킨 사용 여부·기본 스킨·색상을 관리하며 읽기 어려운 색은 거부된다 |  | ✅ 통과 | 2건 |  |
-| F-M11-05 | 스킨이나 화면 크기를 바꿔도 화면이 잘리거나 가로로 밀리지 않는다 |  | ✅ 통과 | 97건 |  |
+| F-M11-05 | 스킨이나 화면 크기를 바꿔도 화면이 잘리거나 가로로 밀리지 않는다 |  | ✅ 통과 | 101건 |  |
 | F-M11-06 | TV 화면은 같은 디자인 토큰으로 별도 배치를 쓴다 |  | ✅ 통과 | 5건 |  |
 
 ### M12 댄스 코치
@@ -280,7 +280,7 @@
 | F-M16-03 | 실패 시 오류 메시지·재현 방법·첨부·시각·코드 버전을 기록한다 |  | ✅ 통과 | 2건 |  |
 | F-M16-04 | 주요 기능 실패·보안 문제·필수 설정 누락 시 배포를 차단한다 | 핵심 | ✅ 통과 | 16건 |  |
 | F-M16-05 | 실기기 검사 항목을 따로 추적한다 |  | ✅ 통과 | 4건 |  |
-| F-M16-06 | 휴대폰·태블릿·PC·TV 화면 크기에서 화면 검사를 한다 |  | ✅ 통과 | 99건 |  |
+| F-M16-06 | 휴대폰·태블릿·PC·TV 화면 크기에서 화면 검사를 한다 |  | ✅ 통과 | 103건 |  |
 
 ### M17 사용자 설정·즐겨찾기·최근 기록
 
@@ -435,6 +435,12 @@
 | packages/dance-coach/src/song.test.ts | tempo › starts a new count after a pause | passed |
 | packages/dance-coach/src/song.test.ts | tempo › carries the position of the video on between two readings | passed |
 | packages/dance-coach/src/song.test.ts | practice › does not count waiting in a gap as practice | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › keeps a well-formed answer as it is | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › readings are kept only where they can be drawn above the words | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › gives the plain words and where each reading applies | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
 | packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › keeps a well-formed entry | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › unknown details are replaced by neutral values | passed |
@@ -476,12 +482,6 @@
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › つづく → tsuzuku / 츠즈쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | operator corrections and unreadable words › a word the dictionary cannot read stays as written and is reported | passed |
 | packages/queue/src/queue.test.ts | M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not | passed |
-| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › keeps a well-formed answer as it is | passed |
-| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › readings are kept only where they can be drawn above the words | passed |
-| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered | passed |
-| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word | passed |
-| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › gives the plain words and where each reading applies | passed |
-| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › omits the region for countries the API does not know and retries without it when rejected | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › loads video details in batches of 50 and ignores malformed ids | passed |
