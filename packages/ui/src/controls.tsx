@@ -261,9 +261,10 @@ export function Panel({ title, actions, children, className, testId, as: Tag = '
   return (
     <Tag data-testid={testId} className={cn('flex min-h-0 flex-col rounded-skin-lg border border-line bg-surface shadow-skin-sm', className)}>
       {title || actions ? (
-        <header className="flex min-h-[3.25rem] items-center justify-between gap-2 border-b border-line px-4 py-2">
-          {title ? <h2 className="truncate font-display text-lg font-bold">{title}</h2> : <span />}
-          {actions ? <div className="flex shrink-0 items-center gap-1.5">{actions}</div> : null}
+        <header className="flex min-h-[3.25rem] flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-2">
+          {title ? <h2 className="min-w-0 truncate font-display text-lg font-bold">{title}</h2> : <span />}
+          {/* With a wide font or a long translation the actions move to their own row instead of pushing the page sideways. */}
+          {actions ? <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5">{actions}</div> : null}
         </header>
       ) : null}
       {children}

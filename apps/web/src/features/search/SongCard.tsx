@@ -179,8 +179,9 @@ export function SongCard({ song, children, testId = 'song-card', note }: SongCar
           {note}
         </div>
       </div>
-      {/* The actions share one row; on very narrow screens each takes a full row. */}
-      <div className="flex flex-wrap gap-2 [&>*]:flex-1">{children ?? <PlayReserveButtons song={song} />}</div>
+      {/* The actions share one row; when their labels do not fit side by side (narrow screen, wide font,
+          long translation) each takes a full row instead of breaking a word. */}
+      <div className="flex flex-wrap gap-2 [&>*]:flex-auto [&>*]:whitespace-nowrap">{children ?? <PlayReserveButtons song={song} />}</div>
     </li>
   );
 }

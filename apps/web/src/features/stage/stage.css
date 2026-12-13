@@ -79,6 +79,14 @@
     --gk-bottom-nav: calc(4rem + var(--gk-safe-bottom));
   }
   /*
+   * The pinned video and the bottom tabs cover part of the page. When a control is scrolled to
+   * (keyboard focus, "scroll into view") it must stop clear of both, whatever the text size.
+   */
+  .gk-app :is(button, a, input, select, textarea, summary, [tabindex]) {
+    scroll-margin-top: calc(var(--gk-player-h, 0px) + 0.5rem);
+    scroll-margin-bottom: calc(var(--gk-bottom-nav, 0px) + 0.5rem);
+  }
+  /*
    * Singing view: with a song on screen the lyrics tab shows the video and the words only. The
    * page header (search, language, skin, settings) is one tap away on the other tabs.
    */

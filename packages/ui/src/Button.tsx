@@ -49,7 +49,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       type={type ?? 'button'}
       aria-pressed={pressed}
       className={cn(
-        'gk-focusable inline-flex shrink-0 select-none items-center justify-center rounded-skin-pill font-semibold',
+        'gk-focusable inline-flex max-w-full shrink-0 select-none items-center justify-center rounded-skin-pill font-semibold',
         'transition duration-fast ease-skin disabled:cursor-not-allowed disabled:opacity-50',
         VARIANT[variant],
         SIZE[size],
