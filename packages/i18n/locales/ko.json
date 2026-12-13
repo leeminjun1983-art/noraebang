@@ -609,5 +609,14 @@
   "ads.builtin.remote.title": "함께 예약해 보세요",
   "ads.builtin.remote.body": "친구들이 방의 QR코드를 찍으면 각자 휴대폰으로 노래를 예약할 수 있습니다.",
   "ads.builtin.dance.title": "댄스 코치를 사용해 보세요",
-  "ads.builtin.dance.body": "재생 중인 노래에 맞춰 캐릭터가 연습 동작을 보여 줍니다."
+  "ads.builtin.dance.body": "재생 중인 노래에 맞춰 캐릭터가 연습 동작을 보여 줍니다.",
+  "car.wakeLock.failed": "지금은 화면 켜짐을 유지할 수 없습니다. 휴대폰의 자동 잠금 설정을 조정하세요.",
+  "car.safety.reminder": "동승자만 조작하세요. 운전 중에는 화면을 만지지 마세요.",
+  "car.safety.back": "돌아가기",
+  "car.open": "차량 모드 열기",
+  "car.intro": "동승자를 위한 큰 버튼 화면입니다. 검색·예약·재생을 할 수 있고, 소리는 휴대폰이 연결된 기기로 나옵니다.",
+  "car.limits": "알아 둘 점",
+  "car.off": "운영자가 차량 모드를 꺼 두었습니다.",
+  "car.nothingPlaying": "재생 중인 노래가 없습니다. 아래에서 노래를 검색하세요.",
+  "car.waiting": "대기 중인 노래: {count}곡"
 }

@@ -1,0 +1,94 @@
+/*
+ * M10 car mode: one column of large targets. Everything that can be pressed is at least
+ * 64 px high (CAR_MIN_TARGET_PX) and the text is larger than on the start screen.
+ */
+.gk-car {
+  display: flex;
+  min-height: 100vh;
+  min-height: 100dvh;
+  flex-direction: column;
+  font-size: 1.125rem;
+  /* Korean, Japanese and Chinese labels break between words, not inside them. */
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.gk-car-main {
+  display: flex;
+  width: 100%;
+  max-width: 60rem;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1rem;
+  margin-inline: auto;
+  padding: 0.75rem;
+  padding-bottom: calc(0.75rem + var(--gk-safe-bottom, 0px));
+}
+
+.gk-car-big {
+  display: inline-flex;
+  min-height: 4rem;
+  min-width: 4rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  border-radius: var(--gk-radius-lg, 1rem);
+  padding-inline: 0.9rem;
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+}
+.gk-car-big:disabled {
+  opacity: 0.5;
+}
+
+.gk-car-controls {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr 1fr;
+  gap: 0.75rem;
+}
+.gk-car-controls .gk-car-big {
+  min-height: 5rem;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding-inline: 0.5rem;
+  font-size: 1rem;
+}
+
+.gk-car-input {
+  min-height: 4rem;
+  width: 100%;
+  min-width: 0;
+  border-radius: var(--gk-radius-lg, 1rem);
+  padding-inline: 1.25rem;
+  font-size: 1.25rem;
+}
+
+/* Wide and low screens (a phone lying sideways, a car display): the video next to the controls. */
+@media (min-width: 700px) and (orientation: landscape) {
+  .gk-car-main {
+    max-width: 90rem;
+  }
+  .gk-car-now {
+    display: grid;
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    gap: 1rem;
+    align-items: start;
+  }
+}
+
+/*
+ * The video (official YouTube player). Its box is defined here because the car page does not
+ * load the styles of the start screen: at least 200 × 200 px, never taller than about half the
+ * screen so that the controls stay in reach.
+ */
+.gk-car .gk-video-frame {
+  --gk-video-max: 45vh;
+  position: relative;
+  width: min(100%, max(calc(var(--gk-video-max) * 16 / 9), 356px));
+  min-height: 200px;
+  margin-inline: auto;
+  aspect-ratio: 16 / 9;
+  background: #000;
+}

@@ -123,7 +123,7 @@ test.describe('Promotion spaces [M15]', () => {
   });
 
   test('the big TV screen shows no promotions at all [F-M15-02]', async ({ page }) => {
-    await presetFakeYouTube(page);
+    await presetFakeYouTube(page, {});
     await page.setViewportSize({ width: 1920, height: 1080 });
     await page.goto('/en/tv/');
     await expect(page.getByTestId('tv-start')).toBeVisible();
@@ -175,7 +175,7 @@ test.describe('Promotion spaces [M15]', () => {
   });
 
   test("the operator's promotion appears where it was placed, in its language only, with a safe link [F-M15-01]", async ({ page, admin }) => {
-    await presetFakeYouTube(page);
+    await presetFakeYouTube(page, {});
     await admin.setSetting('ads.config', adsWith({ builtin: false, slots: { search: true, queue: false, home: true }, promotions: [{ ...PROMO, locale: 'en' }] }));
     await page.goto('/en/');
     const home = page.getByTestId('ad-slot-home');
@@ -199,7 +199,7 @@ test.describe('Promotion spaces [M15]', () => {
 
   test('the dashboard: add a promotion, a bad link is refused, the site shows it, and the change is in the history [F-M15-01][F-M14-04]', async ({ page, admin, adminSession }) => {
     void admin; // settings are reset afterwards
-    await presetFakeYouTube(page);
+    await presetFakeYouTube(page, {});
     await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-ads').click();
     await expect(page.getByTestId('admin-section-ads')).toBeVisible();

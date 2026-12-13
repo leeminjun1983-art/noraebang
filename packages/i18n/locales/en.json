@@ -609,5 +609,14 @@
   "ads.builtin.remote.title": "Reserve songs together",
   "ads.builtin.remote.body": "Friends can scan the room's QR code and add songs from their own phones.",
   "ads.builtin.dance.title": "Try Dance Coach",
-  "ads.builtin.dance.body": "A character shows practice moves in time with the song that is playing."
+  "ads.builtin.dance.body": "A character shows practice moves in time with the song that is playing.",
+  "car.wakeLock.failed": "The screen could not be kept on right now. Adjust your phone's auto-lock setting.",
+  "car.safety.reminder": "Passengers only. Do not touch the screen while driving.",
+  "car.safety.back": "Go back",
+  "car.open": "Open car mode",
+  "car.intro": "A large-button screen for passengers: search, reserve and play with the sound going to whatever the phone is connected to.",
+  "car.limits": "Good to know",
+  "car.off": "Car mode is switched off by the operator.",
+  "car.nothingPlaying": "Nothing is playing. Search for a song below.",
+  "car.waiting": "Waiting songs: {count}"
 }

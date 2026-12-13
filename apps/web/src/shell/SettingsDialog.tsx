@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { LOCALES, isLocaleCode } from '@gk/i18n';
-import { Button, Dialog, Notice, SelectField, TextField, toast } from '@gk/ui';
+import { Button, Dialog, Icon, Notice, SelectField, TextField, toast } from '@gk/ui';
 import { DEFAULT_PREFS, NICKNAME_MAX, cleanNickname } from '@gk/user-prefs';
 import { useLocale, useT } from '@/i18n/I18nProvider';
 import { useConfig, useFeature } from '@/state/config';
@@ -32,6 +32,7 @@ export function SettingsDialog({ open, onClose, extra }: { open: boolean; onClos
   const reset = usePrefs((state) => state.reset);
   const updateDance = usePrefs((state) => state.updateDance);
   const danceOn = useFeature('danceCoach');
+  const carOn = useFeature('carMode');
   const danceChanged = (Object.keys(DEFAULT_PREFS.dance) as Array<keyof typeof DEFAULT_PREFS.dance>).some((key) => prefs.dance[key] !== DEFAULT_PREFS.dance[key]);
   const version = useConfig((state) => state.config.version);
   const status = useConfig((state) => state.status);
@@ -104,6 +105,18 @@ export function SettingsDialog({ open, onClose, extra }: { open: boolean; onClos
           }}
         />
       </Section>
+
+      {carOn ? (
+        <Section title={t('car.title')}>
+          <p className="text-sm text-muted">{t('car.intro')}</p>
+          <div>
+            <a href={`/${locale}/car/`} className="gk-focusable inline-flex min-h-11 items-center gap-2 rounded-skin-pill border border-line bg-surface-alt px-4 font-semibold text-fg hover:border-primary-text" data-testid="settings-car-open">
+              <Icon name="car" />
+              {t('car.open')}
+            </a>
+          </div>
+        </Section>
+      ) : null}
 
       {danceOn ? (
         <Section title={t('dance.title')}>

@@ -245,6 +245,7 @@ function RoomIntro() {
   const t = useT();
   const locale = useLocale();
   const enabled = useFeature('rooms');
+  const carOn = useFeature('carMode');
   const starting = useRoom((state) => state.phase === 'starting');
   const failure = useRoom((state) => state.failure);
   const nickname = usePrefs((state) => state.prefs.nickname);
@@ -284,6 +285,12 @@ function RoomIntro() {
             <Icon name="phone" />
             {t('room.enterCodeLink')}
           </a>
+          {carOn ? (
+            <a href={`/${locale}/car/`} className={linkClass} data-testid="room-open-car">
+              <Icon name="car" />
+              {t('car.title')}
+            </a>
+          ) : null}
         </div>
       </div>
     </div>

@@ -75,7 +75,7 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 | M07 TV·QR 리모컨 | `@gk/tv-remote`, `@gk/rooms`, `apps/web/src/features/tv`, `apps/web/src/features/room` | 4 | ✅ (실제 TV·휴대폰 확인은 실기기 검사) |
 | M08 룸 | `@gk/rooms`, `apps/server`, `apps/web/src/state/room.ts` | 4 | ✅ (서버 한 대 기준) |
 | M09 무선 마이크(실험) | `@gk/microphone` | 6 | 📝 |
-| M10 차량 모드 | `@gk/car-mode` | 6 | 📝 |
+| M10 차량 모드 | `@gk/car-mode`, `apps/web/src/features/car` | 6 | ✅ (차량 블루투스 출력·잠금 화면 동작은 실기기 검사) |
 | M11 스킨 | `@gk/themes`, `@gk/ui` | 1, 4 | ✅ (TV 전용 배치 포함) |
 | M12 댄스 코치 | `@gk/dance-coach`, `apps/web/src/features/dance`, `apps/server/src/services/dance.ts` | 5 | ✅ (실제 곡 안무는 외부 설정 필요, 실제 카메라는 실기기 검사) |
 | M13 댄스 캐릭터 | `@gk/dance-characters` | 5 | ✅ (저사양 기기 성능은 실기기 검사) |
