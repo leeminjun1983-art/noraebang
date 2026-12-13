@@ -2,9 +2,12 @@ import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto
 import {
   ROOM_ERRORS,
   ROOM_PROTOCOL_VERSION,
+  SIGNAL_LIMIT,
+  SIGNAL_WINDOW_MS,
   addMember,
   adoptQueue,
   applyRoomCommand,
+  canRelaySignal,
   cleanMemberName,
   createRoomRecord,
   normalizeRoomCode,
@@ -117,6 +120,9 @@ interface LiveRoom {
   /** Since when nobody is connected. */
   emptySince: number | null;
   ended: boolean;
+  /** Per member: signals passed on in the current window (M09). */
+  signals: Map<string, { count: number; resetAt: number }>;
+  signalChain: Promise<void>;
 }
 
 interface RoomRow extends Record<string, unknown> {
@@ -217,6 +223,8 @@ export class RoomService {
       expiresAt,
       storedExpiresAt: expiresAt,
       connections: new Map(),
+      signals: new Map(),
+      signalChain: Promise.resolve(),
       primaryScreen: null,
       playback: null,
       dirty: false,
@@ -390,6 +398,8 @@ export class RoomService {
       expiresAt,
       storedExpiresAt: expiresAt,
       connections: new Map(),
+      signals: new Map(),
+      signalChain: Promise.resolve(),
       primaryScreen: null,
       playback: null,
       dirty: false,
@@ -542,6 +552,7 @@ export class RoomService {
   private disconnected(room: LiveRoom, memberId: string, socket: RoomSocket): void {
     if (room.connections.get(memberId) !== socket) return;
     room.connections.delete(memberId);
+    room.signals.delete(memberId);
     if (room.ended) return;
     const now = this.now();
     room.record = { ...touchMember(room.record, memberId, now), rev: room.record.rev + 1 };
@@ -575,10 +586,33 @@ export class RoomService {
       case 'cmd':
         this.command(room, { id: member.id, name: member.name, role: member.role, device: member.device }, socket, message.id, message.c);
         return;
+      case 'signal':
+        // One after the other: an answer must not overtake its offer, nor a candidate its answer.
+        room.signalChain = room.signalChain.then(() => this.relaySignal(room, memberId, socket, message)).catch(() => {});
+        return;
       case 'hello':
         socket.close('invalid');
         return;
     }
+  }
+
+  /**
+   * M09: pass a connection-setup message on to one other member, unread. Only between a phone and
+   * a screen of the same room, only while the operator has the microphone switched on, and only
+   * so many per member. What does not qualify is dropped without an answer.
+   */
+  private async relaySignal(room: LiveRoom, memberId: string, socket: RoomSocket, message: Extract<ClientMessage, { t: 'signal' }>): Promise<void> {
+    const features = await this.settings.get('features');
+    if (!features.microphone || room.ended || room.connections.get(memberId) !== socket) return;
+    const from = room.record.members.find((item) => item.id === memberId);
+    const target = room.record.members.find((item) => item.id === message.to);
+    if (!from || !canRelaySignal(from, target ? { id: target.id, device: target.device, online: room.connections.has(target.id) } : undefined)) return;
+    const now = this.now();
+    const used = room.signals.get(memberId);
+    if (!used || used.resetAt <= now) room.signals.set(memberId, { count: 1, resetAt: now + SIGNAL_WINDOW_MS });
+    else if (used.count >= SIGNAL_LIMIT) return;
+    else used.count += 1;
+    room.connections.get(message.to)?.sendText(JSON.stringify({ t: 'signal', from: memberId, kind: message.kind, data: message.data } satisfies ServerMessage));
   }
 
   private command(room: LiveRoom, actor: RoomActor, socket: RoomSocket, id: number, command: RoomCommand): void {

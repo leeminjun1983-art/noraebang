@@ -1,0 +1,280 @@
+import type { Page } from '@playwright/test';
+import { expect, joinByLink, startTvRoom, test } from '../support/room-pages';
+import { card, search } from '../support/stage';
+
+/**
+ * M09 — experimental phone microphone (work order §11). The phone and the TV are two browser
+ * contexts with a real WebRTC audio connection between them; the microphone itself is Chromium's
+ * built-in fake device (a beep), so no real sound is recorded. How it sounds, and the real delay
+ * with real speakers, need real devices (D-M09-01, D-M09-02).
+ */
+
+const GRACE_QUERY = 'amazing grace';
+
+test.use({
+  launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required'] },
+});
+
+const MIC_PHONE = { permissions: ['microphone'] };
+
+/** What the TV's audio element for a phone is doing. */
+const tvAudio = (tv: Page) =>
+  tv.evaluate(async () => {
+    // The audio elements are not in the page; the connection statistics say whether sound arrives.
+    const peers = (window as unknown as { __gkPeers?: RTCPeerConnection[] }).__gkPeers ?? [];
+    let bytes = 0;
+    for (const peer of peers) {
+      const stats = await peer.getStats();
+      stats.forEach((report: { type?: string; kind?: string; bytesReceived?: number }) => {
+        if (report.type === 'inbound-rtp' && report.kind === 'audio') bytes += report.bytesReceived ?? 0;
+      });
+    }
+    return { peers: peers.length, open: peers.filter((peer) => peer.connectionState === 'connected').length, bytes };
+  });
+
+/** Keep a list of the connections a page creates, so that a test can read their statistics. */
+async function trackPeers(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const Original = window.RTCPeerConnection;
+    if (!Original) return;
+    const list: RTCPeerConnection[] = [];
+    (window as unknown as { __gkPeers: RTCPeerConnection[] }).__gkPeers = list;
+    window.RTCPeerConnection = class extends Original {
+      constructor(configuration?: RTCConfiguration) {
+        super(configuration);
+        list.push(this);
+      }
+    };
+  });
+}
+
+/** The microphone card is with the reserved songs; the microphone button next to the controls leads there. */
+async function openMic(phone: Page): Promise<void> {
+  await phone.getByTestId('open-mic').first().click();
+  await expect(phone.getByTestId('mic-panel')).toBeInViewport();
+}
+
+async function turnOn(phone: Page): Promise<void> {
+  await openMic(phone);
+  await phone.getByTestId('mic-on').click();
+  await expect(phone.getByTestId('mic-confirm')).toBeVisible();
+  await phone.getByTestId('mic-confirm-start').click();
+}
+
+test.describe('Phone microphone [M09]', () => {
+  test('a phone turns its microphone on after the warnings, the TV plays it, the delay is shown, and off means off [F-M09-01][F-M09-02][F-M09-03][F-M09-05]', async ({ page: tv, openDevice, pageErrors, deviceErrors }) => {
+    await trackPeers(tv);
+    const invite = await startTvRoom(tv);
+    const phone = await openDevice('Mina', MIC_PHONE);
+    await joinByLink(phone, invite.link, 'Mina');
+
+    // Off at first; marked as experimental; nothing on the TV.
+    await openMic(phone);
+    const panel = phone.getByTestId('mic-panel');
+    await expect(panel).toHaveAttribute('data-status', 'idle');
+    await expect(panel).toContainText('Experimental');
+    await expect(tv.getByTestId('mic-incoming')).toHaveCount(0);
+
+    // Before it goes on: the howling warning and the honest note about delay; cancelling keeps it off.
+    await phone.getByTestId('mic-on').click();
+    await expect(phone.getByTestId('mic-confirm-feedback')).toContainText('Keep the phone away from the speakers');
+    await expect(phone.getByTestId('mic-confirm-delay')).toContainText('not guaranteed to work like a real wireless microphone');
+    await phone.getByTestId('mic-confirm').getByRole('button', { name: 'Cancel' }).click();
+    await expect(panel).toHaveAttribute('data-status', 'idle');
+    expect((await tvAudio(tv)).peers).toBe(0);
+
+    await turnOn(phone);
+    await expect(panel).toHaveAttribute('data-status', 'connected', { timeout: 20_000 });
+    await expect(phone.getByTestId('mic-status')).toHaveText('Connected');
+    // The howling warning stays on screen while the microphone is on.
+    await expect(phone.getByTestId('mic-feedback-warning')).toBeVisible();
+
+    // The TV lists the microphone under the singer's name, and sound really arrives.
+    const incoming = tv.getByTestId('mic-incoming-item');
+    await expect(incoming).toHaveCount(1);
+    await expect(incoming).toHaveAttribute('data-status', 'connected');
+    await expect(incoming).toContainText("Mina's microphone");
+    await expect.poll(async () => (await tvAudio(tv)).bytes, { timeout: 15_000 }).toBeGreaterThan(500);
+
+    // The delay is measured and shown with a grade.
+    const latency = phone.getByTestId('mic-latency');
+    await expect(latency).toHaveAttribute('data-grade', /good|fair|poor/, { timeout: 15_000 });
+    const ms = Number(await latency.getAttribute('data-ms'));
+    expect(ms).toBeGreaterThanOrEqual(60);
+    await expect(latency).toContainText(`about ${ms} ms`);
+
+    // Muted: the connection stays, the status says so.
+    await phone.getByTestId('mic-mute').click();
+    await expect(phone.getByTestId('mic-status')).toHaveText('Muted');
+    await phone.getByTestId('mic-mute').click();
+    await expect(phone.getByTestId('mic-status')).toHaveText('Connected');
+
+    // Karaoke goes on as always while the microphone is on.
+    await phone.getByTestId('nav-search').click();
+    await search(phone, GRACE_QUERY);
+    await card(phone, 'Traditional - Amazing Grace (Karaoke Version)').getByTestId('reserve').click();
+    await expect(tv.getByTestId('now-playing-title')).toHaveText('Traditional - Amazing Grace (Karaoke Version)');
+    await expect(tv.getByTestId('mic-incoming-item')).toHaveAttribute('data-status', 'connected');
+
+    // The button next to the playback controls shows that it is on, and leads back to the card.
+    await expect(phone.getByTestId('open-mic').first()).toHaveAttribute('data-status', 'connected');
+    await openMic(phone);
+    // Off: the TV forgets the microphone and the connection is closed.
+    await phone.getByTestId('mic-off').click();
+    await expect(panel).toHaveAttribute('data-status', 'idle');
+    await expect(tv.getByTestId('mic-incoming')).toHaveCount(0);
+    await expect.poll(async () => (await tvAudio(tv)).open).toBe(0);
+    expect(pageErrors).toEqual([]);
+    expect(deviceErrors).toEqual([]);
+  });
+
+  test('the screen can end a microphone, and a phone that leaves takes its microphone with it [F-M09-01]', async ({ page: tv, openDevice }) => {
+    const invite = await startTvRoom(tv);
+    const mina = await openDevice('Mina', MIC_PHONE);
+    await joinByLink(mina, invite.link, 'Mina');
+    await turnOn(mina);
+    await expect(tv.getByTestId('mic-incoming-item')).toHaveAttribute('data-status', 'connected', { timeout: 20_000 });
+
+    await tv.getByTestId('mic-incoming-end').click();
+    await expect(tv.getByTestId('mic-incoming')).toHaveCount(0);
+    await expect(mina.getByTestId('mic-panel')).toHaveAttribute('data-status', 'idle');
+    await expect(mina.getByTestId('mic-ended')).toBeVisible();
+
+    // On again, then the phone goes away without switching it off.
+    await mina.getByTestId('mic-on').click();
+    await mina.getByTestId('mic-confirm-start').click();
+    await expect(tv.getByTestId('mic-incoming-item')).toHaveAttribute('data-status', 'connected', { timeout: 20_000 });
+    await mina.context().close();
+    await expect(tv.getByTestId('mic-incoming')).toHaveCount(0, { timeout: 20_000 });
+  });
+
+  test('a large delay is said in words: not suitable for real-time singing [F-M09-02]', async ({ page: tv, openDevice }) => {
+    const invite = await startTvRoom(tv);
+    const phone = await openDevice('Mina', MIC_PHONE);
+    // A slow network, as the connection statistics would report it: 0.7 s round trip.
+    await phone.addInitScript(() => {
+      const original = RTCPeerConnection.prototype.getStats;
+      RTCPeerConnection.prototype.getStats = async function (this: RTCPeerConnection, ...args: []) {
+        const real = await original.apply(this, args);
+        const slow = new Map<string, unknown>();
+        real.forEach((report: Record<string, unknown>, id: string) => slow.set(id, report.type === 'candidate-pair' ? { ...report, currentRoundTripTime: 0.7 } : report));
+        return slow as unknown as RTCStatsReport;
+      };
+    });
+    await joinByLink(phone, invite.link, 'Mina');
+    await turnOn(phone);
+    const latency = phone.getByTestId('mic-latency');
+    await expect(latency).toHaveAttribute('data-grade', 'poor', { timeout: 25_000 });
+    expect(Number(await latency.getAttribute('data-ms'))).toBeGreaterThanOrEqual(350);
+    await expect(latency).toContainText('High delay — not suitable for real-time singing');
+    await expect(phone.getByTestId('mic-latency-poor')).toContainText('not guaranteed to work like a real wireless microphone');
+  });
+
+  test('where it cannot work the phone says why, offers no button, and karaoke carries on [F-M09-04]', async ({ page: tv, openDevice, deviceErrors }) => {
+    const invite = await startTvRoom(tv);
+
+    // 1. A browser without WebRTC.
+    const old = await openDevice('Old phone', MIC_PHONE);
+    await old.addInitScript(() => {
+      delete (window as unknown as Record<string, unknown>).RTCPeerConnection;
+    });
+    await joinByLink(old, invite.link, 'Old phone');
+    await openMic(old);
+    await expect(old.getByTestId('mic-unsupported')).toContainText("doesn't support the phone microphone");
+    await expect(old.getByTestId('mic-on')).toHaveCount(0);
+
+    // 2. The person refuses the microphone.
+    const shy = await openDevice('Shy');
+    await shy.addInitScript(() => {
+      navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('denied', 'NotAllowedError'));
+    });
+    await joinByLink(shy, invite.link, 'Shy');
+    await turnOn(shy);
+    const failed = shy.getByTestId('mic-failed');
+    await expect(failed).toContainText('Karaoke continues without it');
+    await expect(failed).toContainText('Microphone access was denied');
+    await expect(shy.getByTestId('mic-panel')).toHaveAttribute('data-error', 'denied');
+    await expect(tv.getByTestId('mic-incoming')).toHaveCount(0);
+    // It can be tried again.
+    await expect(shy.getByTestId('mic-on')).toBeEnabled();
+
+    // 3. No microphone in the device.
+    const none = await openDevice('No mic');
+    await none.addInitScript(() => {
+      navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('none', 'NotFoundError'));
+    });
+    await joinByLink(none, invite.link, 'No mic');
+    await turnOn(none);
+    await expect(none.getByTestId('mic-failed')).toContainText('No microphone was found');
+
+    // All three still search, reserve and control as before.
+    for (const phone of [old, shy, none]) {
+      await phone.getByTestId('nav-search').click();
+      await search(phone, GRACE_QUERY);
+    }
+    await card(old, 'Traditional - Amazing Grace (Karaoke Version)').getByTestId('reserve').click();
+    await expect(tv.getByTestId('now-playing-title')).toHaveText('Traditional - Amazing Grace (Karaoke Version)');
+    await card(shy, 'Traditional - Amazing Grace (Lyrics)').getByTestId('reserve').click();
+    await expect(tv.getByTestId('tv-queue-item')).toHaveCount(1);
+    // The phone pauses what it knows to be playing.
+    await expect(none.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
+    await none.getByTestId('player-toggle').click();
+    await expect(tv.getByTestId('player-status')).toHaveAttribute('data-status', 'paused');
+    expect(deviceErrors).toEqual([]);
+  });
+
+  test('switched off by the operator: no microphone card on phones, and the server passes nothing on [F-M09-04][F-M14-02]', async ({ page: tv, openDevice, admin }) => {
+    await admin.setSetting('features', { microphone: false });
+    const invite = await startTvRoom(tv);
+    const phone = await openDevice('Mina', MIC_PHONE);
+    await joinByLink(phone, invite.link, 'Mina');
+    await expect(phone.getByTestId('remote-player')).toBeVisible();
+    await expect(phone.getByTestId('mic-panel')).toHaveCount(0);
+    await expect(phone.getByTestId('open-mic')).toHaveCount(0);
+  });
+});
+
+test.describe('Phone microphone in the dashboard [M09][M14]', () => {
+  test('the operator sees the limits, sets how many microphones a screen plays, and a wrong STUN address is refused [F-M09-01][F-M14-05]', async ({ page, request, server, admin, adminSession }) => {
+    void admin; // settings are reset afterwards
+    const { openAdmin } = await import('../support/e2e');
+    await openAdmin(page, adminSession);
+    await page.getByTestId('admin-nav-microphone').click();
+    await expect(page.getByTestId('mic-admin-limits')).toContainText('No relay (TURN) server is connected');
+    await expect(page.getByTestId('mic-admin-turn')).toContainText('Not connected');
+
+    const config = async () => ((await (await request.get(`${server.url}/api/config`)).json()) as { microphone: { stunUrls: string[]; maxSenders: number } }).microphone;
+    expect(await config()).toEqual({ stunUrls: [], maxSenders: 2 });
+
+    await page.getByTestId('mic-admin-max').fill('1');
+    await page.getByTestId('mic-admin-stun-urls-input').fill('turn:relay.example.com');
+    await page.getByTestId('mic-admin-stun-urls-input').press('Enter');
+    await expect(page.getByTestId('mic-admin-stun-bad')).toBeVisible();
+    await page.getByTestId('setting-microphone.config-save').click();
+    await expect(page.getByTestId('setting-microphone.config-issues')).toBeVisible();
+    expect(await config()).toEqual({ stunUrls: [], maxSenders: 2 });
+
+    await page.getByTestId('setting-microphone.config-discard').click();
+    await page.getByTestId('mic-admin-max').fill('1');
+    await page.getByTestId('mic-admin-stun-urls-input').fill('stun:stun.example.com:3478');
+    await page.getByTestId('mic-admin-stun-urls-input').press('Enter');
+    await page.getByTestId('setting-microphone.config-save').click();
+    await expect(page.getByTestId('setting-microphone.config-saved')).toBeVisible();
+    expect(await config()).toEqual({ stunUrls: ['stun:stun.example.com:3478'], maxSenders: 1 });
+  });
+
+  test('a second phone is told the screen is busy when only one microphone is allowed [F-M09-04]', async ({ page: tv, openDevice, admin }) => {
+    await admin.setSetting('microphone.config', { stunUrls: [], maxSenders: 1 });
+    const invite = await startTvRoom(tv);
+    const mina = await openDevice('Mina', MIC_PHONE);
+    await joinByLink(mina, invite.link, 'Mina');
+    await turnOn(mina);
+    await expect(tv.getByTestId('mic-incoming-item')).toHaveAttribute('data-status', 'connected', { timeout: 20_000 });
+    const ken = await openDevice('Ken', MIC_PHONE);
+    await joinByLink(ken, invite.link, 'Ken');
+    await turnOn(ken);
+    await expect(ken.getByTestId('mic-failed')).toContainText('already playing as many microphones as it can');
+    await expect(tv.getByTestId('mic-incoming-item')).toHaveCount(1);
+    await expect(mina.getByTestId('mic-panel')).toHaveAttribute('data-status', 'connected');
+  });
+});

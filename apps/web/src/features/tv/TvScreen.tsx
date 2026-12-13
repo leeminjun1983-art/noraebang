@@ -20,6 +20,7 @@ import { AppHeader, LogoMark } from '@/shell/AppHeader';
 import { useConfig, useFeature } from '@/state/config';
 import { useLibrary } from '@/state/library';
 import { useLyrics } from '@/state/lyrics';
+import { MicIncoming } from '@/features/mic/MicIncoming';
 import { togglePlayback, usePlayer } from '@/state/player';
 import { usePrefs } from '@/state/prefs';
 import { useRoom } from '@/state/room';
@@ -190,6 +191,7 @@ function TvRoom() {
           )}
         </div>
         <aside className="gk-tv-side" aria-label={t('nav.queue')}>
+          <MicIncoming className="shrink-0" />
           {/* Dance mode (work order §14.1): the character has the side column; the video is never covered. */}
           {dancing ? <DancePanel compact className="gk-tv-dance" /> : null}
           {/* While a song plays the invitation stays in sight, smaller, for people who arrive later. */}

@@ -6,6 +6,7 @@ import { ThemesConfigSchema } from './schemas/themes';
 import { LyricsConfigSchema, PronunciationConfigSchema } from './schemas/pronunciation';
 import { RoomsConfigSchema } from './schemas/rooms';
 import { AdsConfigSchema } from './schemas/ads';
+import { MicrophoneConfigSchema } from './schemas/microphone';
 import { DanceConfigSchema } from './schemas/dance';
 
 export * from './registry';
@@ -14,6 +15,7 @@ export * from './schemas/themes';
 export * from './schemas/pronunciation';
 export * from './schemas/rooms';
 export * from './schemas/ads';
+export * from './schemas/microphone';
 export * from './schemas/dance';
 export * from './public';
 
@@ -102,6 +104,15 @@ export const SETTINGS = {
     description: 'Which ad spaces are shown, the built-in notes about the service, your own promotions, and the external ad provider (none is connected unless one is named here and built in).',
     descriptionKo: '보여 줄 광고 영역, 서비스 자체 안내, 직접 쓴 홍보 문구, 외부 광고 제공자(여기에 지정하고 앱에 포함된 경우에만 연결됨)를 관리합니다.',
     schema: AdsConfigSchema,
+  }),
+  'microphone.config': defineSetting({
+    key: 'microphone.config',
+    module: 'M09',
+    title: 'Phone microphone (experimental)',
+    titleKo: '휴대폰 마이크 (실험 기능)',
+    description: 'STUN servers the browsers may ask for their public address, and how many microphones a screen plays at once. Without a STUN server the microphone works between devices on the same network only; a relay (TURN) server is not configured here.',
+    descriptionKo: '브라우저가 공인 주소를 알아낼 때 쓰는 STUN 서버와, 화면 한 대가 동시에 재생하는 마이크 수입니다. STUN 서버가 없으면 같은 네트워크 안의 기기끼리만 연결됩니다. 중계(TURN) 서버는 여기서 설정하지 않습니다.',
+    schema: MicrophoneConfigSchema,
   }),
 } as const;
 

@@ -128,6 +128,9 @@ importers:
       '@gk/lyrics':
         specifier: workspace:*
         version: link:../../packages/lyrics
+      '@gk/microphone':
+        specifier: workspace:*
+        version: link:../../packages/microphone
       '@gk/pronunciation':
         specifier: workspace:*
         version: link:../../packages/pronunciation
@@ -483,6 +486,9 @@ importers:
       '@gk/dance-characters':
         specifier: workspace:*
         version: link:../dance-characters
+      '@gk/microphone':
+        specifier: workspace:*
+        version: link:../microphone
       '@gk/pronunciation':
         specifier: workspace:*
         version: link:../pronunciation

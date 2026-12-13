@@ -74,7 +74,7 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 | M06 발음 가사 | `@gk/pronunciation`, `apps/server`, `apps/web/src/features/lyrics` | 3 | ✅ (변환기 6종. 그 밖의 언어 쌍은 "미지원"으로 표시하고 원문만 보여 줌) |
 | M07 TV·QR 리모컨 | `@gk/tv-remote`, `@gk/rooms`, `apps/web/src/features/tv`, `apps/web/src/features/room` | 4 | ✅ (실제 TV·휴대폰 확인은 실기기 검사) |
 | M08 룸 | `@gk/rooms`, `apps/server`, `apps/web/src/state/room.ts` | 4 | ✅ (서버 한 대 기준) |
-| M09 무선 마이크(실험) | `@gk/microphone` | 6 | 📝 |
+| M09 휴대폰 마이크(실험) | `@gk/microphone`, `apps/web/src/features/mic`, `apps/web/src/state/microphone.ts` | 6 | ✅ (실제 지연·하울링은 실기기 검사, 다른 통신망 간 연결은 TURN 서버 필요) |
 | M10 차량 모드 | `@gk/car-mode`, `apps/web/src/features/car` | 6 | ✅ (차량 블루투스 출력·잠금 화면 동작은 실기기 검사) |
 | M11 스킨 | `@gk/themes`, `@gk/ui` | 1, 4 | ✅ (TV 전용 배치 포함) |
 | M12 댄스 코치 | `@gk/dance-coach`, `apps/web/src/features/dance`, `apps/server/src/services/dance.ts` | 5 | ✅ (실제 곡 안무는 외부 설정 필요, 실제 카메라는 실기기 검사) |
@@ -178,13 +178,17 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 - 오류 코드: `ROOM_NOT_FOUND`, `ROOM_FULL`, `ROOM_LIMIT_REACHED`, `ROOM_TOO_MANY_ATTEMPTS`, `ROOM_UNAUTHORIZED`, `ROOM_FORBIDDEN`, `ROOM_LAST_HOST`, `ROOM_MEMBER_NOT_FOUND`, `ROOM_NO_SCREEN`, `ROOM_INVALID_MESSAGE`, `ROOM_INVALID_NAME`, `ROOM_RATE_LIMITED`. 연결 쪽(`CONNECTION_ERRORS`): `ROOM_OFFLINE`, `ROOM_CONNECTION_LOST`, `ROOM_TIMEOUT`.
 - 아직 없는 것: 화면 여러 대의 재생 위치 맞추기, 서버 여러 대 구성.
 
-### M09 무선 마이크 — 실험 기능 (`@gk/microphone`) — F-M09-01~05 (계획)
-- 휴대폰 마이크 → WebRTC → TV 화면 기기 스피커. 연결 신호는 룸 통신으로 교환합니다.
-- 지연 시간을 측정해 보여주고, 크면 실시간 품질을 보장하지 않는다고 안내합니다. 미지원 환경은 감지해 일반 노래방으로 계속 쓰게 합니다.
-- 오류 코드: `MIC_UNSUPPORTED`, `MIC_PERMISSION_DENIED`, `MIC_CONNECTION_FAILED`.
+### M09 휴대폰 마이크 — 실험 기능 (`@gk/microphone`) — F-M09-01~05
+- 소리의 길: 휴대폰 마이크 → WebRTC 오디오(기기 간 직접 연결) → 룸의 화면(TV·컴퓨터)의 오디오 재생. 서버는 소리를 받지도 저장하지도 않는다.
+- 연결 신호: 룸 연결(WebSocket)에 `signal` 메시지가 추가됐다(`mic-offer`·`mic-answer`·`mic-ice`·`mic-stop`·`mic-stats`). 서버는 내용을 읽지 않고 한 사람에게만 전달하며, 휴대폰↔화면 사이만, 기능이 켜져 있을 때만, 보낸 순서 그대로, 회원당 10초에 120개까지만 전달한다(`canRelaySignal`, `apps/server/src/services/rooms.ts`).
+- 로직(`@gk/microphone`, 브라우저 API 없이 테스트 가능): 지원 환경 감지, 휴대폰 쪽 제어(`createMicSender`), 화면 쪽 제어(`createMicReceiver`), 지연 추정·등급(`estimateLatencyMs`, `latencyGrade`), 신호 내용 검사.
+- 브라우저 연결부: `apps/web/src/state/microphone.ts`(실제 마이크·RTCPeerConnection·오디오 요소). 화면: 리모컨의 마이크 카드(`features/mic/MicPanel.tsx`), 화면 쪽 목록·음량·끊기(`features/mic/MicIncoming.tsx`).
+- 지연: 연결 통계의 왕복 시간/2 + 화면 쪽 버퍼 시간 + 기기 처리 추정 60ms. 100ms 이하 "적음", 250ms 이상 "큼 — 실시간으로 부르기에 적합하지 않음".
+- 설정 `microphone.config`: STUN 서버 주소(기본 없음), 화면당 동시 마이크 수(기본 2). TURN(중계) 서버는 없다(X-M09-01).
 
-### M10 차량 모드 (`@gk/car-mode`) — F-M10-01~04 (계획)
-- 큰 버튼 화면, 운전자 안전 안내 확인 후 시작, 화면 꺼짐 방지(지원 기기), 잠금 화면·백그라운드 제한 안내. 블루투스를 제어한다고 표시하지 않습니다.
+### M10 차량 모드 (`@gk/car-mode`) — F-M10-01~04
+- `/{언어}/car/` 화면(`apps/web/src/features/car`). 로직: 안전 안내 확인 상태, 한계 고지 목록, 화면 켜짐 유지(`createWakeLock`).
+- 큰 버튼(64px 이상)으로 검색·바로 재생·예약·재생 제어·현재 곡·대기 목록. 블루투스를 제어한다고 표시하지 않는다.
 
 ### M11 스킨 (`@gk/themes`, `@gk/ui`) — F-M11-01~06
 - 공개 인터페이스: `SKINS`, `resolveSkins()`, `skinsToCss()`, `validateSkin()`(대비 검사), Tailwind 프리셋.

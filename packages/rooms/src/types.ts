@@ -142,3 +142,25 @@ export const ROOM_LIMITS = {
   /** Offline guests are forgotten after this long. */
   offlineGuestMs: 6 * 60 * 60 * 1000,
 } as const;
+
+/**
+ * Messages two members exchange through the room to set up a direct audio connection
+ * (M09 phone microphone, WebRTC). The server passes them on without reading them; the room
+ * itself never carries sound.
+ */
+export const SIGNAL_KINDS = ['mic-offer', 'mic-answer', 'mic-ice', 'mic-stop', 'mic-stats'] as const;
+export type SignalKind = (typeof SIGNAL_KINDS)[number];
+/** Longest signal payload in characters (a session description is a few thousand). */
+export const SIGNAL_DATA_MAX = 16_000;
+/** Signals one member may send per `SIGNAL_WINDOW_MS`; more are dropped. */
+export const SIGNAL_LIMIT = 120;
+export const SIGNAL_WINDOW_MS = 10_000;
+
+/**
+ * Who may signal whom: a microphone goes from a phone to a screen, so exactly one side is a
+ * screen — and both are in the room right now.
+ */
+export function canRelaySignal(from: { id: string; device: RoomDevice }, to: { id: string; device: RoomDevice; online: boolean } | undefined): boolean {
+  if (!to || !to.online || to.id === from.id) return false;
+  return (from.device === 'screen') !== (to.device === 'screen');
+}

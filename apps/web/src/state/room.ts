@@ -24,6 +24,7 @@ import {
   type RoomRights,
   type RoomRole,
   type RoomSnapshot,
+  type SignalKind,
   type TransportAction,
 } from '@gk/rooms';
 import { isAppError } from '@gk/shared-types';
@@ -103,6 +104,16 @@ export function setRoomNotifier(next: ((notice: RoomNotice) => void) | null): vo
 }
 
 /** Screens: what to do with the player when a member asks for play / pause / restart / seek. */
+/** M09: what the microphone code does with another member's connection-setup messages. */
+let signalHandler: ((from: string, kind: SignalKind, data: string) => void) | null = null;
+export function setSignalHandler(next: ((from: string, kind: SignalKind, data: string) => void) | null): void {
+  signalHandler = next;
+}
+/** M09: send a connection-setup message to one member of the room. False when not connected. */
+export function sendSignal(to: string, kind: SignalKind, data: string): boolean {
+  return live ? live.signal(to, kind, data) : false;
+}
+
 let transportHandler: ((action: TransportAction, positionSec?: number) => void) | null = null;
 export function setTransportHandler(next: ((action: TransportAction, positionSec?: number) => void) | null): void {
   transportHandler = next;
@@ -221,6 +232,9 @@ export const useRoom = create<RoomStore>((set, get) => {
       },
       onTransport: (action, positionSec) => {
         if (current()) transportHandler?.(action, positionSec);
+      },
+      onSignal: (from, signalKind, data) => {
+        if (current()) signalHandler?.(from, signalKind, data);
       },
       onClosed: (reason) => {
         if (current()) closed(kind, reason);

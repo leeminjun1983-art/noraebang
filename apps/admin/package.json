@@ -26,7 +26,8 @@
     "@gk/dance-coach": "workspace:*",
     "@gk/dance-characters": "workspace:*",
     "@gk/advertising": "workspace:*",
-    "@gk/quality-check": "workspace:*"
+    "@gk/quality-check": "workspace:*",
+    "@gk/microphone": "workspace:*"
   },
   "devDependencies": {
     "tailwindcss": "^3.4.19",

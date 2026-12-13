@@ -7,6 +7,7 @@ import { TARGET_SCRIPTS, formatDuration, isTargetScript } from '@gk/shared-types
 import { Button, Dialog, EmptyState, Notice, Panel, Segmented, SelectField, Switch } from '@gk/ui';
 import { useT } from '@/i18n/I18nProvider';
 import { SCRIPT_LABEL } from '@/features/lyrics/shared';
+import { MicButton } from '@/features/mic/MicPanel';
 import { NowPlayingBar } from '@/features/player/PlayerPanel';
 import { useConfig, useFeature, useSkins } from '@/state/config';
 import { usePlayer } from '@/state/player';
@@ -160,6 +161,7 @@ export function RemotePlayerPanel() {
       {current ? (
         <>
           <NowPlayingBar entry={current} statusLabel={screenOn ? undefined : t('remote.noDisplayShort')}>
+            <MicButton />
             {screenButton}
           </NowPlayingBar>
           <RemoteProgress entry={current} />
@@ -178,6 +180,7 @@ export function RemotePlayerPanel() {
                 <Button icon="tv" data-testid="open-screen-settings" onClick={() => setSettingsOpen(true)}>
                   {t('remote.screenSettings')}
                 </Button>
+                <MicButton withLabel />
               </>
             }
           />

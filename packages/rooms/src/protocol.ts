@@ -1,9 +1,12 @@
 import type { QueueCommand, QueueMember } from '@gk/queue';
 import { BYE_REASONS, type ByeReason } from './errors';
 import { sanitizePlayback, sanitizeSnapshot } from './sanitize';
+import { MEMBER_ID_PATTERN } from './codes';
 import {
   ROOM_DEVICES,
   ROOM_ROLES,
+  SIGNAL_DATA_MAX,
+  SIGNAL_KINDS,
   TRANSPORT_ACTIONS,
   type GuestPermissions,
   type RoomDevice,
@@ -12,6 +15,7 @@ import {
   type RoomPlaybackStatus,
   type RoomRole,
   type RoomSnapshot,
+  type SignalKind,
   type TransportAction,
 } from './types';
 
@@ -64,6 +68,8 @@ export type ClientMessage =
   | { t: 'cmd'; id: number; c: RoomCommand }
   /** Screens only: what the player is doing. */
   | { t: 'report'; entryId: string | null; status: RoomPlaybackStatus; positionSec: number; rate: number }
+  /** Passed on to one other member as it is (M09: setting up a microphone connection). Not answered. */
+  | { t: 'signal'; to: string; kind: SignalKind; data: string }
   | { t: 'ping' };
 
 export interface RoomYou {
@@ -82,6 +88,8 @@ export type ServerMessage =
   | { t: 'transport'; action: TransportAction; positionSec?: number }
   | { t: 'ack'; id: number; ok: true; rev: number }
   | { t: 'ack'; id: number; ok: false; error: string }
+  /** A signal of another member, passed on by the server. */
+  | { t: 'signal'; from: string; kind: SignalKind; data: string }
   | { t: 'bye'; reason: ByeReason }
   | { t: 'pong' };
 
@@ -126,6 +134,11 @@ export function readServerMessage(data: unknown): ServerMessage | null {
       if (typeof raw.id !== 'number' || !Number.isInteger(raw.id)) return null;
       if (raw.ok === true) return { t: 'ack', id: raw.id, ok: true, rev: typeof raw.rev === 'number' ? raw.rev : 0 };
       return { t: 'ack', id: raw.id, ok: false, error: typeof raw.error === 'string' ? raw.error : 'ROOM_INVALID_MESSAGE' };
+    }
+    case 'signal': {
+      if (typeof raw.from !== 'string' || !MEMBER_ID_PATTERN.test(raw.from)) return null;
+      if (!SIGNAL_KINDS.includes(raw.kind as SignalKind) || typeof raw.data !== 'string' || raw.data.length > SIGNAL_DATA_MAX) return null;
+      return { t: 'signal', from: raw.from, kind: raw.kind as SignalKind, data: raw.data };
     }
     case 'bye':
       return { t: 'bye', reason: BYE_REASONS.includes(raw.reason as ByeReason) ? (raw.reason as ByeReason) : 'invalid' };

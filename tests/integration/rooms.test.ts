@@ -875,3 +875,64 @@ describe('M08 a failing database does not take the room down [F-M08-06]', () => 
     server.db.query = realQuery as typeof server.db.query;
   });
 });
+
+describe('M09 microphone connection set-up through the room [F-M09-05]', () => {
+  it('passes offer, answer and candidates between a phone and the screen only, unread and with the sender named', async () => {
+    const { tv, mina, ken, room, minaKey } = await party();
+    mina.send({ t: 'signal', to: room.memberId, kind: 'mic-offer', data: '{"sdp":"v=0 offer"}' });
+    await tv.until(() => tv.of('signal').length === 1, 'the offer on the screen');
+    expect(tv.of('signal')).toEqual([{ t: 'signal', from: minaKey.memberId, kind: 'mic-offer', data: '{"sdp":"v=0 offer"}' }]);
+
+    tv.send({ t: 'signal', to: minaKey.memberId, kind: 'mic-answer', data: '{"sdp":"v=0 answer"}' });
+    tv.send({ t: 'signal', to: minaKey.memberId, kind: 'mic-ice', data: '{"candidate":"candidate:1"}' });
+    await mina.until(() => mina.of('signal').length === 2, 'answer and candidate on the phone');
+    expect(mina.of('signal')).toEqual([
+      { t: 'signal', from: room.memberId, kind: 'mic-answer', data: '{"sdp":"v=0 answer"}' },
+      { t: 'signal', from: room.memberId, kind: 'mic-ice', data: '{"candidate":"candidate:1"}' },
+    ]);
+    // Nobody else hears any of it.
+    expect(ken.of('signal')).toEqual([]);
+  });
+
+  it('drops signals between two phones, to oneself, to someone who is not there, and malformed ones close the connection', async () => {
+    const { tv, mina, ken, room, minaKey, kenKey } = await party();
+    mina.send({ t: 'signal', to: kenKey.memberId, kind: 'mic-offer', data: 'x' });
+    mina.send({ t: 'signal', to: minaKey.memberId, kind: 'mic-offer', data: 'x' });
+    mina.send({ t: 'signal', to: 'm_000000000000', kind: 'mic-offer', data: 'x' });
+    // A marker that does arrive, sent after the ones that must not.
+    mina.send({ t: 'signal', to: room.memberId, kind: 'mic-stop', data: '' });
+    await tv.until(() => tv.of('signal').length === 1, 'the marker on the screen');
+    expect(tv.of('signal')).toEqual([{ t: 'signal', from: minaKey.memberId, kind: 'mic-stop', data: '' }]);
+    expect(ken.of('signal')).toEqual([]);
+    expect(mina.of('signal')).toEqual([]);
+
+    // Too long, or of an unknown kind: not a message of the protocol.
+    ken.send({ t: 'signal', to: room.memberId, kind: 'mic-offer', data: 'x'.repeat(16_001) });
+    expect(await ken.closed).toBe(byeCloseCode('invalid'));
+  });
+
+  it('one member cannot flood the screen: signals beyond the limit are dropped', async () => {
+    // The connection's own pace limit is set aside here, so that the limit on signals is what is measured.
+    const { tv, mina, ken, room } = await party({ env: { ROOM_RATE_LIMIT_PER_MINUTE: '100000' }, app: { roomSocket: { burst: 1000, perSecond: 1000 } } });
+    for (let index = 0; index < 150; index += 1) mina.send({ t: 'signal', to: room.memberId, kind: 'mic-ice', data: String(index) });
+    // Everything Mina sent has been read by the server once it answers her ping …
+    mina.send({ t: 'ping' });
+    await mina.until(() => mina.of('pong').length === 1, "the answer to Mina's ping");
+    // … and has been passed on (or dropped) once a later signal of someone else arrives.
+    ken.send({ t: 'signal', to: room.memberId, kind: 'mic-stop', data: 'marker' });
+    await tv.until(() => tv.of('signal').some((message) => message.data === 'marker'), "Ken's marker");
+    expect(tv.of('signal').filter((message) => message.kind === 'mic-ice')).toHaveLength(120);
+  });
+
+  it('nothing is passed on while the operator has the microphone switched off', async () => {
+    const { server, tv, mina, room } = await party({});
+    const admin = await server.admin();
+    const features = (await admin({ method: 'GET', url: '/api/admin/settings/features' })).json() as { value: Record<string, boolean> };
+    await setSetting(server, 'features', { ...features.value, microphone: false });
+    mina.send({ t: 'signal', to: room.memberId, kind: 'mic-offer', data: 'x' });
+    await setSetting(server, 'features', { ...features.value, microphone: true });
+    mina.send({ t: 'signal', to: room.memberId, kind: 'mic-stop', data: 'marker' });
+    await tv.until(() => tv.of('signal').length >= 1, 'the marker');
+    expect(tv.of('signal').map((message) => message.kind)).toEqual(['mic-stop']);
+  });
+});

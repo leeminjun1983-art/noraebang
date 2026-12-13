@@ -3,6 +3,7 @@ import { DEFAULT_FEATURES, sanitizeFeatures, type FeatureFlags } from './feature
 import { defaultThemesConfig, sanitizeThemesConfig, type ThemesConfig } from './themes-config';
 import { defaultPronunciationConfig, sanitizePronunciationConfig, type PronunciationConfig } from './pronunciation-config';
 import { defaultAdsConfig, sanitizeAdsConfig, type AdsConfig } from './ads-config';
+import { defaultMicrophoneConfig, sanitizeMicrophoneConfig, type MicrophoneConfig } from './microphone-config';
 import { defaultDanceConfig, sanitizeDanceConfig, type DanceConfig } from './dance-config';
 
 /**
@@ -38,6 +39,7 @@ export interface PublicConfig {
   dance: DanceConfig;
   /** M15: ad spaces and house promotions. */
   ads: AdsConfig;
+  microphone: MicrophoneConfig;
 }
 
 export function defaultPublicConfig(version = '0.0.0'): PublicConfig {
@@ -50,6 +52,7 @@ export function defaultPublicConfig(version = '0.0.0'): PublicConfig {
     pronunciation: defaultPronunciationConfig(),
     dance: defaultDanceConfig(),
     ads: defaultAdsConfig(),
+    microphone: defaultMicrophoneConfig(),
   };
 }
 
@@ -78,5 +81,6 @@ export function sanitizePublicConfig(raw: unknown, fallbackVersion = '0.0.0'): P
     pronunciation: sanitizePronunciationConfig(source.pronunciation),
     dance: sanitizeDanceConfig(source.dance),
     ads: sanitizeAdsConfig(source.ads),
+    microphone: sanitizeMicrophoneConfig(source.microphone),
   };
 }

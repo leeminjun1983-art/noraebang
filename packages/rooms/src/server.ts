@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MEMBER_ID_PATTERN, ROOM_ID_PATTERN, ROOM_TOKEN_PATTERN } from './codes';
 import type { ClientMessage } from './protocol';
-import { ROOM_DANCE_DIFFICULTIES, ROOM_DEVICES, ROOM_LYRICS_MODES, ROOM_PLAYBACK_STATUSES, TRANSPORT_ACTIONS } from './types';
+import { ROOM_DANCE_DIFFICULTIES, ROOM_DEVICES, ROOM_LYRICS_MODES, ROOM_PLAYBACK_STATUSES, SIGNAL_DATA_MAX, SIGNAL_KINDS, TRANSPORT_ACTIONS } from './types';
 
 /**
  * Server entry point (`@gk/rooms/server`): strict schemas for everything a browser sends.
@@ -65,6 +65,7 @@ export const ClientMessageSchema = z.discriminatedUnion('t', [
     positionSec: z.number().min(0).max(86_400),
     rate: z.number().min(0.25).max(4),
   }),
+  z.object({ t: z.literal('signal'), to: z.string().regex(MEMBER_ID_PATTERN), kind: z.enum(SIGNAL_KINDS), data: z.string().max(SIGNAL_DATA_MAX) }),
   z.object({ t: z.literal('ping') }),
 ]);
 

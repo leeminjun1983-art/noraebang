@@ -6,6 +6,8 @@ import { Panel, Segmented, cn } from '@gk/ui';
 import { useLocale, useT } from '@/i18n/I18nProvider';
 import { LazyDancePanel as DancePanel } from '@/features/dance/LazyDancePanel';
 import { LibraryDataButtons, LibraryPanel } from '@/features/library/LibraryPanel';
+import { MicIncoming } from '@/features/mic/MicIncoming';
+import { MicPanel } from '@/features/mic/MicPanel';
 import { LyricsPanel } from '@/features/lyrics/LyricsPanel';
 import { PlayerPanel } from '@/features/player/PlayerPanel';
 import { QueuePanel } from '@/features/queue/QueuePanel';
@@ -167,6 +169,7 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
       <RoomRuntime kind={variant} />
       <AppHeader center={<SearchBox />} actions={<RoomButton kind={variant} />} stickyFrom="md" settingsExtra={<LibraryDataButtons />} />
       <RoomStatusBar />
+      {variant === 'stage' ? <MicIncoming className="mx-3 mt-2 md:mx-auto md:w-full md:max-w-3xl" /> : null}
       <main id="main" className="gk-stage">
         <h1 className="sr-only">{variant === 'remote' ? t('remote.title') : t('app.name')}</h1>
         {/* On phones the video stays on screen while the panels below scroll. */}
@@ -174,6 +177,8 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
           {variant === 'remote' ? <RemotePlayerPanel /> : <PlayerPanel />}
         </section>
         <section className="gk-stage-area gk-stage-area--queue" data-inactive={tab !== 'queue'} aria-label={t('nav.queue')}>
+          {/* M09: the phone's microphone card — in the page flow, never in the block that stays on screen. */}
+          {variant === 'remote' ? <MicPanel /> : null}
           <QueuePanel />
         </section>
         <section className="gk-stage-area gk-stage-area--browse" data-inactive={tab === 'queue' || tab === 'lyrics' || tab === 'dance'} data-side-hidden={browse === 'lyrics'} data-dance-hidden={dance} aria-label={t('nav.browse')}>

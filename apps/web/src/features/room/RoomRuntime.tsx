@@ -13,6 +13,7 @@ import { isDanceMode, useUi } from '@/state/ui';
 import { setRoomNotifier, setTransportHandler, useRoom, type RoomPageKind } from '@/state/room';
 import { advance, useSession } from '@/state/session';
 import { roomClosedKey, roomErrorKey } from './messages';
+import { attachMicrophone } from '@/state/microphone';
 import { createRemoteController, remotePlayerState } from './remote-controller';
 
 /** How often a screen tells the room where the song is while it plays. */
@@ -241,8 +242,14 @@ function useNicknameSync(): void {
  * Everything a page in a room does in the background. Mounted once by the start screen, the
  * remote and the TV screen; it draws nothing.
  */
+/** M09: the microphone code listens to the room for as long as the page is open. */
+function useMicrophone(): void {
+  useEffect(() => attachMicrophone(), []);
+}
+
 export function RoomRuntime({ kind }: { kind: RoomPageKind }) {
   useRoomMessages();
+  useMicrophone();
   useRoomNetwork();
   useScreenDuties();
   useRemotePlayer(kind);

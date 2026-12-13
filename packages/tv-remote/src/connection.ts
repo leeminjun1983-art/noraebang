@@ -10,6 +10,7 @@ import {
   type RoomPlaybackStatus,
   type RoomSnapshot,
   type RoomYou,
+  type SignalKind,
   type TransportAction,
 } from '@gk/rooms';
 
@@ -65,6 +66,8 @@ export interface RoomConnectionOptions {
   onPlayback?: (playback: RoomPlayback | null, receivedAt: number) => void;
   /** Screens only: a member asked for play / pause / restart / seek. */
   onTransport?: (action: TransportAction, positionSec?: number) => void;
+  /** Another member's connection-setup message (M09 microphone), passed on by the server. */
+  onSignal?: (from: string, kind: SignalKind, data: string) => void;
   /** The connection is over for good (room ended, removed by the host, replaced by another tab …). */
   onClosed?: (reason: ByeReason) => void;
   createSocket?: (url: string) => SocketLike;
@@ -97,6 +100,8 @@ export interface RoomConnection {
   send(command: RoomCommand): Promise<CommandResult>;
   /** Screens: tell the room what the player is doing. Dropped silently while not connected. */
   report(report: { entryId: string | null; status: RoomPlaybackStatus; positionSec: number; rate: number }): void;
+  /** Send a connection-setup message to one other member (M09). False when not connected; never answered. */
+  signal(to: string, kind: SignalKind, data: string): boolean;
   /** The network is back, or the page is visible again: try now instead of waiting. */
   wake(): void;
   /** The device lost its network: stop trying until `wake()`. */
@@ -248,6 +253,9 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
         case 'transport':
           options.onTransport?.(message.action, message.positionSec);
           return;
+        case 'signal':
+          options.onSignal?.(message.from, message.kind, message.data);
+          return;
         case 'ack': {
           const entry = pending.get(message.id);
           if (!entry) return;
@@ -295,6 +303,9 @@ export function createRoomConnection(options: RoomConnectionOptions): RoomConnec
         }, timing.ackMs);
         pending.set(id, { resolve, timer });
       });
+    },
+    signal(to, kind, data) {
+      return transmit({ t: 'signal', to, kind, data });
     },
     report(report) {
       transmit({ t: 'report', entryId: report.entryId, status: report.status, positionSec: Math.max(0, Math.min(86_400, report.positionSec)), rate: Math.max(0.25, Math.min(4, report.rate)) });

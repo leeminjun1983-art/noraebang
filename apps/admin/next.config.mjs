@@ -32,6 +32,7 @@ const nextConfig = {
     '@gk/dance-coach',
     '@gk/dance-characters',
     '@gk/advertising',
+    '@gk/microphone',
     '@gk/quality-check',
   ],
   env: {

@@ -5,6 +5,7 @@ import {
   FEATURE_NAMES,
   FeatureFlagsSchema,
   defaultAdsConfig,
+  defaultMicrophoneConfig,
   defaultPronunciationConfig,
   defaultDanceConfig,
   sanitizeDanceConfig,
@@ -94,6 +95,7 @@ describe('M14 browser-side settings [F-M14-05]', () => {
       pronunciation: defaultPronunciationConfig(),
       dance: defaultDanceConfig(),
       ads: defaultAdsConfig(),
+      microphone: defaultMicrophoneConfig(),
     });
   });
 
@@ -179,6 +181,7 @@ describe('M14 browser-side settings [F-M14-05]', () => {
         provider: { id: '', clientId: '' },
         rotateSec: 45,
       },
+      microphone: { stunUrls: ['stun:stun.example.com:3478'], maxSenders: 3 },
     };
     expect(sanitizePublicConfig(payload)).toEqual(payload);
     // …and whatever the strict schema accepts, the browser reader accepts as well.
@@ -186,6 +189,10 @@ describe('M14 browser-side settings [F-M14-05]', () => {
     expect(parseSetting('dance.config', payload.dance)).toEqual({ ok: true, value: payload.dance });
     expect(parseSetting('ads.config', payload.ads)).toEqual({ ok: true, value: payload.ads });
     expect(defaultSetting('ads.config')).toEqual(defaultAdsConfig());
+    expect(parseSetting('microphone.config', payload.microphone)).toEqual({ ok: true, value: payload.microphone });
+    expect(defaultSetting('microphone.config')).toEqual(defaultMicrophoneConfig());
+    // A relay with an account (TURN) or any other address is not a STUN server.
+    expect(parseSetting('microphone.config', { stunUrls: ['turn:relay.example.com'] }).ok).toBe(false);
     // A link that is not https or a path of this site is refused by the strict schema.
     expect(parseSetting('ads.config', { ...payload.ads, promotions: [{ ...payload.ads.promotions[0], linkUrl: 'javascript:alert(1)' }] }).ok).toBe(false);
     expect(sanitizeDanceConfig({ characters: { enabled: ['ghost'], defaultId: 'idol' }, defaultBpm: 999, cameraModelPath: '//evil.example/x' })).toEqual({ ...defaultDanceConfig(), characters: { enabled: ['basic'], defaultId: 'basic' } });
@@ -213,6 +220,7 @@ describe('M14 browser-side settings [F-M14-05]', () => {
       pronunciation: defaultPronunciationConfig(),
       dance: defaultDanceConfig(),
       ads: defaultAdsConfig(),
+      microphone: defaultMicrophoneConfig(),
     });
     expect(sanitizePublicConfig({ themes: { enabled: [] } })?.themes).toEqual(defaultThemesConfig());
     expect(sanitizeFeatures(undefined)).toEqual(DEFAULT_FEATURES);

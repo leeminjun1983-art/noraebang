@@ -10,12 +10,13 @@
     "./public": "./src/public/index.ts"
   },
   "dependencies": {
-    "zod": "^4.6.7",
+    "@gk/advertising": "workspace:*",
+    "@gk/dance-characters": "workspace:*",
+    "@gk/microphone": "workspace:*",
+    "@gk/pronunciation": "workspace:*",
+    "@gk/search": "workspace:*",
     "@gk/shared-types": "workspace:*",
     "@gk/themes": "workspace:*",
-    "@gk/search": "workspace:*",
-    "@gk/pronunciation": "workspace:*",
-    "@gk/dance-characters": "workspace:*",
-    "@gk/advertising": "workspace:*"
+    "zod": "^4.6.7"
   }
 }
