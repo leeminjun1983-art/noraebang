@@ -53,7 +53,8 @@ function replyUnavailable(error: unknown, reply: FastifyReply): FastifyReply {
  * can be converted — there is no endpoint that converts text sent by a visitor.
  */
 export async function registerLyricsRoutes(app: FastifyInstance, ctx: ServerContext): Promise<void> {
-  app.get('/api/lyrics', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req, reply) => {
+  const perMinute = ctx.env.LYRICS_RATE_LIMIT_PER_MINUTE;
+  app.get('/api/lyrics', { config: { rateLimit: { max: perMinute, timeWindow: '1 minute' } } }, async (req, reply) => {
     const query = parseInput(LyricsQuerySchema, req.query);
     const features = await ctx.settings.get('features');
     if (!features.lyrics) throw featureDisabled('lyrics');
@@ -66,7 +67,7 @@ export async function registerLyricsRoutes(app: FastifyInstance, ctx: ServerCont
     return reply.header('Cache-Control', 'no-store').send(body);
   });
 
-  app.get('/api/lyrics/:id/pronunciation', { config: { rateLimit: { max: 90, timeWindow: '1 minute' } } }, async (req, reply) => {
+  app.get('/api/lyrics/:id/pronunciation', { config: { rateLimit: { max: Math.max(1, Math.round(perMinute * 0.75)), timeWindow: '1 minute' } } }, async (req, reply) => {
     const id = lyricsId(req);
     const query = parseInput(z.object({ target: TargetSchema }), req.query);
     const features = await ctx.settings.get('features');

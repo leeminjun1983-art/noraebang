@@ -27,6 +27,9 @@ const EnvSchema = z.object({
   /** Searches (and link look-ups) one network address may make per minute. */
   SEARCH_RATE_LIMIT_PER_MINUTE: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(100_000).default(30)),
 
+  /** Lyrics one network address may load per minute (pronunciation: three quarters of it). */
+  LYRICS_RATE_LIMIT_PER_MINUTE: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(100_000).default(120)),
+
   /** Rooms one network address may open per minute (joining: six times as many). */
   ROOM_RATE_LIMIT_PER_MINUTE: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(100_000).default(10)),
   /** Wrong room codes or links one network address may try in ten minutes before it has to wait. */
