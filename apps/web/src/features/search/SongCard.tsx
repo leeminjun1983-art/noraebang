@@ -182,13 +182,20 @@ export function SongCard({ song, children, testId = 'song-card', note }: SongCar
               </span>
             ) : null}
           </p>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex min-w-0 flex-wrap gap-1.5">
             <KindBadge kind={song.kind} />
             {song.playback === 'blocked' ? (
               <span data-testid="song-blocked" className="inline-flex min-w-0 max-w-full">
-                <Badge tone="warning" className="max-w-full whitespace-normal text-start">
+                <Badge tone="warning" className="max-w-full whitespace-normal text-start [overflow-wrap:anywhere]">
                   <Icon name="alert" size="1em" />
                   {t('search.blockedHere')}
+                </Badge>
+              </span>
+            ) : song.playback === 'suspect' ? (
+              <span data-testid="song-suspect" className="inline-flex min-w-0 max-w-full">
+                <Badge tone="warning" className="max-w-full whitespace-normal text-start [overflow-wrap:anywhere]">
+                  <Icon name="alert" size="1em" />
+                  {t('search.maybeBlocked')}
                 </Badge>
               </span>
             ) : song.trusted ? (
@@ -198,7 +205,7 @@ export function SongCard({ song, children, testId = 'song-card', note }: SongCar
               </Badge>
             ) : song.playback === 'ok' ? (
               <span data-testid="song-played-here" className="inline-flex min-w-0 max-w-full">
-                <Badge tone="success" className="max-w-full whitespace-normal text-start">
+                <Badge tone="success" className="max-w-full whitespace-normal text-start [overflow-wrap:anywhere]">
                   <Icon name="check" size="1em" />
                   {t('search.playedHere')}
                 </Badge>
@@ -208,6 +215,10 @@ export function SongCard({ song, children, testId = 'song-card', note }: SongCar
           {song.playback === 'blocked' ? (
             <p className="text-xs text-muted" data-testid="song-blocked-note">
               {t('search.blockedHere.note')}
+            </p>
+          ) : song.playback === 'suspect' ? (
+            <p className="text-xs text-muted" data-testid="song-suspect-note">
+              {t('search.maybeBlocked.note')}
             </p>
           ) : null}
           {note}

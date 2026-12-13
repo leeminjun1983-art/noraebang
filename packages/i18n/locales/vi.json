@@ -630,5 +630,7 @@
   "player.alt.find": "Tìm video khác",
   "lyrics.inVideo.title": "Lời bài hát hiển thị trong video",
   "lyrics.inVideo.body": "Đây là video karaoke hoặc video có lời hiển thị trên màn hình. Nếu chữ nhỏ, hãy dùng nút toàn màn hình của video.",
-  "error.serverUnreachable": "Không kết nối được với máy chủ karaoke nên tìm kiếm, lời bài hát và phòng hiện không hoạt động. Hãy thử lại sau ít phút hoặc báo cho đơn vị vận hành."
+  "error.serverUnreachable": "Không kết nối được với máy chủ karaoke nên tìm kiếm, lời bài hát và phòng hiện không hoạt động. Hãy thử lại sau ít phút hoặc báo cho đơn vị vận hành.",
+  "search.maybeBlocked": "Có thể không phát được ở đây",
+  "search.maybeBlocked.note": "Kênh này thường chặn phát ngoài YouTube. Bạn vẫn có thể thử."
 }

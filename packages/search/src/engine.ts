@@ -101,7 +101,7 @@ export async function runSearch(request: SearchRequest, deps: SearchDeps): Promi
       seen.add(video.videoId);
       collected.push(video);
       // A karaoke video that cannot be played here does not make the next planned query unnecessary.
-      if (exclusionReason(video, { query, country, rules }) === null && classifyVideo(video, profile) === 'karaoke' && playbackStatus(video, { country, rules, playback }) !== 'blocked') karaoke += 1;
+      if (exclusionReason(video, { query, country, rules }) === null && classifyVideo(video, profile) === 'karaoke' && !['blocked', 'suspect'].includes(playbackStatus(video, { country, rules, playback }) ?? '')) karaoke += 1;
     }
   }
 

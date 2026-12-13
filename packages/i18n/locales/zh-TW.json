@@ -630,5 +630,7 @@
   "player.alt.find": "找其他影片",
   "lyrics.inVideo.title": "歌詞顯示在影片中",
   "lyrics.inVideo.body": "這是畫面中附有歌詞的卡拉OK或歌詞影片。如果文字太小，請使用影片的全螢幕按鈕。",
-  "error.serverUnreachable": "無法連上卡拉OK伺服器，搜尋、歌詞和房間暫時無法使用。請稍後再試，或告知營運方。"
+  "error.serverUnreachable": "無法連上卡拉OK伺服器，搜尋、歌詞和房間暫時無法使用。請稍後再試，或告知營運方。",
+  "search.maybeBlocked": "可能無法在此播放",
+  "search.maybeBlocked.note": "此頻道經常禁止在 YouTube 以外播放。您仍然可以嘗試播放。"
 }

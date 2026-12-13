@@ -175,19 +175,24 @@ describe('M02 ranking [F-M02-05]', () => {
 });
 
 describe('M02 playback knowledge in the ranking [F-M02-14]', () => {
-  it('lists channels known to refuse playback last, without the trusted mark, whatever their score', () => {
+  it('lists channels known to refuse playback near the end as suspects, without the trusted mark, whatever their score', () => {
     const tj = raw('Neon Skyline - Aurora Lane (Karaoke)', { channelTitle: 'TJ노래방 TJ KARAOKE' });
     const ky = raw('Neon Skyline - Aurora Lane (Karaoke)', { channelTitle: '금영노래방 KY Karaoke' });
     const fan = raw('Neon Skyline - Aurora Lane (Instrumental)');
     const live = raw('Neon Skyline live clip');
     const ranked = scoreVideos([tj, ky, fan, live], context('neon skyline aurora lane', 'KR'));
     expect(ranked.map((entry) => entry.video.videoId)).toEqual([fan.videoId, live.videoId, tj.videoId, ky.videoId]);
-    expect(ranked[2]!.video).toMatchObject({ playback: 'blocked', trusted: false });
+    // Only a suspect: embedding is allowed per video, so the video may still be tried.
+    expect(ranked[2]!.video).toMatchObject({ playback: 'suspect', trusted: false });
     expect(ranked[0]!.video.playback).toBeUndefined();
     // A listed channel can be limited to countries.
     const limited = { ...rules, blockedChannels: [{ match: 'name' as const, value: 'TJ노래방', countries: ['KR'] }] };
     expect(scoreVideos([tj], context('neon skyline', 'US', limited))[0]!.video.playback).toBeUndefined();
-    expect(scoreVideos([tj], context('neon skyline', 'KR', limited))[0]!.video.playback).toBe('blocked');
+    expect(scoreVideos([tj], context('neon skyline', 'KR', limited))[0]!.video.playback).toBe('suspect');
+    // A video that was really refused comes after the suspects.
+    const refused = raw('Neon Skyline - Aurora Lane (Karaoke)');
+    const order = scoreVideos([refused, tj, fan], { ...context('neon skyline aurora lane', 'KR'), playback: (video) => (video.videoId === refused.videoId ? 'blocked' : null) });
+    expect(order.map((entry) => entry.video.playback ?? 'unknown')).toEqual(['unknown', 'suspect', 'blocked']);
   });
 
   it('uses what real players reported: played videos get the bonus, refused ones go last, and a report beats the channel list', () => {
@@ -216,7 +221,7 @@ describe('M02 playback knowledge in the ranking [F-M02-14]', () => {
     const outcome = await runSearch({ query: 'neon skyline', country: 'KR' }, { profiles, rules: { ...rules, minKaraokeResults: 3 }, fetchStep });
     expect(outcome.steps.length).toBeGreaterThan(1);
     expect(outcome.results[0]!.kind).toBe('lyrics');
-    expect(outcome.results.at(-1)!.playback).toBe('blocked');
+    expect(outcome.results.at(-1)!.playback).toBe('suspect');
   });
 });
 

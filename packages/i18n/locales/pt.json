@@ -652,5 +652,7 @@
   "player.alt.find": "Buscar outro vídeo",
   "lyrics.inVideo.title": "A letra aparece no vídeo",
   "lyrics.inVideo.body": "Este é um vídeo de karaokê ou com letra que mostra a letra na tela. Se o texto estiver pequeno, use o botão de tela cheia do vídeo.",
-  "error.serverUnreachable": "Não foi possível acessar o servidor de karaokê, então a busca, as letras e as salas não funcionam no momento. Tente de novo em instantes ou avise o operador."
+  "error.serverUnreachable": "Não foi possível acessar o servidor de karaokê, então a busca, as letras e as salas não funcionam no momento. Tente de novo em instantes ou avise o operador.",
+  "search.maybeBlocked": "Pode não tocar aqui",
+  "search.maybeBlocked.note": "Este canal costuma bloquear a reprodução fora do YouTube. Você ainda pode tentar."
 }

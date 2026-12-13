@@ -3,7 +3,7 @@
 import { create } from 'zustand';
 import { parseSearchResult, parseVideoList, parseVideoLookup, SEARCH_ERRORS, type VideoLookup } from '@gk/search/api';
 import { sanitizeSearchStatus, type PublicSearchStatus } from '@gk/settings/public';
-import { AppError, COMMON_ERRORS, isAppError, parseYouTubeVideoId, type PlaybackStatus, type Video } from '@gk/shared-types';
+import { AppError, COMMON_ERRORS, isAppError, parseYouTubeVideoId, type PlaybackOutcome, type Video } from '@gk/shared-types';
 import { api } from '@/lib/api';
 import { useConfig } from './config';
 import { useLibrary } from './library';
@@ -54,12 +54,13 @@ interface SearchState {
    * The player of this browser just showed whether a video can be played here: mark it in the
    * lists on screen right away (a refused video moves to the end and is labelled).
    */
-  markPlayback: (videoId: string, status: PlaybackStatus) => void;
+  markPlayback: (videoId: string, status: PlaybackOutcome) => void;
 }
 
 /** Videos that cannot be played here go last; everything else keeps its order. */
 function blockedLast(videos: Video[]): Video[] {
-  return [...videos.filter((video) => video.playback !== 'blocked'), ...videos.filter((video) => video.playback === 'blocked')];
+  const rank = (video: Video) => (video.playback === 'blocked' ? 2 : video.playback === 'suspect' ? 1 : 0);
+  return [0, 1, 2].flatMap((level) => videos.filter((video) => rank(video) === level));
 }
 
 const IDLE_LINK: LinkState = { status: 'idle', videoId: null, lookup: null, errorCode: null };

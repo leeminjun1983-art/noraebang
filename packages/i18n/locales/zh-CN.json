@@ -630,5 +630,7 @@
   "player.alt.find": "找其他视频",
   "lyrics.inVideo.title": "歌词显示在视频中",
   "lyrics.inVideo.body": "这是画面中带歌词的卡拉OK或歌词视频。如果文字太小，请使用视频的全屏按钮。",
-  "error.serverUnreachable": "无法连接卡拉OK服务器，搜索、歌词和房间暂时无法使用。请稍后再试，或告知运营方。"
+  "error.serverUnreachable": "无法连接卡拉OK服务器，搜索、歌词和房间暂时无法使用。请稍后再试，或告知运营方。",
+  "search.maybeBlocked": "可能无法在此播放",
+  "search.maybeBlocked.note": "该频道经常禁止在 YouTube 以外播放。您仍然可以尝试播放。"
 }

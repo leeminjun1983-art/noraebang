@@ -235,6 +235,25 @@ const SCREENS: Screen[] = [
     },
   },
   {
+    // Videos only guessed from their channel: marked, but still playable (long badge + note in every language).
+    id: 'search-maybe-blocked',
+    path: '/',
+    ready: 'app-header',
+    open: async (page) => {
+      await page.route('**/api/search?*', async (route) => {
+        const response = await route.fetch();
+        const body = (await response.json()) as { results?: Array<{ videoId: string; playback?: string; trusted?: boolean }> };
+        for (const video of body.results ?? []) {
+          if (video.videoId.startsWith('ERR')) Object.assign(video, { playback: 'suspect', trusted: false });
+        }
+        await route.fulfill({ response, json: body });
+      });
+      await searchFor(page, 'quartz harbor');
+      await expect(page.getByTestId('song-suspect')).toHaveCount(2);
+      await expect(page.locator('[data-testid="search-result"][data-video-id="ERR150lantn"]').getByTestId('play-now')).toBeVisible();
+    },
+  },
+  {
     id: 'search-suggestions',
     path: '/',
     ready: 'app-header',

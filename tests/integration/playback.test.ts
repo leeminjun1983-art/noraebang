@@ -56,7 +56,7 @@ describe('M02 playback reports', () => {
     expect((await search(server, '별빛 정류장'))[0]).toMatchObject({ videoId: first.videoId, playback: 'ok' });
   });
 
-  it('moves videos that really played ahead of equal ones and treats a channel with two refused videos as refused [F-M02-14]', async () => {
+  it('moves videos that really played ahead of equal ones and treats the other videos of a channel with two refused videos as suspects [F-M02-14]', async () => {
     server = await createTestServer();
     const before = await search(server, '별빛 정류장');
     const karaoke = before.filter((video) => video.kind === 'karaoke');
@@ -73,12 +73,25 @@ describe('M02 playback reports', () => {
     const channel = karaoke[0]!.channelId;
     const victims = karaoke.filter((video) => video.channelId === channel);
     expect(victims.length).toBeGreaterThanOrEqual(2);
+    // Two other videos of that channel were refused elsewhere: the ones listed here are only suspects.
+    await report(server, { videoId: 'zzzzzzzzzz1', channelId: channel, country: 'KR', outcome: 'blocked', code: 'PLAYER_EMBED_BLOCKED' });
+    expect((await search(server, '별빛 정류장')).filter((video) => video.channelId === channel).every((video) => video.playback !== 'suspect' && video.playback !== 'blocked')).toBe(true);
+    await report(server, { videoId: 'zzzzzzzzzz2', channelId: channel, country: 'KR', outcome: 'blocked', code: 'PLAYER_EMBED_BLOCKED' });
+    const guessed = await search(server, '별빛 정류장');
+    expect(guessed.filter((entry) => entry.channelId === channel).length).toBeGreaterThanOrEqual(2);
+    for (const video of guessed.filter((entry) => entry.channelId === channel)) expect(video).toMatchObject({ playback: 'suspect', trusted: false });
+    // Embedding is allowed per video: only the video that was itself refused becomes "blocked".
     await report(server, { videoId: victims[0]!.videoId, channelId: channel, country: 'KR', outcome: 'blocked', code: 'PLAYER_EMBED_BLOCKED' });
-    expect((await search(server, '달무리 밴드')).filter((video) => video.channelId === channel && video.videoId !== victims[0]!.videoId).every((video) => video.playback !== 'blocked')).toBe(true);
-    await report(server, { videoId: victims[1]!.videoId, channelId: channel, country: 'KR', outcome: 'blocked', code: 'PLAYER_EMBED_BLOCKED' });
-    const marked = (await search(server, '달무리 밴드')).filter((video) => video.channelId === channel);
-    expect(marked.length).toBeGreaterThan(0);
-    for (const video of marked) expect(video.playback).toBe('blocked');
+    const all = await search(server, '별빛 정류장');
+    expect(all.find((video) => video.videoId === victims[0]!.videoId)?.playback).toBe('blocked');
+    expect(all.find((video) => video.videoId === victims[1]!.videoId)?.playback).toBe('suspect');
+    // Suspects come after everything else and before the refused videos.
+    const levels = all.map((video) => (video.playback === 'blocked' ? 2 : video.playback === 'suspect' ? 1 : 0));
+    expect(levels).toEqual([...levels].sort((a, b) => a - b));
+    expect(levels.at(-1)).toBe(2);
+    // A suspect that plays is cleared at once.
+    await report(server, { videoId: victims[1]!.videoId, channelId: channel, country: 'KR', outcome: 'ok' });
+    expect((await search(server, '별빛 정류장')).find((video) => video.videoId === victims[1]!.videoId)?.playback).toBe('ok');
 
     // The start screen does not recommend what cannot be played.
     const home = (await server.app.inject({ method: 'GET', url: '/api/search/home?country=KR' })).json() as { popular: Video[] };
@@ -96,7 +109,7 @@ describe('M02 playback reports', () => {
     expect(view.videos).toEqual([expect.objectContaining({ videoId: first.videoId, channelId: first.channelId, status: 'blocked', blockedCount: 1 })]);
   });
 
-  it('lists channels the operator named as "does not play" last, without the trusted mark [F-M02-14]', async () => {
+  it('lists channels the operator named as "probably does not play" near the end as suspects, without the trusted mark [F-M02-14]', async () => {
     server = await createTestServer();
     const before = await search(server, '별빛 정류장');
     const top = before[0]!;
@@ -106,13 +119,13 @@ describe('M02 playback reports', () => {
     const saved = await admin({ method: 'PUT', url: '/api/admin/settings/search.rules', payload: { value: { ...current, blockedChannels: [{ match: 'id', value: top.channelId, countries: [] }] } } });
     expect(saved.statusCode, saved.body).toBe(200);
     const after = await search(server, '별빛 정류장');
-    expect(after.at(-1)).toMatchObject({ channelId: top.channelId, playback: 'blocked', trusted: false });
+    expect(after.at(-1)).toMatchObject({ channelId: top.channelId, playback: 'suspect', trusted: false });
     expect(after[0]!.channelId).not.toBe(top.channelId);
   });
 
   it('validates reports, keeps them behind the rate limit and lets only the operator read or clear them [F-M02-14] [F-M02-12]', async () => {
     server = await createTestServer();
-    for (const payload of [{}, { videoId: 'bad id', outcome: 'ok' }, { videoId: 'abcdefghijk', outcome: 'maybe' }, { videoId: 'abcdefghijk', outcome: 'ok', channelId: '<script>' }, { videoId: 'abcdefghijk', outcome: 'blocked', code: 'drop table' }]) {
+    for (const payload of [{}, { videoId: 'bad id', outcome: 'ok' }, { videoId: 'abcdefghijk', outcome: 'maybe' }, { videoId: 'abcdefghijk', outcome: 'suspect' }, { videoId: 'abcdefghijk', outcome: 'ok', channelId: '<script>' }, { videoId: 'abcdefghijk', outcome: 'blocked', code: 'drop table' }]) {
       expect((await report(server, payload)).statusCode).toBe(400);
     }
     expect((await server.app.inject({ method: 'GET', url: '/api/admin/playback' })).statusCode).toBe(401);

@@ -652,5 +652,7 @@
   "player.alt.find": "Başka video bul",
   "lyrics.inVideo.title": "Sözler videoda gösteriliyor",
   "lyrics.inVideo.body": "Bu, sözlerin ekranda yer aldığı bir karaoke veya şarkı sözü videosu. Yazı küçükse videonun tam ekran düğmesini kullan.",
-  "error.serverUnreachable": "Karaoke sunucusuna ulaşılamıyor; arama, sözler ve odalar şu anda çalışmıyor. Biraz sonra tekrar dene veya işletmeciye haber ver."
+  "error.serverUnreachable": "Karaoke sunucusuna ulaşılamıyor; arama, sözler ve odalar şu anda çalışmıyor. Biraz sonra tekrar dene veya işletmeciye haber ver.",
+  "search.maybeBlocked": "Burada oynatılamayabilir",
+  "search.maybeBlocked.note": "Bu kanal YouTube dışında oynatmayı sık sık engelliyor. Yine de deneyebilirsiniz."
 }

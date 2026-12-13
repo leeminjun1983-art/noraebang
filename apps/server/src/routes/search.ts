@@ -1,5 +1,5 @@
 import { SEARCH_ERRORS } from '@gk/search';
-import { AppError, COMMON_ERRORS, PLAYBACK_STATUSES, VIDEO_ID_PATTERN, isVideoId } from '@gk/shared-types';
+import { AppError, COMMON_ERRORS, PLAYBACK_OUTCOMES, VIDEO_ID_PATTERN, isVideoId } from '@gk/shared-types';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import type { ServerContext } from '../context';
@@ -80,7 +80,7 @@ export async function registerSearchRoutes(app: FastifyInstance, ctx: ServerCont
         videoId: z.string().regex(VIDEO_ID_PATTERN),
         channelId: z.string().max(64).regex(/^[A-Za-z0-9_-]*$/).default(''),
         country: Country,
-        outcome: z.enum(PLAYBACK_STATUSES),
+        outcome: z.enum(PLAYBACK_OUTCOMES),
         code: z.string().max(64).regex(/^[A-Z0-9_]*$/).optional(),
       }),
       req.body,

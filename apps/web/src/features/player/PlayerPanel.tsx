@@ -54,7 +54,7 @@ const VIDEO_REFUSED: readonly string[] = [PLAYER_ERRORS.PLAYER_EMBED_BLOCKED, PL
 function alternativesFor(entry: QueueEntry, results: readonly Video[]): Video[] {
   const failed = results.find((video) => video.videoId === entry.video.videoId);
   if (!failed) return [];
-  return results.filter((video) => video.videoId !== failed.videoId && video.playback !== 'blocked' && (!failed.channelId || video.channelId !== failed.channelId)).slice(0, MAX_ALTERNATIVES);
+  return results.filter((video) => video.videoId !== failed.videoId && video.playback !== 'blocked' && video.playback !== 'suspect' && (!failed.channelId || video.channelId !== failed.channelId)).slice(0, MAX_ALTERNATIVES);
 }
 
 /**

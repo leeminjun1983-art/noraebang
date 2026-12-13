@@ -630,5 +630,7 @@
   "player.alt.find": "Cari video lain",
   "lyrics.inVideo.title": "Lirik ditampilkan di dalam video",
   "lyrics.inVideo.body": "Ini video karaoke atau video lirik dengan lirik di layar. Jika teksnya kecil, gunakan tombol layar penuh pada video.",
-  "error.serverUnreachable": "Server karaoke tidak dapat dijangkau, sehingga pencarian, lirik, dan ruang tidak berfungsi saat ini. Coba lagi sebentar lagi atau beri tahu pengelola."
+  "error.serverUnreachable": "Server karaoke tidak dapat dijangkau, sehingga pencarian, lirik, dan ruang tidak berfungsi saat ini. Coba lagi sebentar lagi atau beri tahu pengelola.",
+  "search.maybeBlocked": "Mungkin tidak bisa diputar di sini",
+  "search.maybeBlocked.note": "Kanal ini sering memblokir pemutaran di luar YouTube. Anda tetap bisa mencobanya."
 }

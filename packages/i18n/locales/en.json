@@ -652,5 +652,7 @@
   "player.alt.find": "Find another video",
   "lyrics.inVideo.title": "The lyrics are shown in the video",
   "lyrics.inVideo.body": "This is a karaoke or lyric video with the lyrics on screen. If the text is small, use the video's full-screen button.",
-  "error.serverUnreachable": "Can't reach the karaoke server, so search, lyrics and rooms don't work right now. Try again shortly or tell the operator."
+  "error.serverUnreachable": "Can't reach the karaoke server, so search, lyrics and rooms don't work right now. Try again shortly or tell the operator.",
+  "search.maybeBlocked": "May not play here",
+  "search.maybeBlocked.note": "This channel often blocks playback outside YouTube. You can still try it."
 }

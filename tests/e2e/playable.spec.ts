@@ -88,7 +88,60 @@ for (const size of SIZES) {
       expect(pageErrors).toEqual([]);
     });
 
-    test('a channel with two refused videos is marked as a whole, and a refused link leads to a search for the song [F-M02-14] [F-M03-08]', async ({ page, pageErrors }) => {
+    test('videos only guessed from their channel keep the play button; the real result settles the mark [F-M02-14] [F-M03-08]', async ({ page, pageErrors }) => {
+      await page.goto('/en/');
+      const listed = (await (await page.request.get('/api/search?q=quartz%20harbor&country=US')).json()) as { results: Array<{ videoId: string; channelId: string }> };
+      const channelOf = (videoId: string) => listed.results.find((video) => video.videoId === videoId)!.channelId;
+      // Two other videos of each channel were refused somewhere else; none of the listed videos was tried.
+      for (const channelId of [channelOf('ERR150lantn'), channelOf('fxlanternk1')]) {
+        for (const prefix of ['zzzz1', 'zzzz2']) {
+          const response = await page.request.post('/api/playback', { data: { videoId: `${prefix}${channelId.slice(-6)}`, channelId, country: 'US', outcome: 'blocked', code: 'PLAYER_EMBED_BLOCKED' } });
+          expect(response.status()).toBe(204);
+        }
+      }
+      await search(page, 'quartz harbor');
+      const guess = card(page, LANTERN.refused);
+      const guess2 = card(page, LANTERN.refused2);
+      const playable = card(page, LANTERN.instrumental);
+      for (const item of [guess, guess2, playable]) {
+        await expect(item).toHaveAttribute('data-playback', 'suspect');
+        await expect(item.getByTestId('song-suspect')).toContainText('May not play here');
+        await expect(item.getByTestId('song-suspect-note')).toBeVisible();
+        // Only a guess: the video can still be tried and reserved.
+        await expect(item.getByTestId('play-now')).toBeVisible();
+        await expect(item.getByTestId('song-open-youtube')).toHaveCount(0);
+        await expect(item.getByTestId('song-trusted')).toHaveCount(0);
+      }
+      await expect(page.getByTestId('song-blocked')).toHaveCount(0);
+      // Guessed videos are listed after the ones nothing is known about.
+      const order = await page.getByTestId('search-result').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-playback')));
+      expect(order.slice(-3)).toEqual(['suspect', 'suspect', 'suspect']);
+      expect(order.slice(0, -3)).not.toContain('suspect');
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+
+      // Tried and refused → now it is known: no play button any more. The other video of the channel stays a guess.
+      await guess.getByTestId('play-now').click();
+      await expect(page.getByTestId('player-error-reason')).toHaveAttribute('data-code', 'PLAYER_EMBED_BLOCKED');
+      await expect(guess).toHaveAttribute('data-playback', 'blocked');
+      await expect(guess.getByTestId('play-now')).toHaveCount(0);
+      await expect(guess2).toHaveAttribute('data-playback', 'suspect');
+      // Guessed videos are not offered as replacements.
+      await expect(page.getByTestId('player-alternatives')).not.toContainText('Key +2');
+      await expect(page.getByTestId('player-alternatives')).not.toContainText('Instrumental');
+
+      // Tried and played → the mark is gone, also after a new search.
+      await playable.getByTestId('play-now').click();
+      await expectPlaying(page, LANTERN.instrumental);
+      await expect(playable).toHaveAttribute('data-playback', 'ok');
+      await expect(playable.getByTestId('song-suspect')).toHaveCount(0);
+      await page.getByTestId('search-clear').click();
+      await search(page, 'quartz harbor');
+      await expect(card(page, LANTERN.instrumental)).toHaveAttribute('data-playback', 'ok');
+      await expect(card(page, LANTERN.refused)).toHaveAttribute('data-playback', 'blocked');
+      expect(pageErrors).toEqual([]);
+    });
+
+    test('two refused videos of one channel are both marked, and a refused link leads to a search for the song [F-M02-14] [F-M03-08]', async ({ page, pageErrors }) => {
       await page.goto('/en/');
       for (const videoId of ['ERR150lantn', 'ERR101lantn']) {
         const response = await page.request.post('/api/playback', { data: { videoId, country: 'US', outcome: 'blocked', code: 'PLAYER_EMBED_BLOCKED' } });
@@ -267,7 +320,7 @@ test.describe('what failed is told apart [F-M02-15]', () => {
 });
 
 test.describe('operator view of playback knowledge [F-M02-14]', () => {
-  test('the dashboard lists reports and remembered searches and can forget them; the "does not play" channels are editable', async ({ page, adminSession, pageErrors }) => {
+  test('the dashboard lists reports and remembered searches and can forget them; the "probably does not play" channels are editable', async ({ page, adminSession, pageErrors }) => {
     for (const videoId of ['ERR150lantn', 'ERR101lantn']) await page.request.post('/api/playback', { data: { videoId, channelId: 'UCfxclosed', country: 'KR', outcome: 'blocked', code: 'PLAYER_EMBED_BLOCKED' } });
     await page.request.post('/api/playback', { data: { videoId: 'fxlanternk1', channelId: 'UCfxopen', country: 'KR', outcome: 'ok' } });
     for (let i = 0; i < 2; i += 1) await page.request.get('/api/search?q=quartz%20harbor&country=US');
@@ -277,10 +330,10 @@ test.describe('operator view of playback knowledge [F-M02-14]', () => {
     const reports = page.getByTestId('playback-reports');
     await expect(reports.getByTestId('playback-video-row')).toHaveCount(3);
     await expect(reports.getByTestId('playback-video-row').first()).toHaveAttribute('data-status', 'blocked');
-    await expect(reports.getByTestId('playback-channel-row').filter({ hasText: 'UCfxclosed' })).toContainText('Does not play');
+    await expect(reports.getByTestId('playback-channel-row').filter({ hasText: 'UCfxclosed' })).toContainText('May not play (guess)');
     await expect(reports.getByTestId('playback-channel-row').filter({ hasText: 'UCfxopen' })).toContainText('Played');
 
-    // Default "does not play" channels are listed and are no longer among the trusted ones.
+    // Default "probably does not play" channels are listed and are no longer among the trusted ones.
     await expect(page.getByTestId('rules-blocked').getByTestId('rules-blocked-row')).toHaveCount(4);
     await expect(page.getByTestId('rules-blocked-value').first()).toHaveValue('TJ노래방');
     for (const value of await page.getByTestId('rules-trusted-value').evaluateAll((nodes) => nodes.map((node) => (node as HTMLInputElement).value))) expect(value).not.toMatch(/TJ|금영|KY/);

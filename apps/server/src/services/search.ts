@@ -333,7 +333,7 @@ export class SearchService {
         popular = result.videos
           .filter((video) => exclusionReason(video, { country, rules }) === null)
           .map((video) => toVideo(video, profile, rules, this.playbackOf(video, country, rules)))
-          .filter((video) => video.playback !== 'blocked');
+          .filter((video) => video.playback !== 'blocked' && video.playback !== 'suspect');
         this.noteChannels(popular);
       }
     } catch {

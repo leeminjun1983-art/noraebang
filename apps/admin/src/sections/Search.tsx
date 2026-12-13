@@ -287,10 +287,10 @@ function RulesForm({ draft, patch }: { draft: SearchRules; patch: (partial: Part
       </Group>
 
       <Group
-        title={tx('이 사이트에서 재생되지 않는 채널', 'Channels that do not play on this site')}
+        title={tx('재생이 막혀 있을 가능성이 높은 채널', 'Channels that probably do not play on this site')}
         hint={tx(
-          '채널 소유자가 다른 웹사이트에서의 재생을 막아 둔 채널입니다 (예: 노래방 회사 공식 채널). 이 채널의 영상은 결과에서 "이 사이트에서 재생 불가"로 표시되고 목록 맨 아래로 내려가며, YouTube에서 열기 링크만 제공합니다. 검색 제공자는 이런 차단을 미리 알려 주지 않으므로, 실제 재생 결과 기록(아래 "재생 결과 기록")과 이 목록으로 판단합니다.',
-          'Channels whose owner does not allow playback on other websites (for example the official channels of karaoke companies). Their videos are marked "cannot be played on this site", listed last and offered only as a link to YouTube. The search provider does not report such blocks in advance, so they are known from real playback reports (see "Playback reports" below) and from this list.',
+          '채널 소유자가 다른 웹사이트에서의 재생을 막아 둔 채널입니다 (예: 노래방 회사 공식 채널). 이 채널의 영상은 "재생이 막혔을 수 있음"으로 표시되어 목록 아래쪽으로 내려갑니다. 재생 허용은 영상마다 따로 정해지므로 재생 버튼은 남겨 두며, 실제로 거부된 영상만 "재생 불가"가 되고 재생된 영상은 표시가 풀립니다. 검색 제공자는 이런 차단을 미리 알려 주지 않으므로, 실제 재생 결과 기록(아래 "재생 결과 기록")과 이 목록으로 판단합니다.',
+          'Channels whose owner does not allow playback on other websites (for example the official channels of karaoke companies). Their videos are marked "may not play here" and listed near the end. Embedding is allowed per video, so the play button stays: only a video that was really refused becomes "cannot be played", and one that played loses the mark. The search provider does not report such blocks in advance, so they are known from real playback reports (see "Playback reports" below) and from this list.',
         )}
       >
         <div className="grid gap-3 sm:grid-cols-2">
@@ -306,7 +306,7 @@ function RulesForm({ draft, patch }: { draft: SearchRules; patch: (partial: Part
           channels={draft.blockedChannels}
           onChange={(blockedChannels) => patch({ blockedChannels })}
           testId="rules-blocked"
-          addLabel={tx('재생 불가 채널 추가', 'Add a channel that does not play')}
+          addLabel={tx('채널 추가', 'Add a channel')}
         />
       </Group>
 
@@ -483,6 +483,7 @@ function PreviewPanel() {
                             <Badge tone={row.video.kind === 'karaoke' ? 'primary' : 'neutral'}>{tx(KIND_LABELS[row.video.kind][0], KIND_LABELS[row.video.kind][1])}</Badge>
                             {row.video.trusted ? <Badge tone="success">{tx('신뢰 채널', 'Trusted')}</Badge> : null}
                             {row.video.playback === 'blocked' ? <Badge tone="danger">{tx('재생 불가', 'Does not play')}</Badge> : null}
+                            {row.video.playback === 'suspect' ? <Badge tone="warning">{tx('막혔을 수 있음', 'May not play')}</Badge> : null}
                             {row.video.playback === 'ok' ? <Badge tone="success">{tx('재생 확인', 'Played')}</Badge> : null}
                           </span>
                         </td>
@@ -702,8 +703,8 @@ function PlaybackPanel() {
             <>
               <p className="text-sm text-muted">
                 {tx(
-                  `방문자의 플레이어가 알려 준 실제 재생 결과입니다. 영상 ID·채널 ID·국가·횟수만 저장하며 방문자 정보는 저장하지 않습니다. "재생 불가"는 ${view.blockedTtlDays}일, "재생 확인"은 ${view.okTtlDays}일 동안 검색 순위에 반영된 뒤 자동으로 만료됩니다. 한 채널에서 2개 이상의 영상이 거부되고 재생된 영상이 없으면 그 채널 전체를 재생 불가로 봅니다.`,
-                  `Real playback results reported by visitors’ players. Only video id, channel id, country and counters are stored, nothing about the visitor. "Does not play" counts for ${view.blockedTtlDays} days and "Played" for ${view.okTtlDays} days in the ranking, then expires. A channel counts as not playing once two or more of its videos were refused and none played.`,
+                  `방문자의 플레이어가 알려 준 실제 재생 결과입니다. 영상 ID·채널 ID·국가·횟수만 저장하며 방문자 정보는 저장하지 않습니다. "재생 불가"는 ${view.blockedTtlDays}일, "재생 확인"은 ${view.okTtlDays}일 동안 검색 순위에 반영된 뒤 자동으로 만료됩니다. 한 채널에서 2개 이상의 영상이 거부되고 재생된 영상이 없으면 그 채널의 다른 영상을 "막혔을 수 있음"으로 표시해 아래로 내립니다(재생 버튼은 유지).`,
+                  `Real playback results reported by visitors’ players. Only video id, channel id, country and counters are stored, nothing about the visitor. "Does not play" counts for ${view.blockedTtlDays} days and "Played" for ${view.okTtlDays} days in the ranking, then expires. Once two or more videos of a channel were refused and none played, its other videos are marked "may not play" and listed lower (the play button stays).`,
                 )}
               </p>
               {failure ? <Notice tone="danger">{failure}</Notice> : null}
@@ -728,7 +729,7 @@ function PlaybackPanel() {
                             <tr key={`${channel.country}|${channel.channelId}`} className="border-b border-line" data-testid="playback-channel-row">
                               <td className="break-all p-2 font-mono text-xs">{channel.channelId}</td>
                               <td className="p-2">{channel.country || '—'}</td>
-                              <td className="p-2">{badge(channel.status)}</td>
+                              <td className="p-2">{channel.status === 'blocked' ? <Badge tone="warning">{tx('막혔을 수 있음 (추정)', 'May not play (guess)')}</Badge> : badge(channel.status)}</td>
                               <td className="p-2 text-end tabular-nums">{channel.okVideos}</td>
                               <td className="p-2 text-end tabular-nums">{channel.blockedVideos}</td>
                             </tr>

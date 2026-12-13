@@ -652,5 +652,7 @@
   "player.alt.find": "Buscar otro vídeo",
   "lyrics.inVideo.title": "La letra aparece en el vídeo",
   "lyrics.inVideo.body": "Es un vídeo de karaoke o con letra que muestra la letra en pantalla. Si el texto se ve pequeño, usa el botón de pantalla completa del vídeo.",
-  "error.serverUnreachable": "No se puede conectar con el servidor de karaoke, así que la búsqueda, las letras y las salas no funcionan ahora mismo. Inténtalo de nuevo en un momento o avisa al operador."
+  "error.serverUnreachable": "No se puede conectar con el servidor de karaoke, así que la búsqueda, las letras y las salas no funcionan ahora mismo. Inténtalo de nuevo en un momento o avisa al operador.",
+  "search.maybeBlocked": "Puede que no se reproduzca aquí",
+  "search.maybeBlocked.note": "Este canal suele bloquear la reproducción fuera de YouTube. Aun así puedes probarlo."
 }

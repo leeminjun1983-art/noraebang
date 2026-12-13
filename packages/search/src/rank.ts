@@ -17,21 +17,23 @@ export interface RankContext {
 
 /**
  * What the players of real visitors reported for a video or its channel in a country:
- * 'ok' = it played inside this site, 'blocked' = the official player refused it, null = unknown.
+ * 'ok' = it played inside this site, 'blocked' = the official player refused this video,
+ * 'suspect' = other videos of its channel were refused, null = unknown.
  */
 export type PlaybackLookup = (video: Pick<RawVideo, 'videoId' | 'channelId'>, country: string | null) => PlaybackStatus | null;
 
 /**
  * Can the video be played inside this site, as far as is known? Reports from real players come
  * first (a video that just played is playable whatever list its channel is on); otherwise the
- * operator's list of channels that block playback on other websites decides.
+ * operator's list of channels that block playback on other websites makes it a suspect — only a
+ * suspect, because embedding is allowed or refused per video, not per channel.
  */
 export function playbackStatus(video: RawVideo, context: Pick<RankContext, 'country' | 'rules' | 'playback'>): PlaybackStatus | null {
   const country = context.country?.toUpperCase() ?? null;
   const reported = context.playback?.(video, country) ?? null;
   if (reported) return reported;
   const listed = matchTrustedChannel(video, context.rules.blockedChannels ?? []);
-  if (listed && (listed.countries.length === 0 || (country !== null && listed.countries.includes(country)))) return 'blocked';
+  if (listed && (listed.countries.length === 0 || (country !== null && listed.countries.includes(country)))) return 'suspect';
   return null;
 }
 
@@ -131,7 +133,7 @@ export function toVideo(raw: RawVideo, profile: KeywordProfile | undefined, rule
     durationSec: raw.durationSec,
     kind: classifyVideo(raw, profile),
     // A source whose video cannot be played here is not a source to recommend.
-    trusted: playback !== 'blocked' && matchTrustedChannel(raw, rules.trustedChannels) !== null,
+    trusted: playback !== 'blocked' && playback !== 'suspect' && matchTrustedChannel(raw, rules.trustedChannels) !== null,
     ...(playback ? { playback } : {}),
     songTitle: info.songTitle,
     artist: info.artist,
@@ -191,7 +193,8 @@ export function scoreVideos(videos: readonly RawVideo[], context: RankContext): 
       video,
     });
   });
-  const blocked = (entry: ScoredVideo) => (entry.video.playback === 'blocked' ? 1 : 0);
+  // Refused videos last; before them the suspects (their channel is known for refusing).
+  const blocked = (entry: ScoredVideo) => (entry.video.playback === 'blocked' ? 2 : entry.video.playback === 'suspect' ? 1 : 0);
   scored.sort((a, b) => blocked(a) - blocked(b) || b.score - a.score || a.order - b.order);
   return scored.map(({ video, score, parts }) => ({ video, score, parts }));
 }

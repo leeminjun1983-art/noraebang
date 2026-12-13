@@ -8,7 +8,18 @@
 export const VIDEO_KINDS = ['karaoke', 'lyrics', 'official_mv', 'other'] as const;
 export type VideoKind = (typeof VIDEO_KINDS)[number];
 
-export const PLAYBACK_STATUSES = ['ok', 'blocked'] as const;
+/** What a player reports after trying a video: it played, or the official player refused it. */
+export const PLAYBACK_OUTCOMES = ['ok', 'blocked'] as const;
+export type PlaybackOutcome = (typeof PLAYBACK_OUTCOMES)[number];
+
+/**
+ * What is known about playing a video inside this site:
+ *  - ok: it (or mostly its channel) played;
+ *  - blocked: this very video was refused by the official player;
+ *  - suspect: not tried itself, but its channel is known to refuse playback on other websites.
+ *    Embedding is allowed per video, so this is a guess: the video may still be tried.
+ */
+export const PLAYBACK_STATUSES = ['ok', 'suspect', 'blocked'] as const;
 export type PlaybackStatus = (typeof PLAYBACK_STATUSES)[number];
 
 /** YouTube video ids are 11 chars of [A-Za-z0-9_-]. A wider range is accepted for test fixtures. */
@@ -35,8 +46,9 @@ export interface Video {
   trusted: boolean;
   /**
    * What real playback inside this site has shown for the video (or its channel) in the user's
-   * country: 'ok' = it played, 'blocked' = the official player refused to play it here (the
-   * rights holder does not allow playback outside YouTube). Absent = not known yet. The search
+   * country: 'ok' = it played, 'blocked' = the official player refused to play this video here
+   * (the rights holder does not allow playback outside YouTube), 'suspect' = only its channel is
+   * known for that. Absent = not known yet. The search
    * provider cannot tell this in advance — it is learned from the players of real visitors.
    */
   playback?: PlaybackStatus | undefined;

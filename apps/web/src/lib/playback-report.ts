@@ -1,5 +1,5 @@
 import { guessCountry } from '@gk/i18n';
-import type { PlaybackStatus } from '@gk/shared-types';
+import type { PlaybackOutcome } from '@gk/shared-types';
 import { useConfig } from '@/state/config';
 import { usePrefs } from '@/state/prefs';
 import { useSearch } from '@/state/search';
@@ -21,7 +21,7 @@ function searchCountry(locale: string): string | null {
   return guessCountry({ serverHint: config.geo.country, timeZone: device.timeZone, languages: device.languages, locale }).country;
 }
 
-export function reportPlayback(videoId: string, outcome: PlaybackStatus, locale: string, code?: string): void {
+export function reportPlayback(videoId: string, outcome: PlaybackOutcome, locale: string, code?: string): void {
   // What the visitor sees must change at once, also when the server cannot be told.
   useSearch.getState().markPlayback(videoId, outcome);
   const key = `${videoId}:${outcome}`;

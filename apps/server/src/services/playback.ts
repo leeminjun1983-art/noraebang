@@ -1,5 +1,5 @@
 import type { PlaybackLookup } from '@gk/search';
-import type { PlaybackStatus } from '@gk/shared-types';
+import type { PlaybackOutcome } from '@gk/shared-types';
 import type { Db } from '../db';
 
 /**
@@ -22,7 +22,7 @@ export interface PlaybackReport {
   channelId: string;
   /** The visitor's search country; restrictions can differ between countries. */
   country: string | null;
-  outcome: PlaybackStatus;
+  outcome: PlaybackOutcome;
   /** The player's error code for a refusal (e.g. PLAYER_EMBED_BLOCKED). */
   code?: string | undefined;
 }
@@ -39,8 +39,8 @@ export interface PlaybackRow {
 }
 
 export interface PlaybackAdminView {
-  videos: Array<PlaybackRow & { status: PlaybackStatus | null }>;
-  channels: Array<{ channelId: string; country: string; status: PlaybackStatus; okVideos: number; blockedVideos: number }>;
+  videos: Array<PlaybackRow & { status: PlaybackOutcome | null }>;
+  channels: Array<{ channelId: string; country: string; status: PlaybackOutcome; okVideos: number; blockedVideos: number }>;
   blockedTtlDays: number;
   okTtlDays: number;
 }
@@ -59,7 +59,7 @@ const time = (value: unknown): number | null => (value instanceof Date ? value.g
 
 export class PlaybackService {
   private readonly rows = new Map<string, PlaybackRow>();
-  private channels: Map<string, { status: PlaybackStatus | null; okVideos: number; blockedVideos: number }> | null = null;
+  private channels: Map<string, { status: PlaybackOutcome | null; okVideos: number; blockedVideos: number }> | null = null;
   private loaded = false;
   /** Read the stored reports (the table is small: ids and counters only). */
   load(): Promise<void> {
@@ -116,7 +116,7 @@ export class PlaybackService {
     this.loaded = true;
   }
 
-  private statusOf(row: PlaybackRow): PlaybackStatus | null {
+  private statusOf(row: PlaybackRow): PlaybackOutcome | null {
     const now = this.now();
     const blocked = row.lastBlockedAt !== null && now - row.lastBlockedAt < PLAYBACK_BLOCKED_TTL_MS && (row.lastOkAt === null || row.lastOkAt < row.lastBlockedAt);
     if (blocked) return 'blocked';
@@ -125,7 +125,7 @@ export class PlaybackService {
 
   private channelIndex() {
     if (this.channels) return this.channels;
-    const index = new Map<string, { status: PlaybackStatus | null; okVideos: number; blockedVideos: number }>();
+    const index = new Map<string, { status: PlaybackOutcome | null; okVideos: number; blockedVideos: number }>();
     for (const row of this.rows.values()) {
       if (!row.channelId) continue;
       const status = this.statusOf(row);
@@ -151,7 +151,9 @@ export class PlaybackService {
     const own = row ? this.statusOf(row) : null;
     if (own) return own;
     if (!video.channelId) return null;
-    return this.channelIndex().get(rowKey(where, video.channelId))?.status ?? null;
+    // Embedding is allowed per video: what other videos of the channel did is a hint, not a fact.
+    const channel = this.channelIndex().get(rowKey(where, video.channelId))?.status ?? null;
+    return channel === 'blocked' ? 'suspect' : channel;
   };
 
   private async reportNow(report: PlaybackReport): Promise<void> {
@@ -189,7 +191,7 @@ export class PlaybackService {
       .sort((a, b) => Number(b.status === 'blocked') - Number(a.status === 'blocked') || Math.max(b.lastBlockedAt ?? 0, b.lastOkAt ?? 0) - Math.max(a.lastBlockedAt ?? 0, a.lastOkAt ?? 0))
       .slice(0, limit);
     const channels = [...this.channelIndex().entries()]
-      .filter((entry): entry is [string, { status: PlaybackStatus; okVideos: number; blockedVideos: number }] => entry[1].status !== null)
+      .filter((entry): entry is [string, { status: PlaybackOutcome; okVideos: number; blockedVideos: number }] => entry[1].status !== null)
       .map(([key, value]) => ({ country: key.slice(0, key.indexOf('|')), channelId: key.slice(key.indexOf('|') + 1), ...value }))
       .sort((a, b) => Number(b.status === 'blocked') - Number(a.status === 'blocked'))
       .slice(0, limit);
