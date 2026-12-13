@@ -44,7 +44,7 @@ function MemberRow({ member, mine, canRemove }: { member: RoomMember; mine: bool
     <li className="flex flex-col gap-2 rounded-skin-md border border-line bg-surface-alt p-2" data-testid="room-member" data-member-id={member.id} data-role={member.role} data-device={member.device} data-online={member.online}>
       <div className="flex items-center gap-2">
         <Icon name={member.device === 'screen' ? 'tv' : 'phone'} className="shrink-0 text-muted" />
-        <p className="min-w-0 flex-1 truncate font-semibold" data-testid="room-member-name">
+        <p className="min-w-0 flex-1 truncate font-semibold" dir="auto" data-testid="room-member-name">
           {member.name}
           {mine ? <span className="font-normal text-muted"> · {t('room.you')}</span> : null}
         </p>

@@ -122,6 +122,8 @@ test.describe('right-to-left languages [M01]', () => {
       await expect(result).toBeVisible();
       // Latin song titles stay readable (not reversed) and inside the card.
       await expect(result).toContainText(GRACE);
+      // Titles come from the video, not from the translation: a Latin title is laid out left-to-right so it is cut at its end.
+      expect(await result.getByTestId('song-title').evaluate((el) => getComputedStyle(el).direction)).toBe('ltr');
       const cardBox = await boxOf(result);
       expect(cardBox.x).toBeGreaterThanOrEqual(0);
       expect(cardBox.x + cardBox.width).toBeLessThanOrEqual(width + 0.5);

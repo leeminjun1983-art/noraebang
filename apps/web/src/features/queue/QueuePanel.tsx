@@ -27,7 +27,7 @@ function CurrentRow({ entry }: { entry: QueueEntry }) {
       <Thumbnail videoId={entry.video.videoId} className="w-20" />
       <div className="min-w-0 flex-1">
         <Badge tone="primary">{t('queue.now')}</Badge>
-        <p className="gk-clamp-2 font-semibold leading-snug">{songTitle(entry.video, t)}</p>
+        <p dir="auto" className="gk-clamp-2 font-semibold leading-snug">{songTitle(entry.video, t)}</p>
         <p className="truncate text-sm text-muted">{entryByline(entry, t('queue.addedBy', { name: reserver(entry) }))}</p>
       </div>
     </div>
@@ -76,7 +76,7 @@ function WaitingRow({ entry, index, count }: { entry: QueueEntry; index: number;
         </span>
         <Thumbnail videoId={entry.video.videoId} className="w-20" />
         <div className="min-w-0 flex-1">
-          <p className="gk-clamp-2 font-semibold leading-snug" data-testid="queue-title">
+          <p className="gk-clamp-2 font-semibold leading-snug" dir="auto" data-testid="queue-title">
             {title}
           </p>
           <p className="truncate text-sm text-muted" data-testid="queue-byline">

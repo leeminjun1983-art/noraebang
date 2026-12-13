@@ -150,14 +150,14 @@ export function SongCard({ song, children, testId = 'song-card', note }: SongCar
         <Thumbnail videoId={song.videoId} className="w-28 self-start sm:w-32" />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex items-start gap-1">
-            <h3 className="gk-clamp-2 min-w-0 flex-1 font-semibold leading-snug" title={title} data-testid="song-title">
+            <h3 className="gk-clamp-2 min-w-0 flex-1 font-semibold leading-snug" title={title} dir="auto" data-testid="song-title">
               {title}
             </h3>
             <FavoriteButton song={song} className="-me-1 -mt-1.5" />
           </div>
           <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-muted">
             {song.channelTitle ? (
-              <span className="min-w-0 truncate" data-testid="song-channel">
+              <span className="min-w-0 truncate" dir="auto" data-testid="song-channel">
                 {song.channelTitle}
               </span>
             ) : null}

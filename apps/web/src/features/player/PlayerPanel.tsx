@@ -168,7 +168,7 @@ export function NowPlayingBar({ entry, statusLabel, children }: { entry: QueueEn
               {statusLabel ?? t.raw(`player.status.${status}`)}
             </span>
           </p>
-          <p className="truncate font-semibold" data-testid="now-playing-title" data-entry-id={entry.id} data-video-id={entry.video.videoId}>
+          <p className="truncate font-semibold" dir="auto" data-testid="now-playing-title" data-entry-id={entry.id} data-video-id={entry.video.videoId}>
             {songTitle(entry.video, t)}
           </p>
           <p className="truncate text-sm text-muted">{byline}</p>

@@ -77,7 +77,7 @@ function NowPlaying() {
             ) : null}
           </p>
           {current ? (
-            <p className="gk-clamp-2 font-display text-2xl font-bold leading-tight" data-testid="car-now-title" data-video-id={current.video.videoId}>
+            <p className="gk-clamp-2 font-display text-2xl font-bold leading-tight" dir="auto" data-testid="car-now-title" data-video-id={current.video.videoId}>
               {songTitle(current.video, t)}
             </p>
           ) : (
@@ -213,7 +213,7 @@ function CarSearch() {
               {results.slice(0, CAR_RESULT_LIMIT).map((video) => (
                 <li key={video.videoId} className="flex flex-col gap-3 rounded-skin-lg border border-line bg-surface p-3" data-testid="car-result" data-video-id={video.videoId}>
                   <div className="min-w-0">
-                    <p className="gk-clamp-2 text-xl font-bold leading-snug" data-testid="car-result-title">
+                    <p className="gk-clamp-2 text-xl font-bold leading-snug" dir="auto" data-testid="car-result-title">
                       {songTitle(video, t)}
                     </p>
                     <p className="truncate text-base text-muted">{video.artist || video.channelTitle}</p>
@@ -254,7 +254,7 @@ function CarQueue() {
             return (
               <li key={entry.id} className="flex items-center gap-3 rounded-skin-md border border-line bg-surface-alt p-2" data-testid="car-queue-item" data-video-id={entry.video.videoId}>
                 <span className="w-8 shrink-0 text-center font-display text-2xl font-bold tabular-nums text-muted">{index + 1}</span>
-                <p className="gk-clamp-2 min-w-0 flex-1 text-lg font-semibold leading-snug">{title}</p>
+                <p dir="auto" className="gk-clamp-2 min-w-0 flex-1 text-lg font-semibold leading-snug">{title}</p>
                 <BigButton
                   icon="trash"
                   aria-label={`${t('queue.remove')}: ${title}`}

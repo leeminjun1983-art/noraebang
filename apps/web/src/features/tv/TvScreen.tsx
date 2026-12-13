@@ -118,7 +118,7 @@ function TvQueue() {
             <li key={entry.id} className="flex items-baseline gap-2" data-testid="tv-queue-item" data-entry-id={entry.id} data-video-id={entry.video.videoId}>
               <span className="w-6 shrink-0 text-end font-display font-bold tabular-nums text-muted">{index + 1}</span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate font-semibold">{songTitle(entry.video, t)}</span>
+                <span dir="auto" className="block truncate font-semibold">{songTitle(entry.video, t)}</span>
                 <span className="block truncate text-sm text-muted">{t('queue.addedBy', { name: reserver(entry) })}</span>
               </span>
             </li>

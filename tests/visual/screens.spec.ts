@@ -210,7 +210,9 @@ const SCREENS: Screen[] = [
       await expect(page.getByTestId('lyrics-panel')).toHaveAttribute('data-status', 'ready');
       await page.getByTestId('lyrics-mode').locator('[data-value="both"]').click();
       await expect(page.getByTestId('lyrics-lines').locator('rt').first()).toBeVisible();
-      await expect(page.getByTestId('lyrics-line-pron').first()).toBeVisible();
+      // A Japanese reader needs no pronunciation line under Japanese lyrics; every other language gets one.
+      const lang = await page.locator('html').getAttribute('lang');
+      if (lang !== 'ja') await expect(page.getByTestId('lyrics-line-pron').first()).toBeVisible();
       await toastsGone(page);
     },
   },

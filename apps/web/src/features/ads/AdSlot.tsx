@@ -88,11 +88,11 @@ export function AdSlot({ slot, className }: { slot: AdSlotId; className?: string
       {item ? (
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="min-w-0 flex-1 basis-48">
-            <p className="font-semibold leading-snug" data-testid="ad-title">
+            <p className="font-semibold leading-snug" dir="auto" data-testid="ad-title">
               {title}
             </p>
             {body ? (
-              <p className="text-sm text-muted" data-testid="ad-body">
+              <p className="text-sm text-muted" dir="auto" data-testid="ad-body">
                 {body}
               </p>
             ) : null}

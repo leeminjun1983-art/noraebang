@@ -155,17 +155,17 @@ export function LyricsLines({ lines, pronunciation, mode, language, target, sync
             >
               {active ? <span className="sr-only">{currentLabel}: </span> : null}
               {mode === 'pronunciation' ? (
-                <span lang={pronText ? pronLang : originalLang} data-testid="lyrics-line-pron" data-coverage={converted?.coverage}>
+                <span lang={pronText ? pronLang : originalLang} dir="auto" data-testid="lyrics-line-pron" data-coverage={converted?.coverage}>
                   {pronText ?? line.text}
                   {mark}
                 </span>
               ) : (
                 <>
-                  <span lang={originalLang} data-testid="lyrics-line-original">
+                  <span lang={originalLang} dir="auto" data-testid="lyrics-line-original">
                     {withReadings(line)}
                   </span>
                   {mode === 'both' && pronText ? (
-                    <span className="gk-lyrics-pron" lang={pronLang} data-testid="lyrics-line-pron" data-coverage={converted?.coverage}>
+                    <span className="gk-lyrics-pron" lang={pronLang} dir="auto" data-testid="lyrics-line-pron" data-coverage={converted?.coverage}>
                       {pronText}
                       {mark}
                     </span>
