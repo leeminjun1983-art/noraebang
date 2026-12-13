@@ -765,8 +765,11 @@ export class RoomService {
         if (room.dirty && !room.saving) void this.save(room);
         if (room.emptySince !== null && now - room.emptySince >= this.unloadAfterMs && !room.dirty && !room.saving) this.forget(room);
       }
-      // Rooms that are only in the database.
-      await this.db.query('DELETE FROM rooms WHERE expires_at <= $1', [new Date(now)]);
+      // Rooms that are only in the database. A room held in memory decides for itself above: its
+      // stored expiry can lag behind (it is saved in the background), and a room in use must never
+      // lose its row because of that.
+      const loaded = [...this.rooms.values()].filter((room) => !room.ended).map((room) => room.record.id);
+      await this.db.query('DELETE FROM rooms WHERE expires_at <= $1 AND NOT (id = ANY($2::text[]))', [new Date(now), loaded]);
       for (const [address, entry] of this.badAttempts) if (entry.resetAt <= now) this.badAttempts.delete(address);
     } catch (error) {
       this.onProblem({ code: ROOM_PROBLEMS.MAINTENANCE_FAILED, message: 'Room upkeep failed', detail: { error: (error as Error).message } });
