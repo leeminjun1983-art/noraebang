@@ -1,33 +1,33 @@
 {
- "generatedAt": "2026-12-14T11:38:56.178Z",
- "codeVersion": "14595183c441",
+ "generatedAt": "2026-12-14T12:38:39.391Z",
+ "codeVersion": "903af5158e7a",
  "appVersion": "0.1.0",
- "sourceFingerprint": "2fe0cf962a052ed7",
+ "sourceFingerprint": "c320aaa16fe59018",
  "steps": [
   {
    "name": "타입 검사 (typecheck)",
    "ok": true,
-   "durationMs": 9636
+   "durationMs": 8253
   },
   {
    "name": "코드 규칙 검사 (lint)",
    "ok": true,
-   "durationMs": 4249
+   "durationMs": 4142
   },
   {
    "name": "단위·통합 테스트 (vitest)",
    "ok": true,
-   "durationMs": 23068
+   "durationMs": 13910
   },
   {
    "name": "운영용 빌드 (build)",
    "ok": true,
-   "durationMs": 29443
+   "durationMs": 26513
   },
   {
    "name": "브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright)",
    "ok": true,
-   "durationMs": 1327425
+   "durationMs": 1209412
   },
   {
    "name": "실기기 검사 기록 확인 (device sign-offs)",
@@ -839,12 +839,6 @@
     },
     {
      "runner": "vitest",
-     "file": "packages/settings/src/settings.test.ts",
-     "title": "M14 browser-side settings [F-M14-05] › the search settings of the registry are the defaults of the search module [F-M02-06]",
-     "status": "passed"
-    },
-    {
-     "runner": "vitest",
      "file": "packages/search/src/plan-rank.test.ts",
      "title": "M02 exclusion and operator rules [F-M02-06] › never lists videos that cannot be played here",
      "status": "passed"
@@ -877,6 +871,12 @@
      "runner": "vitest",
      "file": "packages/search/src/providers.test.ts",
      "title": "M02 search settings schemas [F-M02-06] › reject values that would break the search",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/settings/src/settings.test.ts",
+     "title": "M14 browser-side settings [F-M14-05] › the search settings of the registry are the defaults of the search module [F-M02-06]",
      "status": "passed"
     },
     {
@@ -11257,6 +11257,42 @@
   },
   {
    "runner": "vitest",
+   "file": "packages/lyrics/src/api.test.ts",
+   "title": "reading the lyrics answer of the server › keeps a well-formed answer as it is",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/lyrics/src/api.test.ts",
+   "title": "reading the lyrics answer of the server › readings are kept only where they can be drawn above the words",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/lyrics/src/api.test.ts",
+   "title": "reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/lyrics/src/lyrics.test.ts",
+   "title": "readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/lyrics/src/lyrics.test.ts",
+   "title": "readings written into the lyrics › gives the plain words and where each reading applies",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/lyrics/src/lyrics.test.ts",
+   "title": "readings written into the lyrics › leaves text without the notation alone",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
    "file": "packages/pronunciation/src/api.test.ts",
    "title": "reading what a script can offer › keeps a well-formed entry",
    "status": "passed"
@@ -11491,44 +11527,50 @@
   },
   {
    "runner": "vitest",
-   "file": "packages/lyrics/src/api.test.ts",
-   "title": "reading the lyrics answer of the server › keeps a well-formed answer as it is",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/lyrics/src/api.test.ts",
-   "title": "reading the lyrics answer of the server › readings are kept only where they can be drawn above the words",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/lyrics/src/api.test.ts",
-   "title": "reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/lyrics/src/lyrics.test.ts",
-   "title": "readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/lyrics/src/lyrics.test.ts",
-   "title": "readings written into the lyrics › gives the plain words and where each reading applies",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/lyrics/src/lyrics.test.ts",
-   "title": "readings written into the lyrics › leaves text without the notation alone",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
    "file": "packages/queue/src/queue.test.ts",
    "title": "M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/search/src/providers.test.ts",
+   "title": "M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/search/src/providers.test.ts",
+   "title": "M02 YouTube provider: requests › omits the region for countries the API does not know and retries without it when rejected",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/search/src/providers.test.ts",
+   "title": "M02 YouTube provider: requests › loads video details in batches of 50 and ignores malformed ids",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/search/src/providers.test.ts",
+   "title": "M02 YouTube provider: requests › reads the music chart of a country; a missing chart is an empty list",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/search/src/providers.test.ts",
+   "title": "M02 sample provider (development and tests) › has a valid catalog: unique 11-character ids, no real karaoke brand names",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/search/src/providers.test.ts",
+   "title": "M02 sample provider (development and tests) › finds songs by title, by performer and by both",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/search/src/providers.test.ts",
+   "title": "M02 sample provider (development and tests) › answers details, popular lists and reports quota units like the real API",
    "status": "passed"
   },
   {
@@ -11583,48 +11625,6 @@
    "runner": "vitest",
    "file": "packages/shared-types/src/shared-types.test.ts",
    "title": "shared-types / plain guards match the server schemas › country codes and language tags",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/search/src/providers.test.ts",
-   "title": "M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/search/src/providers.test.ts",
-   "title": "M02 YouTube provider: requests › omits the region for countries the API does not know and retries without it when rejected",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/search/src/providers.test.ts",
-   "title": "M02 YouTube provider: requests › loads video details in batches of 50 and ignores malformed ids",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/search/src/providers.test.ts",
-   "title": "M02 YouTube provider: requests › reads the music chart of a country; a missing chart is an empty list",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/search/src/providers.test.ts",
-   "title": "M02 sample provider (development and tests) › has a valid catalog: unique 11-character ids, no real karaoke brand names",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/search/src/providers.test.ts",
-   "title": "M02 sample provider (development and tests) › finds songs by title, by performer and by both",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/search/src/providers.test.ts",
-   "title": "M02 sample provider (development and tests) › answers details, popular lists and reports quota units like the real API",
    "status": "passed"
   },
   {
