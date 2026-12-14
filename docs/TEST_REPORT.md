@@ -2,8 +2,8 @@
 
 > 이 문서는 자동으로 만들어집니다 (`pnpm qa`). 직접 고치지 마세요 — 다음 검수 때 덮어씁니다.
 
-- 검수 시각: 2026-12-14T18:20:41.951Z
-- 코드 버전: `6063511c80ce` (소스 지문 `b60d634b29d28fa5`)
+- 검수 시각: 2026-12-14T19:32:27.987Z
+- 코드 버전: `176c8373668f` (소스 지문 `47970aea54271210`)
 - 앱 버전: 0.1.0
 - **배포 판정: ✅ 배포 가능**
 
@@ -13,11 +13,11 @@
 
 | 단계 | 결과 | 소요 시간 | 비고 |
 | --- | --- | --- | --- |
-| 타입 검사 (typecheck) | ✅ 성공 | 9.9초 |  |
-| 코드 규칙 검사 (lint) | ✅ 성공 | 5.9초 |  |
-| 단위·통합 테스트 (vitest) | ✅ 성공 | 18.7초 |  |
-| 운영용 빌드 (build) | ✅ 성공 | 28.4초 |  |
-| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1380.7초 |  |
+| 타입 검사 (typecheck) | ✅ 성공 | 10.7초 |  |
+| 코드 규칙 검사 (lint) | ✅ 성공 | 5.8초 |  |
+| 단위·통합 테스트 (vitest) | ✅ 성공 | 16.4초 |  |
+| 운영용 빌드 (build) | ✅ 성공 | 28.6초 |  |
+| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1327.2초 |  |
 | 실기기 검사 기록 확인 (device sign-offs) | ✅ 성공 | 0.0초 |  |
 
 ## 2. 자동 테스트 합계
@@ -439,6 +439,12 @@
 | packages/dance-coach/src/song.test.ts | tempo › starts a new count after a pause | passed |
 | packages/dance-coach/src/song.test.ts | tempo › carries the position of the video on between two readings | passed |
 | packages/dance-coach/src/song.test.ts | practice › does not count waiting in a gap as practice | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › keeps a well-formed answer as it is | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › readings are kept only where they can be drawn above the words | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › gives the plain words and where each reading applies | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › keeps a well-formed entry | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › unknown details are replaced by neutral values | passed |
 | packages/pronunciation/src/api.test.ts | reading converted lyrics › keeps a well-formed answer | passed |
@@ -480,12 +486,6 @@
 | packages/pronunciation/src/japanese.test.ts | operator corrections and unreadable words › a word the dictionary cannot read stays as written and is reported | passed |
 | packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
 | packages/queue/src/queue.test.ts | M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not | passed |
-| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › keeps a well-formed answer as it is | passed |
-| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › readings are kept only where they can be drawn above the words | passed |
-| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered | passed |
-| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word | passed |
-| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › gives the plain words and where each reading applies | passed |
-| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › lists a channel's most viewed videos over two pages, most viewed first, without filtering by embedding | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › asks for one page only when the channel has no more videos or fewer are wanted | passed |
