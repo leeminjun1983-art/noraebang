@@ -136,7 +136,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
       <header className="sticky top-0 z-30 border-b border-line bg-canvas">
         <div className="flex flex-wrap items-center gap-2 px-3 py-2 lg:px-5">
           <p className="me-auto font-display text-lg font-bold" data-testid="admin-title">
-            {tx('글로벌 노래방 관리자', 'Global Karaoke Admin')} <span className="ms-1 text-sm font-normal text-muted">v{APP_VERSION}</span>
+            {tx('노래방 관리자', 'Noraebang Admin')} <span className="ms-1 text-sm font-normal text-muted">v{APP_VERSION}</span>
           </p>
           <a href="/" className="gk-focusable inline-flex min-h-11 items-center gap-1.5 rounded-skin-pill px-3 font-semibold hover:bg-surface-alt">
             <Icon name="external" />

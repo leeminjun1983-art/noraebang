@@ -43,7 +43,7 @@ const DEFAULT_PROFILE = 'DEFAULT';
 const INPUT = 'gk-focusable min-h-11 w-full rounded-skin-md border border-line bg-surface-alt px-3 text-fg placeholder:text-muted';
 
 const KIND_LABELS: Record<Video['kind'], [string, string]> = {
-  karaoke: ['노래방 반주', 'Karaoke backing'],
+  karaoke: ['노래방 반주', 'Noraebang backing'],
   lyrics: ['가사 영상', 'Lyrics video'],
   official_mv: ['공식 뮤직비디오', 'Official video'],
   other: ['기타', 'Other'],
@@ -262,7 +262,7 @@ function RulesForm({ draft, patch }: { draft: SearchRules; patch: (partial: Part
       </Group>
 
       <Group
-        title={tx('신뢰하는 노래방 채널', 'Trusted karaoke sources')}
+        title={tx('신뢰하는 노래방 채널', 'Trusted noraebang sources')}
         hint={tx(
           '이 채널의 영상은 더 앞에 표시됩니다. 기본 목록은 널리 알려진 채널 이름을 순위 조정에만 쓰는 것이며, 해당 업체와의 제휴나 데이터 연동을 뜻하지 않습니다. 이름 대신 정확한 채널 ID 사용을 권장합니다.',
           'Videos of these channels are listed earlier. The default list uses well-known channel names for ranking only; it implies no partnership or data connection with those companies. Exact channel ids are recommended over names.',
@@ -277,7 +277,7 @@ function RulesForm({ draft, patch }: { draft: SearchRules; patch: (partial: Part
             tx('신뢰 채널의 영상은 유형과 관계없이 최소 이 점수를 받습니다.', 'A video from a trusted source gets at least this score whatever its type.'),
           )}
           {weight(
-            tx('신뢰 채널 노래방 영상 가산점', 'Bonus for karaoke from a trusted source'),
+            tx('신뢰 채널 노래방 영상 가산점', 'Bonus for noraebang videos from a trusted source'),
             draft.trustedBonus,
             (value) => patch({ trustedBonus: value }),
             'rules-weight-trusted-bonus',
@@ -290,7 +290,7 @@ function RulesForm({ draft, patch }: { draft: SearchRules; patch: (partial: Part
         title={tx('재생이 막혀 있을 가능성이 높은 채널', 'Channels that probably do not play on this site')}
         hint={tx(
           '채널 소유자가 다른 웹사이트에서의 재생을 막아 둔 채널입니다 (예: 노래방 회사 공식 채널). 이 채널의 영상은 "재생이 막혔을 수 있음"으로 표시되어 목록 아래쪽으로 내려갑니다. 재생 허용은 영상마다 따로 정해지므로 재생 버튼은 남겨 두며, 실제로 거부된 영상만 "재생 불가"가 되고 재생된 영상은 표시가 풀립니다. 검색 제공자는 이런 차단을 미리 알려 주지 않으므로, 실제 재생 결과 기록(아래 "재생 결과 기록")과 이 목록으로 판단합니다.',
-          'Channels whose owner does not allow playback on other websites (for example the official channels of karaoke companies). Their videos are marked "may not play here" and listed near the end. Embedding is allowed per video, so the play button stays: only a video that was really refused becomes "cannot be played", and one that played loses the mark. The search provider does not report such blocks in advance, so they are known from real playback reports (see "Playback reports" below) and from this list.',
+          'Channels whose owner does not allow playback on other websites (for example the official channels of noraebang companies). Their videos are marked "may not play here" and listed near the end. Embedding is allowed per video, so the play button stays: only a video that was really refused becomes "cannot be played", and one that played loses the mark. The search provider does not report such blocks in advance, so they are known from real playback reports (see "Playback reports" below) and from this list.',
         )}
       >
         <div className="grid gap-3 sm:grid-cols-2">
@@ -350,8 +350,8 @@ function RulesForm({ draft, patch }: { draft: SearchRules; patch: (partial: Part
             onChange={(maxProviderCalls) => patch({ maxProviderCalls })}
           />
           <NumberInput
-            label={tx('추가 호출 기준 (노래방 결과 수)', 'Karaoke results that are enough')}
-            hint={tx('노래방 영상이 이보다 적으면 다음 검색어로 한 번 더 찾습니다.', 'With fewer karaoke videos than this, the next planned query is tried.')}
+            label={tx('추가 호출 기준 (노래방 결과 수)', 'Noraebang results that are enough')}
+            hint={tx('노래방 영상이 이보다 적으면 다음 검색어로 한 번 더 찾습니다.', 'With fewer noraebang videos than this, the next planned query is tried.')}
             value={draft.minKaraokeResults}
             min={0}
             max={50}
@@ -591,10 +591,10 @@ function ProfilesForm({ profiles, onChange }: { profiles: KeywordProfile[]; onCh
         <Group title={countryName(current.country, lang, tx)}>
           <div data-testid="profile-editor" data-country={current.country} className="flex flex-col gap-4">
             <TagListInput
-              label={tx('노래방·반주 키워드', 'Karaoke / backing-track keywords')}
+              label={tx('노래방·반주 키워드', 'Noraebang / backing-track keywords')}
               hint={tx(
                 '맨 앞 단어가 검색어 뒤에 붙고, 모든 단어가 노래방 영상 판별에 쓰입니다. 순서를 바꾸려면 지우고 다시 추가하세요. 최소 1개.',
-                'The first word is added to the search text and every word is used to recognise karaoke videos. To change the order, remove and add again. At least one.',
+                'The first word is added to the search text and every word is used to recognise noraebang videos. To change the order, remove and add again. At least one.',
               )}
               values={current.karaoke}
               onChange={(karaoke) => update({ karaoke })}

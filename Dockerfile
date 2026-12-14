@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
-# Global Karaoke — one image: the API/WebSocket server that also serves the web and admin apps.
-#   docker build -t global-karaoke --build-arg GIT_SHA=$(git rev-parse --short=12 HEAD) .
-#   docker run --env-file .env -p 4000:4000 -v gk-data:/app/data global-karaoke
+# Noraebang — one image: the API/WebSocket server that also serves the web and admin apps.
+#   docker build -t noraebang --build-arg GIT_SHA=$(git rev-parse --short=12 HEAD) .
+#   docker run --env-file .env -p 4000:4000 -v gk-data:/app/data noraebang
 # Settings (docs/DEPLOYMENT.md §4) are given at run time; nothing secret is built into the image.
 
 FROM node:22-bookworm-slim AS base

@@ -69,10 +69,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build the image
-        run: docker build --build-arg GIT_SHA="${GITHUB_SHA::12}" -t global-karaoke:ci .
+        run: docker build --build-arg GIT_SHA="${GITHUB_SHA::12}" -t noraebang:ci .
       - name: Start it and wait until it reports healthy
         run: |
-          docker run -d --name gk -p 4000:4000 -e ADMIN_PASSWORD="ci-only-$(openssl rand -hex 12)" -e PUBLIC_BASE_URL=https://karaoke.example.com global-karaoke:ci
+          docker run -d --name gk -p 4000:4000 -e ADMIN_PASSWORD="ci-only-$(openssl rand -hex 12)" -e PUBLIC_BASE_URL=https://noraebang.example.com noraebang:ci
           for i in $(seq 1 30); do
             status=$(docker inspect --format '{{.State.Health.Status}}' gk)
             [ "$status" = "healthy" ] && break

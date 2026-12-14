@@ -74,7 +74,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M02-02', '§4.1', '어떤 언어로 검색해도 다른 나라 노래를 찾을 수 있다 (한국어 검색을 한국 노래로 제한하지 않음)', 'Songs from any country can be found whatever the query language'),
   f('F-M02-03', '§4.1', '오타·띄어쓰기 차이를 허용한다', 'Typos and spacing differences are tolerated'),
   f('F-M02-04', '§4.3', '국가별 검색 키워드 프로필을 적용한다', 'Per-country search keyword profiles are applied'),
-  f('F-M02-05', '§4.4', '결과 우선순위: 노래방 반주 > 신뢰 채널 > 가사 영상 > 공식 MV > 기타', 'Ranking: karaoke backing > trusted source > lyrics video > official MV > other', 'critical'),
+  f('F-M02-05', '§4.4', '결과 우선순위: 노래방 반주 > 신뢰 채널 > 가사 영상 > 공식 MV > 기타', 'Ranking: noraebang backing > trusted source > lyrics video > official MV > other', 'critical'),
   f('F-M02-06', '§4.4', '관리자가 우선순위·제외 규칙과 키워드 프로필을 조정할 수 있다', 'The operator can adjust ranking / exclusion rules and keyword profiles'),
   f('F-M02-07', '§1, §4.2', '검색 제공자 미설정·할당량 초과·오류를 사실대로 안내하고 대안을 제시한다', 'Missing provider, exceeded quota and errors are reported truthfully with an alternative'),
   f('F-M02-08', '§4.2', 'YouTube 링크나 영상 ID로 곡을 직접 추가할 수 있다', 'A song can be added by YouTube link or video id', 'critical'),
@@ -158,7 +158,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M09-01', '§11', '마이크 권한 요청, 켜기·끄기, 연결 상태 표시', 'Microphone permission, on / off and connection status'),
   f('F-M09-02', '§11', '지연 시간을 측정해 보여주고, 지연이 크면 실시간 품질을 보장하지 않는다고 알린다', 'Latency is measured and shown; high latency is disclosed'),
   f('F-M09-03', '§11', '하울링 주의 안내', 'Feedback (howling) warning'),
-  f('F-M09-04', '§11', '지원되지 않는 환경을 감지하고 일반 노래방으로 계속 사용할 수 있다', 'Unsupported environments are detected and normal karaoke keeps working'),
+  f('F-M09-04', '§11', '지원되지 않는 환경을 감지하고 일반 노래방으로 계속 사용할 수 있다', 'Unsupported environments are detected and normal noraebang keeps working'),
   f('F-M09-05', '§11', '룸을 통한 WebRTC 연결 신호 교환', 'WebRTC signalling through the room'),
 
   // ---- M10 차량 --------------------------------------------------------------------------
@@ -324,7 +324,7 @@ export const DEVICE_CHECKS: readonly DeviceCheckInfo[] = [
   d('D-M12-01', 'M12', 'phone', ['카메라 동작 분석 (실제 카메라)', '카메라 사용에 동의하고 동작을 따라 한다', '점수가 표시되고 영상이 서버로 전송되지 않는다'], ['Camera motion analysis (real camera)', 'Consent to the camera and follow the moves', 'A score is shown and no video leaves the device']),
   d('D-M13-01', 'M13', 'phone', ['저사양 휴대폰에서 3D 캐릭터 성능', '보급형 휴대폰에서 댄스 코치를 실행한다', '캐릭터가 끊기지 않거나 2D 표시로 자동 전환된다'], ['3D character performance on a low-end phone', 'Run Dance Coach on an entry-level phone', 'The character animates smoothly or switches to the 2D view']),
   d('D-M01-01', 'M01', 'phone', ['번역 문구와 오른쪽→왼쪽 화면 (원어민 확인)', '영어·한국어 외의 언어, 특히 아랍어·히브리어로 바꾸고 그 언어 사용자가 검색·예약·재생·설정 화면을 읽어 본다', '문구가 자연스럽고 오역이 없으며, 글자가 깨지거나 잘리지 않고 좌우 배치가 어색하지 않다'], ['Translations and right-to-left screens (native reader)', 'Switch to a language other than English or Korean, especially Arabic or Hebrew, and have a native reader go through search, queue, playback and settings', 'The wording reads naturally with no mistranslation; no broken or clipped glyphs; the mirrored layout feels right']),
-  d('D-M19-01', 'M19', 'pc', ['Windows PC에서 설치·빌드·실행', 'Windows에서 pnpm install → pnpm build → pnpm start를 차례로 실행하고 http://localhost:4000/api/health 를 연다', '빌드가 끝까지 진행되고, 서버 창에 "[ready] Karaoke server is running"이 나오며, 상태 확인 주소가 {"ok":true…} 글자로 답한다'], ['Install, build and run on a Windows PC', 'On Windows run pnpm install → pnpm build → pnpm start, then open http://localhost:4000/api/health', 'The build finishes, the server window prints "[ready] Karaoke server is running", and the health address answers with {"ok":true…}']),
+  d('D-M19-01', 'M19', 'pc', ['Windows PC에서 설치·빌드·실행', 'Windows에서 pnpm install → pnpm build → pnpm start를 차례로 실행하고 http://localhost:4000/api/health 를 연다', '빌드가 끝까지 진행되고, 서버 창에 "[ready] Noraebang server is running"이 나오며, 상태 확인 주소가 {"ok":true…} 글자로 답한다'], ['Install, build and run on a Windows PC', 'On Windows run pnpm install → pnpm build → pnpm start, then open http://localhost:4000/api/health', 'The build finishes, the server window prints "[ready] Karaoke server is running", and the health address answers with {"ok":true…}']),
   d('D-M02-01', 'M02', 'phone', ['휴대폰 키보드로 검색어 자동완성', '휴대폰에서 한글 키보드로 노래 제목의 앞 두세 글자 또는 초성만 입력한다', '입력창 아래에 추천 검색어가 나오고, 하나를 누르면 바로 검색된다. 추천 목록이 키보드나 영상에 가려 누를 수 없는 일이 없다'], ['Search suggestions with a phone keyboard', 'On a phone type the first two or three letters (or only the Hangul initials) of a song title', 'Suggestions appear under the box and tapping one searches at once; the list is never hidden behind the keyboard or the video']),
   d('D-M11-01', 'M11', 'tablet', ['태블릿 가로·세로 화면', '태블릿을 돌려 가며 주요 화면을 확인한다', '화면이 잘리거나 겹치지 않는다'], ['Tablet portrait / landscape', 'Rotate a tablet through the main screens', 'Nothing is clipped or overlapping']),
 ];

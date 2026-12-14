@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { DEFAULT_SKIN_ID, getSkin, skinsToCss } from '@gk/themes';
 
 export const metadata: Metadata = {
-  title: 'Global Karaoke Admin',
+  title: 'Noraebang Admin',
   robots: { index: false, follow: false },
 };
 

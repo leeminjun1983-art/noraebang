@@ -372,11 +372,11 @@ test.describe('what failed is told apart [F-M02-15]', () => {
       await page.route('**/api/**', (route) => (down ? route.fulfill({ status: 404, contentType: 'text/html', body: '<!doctype html><title>404</title>Not found' }) : route.fallback()));
       await page.goto('/en/');
       const banner = page.getByTestId('server-unreachable-banner');
-      await expect(banner).toContainText("Can't reach the karaoke server");
+      await expect(banner).toContainText("Can't reach the noraebang server");
       await input(page).fill('amazing grace');
       await input(page).press('Enter');
       await expect(page.getByTestId('search-error')).toHaveAttribute('data-code', 'NETWORK_ERROR');
-      await expect(page.getByTestId('search-error')).toContainText("Can't reach the karaoke server");
+      await expect(page.getByTestId('search-error')).toContainText("Can't reach the noraebang server");
       await expect(page.getByTestId('search-empty')).toHaveCount(0);
       expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
 
@@ -397,7 +397,7 @@ test.describe('what failed is told apart [F-M02-15]', () => {
     await expect(page.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
     await expect(page.getByTestId('lyrics-panel')).toHaveAttribute('data-status', 'error');
     await expect(page.getByTestId('lyrics-error-reason')).toHaveAttribute('data-code', 'NETWORK_ERROR');
-    await expect(page.getByTestId('lyrics-error-reason')).toContainText("Can't reach the karaoke server");
+    await expect(page.getByTestId('lyrics-error-reason')).toContainText("Can't reach the noraebang server");
     await expect(page.getByTestId('lyrics-none')).toHaveCount(0);
   });
 });

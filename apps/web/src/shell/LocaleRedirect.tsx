@@ -32,7 +32,7 @@ export function LocaleRedirect({ subPath = '' }: { subPath?: string }) {
   return (
     <main className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-6 p-6 text-center" data-testid="locale-redirect">
       <LogoMark className="h-16 w-16" />
-      <h1 className="font-display text-2xl font-bold">Global Karaoke</h1>
+      <h1 className="font-display text-2xl font-bold">Noraebang</h1>
       <span role="status" className="gk-spin h-6 w-6 rounded-full border-2 border-line border-t-primary-text" aria-label="Loading" />
       <nav aria-label="Language" className="flex flex-wrap justify-center gap-2">
         {LOCALES.map((locale) => (

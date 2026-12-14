@@ -191,7 +191,7 @@ test.describe('Phone microphone [M09]', () => {
     await joinByLink(shy, invite.link, 'Shy');
     await turnOn(shy);
     const failed = shy.getByTestId('mic-failed');
-    await expect(failed).toContainText('Karaoke continues without it');
+    await expect(failed).toContainText('Noraebang continues without it');
     await expect(failed).toContainText('Microphone access was denied');
     await expect(shy.getByTestId('mic-panel')).toHaveAttribute('data-error', 'denied');
     await expect(tv.getByTestId('mic-incoming')).toHaveCount(0);

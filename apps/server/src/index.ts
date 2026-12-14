@@ -36,7 +36,7 @@ async function main(): Promise<void> {
   await app.listen({ port: env.PORT, host: env.HOST });
   // One plain line a person can read between the structured log lines: this is how to tell that
   // the karaoke server (not just a file server showing the screens) is what answers on this port.
-  console.info(`\n[ready] Karaoke server is running: http://localhost:${env.PORT}/  (admin: /admin/ · health check: /api/health)\n`);
+  console.info(`\n[ready] Noraebang server is running: http://localhost:${env.PORT}/  (admin: /admin/ · health check: /api/health)\n`);
 }
 
 main().catch((error) => {

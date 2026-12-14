@@ -287,7 +287,7 @@ test.describe('Dance Coach [M12]', () => {
     await page.reload();
     await page.getByTestId('dance-toggle').click();
     await expect(support).toHaveAttribute('data-support', 'none');
-    await expect(page.getByTestId('dance-unsupported')).toContainText('Karaoke works as usual');
+    await expect(page.getByTestId('dance-unsupported')).toContainText('Noraebang works as usual');
     await expect(danceStage(page)).toHaveCount(0);
     await expect(page.getByTestId('player-frame')).toBeVisible();
     await expect(page.getByTestId('lyrics-panel')).toBeVisible();

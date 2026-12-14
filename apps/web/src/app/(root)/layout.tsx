@@ -6,7 +6,7 @@ import { API_BASE } from '@/lib/env';
 import { buildBootScript } from '@/shell/boot-script';
 
 export const metadata: Metadata = {
-  title: 'Global Karaoke',
+  title: 'Noraebang',
   manifest: '/manifest.webmanifest',
   icons: { icon: [{ url: '/icon.svg', type: 'image/svg+xml' }] },
 };

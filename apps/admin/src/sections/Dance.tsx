@@ -434,7 +434,7 @@ function BlockedVideos({ blocked, reload }: { blocked: BlockedVideo[]; reload: (
         <p className="text-sm text-muted">
           {tx(
             '여기에 넣은 영상은 "안무 미지원"으로 표시되고 캐릭터가 나오지 않습니다. 노래방 기능은 그대로 동작합니다.',
-            'A video listed here shows "not supported" and no character. Karaoke itself keeps working.',
+            'A video listed here shows "not supported" and no character. Noraebang itself keeps working.',
           )}
         </p>
         <div className="grid items-end gap-3 md:grid-cols-[1fr_2fr_auto]">

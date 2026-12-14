@@ -52,7 +52,7 @@ pnpm build
 pnpm start    # http://localhost:4000 (관리자: /admin/) — 실제 운영에서는 .env에 NODE_ENV=production
 ```
 
-서버가 켜지면 창에 `[ready] Karaoke server is running: http://localhost:4000/` 이 나옵니다.
+서버가 켜지면 창에 `[ready] Noraebang server is running: http://localhost:4000/` 이 나옵니다.
 브라우저에서 `http://localhost:4000/api/health` 를 열어 `{"ok":true,…}` 글자가 보이면 정상입니다.
 이 주소에서 "페이지를 찾을 수 없습니다" 화면이 나오면 노래방 서버가 아니라 화면 파일만 보여 주는
 다른 프로그램이 켜져 있는 것입니다(검색·가사·룸·관리자 화면이 모두 동작하지 않습니다).
@@ -75,8 +75,8 @@ GitHub 검사를 통과한 커밋이 자동으로 올라갑니다(실제 계정�
 컨테이너로 실행:
 
 ```bash
-docker build -t global-karaoke .
-docker run -d --env-file .env -p 4000:4000 -v gk-data:/app/data global-karaoke
+docker build -t noraebang .
+docker run -d --env-file .env -p 4000:4000 -v gk-data:/app/data noraebang
 # 또는 PostgreSQL과 함께: .env에 POSTGRES_PASSWORD를 넣고  docker compose up -d --build
 ```
 

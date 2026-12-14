@@ -1,7 +1,7 @@
 {
-  "name": "Global Karaoke",
-  "short_name": "Karaoke",
-  "description": "Free karaoke for everyone — no sign-up",
+  "name": "Noraebang",
+  "short_name": "Noraebang",
+  "description": "Free noraebang for everyone — no sign-up",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

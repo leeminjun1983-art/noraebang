@@ -10,7 +10,7 @@ test.describe('first visit and language [M01]', () => {
     expect(response?.status()).toBe(200);
     await expect(page).toHaveURL(/\/ko\/$/);
     await expect(page.locator('html')).toHaveAttribute('lang', 'ko');
-    await expect(page.getByTestId('app-logo')).toContainText('글로벌 노래방');
+    await expect(page.getByTestId('app-logo')).toContainText('노래방');
     await page.getByTestId('open-settings').click();
     await expect(page.getByTestId('settings-country')).toContainText('대한민국');
     await context.close();

@@ -1,8 +1,8 @@
 {
-  "name": "global-karaoke",
+  "name": "noraebang",
   "version": "0.1.0",
   "private": true,
-  "description": "Global Smart Karaoke Platform — free, no sign-up, multilingual karaoke web app",
+  "description": "Noraebang — free, no sign-up, multilingual sing-along web app",
   "type": "module",
   "packageManager": "pnpm@10.28.0",
   "engines": {

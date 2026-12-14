@@ -148,7 +148,7 @@ test.describe('song search [M02]', () => {
     await page.getByTestId('search-submit').click();
     await expect(page.getByTestId('search-error')).toHaveAttribute('data-code', 'NETWORK_ERROR');
     // The cause is named: the server could not be reached (not "no results") [F-M02-15].
-    await expect(page.getByTestId('search-error')).toContainText("Can't reach the karaoke server");
+    await expect(page.getByTestId('search-error')).toContainText("Can't reach the noraebang server");
     await page.unroute('**/api/search?**');
     await page.getByTestId('search-retry').click();
     await expect(card(page, GRACE.karaoke)).toBeVisible();
