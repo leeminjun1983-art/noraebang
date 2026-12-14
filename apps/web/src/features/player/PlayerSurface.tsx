@@ -8,6 +8,7 @@ import { reportPlayback } from '@/lib/playback-report';
 import { useConfig } from '@/state/config';
 import { useLibrary } from '@/state/library';
 import { usePlayer } from '@/state/player';
+import { externalFor, useExternal } from '@/state/external';
 import { advance, clearPlaybackPosition, readPlaybackPosition, savePlaybackPosition, useSession } from '@/state/session';
 
 const POSITION_SAVE_MS = 5000;
@@ -98,8 +99,19 @@ export function PlayerSurface({ entry }: { entry: QueueEntry }) {
     const next = entryRef.current;
     loadedEntryId.current = next.id;
     usePlayer.getState().setEntry(next.id);
+    // Being sung on YouTube itself: nothing is played here meanwhile.
+    if (externalFor(next)) {
+      controller.stop();
+      return;
+    }
     controller.load(next.video.videoId, { startSeconds: readPlaybackPosition(next.id, next.video.durationSec) });
   }, [entry.id, entry.video.videoId]);
+
+  // The visitor opened the song on YouTube from the "cannot be played here" notice: stop the player here.
+  const external = useExternal((store) => store.active !== null && store.active.entryId === entry.id);
+  useEffect(() => {
+    if (external) usePlayer.getState().controller?.stop();
+  }, [external]);
 
   return (
     <div className="gk-video-frame" role="region" aria-label={t('player.region')} data-testid="player-frame">

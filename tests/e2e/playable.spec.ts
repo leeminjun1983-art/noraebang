@@ -58,12 +58,12 @@ for (const size of SIZES) {
       // Every alternative button can really be pressed (nothing covers it).
       await alternatives.nth(0).getByTestId('player-alternative-play').click({ trial: true });
 
-      // The list on screen already shows what was learned: marked, last, only a link to YouTube.
+      // The list on screen already shows what was learned: marked, last; it can be sung on YouTube or reserved.
       const refused = card(page, LANTERN.refused);
       await expect(refused).toHaveAttribute('data-playback', 'blocked');
       await expect(refused.getByTestId('song-blocked')).toContainText("Can't be played here");
       await expect(refused.getByTestId('play-now')).toHaveCount(0);
-      await expect(refused.getByTestId('reserve')).toHaveCount(0);
+      await expect(refused.getByTestId('reserve')).toBeVisible();
       await expect(refused.getByTestId('song-open-youtube')).toHaveAttribute('href', /youtube\.com\/watch\?v=ERR150lantn/);
       expect((await titles(page)).at(-1)).toBe(LANTERN.refused);
 
@@ -109,7 +109,8 @@ for (const size of SIZES) {
         await expect(item.getByTestId('song-suspect-note')).toBeVisible();
         // Only a guess: the video can still be tried and reserved.
         await expect(item.getByTestId('play-now')).toBeVisible();
-        await expect(item.getByTestId('song-open-youtube')).toHaveCount(0);
+        // … or opened on YouTube straight away.
+        await expect(item.getByTestId('song-open-youtube')).toHaveAttribute('href', /youtube\.com\/watch\?v=/);
         await expect(item.getByTestId('song-trusted')).toHaveCount(0);
       }
       await expect(page.getByTestId('song-blocked')).toHaveCount(0);
@@ -174,14 +175,96 @@ for (const size of SIZES) {
       expect(pageErrors).toEqual([]);
     });
 
-    test('with a song waiting, a refused video is still skipped by itself [F-M03-03]', async ({ page }) => {
+    test('with a song waiting, a refused video waits for the visitor and can be skipped [F-M03-03]', async ({ page }) => {
       await page.goto('/en/');
       await search(page, 'quartz harbor');
       await card(page, LANTERN.refused).getByTestId('play-now').click();
       await card(page, LANTERN.lyrics).getByTestId('reserve').click();
       await expect(page.getByTestId('player-error-reason')).toHaveAttribute('data-code', 'PLAYER_EMBED_BLOCKED');
+      await expect(page.getByTestId('player-error-countdown')).toHaveCount(0);
       await page.getByTestId('player-error-skip').click();
       await expectPlaying(page, LANTERN.lyrics);
+    });
+
+    test('a refused video is sung on YouTube itself; the reserved songs continue here afterwards [F-M03-09]', async ({ page, pageErrors }) => {
+      // YouTube itself is not opened by the tests: the new tab gets an empty page.
+      await page.context().route('https://www.youtube.com/watch**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>YouTube</title>' }));
+      // The test decides whether this page counts as "on screen".
+      await page.addInitScript(() => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (localStorage.getItem('test.hidden') ? 'hidden' : 'visible') });
+      });
+      const openOnYouTube = async (link: ReturnType<Page['getByTestId']>) => {
+        const [tab] = await Promise.all([page.context().waitForEvent('page'), link.click()]);
+        expect(tab.url()).toContain('youtube.com/watch?v=ERR150lantn');
+        await tab.close();
+      };
+      /** Pretend the video was opened on YouTube this many seconds ago. */
+      const opened = (secondsAgo: number) =>
+        page.evaluate((ago) => {
+          const saved = JSON.parse(localStorage.getItem('gk.external.v1')!) as { startedAt: number };
+          localStorage.setItem('gk.external.v1', JSON.stringify({ ...saved, startedAt: Date.now() - ago * 1000 }));
+        }, secondsAgo);
+      const external = page.getByTestId('player-external');
+      const left = async () => Number(await page.getByTestId('player-external-remaining').getAttribute('data-seconds'));
+
+      await page.goto('/en/');
+      await search(page, 'quartz harbor');
+      await card(page, LANTERN.refused).getByTestId('play-now').click();
+      await card(page, LANTERN.lyrics).getByTestId('reserve').click();
+      await expect(page.getByTestId('player-error-reason')).toHaveAttribute('data-code', 'PLAYER_EMBED_BLOCKED');
+
+      // The first button of the notice opens the video on YouTube; this page then waits for it.
+      await openOnYouTube(page.getByTestId('player-error-open'));
+      await expect(external).toContainText('Playing on YouTube');
+      await expect(external).toContainText('your next reserved song continues here');
+      await expect(page.getByTestId('player-status')).toHaveAttribute('data-status', 'external');
+      await expect(page.getByTestId('player-error')).toHaveCount(0);
+      await expect(page.getByTestId('player-external-open')).toHaveAttribute('href', /watch\?v=ERR150lantn/);
+      // The estimate is the length of the video (plus a little slack), counted down.
+      const first = await left();
+      expect(first).toBeGreaterThan(60);
+      await expect.poll(left).toBeLessThan(first);
+      // More time on request.
+      await page.getByTestId('player-external-more').click();
+      expect(await left()).toBeGreaterThan(first + 20);
+      // Reservations go on meanwhile.
+      await card(page, LANTERN.official).getByTestId('reserve').click();
+      await expect(page.getByTestId('now-playing-title')).toHaveText(LANTERN.refused);
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+
+      // Coming back after a reload (a phone may reload the page while YouTube is in front): still waiting.
+      await page.reload();
+      await expect(external).toBeVisible();
+      await expect(page.getByTestId('now-playing-title')).toHaveText(LANTERN.refused);
+
+      // The estimate ran out while this page was hidden behind YouTube: nothing starts yet …
+      await page.evaluate(() => localStorage.setItem('test.hidden', '1'));
+      await opened(3600);
+      await page.reload();
+      await expect(page.getByTestId('player-external-remaining')).toHaveAttribute('data-seconds', '0');
+      await page.waitForTimeout(2500);
+      await expect(page.getByTestId('now-playing-title')).toHaveText(LANTERN.refused);
+      // … and the next reserved song plays as soon as the page is on screen again.
+      await page.evaluate(() => {
+        localStorage.removeItem('test.hidden');
+        document.dispatchEvent(new Event('visibilitychange'));
+      });
+      await expectPlaying(page, LANTERN.lyrics);
+      await expect(external).toHaveCount(0);
+
+      // From the list: a video known to be refused opens on YouTube and comes on screen as "sung on YouTube" at once.
+      await search(page, 'quartz harbor');
+      const refused = card(page, LANTERN.refused);
+      await expect(refused).toHaveAttribute('data-playback', 'blocked');
+      await openOnYouTube(refused.getByTestId('song-open-youtube'));
+      await expect(page.getByTestId('now-playing-title')).toHaveText(LANTERN.refused);
+      await expect(external).toBeVisible();
+      await expect(page.getByTestId('player-error')).toHaveCount(0);
+      // "Done" moves on at once.
+      await page.getByTestId('player-external-done').click();
+      await expectPlaying(page, LANTERN.official);
+      await expect(external).toHaveCount(0);
+      expect(pageErrors).toEqual([]);
     });
   });
 

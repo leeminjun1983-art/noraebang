@@ -644,7 +644,7 @@
   "mic.incoming.blocked": "Le navigateur retient le son du micro jusqu'à ce que vous appuyiez sur un bouton.",
   "mic.incoming.unblock": "Activer le son",
   "search.blockedHere": "Lecture impossible ici",
-  "search.blockedHere.note": "Le propriétaire n'autorise pas la lecture en dehors de YouTube. Vous pouvez toujours la regarder sur YouTube.",
+  "search.blockedHere.note": "Le propriétaire n’autorise pas la lecture hors de YouTube. Vous pouvez la chanter sur YouTube ; vos chansons réservées continuent ensuite ici.",
   "search.playedHere": "Lisible ici",
   "search.suggest.label": "Suggestions de recherche",
   "player.alt.title": "Autres vidéos que vous pouvez lire",
@@ -654,5 +654,11 @@
   "lyrics.inVideo.body": "C'est une vidéo de karaoké ou de paroles, avec les paroles à l'écran. Si le texte est petit, utilisez le bouton plein écran de la vidéo.",
   "error.serverUnreachable": "Le serveur de karaoké est injoignable : la recherche, les paroles et les salles ne fonctionnent pas pour le moment. Réessayez dans un instant ou prévenez l'exploitant.",
   "search.maybeBlocked": "Lecture peut-être impossible ici",
-  "search.maybeBlocked.note": "Cette chaîne bloque souvent la lecture en dehors de YouTube. Vous pouvez quand même essayer."
+  "search.maybeBlocked.note": "Cette chaîne bloque souvent la lecture en dehors de YouTube. Vous pouvez quand même essayer.",
+  "player.external.status": "Lecture sur YouTube",
+  "player.external.body": "Cette vidéo ne se lit que sur YouTube. Revenez sur cet écran à la fin de la chanson ; votre prochaine chanson réservée continue ici.",
+  "player.external.remaining": "Temps restant estimé : {time}",
+  "player.external.done": "Terminé · chanson suivante",
+  "player.external.more": "30 secondes de plus",
+  "player.external.offer": "Vous pouvez l’ouvrir sur YouTube et chanter là-bas. Vos chansons réservées continuent ensuite ici."
 }

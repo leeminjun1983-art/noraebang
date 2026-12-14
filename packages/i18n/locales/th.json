@@ -622,7 +622,7 @@
   "mic.incoming.blocked": "เบราว์เซอร์ระงับเสียงไมโครโฟนไว้จนกว่าคุณจะกดปุ่ม",
   "mic.incoming.unblock": "เปิดเสียง",
   "search.blockedHere": "เล่นที่นี่ไม่ได้",
-  "search.blockedHere.note": "เจ้าของไม่อนุญาตให้เล่นนอก YouTube แต่คุณยังดูได้บน YouTube",
+  "search.blockedHere.note": "เจ้าของไม่อนุญาตให้เล่นนอก YouTube คุณร้องบน YouTube ได้ หลังจากนั้นเพลงที่จองไว้จะเล่นต่อที่นี่",
   "search.playedHere": "เล่นที่นี่ได้",
   "search.suggest.label": "คำค้นหาแนะนำ",
   "player.alt.title": "วิดีโออื่นที่เล่นได้",
@@ -632,5 +632,11 @@
   "lyrics.inVideo.body": "นี่คือวิดีโอคาราโอเกะหรือวิดีโอเนื้อเพลงที่มีเนื้อเพลงบนหน้าจอ หากตัวอักษรเล็ก ให้ใช้ปุ่มเต็มหน้าจอของวิดีโอ",
   "error.serverUnreachable": "เชื่อมต่อเซิร์ฟเวอร์คาราโอเกะไม่ได้ การค้นหา เนื้อเพลง และห้องจึงใช้งานไม่ได้ในขณะนี้ โปรดลองใหม่อีกครั้งในอีกสักครู่ หรือแจ้งผู้ให้บริการ",
   "search.maybeBlocked": "อาจเล่นที่นี่ไม่ได้",
-  "search.maybeBlocked.note": "ช่องนี้มักปิดกั้นการเล่นนอก YouTube แต่คุณยังลองเล่นได้"
+  "search.maybeBlocked.note": "ช่องนี้มักปิดกั้นการเล่นนอก YouTube แต่คุณยังลองเล่นได้",
+  "player.external.status": "กำลังเล่นบน YouTube",
+  "player.external.body": "วิดีโอนี้เล่นได้เฉพาะบน YouTube เมื่อเพลงจบให้กลับมาที่หน้าจอนี้ เพลงถัดไปที่จองไว้จะเล่นต่อที่นี่",
+  "player.external.remaining": "เวลาที่เหลือโดยประมาณ: {time}",
+  "player.external.done": "ร้องจบแล้ว · เพลงถัดไป",
+  "player.external.more": "อีก 30 วินาที",
+  "player.external.offer": "เปิดบน YouTube แล้วร้องที่นั่นได้ หลังจากนั้นเพลงที่จองไว้จะเล่นต่อที่นี่"
 }

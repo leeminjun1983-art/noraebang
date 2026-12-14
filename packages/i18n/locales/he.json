@@ -622,7 +622,7 @@
   "mic.incoming.blocked": "הדפדפן מעכב את צליל המיקרופון עד שתלחצו על כפתור.",
   "mic.incoming.unblock": "הפעלת הצליל",
   "search.blockedHere": "לא ניתן להפעיל כאן",
-  "search.blockedHere.note": "בעלי הסרטון אינם מתירים הפעלה מחוץ ל-YouTube. עדיין אפשר לצפות בו ב-YouTube.",
+  "search.blockedHere.note": "הבעלים אינו מתיר ניגון מחוץ ל-YouTube. אפשר לשיר אותו ב-YouTube; לאחר מכן השירים שהזמנתם ימשיכו כאן.",
   "search.playedHere": "מתנגן כאן",
   "search.suggest.label": "הצעות חיפוש",
   "player.alt.title": "סרטונים אחרים שאפשר להפעיל",
@@ -632,5 +632,11 @@
   "lyrics.inVideo.body": "זהו סרטון קריוקי או סרטון מילים שבו המילים מופיעות על המסך. אם הטקסט קטן, השתמשו בכפתור המסך המלא של הסרטון.",
   "error.serverUnreachable": "אי אפשר להגיע לשרת הקריוקי, ולכן החיפוש, המילים והחדרים אינם פועלים כרגע. נסו שוב בעוד רגע או עדכנו את מפעיל השירות.",
   "search.maybeBlocked": "ייתכן שלא יתנגן כאן",
-  "search.maybeBlocked.note": "הערוץ הזה חוסם לעיתים קרובות ניגון מחוץ ל-YouTube. אפשר לנסות בכל זאת."
+  "search.maybeBlocked.note": "הערוץ הזה חוסם לעיתים קרובות ניגון מחוץ ל-YouTube. אפשר לנסות בכל זאת.",
+  "player.external.status": "מתנגן ב-YouTube",
+  "player.external.body": "הסרטון הזה מתנגן רק ב-YouTube. חזרו למסך הזה כשהשיר מסתיים; השיר הבא שהזמנתם ימשיך כאן.",
+  "player.external.remaining": "זמן משוער שנותר: {time}",
+  "player.external.done": "סיימתי · השיר הבא",
+  "player.external.more": "עוד 30 שניות",
+  "player.external.offer": "אפשר לפתוח אותו ב-YouTube ולשיר שם. לאחר מכן השירים שהזמנתם ימשיכו כאן."
 }

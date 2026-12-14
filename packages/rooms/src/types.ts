@@ -83,7 +83,8 @@ export interface RoomSnapshot {
   invite: RoomInvite;
 }
 
-export const ROOM_PLAYBACK_STATUSES = ['idle', 'loading', 'cued', 'buffering', 'playing', 'paused', 'ended', 'blocked', 'error'] as const;
+/** 'external': the song is being sung on YouTube itself; the position is an estimate from the time it was opened there. */
+export const ROOM_PLAYBACK_STATUSES = ['idle', 'loading', 'cued', 'buffering', 'playing', 'paused', 'ended', 'blocked', 'error', 'external'] as const;
 export type RoomPlaybackStatus = (typeof ROOM_PLAYBACK_STATUSES)[number];
 
 /** What the screen last said about its player. Never stored; relayed to the remotes. */

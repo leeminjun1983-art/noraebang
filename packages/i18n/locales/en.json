@@ -644,7 +644,7 @@
   "mic.incoming.blocked": "The browser is holding the microphone sound back until you press a button.",
   "mic.incoming.unblock": "Turn the sound on",
   "search.blockedHere": "Can't be played here",
-  "search.blockedHere.note": "The owner doesn't allow playback outside YouTube. You can still watch it on YouTube.",
+  "search.blockedHere.note": "The owner doesn't allow playback outside YouTube. You can sing it on YouTube; your reserved songs continue here afterwards.",
   "search.playedHere": "Plays here",
   "search.suggest.label": "Search suggestions",
   "player.alt.title": "Other videos you can play",
@@ -654,5 +654,11 @@
   "lyrics.inVideo.body": "This is a karaoke or lyric video with the lyrics on screen. If the text is small, use the video's full-screen button.",
   "error.serverUnreachable": "Can't reach the karaoke server, so search, lyrics and rooms don't work right now. Try again shortly or tell the operator.",
   "search.maybeBlocked": "May not play here",
-  "search.maybeBlocked.note": "This channel often blocks playback outside YouTube. You can still try it."
+  "search.maybeBlocked.note": "This channel often blocks playback outside YouTube. You can still try it.",
+  "player.external.status": "Playing on YouTube",
+  "player.external.body": "This video only plays on YouTube. Come back to this screen when the song is over; your next reserved song continues here.",
+  "player.external.remaining": "Estimated time left: {time}",
+  "player.external.done": "Done · next song",
+  "player.external.more": "30 more seconds",
+  "player.external.offer": "You can open it on YouTube and sing there. Your reserved songs continue here afterwards."
 }

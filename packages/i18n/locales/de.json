@@ -644,7 +644,7 @@
   "mic.incoming.blocked": "Der Browser hält den Mikrofonton zurück, bis du eine Taste drückst.",
   "mic.incoming.unblock": "Ton einschalten",
   "search.blockedHere": "Hier nicht abspielbar",
-  "search.blockedHere.note": "Der Inhaber erlaubt keine Wiedergabe außerhalb von YouTube. Auf YouTube kannst du es trotzdem ansehen.",
+  "search.blockedHere.note": "Der Inhaber erlaubt keine Wiedergabe außerhalb von YouTube. Du kannst es auf YouTube singen; danach gehen deine reservierten Lieder hier weiter.",
   "search.playedHere": "Läuft hier",
   "search.suggest.label": "Suchvorschläge",
   "player.alt.title": "Andere Videos, die du abspielen kannst",
@@ -654,5 +654,11 @@
   "lyrics.inVideo.body": "Dies ist ein Karaoke- oder Lyric-Video mit eingeblendetem Songtext. Wenn der Text zu klein ist, nutze die Vollbild-Schaltfläche des Videos.",
   "error.serverUnreachable": "Der Karaoke-Server ist nicht erreichbar, daher funktionieren Suche, Songtexte und Räume gerade nicht. Versuche es gleich noch einmal oder gib dem Betreiber Bescheid.",
   "search.maybeBlocked": "Hier evtl. nicht abspielbar",
-  "search.maybeBlocked.note": "Dieser Kanal sperrt die Wiedergabe außerhalb von YouTube häufig. Du kannst es trotzdem versuchen."
+  "search.maybeBlocked.note": "Dieser Kanal sperrt die Wiedergabe außerhalb von YouTube häufig. Du kannst es trotzdem versuchen.",
+  "player.external.status": "Läuft auf YouTube",
+  "player.external.body": "Dieses Video läuft nur auf YouTube. Komm nach dem Lied zu diesem Bildschirm zurück; dein nächstes reserviertes Lied geht hier weiter.",
+  "player.external.remaining": "Geschätzte Restzeit: {time}",
+  "player.external.done": "Fertig · nächstes Lied",
+  "player.external.more": "30 Sekunden mehr",
+  "player.external.offer": "Du kannst es auf YouTube öffnen und dort singen. Danach gehen deine reservierten Lieder hier weiter."
 }

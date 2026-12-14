@@ -8,6 +8,7 @@ import type { Translator } from '@gk/i18n';
 import { roomErrorKey } from '@/features/room/messages';
 import { useFeature } from '@/state/config';
 import { useLibrary } from '@/state/library';
+import { expectExternal } from '@/state/external';
 import { useRoom } from '@/state/room';
 import { playNow, reserve, whenDone, type SongLike } from '@/state/session';
 
@@ -116,24 +117,40 @@ export function PlayReserveButtons({ song }: { song: SongLike & { playback?: Pla
   const actions = useSongActions();
   // In a room, replacing the song on screen is for the host and the guests the host trusts with it.
   const mayPlayNow = useRoom((state) => state.rights.playNow);
-  // A video the official player refuses here is not offered for playing: it can be opened on YouTube.
-  if (song.playback === 'blocked') {
-    return (
+  // On a phone remote the video belongs to the screen of the room; the link then only opens YouTube here.
+  const playsHere = useRoom((state) => state.phase !== 'active' || state.me?.device === 'screen');
+  const blocked = song.playback === 'blocked';
+  /**
+   * A video the official player refuses here (or probably refuses) can be sung on YouTube itself:
+   * the link opens it there and, on the device that plays the songs, puts it on screen as "being
+   * sung on YouTube" so that the reserved songs continue afterwards. Nothing is worked around.
+   */
+  const onYouTube =
+    blocked || song.playback === 'suspect' ? (
       <a
         href={youtubeWatchUrl(song.videoId)}
         target="_blank"
         rel="noopener noreferrer"
         data-testid="song-open-youtube"
-        className="gk-focusable inline-flex min-h-11 items-center justify-center gap-2 rounded-skin-pill border border-line bg-surface-alt px-4 font-semibold text-fg hover:border-primary-text"
+        className={
+          blocked && mayPlayNow
+            ? 'gk-focusable inline-flex min-h-11 items-center justify-center gap-2 rounded-skin-pill bg-primary px-4 font-semibold text-on-primary hover:opacity-90'
+            : 'gk-focusable inline-flex min-h-11 items-center justify-center gap-2 rounded-skin-pill border border-line bg-surface-alt px-4 font-semibold text-fg hover:border-primary-text'
+        }
+        onClick={() => {
+          if (!playsHere || !mayPlayNow) return;
+          expectExternal(song.videoId);
+          actions.playNow(song);
+        }}
       >
         <Icon name="external" />
         {t('player.error.openOnYouTube')}
       </a>
-    );
-  }
+    ) : null;
   return (
     <>
-      {mayPlayNow ? (
+      {blocked ? onYouTube : null}
+      {mayPlayNow && !blocked ? (
         <Button variant="primary" icon="play" data-testid="play-now" onClick={() => actions.playNow(song)}>
           {t('search.playNow')}
         </Button>
@@ -141,6 +158,7 @@ export function PlayReserveButtons({ song }: { song: SongLike & { playback?: Pla
       <Button variant={mayPlayNow ? 'secondary' : 'primary'} icon="plus" data-testid="reserve" onClick={() => actions.reserve(song)}>
         {t('search.reserve')}
       </Button>
+      {blocked ? null : onYouTube}
     </>
   );
 }

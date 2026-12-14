@@ -644,7 +644,7 @@
   "mic.incoming.blocked": "버튼을 누르기 전까지 브라우저가 마이크 소리를 막고 있습니다.",
   "mic.incoming.unblock": "소리 켜기",
   "search.blockedHere": "이 사이트에서 재생 불가",
-  "search.blockedHere.note": "영상 소유자가 YouTube 밖에서의 재생을 막았습니다. YouTube에서는 볼 수 있습니다.",
+  "search.blockedHere.note": "영상 소유자가 YouTube 밖에서의 재생을 막았습니다. YouTube에서 부를 수 있고, 예약한 곡은 그 뒤에 여기서 이어집니다.",
   "search.playedHere": "재생 확인됨",
   "search.suggest.label": "검색어 추천",
   "player.alt.title": "재생할 수 있는 다른 영상",
@@ -654,5 +654,11 @@
   "lyrics.inVideo.body": "화면에 가사가 들어 있는 반주·가사 영상입니다. 글자가 작으면 영상의 전체 화면 버튼을 누르세요.",
   "error.serverUnreachable": "노래방 서버에 연결할 수 없어 검색·가사·룸 기능이 동작하지 않습니다. 잠시 후 다시 시도하거나 운영자에게 알려 주세요.",
   "search.maybeBlocked": "재생이 막혔을 수 있음",
-  "search.maybeBlocked.note": "이 채널은 YouTube 밖에서의 재생을 막는 경우가 많습니다. 그래도 재생해 볼 수 있습니다."
+  "search.maybeBlocked.note": "이 채널은 YouTube 밖에서의 재생을 막는 경우가 많습니다. 그래도 재생해 볼 수 있습니다.",
+  "player.external.status": "YouTube에서 재생 중",
+  "player.external.body": "이 영상은 YouTube에서만 재생됩니다. 노래가 끝나면 이 화면으로 돌아오세요. 예약한 다음 곡이 여기서 이어집니다.",
+  "player.external.remaining": "예상 남은 시간: {time}",
+  "player.external.done": "다 불렀어요 · 다음 곡",
+  "player.external.more": "30초 더",
+  "player.external.offer": "YouTube에서 열어 부를 수 있습니다. 예약한 곡은 그 뒤에 여기서 이어집니다."
 }

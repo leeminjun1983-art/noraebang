@@ -622,7 +622,7 @@
   "mic.incoming.blocked": "在你按下按鈕之前，瀏覽器會先擋住麥克風的聲音。",
   "mic.incoming.unblock": "開啟聲音",
   "search.blockedHere": "無法在此播放",
-  "search.blockedHere.note": "影片擁有者不允許在 YouTube 以外播放。你仍可在 YouTube 上觀看。",
+  "search.blockedHere.note": "擁有者不允許在 YouTube 以外播放。可以在 YouTube 上演唱，之後已預約的歌曲會在這裡繼續。",
   "search.playedHere": "可在此播放",
   "search.suggest.label": "搜尋建議",
   "player.alt.title": "其他可播放的影片",
@@ -632,5 +632,11 @@
   "lyrics.inVideo.body": "這是畫面中附有歌詞的卡拉OK或歌詞影片。如果文字太小，請使用影片的全螢幕按鈕。",
   "error.serverUnreachable": "無法連上卡拉OK伺服器，搜尋、歌詞和房間暫時無法使用。請稍後再試，或告知營運方。",
   "search.maybeBlocked": "可能無法在此播放",
-  "search.maybeBlocked.note": "此頻道經常禁止在 YouTube 以外播放。您仍然可以嘗試播放。"
+  "search.maybeBlocked.note": "此頻道經常禁止在 YouTube 以外播放。您仍然可以嘗試播放。",
+  "player.external.status": "正在 YouTube 上播放",
+  "player.external.body": "此影片只能在 YouTube 上播放。唱完後請回到此頁面，已預約的下一首歌會在這裡繼續。",
+  "player.external.remaining": "預計剩餘時間：{time}",
+  "player.external.done": "唱完了 · 下一首",
+  "player.external.more": "再加 30 秒",
+  "player.external.offer": "可以在 YouTube 上開啟並演唱。之後已預約的歌曲會在這裡繼續。"
 }

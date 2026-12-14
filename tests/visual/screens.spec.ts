@@ -254,6 +254,21 @@ const SCREENS: Screen[] = [
     },
   },
   {
+    // The song is being sung on YouTube itself: notice with the time left and its three actions.
+    id: 'player-on-youtube',
+    path: '/',
+    ready: 'app-header',
+    open: async (page) => {
+      await withoutPlaybackReports(page);
+      await page.context().route('https://www.youtube.com/watch**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>YouTube</title>' }));
+      await searchFor(page, 'quartz harbor');
+      await page.locator('[data-testid="search-result"][data-video-id="ERR150lantn"]').getByTestId('play-now').click();
+      const [tab] = await Promise.all([page.context().waitForEvent('page'), page.getByTestId('player-error-open').click()]);
+      await tab.close();
+      await expect(page.getByTestId('player-external-remaining')).toBeVisible();
+    },
+  },
+  {
     id: 'search-suggestions',
     path: '/',
     ready: 'app-header',

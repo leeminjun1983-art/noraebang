@@ -622,7 +622,7 @@
   "mic.incoming.blocked": "المتصفح يحجب صوت الميكروفون إلى أن تضغط زرًا.",
   "mic.incoming.unblock": "تشغيل الصوت",
   "search.blockedHere": "لا يمكن تشغيله هنا",
-  "search.blockedHere.note": "صاحب الفيديو لا يسمح بتشغيله خارج YouTube. يمكنك مشاهدته على YouTube.",
+  "search.blockedHere.note": "المالك لا يسمح بالتشغيل خارج YouTube. يمكنك غناؤه على YouTube، وبعد ذلك تستمر أغانيك المحجوزة هنا.",
   "search.playedHere": "يعمل هنا",
   "search.suggest.label": "اقتراحات البحث",
   "player.alt.title": "فيديوهات أخرى يمكنك تشغيلها",
@@ -632,5 +632,11 @@
   "lyrics.inVideo.body": "هذا فيديو كاريوكي أو فيديو كلمات تظهر فيه الكلمات على الشاشة. إذا كان النص صغيراً، استخدم زر ملء الشاشة في الفيديو.",
   "error.serverUnreachable": "تعذّر الوصول إلى خادم الكاريوكي، لذا لا يعمل البحث والكلمات والغرف حالياً. حاول مجدداً بعد قليل أو أبلغ مشغّل الخدمة.",
   "search.maybeBlocked": "قد لا يعمل هنا",
-  "search.maybeBlocked.note": "هذه القناة تمنع التشغيل خارج YouTube في كثير من الأحيان. يمكنك التجربة على أي حال."
+  "search.maybeBlocked.note": "هذه القناة تمنع التشغيل خارج YouTube في كثير من الأحيان. يمكنك التجربة على أي حال.",
+  "player.external.status": "يُشغَّل على YouTube",
+  "player.external.body": "هذا الفيديو يعمل على YouTube فقط. عُد إلى هذه الشاشة عند انتهاء الأغنية، وستستمر أغنيتك المحجوزة التالية هنا.",
+  "player.external.remaining": "الوقت المتبقي التقريبي: {time}",
+  "player.external.done": "انتهيت · الأغنية التالية",
+  "player.external.more": "30 ثانية إضافية",
+  "player.external.offer": "يمكنك فتحه على YouTube والغناء هناك. بعد ذلك تستمر أغانيك المحجوزة هنا."
 }

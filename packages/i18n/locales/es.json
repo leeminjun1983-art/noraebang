@@ -644,7 +644,7 @@
   "mic.incoming.blocked": "El navegador retiene el sonido del micrófono hasta que pulses un botón.",
   "mic.incoming.unblock": "Activar el sonido",
   "search.blockedHere": "No se reproduce aquí",
-  "search.blockedHere.note": "El propietario no permite la reproducción fuera de YouTube. Puedes verlo en YouTube.",
+  "search.blockedHere.note": "El propietario no permite la reproducción fuera de YouTube. Puedes cantarlo en YouTube; después, tus canciones reservadas continúan aquí.",
   "search.playedHere": "Se reproduce aquí",
   "search.suggest.label": "Sugerencias de búsqueda",
   "player.alt.title": "Otros vídeos que puedes reproducir",
@@ -654,5 +654,11 @@
   "lyrics.inVideo.body": "Es un vídeo de karaoke o con letra que muestra la letra en pantalla. Si el texto se ve pequeño, usa el botón de pantalla completa del vídeo.",
   "error.serverUnreachable": "No se puede conectar con el servidor de karaoke, así que la búsqueda, las letras y las salas no funcionan ahora mismo. Inténtalo de nuevo en un momento o avisa al operador.",
   "search.maybeBlocked": "Puede que no se reproduzca aquí",
-  "search.maybeBlocked.note": "Este canal suele bloquear la reproducción fuera de YouTube. Aun así puedes probarlo."
+  "search.maybeBlocked.note": "Este canal suele bloquear la reproducción fuera de YouTube. Aun así puedes probarlo.",
+  "player.external.status": "Reproduciendo en YouTube",
+  "player.external.body": "Este vídeo solo se reproduce en YouTube. Vuelve a esta pantalla cuando termine la canción; tu siguiente canción reservada continúa aquí.",
+  "player.external.remaining": "Tiempo restante estimado: {time}",
+  "player.external.done": "Listo · siguiente canción",
+  "player.external.more": "30 segundos más",
+  "player.external.offer": "Puedes abrirlo en YouTube y cantar allí. Después, tus canciones reservadas continúan aquí."
 }

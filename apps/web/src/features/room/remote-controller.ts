@@ -15,7 +15,9 @@ export function remotePlayerState(): PlayerState {
   // Without a screen nothing plays, whatever the queue says.
   if (!current || !hasScreen(snapshot)) return { ...base, status: 'idle', videoId: current?.video.videoId ?? null };
   const known = playback !== null && playback.entryId === current.id;
-  return { ...base, status: known ? playback.status : 'loading', videoId: current.video.videoId };
+  // Sung on YouTube itself: for this remote the song is going on (the screen estimates the position).
+  const status = !known ? 'loading' : playback.status === 'external' ? 'playing' : playback.status;
+  return { ...base, status, videoId: current.video.videoId };
 }
 
 export function createRemoteController(): PlayerController {

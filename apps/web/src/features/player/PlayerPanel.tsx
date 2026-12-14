@@ -18,6 +18,7 @@ import { useFeature, useSearchCountry } from '@/state/config';
 import { useSearch } from '@/state/search';
 import { playNow } from '@/state/session';
 import { isDanceMode, openSearch, useUi } from '@/state/ui';
+import { extendExternal, externalRemaining, startExternal, stopExternal, useExternal, type ExternalPlayback } from '@/state/external';
 import { PlayerSurface } from './PlayerSurface';
 
 const SKIP_AFTER_SECONDS = 5;
@@ -38,9 +39,80 @@ export function useReserverName(): (entry: QueueEntry) => string {
   return (entry) => entry.addedBy.name || t('settings.nicknameDefault');
 }
 
-function skipSong(entry: QueueEntry, reason: 'skip' | 'error'): SessionResult {
+function skipSong(entry: QueueEntry, reason: 'skip' | 'error' | 'ended'): SessionResult {
   clearPlaybackPosition();
-  return advance(reason, entry.id);
+  const result = advance(reason, entry.id);
+  if (result.ok) stopExternal();
+  return result;
+}
+
+const YOUTUBE_LINK = 'gk-focusable inline-flex min-h-11 items-center gap-2 rounded-skin-pill px-4 font-semibold';
+
+/**
+ * The song is being sung on YouTube itself (see state/external.ts). This page waits: it shows
+ * the estimated time left, keeps taking reservations, and plays the next reserved song once the
+ * estimate has run out and the page is on screen again — never while it is hidden behind
+ * YouTube, where two songs would sound at once.
+ */
+function ExternalNotice({ entry, external }: { entry: QueueEntry; external: ExternalPlayback }) {
+  const t = useT();
+  const mayControl = useRoom((state) => state.rights.playback);
+  const [now, setNow] = useState(() => Date.now());
+  const done = useRef(false);
+  const remaining = externalRemaining(external, now);
+
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const timer = setInterval(tick, 1000);
+    // Coming back from YouTube: timers of a hidden page run late or not at all.
+    document.addEventListener('visibilitychange', tick);
+    window.addEventListener('pageshow', tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+      window.removeEventListener('pageshow', tick);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (remaining === null || remaining > 0 || done.current || document.visibilityState !== 'visible') return;
+    // In a room the next song is the server's decision: without a connection, the next tick tries again.
+    if (skipSong(entry, 'ended').ok) done.current = true;
+  }, [remaining, entry, now]);
+
+  return (
+    <Notice
+      tone="info"
+      title={t('player.external.status')}
+      testId="player-external"
+      className="m-2"
+      action={
+        <>
+          {mayControl ? (
+            <Button variant="primary" icon="next" data-testid="player-external-done" onClick={() => skipSong(entry, 'ended')}>
+              {t('player.external.done')}
+            </Button>
+          ) : null}
+          {mayControl && remaining !== null ? (
+            <Button data-testid="player-external-more" onClick={() => { extendExternal(); setNow(Date.now()); }}>
+              {t('player.external.more')}
+            </Button>
+          ) : null}
+          <a href={youtubeWatchUrl(entry.video.videoId)} target="_blank" rel="noopener noreferrer" className={`${YOUTUBE_LINK} border border-line bg-surface-alt text-fg hover:border-primary-text`} data-testid="player-external-open">
+            <Icon name="external" />
+            {t('player.error.openOnYouTube')}
+          </a>
+        </>
+      }
+    >
+      <p>{t('player.external.body')}</p>
+      {remaining !== null ? (
+        <p className="font-semibold text-fg" data-testid="player-external-remaining" data-seconds={Math.ceil(remaining)} aria-live="off">
+          {t('player.external.remaining', { time: formatDuration(Math.ceil(remaining)) })}
+        </p>
+      ) : null}
+    </Notice>
+  );
 }
 
 const MAX_ALTERNATIVES = 3;
@@ -135,12 +207,14 @@ function Alternatives({ entry }: { entry: QueueEntry }) {
 function ErrorNotice({ entry, error }: { entry: QueueEntry; error: PlayerErrorInfo }) {
   const t = useT();
   const refused = VIDEO_REFUSED.includes(error.code);
+  // Refused here but fine on YouTube itself: the visitor can sing it there, so nothing moves on by itself.
+  const onYouTubeOnly = error.code === PLAYER_ERRORS.PLAYER_EMBED_BLOCKED;
   // With a playable alternative on screen and no other song waiting, moving on by itself would
   // only take the choice away (the next screen would be "all songs are done").
   const [autoSkip] = useState(() => {
     const { results } = useSearch.getState();
     const waiting = useSession.getState().queue.items.length > 0;
-    return error.videoUnplayable && (waiting || !refused || alternativesFor(entry, results).length === 0);
+    return error.videoUnplayable && !onYouTubeOnly && (waiting || !refused || alternativesFor(entry, results).length === 0);
   });
   const [seconds, setSeconds] = useState<number | null>(autoSkip ? SKIP_AFTER_SECONDS : null);
   const skipped = useRef(false);
@@ -169,41 +243,45 @@ function ErrorNotice({ entry, error }: { entry: QueueEntry; error: PlayerErrorIn
     return () => clearTimeout(timer);
   }, [seconds, entry, t, title]);
 
-  return (
-    <Notice
-      tone="danger"
-      title={t('player.error.title')}
-      testId="player-error"
-      className="m-2"
-      action={
-        error.videoUnplayable ? (
-          <>
-            <Button variant="primary" icon="next" data-testid="player-error-skip" onClick={() => skipSong(entry, 'error')}>
-              {t('player.error.skipNow')}
-            </Button>
-            {seconds !== null ? (
-              <Button data-testid="player-error-stay" onClick={() => setSeconds(null)}>
-                {t('player.error.stay')}
-              </Button>
-            ) : null}
-            <a
-              href={youtubeWatchUrl(entry.video.videoId)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="gk-focusable inline-flex min-h-11 items-center gap-2 rounded-skin-pill border border-line bg-surface-alt px-4 font-semibold text-fg hover:border-primary-text"
-              data-testid="player-error-open"
-            >
-              <Icon name="external" />
-              {t('player.error.openOnYouTube')}
-            </a>
-          </>
-        ) : (
-          <Button variant="primary" icon="restart" data-testid="player-retry" onClick={() => usePlayer.getState().controller?.retry()}>
-            {t('common.retry')}
+  const actions =
+    error.videoUnplayable ? (
+      <>
+        {onYouTubeOnly ? (
+          <a
+            href={youtubeWatchUrl(entry.video.videoId)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`${YOUTUBE_LINK} bg-primary text-on-primary hover:opacity-90`}
+            data-testid="player-error-open"
+            onClick={() => startExternal(entry)}
+          >
+            <Icon name="external" />
+            {t('player.error.openOnYouTube')}
+          </a>
+        ) : null}
+        <Button variant={onYouTubeOnly ? 'secondary' : 'primary'} icon="next" data-testid="player-error-skip" onClick={() => skipSong(entry, 'error')}>
+          {t('player.error.skipNow')}
+        </Button>
+        {seconds !== null ? (
+          <Button data-testid="player-error-stay" onClick={() => setSeconds(null)}>
+            {t('player.error.stay')}
           </Button>
-        )
-      }
-    >
+        ) : null}
+        {onYouTubeOnly ? null : (
+          <a href={youtubeWatchUrl(entry.video.videoId)} target="_blank" rel="noopener noreferrer" className={`${YOUTUBE_LINK} border border-line bg-surface-alt text-fg hover:border-primary-text`} data-testid="player-error-open">
+            <Icon name="external" />
+            {t('player.error.openOnYouTube')}
+          </a>
+        )}
+      </>
+    ) : (
+      <Button variant="primary" icon="restart" data-testid="player-retry" onClick={() => usePlayer.getState().controller?.retry()}>
+        {t('common.retry')}
+      </Button>
+    );
+
+  return (
+    <Notice tone="danger" title={t('player.error.title')} testId="player-error" className="m-2" action={refused ? undefined : actions}>
       <p data-testid="player-error-reason" data-code={error.code}>
         {t(ERROR_TEXT[error.code])}
       </p>
@@ -212,6 +290,9 @@ function ErrorNotice({ entry, error }: { entry: QueueEntry; error: PlayerErrorIn
           {t('player.error.skipIn', { seconds })}
         </p>
       ) : null}
+      {onYouTubeOnly ? <p data-testid="player-external-offer">{t('player.external.offer')}</p> : null}
+      {/* What to do comes before the list of other videos, so that it is on screen without scrolling. */}
+      {refused ? <div className="mt-2 flex flex-wrap gap-2">{actions}</div> : null}
       {refused ? <Alternatives entry={entry} /> : null}
     </Notice>
   );
@@ -221,6 +302,8 @@ function ErrorNotice({ entry, error }: { entry: QueueEntry; error: PlayerErrorIn
 export function PlayerNotices({ entry }: { entry: QueueEntry }) {
   const t = useT();
   const state = usePlayer((store) => store.state);
+  const external = useExternal((store) => (store.active && store.active.entryId === entry.id ? store.active : null));
+  if (external) return <ExternalNotice key={entry.id} entry={entry} external={external} />;
   if (state.status === 'blocked') {
     return (
       <Notice
@@ -253,6 +336,7 @@ export function NowPlayingBar({ entry, statusLabel, children }: { entry: QueueEn
   const ready = usePlayer((store) => store.controller !== null);
   const next = useSession((state) => state.queue.items[0] ?? null);
   const mayControl = useRoom((state) => state.rights.playback);
+  const external = useExternal((store) => store.active !== null && store.active.entryId === entry.id);
   const active = status === 'playing' || status === 'buffering';
   const canToggle = ready && mayControl && status !== 'error' && status !== 'idle';
   const toggleLabel = active ? t('common.pause') : t('common.play');
@@ -264,8 +348,8 @@ export function NowPlayingBar({ entry, statusLabel, children }: { entry: QueueEn
         <div className="min-w-0 flex-1">
           <p className="flex flex-wrap items-center gap-x-2 text-xs font-semibold text-primary-text">
             <span>{t('player.nowPlaying')}</span>
-            <span className="font-normal text-muted" role="status" data-testid="player-status" data-status={status}>
-              {statusLabel ?? t.raw(`player.status.${status}`)}
+            <span className="font-normal text-muted" role="status" data-testid="player-status" data-status={external ? 'external' : status}>
+              {statusLabel ?? (external ? t('player.external.status') : t.raw(`player.status.${status}`))}
             </span>
           </p>
           <p className="truncate font-semibold" dir="auto" data-testid="now-playing-title" data-entry-id={entry.id} data-video-id={entry.video.videoId}>

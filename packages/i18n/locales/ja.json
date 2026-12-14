@@ -622,7 +622,7 @@
   "mic.incoming.blocked": "ボタンを押すまで、ブラウザがマイクの音を止めています。",
   "mic.incoming.unblock": "音をオンにする",
   "search.blockedHere": "ここでは再生できません",
-  "search.blockedHere.note": "所有者が YouTube 以外での再生を許可していません。YouTube では視聴できます。",
+  "search.blockedHere.note": "所有者がYouTube以外での再生を許可していません。YouTubeで歌えます。予約した曲はそのあとここで続きます。",
   "search.playedHere": "再生確認済み",
   "search.suggest.label": "検索候補",
   "player.alt.title": "再生できるほかの動画",
@@ -632,5 +632,11 @@
   "lyrics.inVideo.body": "画面に歌詞が入ったカラオケ動画または歌詞動画です。文字が小さい場合は、動画の全画面ボタンを使ってください。",
   "error.serverUnreachable": "カラオケサーバーに接続できないため、検索・歌詞・ルームは現在使えません。しばらくしてからもう一度試すか、運営者にお知らせください。",
   "search.maybeBlocked": "ここでは再生できない可能性",
-  "search.maybeBlocked.note": "このチャンネルは YouTube 以外での再生を制限していることが多いです。試しに再生することはできます。"
+  "search.maybeBlocked.note": "このチャンネルは YouTube 以外での再生を制限していることが多いです。試しに再生することはできます。",
+  "player.external.status": "YouTubeで再生中",
+  "player.external.body": "この動画はYouTubeでのみ再生できます。曲が終わったらこの画面に戻ってください。予約した次の曲がここで続きます。",
+  "player.external.remaining": "残り時間の目安: {time}",
+  "player.external.done": "歌い終わった · 次の曲",
+  "player.external.more": "あと30秒",
+  "player.external.offer": "YouTubeで開いて歌えます。予約した曲はそのあとここで続きます。"
 }

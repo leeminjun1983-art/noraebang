@@ -644,7 +644,7 @@
   "mic.incoming.blocked": "O navegador está segurando o som do microfone até você pressionar um botão.",
   "mic.incoming.unblock": "Ativar o som",
   "search.blockedHere": "Não toca aqui",
-  "search.blockedHere.note": "O proprietário não permite a reprodução fora do YouTube. Você ainda pode assistir no YouTube.",
+  "search.blockedHere.note": "O proprietário não permite a reprodução fora do YouTube. Você pode cantar no YouTube; depois, suas músicas reservadas continuam aqui.",
   "search.playedHere": "Toca aqui",
   "search.suggest.label": "Sugestões de busca",
   "player.alt.title": "Outros vídeos que você pode reproduzir",
@@ -654,5 +654,11 @@
   "lyrics.inVideo.body": "Este é um vídeo de karaokê ou com letra que mostra a letra na tela. Se o texto estiver pequeno, use o botão de tela cheia do vídeo.",
   "error.serverUnreachable": "Não foi possível acessar o servidor de karaokê, então a busca, as letras e as salas não funcionam no momento. Tente de novo em instantes ou avise o operador.",
   "search.maybeBlocked": "Pode não tocar aqui",
-  "search.maybeBlocked.note": "Este canal costuma bloquear a reprodução fora do YouTube. Você ainda pode tentar."
+  "search.maybeBlocked.note": "Este canal costuma bloquear a reprodução fora do YouTube. Você ainda pode tentar.",
+  "player.external.status": "Tocando no YouTube",
+  "player.external.body": "Este vídeo só toca no YouTube. Volte a esta tela quando a música acabar; sua próxima música reservada continua aqui.",
+  "player.external.remaining": "Tempo restante estimado: {time}",
+  "player.external.done": "Pronto · próxima música",
+  "player.external.more": "Mais 30 segundos",
+  "player.external.offer": "Você pode abri-lo no YouTube e cantar lá. Depois, suas músicas reservadas continuam aqui."
 }

@@ -904,6 +904,44 @@ test.describe('rooms on the start screen [M08]', () => {
     expect([...pageErrors, ...deviceErrors]).toEqual([]);
   });
 
+  test('a song sung on YouTube itself shows on the phones, and the room goes on afterwards [F-M03-09][F-M07-03]', async ({ page, openDevice, pageErrors, deviceErrors }) => {
+    const REFUSED = 'Mossfield - Quartz Harbor (Karaoke Version)';
+    await page.context().route('https://www.youtube.com/watch**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>YouTube</title>' }));
+    await page.goto('/en/');
+    await page.getByTestId('open-room').click();
+    const dialog = page.getByTestId('room-dialog');
+    await dialog.getByTestId('room-create').click();
+    await expect(dialog.getByTestId('room-connection')).toHaveAttribute('data-status', 'online');
+    const invite = await readInvite(dialog);
+    await page.keyboard.press('Escape');
+    const phone = await openDevice('phone');
+    await joinByLink(phone, invite.link, 'Kim');
+
+    // The phone reserves a video that only plays on YouTube, and another song after it.
+    await search(phone, 'quartz harbor');
+    await reserve(phone, REFUSED);
+    await search(phone, 'amazing grace');
+    await reserve(phone, GRACE.karaoke);
+    await expect(page.getByTestId('player-error-reason')).toHaveAttribute('data-code', 'PLAYER_EMBED_BLOCKED');
+    await expect(phone.getByTestId('player-status')).toHaveAttribute('data-status', 'error');
+
+    // The screen opens it on YouTube: every phone sees that, and can keep reserving.
+    const [tab] = await Promise.all([page.context().waitForEvent('page'), page.getByTestId('player-error-open').click()]);
+    await tab.close();
+    await expect(page.getByTestId('player-external')).toBeVisible();
+    await expect(phone.getByTestId('player-status')).toHaveText('Playing on YouTube');
+    await search(phone, 'auld lang syne');
+    await reserve(phone, AULD.karaoke);
+    await expect(page.getByTestId('queue-item')).toHaveCount(2);
+
+    // The phone says the song is over ("next"): the screen plays the next reserved song of the room.
+    await phone.getByTestId('player-next').click();
+    await expectPlaying(page, GRACE.karaoke);
+    await expect(page.getByTestId('player-external')).toHaveCount(0);
+    await expect(phone.getByTestId('player-status')).not.toHaveText('Playing on YouTube');
+    expect([...pageErrors, ...deviceErrors]).toEqual([]);
+  });
+
   test('a browser that opened a room comes back to it after a reload [F-M07-04]', async ({ page, openDevice }) => {
     await presetFakeYouTube(page, { defaultDuration: LONG_SONG_SEC });
     await page.goto('/en/');

@@ -622,7 +622,7 @@
   "mic.incoming.blocked": "Trình duyệt đang chặn âm thanh micro cho đến khi bạn nhấn một nút.",
   "mic.incoming.unblock": "Bật âm thanh",
   "search.blockedHere": "Không phát được ở đây",
-  "search.blockedHere.note": "Chủ sở hữu không cho phép phát bên ngoài YouTube. Bạn vẫn có thể xem trên YouTube.",
+  "search.blockedHere.note": "Chủ sở hữu không cho phép phát ngoài YouTube. Bạn có thể hát trên YouTube; sau đó các bài đã đặt sẽ tiếp tục ở đây.",
   "search.playedHere": "Phát được ở đây",
   "search.suggest.label": "Gợi ý tìm kiếm",
   "player.alt.title": "Video khác bạn có thể phát",
@@ -632,5 +632,11 @@
   "lyrics.inVideo.body": "Đây là video karaoke hoặc video có lời hiển thị trên màn hình. Nếu chữ nhỏ, hãy dùng nút toàn màn hình của video.",
   "error.serverUnreachable": "Không kết nối được với máy chủ karaoke nên tìm kiếm, lời bài hát và phòng hiện không hoạt động. Hãy thử lại sau ít phút hoặc báo cho đơn vị vận hành.",
   "search.maybeBlocked": "Có thể không phát được ở đây",
-  "search.maybeBlocked.note": "Kênh này thường chặn phát ngoài YouTube. Bạn vẫn có thể thử."
+  "search.maybeBlocked.note": "Kênh này thường chặn phát ngoài YouTube. Bạn vẫn có thể thử.",
+  "player.external.status": "Đang phát trên YouTube",
+  "player.external.body": "Video này chỉ phát trên YouTube. Khi hát xong hãy quay lại màn hình này; bài đã đặt tiếp theo sẽ tiếp tục ở đây.",
+  "player.external.remaining": "Thời gian còn lại ước tính: {time}",
+  "player.external.done": "Hát xong · bài tiếp theo",
+  "player.external.more": "Thêm 30 giây",
+  "player.external.offer": "Bạn có thể mở trên YouTube và hát ở đó. Sau đó các bài đã đặt sẽ tiếp tục ở đây."
 }

@@ -150,6 +150,8 @@ export function RemotePlayerPanel() {
   const phase = useSession((state) => state.queue.phase);
   const screenOn = useRoom((state) => hasScreen(state.snapshot));
   const status = usePlayer((store) => store.state.status);
+  // The screen says the song is being sung on YouTube itself.
+  const external = useRoom((state) => state.playback?.status === 'external');
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const screenButton = (
@@ -160,7 +162,7 @@ export function RemotePlayerPanel() {
     <div className="flex flex-col bg-canvas" data-testid="remote-player" data-screen={screenOn ? 'on' : 'off'}>
       {current ? (
         <>
-          <NowPlayingBar entry={current} statusLabel={screenOn ? undefined : t('remote.noDisplayShort')}>
+          <NowPlayingBar entry={current} statusLabel={!screenOn ? t('remote.noDisplayShort') : external ? t('player.external.status') : undefined}>
             <MicButton />
             {screenButton}
           </NowPlayingBar>

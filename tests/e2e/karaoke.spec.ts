@@ -317,12 +317,18 @@ test.describe('playback [M03]', () => {
     await expect(status(page)).toHaveAttribute('data-status', 'error');
     await page.getByTestId('player-error-skip').click();
 
-    // Embedding not allowed / not available in this region: skipped automatically after the countdown.
+    // Embedding not allowed / not available in this region: the video still plays on YouTube itself, so
+    // nothing moves on by itself — the visitor opens it there or skips it.
     await expect(nowPlaying(page)).toHaveText(PLAYER_TEST.embedBlocked);
     await expect(page.getByTestId('player-error-reason')).toHaveAttribute('data-code', 'PLAYER_EMBED_BLOCKED');
     await expect(page.getByTestId('player-error')).toContainText("isn't available in your region");
+    await expect(page.getByTestId('player-external-offer')).toContainText('open it on YouTube');
+    await expect(page.getByTestId('player-error-open')).toHaveAttribute('href', 'https://www.youtube.com/watch?v=ERR150embed');
+    await expect(page.getByTestId('player-error-countdown')).toHaveCount(0);
+    await page.waitForTimeout(6000);
+    await expect(nowPlaying(page)).toHaveText(PLAYER_TEST.embedBlocked);
+    await page.getByTestId('player-error-skip').click();
     await expectPlaying(page, PLAYER_TEST.unknownLength);
-    await expect(page.getByTestId('toast').filter({ hasText: 'Skipped' })).toContainText(PLAYER_TEST.embedBlocked);
     await expect(page.getByTestId('player-error')).toHaveCount(0);
   });
 

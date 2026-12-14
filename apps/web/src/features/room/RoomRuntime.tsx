@@ -9,6 +9,7 @@ import { useLibrary } from '@/state/library';
 import { usePlayer } from '@/state/player';
 import { usePrefs } from '@/state/prefs';
 import { applyScreenDisplay, screenDisplay } from '@/state/room-display';
+import { externalElapsed, useExternal } from '@/state/external';
 import { isDanceMode, useUi } from '@/state/ui';
 import { setRoomNotifier, setTransportHandler, useRoom, type RoomPageKind } from '@/state/room';
 import { advance, useSession } from '@/state/session';
@@ -86,6 +87,11 @@ function useScreenDuties(): void {
       const current = useSession.getState().queue.current;
       // What the player says belongs to the song on screen only once it was asked to play it.
       const loaded = current !== null && controller !== null && entryId === current.id;
+      const { active: external } = useExternal.getState();
+      if (current && external && external.entryId === current.id) {
+        useRoom.getState().report({ entryId: current.id, status: 'external', positionSec: Math.min(86_400, externalElapsed(external)), rate: 1 });
+        return;
+      }
       useRoom.getState().report({
         entryId: current?.id ?? null,
         status: !current ? 'idle' : loaded ? state.status : 'loading',
@@ -109,6 +115,7 @@ function useScreenDuties(): void {
     const stopPlayer = usePlayer.subscribe((next, previous) => {
       if (next.state.status !== previous.state.status || next.entryId !== previous.entryId || next.controller !== previous.controller) report();
     });
+    const stopExternal = useExternal.subscribe(report);
     const stopRoom = useRoom.subscribe((next, previous) => {
       if (next.connection !== 'online' || previous.connection === 'online') return;
       // After the state the server sent with its welcome was applied.
@@ -126,6 +133,7 @@ function useScreenDuties(): void {
 
     return () => {
       setTransportHandler(null);
+      stopExternal();
       stopPlayer();
       stopRoom();
       clearInterval(timer);

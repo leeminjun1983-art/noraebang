@@ -644,7 +644,7 @@
   "mic.incoming.blocked": "Sen bir düğmeye basana kadar tarayıcı mikrofon sesini bekletiyor.",
   "mic.incoming.unblock": "Sesi aç",
   "search.blockedHere": "Burada oynatılamıyor",
-  "search.blockedHere.note": "Video sahibi YouTube dışında oynatmaya izin vermiyor. Videoyu YouTube'da izleyebilirsin.",
+  "search.blockedHere.note": "Sahibi YouTube dışında oynatmaya izin vermiyor. YouTube'da söyleyebilirsiniz; ardından sıradaki şarkılarınız burada devam eder.",
   "search.playedHere": "Burada oynatılıyor",
   "search.suggest.label": "Arama önerileri",
   "player.alt.title": "Oynatabileceğin diğer videolar",
@@ -654,5 +654,11 @@
   "lyrics.inVideo.body": "Bu, sözlerin ekranda yer aldığı bir karaoke veya şarkı sözü videosu. Yazı küçükse videonun tam ekran düğmesini kullan.",
   "error.serverUnreachable": "Karaoke sunucusuna ulaşılamıyor; arama, sözler ve odalar şu anda çalışmıyor. Biraz sonra tekrar dene veya işletmeciye haber ver.",
   "search.maybeBlocked": "Burada oynatılamayabilir",
-  "search.maybeBlocked.note": "Bu kanal YouTube dışında oynatmayı sık sık engelliyor. Yine de deneyebilirsiniz."
+  "search.maybeBlocked.note": "Bu kanal YouTube dışında oynatmayı sık sık engelliyor. Yine de deneyebilirsiniz.",
+  "player.external.status": "YouTube'da oynatılıyor",
+  "player.external.body": "Bu video yalnızca YouTube'da oynatılır. Şarkı bitince bu ekrana dönün; sıradaki şarkınız burada devam eder.",
+  "player.external.remaining": "Tahmini kalan süre: {time}",
+  "player.external.done": "Bitti · sıradaki şarkı",
+  "player.external.more": "30 saniye daha",
+  "player.external.offer": "YouTube'da açıp orada söyleyebilirsiniz. Ardından sıradaki şarkılarınız burada devam eder."
 }
