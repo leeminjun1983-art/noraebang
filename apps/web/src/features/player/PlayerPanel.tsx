@@ -146,9 +146,9 @@ function Alternatives({ entry }: { entry: QueueEntry }) {
   const box = useRef<HTMLDivElement>(null);
   const shown = alternatives.length > 0;
   useEffect(() => {
-    // On a phone the player is not pinned while this list is shown (stage.css): bring it into view
-    // for a user who was further down in the results when the video was refused.
-    if (shown && window.matchMedia('(max-width: 767px)').matches) box.current?.closest('section')?.scrollIntoView({ block: 'start' });
+    // On a phone the notices scroll with the page (stage.css): bring this one into view, right
+    // under the pinned video, for a user who was further down in the results when the video was refused.
+    if (shown && window.matchMedia('(max-width: 767px)').matches) box.current?.closest('.gk-player-notices')?.scrollIntoView({ block: 'start' });
   }, [shown]);
 
   if (alternatives.length === 0) {
@@ -441,6 +441,22 @@ function FinishedCard() {
  *  - every reserved song was played → the "finished" screen with a way back to search (§3.2);
  *  - nothing yet → a hint (larger screens only; on phones the search panel is the start).
  */
+/**
+ * What the player has to say about the song on screen (cannot play, tap to start, playing on
+ * YouTube). Rendered next to the player, not inside it: on phones the video and its controls stay
+ * on screen while the page scrolls, and a tall notice must scroll away with the page — pinned
+ * together with the video it filled the screen and nothing below could be reached.
+ */
+export function PlayerPanelNotices() {
+  const current = useSession((state) => state.queue.current);
+  if (!current) return null;
+  return (
+    <div className="gk-player-notices bg-canvas" data-testid="player-notices">
+      <PlayerNotices entry={current} />
+    </div>
+  );
+}
+
 export function PlayerPanel() {
   const t = useT();
   const current = useSession((state) => state.queue.current);
@@ -453,7 +469,6 @@ export function PlayerPanel() {
         <NowPlayingBar entry={current}>
           <DanceToggle />
         </NowPlayingBar>
-        <PlayerNotices entry={current} />
       </div>
     );
   }

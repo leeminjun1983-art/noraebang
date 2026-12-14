@@ -438,3 +438,81 @@ test.describe('operator view of playback knowledge [F-M02-14]', () => {
     expect(pageErrors).toEqual([]);
   });
 });
+
+/**
+ * On a phone the video and its controls stay on screen and everything else scrolls. A real phone
+ * showed the failure this guards against: a refused video with no other video to offer filled the
+ * pinned block, and the page under it could not be scrolled at all.
+ */
+for (const size of [
+  { width: 360, height: 640 },
+  { width: 392, height: 650 },
+  { width: 412, height: 915 },
+]) {
+  test.describe(`the page scrolls to its end whatever the player shows — phone ${size.width}×${size.height} [F-M03-08] [F-M03-09]`, () => {
+    test.use({ viewport: size, hasTouch: true });
+
+    /** Scroll down like a finger does, anywhere on the screen, and report where the page ends up. */
+    const scrollToEnd = async (page: Page) => {
+      await page.mouse.move(size.width / 2, size.height * 0.6);
+      for (let i = 0; i < 30; i++) await page.mouse.wheel(0, 400);
+      await expect.poll(() => page.evaluate(() => Math.ceil(window.scrollY + window.innerHeight) >= document.documentElement.scrollHeight - 1)).toBe(true);
+      return page.evaluate(() => {
+        const pin = document.querySelector('.gk-stage-sticky') as HTMLElement | null;
+        const box = pin?.getBoundingClientRect();
+        return { moved: window.scrollY, pinTop: box ? Math.round(box.top) : null, pinHeight: box ? Math.round(box.height) : 0, pinScrolls: pin ? pin.scrollHeight - pin.clientHeight : 0 };
+      });
+    };
+    const expectScrollable = async (page: Page) => {
+      const end = await scrollToEnd(page);
+      expect(end.moved, 'the page moved').toBeGreaterThan(100);
+      // The video is still on screen, and leaves at least a third of the screen for the page.
+      expect(end.pinTop).toBe(0);
+      expect(end.pinHeight).toBeLessThanOrEqual(size.height * 0.67);
+      // The pinned block never scrolls by itself: that is what trapped the finger.
+      expect(end.pinScrolls).toBeLessThanOrEqual(0);
+      // The last thing on the page can be reached, above the bottom tabs.
+      const last = page.getByTestId('search-result').last();
+      await last.scrollIntoViewIfNeeded();
+      await expect(last).toBeInViewport();
+      await page.evaluate(() => window.scrollTo(0, 0));
+    };
+
+    test('a refused video with nothing else to offer', async ({ page, pageErrors }) => {
+      // The search finds this one video only: the notice has no list of other videos.
+      await page.route('**/api/search?**', async (route) => {
+        const response = await route.fetch();
+        const body = (await response.json()) as { results: unknown[] };
+        await route.fulfill({ response, json: { ...body, results: body.results.slice(0, 1) } });
+      });
+      await page.goto('/en/');
+      await search(page, 'quartz harbor');
+      await card(page, LANTERN.refused).getByTestId('play-now').click();
+      await expect(page.getByTestId('player-error-reason')).toHaveAttribute('data-code', 'PLAYER_EMBED_BLOCKED');
+      await expect(page.getByTestId('player-alternatives')).toHaveCount(0);
+      await page.unroute('**/api/search?**');
+      await search(page, 'quartz harbor');
+      await expectScrollable(page);
+      expect(pageErrors).toEqual([]);
+    });
+
+    test('a refused video with other videos offered, then sung on YouTube, then a video that plays', async ({ page, pageErrors }) => {
+      await page.context().route('https://www.youtube.com/watch**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>YouTube</title>' }));
+      await page.goto('/en/');
+      await search(page, 'quartz harbor');
+      await card(page, LANTERN.refused).getByTestId('play-now').click();
+      await expect(page.getByTestId('player-alternative').first()).toBeVisible();
+      await expectScrollable(page);
+
+      const [tab] = await Promise.all([page.context().waitForEvent('page'), page.getByTestId('player-error-open').click()]);
+      await tab.close();
+      await expect(page.getByTestId('player-external')).toBeVisible();
+      await expectScrollable(page);
+
+      await card(page, LANTERN.lyrics).getByTestId('play-now').click();
+      await expectPlaying(page, LANTERN.lyrics);
+      await expectScrollable(page);
+      expect(pageErrors).toEqual([]);
+    });
+  });
+}

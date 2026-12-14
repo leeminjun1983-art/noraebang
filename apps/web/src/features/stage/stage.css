@@ -19,6 +19,9 @@
 .gk-stage-area--player {
   grid-area: player;
 }
+.gk-stage-pin {
+  min-width: 0;
+}
 .gk-stage-area--queue {
   grid-area: queue;
 }
@@ -107,27 +110,26 @@
   }
 }
 
-/* The video stays on screen while results and the queue scroll — unless the screen is very short. */
+/*
+ * The video and its controls stay on screen while results and the queue scroll — unless the screen
+ * is very short. Only those two are pinned: the pinned block and its notices are children of the
+ * page column here, so a notice (cannot play, other videos, playing on YouTube) scrolls with the
+ * page. The pinned block has no scrolling of its own; the page is the only thing that scrolls.
+ */
+@media (max-width: 767.98px) {
+  .gk-stage-player {
+    display: contents;
+  }
+  /* Scrolled to, a notice stops right under the pinned video. */
+  .gk-player-notices {
+    scroll-margin-top: var(--gk-player-h, 0px);
+  }
+}
 @media (max-width: 767.98px) and (min-height: 520px) {
   .gk-stage-sticky {
     position: sticky;
     top: 0;
     z-index: 20;
-    /* Never taller than the screen above the bottom tabs: a long notice scrolls inside the block. */
-    max-height: calc(100vh - var(--gk-bottom-nav, 0px));
-    max-height: calc(100dvh - var(--gk-bottom-nav, 0px));
-    overflow: hidden auto;
-    overscroll-behavior: contain;
-  }
-
-  /*
-   * The player refused the video and offers other videos: that notice is tall and nothing is
-   * playing, so the block is not pinned — it would cover the list the user may want to pick from.
-   */
-  .gk-stage-sticky:has(.gk-player-alternatives) {
-    position: static;
-    max-height: none;
-    overflow: visible;
   }
 }
 

@@ -9,7 +9,7 @@ import { LibraryDataButtons, LibraryPanel } from '@/features/library/LibraryPane
 import { MicIncoming } from '@/features/mic/MicIncoming';
 import { MicPanel } from '@/features/mic/MicPanel';
 import { LyricsPanel } from '@/features/lyrics/LyricsPanel';
-import { PlayerPanel } from '@/features/player/PlayerPanel';
+import { PlayerPanel, PlayerPanelNotices } from '@/features/player/PlayerPanel';
 import { QueuePanel } from '@/features/queue/QueuePanel';
 import { RemotePlayerPanel } from '@/features/room/RemotePlayerPanel';
 import { RoomButton, RoomStatusBar } from '@/features/room/RoomButton';
@@ -188,10 +188,13 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
       {variant === 'stage' ? <MicIncoming className="mx-3 mt-2 md:mx-auto md:w-full md:max-w-3xl" /> : null}
       <main id="main" className="gk-stage">
         <h1 className="sr-only">{variant === 'remote' ? t('remote.title') : t('app.name')}</h1>
-        {/* On phones the video stays on screen while the panels below scroll. */}
-        <section ref={playerRef} className={cn('gk-stage-area gk-stage-area--player', playing && 'gk-stage-sticky')} aria-label={t('nav.nowPlaying')}>
-          {variant === 'remote' ? <RemotePlayerPanel /> : <PlayerPanel />}
-        </section>
+        <div className="gk-stage-area gk-stage-area--player gk-stage-player">
+          {/* On phones the video and its controls stay on screen while everything else scrolls — the player's notices included. */}
+          <section ref={playerRef} className={cn('gk-stage-pin', playing && 'gk-stage-sticky')} aria-label={t('nav.nowPlaying')}>
+            {variant === 'remote' ? <RemotePlayerPanel /> : <PlayerPanel />}
+          </section>
+          {variant === 'stage' ? <PlayerPanelNotices /> : null}
+        </div>
         <section className="gk-stage-area gk-stage-area--queue" data-inactive={tab !== 'queue'} aria-label={t('nav.queue')}>
           {/* M09: the phone's microphone card — in the page flow, never in the block that stays on screen. */}
           {variant === 'remote' ? <MicPanel /> : null}
