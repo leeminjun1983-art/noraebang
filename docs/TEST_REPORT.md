@@ -2,8 +2,8 @@
 
 > 이 문서는 자동으로 만들어집니다 (`pnpm qa`). 직접 고치지 마세요 — 다음 검수 때 덮어씁니다.
 
-- 검수 시각: 2026-12-14T16:24:52.322Z
-- 코드 버전: `06c928dacdd5` (소스 지문 `879711dc5b5247a9`)
+- 검수 시각: 2026-12-14T17:08:39.887Z
+- 코드 버전: `0fd868ec1096` (소스 지문 `20d63dcf3ae7a539`)
 - 앱 버전: 0.1.0
 - **배포 판정: ✅ 배포 가능**
 
@@ -13,22 +13,22 @@
 
 | 단계 | 결과 | 소요 시간 | 비고 |
 | --- | --- | --- | --- |
-| 타입 검사 (typecheck) | ✅ 성공 | 10.9초 |  |
-| 코드 규칙 검사 (lint) | ✅ 성공 | 4.8초 |  |
-| 단위·통합 테스트 (vitest) | ✅ 성공 | 16.4초 |  |
-| 운영용 빌드 (build) | ✅ 성공 | 30.3초 |  |
-| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1352.7초 |  |
+| 타입 검사 (typecheck) | ✅ 성공 | 10.3초 |  |
+| 코드 규칙 검사 (lint) | ✅ 성공 | 4.9초 |  |
+| 단위·통합 테스트 (vitest) | ✅ 성공 | 15.7초 |  |
+| 운영용 빌드 (build) | ✅ 성공 | 29.7초 |  |
+| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1339.7초 |  |
 | 실기기 검사 기록 확인 (device sign-offs) | ✅ 성공 | 0.0초 |  |
 
 ## 2. 자동 테스트 합계
 
-전체 1104건 — 통과 1104 · 실패 0 · 건너뜀 0
+전체 1116건 — 통과 1116 · 실패 0 · 건너뜀 0
 
 ## 3. 항목별 판정 합계
 
 | 판정 | 건수 |
 | --- | --- |
-| ✅ 통과 | 170 |
+| ✅ 통과 | 171 |
 | ❌ 실패 | 0 |
 | ⬜ 미실행 | 0 |
 | 🔑 외부 서비스 설정 필요 | 7 |
@@ -40,7 +40,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | M01 | 국가·언어 자동 감지 | 1단계 | 5 | 5 | 0 | 0 | 0 | 1 |
 | M02 | 글로벌 노래 검색 | 2단계 | 15 | 15 | 0 | 0 | 2 | 1 |
-| M03 | YouTube 영상 재생 | 2단계 | 9 | 9 | 0 | 0 | 0 | 6 |
+| M03 | YouTube 영상 재생 | 2단계 | 10 | 10 | 0 | 0 | 0 | 6 |
 | M04 | 예약 대기열 | 2단계 | 9 | 9 | 0 | 0 | 0 | 1 |
 | M05 | 원어 가사·싱크 | 3단계 | 9 | 9 | 0 | 0 | 1 | 1 |
 | M06 | 국가별 발음 가사 | 3단계 | 13 | 13 | 0 | 0 | 0 | 1 |
@@ -113,9 +113,10 @@
 | F-M03-04 | 자동 재생이 막히면 명확한 재생 버튼을 보여준다 |  | ✅ 통과 | 3건 |  |
 | F-M03-05 | 플레이어가 화면 크기에 맞게 조정되고 필수 요소를 가리지 않는다 |  | ✅ 통과 | 3건 |  |
 | F-M03-06 | 플레이어를 불러오지 못하면 안내하고 다시 시도할 수 있다 |  | ✅ 통과 | 6건 |  |
-| F-M03-07 | 영상·음원 추출, 다운로드, 광고 차단, 지역 제한 우회를 하지 않는다 | 보안 | ✅ 통과 | 5건 |  |
+| F-M03-07 | 영상·음원 추출, 다운로드, 광고 차단, 지역 제한 우회를 하지 않는다 | 보안 | ✅ 통과 | 6건 |  |
 | F-M03-09 | YouTube에서만 재생되는 영상은 YouTube에서 열어 부르고, 영상 길이로 끝을 추정해 화면으로 돌아오면 예약한 다음 곡을 이어서 재생한다 (제한을 우회하지 않음) |  | ✅ 통과 | 14건 |  |
 | F-M03-08 | 재생이 막힌 영상이면 재생 가능한 다른 영상을 바로 보여주고 한 번에 바꿀 수 있다 |  | ✅ 통과 | 12건 |  |
+| F-M03-10 | 운영자가 한 채널의 조회수 높은 영상을 자기 기기의 공식 플레이어로 한 곡씩 잠깐 틀어 보고 재생됨·거부됨(플레이어 코드)·판정 불가를 표로 확인할 수 있다 (플레이어를 가리거나 내려받지 않음) |  | ✅ 통과 | 10건 |  |
 
 ### M04 예약 대기열
 
@@ -391,7 +392,7 @@
 
 ## 11. 기능 번호와 연결되지 않은 테스트
 
-기능 번호 없이 실행된 테스트: 106건
+기능 번호 없이 실행된 테스트: 108건
 
 | 파일 | 테스트 | 결과 |
 | --- | --- | --- |
@@ -437,13 +438,13 @@
 | packages/dance-coach/src/song.test.ts | tempo › starts a new count after a pause | passed |
 | packages/dance-coach/src/song.test.ts | tempo › carries the position of the video on between two readings | passed |
 | packages/dance-coach/src/song.test.ts | practice › does not count waiting in a gap as practice | passed |
+| packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
 | packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › keeps a well-formed answer as it is | passed |
 | packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › readings are kept only where they can be drawn above the words | passed |
 | packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered | passed |
 | packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word | passed |
 | packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › gives the plain words and where each reading applies | passed |
 | packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
-| packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › keeps a well-formed entry | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › unknown details are replaced by neutral values | passed |
 | packages/pronunciation/src/api.test.ts | reading converted lyrics › keeps a well-formed answer | passed |
@@ -485,6 +486,8 @@
 | packages/pronunciation/src/japanese.test.ts | operator corrections and unreadable words › a word the dictionary cannot read stays as written and is reported | passed |
 | packages/queue/src/queue.test.ts | M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order | passed |
+| packages/search/src/providers.test.ts | M02 YouTube provider: requests › lists a channel's most viewed videos over two pages, most viewed first, without filtering by embedding | passed |
+| packages/search/src/providers.test.ts | M02 YouTube provider: requests › asks for one page only when the channel has no more videos or fewer are wanted | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › omits the region for countries the API does not know and retries without it when rejected | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › loads video details in batches of 50 and ignores malformed ids | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › reads the music chart of a country; a missing chart is an empty list | passed |
