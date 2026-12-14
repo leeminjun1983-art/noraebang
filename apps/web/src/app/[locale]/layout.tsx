@@ -24,7 +24,8 @@ export async function generateMetadata({ params }: { params: Params }): Promise<
     title: { default: t('app.name'), template: `%s · ${t('app.name')}` },
     description: t('app.description'),
     applicationName: t('app.name'),
-    manifest: '/manifest.webmanifest',
+    // The install name follows the language of the page: Korean installs as 노래방, the rest as Noraebang.
+    manifest: locale === 'ko' ? '/manifest.ko.webmanifest' : '/manifest.webmanifest',
     icons: { icon: [{ url: '/icon.svg', type: 'image/svg+xml' }], apple: [{ url: '/icon-180.png', sizes: '180x180' }] },
     alternates: { languages: Object.fromEntries(LOCALE_CODES.map((code) => [code, `/${code}/`])) },
     formatDetection: { telephone: false },

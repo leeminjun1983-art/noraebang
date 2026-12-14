@@ -11,6 +11,10 @@ test.describe('first visit and language [M01]', () => {
     await expect(page).toHaveURL(/\/ko\/$/);
     await expect(page.locator('html')).toHaveAttribute('lang', 'ko');
     await expect(page.getByTestId('app-logo')).toContainText('노래방');
+    // Installed from a Korean page, the app is called 노래방; from any other language, Noraebang.
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/manifest.ko.webmanifest');
+    expect(((await (await page.request.get(`${server.url}/manifest.ko.webmanifest`)).json()) as { name: string }).name).toBe('노래방');
+    expect(((await (await page.request.get(`${server.url}/manifest.webmanifest`)).json()) as { name: string }).name).toBe('Noraebang');
     await page.getByTestId('open-settings').click();
     await expect(page.getByTestId('settings-country')).toContainText('대한민국');
     await context.close();
