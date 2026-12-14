@@ -2,8 +2,8 @@
 
 > 이 문서는 자동으로 만들어집니다 (`pnpm qa`). 직접 고치지 마세요 — 다음 검수 때 덮어씁니다.
 
-- 검수 시각: 2026-12-14T05:23:51.097Z
-- 코드 버전: `037c5ea69ca0` (소스 지문 `76992fe7aa46b5ba`)
+- 검수 시각: 2026-12-14T07:14:53.730Z
+- 코드 버전: `487ad19998a3` (소스 지문 `8c99f714540d87df`)
 - 앱 버전: 0.1.0
 - **배포 판정: ✅ 배포 가능**
 
@@ -13,16 +13,16 @@
 
 | 단계 | 결과 | 소요 시간 | 비고 |
 | --- | --- | --- | --- |
-| 타입 검사 (typecheck) | ✅ 성공 | 9.0초 |  |
-| 코드 규칙 검사 (lint) | ✅ 성공 | 4.8초 |  |
-| 단위·통합 테스트 (vitest) | ✅ 성공 | 13.5초 |  |
-| 운영용 빌드 (build) | ✅ 성공 | 26.8초 |  |
-| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1255.9초 |  |
+| 타입 검사 (typecheck) | ✅ 성공 | 8.3초 |  |
+| 코드 규칙 검사 (lint) | ✅ 성공 | 4.2초 |  |
+| 단위·통합 테스트 (vitest) | ✅ 성공 | 15.2초 |  |
+| 운영용 빌드 (build) | ✅ 성공 | 28.0초 |  |
+| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1274.3초 |  |
 | 실기기 검사 기록 확인 (device sign-offs) | ✅ 성공 | 0.0초 |  |
 
 ## 2. 자동 테스트 합계
 
-전체 1096건 — 통과 1096 · 실패 0 · 건너뜀 0
+전체 1097건 — 통과 1097 · 실패 0 · 건너뜀 0
 
 ## 3. 항목별 판정 합계
 
@@ -313,7 +313,7 @@
 | F-M19-01 | 상태 확인·버전 API | 핵심 | ✅ 통과 | 5건 |  |
 | F-M19-02 | 사용자·관리자 화면에 버전을 표시한다 |  | ✅ 통과 | 2건 |  |
 | F-M19-03 | 없는 주소는 안내 화면(404)으로 처리한다 |  | ✅ 통과 | 1건 |  |
-| F-M19-04 | 운영 환경에서 필수 설정이 없으면 시작하지 않는다 | 핵심·보안 | ✅ 통과 | 8건 |  |
+| F-M19-04 | 운영 환경에서 필수 설정이 없으면 시작하지 않는다 | 핵심·보안 | ✅ 통과 | 9건 |  |
 | F-M19-05 | 데이터베이스 구조 변경을 자동 적용한다 |  | ✅ 통과 | 2건 |  |
 | F-M19-06 | 컨테이너·자동 빌드 구성을 제공한다 |  | ✅ 통과 | 18건 |  |
 
@@ -411,6 +411,12 @@
 | tests/integration/search.test.ts | M02 search API with the sample catalog › can be switched off by the operator without affecting "add by link" | passed |
 | packages/advertising/src/advertising.test.ts | M15 house promotions › the items of a slot take turns | passed |
 | packages/advertising/src/advertising.test.ts | M15 house promotions › the built-in promotions name slots that exist | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › keeps a well-formed answer as it is | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › readings are kept only where they can be drawn above the words | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › gives the plain words and where each reading applies | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
 | packages/dance-coach/src/rig-motion.test.ts | common rig › keeps every bone at its length in every pose, for different bodies | passed |
 | packages/dance-coach/src/rig-motion.test.ts | common rig › stands on the floor: the lower foot is at foot height, a jump lifts it | passed |
 | packages/dance-coach/src/rig-motion.test.ts | common rig › has its left side at +x and raises an arm sideways | passed |
@@ -437,21 +443,7 @@
 | packages/dance-coach/src/song.test.ts | tempo › starts a new count after a pause | passed |
 | packages/dance-coach/src/song.test.ts | tempo › carries the position of the video on between two readings | passed |
 | packages/dance-coach/src/song.test.ts | practice › does not count waiting in a gap as practice | passed |
-| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › keeps a well-formed answer as it is | passed |
-| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › readings are kept only where they can be drawn above the words | passed |
-| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered | passed |
-| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word | passed |
-| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › gives the plain words and where each reading applies | passed |
-| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
 | packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
-| packages/queue/src/queue.test.ts | M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not | passed |
-| packages/search/src/providers.test.ts | M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order | passed |
-| packages/search/src/providers.test.ts | M02 YouTube provider: requests › omits the region for countries the API does not know and retries without it when rejected | passed |
-| packages/search/src/providers.test.ts | M02 YouTube provider: requests › loads video details in batches of 50 and ignores malformed ids | passed |
-| packages/search/src/providers.test.ts | M02 YouTube provider: requests › reads the music chart of a country; a missing chart is an empty list | passed |
-| packages/search/src/providers.test.ts | M02 sample provider (development and tests) › has a valid catalog: unique 11-character ids, no real karaoke brand names | passed |
-| packages/search/src/providers.test.ts | M02 sample provider (development and tests) › finds songs by title, by performer and by both | passed |
-| packages/search/src/providers.test.ts | M02 sample provider (development and tests) › answers details, popular lists and reports quota units like the real API | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › keeps a well-formed entry | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › unknown details are replaced by neutral values | passed |
 | packages/pronunciation/src/api.test.ts | reading converted lyrics › keeps a well-formed answer | passed |
@@ -491,6 +483,14 @@
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › ウィンク → winku / 윙쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › つづく → tsuzuku / 츠즈쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | operator corrections and unreadable words › a word the dictionary cannot read stays as written and is reported | passed |
+| packages/queue/src/queue.test.ts | M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not | passed |
+| packages/search/src/providers.test.ts | M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order | passed |
+| packages/search/src/providers.test.ts | M02 YouTube provider: requests › omits the region for countries the API does not know and retries without it when rejected | passed |
+| packages/search/src/providers.test.ts | M02 YouTube provider: requests › loads video details in batches of 50 and ignores malformed ids | passed |
+| packages/search/src/providers.test.ts | M02 YouTube provider: requests › reads the music chart of a country; a missing chart is an empty list | passed |
+| packages/search/src/providers.test.ts | M02 sample provider (development and tests) › has a valid catalog: unique 11-character ids, no real karaoke brand names | passed |
+| packages/search/src/providers.test.ts | M02 sample provider (development and tests) › finds songs by title, by performer and by both | passed |
+| packages/search/src/providers.test.ts | M02 sample provider (development and tests) › answers details, popular lists and reports quota units like the real API | passed |
 | packages/shared-types/src/shared-types.test.ts | shared-types / video › parses video ids from common YouTube link shapes | passed |
 | packages/shared-types/src/shared-types.test.ts | shared-types / video › rejects non-YouTube links and malformed ids | passed |
 | packages/shared-types/src/shared-types.test.ts | shared-types / video › derives thumbnails from the id only | passed |
