@@ -21,8 +21,11 @@ export const viewport: Viewport = {
 /** Layout for the language-neutral entry points ("/" and "/j/"), which only redirect. */
 export default function EntryLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" data-skin={DEFAULT_SKIN_ID} suppressHydrationWarning>
+    <html lang="en" data-skin={DEFAULT_SKIN_ID} translate="no" className="notranslate" suppressHydrationWarning>
       <head>
+        {/* The app brings its own languages. A browser translating the page rewrites text the app
+            then tries to update, which crashes the screen ("insertBefore … not a child"). */}
+        <meta name="google" content="notranslate" />
         <style id="gk-skins" dangerouslySetInnerHTML={{ __html: skinsToCss() }} />
         <script dangerouslySetInnerHTML={{ __html: buildBootScript({ unsupportedMessage: 'The app could not start in this browser. Please update your browser or try another one.', apiBase: API_BASE }) }} />
       </head>

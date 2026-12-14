@@ -47,8 +47,11 @@ export default async function LocaleLayout({ children, params }: { children: Rea
   const messages = getMessages(locale);
 
   return (
-    <html lang={info.code} dir={info.dir} data-skin={DEFAULT_SKIN_ID} suppressHydrationWarning>
+    <html lang={info.code} dir={info.dir} data-skin={DEFAULT_SKIN_ID} translate="no" className="notranslate" suppressHydrationWarning>
       <head>
+        {/* The app brings its own languages. A browser translating the page rewrites text the app
+            then tries to update, which crashes the screen ("insertBefore … not a child"). */}
+        <meta name="google" content="notranslate" />
         {/* All skins as CSS custom properties; the boot script picks the saved one before first paint. */}
         <style id="gk-skins" dangerouslySetInnerHTML={{ __html: skinsToCss() }} />
         <script dangerouslySetInnerHTML={{ __html: buildBootScript({ unsupportedMessage: messages['app.unsupported']!, apiBase: API_BASE }) }} />

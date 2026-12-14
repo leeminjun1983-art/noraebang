@@ -131,7 +131,8 @@ describe('M02 playback reports', () => {
     const top = before[0]!;
     const admin = await server.admin();
     const current = ((await admin({ method: 'GET', url: '/api/admin/settings/search.rules' })).json() as { value: Record<string, unknown> }).value;
-    expect(current.blockedChannels).toEqual(expect.arrayContaining([expect.objectContaining({ value: 'TJ노래방' }), expect.objectContaining({ value: '금영노래방' })]));
+    expect(current.blockedChannels).toEqual(expect.arrayContaining([expect.objectContaining({ value: 'TJ노래방' })]));
+    expect(JSON.stringify(current.blockedChannels)).not.toMatch(/금영|KY Karaoke/); // played on a real phone (D-072)
     const saved = await admin({ method: 'PUT', url: '/api/admin/settings/search.rules', payload: { value: { ...current, blockedChannels: [{ match: 'id', value: top.channelId, countries: [] }] } } });
     expect(saved.statusCode, saved.body).toBe(200);
     const after = await search(server, '별빛 정류장');

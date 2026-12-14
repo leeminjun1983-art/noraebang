@@ -108,6 +108,9 @@ test.describe('admin dashboard [M14]', () => {
     await expect(page.getByTestId('status-build-version')).toHaveText(version.version);
     await expect(page.getByTestId('status-version')).toContainText(version.gitSha);
     await expect(page.getByTestId('admin-title')).toContainText(`v${version.version}`);
+    // The dashboard has its own Korean / English switch: browsers are told not to translate it (D-072).
+    await expect(page.locator('html')).toHaveAttribute('translate', 'no');
+    await expect(page.locator('meta[name="google"]')).toHaveAttribute('content', 'notranslate');
     await expect(page.getByTestId('status-errors')).toBeVisible();
     await page.getByTestId('admin-nav-usage').click();
     await expect(page.getByTestId('usage-empty')).toBeVisible();

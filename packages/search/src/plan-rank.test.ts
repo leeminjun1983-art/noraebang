@@ -181,10 +181,11 @@ describe('M02 playback knowledge in the ranking [F-M02-14]', () => {
     const fan = raw('Neon Skyline - Aurora Lane (Instrumental)');
     const live = raw('Neon Skyline live clip');
     const ranked = scoreVideos([tj, ky, fan, live], context('neon skyline aurora lane', 'KR'));
-    expect(ranked.map((entry) => entry.video.videoId)).toEqual([fan.videoId, live.videoId, tj.videoId, ky.videoId]);
-    // Only a suspect: embedding is allowed per video, so the video may still be tried.
-    expect(ranked[2]!.video).toMatchObject({ playback: 'suspect', trusted: false });
+    // Kumyoung is no longer on the default list (its videos played on a real phone, D-072): it ranks by score.
+    expect(ranked.map((entry) => entry.video.videoId)).toEqual([ky.videoId, fan.videoId, live.videoId, tj.videoId]);
     expect(ranked[0]!.video.playback).toBeUndefined();
+    // Only a suspect: embedding is allowed per video, so the video may still be tried.
+    expect(ranked[3]!.video).toMatchObject({ playback: 'suspect', trusted: false });
     // A listed channel can be limited to countries.
     const limited = { ...rules, blockedChannels: [{ match: 'name' as const, value: 'TJ노래방', countries: ['KR'] }] };
     expect(scoreVideos([tj], context('neon skyline', 'US', limited))[0]!.video.playback).toBeUndefined();

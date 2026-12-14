@@ -15,6 +15,10 @@ test.describe('first visit and language [M01]', () => {
     await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/manifest.ko.webmanifest');
     expect(((await (await page.request.get(`${server.url}/manifest.ko.webmanifest`)).json()) as { name: string }).name).toBe('노래방');
     expect(((await (await page.request.get(`${server.url}/manifest.webmanifest`)).json()) as { name: string }).name).toBe('Noraebang');
+    // The app brings its own languages: browsers are told not to translate the page (a translated
+    // page crashes when the app updates its text — seen on a real phone, D-072).
+    await expect(page.locator('html')).toHaveAttribute('translate', 'no');
+    await expect(page.locator('meta[name="google"]')).toHaveAttribute('content', 'notranslate');
     await page.getByTestId('open-settings').click();
     await expect(page.getByTestId('settings-country')).toContainText('대한민국');
     await context.close();

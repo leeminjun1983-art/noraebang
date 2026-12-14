@@ -426,7 +426,7 @@ test.describe('operator view of playback knowledge [F-M02-14]', () => {
     await expect(reports.getByTestId('playback-channel-row').filter({ hasText: 'UCfxopen' })).toContainText('Played');
 
     // Default "probably does not play" channels are listed and are no longer among the trusted ones.
-    await expect(page.getByTestId('rules-blocked').getByTestId('rules-blocked-row')).toHaveCount(4);
+    await expect(page.getByTestId('rules-blocked').getByTestId('rules-blocked-row')).toHaveCount(2);
     await expect(page.getByTestId('rules-blocked-value').first()).toHaveValue('TJ노래방');
     for (const value of await page.getByTestId('rules-trusted-value').evaluateAll((nodes) => nodes.map((node) => (node as HTMLInputElement).value))) expect(value).not.toMatch(/TJ|금영|KY/);
     await expect(page.getByTestId('rules-weight-verified')).toHaveValue('25');

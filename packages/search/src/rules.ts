@@ -25,14 +25,14 @@ export const DEFAULT_SEARCH_RULES: SearchRules = Object.freeze({
     { match: 'name', value: 'Sing King', countries: [] },
     { match: 'name', value: 'KaraFun', countries: [] },
   ],
-  // Found on real devices in Korea (2026-12): the official channels of these karaoke companies
-  // answer "the owner does not allow playback on other websites" in the embedded player, although
-  // the search provider reports their videos as embeddable. They are listed last and marked.
+  // Found on real devices in Korea (2026-12): the official channel of this karaoke company answers
+  // "the owner does not allow playback on other websites" in the embedded player, although the
+  // search provider reports its videos as embeddable. Its videos are listed last and marked.
+  // (Kumyoung's official channel was on this list until 200 of its videos all played on a real
+  // phone in Korea through the review queue, 2026-12-15 — D-072.)
   blockedChannels: [
     { match: 'name', value: 'TJ노래방', countries: [] },
     { match: 'name', value: 'TJ KARAOKE', countries: [] },
-    { match: 'name', value: '금영노래방', countries: [] },
-    { match: 'name', value: 'KY Karaoke', countries: [] },
   ],
   verifiedBonus: 25,
   excludeKeywords: ['reaction', '리액션', 'tutorial', 'how to sing'],
