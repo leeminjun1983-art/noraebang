@@ -4,7 +4,7 @@
 # The server must run as ONE instance (rooms live in its memory, docs/DEPLOYMENT.md chapter 13).
 services:
   - type: web
-    name: pos3-karaoke
+    name: noraebang
     runtime: docker
     plan: free
     region: singapore
@@ -22,7 +22,7 @@ services:
         value: "1"
       - key: DATABASE_URL
         fromDatabase:
-          name: pos3-db
+          name: noraebang-db
           property: connectionString
       # Asked for once, when the Blueprint is created. At least 12 characters.
       - key: ADMIN_PASSWORD
@@ -34,7 +34,7 @@ services:
       # (RENDER_EXTERNAL_URL). Set PUBLIC_BASE_URL when a domain of your own is connected.
 
 databases:
-  - name: pos3-db
+  - name: noraebang-db
     plan: free
     region: singapore
     postgresMajorVersion: "16"

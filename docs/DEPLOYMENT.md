@@ -241,8 +241,8 @@ GitHub에 코드가 올라가고 자동 검사(16장)를 통과하면 Render가 
 
 | 항목 | 내용 |
 | --- | --- |
-| 웹 서비스 `pos3-karaoke` | 이 저장소의 `Dockerfile`로 빌드. 무료 플랜, 싱가포르 |
-| 데이터베이스 `pos3-db` | PostgreSQL 16, 무료 플랜, 싱가포르. Render 내부에서만 접속 |
+| 웹 서비스 `noraebang` | 이 저장소의 `Dockerfile`로 빌드. 무료 플랜, 싱가포르 |
+| 데이터베이스 `noraebang-db` | PostgreSQL 16, 무료 플랜, 싱가포르. Render 내부에서만 접속 |
 | 배포 브랜치 | `claude/relaxed-tesla-6bhqwn` — 이 브랜치에 올라간 커밋이 **GitHub 검사를 통과한 뒤** 배포됩니다(검사에 30~40분이 걸리므로 그만큼 뒤에 반영) |
 | 주소 | `https://(서비스 이름).onrender.com` 형태. 서버가 이 주소를 스스로 읽으므로(`RENDER_EXTERNAL_URL`) `PUBLIC_BASE_URL`을 넣지 않아도 됩니다 |
 
