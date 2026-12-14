@@ -281,6 +281,13 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    id: '009_review_depth',
+    sql: `
+      -- How many of a channel's newest videos were read when its back catalog was listed.
+      ALTER TABLE review_channels ADD COLUMN depth integer NOT NULL DEFAULT 0;
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

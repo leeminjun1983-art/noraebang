@@ -111,6 +111,21 @@ test.describe('settings and resilience [M17][M18]', () => {
     await expect(page.getByTestId('toast').first()).toBeVisible();
   });
 
+  test('the settings say what is kept and link to the YouTube terms and the Google privacy policy [F-M17-06]', async ({ page }) => {
+    for (const [locale, word, title] of [['en', 'does not tell who you are', 'Privacy and terms'], ['ko', '누구인지 알 수 없는', '개인정보·이용 안내']] as const) {
+      await page.goto(`/${locale}/`);
+      await page.getByTestId('open-settings').click();
+      await expect(page.getByTestId('settings-about-server')).toContainText(word);
+      await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+      await expect(page.getByTestId('settings-youtube-terms')).toHaveAttribute('href', 'https://www.youtube.com/t/terms');
+      await expect(page.getByTestId('settings-google-privacy')).toHaveAttribute('href', 'https://policies.google.com/privacy');
+      for (const id of ['settings-youtube-terms', 'settings-google-privacy']) {
+        await expect(page.getByTestId(id)).toHaveAttribute('target', '_blank');
+        await expect(page.getByTestId(id)).toHaveAttribute('rel', 'noreferrer');
+      }
+    }
+  });
+
   test('corrupted saved data does not break the app [F-M17-05][S20]', async ({ page, pageErrors }) => {
     await page.goto('/en/');
     await page.evaluate(() => {

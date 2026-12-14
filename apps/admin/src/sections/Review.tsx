@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, EmptyState, Notice, Panel } from '@gk/ui';
 import type { PlayTestOutcome } from '@gk/youtube-player';
-import { ConfirmButton } from '@/components/fields';
+import { ConfirmButton, NumberInput } from '@/components/fields';
+import { SettingCard } from '@/components/SettingCard';
 import { Loadable, SectionHeader, useAdminData } from '@/components/Loadable';
 import { adminApi } from '@/lib/api';
 import { formatDateTime, useAdminLang, useTx, type AdminLang } from '@/lib/tx';
@@ -18,12 +19,20 @@ interface Counts {
   newToday: number;
 }
 
+interface Pace {
+  dailyMax: number;
+  gapSeconds: number;
+  doneToday: number;
+  remaining: number;
+}
+
 export interface ReviewPayload {
   provider: { configured: boolean; sample: boolean };
+  pace: Pace;
   lastRunAt: number | null;
   totals: Counts;
   countries: Array<Counts & { country: string; channels: number }>;
-  channels: Array<Counts & { channelId: string; title: string; country: string; gone: number; lastSyncedAt: number | null; lastError: string; warning: boolean }>;
+  channels: Array<Counts & { channelId: string; title: string; country: string; gone: number; lastSyncedAt: number | null; lastError: string; warning: boolean; backlogPending: boolean }>;
   candidates: Array<{ channelId: string; country: string; okVideos: number }>;
 }
 
@@ -136,6 +145,14 @@ export function ReviewSection() {
       return tx(`채널 ${result.channels}개를 읽었고 새 영상 ${result.newVideos}곡을 찾았습니다.`, `${result.channels} channels read, ${result.newVideos} new videos found.`);
     });
 
+  // After registering: the back catalog (up to 5,000 of the newest videos) is read by a run of its own.
+  const readBacklog = () => {
+    adminApi('/review/run', { method: 'POST' }).then(
+      () => void state.reload(),
+      () => undefined, // it goes on at the server; the hourly run picks it up otherwise
+    );
+  };
+
   return (
     <div>
       <SectionHeader
@@ -173,7 +190,8 @@ export function ReviewSection() {
             <ReviewToday data={data} />
             <CountryCards data={data} lang={lang} />
             <ReviewQueue data={data} lang={lang} onRecorded={() => void state.reload()} />
-            <Channels data={data} lang={lang} busy={busy} act={act} />
+            <PaceCard />
+            <Channels data={data} lang={lang} busy={busy} act={act} onRegistered={readBacklog} />
             <Candidates data={data} lang={lang} />
           </div>
         )}
@@ -232,7 +250,48 @@ function CountryCards({ data, lang }: { data: ReviewPayload; lang: AdminLang }) 
   );
 }
 
-/** The review queue: unverified videos of one country, played on this device. */
+/** Pace of the queue: the operator's to choose, within fixed bounds. */
+function PaceCard() {
+  const tx = useTx();
+  return (
+    <SettingCard settingKey="review.config">
+      {({ draft, patch }) => (
+        <div className="flex flex-col gap-4">
+          <div className="grid gap-4 md:grid-cols-2">
+            <NumberInput
+              label={tx('하루 최대 검수 곡 수', 'Videos reviewed per day at most')}
+              hint={tx('24시간 동안 검수함이 틀어 볼 수 있는 곡 수 (100~10,000). 넘으면 서버가 더 받지 않습니다.', 'Videos the queue may play within 24 hours (100–10,000). The server takes no more than that.')}
+              value={draft.dailyMax}
+              min={100}
+              max={10000}
+              testId="review-pace-daily"
+              onChange={(dailyMax) => patch({ dailyMax })}
+            />
+            <NumberInput
+              label={tx('곡 사이 쉬는 시간 (초)', 'Pause between two videos (seconds)')}
+              hint={tx('한 곡을 확인한 뒤 다음 곡을 틀기까지 (1~30초)', 'After one video, before the next starts (1–30 s)')}
+              value={draft.gapSeconds}
+              min={1}
+              max={30}
+              testId="review-pace-gap"
+              onChange={(gapSeconds) => patch({ gapSeconds })}
+            />
+          </div>
+          <Notice tone="warning">
+            {tx(
+              '수치를 올릴수록 짧은 재생이 한 기기에서 많이 일어납니다. YouTube가 어느 정도까지 허용하는지는 공개된 기준이 없어 알 수 없습니다. 재생 거부가 갑자기 늘면 멈추고 수치를 낮추세요.',
+              'Higher numbers mean many short plays from one device. YouTube publishes no threshold for that, so how much is tolerated is not known. If refusals suddenly increase, stop and lower the numbers.',
+            )}
+          </Notice>
+        </div>
+      )}
+    </SettingCard>
+  );
+}
+
+const QUEUE_BATCH = 100;
+
+/** The review queue: unverified videos of one country, played on this device, batch after batch. */
 function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: AdminLang; onRecorded: () => void }) {
   const tx = useTx();
   const countries = useMemo(() => data.countries.map((entry) => entry.country), [data.countries]);
@@ -240,6 +299,17 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
   const [queue, setQueue] = useState<QueuePayload | null>(null);
   const [results, setResults] = useState<Record<string, PlayTestOutcome>>({});
   const [error, setError] = useState<string | null>(null);
+  const [pace, setPace] = useState<Pace>(data.pace);
+  const [sessionDone, setSessionDone] = useState(0);
+  const [noVerdict, setNoVerdict] = useState(0);
+  /** Videos without a verdict in this session: they stay in the queue and are passed over. */
+  const skipped = useRef(new Set<string>());
+  /** The operator started a run and has not stopped it: the next batch follows by itself. */
+  const auto = useRef(false);
+  const capReached = useRef(false);
+  const stopRunner = useRef<() => void>(() => undefined);
+
+  useEffect(() => setPace(data.pace), [data.pace]);
 
   useEffect(() => {
     if (country && countries.includes(country)) return;
@@ -247,17 +317,22 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
     setCountry(countries.includes(here) ? here : (countries[0] ?? ''));
   }, [countries, country]);
 
-  const load = useCallback(async (where: string) => {
-    if (!where) return;
+  const load = useCallback(async (where: string, offset = 0): Promise<QueuePayload | null> => {
+    if (!where) return null;
     try {
-      setQueue(await adminApi<QueuePayload>(`/review/queue?country=${where}&limit=100`));
+      const next = await adminApi<QueuePayload>(`/review/queue?country=${where}&limit=${QUEUE_BATCH}&offset=${offset}`);
+      setQueue(next);
       setResults({});
       setError(null);
+      return next;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
+      return null;
     }
   }, []);
   useEffect(() => {
+    skipped.current.clear();
+    setNoVerdict(0);
     void load(country);
   }, [country, load]);
 
@@ -266,23 +341,61 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
     (videoId: string, outcome: PlayTestOutcome) => {
       setResults((previous) => ({ ...previous, [videoId]: outcome }));
       // "No verdict" proves nothing: the video stays in the queue.
-      if (outcome.verdict === 'unknown') return;
-      adminApi('/review/results', { method: 'POST', body: { country, results: [{ videoId, verdict: outcome.verdict === 'played' ? 'verified' : 'refused', code: outcome.ytCode !== null ? `YT_${outcome.ytCode}` : '' }] } }).then(
-        () => undefined,
+      if (outcome.verdict === 'unknown') {
+        skipped.current.add(videoId);
+        setNoVerdict(skipped.current.size);
+        return;
+      }
+      adminApi<{ stored: number; pace: Pace }>('/review/results', { method: 'POST', body: { country, results: [{ videoId, verdict: outcome.verdict === 'played' ? 'verified' : 'refused', code: outcome.ytCode !== null ? `YT_${outcome.ytCode}` : '' }] } }).then(
+        (answer) => {
+          setPace(answer.pace);
+          setSessionDone((count) => count + answer.stored);
+          // The day's maximum is reached: the server takes no more, the run ends here.
+          if (answer.pace.remaining <= 0) {
+            capReached.current = true;
+            stopRunner.current();
+          }
+        },
         (cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)),
       );
     },
     [country],
   );
-  const runner = usePlayRunner({ videos, isDone: (videoId) => !!results[videoId], onResult, locale: lang });
+  const runner = usePlayRunner({ videos, isDone: (videoId) => !!results[videoId], onResult, locale: lang, gapMs: pace.gapSeconds * 1000 });
+  stopRunner.current = runner.stop;
   const tested = Object.keys(results).length;
   const left = videos.length - tested;
   const wasRunning = runner.running;
   useEffect(() => {
-    // The batch is through: the numbers above are read again.
-    if (!wasRunning && tested > 0) onRecorded();
+    if (wasRunning) return;
+    if (!auto.current) {
+      // Stopped by the operator: the numbers above are read again.
+      if (tested > 0) onRecorded();
+      return;
+    }
+    // The batch is through: the next one follows until nothing is left or the day's maximum is reached.
+    void (async () => {
+      const next = capReached.current ? null : await load(country, skipped.current.size);
+      if (next && next.videos.length > 0 && auto.current) {
+        runner.start();
+        return;
+      }
+      auto.current = false;
+      if (next) await load(country);
+      onRecorded();
+    })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wasRunning]);
+
+  const start = () => {
+    auto.current = true;
+    capReached.current = pace.remaining <= 0;
+    runner.start();
+  };
+  const stop = () => {
+    auto.current = false;
+    runner.stop();
+  };
 
   if (countries.length === 0) return null;
   return (
@@ -307,16 +420,28 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
           </label>
           <span className="text-sm" data-testid="review-queue-total" data-total={queue?.total ?? 0}>
             {tx(`미검수 ${queue?.total ?? 0}곡`, `${queue?.total ?? 0} unverified`)}
-            {queue && queue.total > videos.length ? tx(` (이번에 ${videos.length}곡)`, ` (${videos.length} this time)`) : ''}
+            {queue && queue.total > videos.length ? tx(` (한 번에 ${videos.length}곡씩 이어서)`, ` (${videos.length} at a time, one batch after another)`) : ''}
           </span>
         </div>
+        <p className="text-sm" data-testid="review-queue-pace" data-done={pace.doneToday} data-max={pace.dailyMax} data-session={sessionDone}>
+          {tx(
+            `오늘 검수 ${pace.doneToday} / 하루 최대 ${pace.dailyMax}곡 · 곡 사이 ${pace.gapSeconds}초 · 이번에 ${sessionDone}곡`,
+            `Reviewed today ${pace.doneToday} / ${pace.dailyMax} at most · ${pace.gapSeconds} s between videos · ${sessionDone} in this run`,
+          )}
+          {noVerdict > 0 ? tx(` · 판정 불가 ${noVerdict}곡은 남겨 둠`, ` · ${noVerdict} without a verdict left in the queue`) : ''}
+        </p>
+        {pace.remaining <= 0 ? (
+          <Notice tone="warning" testId="review-queue-cap">
+            {tx('오늘 하루 최대 곡 수를 다 채웠습니다. 24시간이 지나면 다시 검수할 수 있습니다. 한도는 아래 "검수 속도"에서 바꿀 수 있습니다.', 'Today’s maximum is reached. Reviewing is possible again once 24 hours have passed. The maximum can be changed under “Review queue pace” below.')}
+          </Notice>
+        ) : null}
         <div className="flex flex-wrap gap-2">
           {runner.running ? (
-            <Button onClick={runner.stop} data-testid="review-queue-stop">
+            <Button onClick={stop} data-testid="review-queue-stop">
               {tx('멈춤', 'Stop')}
             </Button>
           ) : (
-            <Button variant="primary" icon="play" onClick={runner.start} disabled={left === 0} data-testid="review-queue-start">
+            <Button variant="primary" icon="play" onClick={start} disabled={left === 0 || pace.remaining <= 0} data-testid="review-queue-start">
               {tested > 0 && left > 0 ? tx('이어서 검수', 'Continue') : tx('검수 시작', 'Start reviewing')}
             </Button>
           )}
@@ -331,7 +456,15 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
         ) : null}
         {runner.running ? (
           <Notice tone="info" testId="review-queue-running">
-            {tx('검수 중입니다. 화면을 켜 두고 이 화면을 벗어나지 마세요. YouTube 광고가 나오면 그대로 두세요.', 'Reviewing. Keep the screen on and stay on this page. If YouTube shows an ad, leave it as it is.')}
+            {tx(
+              '검수 중입니다. 미검수 곡이 없어지거나 하루 최대에 닿을 때까지 이어서 진행합니다. 화면을 켜 두고 이 화면을 벗어나지 마세요. YouTube 광고가 나오면 그대로 두세요.',
+              'Reviewing — it goes on until nothing is unverified or the day’s maximum is reached. Keep the screen on and stay on this page. If YouTube shows an ad, leave it as it is.',
+            )}
+          </Notice>
+        ) : null}
+        {runner.held ? (
+          <Notice tone="warning" testId="review-queue-held">
+            {tx('잠시 멈췄습니다. 영상 화면이 절반 이상 보이고 이 탭이 앞에 있어야 다음 곡을 틉니다.', 'Waiting: the next video starts only while more than half of the player is on screen and this tab is in front.')}
           </Notice>
         ) : null}
         {runner.needTap ? (
@@ -385,7 +518,7 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
   );
 }
 
-function Channels({ data, lang, busy, act }: { data: ReviewPayload; lang: AdminLang; busy: boolean; act: (work: () => Promise<string | null>) => Promise<void> }) {
+function Channels({ data, lang, busy, act, onRegistered }: { data: ReviewPayload; lang: AdminLang; busy: boolean; act: (work: () => Promise<string | null>) => Promise<void>; onRegistered: () => void }) {
   const tx = useTx();
   const [source, setSource] = useState('');
   const [country, setCountry] = useState('KR');
@@ -398,7 +531,11 @@ function Channels({ data, lang, busy, act }: { data: ReviewPayload; lang: AdminL
       if (!parsed) throw new Error(tx('채널 ID(UC로 시작) 또는 그 채널 영상의 주소를 넣어 주세요.', 'Enter a channel id (starts with UC) or the address of one of the channel’s videos.'));
       const answer = await adminApi<{ channel: { title: string; channelId: string } }>('/review/channels', { method: 'POST', body: { ...parsed, country: code } });
       setSource('');
-      return tx(`"${answer.channel.title || answer.channel.channelId}" 채널을 등록했습니다.`, `Channel “${answer.channel.title || answer.channel.channelId}” registered.`);
+      onRegistered();
+      return tx(
+        `"${answer.channel.title || answer.channel.channelId}" 채널을 등록했습니다. 최신 200곡은 바로 올라왔고, 최신 5,000곡까지는 지금 이어서 가져오는 중입니다(1~2분).`,
+        `Channel “${answer.channel.title || answer.channel.channelId}” registered. The newest 200 videos are listed; the newest 5,000 are being read now (1–2 minutes).`,
+      );
     });
   const remove = (channelId: string) =>
     act(async () => {
@@ -441,8 +578,8 @@ function Channels({ data, lang, busy, act }: { data: ReviewPayload; lang: AdminL
         </div>
         <p className="text-sm text-muted">
           {tx(
-            '등록하면 최신 영상 200개까지 가져오고, 이후 하루 한 번 새 영상을 확인합니다(채널당 하루 할당량 약 3 단위). 무료 서버는 쉬는 동안 돌지 않으므로 그날 처음 접속할 때 실행됩니다.',
-            'Registering reads up to 200 of the newest videos; after that new uploads are checked once a day (about 3 quota units per channel and day). A free server does not run while it sleeps, so the run happens at the first visit of the day.',
+            '등록하면 최신 영상 200개를 바로, 이어서 최신 5,000개까지 가져옵니다(한 번만, 할당량 약 200 단위). 이후 하루 한 번 새 영상을 확인합니다(채널당 하루 약 3 단위). 무료 서버는 쉬는 동안 돌지 않으므로 그날 처음 접속할 때 실행됩니다.',
+            'Registering lists the newest 200 videos at once and then up to the newest 5,000 (once, about 200 quota units). After that new uploads are checked once a day (about 3 units per channel and day). A free server does not run while it sleeps, so the run happens at the first visit of the day.',
           )}
         </p>
         {data.channels.length > 0 ? (
@@ -454,6 +591,7 @@ function Channels({ data, lang, busy, act }: { data: ReviewPayload; lang: AdminL
                     <p className="font-semibold">
                       <span className="break-words">{channel.title || channel.channelId}</span>
                       {channel.warning ? <Badge tone="danger" className="ms-2">{tx('주의: 거부가 많음', 'Warning: many refused')}</Badge> : null}
+                      {channel.backlogPending ? <Badge tone="warning" className="ms-2" data-testid="review-channel-backlog">{tx('최신 5,000곡 가져오기 대기 중', 'Newest 5,000 still to be read')}</Badge> : null}
                     </p>
                     <p className="text-sm text-muted">
                       <CountryLabel country={channel.country} lang={lang} /> · {tx(`${channel.total}곡`, `${channel.total} videos`)}

@@ -52,7 +52,7 @@ export interface SearchProvider {
   /** The most viewed videos of one channel, most viewed first (at most 100; used by the admin playback test). */
   channelTop(channelId: string, maxResults: number, signal?: AbortSignal): Promise<ProviderResult>;
   /**
-   * The newest uploads of one channel, newest first (at most 500; used by the review engine).
+   * The newest uploads of one channel, newest first (at most 5000; used by the review engine).
    * `channelTitle` is '' when the channel does not exist.
    */
   channelUploads(channelId: string, maxResults: number, signal?: AbortSignal): Promise<ProviderResult & { channelTitle: string }>;

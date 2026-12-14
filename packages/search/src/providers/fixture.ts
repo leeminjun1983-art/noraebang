@@ -109,7 +109,7 @@ export function createFixtureProvider(options: FixtureProviderOptions = {}): Sea
       if (list.length === 0) return { videos: [], units: YOUTUBE_UNIT_COST.videosList, channelTitle: '' };
       report('playlistItems.list', YOUTUBE_UNIT_COST.videosList, true);
       report('videos.list', YOUTUBE_UNIT_COST.videosList, true);
-      return { videos: list.slice(0, clamp(Math.floor(maxResults) || 50, 1, 500)).map(strip), units: 3 * YOUTUBE_UNIT_COST.videosList, channelTitle: list[0]!.channelTitle };
+      return { videos: list.slice(0, clamp(Math.floor(maxResults) || 50, 1, 5000)).map(strip), units: 3 * YOUTUBE_UNIT_COST.videosList, channelTitle: list[0]!.channelTitle };
     },
   };
 }

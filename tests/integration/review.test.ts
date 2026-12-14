@@ -96,6 +96,7 @@ describe('review engine [F-M14-12]', () => {
     const videos = catalog();
     const { admin, dashboard, queue, calls, server: s } = await start(videos, clock);
     await admin({ method: 'POST', url: '/api/admin/review/channels', payload: { channel: CHANNEL, country: 'KR' } });
+    await s.ctx.review.run(); // the back catalog is read by the first run after registering
 
     videos.unshift(song('rvsong00006', 'Review Engine Song Six (Karaoke)'));
     calls.length = 0;
@@ -152,7 +153,7 @@ describe('review engine [F-M14-12]', () => {
     expect(await titles()).toEqual([['rvsong00001', null], ['rvsong00002', null]]);
 
     const stored = await admin({ method: 'POST', url: '/api/admin/review/results', payload: { country: 'KR', results: [{ videoId: 'rvsong00002', verdict: 'verified' }, { videoId: 'rvsong00001', verdict: 'refused', code: 'PLAYER_EMBED_BLOCKED' }, { videoId: 'zzzzzzzzzzz', verdict: 'verified' }] } });
-    expect(stored.json()).toEqual({ ok: true, stored: 2 });
+    expect(stored.json()).toMatchObject({ ok: true, stored: 2, pace: { dailyMax: 5000, gapSeconds: 2, doneToday: 2, remaining: 4998 } });
     expect((await dashboard()).countries[0]).toMatchObject({ verified: 1, unverified: 0, refused: 4 });
     expect((await queue('KR')).total).toBe(0);
     expect(await titles()).toEqual([['rvsong00002', 'ok'], ['rvsong00001', 'blocked']]);
@@ -204,5 +205,92 @@ describe('review engine [F-M14-12]', () => {
     clock.now += DAY + 3_600_000;
     await s.ctx.review.run();
     expect((await dashboard()).channels[0]).toMatchObject({ lastError: 'budget', total: 5 });
+  });
+
+  const many = (count: number) => Array.from({ length: count }, (_, index) => song(`rvbulk${String(index).padStart(5, '0')}`, `Bulk Review Song ${index} (Karaoke)`));
+
+  it('lists the newest 200 videos at once and the back catalog at the next run; uploads in between still count as new [F-M14-13]', async () => {
+    const clock = { now: Date.parse('2026-12-14T00:00:00Z') };
+    const videos = many(260);
+    const { admin, dashboard, queue, server: s } = await start(videos, clock);
+    await admin({ method: 'POST', url: '/api/admin/review/channels', payload: { channel: CHANNEL, country: 'KR' } });
+    expect((await dashboard()).channels[0]).toMatchObject({ total: 200, backlogPending: true });
+
+    videos.unshift(song('rvnewupload', 'Uploaded After Registering (Karaoke)'));
+    clock.now += 3_600_000;
+    expect(await s.ctx.review.run()).toEqual({ channels: 0, newVideos: 1 });
+    expect((await dashboard()).channels[0]).toMatchObject({ total: 261, newToday: 1, backlogPending: false });
+    // Old stock is not "new"; the queue is read in pages.
+    const first = await queue('KR');
+    expect(first.total).toBe(261);
+    expect(first.videos.filter((video) => video.isNew).map((video) => video.videoId)).toEqual(['rvnewupload']);
+    const page = (await admin({ method: 'GET', url: '/api/admin/review/queue?country=KR&limit=100&offset=200' })).json() as { videos: unknown[] };
+    expect(page.videos).toHaveLength(61);
+
+    // The back catalog is read once.
+    clock.now += 3_600_000;
+    expect(await s.ctx.review.run()).toEqual({ channels: 0, newVideos: 0 });
+  });
+
+  it('takes no more operator results than the daily maximum of the settings [F-M14-13]', async () => {
+    const clock = { now: Date.parse('2026-12-14T00:00:00Z') };
+    const videos = many(120);
+    const { admin, dashboard } = await start(videos, clock);
+    await admin({ method: 'POST', url: '/api/admin/review/channels', payload: { channel: CHANNEL, country: 'KR' } });
+    expect((await admin({ method: 'PUT', url: '/api/admin/settings/review.config', payload: { value: { dailyMax: 100, gapSeconds: 5 } } })).statusCode).toBe(200);
+    for (const value of [{ dailyMax: 99 }, { dailyMax: 10_001 }, { gapSeconds: 0 }, { gapSeconds: 31 }]) {
+      expect((await admin({ method: 'PUT', url: '/api/admin/settings/review.config', payload: { value } })).statusCode, JSON.stringify(value)).toBe(400);
+    }
+    expect((await dashboard()).pace).toEqual({ dailyMax: 100, gapSeconds: 5, doneToday: 0, remaining: 100 });
+
+    const send = async (from: number, to: number) =>
+      (await admin({ method: 'POST', url: '/api/admin/review/results', payload: { country: 'KR', results: videos.slice(from, to).map((video) => ({ videoId: video.videoId, verdict: 'verified' })) } })).json() as { stored: number; pace: { remaining: number } };
+    expect(await send(0, 90)).toMatchObject({ stored: 90, pace: { remaining: 10 } });
+    expect(await send(90, 120)).toMatchObject({ stored: 10, pace: { remaining: 0 } });
+    expect(await send(100, 120)).toMatchObject({ stored: 0, pace: { remaining: 0 } });
+    expect((await dashboard()).countries[0]).toMatchObject({ verified: 100, unverified: 20 });
+
+    clock.now += DAY + 60_000;
+    expect(await send(100, 120)).toMatchObject({ stored: 20, pace: { remaining: 80 } });
+  });
+
+  it('answers a search from the reviewed lists while the provider cannot be asked; unrefreshed titles go after 30 days, results stay [F-M02-16]', async () => {
+    const clock = { now: Date.parse('2026-12-14T00:00:00Z') };
+    const { admin, dashboard, server: s } = await start(catalog(), clock);
+    await admin({ method: 'POST', url: '/api/admin/review/channels', payload: { channel: CHANNEL, country: 'KR' } });
+    await s.ctx.review.run();
+    await admin({ method: 'POST', url: '/api/admin/review/results', payload: { country: 'KR', results: [{ videoId: 'rvsong00002', verdict: 'verified' }] } });
+    const find = (q: string) => s.app.inject({ method: 'GET', url: `/api/search?q=${encodeURIComponent(q)}&country=KR` });
+
+    const rules = (await admin({ method: 'GET', url: '/api/admin/settings/search.rules' })).json() as { value: Record<string, unknown> };
+    expect((await admin({ method: 'PUT', url: '/api/admin/settings/search.rules', payload: { value: { ...rules.value, dailyUnitBudget: 0, cacheTtlHours: 0 } } })).statusCode).toBe(200);
+
+    // Quota used up: the answer comes from the reviewed lists, marked as partial, verified first.
+    const answer = await find('song two');
+    expect(answer.statusCode, answer.body).toBe(200);
+    const body = answer.json() as { partial: boolean; results: Video[] };
+    expect(body.partial).toBe(true);
+    expect(body.results.map((video) => [video.videoId, video.playback ?? null])).toEqual([['rvsong00002', 'ok']]);
+    // Videos YouTube does not allow in this country (not embeddable, blocked, other countries only) are left out.
+    const all = (await find('review engine song')).json() as { results: Video[] };
+    expect(all.results.map((video) => video.videoId).sort()).toEqual(['rvsong00001', 'rvsong00002']);
+    // Nothing matches: the real reason is reported.
+    const none = await find('no such title anywhere');
+    expect(none.statusCode).toBe(503);
+    expect((none.json() as { error: { code: string } }).error.code).toBe('SEARCH_QUOTA_EXCEEDED');
+
+    // 31 days without a refresh: the titles are deleted, the review result is kept.
+    clock.now += 31 * DAY;
+    await s.ctx.review.run();
+    expect((await find('song two')).statusCode).toBe(503);
+    expect((await dashboard()).countries[0]).toMatchObject({ total: 5, verified: 1 });
+    const kept = (await s.ctx.db.query<{ title: string }>("SELECT title FROM review_videos WHERE video_id = 'rvsong00002'"))[0];
+    expect(kept?.title).toBe('');
+
+    // The provider answers again: the titles come back with the next look-up.
+    expect((await admin({ method: 'PUT', url: '/api/admin/settings/search.rules', payload: { value: { ...rules.value, dailyUnitBudget: 9000, cacheTtlHours: 0 } } })).statusCode).toBe(200);
+    await s.ctx.review.run();
+    const back = (await s.ctx.db.query<{ title: string }>("SELECT title FROM review_videos WHERE video_id = 'rvsong00002'"))[0];
+    expect(back?.title).toBe('Review Engine Song Two (Karaoke)');
   });
 });

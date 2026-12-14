@@ -72,6 +72,8 @@ describe('M03 YouTube policy: no extraction, download, ad blocking or region byp
       // A plain link the operator opens in a new tab to look at a channel on YouTube itself.
       /^https:\/\/www\.youtube\.com\/channel\//,
       /^https:\/\/www\.youtube\.com\/oembed/,
+      // The link to YouTube's Terms of Service in the settings (required of API clients).
+      /^https:\/\/www\.youtube\.com\/t\/terms$/,
       /^https:\/\/(www\.youtube\.com|www\.youtube-nocookie\.com|s\.ytimg\.com)$/,
       /^https:\/\/i\.ytimg\.com\/vi\//,
       /^https:\/\/www\.googleapis\.com\/youtube\/v3$/,

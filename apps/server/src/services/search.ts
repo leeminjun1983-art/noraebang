@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   exclusionReason,
   profileFor,
+  rankVideos,
   runSearch,
   sanitizeQuery,
   scoreVideos,
@@ -58,6 +59,8 @@ export interface SearchServiceDeps {
   apiUsage: ApiUsageService;
   errorLog: ErrorLogService;
   provider: SearchProvider;
+  /** Videos of the reviewed channels whose title matches a query (used while the provider cannot be asked). */
+  catalog?: (query: string) => RawVideo[];
   now: () => number;
   /** What real players reported for a video or its channel (M03); absent = nothing is known. */
   playback?: PlaybackLookup;
@@ -322,9 +325,35 @@ export class SearchService {
 
   async search(request: { query: string; country: string | null; limit?: number }): Promise<SearchResponse> {
     const { rules, profiles } = await this.config();
-    const outcome = await runSearch(request, { profiles, rules, fetchStep: this.fetchStepFor(rules), playback: this.deps.playback });
+    let outcome: Awaited<ReturnType<typeof runSearch>>;
+    try {
+      outcome = await runSearch(request, { profiles, rules, fetchStep: this.fetchStepFor(rules), playback: this.deps.playback });
+    } catch (error) {
+      const fallback = this.fromCatalog(request, error, rules, profiles);
+      if (!fallback) throw error;
+      outcome = fallback;
+    }
     this.noteChannels(outcome.results);
     return { ...outcome, cached: outcome.steps.length > 0 && outcome.steps.every((step) => step.cached), sample: this.deps.provider.id === 'fixture' };
+  }
+
+  /**
+   * The provider could not be asked (no key, quota used up, failure): answer from the lists of the
+   * reviewed channels, when they hold a match. The answer is marked partial — it is not a full
+   * search. Returns null when there is nothing to answer with.
+   */
+  private fromCatalog(request: { query: string; country: string | null; limit?: number }, error: unknown, rules: SearchRules, profiles: Parameters<typeof profileFor>[1]): Awaited<ReturnType<typeof runSearch>> | null {
+    const unavailable: string[] = [SEARCH_ERRORS.SEARCH_PROVIDER_NOT_CONFIGURED, SEARCH_ERRORS.SEARCH_QUOTA_EXCEEDED, SEARCH_ERRORS.SEARCH_PROVIDER_ERROR];
+    if (!this.deps.catalog || !(error instanceof AppError) || !unavailable.includes(error.code)) return null;
+    const query = sanitizeQuery(request.query);
+    if (!query) return null;
+    const country = request.country && /^[A-Za-z]{2}$/.test(request.country) ? request.country.toUpperCase() : null;
+    const found = this.deps.catalog(query);
+    if (found.length === 0) return null;
+    const limit = Math.min(rules.maxResults, Math.max(1, Math.floor(request.limit ?? rules.maxResults) || rules.maxResults));
+    const results = rankVideos(found, { query, country, profile: profileFor(country, profiles), rules, playback: this.deps.playback }).slice(0, limit);
+    if (results.length === 0) return null;
+    return { query, country, results, partial: true, steps: [] };
   }
 
   /** The same search with the score of every result — for the operator's ranking preview. */

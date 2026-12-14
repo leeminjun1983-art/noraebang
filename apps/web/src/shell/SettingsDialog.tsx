@@ -180,6 +180,22 @@ export function SettingsDialog({ open, onClose, extra }: { open: boolean; onClos
           {t('settings.version', { version })}
         </p>
       </Section>
+
+      {/* What is kept where, and the terms that apply to the YouTube search and player (YouTube API Services). */}
+      <Section title={t('settings.termsTitle')}>
+        <p className="text-sm text-muted" data-testid="settings-about-server">
+          {t('settings.aboutServer')}
+        </p>
+        <p className="text-sm text-muted">{t('settings.aboutYoutube')}</p>
+        <p className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+          <a className="gk-focusable inline-flex min-h-11 items-center text-primary-text underline" href="https://www.youtube.com/t/terms" target="_blank" rel="noreferrer" data-testid="settings-youtube-terms">
+            {t('settings.youtubeTerms')}
+          </a>
+          <a className="gk-focusable inline-flex min-h-11 items-center text-primary-text underline" href="https://policies.google.com/privacy" target="_blank" rel="noreferrer" data-testid="settings-google-privacy">
+            {t('settings.googlePrivacy')}
+          </a>
+        </p>
+      </Section>
     </Dialog>
   );
 }

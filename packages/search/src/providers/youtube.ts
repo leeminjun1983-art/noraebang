@@ -291,7 +291,7 @@ export function createYouTubeProvider(options: YouTubeProviderOptions): SearchPr
     },
 
     async channelUploads(channelId: string, maxResults: number, signal?: AbortSignal): Promise<ProviderResult & { channelTitle: string }> {
-      const want = clamp(Math.floor(maxResults) || 50, 1, 500);
+      const want = clamp(Math.floor(maxResults) || 50, 1, 5000);
       // The channel's "uploads" playlist is named by the channel itself (channels.list, 1 unit).
       const channel = await call('channels', 'channels.list', YOUTUBE_UNIT_COST.videosList, { part: 'snippet,contentDetails', id: channelId, fields: 'items(snippet(title),contentDetails(relatedPlaylists(uploads)))' }, signal);
       let units = channel.units;

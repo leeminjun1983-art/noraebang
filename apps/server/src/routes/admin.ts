@@ -263,8 +263,8 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
     });
 
     admin.get('/api/admin/review/queue', async (req) => {
-      const query = parseInput(z.object({ country: z.string().regex(/^[A-Za-z]{2}$/), limit: z.coerce.number().int().min(1).max(200).default(100) }), req.query);
-      return ctx.review.queue(query.country, query.limit);
+      const query = parseInput(z.object({ country: z.string().regex(/^[A-Za-z]{2}$/), limit: z.coerce.number().int().min(1).max(200).default(100), offset: z.coerce.number().int().min(0).max(100_000).default(0) }), req.query);
+      return ctx.review.queue(query.country, query.limit, query.offset);
     });
 
     // What the operator's own device showed for videos of the queue, in the country it is in.
@@ -279,7 +279,8 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
         }),
         req.body,
       );
-      return { ok: true, stored: await ctx.review.recordOperator(body.country, body.results) };
+      // Results past the daily maximum (setting "review.config") are not taken: `pace.remaining` tells the page to stop.
+      return { ok: true, ...(await ctx.review.recordOperator(body.country, body.results)) };
     });
 
     // M02 — searches remembered for the suggestions shown while typing.

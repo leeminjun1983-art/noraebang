@@ -85,6 +85,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M02-13', '§4.1', '검색어를 몇 글자만 입력해도 추천 검색어를 보여준다 (초성 검색 포함, 글자마다 YouTube에 묻지 않음)', 'Typing a few letters shows suggested searches (Hangul initials included; YouTube is not asked per keystroke)'),
   f('F-M02-14', '§4.2, §5.1', '실제 재생 결과를 기록해 재생되는 영상·채널을 위로, 실제로 거부된 영상은 "이 사이트에서 재생 불가"로 맨 아래에, 채널로만 추정되는 영상은 "막혔을 수 있음"으로 그 위에 재생 버튼과 함께 둔다', 'Real playback results are recorded: videos and channels that play move up, a video that was itself refused is marked "cannot be played on this site" and listed last, a video only guessed from its channel is marked "may not play" above those and can still be tried'),
   f('F-M02-15', '§4.5', '검색·가사를 불러오지 못한 원인(서버에 연결할 수 없음 등)을 구분해 알려준다', 'The cause of a failed search or lyrics request (e.g. the server cannot be reached) is told apart and shown'),
+  f('F-M02-16', '§4, §17', 'YouTube API를 쓸 수 없을 때(키 없음·할당량 소진·장애) 검수 엔진 목록에서 제목이 맞는 영상으로 검색에 답하고 일부 결과임을 알린다. 30일 동안 새로 확인하지 못한 제목 등 API 자료는 지우고, 검수 결과는 남긴다', 'While the YouTube API cannot be asked (no key, quota used up, failure) a search is answered from the review engine\'s lists by title and marked as partial. Titles and other API data not refreshed for 30 days are deleted; review results stay'),
 
   // ---- M03 재생 --------------------------------------------------------------------------
   f('F-M03-01', '§5.1', 'YouTube 공식 플레이어로 재생·일시정지한다', 'Play and pause with the official YouTube player', 'critical'),
@@ -211,6 +212,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M14-10', '§17', '검색·발음·가사·안무·캐릭터·광고 설정을 관리자 화면에서 관리한다', 'Search, pronunciation, lyrics, choreography, character and ad settings are managed in the dashboard'),
   f('F-M14-11', '§10, §17', '운영자가 열려 있는 룸을 확인·종료하고 룸 제한 값을 관리한다', 'The operator sees the open rooms, can end one and manages the room limits'),
   f('F-M14-12', '§4, §5.1, §17', '검수 엔진: 운영자가 나라별로 채널을 등록하면 새 영상을 하루 한 번 공식 API로 가져오고, YouTube가 표시한 퍼가기 금지·지역 제한을 나라별로 적용하며, 그 나라의 실제 플레이어(손님 또는 운영자 기기)가 재생한 영상만 검수 완료로 올린다. 삭제·비공개 영상은 빼고, 나라별 국기와 검수 완료·미검수·거부 수를 보여준다', 'Review engine: the operator registers channels per country; new uploads are read once a day through the official API, YouTube\'s embedding and regional restrictions are applied per country, and a video is verified only after a real player in that country (a visitor\'s or the operator\'s device) played it. Removed / private videos are dropped; the dashboard shows each country with its flag and the verified / unverified / refused numbers'),
+  f('F-M14-13', '§17', '검수 범위와 속도: 채널마다 최신 5,000곡까지 목록에 올리고, 검수함은 미검수가 없어질 때까지 이어서 진행한다. 하루 최대 곡 수와 곡 사이 간격은 운영자 설정이며 서버가 하루 최대를 지킨다. 플레이어가 화면에 절반 이상 보이지 않으면 기다린다', 'Review scope and pace: up to the newest 5,000 videos per channel are listed and the queue goes on until nothing is unverified. The daily maximum and the pause between videos are operator settings; the server keeps the maximum. The run waits while less than half of the player is on screen'),
 
   // ---- M15 광고 --------------------------------------------------------------------------
   f('F-M15-01', '§18', '관리자가 광고 영역과 자체 홍보 문구를 관리한다', 'The operator manages ad slots and house promotions'),
@@ -232,6 +234,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M17-03', '§2', '최근 재생·최근 검색', 'Recently played and recent searches'),
   f('F-M17-04', '§15', '설정을 초기화할 수 있다', 'Settings can be reset'),
   f('F-M17-05', '§1', '저장된 데이터가 손상돼도 앱이 정상 동작한다', 'Corrupt saved data never breaks the app'),
+  f('F-M17-06', '§20', '설정에서 서버에 남는 정보와 남지 않는 정보, YouTube 공식 API·플레이어 사용을 안내하고 YouTube 서비스 약관·Google 개인정보처리방침으로 연결한다', 'The settings say what the server keeps and does not keep, that the official YouTube API and player are used, and link to the YouTube Terms of Service and the Google Privacy Policy'),
 
   // ---- M18 오류·성능·보안 ----------------------------------------------------------------
   f('F-M18-01', '§17', '브라우저 오류를 개인정보·비밀값 없이 운영자에게 보고한다', 'Browser errors are reported to the operator without personal data or secrets', 'security'),

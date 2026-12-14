@@ -8,6 +8,7 @@ import { RoomsConfigSchema } from './schemas/rooms';
 import { AdsConfigSchema } from './schemas/ads';
 import { MicrophoneConfigSchema } from './schemas/microphone';
 import { DanceConfigSchema } from './schemas/dance';
+import { ReviewConfigSchema } from './schemas/review';
 
 export * from './registry';
 export * from './schemas/features';
@@ -17,6 +18,7 @@ export * from './schemas/rooms';
 export * from './schemas/ads';
 export * from './schemas/microphone';
 export * from './schemas/dance';
+export * from './schemas/review';
 export * from './public';
 
 /**
@@ -104,6 +106,15 @@ export const SETTINGS = {
     description: 'Which ad spaces are shown, the built-in notes about the service, your own promotions, and the external ad provider (none is connected unless one is named here and built in).',
     descriptionKo: '보여 줄 광고 영역, 서비스 자체 안내, 직접 쓴 홍보 문구, 외부 광고 제공자(여기에 지정하고 앱에 포함된 경우에만 연결됨)를 관리합니다.',
     schema: AdsConfigSchema,
+  }),
+  'review.config': defineSetting({
+    key: 'review.config',
+    module: 'M14',
+    title: 'Review queue pace',
+    titleKo: '검수 속도',
+    description: 'How many videos the review queue may play within 24 hours and the pause between two videos.',
+    descriptionKo: '검수함이 24시간 동안 틀어 볼 수 있는 곡 수와 곡 사이 쉬는 시간을 정합니다.',
+    schema: ReviewConfigSchema,
   }),
   'microphone.config': defineSetting({
     key: 'microphone.config',

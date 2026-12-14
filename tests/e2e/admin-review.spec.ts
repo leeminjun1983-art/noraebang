@@ -8,7 +8,7 @@ import { expect, openAdmin, test } from '../support/e2e';
 const SAMPLE_CHANNEL = 'UCfxplayertest';
 
 test.describe('review engine in the dashboard [F-M14-12]', () => {
-  test('register a channel for a country, see the numbers with its flag, review the queue on this device [F-M14-12] [F-M03-10]', async ({ page, admin, adminSession }) => {
+  test('register a channel for a country, see the numbers with its flag, review the queue on this device [F-M14-12] [F-M03-10] [F-M14-13]', async ({ page, admin, adminSession }) => {
     test.setTimeout(150_000);
     try {
       await openAdmin(page, adminSession);
@@ -42,6 +42,11 @@ test.describe('review engine in the dashboard [F-M14-12]', () => {
       await page.getByTestId('review-queue-start').click();
       const box = await page.getByTestId('review-queue-player').boundingBox();
       expect(box && box.width >= 200 && box.height >= 200).toBeTruthy();
+      // The run waits while less than half of the player is on screen, and goes on when it is back.
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      await expect(page.getByTestId('review-queue-held')).toBeVisible();
+      await page.getByTestId('review-queue-player').scrollIntoViewIfNeeded();
+      await expect(page.getByTestId('review-queue-held')).toHaveCount(0);
       await expect(page.getByTestId('review-queue-tap')).toBeVisible({ timeout: 60_000 });
       await page.getByTestId('fake-youtube-player').click();
       await page.getByTestId('review-queue-tap-play').click();
@@ -52,6 +57,12 @@ test.describe('review engine in the dashboard [F-M14-12]', () => {
       await expect(card.getByTestId('review-unverified')).toHaveText('0');
       await expect(card.getByTestId('review-refused')).toHaveText('8');
       await expect(card.getByTestId('review-rate')).toContainText('33%');
+      // The day's maximum and what is used of it are shown; the pace is the operator's setting.
+      await expect(page.getByTestId('review-queue-pace')).toHaveAttribute('data-done', '8');
+      await expect(page.getByTestId('review-queue-pace')).toHaveAttribute('data-max', '5000');
+      await expect(page.getByTestId('review-pace-daily')).toHaveValue('5000');
+      await expect(page.getByTestId('review-pace-gap')).toHaveValue('2');
+      await expect(page.getByTestId('review-channel-backlog')).toHaveCount(0);
       await page.getByTestId('review-queue-reload').click();
       await expect(page.getByTestId('review-queue-empty')).toBeVisible();
       await expect(page.locator('[data-testid="review-channel"]').getByText(/Warning: many refused|주의/)).toBeVisible();

@@ -117,6 +117,8 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   const search = new SearchService({
     db,
     playback: (video, country) => playback.own(video.videoId, country) ?? review?.lookup(video.videoId, country) ?? playback.hint(video.channelId, country),
+    // When the provider cannot answer, a search is answered from the reviewed channels' lists.
+    catalog: (query) => review?.catalog(query) ?? [],
     settings,
     apiUsage,
     errorLog,
@@ -126,7 +128,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     describeByLink: options.fetch || env.NODE_ENV !== 'test' ? (videoId) => fetchOEmbed(videoId, { fetch: options.fetch }) : undefined,
   });
 
-  review = new ReviewService({ db, now, search, playback });
+  review = new ReviewService({ db, now, search, playback, config: () => settings.get('review.config') });
 
   const ctx: ServerContext = {
     env,
