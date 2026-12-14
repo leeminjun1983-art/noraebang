@@ -44,6 +44,8 @@ test.describe('TV mode [M07]', () => {
     await tv.goto('/en/tv/');
     // The button has the focus: OK on the TV remote starts (and is the press browsers want before a video may play with sound).
     await expect(tv.getByTestId('tv-start-button')).toBeFocused();
+    // The button is focused as soon as the page is drawn; a key press counts once its script runs.
+    await expect(tv.getByTestId('tv-start')).toHaveAttribute('data-ready', 'true');
     await tv.keyboard.press('Enter');
     await expect(tv.getByTestId('tv')).toHaveAttribute('data-room', 'active');
     await expect(tv.getByTestId('room-connection')).toHaveAttribute('data-status', 'online');

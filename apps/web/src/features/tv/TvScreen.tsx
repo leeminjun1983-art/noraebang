@@ -216,6 +216,9 @@ function TvStart() {
   const connection = useRoom((state) => state.connection);
   const closedReason = useRoom((state) => state.closedReason);
   const failure = useRoom((state) => state.failure);
+  // The button is in the page before its script runs (and already has the focus): say when a press counts.
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
 
   const start = () => {
     const room = useRoom.getState();
@@ -229,7 +232,7 @@ function TvStart() {
   return (
     <>
       <AppHeader />
-      <main id="main" className="gk-tv-start" data-testid="tv-start">
+      <main id="main" className="gk-tv-start" data-testid="tv-start" data-ready={ready ? 'true' : 'false'}>
         <h1 className="font-display text-4xl font-bold">{t('tv.title')}</h1>
         <p className="max-w-2xl text-lg text-muted">{t('tv.hint')}</p>
         {configSettled && !enabled ? (
