@@ -1,33 +1,33 @@
 {
- "generatedAt": "2026-12-14T19:32:27.987Z",
- "codeVersion": "176c8373668f",
+ "generatedAt": "2026-12-14T20:09:47.903Z",
+ "codeVersion": "4372b002a61b",
  "appVersion": "0.1.0",
- "sourceFingerprint": "47970aea54271210",
+ "sourceFingerprint": "f0bcce2695253fe5",
  "steps": [
   {
    "name": "타입 검사 (typecheck)",
    "ok": true,
-   "durationMs": 10714
+   "durationMs": 9941
   },
   {
    "name": "코드 규칙 검사 (lint)",
    "ok": true,
-   "durationMs": 5756
+   "durationMs": 4963
   },
   {
    "name": "단위·통합 테스트 (vitest)",
    "ok": true,
-   "durationMs": 16370
+   "durationMs": 17525
   },
   {
    "name": "운영용 빌드 (build)",
    "ok": true,
-   "durationMs": 28552
+   "durationMs": 28731
   },
   {
    "name": "브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright)",
    "ok": true,
-   "durationMs": 1327226
+   "durationMs": 1318865
   },
   {
    "name": "실기기 검사 기록 확인 (device sign-offs)",
@@ -36,15 +36,15 @@
   }
  ],
  "totals": {
-  "tests": 1126,
-  "passed": 1126,
+  "tests": 1130,
+  "passed": 1130,
   "failed": 0,
   "skipped": 0
  },
  "counts": {
-  "pass": 172,
+  "pass": 174,
   "fail": 0,
-  "not_run": 0,
+  "not_run": 1,
   "needs_external": 7,
   "needs_device": 25
  },
@@ -1482,6 +1482,27 @@
    ]
   },
   {
+   "id": "F-M02-16",
+   "kind": "feature",
+   "module": "M02",
+   "title": {
+    "ko": "YouTube API를 쓸 수 없을 때(키 없음·할당량 소진·장애) 검수 엔진 목록에서 제목이 맞는 영상으로 검색에 답하고 일부 결과임을 알린다. 30일 동안 새로 확인하지 못한 제목 등 API 자료는 지우고, 검수 결과는 남긴다",
+    "en": "While the YouTube API cannot be asked (no key, quota used up, failure) a search is answered from the review engine's lists by title and marked as partial. Titles and other API data not refreshed for 30 days are deleted; review results stay"
+   },
+   "status": "not_run",
+   "note": "로직 테스트만 통과 — 화면(브라우저) 검증 테스트가 아직 없음 / logic tests pass, but there is no passing browser test yet",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/review.test.ts",
+     "title": "review engine [F-M14-12] › answers a search from the reviewed lists while the provider cannot be asked; unrefreshed titles go after 30 days, results stay [F-M02-16]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
    "id": "F-M03-01",
    "kind": "feature",
    "module": "M03",
@@ -2126,7 +2147,7 @@
     {
      "runner": "playwright",
      "file": "tests/e2e/admin-review.spec.ts",
-     "title": "review engine in the dashboard [F-M14-12] › register a channel for a country, see the numbers with its flag, review the queue on this device [F-M14-12] [F-M03-10]",
+     "title": "review engine in the dashboard [F-M14-12] › register a channel for a country, see the numbers with its flag, review the queue on this device [F-M14-12] [F-M03-10] [F-M14-13]",
      "status": "passed"
     }
    ]
@@ -8338,15 +8359,65 @@
      "status": "passed"
     },
     {
+     "runner": "vitest",
+     "file": "tests/integration/review.test.ts",
+     "title": "review engine [F-M14-12] › lists the newest 200 videos at once and the back catalog at the next run; uploads in between still count as new [F-M14-13]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/review.test.ts",
+     "title": "review engine [F-M14-12] › takes no more operator results than the daily maximum of the settings [F-M14-13]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/review.test.ts",
+     "title": "review engine [F-M14-12] › answers a search from the reviewed lists while the provider cannot be asked; unrefreshed titles go after 30 days, results stay [F-M02-16]",
+     "status": "passed"
+    },
+    {
      "runner": "playwright",
      "file": "tests/e2e/admin-review.spec.ts",
-     "title": "review engine in the dashboard [F-M14-12] › register a channel for a country, see the numbers with its flag, review the queue on this device [F-M14-12] [F-M03-10]",
+     "title": "review engine in the dashboard [F-M14-12] › register a channel for a country, see the numbers with its flag, review the queue on this device [F-M14-12] [F-M03-10] [F-M14-13]",
      "status": "passed"
     },
     {
      "runner": "playwright",
      "file": "tests/e2e/admin-review.spec.ts",
      "title": "review engine in the dashboard [F-M14-12] › a wrong entry is explained and nothing is registered [F-M14-12]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M14-13",
+   "kind": "feature",
+   "module": "M14",
+   "title": {
+    "ko": "검수 범위와 속도: 채널마다 최신 5,000곡까지 목록에 올리고, 검수함은 미검수가 없어질 때까지 이어서 진행한다. 하루 최대 곡 수와 곡 사이 간격은 운영자 설정이며 서버가 하루 최대를 지킨다. 플레이어가 화면에 절반 이상 보이지 않으면 기다린다",
+    "en": "Review scope and pace: up to the newest 5,000 videos per channel are listed and the queue goes on until nothing is unverified. The daily maximum and the pause between videos are operator settings; the server keeps the maximum. The run waits while less than half of the player is on screen"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/review.test.ts",
+     "title": "review engine [F-M14-12] › lists the newest 200 videos at once and the back catalog at the next run; uploads in between still count as new [F-M14-13]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/review.test.ts",
+     "title": "review engine [F-M14-12] › takes no more operator results than the daily maximum of the settings [F-M14-13]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/admin-review.spec.ts",
+     "title": "review engine in the dashboard [F-M14-12] › register a channel for a country, see the numbers with its flag, review the queue on this device [F-M14-12] [F-M03-10] [F-M14-13]",
      "status": "passed"
     }
    ]
@@ -9661,6 +9732,26 @@
      "runner": "playwright",
      "file": "tests/e2e/karaoke.spec.ts",
      "title": "reservation queue [M04] › damaged saved data starts an empty queue instead of breaking the page [F-M17-05]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M17-06",
+   "kind": "feature",
+   "module": "M17",
+   "title": {
+    "ko": "설정에서 서버에 남는 정보와 남지 않는 정보, YouTube 공식 API·플레이어 사용을 안내하고 YouTube 서비스 약관·Google 개인정보처리방침으로 연결한다",
+    "en": "The settings say what the server keeps and does not keep, that the official YouTube API and player are used, and link to the YouTube Terms of Service and the Google Privacy Policy"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/foundation.spec.ts",
+     "title": "settings and resilience [M17][M18] › the settings say what is kept and link to the YouTube terms and the Google privacy policy [F-M17-06]",
      "status": "passed"
     }
    ]
@@ -11411,6 +11502,12 @@
   },
   {
    "runner": "vitest",
+   "file": "packages/microphone/src/microphone.test.ts",
+   "title": "M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
    "file": "packages/lyrics/src/api.test.ts",
    "title": "reading the lyrics answer of the server › keeps a well-formed answer as it is",
    "status": "passed"
@@ -11681,12 +11778,6 @@
   },
   {
    "runner": "vitest",
-   "file": "packages/microphone/src/microphone.test.ts",
-   "title": "M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
    "file": "packages/queue/src/queue.test.ts",
    "title": "M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not",
    "status": "passed"
@@ -11817,6 +11908,7 @@
   "ok": true,
   "blockers": [],
   "warnings": [
+   "핵심이 아닌 기능 1개에 아직 통과한 테스트가 없음 / 1 non-core feature(s) have no passing test yet",
    "외부 서비스·계약이 필요한 항목 7개 / 7 item(s) need an external service or contract",
    "실제 기기 확인이 남은 항목 25개 / 25 item(s) still need a real-device check"
   ]

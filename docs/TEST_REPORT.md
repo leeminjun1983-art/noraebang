@@ -2,8 +2,8 @@
 
 > 이 문서는 자동으로 만들어집니다 (`pnpm qa`). 직접 고치지 마세요 — 다음 검수 때 덮어씁니다.
 
-- 검수 시각: 2026-12-14T19:32:27.987Z
-- 코드 버전: `176c8373668f` (소스 지문 `47970aea54271210`)
+- 검수 시각: 2026-12-14T20:09:47.903Z
+- 코드 버전: `4372b002a61b` (소스 지문 `f0bcce2695253fe5`)
 - 앱 버전: 0.1.0
 - **배포 판정: ✅ 배포 가능**
 
@@ -13,24 +13,24 @@
 
 | 단계 | 결과 | 소요 시간 | 비고 |
 | --- | --- | --- | --- |
-| 타입 검사 (typecheck) | ✅ 성공 | 10.7초 |  |
-| 코드 규칙 검사 (lint) | ✅ 성공 | 5.8초 |  |
-| 단위·통합 테스트 (vitest) | ✅ 성공 | 16.4초 |  |
-| 운영용 빌드 (build) | ✅ 성공 | 28.6초 |  |
-| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1327.2초 |  |
+| 타입 검사 (typecheck) | ✅ 성공 | 9.9초 |  |
+| 코드 규칙 검사 (lint) | ✅ 성공 | 5.0초 |  |
+| 단위·통합 테스트 (vitest) | ✅ 성공 | 17.5초 |  |
+| 운영용 빌드 (build) | ✅ 성공 | 28.7초 |  |
+| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1318.9초 |  |
 | 실기기 검사 기록 확인 (device sign-offs) | ✅ 성공 | 0.0초 |  |
 
 ## 2. 자동 테스트 합계
 
-전체 1126건 — 통과 1126 · 실패 0 · 건너뜀 0
+전체 1130건 — 통과 1130 · 실패 0 · 건너뜀 0
 
 ## 3. 항목별 판정 합계
 
 | 판정 | 건수 |
 | --- | --- |
-| ✅ 통과 | 172 |
+| ✅ 통과 | 174 |
 | ❌ 실패 | 0 |
-| ⬜ 미실행 | 0 |
+| ⬜ 미실행 | 1 |
 | 🔑 외부 서비스 설정 필요 | 7 |
 | 📱 실기기 검사 필요 | 25 |
 
@@ -39,7 +39,7 @@
 | 모듈 | 이름 | 개발 단계 | 기능 수 | 통과 | 실패 | 미실행 | 외부 설정 필요 | 실기기 필요 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | M01 | 국가·언어 자동 감지 | 1단계 | 5 | 5 | 0 | 0 | 0 | 1 |
-| M02 | 글로벌 노래 검색 | 2단계 | 15 | 15 | 0 | 0 | 2 | 1 |
+| M02 | 글로벌 노래 검색 | 2단계 | 16 | 15 | 0 | 1 | 2 | 1 |
 | M03 | YouTube 영상 재생 | 2단계 | 10 | 10 | 0 | 0 | 0 | 6 |
 | M04 | 예약 대기열 | 2단계 | 9 | 9 | 0 | 0 | 0 | 1 |
 | M05 | 원어 가사·싱크 | 3단계 | 9 | 9 | 0 | 0 | 1 | 1 |
@@ -51,10 +51,10 @@
 | M11 | 디자인 스킨 | 1단계 | 6 | 6 | 0 | 0 | 0 | 1 |
 | M12 | 댄스 코치 | 5단계 | 13 | 13 | 0 | 0 | 1 | 1 |
 | M13 | 댄스 캐릭터 | 5단계 | 5 | 5 | 0 | 0 | 0 | 1 |
-| M14 | 관리자 대시보드 | 1단계 | 12 | 12 | 0 | 0 | 0 | 0 |
+| M14 | 관리자 대시보드 | 1단계 | 13 | 13 | 0 | 0 | 0 | 0 |
 | M15 | 광고·수익화 | 6단계 | 4 | 4 | 0 | 0 | 1 | 0 |
 | M16 | 자동 검수·테스트 | 7단계 | 6 | 6 | 0 | 0 | 0 | 0 |
-| M17 | 사용자 설정·즐겨찾기·최근 기록 | 1단계 | 5 | 5 | 0 | 0 | 0 | 0 |
+| M17 | 사용자 설정·즐겨찾기·최근 기록 | 1단계 | 6 | 6 | 0 | 0 | 0 | 0 |
 | M18 | 오류 로그·성능·보안 | 1단계 | 8 | 8 | 0 | 0 | 0 | 0 |
 | M19 | 배포·업데이트·버전 | 7단계 | 6 | 6 | 0 | 0 | 1 | 1 |
 
@@ -64,6 +64,7 @@
 
 참고 사항:
 
+- 핵심이 아닌 기능 1개에 아직 통과한 테스트가 없음 / 1 non-core feature(s) have no passing test yet
 - 외부 서비스·계약이 필요한 항목 7개 / 7 item(s) need an external service or contract
 - 실제 기기 확인이 남은 항목 25개 / 25 item(s) still need a real-device check
 
@@ -102,6 +103,7 @@
 | F-M02-13 | 검색어를 몇 글자만 입력해도 추천 검색어를 보여준다 (초성 검색 포함, 글자마다 YouTube에 묻지 않음) |  | ✅ 통과 | 13건 |  |
 | F-M02-14 | 실제 재생 결과를 기록해 재생되는 영상·채널을 위로, 실제로 거부된 영상은 "이 사이트에서 재생 불가"로 맨 아래에, 채널로만 추정되는 영상은 "막혔을 수 있음"으로 그 위에 재생 버튼과 함께 둔다 |  | ✅ 통과 | 17건 |  |
 | F-M02-15 | 검색·가사를 불러오지 못한 원인(서버에 연결할 수 없음 등)을 구분해 알려준다 |  | ✅ 통과 | 3건 |  |
+| F-M02-16 | YouTube API를 쓸 수 없을 때(키 없음·할당량 소진·장애) 검수 엔진 목록에서 제목이 맞는 영상으로 검색에 답하고 일부 결과임을 알린다. 30일 동안 새로 확인하지 못한 제목 등 API 자료는 지우고, 검수 결과는 남긴다 |  | ⬜ 미실행 | 1건 | 로직 테스트만 통과 — 화면(브라우저) 검증 테스트가 아직 없음 |
 
 ### M03 YouTube 영상 재생
 
@@ -263,7 +265,8 @@
 | F-M14-09 | 서비스 상태·API 사용량·배포 버전을 표시한다 |  | ✅ 통과 | 4건 |  |
 | F-M14-10 | 검색·발음·가사·안무·캐릭터·광고 설정을 관리자 화면에서 관리한다 |  | ✅ 통과 | 12건 |  |
 | F-M14-11 | 운영자가 열려 있는 룸을 확인·종료하고 룸 제한 값을 관리한다 |  | ✅ 통과 | 3건 |  |
-| F-M14-12 | 검수 엔진: 운영자가 나라별로 채널을 등록하면 새 영상을 하루 한 번 공식 API로 가져오고, YouTube가 표시한 퍼가기 금지·지역 제한을 나라별로 적용하며, 그 나라의 실제 플레이어(손님 또는 운영자 기기)가 재생한 영상만 검수 완료로 올린다. 삭제·비공개 영상은 빼고, 나라별 국기와 검수 완료·미검수·거부 수를 보여준다 |  | ✅ 통과 | 9건 |  |
+| F-M14-12 | 검수 엔진: 운영자가 나라별로 채널을 등록하면 새 영상을 하루 한 번 공식 API로 가져오고, YouTube가 표시한 퍼가기 금지·지역 제한을 나라별로 적용하며, 그 나라의 실제 플레이어(손님 또는 운영자 기기)가 재생한 영상만 검수 완료로 올린다. 삭제·비공개 영상은 빼고, 나라별 국기와 검수 완료·미검수·거부 수를 보여준다 |  | ✅ 통과 | 12건 |  |
+| F-M14-13 | 검수 범위와 속도: 채널마다 최신 5,000곡까지 목록에 올리고, 검수함은 미검수가 없어질 때까지 이어서 진행한다. 하루 최대 곡 수와 곡 사이 간격은 운영자 설정이며 서버가 하루 최대를 지킨다. 플레이어가 화면에 절반 이상 보이지 않으면 기다린다 |  | ✅ 통과 | 3건 |  |
 
 ### M15 광고·수익화
 
@@ -294,6 +297,7 @@
 | F-M17-03 | 최근 재생·최근 검색 |  | ✅ 통과 | 6건 |  |
 | F-M17-04 | 설정을 초기화할 수 있다 |  | ✅ 통과 | 1건 |  |
 | F-M17-05 | 저장된 데이터가 손상돼도 앱이 정상 동작한다 |  | ✅ 통과 | 2건 |  |
+| F-M17-06 | 설정에서 서버에 남는 정보와 남지 않는 정보, YouTube 공식 API·플레이어 사용을 안내하고 YouTube 서비스 약관·Google 개인정보처리방침으로 연결한다 |  | ✅ 통과 | 1건 |  |
 
 ### M18 오류 로그·성능·보안
 
@@ -439,6 +443,7 @@
 | packages/dance-coach/src/song.test.ts | tempo › starts a new count after a pause | passed |
 | packages/dance-coach/src/song.test.ts | tempo › carries the position of the video on between two readings | passed |
 | packages/dance-coach/src/song.test.ts | practice › does not count waiting in a gap as practice | passed |
+| packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
 | packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › keeps a well-formed answer as it is | passed |
 | packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › readings are kept only where they can be drawn above the words | passed |
 | packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered | passed |
@@ -484,7 +489,6 @@
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › ウィンク → winku / 윙쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › つづく → tsuzuku / 츠즈쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | operator corrections and unreadable words › a word the dictionary cannot read stays as written and is reported | passed |
-| packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
 | packages/queue/src/queue.test.ts | M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › lists a channel's most viewed videos over two pages, most viewed first, without filtering by embedding | passed |
