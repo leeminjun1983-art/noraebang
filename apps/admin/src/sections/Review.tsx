@@ -1,0 +1,502 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Badge, Button, EmptyState, Notice, Panel } from '@gk/ui';
+import type { PlayTestOutcome } from '@gk/youtube-player';
+import { ConfirmButton } from '@/components/fields';
+import { Loadable, SectionHeader, useAdminData } from '@/components/Loadable';
+import { adminApi } from '@/lib/api';
+import { formatDateTime, useAdminLang, useTx, type AdminLang } from '@/lib/tx';
+import { usePlayRunner } from '@/lib/usePlayRunner';
+import { KY_CHANNEL, parsePlayTestSource } from './PlayTest';
+
+interface Counts {
+  total: number;
+  verified: number;
+  unverified: number;
+  refused: number;
+  newToday: number;
+}
+
+export interface ReviewPayload {
+  provider: { configured: boolean; sample: boolean };
+  lastRunAt: number | null;
+  totals: Counts;
+  countries: Array<Counts & { country: string; channels: number }>;
+  channels: Array<Counts & { channelId: string; title: string; country: string; gone: number; lastSyncedAt: number | null; lastError: string; warning: boolean }>;
+  candidates: Array<{ channelId: string; country: string; okVideos: number }>;
+}
+
+interface QueuePayload {
+  country: string;
+  total: number;
+  videos: Array<{ videoId: string; title: string; channelId: string; channelTitle: string; durationSec: number | null; addedAt: number; isNew: boolean }>;
+}
+
+/** The flag of a country as two regional-indicator characters (shown as letters where a system has no flag pictures). */
+export function flagOf(country: string): string {
+  const code = country.toUpperCase();
+  return /^[A-Z]{2}$/.test(code) ? String.fromCodePoint(...[...code].map((letter) => 0x1f1e6 + letter.charCodeAt(0) - 65)) : '';
+}
+
+export function countryName(country: string, lang: AdminLang): string {
+  try {
+    return new Intl.DisplayNames([lang], { type: 'region' }).of(country.toUpperCase()) ?? country;
+  } catch {
+    return country;
+  }
+}
+
+/** Flag, name and code of a country — the name is always written out, the flag is decoration. */
+export function CountryLabel({ country, lang }: { country: string; lang: AdminLang }) {
+  return (
+    <span className="inline-flex items-center gap-1.5" data-testid="country-label" data-country={country}>
+      <span aria-hidden="true">{flagOf(country)}</span>
+      <span>{countryName(country, lang)}</span>
+      <span className="text-xs text-muted">{country}</span>
+    </span>
+  );
+}
+
+const percent = (part: number, total: number) => (total > 0 ? Math.round((part / total) * 100) : 0);
+
+/** Verified / unverified / refused as one bar, with the numbers next to it. */
+export function ReviewBar({ counts }: { counts: Counts }) {
+  const tx = useTx();
+  const width = (value: number) => `${counts.total > 0 ? (value / counts.total) * 100 : 0}%`;
+  return (
+    <div>
+      <div className="flex h-2.5 w-full overflow-hidden rounded-skin-pill bg-surface-alt" role="img" aria-label={tx(`검수율 ${percent(counts.verified, counts.total)}%`, `${percent(counts.verified, counts.total)}% verified`)}>
+        <span className="bg-success" style={{ width: width(counts.verified) }} />
+        <span className="bg-warning" style={{ width: width(counts.unverified) }} />
+        <span className="bg-danger" style={{ width: width(counts.refused) }} />
+      </div>
+      <p className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-sm">
+        <span>
+          <span className="text-success">●</span> {tx('검수 완료', 'Verified')} <b className="tabular-nums" data-testid="review-verified">{counts.verified}</b>
+        </span>
+        <span>
+          <span className="text-warning">●</span> {tx('미검수', 'Unverified')} <b className="tabular-nums" data-testid="review-unverified">{counts.unverified}</b>
+        </span>
+        <span>
+          <span className="text-danger">●</span> {tx('거부', 'Refused')} <b className="tabular-nums" data-testid="review-refused">{counts.refused}</b>
+        </span>
+      </p>
+    </div>
+  );
+}
+
+const SYNC_ERRORS: Record<string, [string, string]> = {
+  budget: ['오늘 할당량 예산을 다 써서 읽지 못함', 'not read: today’s quota budget is used up'],
+  paused: ['검색 제공자가 잠시 멈춰 있어 읽지 못함', 'not read: the search provider is paused'],
+  not_configured: ['검색 제공자가 연결되지 않음', 'the search provider is not connected'],
+  channel_not_found: ['채널을 찾을 수 없음', 'channel not found'],
+};
+
+/** The device's country as far as the browser tells (the region of its language setting). */
+function deviceCountry(): string {
+  try {
+    const region = new Intl.Locale(navigator.language).maximize().region;
+    return region && /^[A-Z]{2}$/.test(region) ? region : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Review engine. Registered channels are read once a day for new uploads; a video counts as
+ * verified in a country once a real player there played it — a visitor's, or this device through
+ * the queue below. Nothing is ever shown as verified without that.
+ */
+export function ReviewSection() {
+  const tx = useTx();
+  const { lang } = useAdminLang();
+  const state = useAdminData<ReviewPayload>('/review');
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const act = async (work: () => Promise<string | null>) => {
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      setMessage(await work());
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+      await state.reload();
+    }
+  };
+
+  const run = () =>
+    act(async () => {
+      const result = await adminApi<{ channels: number; newVideos: number }>('/review/run', { method: 'POST' });
+      return tx(`채널 ${result.channels}개를 읽었고 새 영상 ${result.newVideos}곡을 찾았습니다.`, `${result.channels} channels read, ${result.newVideos} new videos found.`);
+    });
+
+  return (
+    <div>
+      <SectionHeader
+        title={tx('검수 엔진', 'Review engine')}
+        description={tx(
+          '등록한 채널의 새 영상을 하루 한 번 YouTube 공식 API로 가져오고, 나라별로 실제 플레이어에서 재생된 것만 "검수 완료"로 올립니다. 검수 완료 영상이 검색에서 먼저 나오고, 미검수는 뒤로, 거부된 것은 맨 끝으로 갑니다.',
+          'New uploads of the registered channels are read once a day through the official YouTube API. A video is “verified” for a country only after a real player there played it. Verified videos come first in search, unverified ones after them, refused ones last.',
+        )}
+        actions={
+          <Button icon="restart" onClick={() => void run()} disabled={busy} data-testid="review-run">
+            {tx('지금 새 영상 가져오기', 'Read new uploads now')}
+          </Button>
+        }
+      />
+      {message ? (
+        <Notice tone="success" className="mb-4" testId="review-message">
+          {message}
+        </Notice>
+      ) : null}
+      {error ? (
+        <Notice tone="danger" className="mb-4" testId="review-error">
+          {error}
+        </Notice>
+      ) : null}
+      <Loadable state={state}>
+        {(data) => (
+          <div className="flex flex-col gap-4">
+            {data.provider.sample ? (
+              <Notice tone="warning" testId="review-sample">
+                {tx('샘플 데이터입니다. 실제 YouTube 채널이 아닙니다.', 'Sample data — not real YouTube channels.')}
+              </Notice>
+            ) : null}
+            {!data.provider.configured ? <Notice tone="warning">{tx('검색 제공자(YouTube Data API)가 연결되지 않아 새 영상을 가져올 수 없습니다.', 'The search provider (YouTube Data API) is not connected: new uploads cannot be read.')}</Notice> : null}
+
+            <ReviewToday data={data} />
+            <CountryCards data={data} lang={lang} />
+            <ReviewQueue data={data} lang={lang} onRecorded={() => void state.reload()} />
+            <Channels data={data} lang={lang} busy={busy} act={act} />
+            <Candidates data={data} lang={lang} />
+          </div>
+        )}
+      </Loadable>
+    </div>
+  );
+}
+
+/** "Today": what came in and what is waiting. Also shown on the first page of the dashboard. */
+export function ReviewToday({ data }: { data: ReviewPayload }) {
+  const tx = useTx();
+  const { lang } = useAdminLang();
+  if (data.channels.length === 0) return null;
+  return (
+    <Notice tone={data.totals.unverified > 0 ? 'info' : 'success'} title={tx('오늘의 검수', 'Review today')} testId="review-today">
+      <span data-testid="review-today-text" data-new={data.totals.newToday} data-unverified={data.totals.unverified}>
+        {tx(
+          `새 영상 ${data.totals.newToday}곡 · 미검수 ${data.totals.unverified}곡 · 검수 완료 ${data.totals.verified}곡 (전체 ${data.totals.total}곡, 검수율 ${percent(data.totals.verified, data.totals.total)}%)`,
+          `${data.totals.newToday} new · ${data.totals.unverified} unverified · ${data.totals.verified} verified (${data.totals.total} in all, ${percent(data.totals.verified, data.totals.total)}% verified)`,
+        )}
+      </span>
+      <span className="mt-1 block text-xs text-muted">
+        {tx('마지막 수집', 'Last run')}: {data.lastRunAt ? formatDateTime(data.lastRunAt, lang) : tx('서버 시작 후 아직 없음', 'none since the server started')}
+      </span>
+    </Notice>
+  );
+}
+
+function CountryCards({ data, lang }: { data: ReviewPayload; lang: AdminLang }) {
+  const tx = useTx();
+  if (data.countries.length === 0) {
+    return <EmptyState icon="globe" title={tx('등록된 채널이 없습니다', 'No channels registered')} body={tx('아래에서 채널을 등록하면 나라별 검수 현황이 여기에 나옵니다.', 'Register a channel below and the review state per country appears here.')} testId="review-empty" />;
+  }
+  return (
+    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" data-testid="review-countries">
+      {data.countries.map((entry) => (
+        <Panel key={entry.country} testId="review-country">
+          <div className="flex flex-col gap-2 p-4" data-country={entry.country}>
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-display text-lg font-bold">
+                <CountryLabel country={entry.country} lang={lang} />
+              </h2>
+              <span className="text-sm text-muted">
+                {tx(`채널 ${entry.channels}개 · ${entry.total}곡`, `${entry.channels} channels · ${entry.total} videos`)}
+              </span>
+            </div>
+            <p className="font-display text-2xl font-bold tabular-nums" data-testid="review-rate">
+              {percent(entry.verified, entry.total)}%<span className="ms-2 text-sm font-normal text-muted">{tx('검수율', 'verified')}</span>
+            </p>
+            <ReviewBar counts={entry} />
+            {entry.newToday > 0 ? <Badge tone="primary">{tx(`오늘 새 영상 ${entry.newToday}곡`, `${entry.newToday} new today`)}</Badge> : null}
+          </div>
+        </Panel>
+      ))}
+    </div>
+  );
+}
+
+/** The review queue: unverified videos of one country, played on this device. */
+function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: AdminLang; onRecorded: () => void }) {
+  const tx = useTx();
+  const countries = useMemo(() => data.countries.map((entry) => entry.country), [data.countries]);
+  const [country, setCountry] = useState('');
+  const [queue, setQueue] = useState<QueuePayload | null>(null);
+  const [results, setResults] = useState<Record<string, PlayTestOutcome>>({});
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (country && countries.includes(country)) return;
+    const here = deviceCountry();
+    setCountry(countries.includes(here) ? here : (countries[0] ?? ''));
+  }, [countries, country]);
+
+  const load = useCallback(async (where: string) => {
+    if (!where) return;
+    try {
+      setQueue(await adminApi<QueuePayload>(`/review/queue?country=${where}&limit=100`));
+      setResults({});
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  }, []);
+  useEffect(() => {
+    void load(country);
+  }, [country, load]);
+
+  const videos = useMemo(() => queue?.videos ?? [], [queue]);
+  const onResult = useCallback(
+    (videoId: string, outcome: PlayTestOutcome) => {
+      setResults((previous) => ({ ...previous, [videoId]: outcome }));
+      // "No verdict" proves nothing: the video stays in the queue.
+      if (outcome.verdict === 'unknown') return;
+      adminApi('/review/results', { method: 'POST', body: { country, results: [{ videoId, verdict: outcome.verdict === 'played' ? 'verified' : 'refused', code: outcome.ytCode !== null ? `YT_${outcome.ytCode}` : '' }] } }).then(
+        () => undefined,
+        (cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)),
+      );
+    },
+    [country],
+  );
+  const runner = usePlayRunner({ videos, isDone: (videoId) => !!results[videoId], onResult, locale: lang });
+  const tested = Object.keys(results).length;
+  const left = videos.length - tested;
+  const wasRunning = runner.running;
+  useEffect(() => {
+    // The batch is through: the numbers above are read again.
+    if (!wasRunning && tested > 0) onRecorded();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wasRunning]);
+
+  if (countries.length === 0) return null;
+  return (
+    <Panel title={tx('검수함 — 이 기기에서 틀어 보기', 'Review queue — play on this device')} testId="review-queue">
+      <div className="flex flex-col gap-3 p-4">
+        <p className="text-sm text-muted">
+          {tx(
+            '미검수 영상을 이 기기의 YouTube 공식 플레이어로 한 곡씩 몇 초만 틀어 보고 결과를 기록합니다. 결과는 아래에서 고른 나라의 검수로 기록되므로, 이 기기가 지금 실제로 있는 나라를 고르세요. 다른 나라는 그 나라 손님이 재생하면 자동으로 검수됩니다.',
+            'Plays unverified videos one by one for a few seconds in the official YouTube player on this device and records the result. It is recorded for the country chosen below, so choose the country this device is really in. Other countries are verified automatically when visitors there play the videos.',
+          )}
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-2 text-sm">
+            <span>{tx('이 기기가 있는 나라', 'Country of this device')}</span>
+            <select className="min-h-11 rounded-skin-md border border-line bg-surface-alt px-2 text-fg" value={country} onChange={(event) => setCountry(event.target.value)} disabled={runner.running} data-testid="review-queue-country">
+              {countries.map((code) => (
+                <option key={code} value={code}>
+                  {flagOf(code)} {countryName(code, lang)} ({code})
+                </option>
+              ))}
+            </select>
+          </label>
+          <span className="text-sm" data-testid="review-queue-total" data-total={queue?.total ?? 0}>
+            {tx(`미검수 ${queue?.total ?? 0}곡`, `${queue?.total ?? 0} unverified`)}
+            {queue && queue.total > videos.length ? tx(` (이번에 ${videos.length}곡)`, ` (${videos.length} this time)`) : ''}
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {runner.running ? (
+            <Button onClick={runner.stop} data-testid="review-queue-stop">
+              {tx('멈춤', 'Stop')}
+            </Button>
+          ) : (
+            <Button variant="primary" icon="play" onClick={runner.start} disabled={left === 0} data-testid="review-queue-start">
+              {tested > 0 && left > 0 ? tx('이어서 검수', 'Continue') : tx('검수 시작', 'Start reviewing')}
+            </Button>
+          )}
+          <Button onClick={() => void load(country)} disabled={runner.running} data-testid="review-queue-reload">
+            {tx('목록 새로 고침', 'Reload the list')}
+          </Button>
+        </div>
+        {error ? (
+          <Notice tone="danger" testId="review-queue-error">
+            {error}
+          </Notice>
+        ) : null}
+        {runner.running ? (
+          <Notice tone="info" testId="review-queue-running">
+            {tx('검수 중입니다. 화면을 켜 두고 이 화면을 벗어나지 마세요. YouTube 광고가 나오면 그대로 두세요.', 'Reviewing. Keep the screen on and stay on this page. If YouTube shows an ad, leave it as it is.')}
+          </Notice>
+        ) : null}
+        {runner.needTap ? (
+          <Notice
+            tone="warning"
+            testId="review-queue-tap"
+            action={
+              <Button variant="primary" onClick={runner.play} data-testid="review-queue-tap-play">
+                {tx('재생', 'Play')}
+              </Button>
+            }
+          >
+            {tx('브라우저가 자동 재생을 막았습니다. 아래 영상 화면을 한 번 눌러 재생해 주세요.', 'The browser did not start playback by itself. Tap the video below once to play it.')}
+          </Notice>
+        ) : null}
+        {/* The official player, unmodified and fully visible (at least 200 × 200 px). */}
+        <div className={runner.running ? 'aspect-video min-h-[200px] w-full max-w-2xl overflow-hidden rounded-skin-md bg-black' : 'hidden'} data-testid="review-queue-player" data-video={runner.currentId ?? ''}>
+          <div ref={runner.container} className="h-full w-full" />
+        </div>
+        {videos.length > 0 ? (
+          <ul className="flex flex-col divide-y divide-line" data-testid="review-queue-list">
+            {videos.map((video) => {
+              const outcome = results[video.videoId];
+              return (
+                <li key={video.videoId} className={`flex items-start justify-between gap-3 py-2 ${video.videoId === runner.currentId ? 'bg-surface-alt' : ''}`} data-testid="review-queue-item" data-video={video.videoId} data-verdict={outcome?.verdict ?? 'none'}>
+                  <span className="min-w-0 text-sm">
+                    <span className="break-words">{video.title}</span>
+                    {video.isNew ? <Badge tone="primary" className="ms-2">{tx('새 영상', 'New')}</Badge> : null}
+                    <span className="block text-xs text-muted">{video.channelTitle}</span>
+                  </span>
+                  <span className="shrink-0">
+                    {outcome ? (
+                      <Badge tone={outcome.verdict === 'played' ? 'success' : outcome.verdict === 'refused' ? 'danger' : 'warning'}>
+                        {outcome.verdict === 'played' ? tx('검수 완료', 'Verified') : outcome.verdict === 'refused' ? `${tx('거부', 'Refused')}${outcome.ytCode !== null ? ` ${outcome.ytCode}` : ''}` : tx('판정 불가', 'No verdict')}
+                      </Badge>
+                    ) : video.videoId === runner.currentId ? (
+                      <Badge tone="primary">{tx('재생 중…', 'Playing…')}</Badge>
+                    ) : null}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted" data-testid="review-queue-empty">
+            {tx('이 나라에는 미검수 영상이 없습니다.', 'No unverified videos for this country.')}
+          </p>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+function Channels({ data, lang, busy, act }: { data: ReviewPayload; lang: AdminLang; busy: boolean; act: (work: () => Promise<string | null>) => Promise<void> }) {
+  const tx = useTx();
+  const [source, setSource] = useState('');
+  const [country, setCountry] = useState('KR');
+  const code = country.trim().toUpperCase();
+  const valid = /^[A-Z]{2}$/.test(code);
+
+  const add = () =>
+    act(async () => {
+      const parsed = parsePlayTestSource(source);
+      if (!parsed) throw new Error(tx('채널 ID(UC로 시작) 또는 그 채널 영상의 주소를 넣어 주세요.', 'Enter a channel id (starts with UC) or the address of one of the channel’s videos.'));
+      const answer = await adminApi<{ channel: { title: string; channelId: string } }>('/review/channels', { method: 'POST', body: { ...parsed, country: code } });
+      setSource('');
+      return tx(`"${answer.channel.title || answer.channel.channelId}" 채널을 등록했습니다.`, `Channel “${answer.channel.title || answer.channel.channelId}” registered.`);
+    });
+  const remove = (channelId: string) =>
+    act(async () => {
+      await adminApi(`/review/channels/${channelId}`, { method: 'DELETE' });
+      return tx('채널을 등록부에서 뺐습니다.', 'Channel removed.');
+    });
+
+  return (
+    <Panel title={tx('채널 등록부', 'Registered channels')} testId="review-channels">
+      <div className="flex flex-col gap-3 p-4">
+        <div className="flex flex-wrap items-end gap-2">
+          <label className="flex min-w-0 flex-1 basis-64 flex-col gap-1 text-sm">
+            <span className="font-semibold">{tx('채널 ID 또는 그 채널 영상의 주소', 'Channel id, or the address of one of its videos')}</span>
+            <input className="min-h-11 rounded-skin-md border border-line bg-surface-alt px-3 font-mono text-base text-fg" value={source} onChange={(event) => setSource(event.target.value)} spellCheck={false} autoComplete="off" data-testid="review-channel-source" />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="font-semibold">{tx('나라 (2글자)', 'Country (2 letters)')}</span>
+            <span className="flex items-center gap-2">
+              <input className="min-h-11 w-20 rounded-skin-md border border-line bg-surface-alt px-3 font-mono text-base uppercase text-fg" value={country} maxLength={2} onChange={(event) => setCountry(event.target.value)} data-testid="review-channel-country" />
+              <span className="text-sm" data-testid="review-channel-country-name">
+                {valid ? `${flagOf(code)} ${countryName(code, lang)}` : tx('예: KR, JP, US', 'e.g. KR, JP, US')}
+              </span>
+            </span>
+          </label>
+          <Button variant="primary" icon="plus" onClick={() => void add()} disabled={busy || !source.trim() || !valid} data-testid="review-channel-add">
+            {tx('등록', 'Register')}
+          </Button>
+        </div>
+        <div>
+          <Button
+            size="sm"
+            onClick={() => {
+              setSource(KY_CHANNEL);
+              setCountry('KR');
+            }}
+            data-testid="review-preset-ky"
+          >
+            {tx('금영 노래방 공식 채널 채우기', 'Fill in: Kumyoung official channel')}
+          </Button>
+        </div>
+        <p className="text-sm text-muted">
+          {tx(
+            '등록하면 최신 영상 200개까지 가져오고, 이후 하루 한 번 새 영상을 확인합니다(채널당 하루 할당량 약 3 단위). 무료 서버는 쉬는 동안 돌지 않으므로 그날 처음 접속할 때 실행됩니다.',
+            'Registering reads up to 200 of the newest videos; after that new uploads are checked once a day (about 3 quota units per channel and day). A free server does not run while it sleeps, so the run happens at the first visit of the day.',
+          )}
+        </p>
+        {data.channels.length > 0 ? (
+          <ul className="flex flex-col divide-y divide-line">
+            {data.channels.map((channel) => (
+              <li key={channel.channelId} className="flex flex-col gap-2 py-3" data-testid="review-channel" data-channel={channel.channelId}>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-semibold">
+                      <span className="break-words">{channel.title || channel.channelId}</span>
+                      {channel.warning ? <Badge tone="danger" className="ms-2">{tx('주의: 거부가 많음', 'Warning: many refused')}</Badge> : null}
+                    </p>
+                    <p className="text-sm text-muted">
+                      <CountryLabel country={channel.country} lang={lang} /> · {tx(`${channel.total}곡`, `${channel.total} videos`)}
+                      {channel.newToday > 0 ? ` · ${tx(`오늘 새 영상 ${channel.newToday}곡`, `${channel.newToday} new today`)}` : ''}
+                      {channel.gone > 0 ? ` · ${tx(`삭제·비공개 ${channel.gone}곡 제외`, `${channel.gone} removed or private left out`)}` : ''}
+                    </p>
+                    <p className="text-xs text-muted">
+                      {tx('마지막 수집', 'Last read')}: {formatDateTime(channel.lastSyncedAt, lang)}
+                      {channel.lastError ? <span className="ms-2 text-danger" data-testid="review-channel-error">{tx(SYNC_ERRORS[channel.lastError]?.[0] ?? `읽기 실패 (${channel.lastError})`, SYNC_ERRORS[channel.lastError]?.[1] ?? `reading failed (${channel.lastError})`)}</span> : null}
+                    </p>
+                  </div>
+                  <ConfirmButton label={tx('빼기', 'Remove')} confirmLabel={tx('등록부에서 빼기', 'Remove from the list')} onConfirm={() => void remove(channel.channelId)} disabled={busy} testId="review-channel-remove" />
+                </div>
+                <ReviewBar counts={channel} />
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    </Panel>
+  );
+}
+
+function Candidates({ data, lang }: { data: ReviewPayload; lang: AdminLang }) {
+  const tx = useTx();
+  if (data.candidates.length === 0) return null;
+  return (
+    <Panel title={tx('등록 후보 채널', 'Channels you may want to register')} testId="review-candidates">
+      <div className="flex flex-col gap-2 p-4">
+        <p className="text-sm text-muted">{tx('손님 기기에서 영상이 여러 번 재생된, 아직 등록되지 않은 채널입니다. 어떤 채널인지 YouTube에서 확인한 뒤 위에서 등록하세요.', 'Channels that are not registered yet and whose videos played on visitors’ devices. Look at the channel on YouTube before registering it above.')}</p>
+        <ul className="flex flex-col divide-y divide-line">
+          {data.candidates.map((entry) => (
+            <li key={`${entry.country}-${entry.channelId}`} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm" data-testid="review-candidate">
+              <span>
+                <CountryLabel country={entry.country} lang={lang} /> · <span className="font-mono">{entry.channelId}</span> · {tx(`재생된 영상 ${entry.okVideos}곡`, `${entry.okVideos} videos played`)}
+              </span>
+              <a className="gk-focusable text-primary-text underline" href={`https://www.youtube.com/channel/${entry.channelId}`} target="_blank" rel="noreferrer">
+                {tx('YouTube에서 보기', 'Open on YouTube')}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Panel>
+  );
+}

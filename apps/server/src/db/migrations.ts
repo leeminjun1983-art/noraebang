@@ -240,6 +240,47 @@ export const MIGRATIONS: readonly Migration[] = [
       UPDATE playback_reports SET blocked_reporters = 1 WHERE blocked_count > 0;
     `,
   },
+  {
+    id: '008_review',
+    sql: `
+      -- Review engine: registered channels, their videos (metadata only) and what playback showed
+      -- per country. Nothing about visitors is stored.
+      CREATE TABLE review_channels (
+        channel_id text PRIMARY KEY,
+        title text NOT NULL DEFAULT '',
+        country text NOT NULL,
+        added_at timestamptz NOT NULL,
+        last_synced_at timestamptz,
+        last_error text NOT NULL DEFAULT ''
+      );
+      CREATE TABLE review_videos (
+        video_id text PRIMARY KEY,
+        channel_id text NOT NULL,
+        title text NOT NULL DEFAULT '',
+        duration_sec integer,
+        embeddable boolean,
+        blocked_in text NOT NULL DEFAULT '',
+        allowed_in text,
+        live boolean NOT NULL DEFAULT false,
+        added_at timestamptz NOT NULL,
+        initial boolean NOT NULL DEFAULT false,
+        rank integer NOT NULL DEFAULT 0,
+        checked_at timestamptz NOT NULL,
+        gone_at timestamptz
+      );
+      CREATE INDEX review_videos_channel_idx ON review_videos (channel_id);
+      CREATE INDEX review_videos_checked_idx ON review_videos (checked_at);
+      CREATE TABLE review_results (
+        video_id text NOT NULL,
+        country text NOT NULL,
+        verdict text NOT NULL,
+        source text NOT NULL,
+        code text NOT NULL DEFAULT '',
+        at timestamptz NOT NULL,
+        PRIMARY KEY (video_id, country)
+      );
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

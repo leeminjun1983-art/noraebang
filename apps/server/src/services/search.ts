@@ -236,6 +236,31 @@ export class SearchService {
     return new AppError(SEARCH_ERRORS.SEARCH_QUOTA_EXCEEDED, 'The daily search quota is used up', { module: 'M02', status: 503 });
   }
 
+  /**
+   * A provider call outside the search cache (review engine), behind the same guards: nothing is
+   * called without a provider, while it is paused, or past the daily budget.
+   */
+  async direct<T>(cost: number, call: (provider: SearchProvider) => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; reason: 'not_configured' | 'paused' | 'budget' }> {
+    const { rules } = await this.config();
+    const { provider, apiUsage, now } = this.deps;
+    if (!provider.configured) return { ok: false, reason: 'not_configured' };
+    if (this.paused && this.paused.until > now()) return { ok: false, reason: 'paused' };
+    if (apiUsage.unitsToday(provider.id) + cost > rules.dailyUnitBudget) return { ok: false, reason: 'budget' };
+    try {
+      const value = await call(provider);
+      this.paused = null;
+      return { ok: true, value };
+    } catch (error) {
+      this.noteFailure(error);
+      throw error;
+    }
+  }
+
+  get providerInfo(): { id: string; configured: boolean; uploadsPageCost: number; videosCost: number } {
+    const { provider } = this.deps;
+    return { id: provider.id, configured: provider.configured, uploadsPageCost: provider.cost.uploadsPage, videosCost: provider.cost.videos };
+  }
+
   /** Remember provider answers that make further calls pointless for a while, and log them once. */
   private noteFailure(error: unknown): void {
     if (!(error instanceof AppError)) return;

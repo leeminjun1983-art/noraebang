@@ -210,6 +210,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M14-09', '§17', '서비스 상태·API 사용량·배포 버전을 표시한다', 'Service status, API usage and the deployed version are shown'),
   f('F-M14-10', '§17', '검색·발음·가사·안무·캐릭터·광고 설정을 관리자 화면에서 관리한다', 'Search, pronunciation, lyrics, choreography, character and ad settings are managed in the dashboard'),
   f('F-M14-11', '§10, §17', '운영자가 열려 있는 룸을 확인·종료하고 룸 제한 값을 관리한다', 'The operator sees the open rooms, can end one and manages the room limits'),
+  f('F-M14-12', '§4, §5.1, §17', '검수 엔진: 운영자가 나라별로 채널을 등록하면 새 영상을 하루 한 번 공식 API로 가져오고, YouTube가 표시한 퍼가기 금지·지역 제한을 나라별로 적용하며, 그 나라의 실제 플레이어(손님 또는 운영자 기기)가 재생한 영상만 검수 완료로 올린다. 삭제·비공개 영상은 빼고, 나라별 국기와 검수 완료·미검수·거부 수를 보여준다', 'Review engine: the operator registers channels per country; new uploads are read once a day through the official API, YouTube\'s embedding and regional restrictions are applied per country, and a video is verified only after a real player in that country (a visitor\'s or the operator\'s device) played it. Removed / private videos are dropped; the dashboard shows each country with its flag and the verified / unverified / refused numbers'),
 
   // ---- M15 광고 --------------------------------------------------------------------------
   f('F-M15-01', '§18', '관리자가 광고 영역과 자체 홍보 문구를 관리한다', 'The operator manages ad slots and house promotions'),

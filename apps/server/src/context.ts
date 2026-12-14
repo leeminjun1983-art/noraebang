@@ -9,6 +9,7 @@ import type { LyricsService } from './services/lyrics';
 import type { PlaybackService } from './services/playback';
 import type { PronunciationService } from './services/pronunciation';
 import type { QaReportService } from './services/qa-report';
+import type { ReviewService } from './services/review';
 import type { RoomService } from './services/rooms';
 import type { SearchService } from './services/search';
 import type { SettingsService } from './services/settings';
@@ -31,6 +32,8 @@ export interface ServerContext {
   search: SearchService;
   /** What real players reported per video (used by the search ranking). */
   playback: PlaybackService;
+  /** Review engine: registered channels, their new uploads and what playback showed per country. */
+  review: ReviewService;
   /** Search suggestions while typing. */
   suggest: SuggestService;
   lyrics: LyricsService;

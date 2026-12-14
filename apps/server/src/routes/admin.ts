@@ -223,6 +223,65 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
       };
     });
 
+    // Review engine — registered channels, their new uploads, what playback showed per country.
+    admin.get('/api/admin/review', async () => ctx.review.dashboard());
+
+    admin.post('/api/admin/review/channels', { bodyLimit: 2 * 1024, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+      const body = parseInput(
+        z
+          .object({
+            channel: z.string().regex(/^UC[A-Za-z0-9_-]{6,30}$/).optional(),
+            video: z.string().regex(/^[A-Za-z0-9_-]{11}$/).optional(),
+            country: z.string().regex(/^[A-Za-z]{2}$/),
+          })
+          .refine((value) => !!value.channel !== !!value.video, { message: 'Give a channel id or a video id' }),
+        req.body,
+      );
+      let channelId = body.channel ?? '';
+      if (!channelId && body.video) {
+        const videoId = body.video;
+        const found = await ctx.search.direct(1, (provider) => provider.videos([videoId]));
+        channelId = found.ok ? (found.value.videos.find((video) => video.videoId === videoId)?.channelId ?? '') : '';
+        if (!channelId) throw notFound('This video does not exist, is private, or the search provider is not available');
+      }
+      const channel = await ctx.review.addChannel({ channelId, country: body.country });
+      await ctx.settings.recordAudit(ACTOR, 'review.channel_add', channel.channelId, { note: `${channel.country} ${channel.title}`.slice(0, 200) });
+      return { ok: true, channel };
+    });
+
+    admin.delete('/api/admin/review/channels/:id', async (req) => {
+      const { id } = req.params as { id: string };
+      if (!(await ctx.review.removeChannel(id))) throw notFound('This channel is not registered');
+      await ctx.settings.recordAudit(ACTOR, 'review.channel_remove', id);
+      return { ok: true };
+    });
+
+    admin.post('/api/admin/review/run', { config: { rateLimit: { max: 6, timeWindow: '1 minute' } } }, async () => {
+      const result = await ctx.review.run({ force: true });
+      await ctx.settings.recordAudit(ACTOR, 'review.run', '', { note: `${result.channels} channels, ${result.newVideos} new videos` });
+      return { ok: true, ...result };
+    });
+
+    admin.get('/api/admin/review/queue', async (req) => {
+      const query = parseInput(z.object({ country: z.string().regex(/^[A-Za-z]{2}$/), limit: z.coerce.number().int().min(1).max(200).default(100) }), req.query);
+      return ctx.review.queue(query.country, query.limit);
+    });
+
+    // What the operator's own device showed for videos of the queue, in the country it is in.
+    admin.post('/api/admin/review/results', { bodyLimit: 32 * 1024 }, async (req) => {
+      const body = parseInput(
+        z.object({
+          country: z.string().regex(/^[A-Za-z]{2}$/),
+          results: z
+            .array(z.object({ videoId: z.string().regex(/^[A-Za-z0-9_-]{11}$/), verdict: z.enum(['verified', 'refused']), code: z.string().max(64).regex(/^[A-Za-z0-9_]*$/).optional() }))
+            .min(1)
+            .max(200),
+        }),
+        req.body,
+      );
+      return { ok: true, stored: await ctx.review.recordOperator(body.country, body.results) };
+    });
+
     // M02 — searches remembered for the suggestions shown while typing.
     admin.get('/api/admin/search/terms', async () => ctx.suggest.adminView());
 

@@ -1,17 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Badge, Button, Notice, Panel } from '@gk/ui';
-import {
-  createPlayerController,
-  judgePlayTest,
-  summarizePlayTest,
-  type PlayerController,
-  type PlayTestOutcome,
-} from '@gk/youtube-player';
+import { summarizePlayTest, type PlayTestOutcome } from '@gk/youtube-player';
 import { SectionHeader } from '@/components/Loadable';
 import { adminApi } from '@/lib/api';
 import { useAdminLang, useTx } from '@/lib/tx';
+import { usePlayRunner } from '@/lib/usePlayRunner';
 
 interface ListedVideo {
   videoId: string;
@@ -36,9 +31,8 @@ interface ListPayload {
 type Results = Record<string, PlayTestOutcome>;
 
 /** The official channel of Kumyoung karaoke (channel id as the YouTube Data API reports it). */
-const KY_CHANNEL = 'UCDqaUIUSJP5EVMEI178Zfag';
+export const KY_CHANNEL = 'UCDqaUIUSJP5EVMEI178Zfag';
 const STORAGE_KEY = 'gk.admin.playtest.v1';
-const TICK_MS = 250;
 const COUNTS = [10, 30, 50, 100] as const;
 
 /** A channel id, or the id of one of the channel's videos (a link or the bare id). */
@@ -85,15 +79,7 @@ export function PlayTestSection() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<Results>({});
-  const [running, setRunning] = useState(false);
-  const [currentId, setCurrentId] = useState<string | null>(null);
-  const [needTap, setNeedTap] = useState(false);
   const [copied, setCopied] = useState(false);
-
-  const container = useRef<HTMLDivElement | null>(null);
-  const controller = useRef<PlayerController | null>(null);
-  const resultsRef = useRef<Results>({});
-  resultsRef.current = results;
 
   const load = async () => {
     const parsed = parsePlayTestSource(source);
@@ -101,7 +87,7 @@ export function PlayTestSection() {
       setError(tx('채널 ID(UC로 시작) 또는 그 채널 영상의 주소를 넣어 주세요.', 'Enter a channel id (starts with UC) or the address of one of the channel’s videos.'));
       return;
     }
-    setRunning(false);
+    runner.stop();
     setLoading(true);
     setError(null);
     try {
@@ -116,82 +102,20 @@ export function PlayTestSection() {
     }
   };
 
-  const record = useCallback((channelId: string, videoId: string, outcome: PlayTestOutcome) => {
-    setResults((previous) => {
-      const next = { ...previous, [videoId]: outcome };
-      writeSaved(channelId, next);
-      return next;
-    });
-  }, []);
-
-  // The test loop: one video at a time, judged from what the official player reports.
-  useEffect(() => {
-    if (!running || !list || !container.current) return;
-    const player = createPlayerController({ container: container.current, locale: lang });
-    controller.current = player;
-    let current: string | null = null;
-    let playedMs = 0;
-    let waitedMs = 0;
-    let last = Date.now();
-
-    const next = () => {
-      const video = list.videos.find((item) => !resultsRef.current[item.videoId] && item.videoId !== current);
-      if (!video) {
-        current = null;
-        setCurrentId(null);
-        setNeedTap(false);
-        setRunning(false);
-        return;
-      }
-      current = video.videoId;
-      playedMs = 0;
-      waitedMs = 0;
-      setCurrentId(current);
-      setNeedTap(false);
-      player.load(current);
-    };
-
-    const timer = setInterval(() => {
-      const now = Date.now();
-      const elapsed = Math.min(now - last, 1000); // a sleeping tab must not look like a long wait
-      last = now;
-      if (!current) return;
-      const state = player.getState();
-      if (state.videoId !== current) return;
-      if (state.status === 'playing') playedMs += elapsed;
-      if (state.status !== 'blocked') waitedMs += elapsed;
-      const verdict = judgePlayTest(state, playedMs, waitedMs);
-      if (verdict === 'wait') return;
-      if (verdict === 'tap') {
-        setNeedTap(true);
-        return;
-      }
-      const finished = current;
-      resultsRef.current = { ...resultsRef.current, [finished]: verdict };
-      record(list.channelId, finished, verdict);
-      next();
-    }, TICK_MS);
-    next();
-
-    // Keep the screen on while the test runs, where the browser offers it.
-    let lock: { release: () => Promise<void> } | null = null;
-    const wakeLock = (navigator as Navigator & { wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock;
-    wakeLock?.request('screen').then(
-      (value) => {
-        lock = value;
-      },
-      () => undefined,
-    );
-
-    return () => {
-      clearInterval(timer);
-      void lock?.release().catch(() => undefined);
-      player.destroy();
-      controller.current = null;
-      setCurrentId(null);
-      setNeedTap(false);
-    };
-  }, [running, list, lang, record]);
+  const videos = useMemo(() => list?.videos ?? [], [list]);
+  const channelId = list?.channelId ?? '';
+  const onResult = useCallback(
+    (videoId: string, outcome: PlayTestOutcome) => {
+      setResults((previous) => {
+        const next = { ...previous, [videoId]: outcome };
+        writeSaved(channelId, next);
+        return next;
+      });
+    },
+    [channelId],
+  );
+  const runner = usePlayRunner({ videos, isDone: (videoId) => !!results[videoId], onResult, locale: lang });
+  const { running, currentId, needTap } = runner;
 
   const summary = useMemo(
     () => summarizePlayTest(list?.videos.length ?? 0, (list?.videos ?? []).flatMap((video) => (results[video.videoId] ? [results[video.videoId]!] : []))),
@@ -201,7 +125,7 @@ export function PlayTestSection() {
 
   const clear = (only?: 'unknown') => {
     if (!list) return;
-    setRunning(false);
+    runner.stop();
     const next: Results = {};
     if (only) for (const [id, outcome] of Object.entries(results)) if (outcome.verdict !== only) next[id] = outcome;
     setResults(next);
@@ -337,11 +261,11 @@ export function PlayTestSection() {
 
                 <div className="flex flex-wrap gap-2">
                   {running ? (
-                    <Button onClick={() => setRunning(false)} data-testid="playtest-stop">
+                    <Button onClick={runner.stop} data-testid="playtest-stop">
                       {tx('멈춤', 'Stop')}
                     </Button>
                   ) : (
-                    <Button variant="primary" onClick={() => setRunning(true)} disabled={remaining === 0} data-testid="playtest-start">
+                    <Button variant="primary" onClick={runner.start} disabled={remaining === 0} data-testid="playtest-start">
                       {summary.tested > 0 && remaining > 0 ? tx('이어서 테스트', 'Continue the test') : tx('테스트 시작', 'Start the test')}
                     </Button>
                   )}
@@ -369,7 +293,7 @@ export function PlayTestSection() {
                     tone="warning"
                     testId="playtest-tap"
                     action={
-                      <Button variant="primary" onClick={() => controller.current?.play()} data-testid="playtest-tap-play">
+                      <Button variant="primary" onClick={runner.play} data-testid="playtest-tap-play">
                         {tx('재생', 'Play')}
                       </Button>
                     }
@@ -383,7 +307,7 @@ export function PlayTestSection() {
 
                 {/* The official player, unmodified and fully visible (at least 200 × 200 px). */}
                 <div className={running ? 'aspect-video min-h-[200px] w-full max-w-2xl overflow-hidden rounded-skin-md bg-black' : 'hidden'} data-testid="playtest-player" data-video={currentId ?? ''}>
-                  <div ref={container} className="h-full w-full" />
+                  <div ref={runner.container} className="h-full w-full" />
                 </div>
               </div>
             </Panel>

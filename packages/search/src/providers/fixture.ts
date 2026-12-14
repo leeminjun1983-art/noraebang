@@ -45,7 +45,6 @@ const strip = ({ searchText: _searchText, country: _country, variant: _variant, 
  */
 export function createFixtureProvider(options: FixtureProviderOptions = {}): SearchProvider {
   const catalog = options.videos ?? FIXTURE_VIDEOS;
-  const byId = new Map(catalog.map((video) => [video.videoId, video]));
   const report: ProviderUsageListener = (endpoint, units, ok) => {
     try {
       options.onUsage?.(endpoint, units, ok);
@@ -57,7 +56,7 @@ export function createFixtureProvider(options: FixtureProviderOptions = {}): Sea
   return {
     id: 'fixture',
     configured: true,
-    cost: { search: YOUTUBE_UNIT_COST.searchList + YOUTUBE_UNIT_COST.videosList, videos: YOUTUBE_UNIT_COST.videosList, popular: YOUTUBE_UNIT_COST.videosList, channelPage: YOUTUBE_UNIT_COST.searchList + YOUTUBE_UNIT_COST.videosList },
+    cost: { search: YOUTUBE_UNIT_COST.searchList + YOUTUBE_UNIT_COST.videosList, videos: YOUTUBE_UNIT_COST.videosList, popular: YOUTUBE_UNIT_COST.videosList, channelPage: YOUTUBE_UNIT_COST.searchList + YOUTUBE_UNIT_COST.videosList, uploadsPage: 3 * YOUTUBE_UNIT_COST.videosList },
 
     async search(params: ProviderSearchParams): Promise<ProviderResult> {
       const { content, markers } = splitQuery(params.query);
@@ -81,7 +80,8 @@ export function createFixtureProvider(options: FixtureProviderOptions = {}): Sea
 
     async videos(ids: readonly string[]): Promise<ProviderResult> {
       report('videos.list', YOUTUBE_UNIT_COST.videosList, true);
-      return { videos: ids.flatMap((id) => (byId.has(id) ? [strip(byId.get(id)!)] : [])), units: YOUTUBE_UNIT_COST.videosList };
+      // Read at every call, so a test can remove a video from the list ("deleted").
+      return { videos: ids.flatMap((id) => catalog.filter((video) => video.videoId === id).slice(0, 1).map(strip)), units: YOUTUBE_UNIT_COST.videosList };
     },
 
     async popular(regionCode: string | null, maxResults: number): Promise<ProviderResult> {
@@ -100,6 +100,16 @@ export function createFixtureProvider(options: FixtureProviderOptions = {}): Sea
       report('search.list(channel)', YOUTUBE_UNIT_COST.searchList, true);
       report('videos.list', YOUTUBE_UNIT_COST.videosList, true);
       return { videos: list.slice(0, clamp(Math.floor(maxResults) || 50, 1, 100)).map(strip), units: YOUTUBE_UNIT_COST.searchList + YOUTUBE_UNIT_COST.videosList };
+    },
+
+    async channelUploads(channelId: string, maxResults: number): Promise<ProviderResult & { channelTitle: string }> {
+      // The catalog is read at every call, so a test can "upload" a video by adding it to the list.
+      const list = catalog.filter((video) => video.channelId === channelId);
+      report('channels.list', YOUTUBE_UNIT_COST.videosList, true);
+      if (list.length === 0) return { videos: [], units: YOUTUBE_UNIT_COST.videosList, channelTitle: '' };
+      report('playlistItems.list', YOUTUBE_UNIT_COST.videosList, true);
+      report('videos.list', YOUTUBE_UNIT_COST.videosList, true);
+      return { videos: list.slice(0, clamp(Math.floor(maxResults) || 50, 1, 500)).map(strip), units: 3 * YOUTUBE_UNIT_COST.videosList, channelTitle: list[0]!.channelTitle };
     },
   };
 }

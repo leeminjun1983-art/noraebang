@@ -138,6 +138,30 @@ describe('M02 YouTube provider: requests', () => {
     expect(await createYouTubeProvider({ apiKey: KEY, fetch: empty.fetchImpl }).channelTop('UCchannel', 100)).toEqual({ videos: [], units: 100 });
   });
 
+  it('reads a channel\'s newest uploads through its uploads playlist: three cheap calls for 50 videos', async () => {
+    const ids = ['aaaaaaaaaaa', 'bbbbbbbbbbb'];
+    const { fetchImpl, calls } = fakeFetch([
+      { body: { items: [{ snippet: { title: 'Sing Along Channel' }, contentDetails: { relatedPlaylists: { uploads: 'UUchannel' } } }] } },
+      { body: { items: ids.map((videoId) => ({ contentDetails: { videoId } })) } },
+      { body: { items: ids.map((id) => videoItem(id)) } },
+    ]);
+    const usage: Array<[string, number, boolean]> = [];
+    const provider = createYouTubeProvider({ apiKey: KEY, fetch: fetchImpl, onUsage: (...entry) => usage.push(entry) });
+    const result = await provider.channelUploads('UCchannel', 50);
+    expect(calls.map((call) => call.url.pathname)).toEqual(['/youtube/v3/channels', '/youtube/v3/playlistItems', '/youtube/v3/videos']);
+    expect(calls[0]!.url.searchParams.get('id')).toBe('UCchannel');
+    expect(calls[1]!.url.searchParams.get('playlistId')).toBe('UUchannel');
+    expect(result.channelTitle).toBe('Sing Along Channel');
+    expect(result.videos.map((video) => video.videoId)).toEqual(ids);
+    expect(result.units).toBe(3);
+    expect(usage).toEqual([['channels.list', 1, true], ['playlistItems.list', 1, true], ['videos.list', 1, true]]);
+
+    // A channel that does not exist: one call, nothing listed.
+    const none = fakeFetch([{ body: { items: [] } }]);
+    expect(await createYouTubeProvider({ apiKey: KEY, fetch: none.fetchImpl }).channelUploads('UCnone', 50)).toEqual({ videos: [], units: 1, channelTitle: '' });
+    expect(none.calls).toHaveLength(1);
+  });
+
   it('sends the API key in a header and never in the URL [F-M18-03]', async () => {
     const { fetchImpl, calls } = fakeFetch([{ body: searchBody('aaaaaaaaaaa') }, { body: { items: [videoItem('aaaaaaaaaaa')] } }, { body: { items: [] } }, { body: { items: [] } }]);
     const provider = createYouTubeProvider({ apiKey: `  ${KEY}  `, fetch: fetchImpl });

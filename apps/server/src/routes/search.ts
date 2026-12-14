@@ -92,6 +92,8 @@ export async function registerSearchRoutes(app: FastifyInstance, ctx: ServerCont
       req.body,
     );
     await ctx.playback.report({ videoId: body.videoId, channelId: body.channelId || ctx.search.channelIdOf(body.videoId), country: body.country ?? null, outcome: body.outcome, code: body.code, reporter: req.ip });
+    // A video of a registered channel: the review learns what this country's player showed.
+    await ctx.review.noteVisitor(body.videoId, body.country ?? null, ctx.playback.own(body.videoId, body.country ?? null));
     return reply.status(204).send();
   });
 

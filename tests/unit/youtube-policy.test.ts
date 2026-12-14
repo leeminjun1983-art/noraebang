@@ -69,6 +69,8 @@ describe('M03 YouTube policy: no extraction, download, ad blocking or region byp
     const allowed = [
       /^https:\/\/www\.youtube\.com\/iframe_api$/,
       /^https:\/\/www\.youtube\.com\/watch\?v=/,
+      // A plain link the operator opens in a new tab to look at a channel on YouTube itself.
+      /^https:\/\/www\.youtube\.com\/channel\//,
       /^https:\/\/www\.youtube\.com\/oembed/,
       /^https:\/\/(www\.youtube\.com|www\.youtube-nocookie\.com|s\.ytimg\.com)$/,
       /^https:\/\/i\.ytimg\.com\/vi\//,

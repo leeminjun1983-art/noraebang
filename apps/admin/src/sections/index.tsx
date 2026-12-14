@@ -12,6 +12,7 @@ import { PlayTestSection } from './PlayTest';
 import { MicrophoneSection } from './Microphone';
 import { PronunciationSection } from './Pronunciation';
 import { QaSection } from './Qa';
+import { ReviewSection } from './Review';
 import { RoomsSection } from './Rooms';
 import { SearchSection } from './Search';
 import { SkinsSection } from './Skins';
@@ -31,6 +32,7 @@ export const SECTIONS: readonly AdminSection[] = [
   { id: 'overview', icon: 'home', title: ['서비스 상태', 'Service status'], group: 'service', component: OverviewSection },
   { id: 'features', icon: 'bolt', title: ['기능 켜기·끄기', 'Feature switches'], group: 'service', component: FeaturesSection },
   { id: 'search', icon: 'search', title: ['노래 검색', 'Song search'], group: 'content', component: SearchSection },
+  { id: 'review', icon: 'check', title: ['검수 엔진', 'Review engine'], group: 'content', component: ReviewSection },
   { id: 'playtest', icon: 'play', title: ['재생 테스트', 'Playback test'], group: 'content', component: PlayTestSection },
   { id: 'lyrics', icon: 'lyrics', title: ['가사', 'Lyrics'], group: 'content', component: LyricsSection },
   { id: 'pronunciation', icon: 'globe', title: ['발음 가사', 'Pronunciation lyrics'], group: 'content', component: PronunciationSection },

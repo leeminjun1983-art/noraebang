@@ -6,6 +6,7 @@ import { YOUTUBE_REGION_CODES } from '@gk/i18n';
 import type { LicensedLyricsProvider } from '@gk/lyrics';
 import type { PronunciationResources } from '@gk/pronunciation/engine';
 import { createNodeResources } from '@gk/pronunciation/server';
+import type { SearchProvider } from '@gk/search';
 import { createFixtureProvider, createYouTubeProvider, fetchOEmbed, type ProviderUsageListener } from '@gk/search/server';
 import { isAppError } from '@gk/shared-types';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
@@ -28,6 +29,7 @@ import { ErrorLogService } from './services/error-log';
 import { DanceService } from './services/dance';
 import { LyricsService } from './services/lyrics';
 import { PlaybackService } from './services/playback';
+import { ReviewService } from './services/review';
 import { SuggestService } from './services/suggest';
 import { PronunciationService } from './services/pronunciation';
 import { QaReportService } from './services/qa-report';
@@ -50,6 +52,8 @@ export interface BuildAppOptions {
   rateLimitMax?: number;
   /** Settings cache TTL override (tests use 0 to observe changes immediately). */
   settingsCacheTtlMs?: number;
+  /** The search provider itself (tests inject a sample catalog they can change). */
+  searchProvider?: SearchProvider;
   /** Outbound HTTP used for external providers (tests inject a stand-in; nothing else uses it). */
   fetch?: typeof fetch;
   /** Pronunciation dictionaries (tests inject failing or counting stand-ins; the default loads the real ones on first use). */
@@ -102,13 +106,17 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   const providerId = env.SEARCH_PROVIDER === 'fixture' ? 'fixture' : 'youtube';
   const onUsage: ProviderUsageListener = (endpoint, units, ok) => void apiUsage.record(providerId, endpoint, units, ok);
   const provider =
-    providerId === 'fixture'
+    options.searchProvider ??
+    (providerId === 'fixture'
       ? createFixtureProvider({ onUsage })
-      : createYouTubeProvider({ apiKey: env.YOUTUBE_API_KEY, regionCodes: YOUTUBE_REGION_CODES, onUsage, fetch: options.fetch });
+      : createYouTubeProvider({ apiKey: env.YOUTUBE_API_KEY, regionCodes: YOUTUBE_REGION_CODES, onUsage, fetch: options.fetch }));
   const playback = new PlaybackService(db, now);
+  // Ranking order of what is known: reports about the video itself, then the review of registered
+  // channels (kept longer than reports), then the hint from other videos of the channel.
+  let review: ReviewService | null = null;
   const search = new SearchService({
     db,
-    playback: playback.lookup,
+    playback: (video, country) => playback.own(video.videoId, country) ?? review?.lookup(video.videoId, country) ?? playback.hint(video.channelId, country),
     settings,
     apiUsage,
     errorLog,
@@ -117,6 +125,8 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     // Automated tests never reach out to external hosts unless they inject their own stand-in.
     describeByLink: options.fetch || env.NODE_ENV !== 'test' ? (videoId) => fetchOEmbed(videoId, { fetch: options.fetch }) : undefined,
   });
+
+  review = new ReviewService({ db, now, search, playback });
 
   const ctx: ServerContext = {
     env,
@@ -132,6 +142,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     qaReport: new QaReportService(env, build, serverDir),
     search,
     playback,
+    review,
     suggest: new SuggestService({ db, now, startScreenTitles: (country) => search.startScreenTitles(country) }),
     lyrics: new LyricsService(db, settings, {
       provider: options.lyricsProvider === undefined ? connectLyricsProvider(env) : options.lyricsProvider,
@@ -165,7 +176,11 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   // Playback reports and stored searches are read at start and old ones removed on a timer.
   const stopPlaybackMaintenance = ctx.playback.startMaintenance((error) => app.log.warn({ err: error }, 'playback report clean-up failed'));
   const stopSuggestMaintenance = ctx.suggest.startMaintenance((error) => app.log.warn({ err: error }, 'search suggestion clean-up failed'));
+  // The review engine reads its channels at start (a sleeping server wakes up as a new process) and hourly.
+  await ctx.review.load().catch((error: unknown) => app.log.warn({ err: error }, 'review data could not be read at start'));
+  const stopReviewMaintenance = ctx.review.startMaintenance((error) => app.log.warn({ err: error }, 'review run failed'));
   app.addHook('onClose', async () => {
+    stopReviewMaintenance();
     stopPlaybackMaintenance();
     stopSuggestMaintenance();
   });

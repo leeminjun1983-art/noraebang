@@ -3,6 +3,7 @@
 import { Badge, Button, Panel } from '@gk/ui';
 import { Facts, Loadable, SectionHeader, useAdminData } from '@/components/Loadable';
 import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
+import { ReviewToday, type ReviewPayload } from './Review';
 
 interface StatusPayload {
   build: { version: string; gitSha: string; buildTime: string };
@@ -26,6 +27,8 @@ export function OverviewSection() {
   const tx = useTx();
   const { lang } = useAdminLang();
   const state = useAdminData<StatusPayload>('/status');
+  // What the review engine has waiting today — shown first, so the operator sees it on arrival.
+  const review = useAdminData<ReviewPayload>('/review');
   return (
     <div>
       <SectionHeader
@@ -37,6 +40,11 @@ export function OverviewSection() {
           </Button>
         }
       />
+      {review.data ? (
+        <div className="mb-4">
+          <ReviewToday data={review.data} />
+        </div>
+      ) : null}
       <Loadable state={state}>
         {(status) => (
           <div className="grid gap-4 xl:grid-cols-2">

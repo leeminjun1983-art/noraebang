@@ -34,6 +34,8 @@ export interface PlaybackReport {
   code?: string | undefined;
   /** Something that tells visitors apart (the network address). Never stored; see `PLAYBACK_CONFIRM_REPORTERS`. */
   reporter?: string | undefined;
+  /** The operator's own device (review engine): one such refusal is a fact, no second reporter is needed. */
+  trusted?: boolean | undefined;
 }
 
 export interface PlaybackRow {
@@ -162,17 +164,21 @@ export class PlaybackService {
     return index;
   }
 
-  /** For the search ranking: the video's own reports first, then what is known about its channel. */
-  readonly lookup: PlaybackLookup = (video, country) => {
-    const where = country?.toUpperCase() ?? '';
-    const row = this.rows.get(rowKey(where, video.videoId));
-    const own = row ? this.statusOf(row) : null;
-    if (own) return own;
-    if (!video.channelId) return null;
-    // Embedding is allowed per video: what other videos of the channel did is a hint, not a fact.
-    const channel = this.channelIndex().get(rowKey(where, video.channelId))?.status ?? null;
+  /** What the reports about this very video say for this country (null when nothing current is known). */
+  own(videoId: string, country: string | null): PlaybackStatus | null {
+    const row = this.rows.get(rowKey(country?.toUpperCase() ?? '', videoId));
+    return row ? this.statusOf(row) : null;
+  }
+
+  /** What other videos of the channel did: a hint, not a fact (embedding is allowed per video). */
+  hint(channelId: string, country: string | null): PlaybackStatus | null {
+    if (!channelId) return null;
+    const channel = this.channelIndex().get(rowKey(country?.toUpperCase() ?? '', channelId))?.status ?? null;
     return channel === 'blocked' ? 'suspect' : channel;
-  };
+  }
+
+  /** For the search ranking: the video's own reports first, then what is known about its channel. */
+  readonly lookup: PlaybackLookup = (video, country) => this.own(video.videoId, country) ?? this.hint(video.channelId, country);
 
   private async reportNow(report: PlaybackReport): Promise<void> {
     if (!this.loaded) await this.loadNow();
@@ -201,6 +207,7 @@ export class PlaybackService {
         row.blockedReporters = Math.min(PLAYBACK_CONFIRM_REPORTERS, Math.max(row.blockedReporters + 1, seen.size));
       }
       this.reporters.set(key, seen);
+      if (report.trusted) row.blockedReporters = PLAYBACK_CONFIRM_REPORTERS;
       if (this.reporters.size > MAX_ROWS) this.reporters.delete(this.reporters.keys().next().value as string);
       row.blockedCount += 1;
       row.lastBlockedAt = now;

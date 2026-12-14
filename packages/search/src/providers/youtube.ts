@@ -154,7 +154,7 @@ export function createYouTubeProvider(options: YouTubeProviderOptions): SearchPr
   };
 
   /** One GET call. Resolves with the JSON body, or `{ failed }` for the two recoverable cases. */
-  async function call(endpoint: 'search' | 'videos', label: string, cost: number, params: Record<string, string>, signal: AbortSignal | undefined): Promise<{ body: Json; units: number } | { failed: 'region' | 'chart'; units: number }> {
+  async function call(endpoint: 'search' | 'videos' | 'channels' | 'playlistItems', label: string, cost: number, params: Record<string, string>, signal: AbortSignal | undefined): Promise<{ body: Json; units: number } | { failed: 'region' | 'chart'; units: number }> {
     if (!apiKey) throw new AppError(SEARCH_ERRORS.SEARCH_PROVIDER_NOT_CONFIGURED, 'YOUTUBE_API_KEY is not set', { module: 'M02', status: 503 });
     const url = new URL(`${baseUrl}/${endpoint}`);
     for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
@@ -208,7 +208,7 @@ export function createYouTubeProvider(options: YouTubeProviderOptions): SearchPr
   return {
     id: 'youtube',
     configured: !!apiKey,
-    cost: { search: YOUTUBE_UNIT_COST.searchList + YOUTUBE_UNIT_COST.videosList, videos: YOUTUBE_UNIT_COST.videosList, popular: YOUTUBE_UNIT_COST.videosList, channelPage: YOUTUBE_UNIT_COST.searchList + YOUTUBE_UNIT_COST.videosList },
+    cost: { search: YOUTUBE_UNIT_COST.searchList + YOUTUBE_UNIT_COST.videosList, videos: YOUTUBE_UNIT_COST.videosList, popular: YOUTUBE_UNIT_COST.videosList, channelPage: YOUTUBE_UNIT_COST.searchList + YOUTUBE_UNIT_COST.videosList, uploadsPage: 3 * YOUTUBE_UNIT_COST.videosList },
 
     async search(params: ProviderSearchParams, signal?: AbortSignal): Promise<ProviderResult> {
       const base: Record<string, string> = {
@@ -288,6 +288,38 @@ export function createYouTubeProvider(options: YouTubeProviderOptions): SearchPr
       if (ids.length === 0) return { videos: [], units };
       const details = await fetchDetails(ids.slice(0, want), signal);
       return { videos: details.videos, units: units + details.units };
+    },
+
+    async channelUploads(channelId: string, maxResults: number, signal?: AbortSignal): Promise<ProviderResult & { channelTitle: string }> {
+      const want = clamp(Math.floor(maxResults) || 50, 1, 500);
+      // The channel's "uploads" playlist is named by the channel itself (channels.list, 1 unit).
+      const channel = await call('channels', 'channels.list', YOUTUBE_UNIT_COST.videosList, { part: 'snippet,contentDetails', id: channelId, fields: 'items(snippet(title),contentDetails(relatedPlaylists(uploads)))' }, signal);
+      let units = channel.units;
+      if ('failed' in channel) throw failure('upstream', 400, null);
+      const item = Array.isArray(channel.body.items) ? channel.body.items[0] : null;
+      const channelTitle = isObject(item) && isObject(item.snippet) ? text(item.snippet.title, 200) : '';
+      const related = isObject(item) && isObject(item.contentDetails) && isObject(item.contentDetails.relatedPlaylists) ? item.contentDetails.relatedPlaylists : null;
+      const playlistId = related && typeof related.uploads === 'string' ? related.uploads : '';
+      if (!playlistId) return { videos: [], units, channelTitle };
+      const ids: string[] = [];
+      let pageToken: string | null = null;
+      while (ids.length < want) {
+        const params: Record<string, string> = { part: 'contentDetails', playlistId, maxResults: '50', fields: 'nextPageToken,items(contentDetails(videoId))' };
+        if (pageToken) params.pageToken = pageToken;
+        const found = await call('playlistItems', 'playlistItems.list', YOUTUBE_UNIT_COST.videosList, params, signal);
+        units += found.units;
+        if ('failed' in found) break;
+        const items = Array.isArray(found.body.items) ? found.body.items : [];
+        for (const entry of items) {
+          const id = isObject(entry) && isObject(entry.contentDetails) ? entry.contentDetails.videoId : null;
+          if (typeof id === 'string' && !ids.includes(id)) ids.push(id);
+        }
+        pageToken = typeof found.body.nextPageToken === 'string' ? found.body.nextPageToken : null;
+        if (!pageToken || items.length === 0) break;
+      }
+      if (ids.length === 0) return { videos: [], units, channelTitle };
+      const details = await fetchDetails(ids.slice(0, want), signal);
+      return { videos: details.videos, units: units + details.units, channelTitle };
     },
   };
 }
