@@ -2,8 +2,8 @@
 
 > 이 문서는 자동으로 만들어집니다 (`pnpm qa`). 직접 고치지 마세요 — 다음 검수 때 덮어씁니다.
 
-- 검수 시각: 2026-12-13T13:01:33.816Z
-- 코드 버전: `f2469a999961` (소스 지문 `9a36c73f5638c6c5`)
+- 검수 시각: 2026-12-14T05:23:51.097Z
+- 코드 버전: `037c5ea69ca0` (소스 지문 `76992fe7aa46b5ba`)
 - 앱 버전: 0.1.0
 - **배포 판정: ✅ 배포 가능**
 
@@ -13,26 +13,26 @@
 
 | 단계 | 결과 | 소요 시간 | 비고 |
 | --- | --- | --- | --- |
-| 타입 검사 (typecheck) | ✅ 성공 | 10.3초 |  |
-| 코드 규칙 검사 (lint) | ✅ 성공 | 5.0초 |  |
-| 단위·통합 테스트 (vitest) | ✅ 성공 | 14.9초 |  |
-| 운영용 빌드 (build) | ✅ 성공 | 27.7초 |  |
-| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1291.9초 |  |
+| 타입 검사 (typecheck) | ✅ 성공 | 9.0초 |  |
+| 코드 규칙 검사 (lint) | ✅ 성공 | 4.8초 |  |
+| 단위·통합 테스트 (vitest) | ✅ 성공 | 13.5초 |  |
+| 운영용 빌드 (build) | ✅ 성공 | 26.8초 |  |
+| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1255.9초 |  |
 | 실기기 검사 기록 확인 (device sign-offs) | ✅ 성공 | 0.0초 |  |
 
 ## 2. 자동 테스트 합계
 
-전체 1084건 — 통과 1084 · 실패 0 · 건너뜀 0
+전체 1096건 — 통과 1096 · 실패 0 · 건너뜀 0
 
 ## 3. 항목별 판정 합계
 
 | 판정 | 건수 |
 | --- | --- |
-| ✅ 통과 | 169 |
+| ✅ 통과 | 170 |
 | ❌ 실패 | 0 |
 | ⬜ 미실행 | 0 |
 | 🔑 외부 서비스 설정 필요 | 7 |
-| 📱 실기기 검사 필요 | 24 |
+| 📱 실기기 검사 필요 | 25 |
 
 ## 4. 모듈별 현황
 
@@ -40,7 +40,7 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | M01 | 국가·언어 자동 감지 | 1단계 | 5 | 5 | 0 | 0 | 0 | 1 |
 | M02 | 글로벌 노래 검색 | 2단계 | 15 | 15 | 0 | 0 | 2 | 1 |
-| M03 | YouTube 영상 재생 | 2단계 | 8 | 8 | 0 | 0 | 0 | 5 |
+| M03 | YouTube 영상 재생 | 2단계 | 9 | 9 | 0 | 0 | 0 | 6 |
 | M04 | 예약 대기열 | 2단계 | 9 | 9 | 0 | 0 | 0 | 1 |
 | M05 | 원어 가사·싱크 | 3단계 | 9 | 9 | 0 | 0 | 1 | 1 |
 | M06 | 국가별 발음 가사 | 3단계 | 13 | 13 | 0 | 0 | 0 | 1 |
@@ -65,7 +65,7 @@
 참고 사항:
 
 - 외부 서비스·계약이 필요한 항목 7개 / 7 item(s) need an external service or contract
-- 실제 기기 확인이 남은 항목 24개 / 24 item(s) still need a real-device check
+- 실제 기기 확인이 남은 항목 25개 / 25 item(s) still need a real-device check
 
 ## 6. 실패 기록
 
@@ -109,11 +109,12 @@
 | --- | --- | --- | --- | --- | --- |
 | F-M03-01 | YouTube 공식 플레이어로 재생·일시정지한다 | 핵심 | ✅ 통과 | 16건 |  |
 | F-M03-02 | 재생 종료를 감지해 다음 예약곡을 자동으로 재생한다 | 핵심 | ✅ 통과 | 6건 |  |
-| F-M03-03 | 삭제·비공개·임베드 금지·지역 제한 영상을 감지해 안내하고 다음 곡으로 넘어간다 | 핵심 | ✅ 통과 | 8건 |  |
+| F-M03-03 | 삭제·비공개·임베드 금지·지역 제한 영상을 감지해 안내한다. 삭제·비공개 영상은 다음 곡으로 넘어가고, 임베드 금지·지역 제한 영상은 YouTube에서 열거나 건너뛸 수 있다 | 핵심 | ✅ 통과 | 8건 |  |
 | F-M03-04 | 자동 재생이 막히면 명확한 재생 버튼을 보여준다 |  | ✅ 통과 | 3건 |  |
 | F-M03-05 | 플레이어가 화면 크기에 맞게 조정되고 필수 요소를 가리지 않는다 |  | ✅ 통과 | 3건 |  |
 | F-M03-06 | 플레이어를 불러오지 못하면 안내하고 다시 시도할 수 있다 |  | ✅ 통과 | 6건 |  |
 | F-M03-07 | 영상·음원 추출, 다운로드, 광고 차단, 지역 제한 우회를 하지 않는다 | 보안 | ✅ 통과 | 5건 |  |
+| F-M03-09 | YouTube에서만 재생되는 영상은 YouTube에서 열어 부르고, 영상 길이로 끝을 추정해 화면으로 돌아오면 예약한 다음 곡을 이어서 재생한다 (제한을 우회하지 않음) |  | ✅ 통과 | 8건 |  |
 | F-M03-08 | 재생이 막힌 영상이면 재생 가능한 다른 영상을 바로 보여주고 한 번에 바꿀 수 있다 |  | ✅ 통과 | 6건 |  |
 
 ### M04 예약 대기열
@@ -168,7 +169,7 @@
 | --- | --- | --- | --- | --- | --- |
 | F-M07-01 | TV 화면에 QR코드와 접속 코드를 표시한다 | 핵심 | ✅ 통과 | 4건 |  |
 | F-M07-02 | 휴대폰 리모컨으로 검색·예약·대기열·재생·일시정지·다음 곡·가사 모드를 조작한다 | 핵심 | ✅ 통과 | 7건 |  |
-| F-M07-03 | 실시간 양방향 통신으로 화면이 즉시 동기화된다 | 핵심 | ✅ 통과 | 16건 |  |
+| F-M07-03 | 실시간 양방향 통신으로 화면이 즉시 동기화된다 | 핵심 | ✅ 통과 | 17건 |  |
 | F-M07-04 | 연결이 끊기면 다시 접속해 서버의 현재 상태를 반영한다 | 핵심 | ✅ 통과 | 12건 |  |
 | F-M07-05 | TV 리모컨(방향키)으로 포커스를 이동해 조작할 수 있다 |  | ✅ 통과 | 5건 |  |
 | F-M07-06 | 추측하기 어려운 룸 토큰을 쓰고 룸이 끝나면 무효화한다 | 보안 | ✅ 통과 | 12건 |  |
@@ -215,7 +216,7 @@
 | F-M11-02 | 색상·글꼴·간격·둥근 정도·그림자·움직임을 디자인 토큰으로 정의하고 대비를 자동 검사한다 |  | ✅ 통과 | 7건 |  |
 | F-M11-03 | 스킨 선택을 브라우저에 저장하고 첫 화면부터 적용한다 |  | ✅ 통과 | 4건 |  |
 | F-M11-04 | 관리자가 스킨 사용 여부·기본 스킨·색상을 관리하며 읽기 어려운 색은 거부된다 |  | ✅ 통과 | 2건 |  |
-| F-M11-05 | 스킨이나 화면 크기를 바꿔도 화면이 잘리거나 가로로 밀리지 않는다 |  | ✅ 통과 | 101건 |  |
+| F-M11-05 | 스킨이나 화면 크기를 바꿔도 화면이 잘리거나 가로로 밀리지 않는다 |  | ✅ 통과 | 105건 |  |
 | F-M11-06 | TV 화면은 같은 디자인 토큰으로 별도 배치를 쓴다 |  | ✅ 통과 | 5건 |  |
 
 ### M12 댄스 코치
@@ -280,7 +281,7 @@
 | F-M16-03 | 실패 시 오류 메시지·재현 방법·첨부·시각·코드 버전을 기록한다 |  | ✅ 통과 | 2건 |  |
 | F-M16-04 | 주요 기능 실패·보안 문제·필수 설정 누락 시 배포를 차단한다 | 핵심 | ✅ 통과 | 16건 |  |
 | F-M16-05 | 실기기 검사 항목을 따로 추적한다 |  | ✅ 통과 | 4건 |  |
-| F-M16-06 | 휴대폰·태블릿·PC·TV 화면 크기에서 화면 검사를 한다 |  | ✅ 통과 | 103건 |  |
+| F-M16-06 | 휴대폰·태블릿·PC·TV 화면 크기에서 화면 검사를 한다 |  | ✅ 통과 | 107건 |  |
 
 ### M17 사용자 설정·즐겨찾기·최근 기록
 
@@ -366,6 +367,7 @@
 | D-M03-03 | 지역 제한·임베드 금지 영상 처리 | 📱 실기기 검사 필요 |  |
 | D-M03-04 | 작은 휴대폰에서 영상 고정과 안내 버튼 | 📱 실기기 검사 필요 |  |
 | D-M03-05 | 재생이 막힌 실제 영상의 표시와 대체 영상 | 📱 실기기 검사 필요 |  |
+| D-M03-06 | YouTube에서 부른 뒤 돌아와 다음 곡 이어 부르기 | 📱 실기기 검사 필요 |  |
 | D-M04-01 | 새로 고침 후 이어 부르기 | 📱 실기기 검사 필요 |  |
 | D-M05-01 | 실제 재생에 맞춘 가사 싱크 | 📱 실기기 검사 필요 |  |
 | D-M06-01 | 실제 기기 글꼴로 발음 가사 표시 | 📱 실기기 검사 필요 |  |
@@ -442,6 +444,14 @@
 | packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › gives the plain words and where each reading applies | passed |
 | packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
 | packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
+| packages/queue/src/queue.test.ts | M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not | passed |
+| packages/search/src/providers.test.ts | M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order | passed |
+| packages/search/src/providers.test.ts | M02 YouTube provider: requests › omits the region for countries the API does not know and retries without it when rejected | passed |
+| packages/search/src/providers.test.ts | M02 YouTube provider: requests › loads video details in batches of 50 and ignores malformed ids | passed |
+| packages/search/src/providers.test.ts | M02 YouTube provider: requests › reads the music chart of a country; a missing chart is an empty list | passed |
+| packages/search/src/providers.test.ts | M02 sample provider (development and tests) › has a valid catalog: unique 11-character ids, no real karaoke brand names | passed |
+| packages/search/src/providers.test.ts | M02 sample provider (development and tests) › finds songs by title, by performer and by both | passed |
+| packages/search/src/providers.test.ts | M02 sample provider (development and tests) › answers details, popular lists and reports quota units like the real API | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › keeps a well-formed entry | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › unknown details are replaced by neutral values | passed |
 | packages/pronunciation/src/api.test.ts | reading converted lyrics › keeps a well-formed answer | passed |
@@ -481,14 +491,6 @@
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › ウィンク → winku / 윙쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › つづく → tsuzuku / 츠즈쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | operator corrections and unreadable words › a word the dictionary cannot read stays as written and is reported | passed |
-| packages/queue/src/queue.test.ts | M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not | passed |
-| packages/search/src/providers.test.ts | M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order | passed |
-| packages/search/src/providers.test.ts | M02 YouTube provider: requests › omits the region for countries the API does not know and retries without it when rejected | passed |
-| packages/search/src/providers.test.ts | M02 YouTube provider: requests › loads video details in batches of 50 and ignores malformed ids | passed |
-| packages/search/src/providers.test.ts | M02 YouTube provider: requests › reads the music chart of a country; a missing chart is an empty list | passed |
-| packages/search/src/providers.test.ts | M02 sample provider (development and tests) › has a valid catalog: unique 11-character ids, no real karaoke brand names | passed |
-| packages/search/src/providers.test.ts | M02 sample provider (development and tests) › finds songs by title, by performer and by both | passed |
-| packages/search/src/providers.test.ts | M02 sample provider (development and tests) › answers details, popular lists and reports quota units like the real API | passed |
 | packages/shared-types/src/shared-types.test.ts | shared-types / video › parses video ids from common YouTube link shapes | passed |
 | packages/shared-types/src/shared-types.test.ts | shared-types / video › rejects non-YouTube links and malformed ids | passed |
 | packages/shared-types/src/shared-types.test.ts | shared-types / video › derives thumbnails from the id only | passed |
