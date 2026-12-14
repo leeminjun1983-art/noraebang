@@ -2,10 +2,10 @@
 
 > 이 문서는 자동으로 만들어집니다 (`pnpm qa`). 직접 고치지 마세요 — 다음 검수 때 덮어씁니다.
 
-- 검수 시각: 2026-12-14T17:49:16.319Z
-- 코드 버전: `9088349f72b2` (소스 지문 `b60d634b29d28fa5`)
+- 검수 시각: 2026-12-14T18:20:41.951Z
+- 코드 버전: `6063511c80ce` (소스 지문 `b60d634b29d28fa5`)
 - 앱 버전: 0.1.0
-- **배포 판정: ⛔ 배포 차단 (사유 2건)**
+- **배포 판정: ✅ 배포 가능**
 
 판정 표시: ✅ 통과 · ❌ 실패 · ⬜ 미실행(아직 구현되지 않았거나 테스트가 없음) · 🔑 외부 서비스 설정 필요 · 📱 실기기 검사 필요
 
@@ -13,23 +13,23 @@
 
 | 단계 | 결과 | 소요 시간 | 비고 |
 | --- | --- | --- | --- |
-| 타입 검사 (typecheck) | ✅ 성공 | 10.9초 |  |
-| 코드 규칙 검사 (lint) | ✅ 성공 | 6.2초 |  |
-| 단위·통합 테스트 (vitest) | ✅ 성공 | 18.4초 |  |
-| 운영용 빌드 (build) | ✅ 성공 | 34.8초 |  |
-| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ❌ 실패 | 1399.0초 | exit code 1 |
+| 타입 검사 (typecheck) | ✅ 성공 | 9.9초 |  |
+| 코드 규칙 검사 (lint) | ✅ 성공 | 5.9초 |  |
+| 단위·통합 테스트 (vitest) | ✅ 성공 | 18.7초 |  |
+| 운영용 빌드 (build) | ✅ 성공 | 28.4초 |  |
+| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1380.7초 |  |
 | 실기기 검사 기록 확인 (device sign-offs) | ✅ 성공 | 0.0초 |  |
 
 ## 2. 자동 테스트 합계
 
-전체 1126건 — 통과 1125 · 실패 1 · 건너뜀 0
+전체 1126건 — 통과 1126 · 실패 0 · 건너뜀 0
 
 ## 3. 항목별 판정 합계
 
 | 판정 | 건수 |
 | --- | --- |
-| ✅ 통과 | 170 |
-| ❌ 실패 | 2 |
+| ✅ 통과 | 172 |
+| ❌ 실패 | 0 |
 | ⬜ 미실행 | 0 |
 | 🔑 외부 서비스 설정 필요 | 7 |
 | 📱 실기기 검사 필요 | 25 |
@@ -48,22 +48,19 @@
 | M08 | 다중 사용자 룸 | 4단계 | 8 | 8 | 0 | 0 | 0 | 2 |
 | M09 | 휴대폰 무선 마이크 (실험) | 6단계 | 5 | 5 | 0 | 0 | 1 | 2 |
 | M10 | 차량 블루투스 모드 | 6단계 | 4 | 4 | 0 | 0 | 0 | 2 |
-| M11 | 디자인 스킨 | 1단계 | 6 | 5 | 1 | 0 | 0 | 1 |
+| M11 | 디자인 스킨 | 1단계 | 6 | 6 | 0 | 0 | 0 | 1 |
 | M12 | 댄스 코치 | 5단계 | 13 | 13 | 0 | 0 | 1 | 1 |
 | M13 | 댄스 캐릭터 | 5단계 | 5 | 5 | 0 | 0 | 0 | 1 |
 | M14 | 관리자 대시보드 | 1단계 | 12 | 12 | 0 | 0 | 0 | 0 |
 | M15 | 광고·수익화 | 6단계 | 4 | 4 | 0 | 0 | 1 | 0 |
-| M16 | 자동 검수·테스트 | 7단계 | 6 | 5 | 1 | 0 | 0 | 0 |
+| M16 | 자동 검수·테스트 | 7단계 | 6 | 6 | 0 | 0 | 0 | 0 |
 | M17 | 사용자 설정·즐겨찾기·최근 기록 | 1단계 | 5 | 5 | 0 | 0 | 0 | 0 |
 | M18 | 오류 로그·성능·보안 | 1단계 | 8 | 8 | 0 | 0 | 0 | 0 |
 | M19 | 배포·업데이트·버전 | 7단계 | 6 | 6 | 0 | 0 | 1 | 1 |
 
 ## 5. 배포 차단 사유
 
-| 사유 | 내용 |
-| --- | --- |
-| 빌드·검사 단계 실패 | 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright): exit code 1 |
-| 테스트 실패 | tests/visual/room-screens.spec.ts › room screens at pc size › the phone remote has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05] |
+없음
 
 참고 사항:
 
@@ -72,27 +69,7 @@
 
 ## 6. 실패 기록
 
-### 6.1 room screens at pc size › the phone remote has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]
-
-- 관련 항목: F-M16-06, F-M11-05
-- 파일: `tests/visual/room-screens.spec.ts` (playwright)
-- 시각: 2026-12-14T17:49:16.319Z · 코드 버전: `9088349f72b2`
-- 재현 방법: `pnpm exec playwright test tests/visual/room-screens.spec.ts -g "the phone remote has no layout problems in any language or skin (pc) [F-M16-06][F-M11-05]"`
-- 첨부(화면 캡처·로그): `reports/qa/failures/01-attachments-pc-remote-join-en-premium-dark-70abc479aa5bd00c5aa277fc5c837b4d2e6ae06a.jpg`, `reports/qa/failures/01-attachments-pc-remote-idle-en-premium-dark-6ff4057d07c438207e8a4df21a604ad09aaea205.jpg`, `reports/qa/failures/01-attachments-pc-remote-playing-en-premium-dark-a1ba7fa72018f37efd575732c4b39f27dc4860e3.jpg`, `reports/qa/failures/01-attachments-pc-remote-screen-settings-en-premium-dark-84b62570c770362623acb64b2062422053e37ff8.jpg`, `reports/qa/failures/01-attachments-pc-remote-room-en-premium-dark-48ea3bbd4c9f475bb890ccdd8a61b518319ecfc7.jpg`, `reports/qa/failures/01-attachments-pc-remote-no-screen-en-premium-dark-3d22f0e04530e1a6a2298587e7cf7e7eb69df2e0.jpg`, `reports/qa/failures/01-attachments-pc-remote-ended-en-premium-dark-97dcf5ac7c8d0fc7b667857bc54e42b7ab0bde7b.jpg`, `reports/qa/failures/01-attachments-pc-remote-join-ko-premium-dark-8cd02b937abe303221635336eb222323a5e179c6.jpg`, `reports/qa/failures/01-attachments-pc-remote-idle-ko-premium-dark-2ce0324fdd2e2ba9392cc50e6288f95d9341aea9.jpg`, `reports/qa/failures/01-attachments-pc-remote-playing-ko-premium-dark-4a6838b022cc65531a1f3222172bf186783818c4.jpg`, `reports/qa/failures/01-attachments-pc-remote-screen-settings-ko-premium-dark-8bc7423ebd30c2efa629e0bc6446621ff157f214.jpg`, `reports/qa/failures/01-attachments-pc-remote-room-ko-premium-dark-ff7fce2d64abadbda5634dba3adbf00e04fae7df.jpg`, `reports/qa/failures/01-attachments-pc-remote-no-screen-ko-premium-dark-2ea3422e03d5510436706f0ff18a10f6882f413d.jpg`, `reports/qa/failures/01-attachments-pc-remote-ended-ko-premium-dark-e72568d357ee31d059dcf3d2c6c1140f931e7306.jpg`, `reports/qa/failures/01-attachments-pc-remote-join-ja-premium-dark-3da423bc5f1eb09424a4a287651df5dfc0852fcf.jpg`, `reports/qa/failures/01-attachments-pc-remote-idle-ja-premium-dark-795ed0a7192af9fa8e1fc18c94522c2fb75ee7d0.jpg`, `reports/qa/failures/01-attachments-pc-remote-playing-ja-premium-dark-9c1742c87a143785fce6db8705028e0ecc8e6d55.jpg`, `reports/qa/failures/01-attachments-pc-remote-screen-settings-ja-premium-dark-f034b502666fa27762080699feeb34003485d447.jpg`, `reports/qa/failures/01-attachments-pc-remote-room-ja-premium-dark-d46a4aab3b03b68fd217036d6ac4985ef33c3b9e.jpg`, `reports/qa/failures/01-attachments-pc-remote-no-screen-ja-premium-dark-dd2a99c582a5e2fd492abe487c8aa461b46ff0a6.jpg`, `reports/qa/failures/01-attachments-pc-remote-ended-ja-premium-dark-e7cb691e8d53928f041174fde4775212d79c332c.jpg`, `reports/qa/failures/01-attachments-pc-remote-join-zh-CN-premium-dark-ff335da927a0aa88e2c77c2b26f9c76b20ed2a9f.jpg`, `reports/qa/failures/01-attachments-pc-remote-idle-zh-CN-premium-dark-f71895d892bc1bdd9bc08e0b4cd7f61c72f14840.jpg`, `reports/qa/failures/01-attachments-pc-remote-playing-zh-CN-premium-dark-7928683965d649d4a8b0818893a0e464294b4b56.jpg`, `reports/qa/failures/01-attachments-pc-remote-screen-settings-zh-CN-premium-dark-9434cff72d50a0d3560127ef98ac910d7ea9f5b2.jpg`, `reports/qa/failures/01-attachments-pc-remote-room-zh-CN-premium-dark-34f08040930daba68f123730a2fd479f95310264.jpg`, `reports/qa/failures/01-attachments-pc-remote-no-screen-zh-CN-premium-dark-3dd791155e129b2083224a756fcdac46c084ff2e.jpg`, `reports/qa/failures/01-attachments-pc-remote-ended-zh-CN-premium-dark-49bb3a5b130d6ead2b3df47fb5ee27a344ddd0b3.jpg`, `reports/qa/failures/01-attachments-pc-remote-join-zh-TW-premium-dark-66c7f2d7cd82799e73e21a8a2b1ef15b0144d2b7.jpg`, `reports/qa/failures/01-attachments-pc-remote-idle-zh-TW-premium-dark-36003cba506c0fa0e7aa66dfcf2cde6c96486e7b.jpg`, `reports/qa/failures/01-attachments-pc-remote-playing-zh-TW-premium-dark-1640fde231b58e10907441d676c34176f326bd1c.jpg`, `reports/qa/failures/01-attachments-pc-remote-screen-settings-zh-TW-premium-dark-f91143cb0ba3127498ac18c5684c6e5f2f48b07d.jpg`, `reports/qa/failures/01-attachments-pc-remote-room-zh-TW-premium-dark-f63dd4c0489054485287afb3d4741818990b79d4.jpg`, `reports/qa/failures/01-attachments-pc-remote-no-screen-zh-TW-premium-dark-792378837229e6dadeeef9da097e9535c394b499.jpg`, `reports/qa/failures/01-attachments-pc-remote-ended-zh-TW-premium-dark-44b7d56f1e0c3ba567cf49bc1665ecd94867c62e.jpg`, `reports/qa/failures/01-attachments-pc-remote-join-es-premium-dark-38228bdce858c6a1e7aa3c33fac544d6c67ec178.jpg`, `reports/qa/failures/01-attachments-pc-remote-idle-es-premium-dark-814d20b6c62e8f4fcdfd5dda2fae5cb8917f5c5c.jpg`, `reports/qa/failures/01-attachments-pc-remote-playing-es-premium-dark-5d648aab74f8b1651c3c2fd4bab9f6d030a7a56c.jpg`, `reports/qa/failures/01-attachments-pc-remote-screen-settings-es-premium-dark-f9d1e065270bbdba9b3f8ac33d1cd1e05ef18d4d.jpg`, `reports/qa/failures/01-attachments-pc-remote-room-es-premium-dark-52d5d507d4309cad400c3cc9fa26cc55a49fdd88.jpg`, `reports/qa/failures/01-attachments-pc-remote-no-screen-es-premium-dark-3cf67ccce07aea63bd149fb576e13518efb6f1a5.jpg`, `reports/qa/failures/01-attachments-pc-remote-ended-es-premium-dark-5d039c3dca9d1d82b5feb571b9270b059af06a50.jpg`, `reports/qa/failures/01-attachments-pc-remote-join-pt-premium-dark-651e29c161547ca6c27f51749164aaee960216b9.jpg`, `reports/qa/failures/01-attachments-pc-remote-idle-pt-premium-dark-a05567525744a602168b7520d995631e4d8d8c97.jpg`, `reports/qa/failures/01-attachments-pc-remote-playing-pt-premium-dark-ba23a961c5617d6279b391533e833fde42baa666.jpg`, `reports/qa/failures/01-attachments-pc-remote-screen-settings-pt-premium-dark-073fab2d6f3f72a24a69c9bd5b69833b7e9b9dcd.jpg`, `reports/qa/failures/01-attachments-pc-remote-room-pt-premium-dark-099ea9020b56182a4ba4b4639024351a97b19f50.jpg`, `reports/qa/failures/01-attachments-pc-remote-no-screen-pt-premium-dark-46e6318e611991f666f71999a2a4a09115da3bec.jpg`, `reports/qa/failures/01-attachments-pc-remote-ended-pt-premium-dark-fcd7ad0a1430909d38051756eac806544ac54248.jpg`, `reports/qa/failures/01-attachments-pc-remote-join-fr-premium-dark-c4c90db33d8dc9c7475a2b57cd2bf5280b454310.jpg`, `reports/qa/failures/01-attachments-pc-remote-idle-fr-premium-dark-634ed8faa67b0a674b34aa1b85ed6659c56a6b84.jpg`, `reports/qa/failures/01-attachments-pc-remote-playing-fr-premium-dark-2f9045a54975687f98a078a116793c3b62830aa4.jpg`, `reports/qa/failures/01-attachments-pc-remote-screen-settings-fr-premium-dark-bcaa6a99831a4c2fa523f2f423ab75a4ec747b4f.jpg`, `reports/qa/failures/01-attachments-pc-remote-room-fr-premium-dark-aff3fa1f74744c82b21743ab60810f9b5eca1f32.jpg`, `reports/qa/failures/01-attachments-pc-remote-no-screen-fr-premium-dark-c1764912777f51647a23722f5777e331655f65c6.jpg`, `reports/qa/failures/01-attachments-pc-remote-ended-fr-premium-dark-5f07f8c013c4fad4cb4e5ab31cfd4abb27b19087.jpg`, `reports/qa/failures/01-attachments-pc-remote-join-de-premium-dark-7ea09cb51b42ab5a2468fcb89e0511033e3d97de.jpg`, `reports/qa/failures/01-attachments-pc-remote-idle-de-premium-dark-2800578389f01056dc8dddeca6edb2e7bcf8d4ec.jpg`, `reports/qa/failures/01-attachments-pc-remote-playing-de-premium-dark-a5c8ad8dfa4e48facd01c032ffa5bb66f807aab1.jpg`, `reports/qa/failures/01-attachments-pc-remote-screen-settings-de-premium-dark-24f8b8327b8207a38f54d317bfd246479be3c51d.jpg`, `reports/qa/failures/01-attachments-pc-remote-room-de-premium-dark-b682f92373069b46d9a02a255fa6a2e96366fecd.jpg`, `reports/qa/failures/01-attachments-pc-remote-no-screen-de-premium-dark-56bda2f93b72df7568092673d0fe17ff6abda27b.jpg`, `reports/qa/failures/01-attachments-pc-remote-ended-de-premium-dark-9e678331a98e90b5a815e47b23a3d0f501bf95d8.jpg`, `reports/qa/failures/01-attachments-pc-remote-join-ru-premium-dark-43ecd0bb43185b3bc6372c1ad04f5567ef7784db.jpg`, `reports/qa/failures/01-attachments-pc-remote-idle-ru-premium-dark-d864d2b79aedafc9be6757fcbe5b9b4d325fe82f.jpg`, `reports/qa/failures/01-attachments-pc-remote-playing-ru-premium-dark-2d7b90a8d9b2064d6cace1b95d0efe143683b8e9.jpg`, `reports/qa/failures/01-attachments-pc-remote-screen-settings-ru-premium-dark-f8383fa1faf1c1dd86c5e3cb6fd7ad95f4d97a92.jpg`, `reports/qa/failures/01-attachments-pc-remote-room-ru-premium-dark-a1f8ae5854b369157def22d1de2a4052f27cb948.jpg`, `reports/qa/failures/01-attachments-pc-remote-no-screen-ru-premium-dark-e604d6f3920c0f8de939ad22f1c44e49b1e5d616.jpg`, `reports/qa/failures/01-attachments-pc-remote-ended-ru-premium-dark-af02dff181819876cb78eed99b7ec2768ae8556d.jpg`, `reports/qa/failures/01-attachments-pc-remote-join-tr-premium-dark-394bdc26148a35c1ef741f6326532dc5d823b42e.jpg`, `reports/qa/failures/01-attachments-pc-remote-idle-tr-premium-dark-483e9124c0519b292772bf770017321fc6cfab15.jpg`, `reports/qa/failures/01-attachments-pc-remote-playing-tr-premium-dark-5d66c99e34a5b2198a2edb3bc8f8a7c53cc0d206.jpg`, `reports/qa/failures/01-attachments-pc-remote-screen-settings-tr-premium-dark-76dfe2dc855e82de84863de5646e3373b497243b.jpg`, `reports/qa/failures/01-attachments-pc-remote-room-tr-premium-dark-b562fbbebe90453b4863ca7597aa44ab38460438.jpg`, `reports/qa/failures/01-attachments-pc-remote-no-screen-tr-premium-dark-1307151d3b25a13be3d1d73d9f8dbe66cc475b92.jpg`, `reports/qa/failures/01-attachments-pc-remote-ended-tr-premium-dark-495a3e5e7485337da768e9449c4cb092fdcb0c4c.jpg`, `reports/qa/failures/01-attachments-pc-remote-join-ar-premium-dark-6d7ab6bd5a79a5ee7a7448adf4bd615402d115d8.jpg`, `reports/qa/failures/01-attachments-pc-remote-idle-ar-premium-dark-e96eecd4aad75b64d720836b9a38e01047a55651.jpg`, `reports/qa/failures/01-attachments-pc-remote-playing-ar-premium-dark-b6fc28b727c729f896bcce58390cbde36dbdf026.jpg`, `reports/qa/failures/01-attachments-pc-remote-screen-settings-ar-premium-dark-9aaeaecf1eaa4d2355d1716a1370ea5b08ced219.jpg`, `reports/qa/failures/01-attachments-pc-remote-room-ar-premium-dark-2226de4b00e5dcdee73c0712ad9ea8b2088e68b5.jpg`, `reports/qa/failures/01-attachments-pc-remote-no-screen-ar-premium-dark-2f4570c0099a6b9d6692ea76b38976511377e0a3.jpg`, `reports/qa/failures/01-attachments-pc-remote-ended-ar-premium-dark-7a9ad71a2d265bf6a3d23f4bed5b01205f1a73d8.jpg`, `reports/qa/failures/01-attachments-pc-remote-join-he-premium-dark-604b811604d75699b1ed6fd95b475c6a08d0cbc2.jpg`, `reports/qa/failures/01-attachments-pc-remote-idle-he-premium-dark-4afd8cfbb4b7ad01f3a5d71d21cbc61068060f8c.jpg`, `reports/qa/failures/01-attachments-pc-remote-playing-he-premium-dark-d3a56e58c3afe23fe65385961df80656f0f99ef4.jpg`, `reports/qa/failures/01-attachments-pc-remote-screen-settings-he-premium-dark-6a7368fe612efffd4f47832323dbbb39d1ffb670.jpg`, `reports/qa/failures/01-attachments-pc-remote-room-he-premium-dark-4e4e0d30bffb3a334e2caea552d0d1bf20d63a4f.jpg`, `reports/qa/failures/01-attachments-pc-remote-no-screen-he-premium-dark-2d3321710e92fe35dc0a7ff4ce387b4fc6e84b29.jpg`, `reports/qa/failures/01-attachments-pc-remote-ended-he-premium-dark-0212826542b9a4ee75f73c05d9492a51b281e593.jpg`, `reports/qa/failures/01-attachments-pc-remote-join-hi-premium-dark-c797ffaf40875743c61264a3176d2d6286d6260e.jpg`, `reports/qa/failures/01-attachments-pc-remote-idle-hi-premium-dark-fa571be404b817432b67679f28f54ba9ca4a9b8c.jpg`, `reports/qa/failures/01-attachments-pc-remote-playing-hi-premium-dark-3ee9f2832a0cf07254f5c30ec0cfc7ab68843927.jpg`, `reports/qa/failures/01-attachments-pc-remote-screen-settings-hi-premium-dark-0e0a37556f168fe79690fe4b061f9b6972e70a48.jpg`, `reports/qa/failures/01-attachments-pc-remote-room-hi-premium-dark-a2ff4fedf190ac4fb4fef9bda9e015446f4bcaa6.jpg`, `reports/qa/failures/01-visual-room-screens-room-s-0ce6e--skin-pc-F-M16-06-F-M11-05--test-failed-2.png`, `reports/qa/failures/01-visual-room-screens-room-s-0ce6e--skin-pc-F-M16-06-F-M11-05--test-failed-1.png`, `reports/qa/failures/01-visual-room-screens-room-s-0ce6e--skin-pc-F-M16-06-F-M11-05--error-context.md`
-
-```
-Error: expect(locator).toBeVisible() failed
-
-Locator: getByTestId('remote-no-screen')
-Expected: visible
-Timeout: 8000ms
-Error: element(s) not found
-
-Call log:
-  - Expect "toBeVisible" getByTestId('remote-no-screen') with timeout 8000ms
-  - waiting for getByTestId('remote-no-screen')
-
-```
+실패한 테스트가 없습니다.
 
 ## 7. 기능별 판정
 
@@ -240,7 +217,7 @@ Call log:
 | F-M11-02 | 색상·글꼴·간격·둥근 정도·그림자·움직임을 디자인 토큰으로 정의하고 대비를 자동 검사한다 |  | ✅ 통과 | 7건 |  |
 | F-M11-03 | 스킨 선택을 브라우저에 저장하고 첫 화면부터 적용한다 |  | ✅ 통과 | 4건 |  |
 | F-M11-04 | 관리자가 스킨 사용 여부·기본 스킨·색상을 관리하며 읽기 어려운 색은 거부된다 |  | ✅ 통과 | 2건 |  |
-| F-M11-05 | 스킨이나 화면 크기를 바꿔도 화면이 잘리거나 가로로 밀리지 않는다 |  | ❌ 실패 | 105건 |  |
+| F-M11-05 | 스킨이나 화면 크기를 바꿔도 화면이 잘리거나 가로로 밀리지 않는다 |  | ✅ 통과 | 105건 |  |
 | F-M11-06 | TV 화면은 같은 디자인 토큰으로 별도 배치를 쓴다 |  | ✅ 통과 | 5건 |  |
 
 ### M12 댄스 코치
@@ -306,7 +283,7 @@ Call log:
 | F-M16-03 | 실패 시 오류 메시지·재현 방법·첨부·시각·코드 버전을 기록한다 |  | ✅ 통과 | 2건 |  |
 | F-M16-04 | 주요 기능 실패·보안 문제·필수 설정 누락 시 배포를 차단한다 | 핵심 | ✅ 통과 | 16건 |  |
 | F-M16-05 | 실기기 검사 항목을 따로 추적한다 |  | ✅ 통과 | 4건 |  |
-| F-M16-06 | 휴대폰·태블릿·PC·TV 화면 크기에서 화면 검사를 한다 |  | ❌ 실패 | 107건 |  |
+| F-M16-06 | 휴대폰·태블릿·PC·TV 화면 크기에서 화면 검사를 한다 |  | ✅ 통과 | 107건 |  |
 
 ### M17 사용자 설정·즐겨찾기·최근 기록
 
@@ -462,13 +439,6 @@ Call log:
 | packages/dance-coach/src/song.test.ts | tempo › starts a new count after a pause | passed |
 | packages/dance-coach/src/song.test.ts | tempo › carries the position of the video on between two readings | passed |
 | packages/dance-coach/src/song.test.ts | practice › does not count waiting in a gap as practice | passed |
-| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › keeps a well-formed answer as it is | passed |
-| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › readings are kept only where they can be drawn above the words | passed |
-| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered | passed |
-| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word | passed |
-| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › gives the plain words and where each reading applies | passed |
-| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
-| packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › keeps a well-formed entry | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › unknown details are replaced by neutral values | passed |
 | packages/pronunciation/src/api.test.ts | reading converted lyrics › keeps a well-formed answer | passed |
@@ -508,7 +478,14 @@ Call log:
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › ウィンク → winku / 윙쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › つづく → tsuzuku / 츠즈쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | operator corrections and unreadable words › a word the dictionary cannot read stays as written and is reported | passed |
+| packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
 | packages/queue/src/queue.test.ts | M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › keeps a well-formed answer as it is | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › readings are kept only where they can be drawn above the words | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › gives the plain words and where each reading applies | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › lists a channel's most viewed videos over two pages, most viewed first, without filtering by embedding | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › asks for one page only when the channel has no more videos or fewer are wanted | passed |
