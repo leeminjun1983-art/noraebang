@@ -96,6 +96,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M03-07', '§5.2', '영상·음원 추출, 다운로드, 광고 차단, 지역 제한 우회를 하지 않는다', 'No extraction, download, ad blocking or region bypass', 'security'),
   f('F-M03-09', '§5.1', 'YouTube에서만 재생되는 영상은 YouTube에서 열어 부르고, 영상 길이로 끝을 추정해 화면으로 돌아오면 예약한 다음 곡을 이어서 재생한다 (제한을 우회하지 않음)', 'A video that only plays on YouTube is opened and sung there; the end is estimated from its length and the next reserved song plays once this page is on screen again (no restriction is worked around)'),
   f('F-M03-08', '§5.1', '재생이 막힌 영상이면 재생 가능한 다른 영상을 바로 보여주고 한 번에 바꿀 수 있다', 'When a video is refused, other playable videos are offered at once and can be switched to with one tap'),
+  f('F-M03-10', '§5.1, §17', '운영자가 한 채널의 조회수 높은 영상을 자기 기기의 공식 플레이어로 한 곡씩 잠깐 틀어 보고 재생됨·거부됨(플레이어 코드)·판정 불가를 표로 확인할 수 있다 (플레이어를 가리거나 내려받지 않음)', 'The operator can play a channel\'s most viewed videos one by one for a moment in the official player on their own device and see played / refused (player code) / no verdict in a table (nothing of the player is hidden, nothing is downloaded)'),
 
   // ---- M04 예약 --------------------------------------------------------------------------
   f('F-M04-01', '§6', '예약 추가·취소', 'Add and cancel reservations', 'critical'),

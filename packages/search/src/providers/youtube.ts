@@ -208,7 +208,7 @@ export function createYouTubeProvider(options: YouTubeProviderOptions): SearchPr
   return {
     id: 'youtube',
     configured: !!apiKey,
-    cost: { search: YOUTUBE_UNIT_COST.searchList + YOUTUBE_UNIT_COST.videosList, videos: YOUTUBE_UNIT_COST.videosList, popular: YOUTUBE_UNIT_COST.videosList },
+    cost: { search: YOUTUBE_UNIT_COST.searchList + YOUTUBE_UNIT_COST.videosList, videos: YOUTUBE_UNIT_COST.videosList, popular: YOUTUBE_UNIT_COST.videosList, channelPage: YOUTUBE_UNIT_COST.searchList + YOUTUBE_UNIT_COST.videosList },
 
     async search(params: ProviderSearchParams, signal?: AbortSignal): Promise<ProviderResult> {
       const base: Record<string, string> = {
@@ -262,6 +262,32 @@ export function createYouTubeProvider(options: YouTubeProviderOptions): SearchPr
         if (video) videos.push(video);
       }
       return { videos, units: result.units };
+    },
+
+    async channelTop(channelId: string, maxResults: number, signal?: AbortSignal): Promise<ProviderResult> {
+      const want = clamp(Math.floor(maxResults) || 50, 1, 100);
+      const ids: string[] = [];
+      let units = 0;
+      let pageToken: string | null = null;
+      // `search.list` gives at most 50 ids a page; every video of the channel is listed, whether
+      // or not its owner allows embedding (that is what the playback test is about).
+      for (let page = 0; page < 2 && ids.length < want; page += 1) {
+        const params: Record<string, string> = { part: 'snippet', type: 'video', channelId, order: 'viewCount', maxResults: '50', fields: 'nextPageToken,items(id(videoId))' };
+        if (pageToken) params.pageToken = pageToken;
+        const found = await call('search', 'search.list(channel)', YOUTUBE_UNIT_COST.searchList, params, signal);
+        units += found.units;
+        if ('failed' in found) throw failure('upstream', 400, null);
+        const items = Array.isArray(found.body.items) ? found.body.items : [];
+        for (const item of items) {
+          const id = isObject(item) && isObject(item.id) ? item.id.videoId : null;
+          if (typeof id === 'string' && !ids.includes(id)) ids.push(id);
+        }
+        pageToken = typeof found.body.nextPageToken === 'string' ? found.body.nextPageToken : null;
+        if (!pageToken || items.length === 0) break;
+      }
+      if (ids.length === 0) return { videos: [], units };
+      const details = await fetchDetails(ids.slice(0, want), signal);
+      return { videos: details.videos, units: units + details.units };
     },
   };
 }

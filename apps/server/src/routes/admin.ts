@@ -190,6 +190,39 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
       return { ok: true, removed };
     });
 
+    // M03 — list for the playback test: a channel's most viewed videos (official Data API, metadata only).
+    admin.get('/api/admin/playtest/list', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+      const query = parseInput(
+        z
+          .object({
+            channel: z.string().regex(/^UC[A-Za-z0-9_-]{6,30}$/).optional(),
+            video: z.string().regex(/^[A-Za-z0-9_-]{11}$/).optional(),
+            max: z.coerce.number().int().min(1).max(100).default(100),
+          })
+          .refine((value) => !!value.channel !== !!value.video, { message: 'Give a channel id or a video id' }),
+        req.query,
+      );
+      const list = await ctx.search.channelTop({ channelId: query.channel, videoId: query.video, max: query.max });
+      const status = await ctx.search.adminStatus();
+      return {
+        channelId: list.channelId,
+        channelTitle: list.channelTitle,
+        cached: list.cached,
+        sample: status.provider === 'fixture',
+        unitsToday: status.unitsToday,
+        dailyUnitBudget: status.dailyUnitBudget,
+        videos: list.videos.map((video) => ({
+          videoId: video.videoId,
+          title: video.title,
+          durationSec: video.durationSec,
+          viewCount: video.viewCount,
+          embeddable: video.embeddable,
+          blockedIn: video.blockedIn,
+          allowedIn: video.allowedIn,
+        })),
+      };
+    });
+
     // M02 — searches remembered for the suggestions shown while typing.
     admin.get('/api/admin/search/terms', async () => ctx.suggest.adminView());
 

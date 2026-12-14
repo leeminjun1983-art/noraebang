@@ -4,3 +4,4 @@ export * from './errors';
 export * from './state';
 export * from './loader';
 export * from './controller';
+export * from './playtest';

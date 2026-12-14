@@ -98,6 +98,46 @@ describe('M02 YouTube provider: requests', () => {
     expect(usage).toEqual([['search.list', 100, true], ['videos.list', 1, true]]);
   });
 
+  it('lists a channel\'s most viewed videos over two pages, most viewed first, without filtering by embedding', async () => {
+    const first = Array.from({ length: 50 }, (_, i) => `a${String(i).padStart(10, '0')}`);
+    const second = Array.from({ length: 50 }, (_, i) => `b${String(i).padStart(10, '0')}`);
+    const { fetchImpl, calls } = fakeFetch([
+      { body: { ...searchBody(...first), nextPageToken: 'PAGE2' } },
+      { body: searchBody(...second) },
+      { body: { items: first.map((id) => videoItem(id)) } },
+      { body: { items: second.map((id) => videoItem(id)) } },
+    ]);
+    const usage: Array<[string, number, boolean]> = [];
+    const provider = createYouTubeProvider({ apiKey: KEY, fetch: fetchImpl, onUsage: (...entry) => usage.push(entry) });
+    expect(provider.cost.channelPage).toBe(101);
+
+    const result = await provider.channelTop('UCchannel', 100);
+
+    expect(calls).toHaveLength(4);
+    expect(Object.fromEntries(calls[0]!.url.searchParams)).toEqual({ part: 'snippet', type: 'video', channelId: 'UCchannel', order: 'viewCount', maxResults: '50', fields: 'nextPageToken,items(id(videoId))' });
+    expect(calls[1]!.url.searchParams.get('pageToken')).toBe('PAGE2');
+    expect(result.videos.map((video) => video.videoId)).toEqual([...first, ...second]);
+    expect(result.units).toBe(202);
+    expect(usage.map(([label]) => label)).toEqual(['search.list(channel)', 'search.list(channel)', 'videos.list', 'videos.list']);
+  });
+
+  it('asks for one page only when the channel has no more videos or fewer are wanted', async () => {
+    const few = fakeFetch([{ body: searchBody('aaaaaaaaaaa', 'bbbbbbbbbbb') }, { body: { items: [videoItem('aaaaaaaaaaa'), videoItem('bbbbbbbbbbb')] } }]);
+    const result = await createYouTubeProvider({ apiKey: KEY, fetch: few.fetchImpl }).channelTop('UCchannel', 100);
+    expect(few.calls).toHaveLength(2);
+    expect(result.videos).toHaveLength(2);
+
+    const ids = Array.from({ length: 50 }, (_, i) => `c${String(i).padStart(10, '0')}`);
+    const ten = fakeFetch([{ body: { ...searchBody(...ids), nextPageToken: 'MORE' } }, { body: { items: ids.slice(0, 10).map((id) => videoItem(id)) } }]);
+    const short = await createYouTubeProvider({ apiKey: KEY, fetch: ten.fetchImpl }).channelTop('UCchannel', 10);
+    expect(ten.calls).toHaveLength(2);
+    expect(ten.calls[1]!.url.searchParams.get('id')!.split(',')).toHaveLength(10);
+    expect(short.videos).toHaveLength(10);
+
+    const empty = fakeFetch([{ body: { items: [] } }]);
+    expect(await createYouTubeProvider({ apiKey: KEY, fetch: empty.fetchImpl }).channelTop('UCchannel', 100)).toEqual({ videos: [], units: 100 });
+  });
+
   it('sends the API key in a header and never in the URL [F-M18-03]', async () => {
     const { fetchImpl, calls } = fakeFetch([{ body: searchBody('aaaaaaaaaaa') }, { body: { items: [videoItem('aaaaaaaaaaa')] } }, { body: { items: [] } }, { body: { items: [] } }]);
     const provider = createYouTubeProvider({ apiKey: `  ${KEY}  `, fetch: fetchImpl });

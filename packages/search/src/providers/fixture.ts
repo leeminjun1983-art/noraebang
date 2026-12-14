@@ -57,7 +57,7 @@ export function createFixtureProvider(options: FixtureProviderOptions = {}): Sea
   return {
     id: 'fixture',
     configured: true,
-    cost: { search: YOUTUBE_UNIT_COST.searchList + YOUTUBE_UNIT_COST.videosList, videos: YOUTUBE_UNIT_COST.videosList, popular: YOUTUBE_UNIT_COST.videosList },
+    cost: { search: YOUTUBE_UNIT_COST.searchList + YOUTUBE_UNIT_COST.videosList, videos: YOUTUBE_UNIT_COST.videosList, popular: YOUTUBE_UNIT_COST.videosList, channelPage: YOUTUBE_UNIT_COST.searchList + YOUTUBE_UNIT_COST.videosList },
 
     async search(params: ProviderSearchParams): Promise<ProviderResult> {
       const { content, markers } = splitQuery(params.query);
@@ -93,6 +93,13 @@ export function createFixtureProvider(options: FixtureProviderOptions = {}): Sea
         .sort((a, b) => (b.viewCount ?? 0) - (a.viewCount ?? 0));
       report('videos.list(chart)', YOUTUBE_UNIT_COST.videosList, true);
       return { videos: list.slice(0, clamp(Math.floor(maxResults) || 12, 1, 50)).map(strip), units: YOUTUBE_UNIT_COST.videosList };
+    },
+
+    async channelTop(channelId: string, maxResults: number): Promise<ProviderResult> {
+      const list = catalog.filter((video) => video.channelId === channelId).sort((a, b) => (b.viewCount ?? 0) - (a.viewCount ?? 0));
+      report('search.list(channel)', YOUTUBE_UNIT_COST.searchList, true);
+      report('videos.list', YOUTUBE_UNIT_COST.videosList, true);
+      return { videos: list.slice(0, clamp(Math.floor(maxResults) || 50, 1, 100)).map(strip), units: YOUTUBE_UNIT_COST.searchList + YOUTUBE_UNIT_COST.videosList };
     },
   };
 }

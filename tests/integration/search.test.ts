@@ -340,6 +340,33 @@ describe('M02 search API with the sample catalog', () => {
     expect(preview.steps).toHaveLength(2);
     expect((await admin({ method: 'GET', url: '/api/admin/search/preview?q=' })).statusCode).toBe(400);
   });
+  it('lists a channel\'s most viewed videos for the playback test, behind the admin login, from the cache the second time [F-M03-10]', async () => {
+    server = await createTestServer();
+    expect((await get(server, '/api/admin/playtest/list?channel=UCfxplayertest')).status).toBe(401);
+    const admin = await server.admin();
+    type List = { channelId: string; channelTitle: string; cached: boolean; sample: boolean; unitsToday: number; videos: Array<{ videoId: string; title: string; viewCount: number | null; embeddable: boolean | null }> };
+    const first = (await admin({ method: 'GET', url: '/api/admin/playtest/list?channel=UCfxplayertest' })).json() as List;
+    expect(first).toMatchObject({ channelId: 'UCfxplayertest', channelTitle: 'Player Test Lab [sample]', cached: false, sample: true });
+    expect(first.videos.length).toBeGreaterThanOrEqual(10);
+    expect(first.videos.every((video) => video.videoId !== 'fxlivenow01')).toBe(true); // live broadcasts are left out
+    expect(first.videos.find((video) => video.videoId === 'fxnoembed01')?.embeddable).toBe(false); // listed, not filtered
+    const units = first.unitsToday;
+    expect(units).toBeGreaterThanOrEqual(101);
+
+    const again = (await admin({ method: 'GET', url: '/api/admin/playtest/list?channel=UCfxplayertest' })).json() as List;
+    expect(again.cached).toBe(true);
+    expect(again.unitsToday).toBe(units);
+
+    // The channel can be named by one of its videos.
+    const byVideo = (await admin({ method: 'GET', url: '/api/admin/playtest/list?video=fxreaction1&max=5' })).json() as List;
+    expect(byVideo.channelId).toBe('UCfxplayertest');
+    expect(byVideo.videos.length).toBeLessThanOrEqual(5);
+
+    expect((await admin({ method: 'GET', url: '/api/admin/playtest/list' })).statusCode).toBe(400);
+    expect((await admin({ method: 'GET', url: '/api/admin/playtest/list?channel=nope' })).statusCode).toBe(400);
+    expect((await admin({ method: 'GET', url: '/api/admin/playtest/list?channel=UCfxplayertest&video=fxreaction1' })).statusCode).toBe(400);
+    expect((await admin({ method: 'GET', url: '/api/admin/playtest/list?video=zzzzzzzzzzz' })).statusCode).toBe(404);
+  });
 });
 
 // ---- The real YouTube provider code against recorded / documented API answers (no network) ----

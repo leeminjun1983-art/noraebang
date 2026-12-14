@@ -127,7 +127,8 @@ test.describe('admin dashboard [M14]', () => {
     const row = await searchRow();
     await page.getByTestId('admin-nav-overview').click();
     await page.getByTestId('admin-nav-usage').click();
-    const line = page.getByTestId('usage-table').locator('tbody tr').filter({ hasText: 'search.list' });
+    // Exactly the search calls — a channel list for the playback test has a row of its own.
+    const line = page.getByTestId('usage-table').locator('tbody tr').filter({ has: page.locator('td', { hasText: /^search\.list$/ }) });
     await expect(line).toHaveCount(1);
     await expect(line.locator('td').nth(1)).toHaveText('fixture');
     await expect(line.locator('td').nth(3)).toHaveText(String(row?.calls));

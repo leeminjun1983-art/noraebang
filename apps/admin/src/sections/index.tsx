@@ -8,6 +8,7 @@ import { ErrorsSection } from './Errors';
 import { FeaturesSection } from './Features';
 import { LyricsSection } from './Lyrics';
 import { OverviewSection } from './Overview';
+import { PlayTestSection } from './PlayTest';
 import { MicrophoneSection } from './Microphone';
 import { PronunciationSection } from './Pronunciation';
 import { QaSection } from './Qa';
@@ -30,6 +31,7 @@ export const SECTIONS: readonly AdminSection[] = [
   { id: 'overview', icon: 'home', title: ['서비스 상태', 'Service status'], group: 'service', component: OverviewSection },
   { id: 'features', icon: 'bolt', title: ['기능 켜기·끄기', 'Feature switches'], group: 'service', component: FeaturesSection },
   { id: 'search', icon: 'search', title: ['노래 검색', 'Song search'], group: 'content', component: SearchSection },
+  { id: 'playtest', icon: 'play', title: ['재생 테스트', 'Playback test'], group: 'content', component: PlayTestSection },
   { id: 'lyrics', icon: 'lyrics', title: ['가사', 'Lyrics'], group: 'content', component: LyricsSection },
   { id: 'pronunciation', icon: 'globe', title: ['발음 가사', 'Pronunciation lyrics'], group: 'content', component: PronunciationSection },
   { id: 'dance', icon: 'dance', title: ['댄스 코치', 'Dance Coach'], group: 'content', component: DanceSection },

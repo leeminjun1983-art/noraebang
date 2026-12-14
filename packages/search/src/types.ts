@@ -43,12 +43,14 @@ export interface SearchProvider {
   /** False when the provider cannot be called at all (e.g. the API key is missing). */
   readonly configured: boolean;
   /** Quota units each call is expected to cost — checked against the daily budget before calling. */
-  readonly cost: { search: number; videos: number; popular: number };
+  readonly cost: { search: number; videos: number; popular: number; /** One page (up to 50 videos) of a channel's list. */ channelPage: number };
   search(params: ProviderSearchParams, signal?: AbortSignal): Promise<ProviderResult>;
   /** Details for known video ids (used for "add by link"). Unknown ids are simply absent. */
   videos(ids: readonly string[], signal?: AbortSignal): Promise<ProviderResult>;
   /** Popular music videos of a country, for the start screen. */
   popular(regionCode: string | null, maxResults: number, signal?: AbortSignal): Promise<ProviderResult>;
+  /** The most viewed videos of one channel, most viewed first (at most 100; used by the admin playback test). */
+  channelTop(channelId: string, maxResults: number, signal?: AbortSignal): Promise<ProviderResult>;
 }
 
 /**

@@ -389,6 +389,28 @@ export class SearchService {
     return { video: toVideo(raw, profile, rules, this.playbackOf(raw, country, rules)), known: false, playable: true, reason: null };
   }
 
+  /**
+   * The most viewed videos of one channel, for the admin playback test. The channel is named by
+   * its id or by one of its videos. The answer is cached like every other provider answer.
+   */
+  async channelTop(request: { channelId?: string; videoId?: string; max: number }): Promise<{ channelId: string; channelTitle: string; videos: RawVideo[]; cached: boolean }> {
+    const { rules } = await this.config();
+    const { provider } = this.deps;
+    let channelId = request.channelId ?? '';
+    if (!channelId && request.videoId) {
+      const videoId = request.videoId;
+      const found = await this.cachedCall('videos', { id: videoId }, rules, provider.cost.videos, () => provider.videos([videoId]));
+      if (found === 'budget') throw this.quotaExceeded();
+      channelId = found.videos.find((video) => video.videoId === videoId)?.channelId ?? '';
+      if (!channelId) throw new AppError(SEARCH_ERRORS.SEARCH_VIDEO_NOT_FOUND, 'This video does not exist or is private', { module: 'M02', status: 404 });
+    }
+    const max = Math.min(100, Math.max(1, Math.floor(request.max) || 100));
+    const result = await this.cachedCall('channelTop', { channel: channelId, max }, rules, provider.cost.channelPage * Math.ceil(max / 50), () => provider.channelTop(channelId, max));
+    if (result === 'budget') throw this.quotaExceeded();
+    const videos = result.videos.filter((video) => !video.live);
+    return { channelId, channelTitle: videos[0]?.channelTitle ?? '', videos, cached: result.cached };
+  }
+
   private async labelByLink(videoId: string): Promise<{ title: string; channelTitle: string } | null> {
     if (!this.deps.describeByLink) return null;
     if (this.linkLabels.has(videoId)) return this.linkLabels.get(videoId) ?? null;

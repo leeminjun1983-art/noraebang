@@ -34,6 +34,7 @@ const nextConfig = {
     '@gk/advertising',
     '@gk/microphone',
     '@gk/quality-check',
+    '@gk/youtube-player',
   ],
   env: {
     NEXT_PUBLIC_APP_VERSION: process.env.APP_VERSION ?? rootPackage.version,
