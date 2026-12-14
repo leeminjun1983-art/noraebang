@@ -159,6 +159,9 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   // Expired search answers are removed at start and on a timer, not only while people search.
   const stopSearchMaintenance = search.startMaintenance({ onError: (error) => app.log.warn({ err: error }, 'search cache clean-up failed') });
   app.addHook('onClose', async () => stopSearchMaintenance());
+  // Playback reports are read before the first request is answered: a search that arrived while
+  // they were still being read listed refused videos as if nothing was known about them.
+  await ctx.playback.load().catch((error: unknown) => app.log.warn({ err: error }, 'playback reports could not be read at start'));
   // Playback reports and stored searches are read at start and old ones removed on a timer.
   const stopPlaybackMaintenance = ctx.playback.startMaintenance((error) => app.log.warn({ err: error }, 'playback report clean-up failed'));
   const stopSuggestMaintenance = ctx.suggest.startMaintenance((error) => app.log.warn({ err: error }, 'search suggestion clean-up failed'));
