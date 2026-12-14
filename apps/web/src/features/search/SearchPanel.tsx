@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { SEARCH_ERRORS } from '@gk/search/api';
+import { pickVersion } from '@gk/search/versions';
 import { COMMON_ERRORS, parseYouTubeVideoId, youtubeWatchUrl, type Video } from '@gk/shared-types';
-import { Button, EmptyState, Icon, Notice, SelectField, Spinner, TextField } from '@gk/ui';
+import { Button, EmptyState, Icon, Notice, SelectField, Spinner, TextField, cn } from '@gk/ui';
 import { useLocale, useT } from '@/i18n/I18nProvider';
 import { useMounted } from '@/lib/use-mounted';
 import { AUTO_COUNTRY, useCountryOptions } from '@/shell/country-options';
@@ -333,9 +334,7 @@ function Results({ onSearch }: { onSearch: (query: string) => void }) {
           ) : null}
           <ul className="flex flex-col gap-2" data-testid="search-list">
             {results.map((video) => (
-              <SongCard key={video.videoId} song={video} testId="search-result">
-                <PlayReserveButtons song={video} />
-              </SongCard>
+              <SearchResult key={video.videoId} video={video} />
             ))}
           </ul>
         </>
@@ -401,5 +400,54 @@ export function SearchPanel() {
         <p>{t('player.poweredBy')}</p>
       </div>
     </div>
+  );
+}
+
+/**
+ * One search result. When the channel published the song in several versions (ordinary, without
+ * the guide melody, with chorus, in another key), the card offers them; the ordinary one is shown
+ * first, and a version the official player refuses here cannot be chosen.
+ */
+function SearchResult({ video }: { video: Video }) {
+  const t = useT();
+  const [chosen, setChosen] = useState(video.videoId);
+  const song = pickVersion(video, chosen);
+  const versions = video.versions ?? [];
+  const picker =
+    versions.length > 1 ? (
+      <div className="flex flex-col gap-1" data-testid="song-versions">
+        <span className="text-xs text-muted">{t('search.version.label')}</span>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('search.version.label')}>
+          {versions.map((entry) => {
+            const refused = entry.playback === 'blocked';
+            const active = entry.videoId === song.videoId;
+            return (
+              <button
+                key={entry.videoId}
+                type="button"
+                disabled={refused}
+                aria-pressed={active}
+                data-testid="song-version"
+                data-version={entry.version}
+                data-video-id={entry.videoId}
+                title={refused ? t('search.blockedHere') : undefined}
+                onClick={() => setChosen(entry.videoId)}
+                className={cn(
+                  'gk-focusable inline-flex min-h-9 items-center rounded-skin-pill border px-3 text-sm font-semibold',
+                  active ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface-alt text-fg hover:border-primary-text',
+                  refused ? 'cursor-not-allowed line-through opacity-50' : '',
+                )}
+              >
+                {t.raw(`search.version.${entry.version}`)}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    ) : null;
+  return (
+    <SongCard song={song} testId="search-result" note={picker}>
+      <PlayReserveButtons song={song} />
+    </SongCard>
   );
 }

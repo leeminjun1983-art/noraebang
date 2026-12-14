@@ -5,7 +5,7 @@
  */
 import { z } from 'zod';
 import { COUNTRY_CODE_PATTERN, LANGUAGE_TAG_PATTERN } from './locale';
-import { PLAYBACK_STATUSES, VIDEO_ID_PATTERN, VIDEO_KINDS, type Video } from './video';
+import { PLAYBACK_STATUSES, SONG_VERSIONS, VIDEO_ID_PATTERN, VIDEO_KINDS, type Video } from './video';
 
 export const CountryCodeSchema = z.string().regex(COUNTRY_CODE_PATTERN, 'invalid country code');
 export const LanguageTagSchema = z.string().regex(LANGUAGE_TAG_PATTERN, 'invalid language tag');
@@ -22,6 +22,19 @@ export const VideoSchema = z.object({
   playback: z.enum(PLAYBACK_STATUSES).optional(),
   songTitle: z.string().max(200).default(''),
   artist: z.string().max(200).default(''),
+  version: z.enum(SONG_VERSIONS).optional(),
+  versions: z
+    .array(
+      z.object({
+        videoId: VideoIdSchema,
+        version: z.enum(SONG_VERSIONS),
+        title: z.string().max(300),
+        durationSec: z.number().int().min(0).max(86_400).nullable(),
+        playback: z.enum(PLAYBACK_STATUSES).optional(),
+      }),
+    )
+    .max(10)
+    .optional(),
 });
 
 // Compile-time proof that the schema and the hand-written `Video` interface describe the same shape.

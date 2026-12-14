@@ -25,6 +25,22 @@ export type PlaybackStatus = (typeof PLAYBACK_STATUSES)[number];
 /** YouTube video ids are 11 chars of [A-Za-z0-9_-]. A wider range is accepted for test fixtures. */
 export const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{6,32}$/;
 
+/**
+ * Versions of one backing track that karaoke channels publish side by side: the ordinary one,
+ * without the guide melody, with chorus, in a lower (male) or higher (female) key.
+ */
+export const SONG_VERSIONS = ['standard', 'no_melody', 'chorus', 'male_key', 'female_key'] as const;
+export type SongVersion = (typeof SONG_VERSIONS)[number];
+
+/** Another version of the same song from the same channel (search results list them on one card). */
+export interface VideoVersion {
+  videoId: string;
+  version: SongVersion;
+  title: string;
+  durationSec: number | null;
+  playback?: PlaybackStatus | undefined;
+}
+
 export function isVideoId(value: unknown): value is string {
   return typeof value === 'string' && VIDEO_ID_PATTERN.test(value);
 }
@@ -55,6 +71,10 @@ export interface Video {
   /** Best-effort song title / artist parsed from the video title (may be empty). */
   songTitle: string;
   artist: string;
+  /** Which version of the song this is (absent: an ordinary video, or not known). */
+  version?: SongVersion | undefined;
+  /** All versions of this song from this channel found by the search, this one included. */
+  versions?: VideoVersion[] | undefined;
 }
 
 /**

@@ -56,7 +56,7 @@ async function start(videos: FixtureVideo[], clock: { now: number }) {
     return answer.statusCode === 401 ? (await s.admin({ fresh: true }))(request) : answer;
   };
   const dashboard = async () => (await admin({ method: 'GET', url: '/api/admin/review' })).json() as ReviewDashboard;
-  const queue = async (country: string) => ((await admin({ method: 'GET', url: `/api/admin/review/queue?country=${country}` })).json() as { total: number; videos: Array<{ videoId: string; isNew: boolean }> });
+  const queue = async (country: string) => ((await admin({ method: 'GET', url: `/api/admin/review/queue?country=${country}` })).json() as { total: number; videos: Array<{ videoId: string; isNew: boolean; version: string }> });
   return { server, admin, dashboard, queue, calls };
 }
 
@@ -76,8 +76,8 @@ describe('review engine [F-M14-12]', () => {
 
     const view = await dashboard();
     // Not embeddable, blocked in Korea, only allowed in Japan: refused for Korea without playing anything.
-    expect(view.countries).toEqual([{ country: 'KR', channels: 1, total: 5, verified: 0, unverified: 2, refused: 3, newToday: 0 }]);
-    expect(view.channels[0]).toMatchObject({ channelId: CHANNEL, country: 'KR', total: 5, unverified: 2, refused: 3, gone: 0, warning: true, lastError: '' });
+    expect(view.countries).toEqual([{ country: 'KR', channels: 1, total: 5, verified: 0, unverified: 2, refused: 3, newToday: 0, songs: 5, noStandard: 0, standardUnverified: 2 }]);
+    expect(view.channels[0]).toMatchObject({ channelId: CHANNEL, country: 'KR', total: 5, unverified: 2, refused: 3, gone: 0, notSongs: 0, warning: true, lastError: '' });
     expect(view.totals).toMatchObject({ total: 5, unverified: 2 });
     expect((await queue('KR')).videos.map((video) => video.videoId)).toEqual(['rvsong00001', 'rvsong00002']);
     expect((await queue('JP')).total).toBe(0); // the channel is registered for Korea
@@ -292,5 +292,53 @@ describe('review engine [F-M14-12]', () => {
     await s.ctx.review.run();
     const back = (await s.ctx.db.query<{ title: string }>("SELECT title FROM review_videos WHERE video_id = 'rvsong00002'"))[0];
     expect(back?.title).toBe('Review Engine Song Two (Karaoke)');
+  });
+
+  it('reviews the standard versions first, leaves announcements out, counts songs, and lists what searches turn up [F-M14-13] [F-M02-17]', async () => {
+    const clock = { now: Date.parse('2026-12-14T00:00:00Z') };
+    const ky = (videoId: string, title: string, extra: Partial<FixtureVideo> = {}) => song(videoId, title, { searchText: `${title} night letter`, ...extra });
+    const videos = [
+      ky('kypromo0001', '금영노래방 챌린지 : 참여방법 안내'),
+      ky('kynomel0001', '[멜로디제거] 밤 편지 - 아이유(Through the Night - IU) (KY.87001) / KY Karaoke'),
+      ky('kynomel0002', '[멜로디제거] 재회 - 어반자카파 (KY.87445) / KY KARAOKE'),
+      ky('kychorus001', '[코러스] 밤 편지 - 아이유(Through the Night - IU) (KY.49492) / KY Karaoke'),
+      ky('kystand0001', '밤 편지 - 아이유(Through the Night - IU) (KY.49492) / KY Karaoke'),
+    ];
+    const { admin, dashboard, queue, server: s } = await start(videos, clock);
+    await admin({ method: 'POST', url: '/api/admin/review/channels', payload: { channel: CHANNEL, country: 'KR' } });
+
+    // The announcement is not a song; 2 songs in 4 videos; "재회" has no standard version listed.
+    let channel = (await dashboard()).channels[0]!;
+    expect(channel).toMatchObject({ total: 4, songs: 2, noStandard: 1, standardUnverified: 1, notSongs: 1 });
+    // The standard version comes first in the queue, then the other versions.
+    const first = await queue('KR');
+    expect(first.videos.map((video) => [video.videoId, video.version])).toEqual([
+      ['kystand0001', 'standard'],
+      ['kynomel0001', 'no_melody'],
+      ['kynomel0002', 'no_melody'],
+      ['kychorus001', 'chorus'],
+    ]);
+
+    // An older standard version, beyond what was read, turns up in a visitor's search: it is listed.
+    videos.push(ky('kystand0002', '재회 - 어반자카파 (KY.12345) / KY KARAOKE'));
+    const found = await s.app.inject({ method: 'GET', url: `/api/search?q=${encodeURIComponent('재회 어반자카파')}&country=KR` });
+    expect(found.statusCode, found.body).toBe(200);
+    await s.ctx.review.run({ force: true }); // waits for the writes in line before it
+    channel = (await dashboard()).channels[0]!;
+    expect(channel).toMatchObject({ total: 5, songs: 2, noStandard: 0, standardUnverified: 2, newToday: 0 });
+
+    // The search shows one card per song: the standard version, the others on the card.
+    const answer = (await s.app.inject({ method: 'GET', url: `/api/search?q=${encodeURIComponent('밤 편지 아이유')}&country=KR` })).json() as { results: Video[] };
+    const card = answer.results.find((video) => video.versions?.length);
+    expect(card).toMatchObject({ videoId: 'kystand0001', songTitle: '밤 편지', artist: '아이유' });
+    expect(card!.versions!.map((entry) => entry.version)).toEqual(['standard', 'no_melody', 'chorus']);
+    expect(answer.results.filter((video) => ['kynomel0001', 'kychorus001'].includes(video.videoId))).toEqual([]);
+
+    // The standard version refused here: the card shows the next version, the refused one stays visible on it.
+    await admin({ method: 'POST', url: '/api/admin/review/results', payload: { country: 'KR', results: [{ videoId: 'kystand0001', verdict: 'refused' }, { videoId: 'kynomel0001', verdict: 'verified' }] } });
+    const after = (await s.app.inject({ method: 'GET', url: `/api/search?q=${encodeURIComponent('밤 편지 아이유')}&country=KR` })).json() as { results: Video[] };
+    const switched = after.results.find((video) => video.versions?.length);
+    expect(switched).toMatchObject({ videoId: 'kynomel0001', version: 'no_melody', playback: 'ok' });
+    expect(switched!.versions!.find((entry) => entry.version === 'standard')).toMatchObject({ videoId: 'kystand0001', playback: 'blocked' });
   });
 });

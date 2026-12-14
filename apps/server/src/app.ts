@@ -119,6 +119,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     playback: (video, country) => playback.own(video.videoId, country) ?? review?.lookup(video.videoId, country) ?? playback.hint(video.channelId, country),
     // When the provider cannot answer, a search is answered from the reviewed channels' lists.
     catalog: (query) => review?.catalog(query) ?? [],
+    onVideos: (videos) => void review?.adopt(videos).catch(() => undefined),
     settings,
     apiUsage,
     errorLog,

@@ -1,5 +1,5 @@
-import type { RawVideo } from '@gk/search';
-import { AppError, type PlaybackStatus } from '@gk/shared-types';
+import { catalogNumber, parseSongInfo, songKey, songVersion, versionRank, type RawVideo } from '@gk/search';
+import { AppError, SONG_VERSIONS, type PlaybackStatus, type SongVersion } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { PlaybackService } from './playback';
 import type { SearchService } from './search';
@@ -54,6 +54,12 @@ export interface ReviewVideo {
   rank: number;
   checkedAt: number;
   goneAt: number | null;
+  /** "[멜로디제거]", "[남자키]" … — 'standard' for the ordinary backing track. */
+  version: SongVersion;
+  /** Videos of the same song of the same channel share it ('' when the song could not be told). */
+  songKey: string;
+  /** Catalogue number in the title ("KY.49492"), '' when there is none. */
+  catalog: string;
 }
 
 export interface ReviewResult {
@@ -70,6 +76,12 @@ export interface ReviewCounts {
   refused: number;
   /** Uploads found in the last 24 hours. */
   newToday: number;
+  /** Different songs among the videos (versions of one song count once). */
+  songs: number;
+  /** Songs of which no ordinary version ("standard") is listed — only other versions. */
+  noStandard: number;
+  /** Ordinary versions not verified yet. */
+  standardUnverified: number;
 }
 
 export interface ReviewPace {
@@ -87,7 +99,7 @@ export interface ReviewDashboard {
   lastRunAt: number | null;
   totals: ReviewCounts;
   countries: Array<ReviewCounts & { country: string; channels: number }>;
-  channels: Array<ReviewCounts & { channelId: string; title: string; country: string; gone: number; lastSyncedAt: number | null; lastError: string; warning: boolean; backlogPending: boolean }>;
+  channels: Array<ReviewCounts & { channelId: string; title: string; country: string; gone: number; notSongs: number; lastSyncedAt: number | null; lastError: string; warning: boolean; backlogPending: boolean }>;
   /** Channels whose videos played for visitors and that are not registered yet. */
   candidates: Array<{ channelId: string; country: string; okVideos: number }>;
 }
@@ -100,6 +112,7 @@ export interface ReviewQueueItem {
   durationSec: number | null;
   addedAt: number;
   isNew: boolean;
+  version: SongVersion;
 }
 
 export const REVIEW_ERRORS = {
@@ -133,7 +146,11 @@ const WARNING_MIN_REFUSED = 3;
 const resultKey = (country: string, videoId: string) => `${country}|${videoId}`;
 const time = (value: unknown): number | null => (value instanceof Date ? value.getTime() : typeof value === 'string' && value ? Date.parse(value) || null : null);
 const codes = (value: unknown): string[] => (typeof value === 'string' && value ? value.split(',').filter((code) => /^[A-Z]{2}$/.test(code)) : []);
-const emptyCounts = (): ReviewCounts => ({ total: 0, verified: 0, unverified: 0, refused: 0, newToday: 0 });
+const emptyCounts = (): ReviewCounts => ({ total: 0, verified: 0, unverified: 0, refused: 0, newToday: 0, songs: 0, noStandard: 0, standardUnverified: 0 });
+/** A channel numbers its songs when at least this share of its videos carries a catalogue number. */
+const NUMBERED_SHARE = 0.5;
+/** Videos a visitor's search brings into the list at most (per channel and run of the server). */
+const ADOPT_MAX = 20_000;
 
 export interface ReviewServiceDeps {
   db: Db;
@@ -173,11 +190,12 @@ export class ReviewService {
     const { db } = this.deps;
     const [channels, videos, results] = await Promise.all([
       db.query('SELECT channel_id, title, country, added_at, last_synced_at, last_error, depth FROM review_channels'),
-      db.query('SELECT video_id, channel_id, title, duration_sec, embeddable, blocked_in, allowed_in, live, added_at, initial, rank, checked_at, gone_at FROM review_videos'),
+      db.query('SELECT video_id, channel_id, title, duration_sec, embeddable, blocked_in, allowed_in, live, added_at, initial, rank, checked_at, gone_at, version, song_key, catalog FROM review_videos'),
       db.query('SELECT video_id, country, verdict, source, code, at FROM review_results'),
     ]);
     this.channels.clear();
     this.videos.clear();
+    this.numberedCache = null;
     this.results.clear();
     for (const row of channels) {
       this.channels.set(String(row.channel_id), {
@@ -191,7 +209,12 @@ export class ReviewService {
       });
     }
     for (const row of videos) {
+      const title = String(row.title ?? '');
+      const channelId = String(row.channel_id);
+      // Rows written before versions were known are read from the title; without one, what was stored.
+      const told = title ? this.tell(title, channelId) : { version: SONG_VERSIONS.includes(row.version as SongVersion) ? (row.version as SongVersion) : 'standard', songKey: String(row.song_key ?? ''), catalog: String(row.catalog ?? '') };
       this.videos.set(String(row.video_id), {
+        ...told,
         videoId: String(row.video_id),
         channelId: String(row.channel_id),
         title: String(row.title ?? ''),
@@ -228,9 +251,31 @@ export class ReviewService {
     return true;
   }
 
-  /** State of a listed video in a country; null for removed videos (they are not counted at all). */
+  private numberedCache: Set<string> | null = null;
+
+  /** Channels that number their songs ("(KY.49492)"): their videos without a number are not songs. */
+  private numbered(): Set<string> {
+    if (this.numberedCache) return this.numberedCache;
+    const tally = new Map<string, { all: number; numbered: number }>();
+    for (const video of this.videos.values()) {
+      if (video.goneAt !== null) continue;
+      const entry = tally.get(video.channelId) ?? { all: 0, numbered: 0 };
+      entry.all += 1;
+      if (video.catalog) entry.numbered += 1;
+      tally.set(video.channelId, entry);
+    }
+    this.numberedCache = new Set([...tally].filter(([, entry]) => entry.numbered >= entry.all * NUMBERED_SHARE).map(([channelId]) => channelId));
+    return this.numberedCache;
+  }
+
+  /** Announcements, challenges and the like of a channel that numbers its songs. */
+  isSong(video: ReviewVideo): boolean {
+    return video.catalog !== '' || !this.numbered().has(video.channelId);
+  }
+
+  /** State of a listed video in a country; null for removed videos and for videos that are not songs (not counted at all). */
   stateOf(video: ReviewVideo, country: string): ReviewState | null {
-    if (video.goneAt !== null) return null;
+    if (video.goneAt !== null || !this.isSong(video)) return null;
     if (!this.allowedByProvider(video, country)) return 'refused';
     const result = this.results.get(resultKey(country, video.videoId));
     return result ? result.verdict : 'unverified';
@@ -323,7 +368,7 @@ export class ReviewService {
 
   /** Several rows per statement: a back catalog is thousands of videos. */
   private async saveVideos(videos: readonly ReviewVideo[]): Promise<void> {
-    const COLUMNS = 13;
+    const COLUMNS = 16;
     for (let start = 0; start < videos.length; start += 200) {
       const batch = videos.slice(start, start + 200);
       const values: unknown[] = [];
@@ -342,17 +387,22 @@ export class ReviewService {
           video.rank,
           new Date(video.checkedAt),
           video.goneAt ? new Date(video.goneAt) : null,
+          video.version,
+          video.songKey,
+          video.catalog,
         );
         return `(${Array.from({ length: COLUMNS }, (_, column) => `$${index * COLUMNS + column + 1}`).join(', ')})`;
       });
       await this.deps.db.query(
-        `INSERT INTO review_videos (video_id, channel_id, title, duration_sec, embeddable, blocked_in, allowed_in, live, added_at, initial, rank, checked_at, gone_at)
+        `INSERT INTO review_videos (video_id, channel_id, title, duration_sec, embeddable, blocked_in, allowed_in, live, added_at, initial, rank, checked_at, gone_at, version, song_key, catalog)
          VALUES ${rows.join(', ')}
          ON CONFLICT (video_id) DO UPDATE SET channel_id = EXCLUDED.channel_id, title = EXCLUDED.title, duration_sec = EXCLUDED.duration_sec, embeddable = EXCLUDED.embeddable,
-           blocked_in = EXCLUDED.blocked_in, allowed_in = EXCLUDED.allowed_in, live = EXCLUDED.live, rank = EXCLUDED.rank, checked_at = EXCLUDED.checked_at, gone_at = EXCLUDED.gone_at`,
+           blocked_in = EXCLUDED.blocked_in, allowed_in = EXCLUDED.allowed_in, live = EXCLUDED.live, rank = EXCLUDED.rank, checked_at = EXCLUDED.checked_at, gone_at = EXCLUDED.gone_at,
+           version = EXCLUDED.version, song_key = EXCLUDED.song_key, catalog = EXCLUDED.catalog`,
         values,
       );
       for (const video of batch) this.videos.set(video.videoId, video);
+      this.numberedCache = null;
     }
   }
 
@@ -373,7 +423,14 @@ export class ReviewService {
       rank,
       checkedAt: now,
       goneAt: null,
+      ...this.tell(raw.title, channelId),
     };
+  }
+
+  /** Version, song and catalogue number as the title tells them. */
+  private tell(title: string, channelId: string): Pick<ReviewVideo, 'version' | 'songKey' | 'catalog'> {
+    const info = parseSongInfo(title, this.channels.get(channelId)?.title ?? '');
+    return { version: songVersion(title), songKey: songKey({ channelId, ...info }), catalog: catalogNumber(title) ?? '' };
   }
 
   /**
@@ -539,20 +596,34 @@ export class ReviewService {
   async dashboard(): Promise<ReviewDashboard> {
     await this.ready();
     const now = this.deps.now();
-    const perChannel = new Map<string, ReviewCounts & { gone: number }>();
-    for (const channel of this.channels.values()) perChannel.set(channel.channelId, { ...emptyCounts(), gone: 0 });
+    const perChannel = new Map<string, ReviewCounts & { gone: number; notSongs: number }>();
+    const songsOf = new Map<string, Map<string, boolean>>(); // channel → song → has an ordinary version
+    for (const channel of this.channels.values()) {
+      perChannel.set(channel.channelId, { ...emptyCounts(), gone: 0, notSongs: 0 });
+      songsOf.set(channel.channelId, new Map());
+    }
     for (const video of this.videos.values()) {
       const channel = this.channels.get(video.channelId);
       const counts = perChannel.get(video.channelId);
       if (!channel || !counts) continue;
       const state = this.stateOf(video, channel.country);
       if (state === null) {
-        counts.gone += 1;
+        if (video.goneAt !== null) counts.gone += 1;
+        else counts.notSongs += 1;
         continue;
       }
       counts.total += 1;
       counts[state] += 1;
       if (!video.initial && now - video.addedAt < DAY) counts.newToday += 1;
+      if (video.version === 'standard' && state === 'unverified') counts.standardUnverified += 1;
+      const songs = songsOf.get(video.channelId)!;
+      const key = video.songKey || `video:${video.videoId}`;
+      songs.set(key, (songs.get(key) ?? false) || video.version === 'standard');
+    }
+    for (const [channelId, songs] of songsOf) {
+      const counts = perChannel.get(channelId)!;
+      counts.songs = songs.size;
+      counts.noStandard = [...songs.values()].filter((hasStandard) => !hasStandard).length;
     }
     const channels = [...this.channels.values()]
       .map((channel) => {
@@ -565,7 +636,7 @@ export class ReviewService {
     for (const channel of channels) {
       const entry = byCountry.get(channel.country) ?? { ...emptyCounts(), country: channel.country, channels: 0 };
       entry.channels += 1;
-      for (const key of ['total', 'verified', 'unverified', 'refused', 'newToday'] as const) {
+      for (const key of ['total', 'verified', 'unverified', 'refused', 'newToday', 'songs', 'noStandard', 'standardUnverified'] as const) {
         entry[key] += channel[key];
         totals[key] += channel[key];
       }
@@ -595,7 +666,9 @@ export class ReviewService {
     const where = country.toUpperCase();
     const now = this.deps.now();
     const open = [...this.videos.values()].filter((video) => this.channels.get(video.channelId)?.country === where && this.stateOf(video, where) === 'unverified');
-    open.sort((a, b) => Number(a.initial) - Number(b.initial) || b.addedAt - a.addedAt || a.rank - b.rank);
+    // The ordinary backing track first — it is what most people sing — then the other versions;
+    // within each, new uploads first.
+    open.sort((a, b) => versionRank(a.version) - versionRank(b.version) || Number(a.initial) - Number(b.initial) || b.addedAt - a.addedAt || a.rank - b.rank);
     return {
       country: where,
       total: open.length,
@@ -607,8 +680,30 @@ export class ReviewService {
         durationSec: video.durationSec,
         addedAt: video.addedAt,
         isNew: !video.initial && now - video.addedAt < DAY,
+        version: video.version,
       })),
     };
+  }
+
+  /**
+   * Videos of registered channels that a visitor's search turned up and that are not listed yet
+   * (mostly older ordinary versions, beyond the newest 5,000). They join the list like old stock:
+   * not "new", reviewed like every other video. No provider call is made for this.
+   */
+  adopt(videos: readonly RawVideo[]): Promise<number> {
+    const candidates = videos.filter((video) => this.channels.has(video.channelId) && !this.videos.has(video.videoId));
+    if (candidates.length === 0 || !this.loaded) return Promise.resolve(0);
+    return this.serial(async () => {
+      let room = Math.min(MAX_VIDEOS - this.videos.size, ADOPT_MAX);
+      const rows: ReviewVideo[] = [];
+      for (const raw of candidates) {
+        if (room <= 0 || this.videos.has(raw.videoId) || !this.channels.has(raw.channelId)) continue;
+        room -= 1;
+        rows.push(this.merge(raw, raw.channelId, REVIEW_BACKLOG_VIDEOS, true));
+      }
+      await this.saveVideos(rows);
+      return rows.length;
+    });
   }
 
   /**

@@ -235,6 +235,17 @@ const REFUSED_SONG: readonly FixtureVideo[] = [
   lantern('fxlanternm1', 'Mossfield - Quartz Harbor (Official Video)', 'Mossfield Official'),
 ];
 
+/** One made-up song published in several versions by one channel, as karaoke companies do. */
+const version = (videoId: string, title: string): FixtureVideo =>
+  special(videoId, title, { channelId: 'UCfxversionlab', channelTitle: 'Version Lab Karaoke [sample]', durationSec: 214, viewCount: 3000, searchText: 'cobalt meadow lumen' });
+
+const VERSIONED_SONG: readonly FixtureVideo[] = [
+  version('fxversion02', '[멜로디제거] Cobalt Meadow - Lumen (KY.90002) / Version Lab Karaoke'),
+  version('fxversion01', 'Cobalt Meadow - Lumen (KY.10001) / Version Lab Karaoke'),
+  version('fxversion03', '[코러스] Cobalt Meadow - Lumen (KY.10001) / Version Lab Karaoke'),
+  version('fxversion04', '[남자키] Cobalt Meadow - Lumen (KY.10001) / Version Lab Karaoke'),
+];
+
 /**
  * Entries for exercising failure handling. The ids starting with ERR / BLOCKED are understood by
  * the test double of the YouTube player (tests/support/fake-youtube.ts).
@@ -256,6 +267,7 @@ export const FIXTURE_SPECIAL_VIDEOS: readonly FixtureVideo[] = [
   // not allow playback on other websites") although the provider reports them as embeddable —
   // the situation found with the official channels of karaoke companies. The other videos play.
   ...REFUSED_SONG,
+  ...VERSIONED_SONG,
 ];
 
 export const FIXTURE_VIDEOS: readonly FixtureVideo[] = [...buildCatalog(), ...FIXTURE_SPECIAL_VIDEOS];

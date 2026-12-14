@@ -17,6 +17,30 @@ interface Counts {
   unverified: number;
   refused: number;
   newToday: number;
+  songs: number;
+  noStandard: number;
+  standardUnverified: number;
+}
+
+type Version = 'standard' | 'no_melody' | 'chorus' | 'male_key' | 'female_key';
+const VERSION_NAMES: Record<Version, [string, string]> = {
+  standard: ['일반', 'Standard'],
+  no_melody: ['멜로디 제거', 'No melody'],
+  chorus: ['코러스', 'Chorus'],
+  male_key: ['남자 키', 'Male key'],
+  female_key: ['여자 키', 'Female key'],
+};
+
+/** Songs and their ordinary versions: versions of one song count as one song. */
+function SongLine({ counts }: { counts: Counts }) {
+  const tx = useTx();
+  return (
+    <p className="text-sm text-muted" data-testid="review-songs" data-songs={counts.songs} data-no-standard={counts.noStandard} data-standard-unverified={counts.standardUnverified}>
+      {tx(`곡 ${counts.songs}개 (버전 포함 영상 ${counts.total}개)`, `${counts.songs} songs (${counts.total} videos with all versions)`)}
+      {counts.standardUnverified > 0 ? tx(` · 일반 반주 미검수 ${counts.standardUnverified}개`, ` · ${counts.standardUnverified} standard versions unverified`) : ''}
+      {counts.noStandard > 0 ? tx(` · 일반 반주가 목록에 없는 곡 ${counts.noStandard}개`, ` · ${counts.noStandard} songs without a listed standard version`) : ''}
+    </p>
+  );
 }
 
 interface Pace {
@@ -32,14 +56,14 @@ export interface ReviewPayload {
   lastRunAt: number | null;
   totals: Counts;
   countries: Array<Counts & { country: string; channels: number }>;
-  channels: Array<Counts & { channelId: string; title: string; country: string; gone: number; lastSyncedAt: number | null; lastError: string; warning: boolean; backlogPending: boolean }>;
+  channels: Array<Counts & { channelId: string; title: string; country: string; gone: number; notSongs: number; lastSyncedAt: number | null; lastError: string; warning: boolean; backlogPending: boolean }>;
   candidates: Array<{ channelId: string; country: string; okVideos: number }>;
 }
 
 interface QueuePayload {
   country: string;
   total: number;
-  videos: Array<{ videoId: string; title: string; channelId: string; channelTitle: string; durationSec: number | null; addedAt: number; isNew: boolean }>;
+  videos: Array<{ videoId: string; title: string; channelId: string; channelTitle: string; durationSec: number | null; addedAt: number; isNew: boolean; version: Version }>;
 }
 
 /** The flag of a country as two regional-indicator characters (shown as letters where a system has no flag pictures). */
@@ -242,6 +266,7 @@ function CountryCards({ data, lang }: { data: ReviewPayload; lang: AdminLang }) 
               {percent(entry.verified, entry.total)}%<span className="ms-2 text-sm font-normal text-muted">{tx('검수율', 'verified')}</span>
             </p>
             <ReviewBar counts={entry} />
+            <SongLine counts={entry} />
             {entry.newToday > 0 ? <Badge tone="primary">{tx(`오늘 새 영상 ${entry.newToday}곡`, `${entry.newToday} new today`)}</Badge> : null}
           </div>
         </Panel>
@@ -423,6 +448,9 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
             {queue && queue.total > videos.length ? tx(` (한 번에 ${videos.length}곡씩 이어서)`, ` (${videos.length} at a time, one batch after another)`) : ''}
           </span>
         </div>
+        <p className="text-xs text-muted">
+          {tx('순서: 가장 많이 부르는 일반 반주부터, 그다음 멜로디 제거·코러스·남자 키·여자 키. 같은 버전 안에서는 새 영상부터.', 'Order: the standard version first (what most people sing), then no melody, chorus, male key, female key; within each, new uploads first.')}
+        </p>
         <p className="text-sm" data-testid="review-queue-pace" data-done={pace.doneToday} data-max={pace.dailyMax} data-session={sessionDone}>
           {tx(
             `오늘 검수 ${pace.doneToday} / 하루 최대 ${pace.dailyMax}곡 · 곡 사이 ${pace.gapSeconds}초 · 이번에 ${sessionDone}곡`,
@@ -492,6 +520,9 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
                 <li key={video.videoId} className={`flex items-start justify-between gap-3 py-2 ${video.videoId === runner.currentId ? 'bg-surface-alt' : ''}`} data-testid="review-queue-item" data-video={video.videoId} data-verdict={outcome?.verdict ?? 'none'}>
                   <span className="min-w-0 text-sm">
                     <span className="break-words">{video.title}</span>
+                    <Badge tone={video.version === 'standard' ? 'success' : 'neutral'} className="ms-2" data-testid="review-queue-version" data-version={video.version}>
+                      {tx(...(VERSION_NAMES[video.version] ?? VERSION_NAMES.standard))}
+                    </Badge>
                     {video.isNew ? <Badge tone="primary" className="ms-2">{tx('새 영상', 'New')}</Badge> : null}
                     <span className="block text-xs text-muted">{video.channelTitle}</span>
                   </span>
@@ -597,6 +628,7 @@ function Channels({ data, lang, busy, act, onRegistered }: { data: ReviewPayload
                       <CountryLabel country={channel.country} lang={lang} /> · {tx(`${channel.total}곡`, `${channel.total} videos`)}
                       {channel.newToday > 0 ? ` · ${tx(`오늘 새 영상 ${channel.newToday}곡`, `${channel.newToday} new today`)}` : ''}
                       {channel.gone > 0 ? ` · ${tx(`삭제·비공개 ${channel.gone}곡 제외`, `${channel.gone} removed or private left out`)}` : ''}
+                      {channel.notSongs > 0 ? ` · ${tx(`곡 번호 없는 영상(홍보 등) ${channel.notSongs}개 제외`, `${channel.notSongs} videos without a song number (announcements …) left out`)}` : ''}
                     </p>
                     <p className="text-xs text-muted">
                       {tx('마지막 수집', 'Last read')}: {formatDateTime(channel.lastSyncedAt, lang)}
@@ -606,6 +638,7 @@ function Channels({ data, lang, busy, act, onRegistered }: { data: ReviewPayload
                   <ConfirmButton label={tx('빼기', 'Remove')} confirmLabel={tx('등록부에서 빼기', 'Remove from the list')} onConfirm={() => void remove(channel.channelId)} disabled={busy} testId="review-channel-remove" />
                 </div>
                 <ReviewBar counts={channel} />
+                <SongLine counts={channel} />
               </li>
             ))}
           </ul>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { formatDuration, videoThumbnailUrl, youtubeWatchUrl, type PlaybackStatus, type VideoKind } from '@gk/shared-types';
+import { formatDuration, videoThumbnailUrl, youtubeWatchUrl, type PlaybackStatus, type SongVersion, type VideoKind } from '@gk/shared-types';
 import { Badge, Button, Icon, cn, toast } from '@gk/ui';
 import { useT } from '@/i18n/I18nProvider';
 import type { Translator } from '@gk/i18n';
@@ -164,7 +164,7 @@ export function PlayReserveButtons({ song }: { song: SongLike & { playback?: Pla
 }
 
 export interface SongCardProps {
-  song: SongLike & { trusted?: boolean; playback?: PlaybackStatus | undefined };
+  song: SongLike & { trusted?: boolean; playback?: PlaybackStatus | undefined; version?: SongVersion | undefined };
   /** Buttons under the text (default: play now + reserve). */
   children?: ReactNode;
   testId?: string;
@@ -202,6 +202,11 @@ export function SongCard({ song, children, testId = 'song-card', note }: SongCar
           </p>
           <div className="flex min-w-0 flex-wrap gap-1.5">
             <KindBadge kind={song.kind} />
+            {song.version && song.version !== 'standard' ? (
+              <Badge tone="neutral" data-testid="song-version-badge">
+                {t.raw(`search.version.${song.version}`)}
+              </Badge>
+            ) : null}
             {song.playback === 'blocked' ? (
               <span data-testid="song-blocked" className="inline-flex min-w-0 max-w-full">
                 <Badge tone="warning" className="max-w-full whitespace-normal text-start [overflow-wrap:anywhere]">

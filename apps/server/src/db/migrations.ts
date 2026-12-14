@@ -288,6 +288,16 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE review_channels ADD COLUMN depth integer NOT NULL DEFAULT 0;
     `,
   },
+  {
+    id: '010_review_versions',
+    sql: `
+      -- Which version of a song a video is ("[멜로디제거]" …), the song it belongs to and its
+      -- catalogue number ("KY.49492"). Kept so that they survive when an unrefreshed title is deleted.
+      ALTER TABLE review_videos ADD COLUMN version text NOT NULL DEFAULT 'standard';
+      ALTER TABLE review_videos ADD COLUMN song_key text NOT NULL DEFAULT '';
+      ALTER TABLE review_videos ADD COLUMN catalog text NOT NULL DEFAULT '';
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

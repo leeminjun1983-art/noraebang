@@ -10,7 +10,8 @@
     "./api": "./src/api.ts",
     "./server": "./src/server.ts",
     "./schemas": "./src/schemas.ts",
-    "./suggest": "./src/suggest.ts"
+    "./suggest": "./src/suggest.ts",
+    "./versions": "./src/versions.ts"
   },
   "dependencies": {
     "zod": "^4.6.7",

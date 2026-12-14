@@ -1,0 +1,84 @@
+import { describe, expect, it } from 'vitest';
+import type { Video } from '@gk/shared-types';
+import { parseSongInfo } from './classify';
+import { catalogNumber, groupVersions, pickVersion, songVersion } from './versions';
+
+const KY = 'UCDqaUIUSJP5EVMEI178Zfag';
+const video = (videoId: string, title: string, extra: Partial<Video> = {}): Video => {
+  const info = parseSongInfo(title, '금영 노래방 공식 유튜브 채널');
+  const version = songVersion(title);
+  return { videoId, title, channelId: KY, channelTitle: '금영 노래방 공식 유튜브 채널', durationSec: 259, kind: 'karaoke', trusted: false, ...info, ...(version !== 'standard' ? { version } : {}), ...extra };
+};
+
+describe('versions of one song [F-M02-17]', () => {
+  it('reads the version from a bracketed remark only', () => {
+    expect(songVersion('[멜로디제거] 밤 편지 - 아이유 (KY.49492) / KY Karaoke')).toBe('no_melody');
+    expect(songVersion('[코러스] 밤 편지 - 아이유 (KY.49492)')).toBe('chorus');
+    expect(songVersion('[남자키] 밤 편지 - 아이유 (KY.49492)')).toBe('male_key');
+    expect(songVersion('[여자키] 사랑 - 가수')).toBe('female_key');
+    expect(songVersion('[女性キー+4カラオケガイドあり] 米津玄師 / Lemon')).toBe('female_key');
+    expect(songVersion('[カラオケガイドなし] 米津玄師 / Lemon')).toBe('no_melody');
+    expect(songVersion('Let It Be (Karaoke Version, No Melody)')).toBe('no_melody');
+    expect(songVersion('밤 편지 - 아이유 (KY.49492) / KY Karaoke')).toBe('standard');
+    // A song named "Chorus" is not a version.
+    expect(songVersion('Chorus - Erasure (Karaoke)')).toBe('standard');
+  });
+
+  it('reads song and singer without the version and without the translation in brackets', () => {
+    for (const title of ['밤 편지 - 아이유(Through the Night - IU) (KY.49492) / KY Karaoke', '[멜로디제거] 밤 편지 - 아이유(Through the Night - IU) (KY.49492) / KY Karaoke', '[남자키] 밤 편지 - 아이유(Through the Night - IU) (KY.49492) / KY Karaoke']) {
+      expect(parseSongInfo(title, '금영 노래방 공식 유튜브 채널')).toEqual({ songTitle: '밤 편지', artist: '아이유' });
+    }
+    expect(parseSongInfo('Open Arms(Journey) - 울랄라세션 (KY.87047) / KY KARAOKE', '금영 노래방')).toEqual({ songTitle: 'Open Arms(Journey)', artist: '울랄라세션' });
+    expect(parseSongInfo('AC/DC - Back In Black (Karaoke)')).toEqual({ songTitle: 'Back In Black', artist: 'AC/DC' });
+  });
+
+  it('finds catalogue numbers', () => {
+    expect(catalogNumber('밤 편지 - 아이유 (KY.49492) / KY Karaoke')).toBe('KY.49492');
+    expect(catalogNumber('[멜로디제거] 재회 - 어반자카파 (KY.87445)')).toBe('KY.87445');
+    expect(catalogNumber('좋은날 - 아이유 (TJ 31873)')).toBe('TJ.31873');
+    expect(catalogNumber('🤍금영노래방 챌린지 : DK를 이겨라🤍')).toBeNull();
+  });
+
+  it('puts the versions of one song on one card, the standard version shown, at the place of the best ranked one', () => {
+    const list = [
+      video('chorus00001', '[코러스] 밤 편지 - 아이유(Through the Night - IU) (KY.49492) / KY Karaoke'),
+      video('otherson001', 'Other Song - Someone (KY.10000) / KY Karaoke'),
+      video('standard001', '밤 편지 - 아이유(Through the Night - IU) (KY.49492) / KY Karaoke'),
+      video('nomelody001', '[멜로디제거] 밤 편지 - 아이유(Through the Night - IU) (KY.87001) / KY Karaoke'),
+      video('malekey0001', '[남자키] 밤 편지 - 아이유(Through the Night - IU) (KY.49492) / KY Karaoke'),
+      video('anotherch01', '밤 편지 - 아이유 (TJ 12345)', { channelId: 'UCother' }),
+    ];
+    const grouped = groupVersions(list);
+    expect(grouped.map((entry) => entry.videoId)).toEqual(['standard001', 'otherson001', 'anotherch01']);
+    expect(grouped[0]!.versions?.map((entry) => [entry.version, entry.videoId])).toEqual([
+      ['standard', 'standard001'],
+      ['no_melody', 'nomelody001'],
+      ['chorus', 'chorus00001'],
+      ['male_key', 'malekey0001'],
+    ]);
+    expect(grouped[1]!.versions).toBeUndefined();
+    // Choosing a version on the card plays that video.
+    const picked = pickVersion(grouped[0]!, 'nomelody001');
+    expect(picked).toMatchObject({ videoId: 'nomelody001', version: 'no_melody', songTitle: '밤 편지', artist: '아이유' });
+    expect(picked.title).toContain('[멜로디제거]');
+  });
+
+  it('shows another version when the standard one is refused here; the refused one stays listed', () => {
+    const grouped = groupVersions([
+      video('standard001', '밤 편지 - 아이유 (KY.49492) / KY Karaoke', { playback: 'blocked' }),
+      video('nomelody001', '[멜로디제거] 밤 편지 - 아이유 (KY.87001) / KY Karaoke', { playback: 'ok' }),
+    ]);
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0]).toMatchObject({ videoId: 'nomelody001', playback: 'ok' });
+    expect(grouped[0]!.versions?.find((entry) => entry.version === 'standard')).toMatchObject({ videoId: 'standard001', playback: 'blocked' });
+  });
+
+  it('keeps lyrics videos, other channels and re-uploads of the same version apart', () => {
+    const grouped = groupVersions([
+      video('standard001', '밤 편지 - 아이유 (KY.49492)'),
+      video('standard002', '밤 편지 - 아이유 (KY.49492)'),
+      video('lyrics00001', '밤 편지 - 아이유', { kind: 'lyrics' }),
+    ]);
+    expect(grouped.map((entry) => entry.videoId)).toEqual(['standard001', 'standard002', 'lyrics00001']);
+  });
+});

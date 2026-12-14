@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
   exclusionReason,
+  groupVersions,
   profileFor,
   rankVideos,
   runSearch,
@@ -61,6 +62,8 @@ export interface SearchServiceDeps {
   provider: SearchProvider;
   /** Videos of the reviewed channels whose title matches a query (used while the provider cannot be asked). */
   catalog?: (query: string) => RawVideo[];
+  /** Every video a search returned (the review engine lists those of registered channels). */
+  onVideos?: (videos: readonly RawVideo[]) => void;
   now: () => number;
   /** What real players reported for a video or its channel (M03); absent = nothing is known. */
   playback?: PlaybackLookup;
@@ -327,14 +330,26 @@ export class SearchService {
     const { rules, profiles } = await this.config();
     let outcome: Awaited<ReturnType<typeof runSearch>>;
     try {
-      outcome = await runSearch(request, { profiles, rules, fetchStep: this.fetchStepFor(rules), playback: this.deps.playback });
+      const fetchStep = this.fetchStepFor(rules);
+      outcome = await runSearch(request, {
+        profiles,
+        rules,
+        playback: this.deps.playback,
+        fetchStep: async (step) => {
+          const result = await fetchStep(step);
+          if (result !== 'budget') this.deps.onVideos?.(result.videos);
+          return result;
+        },
+      });
     } catch (error) {
       const fallback = this.fromCatalog(request, error, rules, profiles);
       if (!fallback) throw error;
       outcome = fallback;
     }
     this.noteChannels(outcome.results);
-    return { ...outcome, cached: outcome.steps.length > 0 && outcome.steps.every((step) => step.cached), sample: this.deps.provider.id === 'fixture' };
+    // One card per song: the versions of a song from one channel ("[멜로디제거]", "[남자키]") are put together.
+    const results = groupVersions(outcome.results);
+    return { ...outcome, results, cached: outcome.steps.length > 0 && outcome.steps.every((step) => step.cached), sample: this.deps.provider.id === 'fixture' };
   }
 
   /**

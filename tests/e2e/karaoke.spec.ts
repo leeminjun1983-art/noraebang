@@ -89,6 +89,33 @@ test.describe('song search [M02]', () => {
     await expect(card(page, '【カラオケ】さくらさくら / 日本古謡')).toBeVisible();
   });
 
+  test('the versions of one song share one card: standard first, another one can be chosen and played [F-M02-17]', async ({ page, pageErrors }) => {
+    for (const [locale, noMelody] of [['en', 'No melody'], ['ko', '멜로디 제거']] as const) {
+      await page.goto(`/${locale}/`);
+      await search(page, 'cobalt meadow lumen');
+      const cards = page.getByTestId('search-result').filter({ has: page.getByTestId('song-versions') });
+      await expect(cards).toHaveCount(1);
+      const versions = cards.getByTestId('song-version');
+      await expect(versions).toHaveCount(4);
+      expect(await versions.evaluateAll((items) => items.map((item) => item.getAttribute('data-version')))).toEqual(['standard', 'no_melody', 'chorus', 'male_key']);
+      // The standard version is on the card; the other versions are not listed as cards of their own.
+      await expect(cards).toHaveAttribute('data-video-id', 'fxversion01');
+      await expect(versions.first()).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('[data-testid="search-result"][data-video-id="fxversion02"]')).toHaveCount(0);
+      // Choose "no melody" and reserve it.
+      await versions.nth(1).click();
+      await expect(versions.nth(1)).toHaveText(noMelody);
+      await expect(versions.nth(1)).toHaveAttribute('aria-pressed', 'true');
+      await expect(cards).toHaveAttribute('data-video-id', 'fxversion02');
+      await expect(cards.getByTestId('song-title')).toContainText('[멜로디제거]');
+      expect(await horizontalOverflow(page)).toBe(0);
+    }
+    // The chosen version is the one that plays.
+    await page.getByTestId('search-result').filter({ has: page.getByTestId('song-versions') }).getByTestId('play-now').click();
+    await expect(nowPlaying(page)).toContainText('[멜로디제거] Cobalt Meadow');
+    expect(pageErrors).toEqual([]);
+  });
+
   test('karaoke videos come first, then lyrics videos, official videos and the rest [F-M02-05]', async ({ page }) => {
     await page.goto('/en/');
     await search(page, 'neon skyline');

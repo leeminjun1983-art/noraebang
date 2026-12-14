@@ -1,3 +1,4 @@
+import { versionOfRemark } from './versions';
 import { normalizeText, type VideoKind } from '@gk/shared-types';
 import { containsKeyword, tokenize } from './text';
 import type { KeywordProfile, RawVideo, SearchRules, TrustedChannel } from './types';
@@ -83,6 +84,23 @@ function stripBrackets(text: string, isNoise: (inner: string) => boolean): strin
   return out;
 }
 
+/** Split at " - ", " | ", " / " — but not inside a bracketed remark ("아이유(Through the Night - IU)"). */
+const SEPARATORS = ['-', '–', '—', '|', '/', '／', '｜'];
+const HIDDEN = SEPARATORS.map((_, index) => String.fromCharCode(0xe001 + index));
+function splitOutsideBrackets(text: string): string[] {
+  const opens = new Set(BRACKETS.map(([open]) => open));
+  const closes = new Set(BRACKETS.map(([, close]) => close));
+  let masked = '';
+  let depth = 0;
+  for (const char of text) {
+    if (opens.has(char)) depth += 1;
+    else if (closes.has(char) && depth > 0) depth -= 1;
+    const separator = SEPARATORS.indexOf(char);
+    masked += depth > 0 && separator >= 0 ? HIDDEN[separator] : char;
+  }
+  return masked.split(/\s+[-–—|/／]\s+|\s*[|｜／]\s*/).map((part) => part.replace(/[\ue001-\ue007]/g, (char) => SEPARATORS[HIDDEN.indexOf(char)] ?? char));
+}
+
 /**
  * Best-effort song title and artist from a video title. Video titles follow no standard, so the
  * result may be empty or wrong; it is shown as a convenience and never used to hide anything.
@@ -95,6 +113,10 @@ export function parseSongInfo(title: string, channelTitle = ''): { songTitle: st
     if (tokens.length === 0) return true;
     // Catalogue numbers such as "KY.12345" or "No.98765".
     if (/^[a-z]{0,4}\d{3,}$/.test(squashed)) return true;
+    // Which version it is ("[멜로디제거]", "[남자키]"): told apart by `songVersion`, not part of the name.
+    if (versionOfRemark(inner)) return true;
+    // A translation of the whole title: "밤 편지 - 아이유(Through the Night - IU)".
+    if (/\s[-–—]\s/.test(inner)) return true;
     return ALL_MARKERS.some((marker) => containsKeyword(tokens, squashed, marker));
   };
   // A title segment is dropped only when it consists of nothing but such words ("TJ Karaoke"),
@@ -103,6 +125,8 @@ export function parseSongInfo(title: string, channelTitle = ''): { songTitle: st
   const karaokeStyle = (() => {
     const tokens = tokenize(`${title} ${channelTitle}`);
     const squashed = tokens.join('');
+    // Korean karaoke catalogue numbers ("(KY.49492)", "(TJ 31873)") come with "song - singer" titles.
+    if (/[[(（]\s*(KY|TJ)[.\s-]?\d{3,6}\s*[\])）]/i.test(title)) return true;
     return ['노래방', '반주', 'カラオケ', '伴奏', 'ktv'].some((marker) => containsKeyword(tokens, squashed, marker));
   })();
 
@@ -112,8 +136,7 @@ export function parseSongInfo(title: string, channelTitle = ''): { songTitle: st
   if (quoted && quoted[2]) {
     return { songTitle: quoted[2].trim().slice(0, 200), artist: quoted[1]!.replace(/[\s\-–—/|:]+$/g, '').trim().slice(0, 200) };
   }
-  const parts = text
-    .split(/\s+[-–—|/／]\s+|\s*[|｜／]\s*/)
+  const parts = splitOutsideBrackets(text)
     .map((part) => part.replace(/\s+/g, ' ').trim())
     .filter((part) => part && !isNoisePart(part));
   if (parts.length === 0) {

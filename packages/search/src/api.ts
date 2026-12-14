@@ -1,4 +1,4 @@
-import { PLAYBACK_STATUSES, VIDEO_KINDS, isVideoId, type PlaybackStatus, type Video, type VideoKind } from '@gk/shared-types';
+import { PLAYBACK_STATUSES, SONG_VERSIONS, VIDEO_KINDS, isVideoId, type PlaybackStatus, type SongVersion, type Video, type VideoKind, type VideoVersion } from '@gk/shared-types';
 import type { SearchOutcome } from './engine';
 import type { ExclusionReason } from './rank';
 
@@ -57,7 +57,26 @@ export function parseVideo(raw: unknown): Video | null {
     ...(PLAYBACK_STATUSES.includes(raw.playback as PlaybackStatus) ? { playback: raw.playback as PlaybackStatus } : {}),
     songTitle: text(raw.songTitle, 200),
     artist: text(raw.artist, 200),
+    ...(SONG_VERSIONS.includes(raw.version as SongVersion) ? { version: raw.version as SongVersion } : {}),
+    ...(Array.isArray(raw.versions) ? versionsOf(raw.versions) : {}),
   };
+}
+
+/** The versions listed on a card: well-formed entries only, at most one per version. */
+function versionsOf(raw: unknown[]): { versions?: VideoVersion[] } {
+  const versions: VideoVersion[] = [];
+  for (const item of raw.slice(0, SONG_VERSIONS.length * 2)) {
+    if (!isRecord(item) || !isVideoId(item.videoId) || !SONG_VERSIONS.includes(item.version as SongVersion)) continue;
+    if (versions.some((entry) => entry.version === item.version || entry.videoId === item.videoId)) continue;
+    versions.push({
+      videoId: item.videoId,
+      version: item.version as SongVersion,
+      title: text(item.title, 300),
+      durationSec: typeof item.durationSec === 'number' && Number.isFinite(item.durationSec) && item.durationSec >= 0 ? Math.floor(item.durationSec) : null,
+      ...(PLAYBACK_STATUSES.includes(item.playback as PlaybackStatus) ? { playback: item.playback as PlaybackStatus } : {}),
+    });
+  }
+  return versions.length > 1 ? { versions } : {};
 }
 
 /** Well-formed videos of a list, in order, without repeats. */

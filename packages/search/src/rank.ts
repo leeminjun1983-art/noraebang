@@ -1,3 +1,4 @@
+import { songVersion } from './versions';
 import type { PlaybackStatus, Video, VideoKind } from '@gk/shared-types';
 import { classifyVideo, KARAOKE_MARKERS, matchTrustedChannel, parseSongInfo } from './classify';
 import { containsKeyword, queryMatch, tokenMatch, tokenize } from './text';
@@ -125,6 +126,7 @@ function regionFit(video: RawVideo, context: RankContext): number {
 /** A provider result in the shape the rest of the app uses: classified, with parsed song info. */
 export function toVideo(raw: RawVideo, profile: KeywordProfile | undefined, rules: Pick<SearchRules, 'trustedChannels'>, playback: PlaybackStatus | null = null): Video {
   const info = parseSongInfo(raw.title, raw.channelTitle);
+  const version = songVersion(raw.title);
   return {
     videoId: raw.videoId,
     title: raw.title,
@@ -137,6 +139,7 @@ export function toVideo(raw: RawVideo, profile: KeywordProfile | undefined, rule
     ...(playback ? { playback } : {}),
     songTitle: info.songTitle,
     artist: info.artist,
+    ...(version !== 'standard' ? { version } : {}),
   };
 }
 

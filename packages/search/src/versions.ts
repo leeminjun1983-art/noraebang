@@ -1,0 +1,99 @@
+import { normalizeText, SONG_VERSIONS, type PlaybackStatus, type SongVersion, type Video, type VideoVersion } from '@gk/shared-types';
+
+/**
+ * Karaoke channels publish one song several times: ordinary, without the guide melody, with
+ * chorus, in a male or female key ("[멜로디제거] 밤 편지 - 아이유", "[女性キー+4カラオケガイドなし] …").
+ * The version is named in a bracketed remark; everything here reads those remarks only.
+ */
+const VERSION_PATTERNS: Array<[Exclude<SongVersion, 'standard'>, RegExp]> = [
+  ['no_melody', /멜로디\s*제거|멜로디\s*없|무\s*멜로디|no[\s-]*melody|melody[\s-]*(removed|off|less)|without[\s-]*melody|ガイド(メロディ)?\s*なし|ガイド無し|无旋律|無旋律|去旋律/i],
+  ['male_key', /남자\s*키|남성\s*키|male[\s-]*key|男性\s*キー|男调|男調|男key/i],
+  ['female_key', /여자\s*키|여성\s*키|female[\s-]*key|女性\s*キー|女调|女調|女key/i],
+  ['chorus', /코러스|chorus|コーラス|和声/i],
+];
+
+const BRACKETED = /[[(【［（〈《<{]([^\])】］）〉》>}]{1,60})[\])】］）〉》>}]/g;
+
+/** The version a bracketed remark names, or null when it names none. */
+export function versionOfRemark(remark: string): Exclude<SongVersion, 'standard'> | null {
+  for (const [version, pattern] of VERSION_PATTERNS) if (pattern.test(remark)) return version;
+  return null;
+}
+
+/** The version a video title names ("standard" when it names none). */
+export function songVersion(title: string): SongVersion {
+  for (const match of title.normalize('NFKC').matchAll(BRACKETED)) {
+    const version = versionOfRemark(match[1] ?? '');
+    if (version) return version;
+  }
+  return 'standard';
+}
+
+/**
+ * A karaoke catalogue number in the title — "(KY.49492)", "(TJ 12345)", "[No.98765]". Channels
+ * that number their songs mark everything else (announcements, challenges) by its absence.
+ */
+export function catalogNumber(title: string): string | null {
+  const match = /[[(（［]\s*([A-Za-z]{1,4})[.\s-]?(\d{3,6})\s*[\])）］]/.exec(title.normalize('NFKC'));
+  return match ? `${match[1]!.toUpperCase()}.${match[2]}` : null;
+}
+
+/** The order versions are offered in: the ordinary backing track first. */
+export const VERSION_ORDER: readonly SongVersion[] = SONG_VERSIONS;
+export const versionRank = (version: SongVersion | undefined): number => VERSION_ORDER.indexOf(version ?? 'standard');
+
+/** Videos of one song from one channel share this key (empty: the song could not be told). */
+export function songKey(video: Pick<Video, 'channelId' | 'songTitle' | 'artist'>): string {
+  const title = normalizeText(video.songTitle).replace(/\s+/g, '');
+  if (!title || !video.channelId) return '';
+  return `${video.channelId}|${title}|${normalizeText(video.artist).replace(/\s+/g, '')}`;
+}
+
+const playable = (status: PlaybackStatus | undefined) => status !== 'blocked' && status !== 'suspect';
+
+/**
+ * One card per song: the versions of a song from the same channel are put together at the place
+ * of the best ranked one. The card shows the ordinary version when it is not known to be refused
+ * here, otherwise the first version that is; the others are offered on the card.
+ */
+export function groupVersions(videos: readonly Video[]): Video[] {
+  const groups = new Map<string, Video[]>();
+  const order: Array<string | Video> = [];
+  for (const video of videos) {
+    const key = video.kind === 'karaoke' ? songKey(video) : '';
+    const members = key ? groups.get(key) : undefined;
+    if (!key) {
+      order.push(video);
+    } else if (!members) {
+      groups.set(key, [video]);
+      order.push(key);
+    } else if (members.some((member) => (member.version ?? 'standard') === (video.version ?? 'standard'))) {
+      order.push(video); // the same version twice (re-uploads): both stay
+    } else {
+      members.push(video);
+    }
+  }
+  return order.map((entry) => {
+    if (typeof entry !== 'string') return entry;
+    const members = groups.get(entry)!;
+    if (members.length === 1) return members[0]!;
+    const sorted = [...members].sort((a, b) => versionRank(a.version) - versionRank(b.version));
+    const main = sorted.find((member) => playable(member.playback)) ?? sorted[0]!;
+    const versions: VideoVersion[] = sorted.map((member) => ({
+      videoId: member.videoId,
+      version: member.version ?? 'standard',
+      title: member.title,
+      durationSec: member.durationSec,
+      ...(member.playback ? { playback: member.playback } : {}),
+    }));
+    return { ...main, versions };
+  });
+}
+
+/** The card's video switched to another of its versions (title, length and playback follow). */
+export function pickVersion(video: Video, videoId: string): Video {
+  const chosen = video.versions?.find((entry) => entry.videoId === videoId);
+  if (!chosen || chosen.videoId === video.videoId) return video;
+  const { playback: _drop, ...rest } = video;
+  return { ...rest, videoId: chosen.videoId, title: chosen.title, durationSec: chosen.durationSec, version: chosen.version, ...(chosen.playback ? { playback: chosen.playback } : {}) };
+}
