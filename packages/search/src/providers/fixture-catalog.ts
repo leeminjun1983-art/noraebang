@@ -240,10 +240,10 @@ const version = (videoId: string, title: string): FixtureVideo =>
   special(videoId, title, { channelId: 'UCfxversionlab', channelTitle: 'Version Lab Karaoke [sample]', durationSec: 214, viewCount: 3000, searchText: 'cobalt meadow lumen' });
 
 const VERSIONED_SONG: readonly FixtureVideo[] = [
-  version('fxversion02', '[멜로디제거] Cobalt Meadow - Lumen (KY.90002) / Version Lab Karaoke'),
-  version('fxversion01', 'Cobalt Meadow - Lumen (KY.10001) / Version Lab Karaoke'),
-  version('fxversion03', '[코러스] Cobalt Meadow - Lumen (KY.10001) / Version Lab Karaoke'),
-  version('fxversion04', '[남자키] Cobalt Meadow - Lumen (KY.10001) / Version Lab Karaoke'),
+  version('fxversion02', '[멜로디제거] Cobalt Meadow - Lumen (VL.90002) / Version Lab Karaoke'),
+  version('fxversion01', 'Cobalt Meadow - Lumen (VL.10001) / Version Lab Karaoke'),
+  version('fxversion03', '[코러스] Cobalt Meadow - Lumen (VL.10001) / Version Lab Karaoke'),
+  version('fxversion04', '[남자키] Cobalt Meadow - Lumen (VL.10001) / Version Lab Karaoke'),
 ];
 
 /**
