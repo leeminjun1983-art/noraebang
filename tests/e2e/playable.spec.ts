@@ -24,6 +24,16 @@ const SIZES = [
   { name: 'phone', width: 390, height: 844 },
 ] as const;
 
+/**
+ * Two different visitors report that the player refused a video: one report is only a guess, two
+ * make it a fact. The second visitor is another network address (the test server trusts the header).
+ */
+const refusedByTwo = async (page: Page, data: Record<string, unknown>) => {
+  for (const from of ['203.0.113.1', '203.0.113.2']) {
+    const response = await page.request.post('/api/playback', { data: { ...data, outcome: 'blocked', code: 'PLAYER_EMBED_BLOCKED' }, headers: { 'x-forwarded-for': from } });
+    expect(response.status()).toBe(204);
+  }
+};
 const titles = (page: Page) => page.getByTestId('search-result').getByTestId('song-title').allTextContents();
 const input = (page: Page) => page.getByTestId('search-input');
 const suggestions = (page: Page) => page.getByTestId('search-suggestion');
@@ -76,7 +86,8 @@ for (const size of SIZES) {
       await expect.poll(() => reports.map((report) => `${String(report.videoId)}:${String(report.outcome)}`)).toEqual(['ERR150lantn:blocked', 'fxlanternk1:ok']);
       for (const report of reports) expect(Object.keys(report).every((key) => ['videoId', 'channelId', 'country', 'outcome', 'code'].includes(key))).toBe(true);
 
-      // A later visit (new page, same server) starts from that knowledge.
+      // A later visit on this device starts from that knowledge: what played is known to the server, what this
+      // device saw refused is remembered here (for the server one visitor's report is only a guess).
       await page.reload();
       await search(page, 'quartz harbor');
       const after = await titles(page);
@@ -95,8 +106,7 @@ for (const size of SIZES) {
       // Two other videos of each channel were refused somewhere else; none of the listed videos was tried.
       for (const channelId of [channelOf('ERR150lantn'), channelOf('fxlanternk1')]) {
         for (const prefix of ['zzzz1', 'zzzz2']) {
-          const response = await page.request.post('/api/playback', { data: { videoId: `${prefix}${channelId.slice(-6)}`, channelId, country: 'US', outcome: 'blocked', code: 'PLAYER_EMBED_BLOCKED' } });
-          expect(response.status()).toBe(204);
+          await refusedByTwo(page, { videoId: `${prefix}${channelId.slice(-6)}`, channelId, country: 'US' });
         }
       }
       await search(page, 'quartz harbor');
@@ -145,9 +155,8 @@ for (const size of SIZES) {
     test('two refused videos of one channel are both marked, and a refused link leads to a search for the song [F-M02-14] [F-M03-08]', async ({ page, pageErrors }) => {
       await page.goto('/en/');
       for (const videoId of ['ERR150lantn', 'ERR101lantn']) {
-        const response = await page.request.post('/api/playback', { data: { videoId, country: 'US', outcome: 'blocked', code: 'PLAYER_EMBED_BLOCKED' } });
         // The channel is unknown to the server until it has listed the video once.
-        expect(response.status()).toBe(204);
+        await refusedByTwo(page, { videoId, country: 'US' });
       }
       await search(page, 'quartz harbor');
       expect((await titles(page)).slice(-2).sort()).toEqual([LANTERN.refused, LANTERN.refused2].sort());
@@ -404,7 +413,7 @@ test.describe('what failed is told apart [F-M02-15]', () => {
 
 test.describe('operator view of playback knowledge [F-M02-14]', () => {
   test('the dashboard lists reports and remembered searches and can forget them; the "probably does not play" channels are editable', async ({ page, adminSession, pageErrors }) => {
-    for (const videoId of ['ERR150lantn', 'ERR101lantn']) await page.request.post('/api/playback', { data: { videoId, channelId: 'UCfxclosed', country: 'KR', outcome: 'blocked', code: 'PLAYER_EMBED_BLOCKED' } });
+    for (const videoId of ['ERR150lantn', 'ERR101lantn']) await refusedByTwo(page, { videoId, channelId: 'UCfxclosed', country: 'KR' });
     await page.request.post('/api/playback', { data: { videoId: 'fxlanternk1', channelId: 'UCfxopen', country: 'KR', outcome: 'ok' } });
     for (let i = 0; i < 2; i += 1) await page.request.get('/api/search?q=quartz%20harbor&country=US');
 

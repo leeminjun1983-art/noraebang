@@ -147,6 +147,8 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
           DATABASE_URL: '',
           ADMIN_PASSWORD: E2E_ADMIN_PASSWORD,
           SEARCH_PROVIDER: 'fixture',
+          // Tests speak for a second visitor with an X-Forwarded-For header (a refusal needs two reporters).
+          TRUST_PROXY: '1',
           // All tests of a worker come from one address; the limit itself is tested in tests/integration.
           SEARCH_RATE_LIMIT_PER_MINUTE: '5000',
           ROOM_RATE_LIMIT_PER_MINUTE: '5000',

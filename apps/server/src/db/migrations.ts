@@ -231,6 +231,15 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX search_terms_last_idx ON search_terms (last_at);
     `,
   },
+  {
+    id: '007_playback_reporters',
+    sql: `
+      -- A refusal counts as a fact once two different visitors reported it (a number, not who they were).
+      -- Reports stored before this are taken as one visitor's word.
+      ALTER TABLE playback_reports ADD COLUMN blocked_reporters integer NOT NULL DEFAULT 0;
+      UPDATE playback_reports SET blocked_reporters = 1 WHERE blocked_count > 0;
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

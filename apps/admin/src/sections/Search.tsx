@@ -654,7 +654,8 @@ interface PlaybackView {
     lastOkAt: number | null;
     lastBlockedAt: number | null;
     lastCode: string;
-    status: 'ok' | 'blocked' | null;
+    blockedReporters: number;
+    status: 'ok' | 'suspect' | 'blocked' | null;
   }>;
   channels: Array<{ channelId: string; country: string; status: 'ok' | 'blocked'; okVideos: number; blockedVideos: number }>;
   blockedTtlDays: number;
@@ -684,8 +685,8 @@ function PlaybackPanel() {
     }
   };
 
-  const badge = (status: 'ok' | 'blocked' | null) =>
-    status === 'blocked' ? <Badge tone="danger">{tx('재생 불가', 'Does not play')}</Badge> : status === 'ok' ? <Badge tone="success">{tx('재생 확인', 'Played')}</Badge> : <Badge>{tx('기간 지남', 'Expired')}</Badge>;
+  const badge = (status: 'ok' | 'suspect' | 'blocked' | null) =>
+    status === 'blocked' ? <Badge tone="danger">{tx('재생 불가', 'Does not play')}</Badge> : status === 'suspect' ? <Badge tone="warning">{tx('신고 1명 (확정 전)', 'One report (not confirmed)')}</Badge> : status === 'ok' ? <Badge tone="success">{tx('재생 확인', 'Played')}</Badge> : <Badge>{tx('기간 지남', 'Expired')}</Badge>;
 
   return (
     <Panel
@@ -765,7 +766,7 @@ function PlaybackPanel() {
                               <td className="p-2">
                                 <span className="inline-flex flex-wrap items-center gap-1">
                                   {badge(video.status)}
-                                  {video.status === 'blocked' && video.lastCode ? <span className="text-xs text-muted">{video.lastCode}</span> : null}
+                                  {(video.status === 'blocked' || video.status === 'suspect') && video.lastCode ? <span className="text-xs text-muted">{video.lastCode}</span> : null}
                                 </span>
                               </td>
                               <td className="p-2 text-end tabular-nums">{video.okCount}</td>

@@ -6,7 +6,9 @@ import { sanitizeSearchStatus, type PublicSearchStatus } from '@gk/settings/publ
 import { AppError, COMMON_ERRORS, isAppError, parseYouTubeVideoId, type PlaybackOutcome, type Video } from '@gk/shared-types';
 import { api } from '@/lib/api';
 import { useConfig } from './config';
+import { readJson, writeJson } from '@gk/user-prefs';
 import { useLibrary } from './library';
+import { browserStore } from './prefs';
 
 export type LoadStatus = 'idle' | 'loading' | 'done' | 'error';
 
@@ -63,6 +65,42 @@ function blockedLast(videos: Video[]): Video[] {
   return [0, 1, 2].flatMap((level) => videos.filter((video) => rank(video) === level));
 }
 
+/**
+ * What the player of this device itself showed. It outranks what the server says: the server calls
+ * a video refused only after two visitors reported it, but a device that saw the refusal knows —
+ * a new search or a reload must not turn "cannot be played" back into a guess. Kept on this
+ * device only (video id, outcome, time), for as long as the server would trust the same report.
+ */
+const SEEN_KEY = 'gk.playback.seen.v1';
+const SEEN_MAX = 200;
+const SEEN_TTL_MS: Record<PlaybackOutcome, number> = { blocked: 7 * 86_400_000, ok: 30 * 86_400_000 };
+let seenHere: Map<string, { status: PlaybackOutcome; at: number }> | null = null;
+function seen(): Map<string, { status: PlaybackOutcome; at: number }> {
+  if (seenHere) return seenHere;
+  seenHere = new Map();
+  const stored = readJson(browserStore(), SEEN_KEY);
+  if (Array.isArray(stored)) {
+    for (const item of stored as unknown[]) {
+      if (!Array.isArray(item)) continue;
+      const [videoId, status, at] = item as unknown[];
+      if (typeof videoId === 'string' && (status === 'ok' || status === 'blocked') && typeof at === 'number') seenHere.set(videoId, { status, at });
+    }
+  }
+  return seenHere;
+}
+function rememberSeen(videoId: string, status: PlaybackOutcome): void {
+  const map = seen();
+  map.delete(videoId);
+  map.set(videoId, { status, at: Date.now() });
+  while (map.size > SEEN_MAX) map.delete(map.keys().next().value as string);
+  writeJson(browserStore(), SEEN_KEY, [...map].map(([id, entry]) => [id, entry.status, entry.at]));
+}
+const withSeen = (video: Video): Video => {
+  const entry = seen().get(video.videoId);
+  if (!entry || Date.now() - entry.at > SEEN_TTL_MS[entry.status] || video.playback === entry.status) return video;
+  return { ...video, playback: entry.status, trusted: entry.status === 'blocked' ? false : video.trusted };
+};
+
 const IDLE_LINK: LinkState = { status: 'idle', videoId: null, lookup: null, errorCode: null };
 
 const countryParam = (country: string | null) => (country && /^[A-Za-z]{2}$/.test(country) ? `country=${country.toUpperCase()}` : '');
@@ -107,7 +145,7 @@ export const useSearch = create<SearchState>((set, get) => ({
       const parsed = parseSearchResult(await api<unknown>(`/api/search?${params}`, { signal: abort.signal }));
       if (!parsed) throw malformed();
       if (run !== searchRun) return;
-      set({ status: 'done', results: parsed.results, partial: parsed.partial, sample: parsed.sample, provider: { state: 'ready', sample: parsed.sample } });
+      set({ status: 'done', results: blockedLast(parsed.results.map(withSeen)), partial: parsed.partial, sample: parsed.sample, provider: { state: 'ready', sample: parsed.sample } });
       if (useConfig.getState().config.features.favorites) useLibrary.getState().addSearch(query);
     } catch (error) {
       if (run !== searchRun) return;
@@ -140,7 +178,7 @@ export const useSearch = create<SearchState>((set, get) => ({
       const lookup = parseVideoLookup(await api<unknown>(`/api/videos/${encodeURIComponent(videoId)}${params ? `?${params}` : ''}`));
       if (!lookup || lookup.video.videoId !== videoId) throw malformed();
       if (run !== linkRun) return;
-      set({ link: { status: 'done', videoId, lookup, errorCode: null } });
+      set({ link: { status: 'done', videoId, lookup: { ...lookup, video: withSeen(lookup.video) }, errorCode: null } });
     } catch (error) {
       if (run !== linkRun) return;
       const errorCode = codeOf(error);
@@ -158,6 +196,7 @@ export const useSearch = create<SearchState>((set, get) => ({
   },
 
   markPlayback: (videoId, status) => {
+    rememberSeen(videoId, status);
     const { results, home, link } = get();
     const mark = (video: Video): Video => (video.videoId === videoId && video.playback !== status ? { ...video, playback: status, trusted: status === 'blocked' ? false : video.trusted } : video);
     const known = results.some((video) => video.videoId === videoId) || home.popular.some((video) => video.videoId === videoId) || link.lookup?.video.videoId === videoId;
@@ -193,7 +232,7 @@ export const useSearch = create<SearchState>((set, get) => ({
         ? body.quickSearches.filter((item): item is string => typeof item === 'string' && item.trim() !== '').map((item) => item.slice(0, 100)).slice(0, 12)
         : [];
       set({
-        home: { status: 'done', country, quickSearches, popular: parseVideoList(body.popular, 12) },
+        home: { status: 'done', country, quickSearches, popular: parseVideoList(body.popular, 12).map(withSeen).filter((video) => video.playback !== 'blocked') },
         provider: body.search !== undefined ? sanitizeSearchStatus(body.search) : get().provider,
       });
     } catch {

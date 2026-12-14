@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import type { ServerContext } from '../context';
 import { featureDisabled, parseInput } from '../http/helpers';
+import { isAllowedOrigin } from '../http/security';
 
 const Country = z
   .string()
@@ -75,6 +76,11 @@ export async function registerSearchRoutes(app: FastifyInstance, ctx: ServerCont
    * uses this, because the search provider cannot tell it in advance. Ids and counters only.
    */
   app.post('/api/playback', { bodyLimit: 2 * 1024, config: { rateLimit: { max: perMinute, timeWindow: '1 minute' } } }, async (req, reply) => {
+    // Pages of other sites cannot report in the name of their visitors.
+    const origin = req.headers.origin;
+    if (!isAllowedOrigin(typeof origin === 'string' ? origin : undefined, req.headers.host, ctx.env)) {
+      throw new AppError(COMMON_ERRORS.FORBIDDEN, 'Origin not allowed', { status: 403, module: 'M02' });
+    }
     const body = parseInput(
       z.object({
         videoId: z.string().regex(VIDEO_ID_PATTERN),
@@ -85,7 +91,7 @@ export async function registerSearchRoutes(app: FastifyInstance, ctx: ServerCont
       }),
       req.body,
     );
-    await ctx.playback.report({ videoId: body.videoId, channelId: body.channelId || ctx.search.channelIdOf(body.videoId), country: body.country ?? null, outcome: body.outcome, code: body.code });
+    await ctx.playback.report({ videoId: body.videoId, channelId: body.channelId || ctx.search.channelIdOf(body.videoId), country: body.country ?? null, outcome: body.outcome, code: body.code, reporter: req.ip });
     return reply.status(204).send();
   });
 
