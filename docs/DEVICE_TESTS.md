@@ -183,7 +183,7 @@
 
 - 모듈: M19 · 기기: PC
 - 절차: Windows에서 pnpm install → pnpm build → pnpm start를 차례로 실행하고 http://localhost:4000/api/health 를 연다
-- 기대 결과: 빌드가 끝까지 진행되고, 서버 창에 "[ready] Karaoke server is running"이 나오며, 상태 확인 주소가 {"ok":true…} 글자로 답한다
+- 기대 결과: 빌드가 끝까지 진행되고, 서버 창에 "[ready] Noraebang server is running"이 나오며, 상태 확인 주소가 {"ok":true…} 글자로 답한다
 - 상태: ✅ 통과 — 2026-12-13, Windows PC (Node.js 26.14, pnpm, Chrome), 운영자 (사용자 PC에서 직접 확인) (pnpm install → pnpm build → pnpm start 후 화면 접속, 노래 검색(결과 20개), 일반 영상 재생까지 확인. 수정 전에는 'build web failed (exit null)'로 빌드가 멈췄음.)
 
 ### D-M02-01 휴대폰 키보드로 검색어 자동완성
