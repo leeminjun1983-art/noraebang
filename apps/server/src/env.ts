@@ -61,8 +61,22 @@ export interface EnvLoadResult {
   warnings: string[];
 }
 
+const blank = (value: string | undefined) => value === undefined || value.trim() === '';
+
+/**
+ * Values a hosting platform already provides, used when the operator did not set ours:
+ * Render gives every web service its public address and the commit it was built from.
+ */
+function withPlatformDefaults(source: Record<string, string | undefined>): Record<string, string | undefined> {
+  return {
+    ...source,
+    PUBLIC_BASE_URL: blank(source.PUBLIC_BASE_URL) ? source.RENDER_EXTERNAL_URL : source.PUBLIC_BASE_URL,
+    GIT_SHA: blank(source.GIT_SHA) || source.GIT_SHA === 'unknown' ? (source.RENDER_GIT_COMMIT ?? source.GIT_SHA) : source.GIT_SHA,
+  };
+}
+
 export function loadEnv(source: Record<string, string | undefined> = process.env): EnvLoadResult {
-  const parsed = EnvSchema.safeParse(source);
+  const parsed = EnvSchema.safeParse(withPlatformDefaults(source));
   if (!parsed.success) {
     const fatal = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`);
     // Return defaults so callers can still print a helpful message.

@@ -69,6 +69,9 @@ pnpm start    # http://localhost:4000 (관리자: /admin/) — 실제 운영에�
 아래쪽에 표시되며 재생해 볼 수는 있습니다. 이 사이트에서 재생되지 않는 영상은 "YouTube에서 열기"로
 YouTube에서 부를 수 있고, 돌아오면 예약한 다음 곡이 이어집니다. 제한을 우회하지 않습니다. 자세한 내용과 한계는 [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) 3.2절.
 
+인터넷 서버에 자동 배포(Render): [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) 17장 — 저장소의 `render.yaml`을 Render에 연결하면
+GitHub 검사를 통과한 커밋이 자동으로 올라갑니다(실제 계정으로는 테스트 미완료).
+
 컨테이너로 실행:
 
 ```bash
