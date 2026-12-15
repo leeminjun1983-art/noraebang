@@ -1,33 +1,33 @@
 {
- "generatedAt": "2026-12-15T06:30:43.311Z",
- "codeVersion": "f43e25b5d33b",
+ "generatedAt": "2026-12-15T08:19:38.068Z",
+ "codeVersion": "a7dea50fa410+uncommitted",
  "appVersion": "0.1.0",
- "sourceFingerprint": "66c4807efbd455bf",
+ "sourceFingerprint": "bc8e531914846f24",
  "steps": [
   {
    "name": "타입 검사 (typecheck)",
    "ok": true,
-   "durationMs": 10024
+   "durationMs": 9027
   },
   {
    "name": "코드 규칙 검사 (lint)",
    "ok": true,
-   "durationMs": 5812
+   "durationMs": 6032
   },
   {
    "name": "단위·통합 테스트 (vitest)",
    "ok": true,
-   "durationMs": 22292
+   "durationMs": 17135
   },
   {
    "name": "운영용 빌드 (build)",
    "ok": true,
-   "durationMs": 29575
+   "durationMs": 29231
   },
   {
    "name": "브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright)",
    "ok": true,
-   "durationMs": 1514875
+   "durationMs": 1350029
   },
   {
    "name": "실기기 검사 기록 확인 (device sign-offs)",
@@ -36,8 +36,8 @@
   }
  ],
  "totals": {
-  "tests": 1145,
-  "passed": 1145,
+  "tests": 1151,
+  "passed": 1151,
   "failed": 0,
   "skipped": 0
  },
@@ -1585,6 +1585,12 @@
      "file": "tests/e2e/karaoke.spec.ts",
      "title": "song search [M02] › the versions of one song share one card: standard first, another one can be chosen and played [F-M02-17]",
      "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/karaoke.spec.ts",
+     "title": "song search [M02] › a version refused here is marked on its chip and can still be chosen: the card says why and offers YouTube [F-M02-17][F-M03-08]",
+     "status": "passed"
     }
    ]
   },
@@ -2110,6 +2116,18 @@
    "tests": [
     {
      "runner": "playwright",
+     "file": "tests/e2e/car.spec.ts",
+     "title": "Car mode [M10] › a failed search says why and is tried again with one button; videos refused here are left out, doubtful ones are marked [F-M10-01][F-M03-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/karaoke.spec.ts",
+     "title": "song search [M02] › a version refused here is marked on its chip and can still be chosen: the card says why and offers YouTube [F-M02-17][F-M03-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
      "file": "tests/e2e/playable.spec.ts",
      "title": "videos that cannot be played here — PC › a refused video is explained, playable videos are offered at once and one tap switches [F-M03-08] [F-M02-14]",
      "status": "passed"
@@ -2302,6 +2320,18 @@
      "runner": "vitest",
      "file": "packages/queue/src/queue.test.ts",
      "title": "M04 reservations: add and cancel [F-M04-01] › never mutates the state it was given",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/ui/src/ui.test.ts",
+     "title": "ui / messages with an undo button [F-M04-01] › a message with a button stays longer, and waits while it is pointed at or focused",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/ui/src/ui.test.ts",
+     "title": "ui / messages with an undo button [F-M04-01] › when too many messages come, plain ones make way before one with an undo button",
      "status": "passed"
     },
     {
@@ -5947,6 +5977,12 @@
     {
      "runner": "playwright",
      "file": "tests/e2e/microphone.spec.ts",
+     "title": "Phone microphone on a small start screen [M09] › on a phone-sized screen the microphones fold into one line with a count, and open with one tap [F-M09-01][F-M16-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/microphone.spec.ts",
      "title": "Phone microphone in the dashboard [M09][M14] › the operator sees the limits, sets how many microphones a screen plays, and a wrong STUN address is refused [F-M09-01][F-M14-05]",
      "status": "passed"
     }
@@ -6132,6 +6168,12 @@
      "runner": "playwright",
      "file": "tests/e2e/car.spec.ts",
      "title": "Car mode [M10] › search, play, reserve, control and the current song with large buttons — phone, sideways phone and car display [F-M10-01]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/car.spec.ts",
+     "title": "Car mode [M10] › a failed search says why and is tried again with one button; videos refused here are left out, doubtful ones are marked [F-M10-01][F-M03-08]",
      "status": "passed"
     },
     {
@@ -9026,8 +9068,20 @@
    "tests": [
     {
      "runner": "playwright",
+     "file": "tests/e2e/microphone.spec.ts",
+     "title": "Phone microphone on a small start screen [M09] › on a phone-sized screen the microphones fold into one line with a count, and open with one tap [F-M09-01][F-M16-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
      "file": "tests/e2e/screen-fit.spec.ts",
      "title": "phone › bottom tab labels are never cut with \"…\" in any language [F-M01-04][F-M16-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/screen-fit.spec.ts",
+     "title": "phone › notices on a phone take one compact line each: the server message keeps its button beside the text [F-M18-03][F-M16-06]",
      "status": "passed"
     },
     {
@@ -10000,6 +10054,12 @@
      "runner": "playwright",
      "file": "tests/e2e/foundation.spec.ts",
      "title": "settings and resilience [M17][M18] › the app still opens when the API is unreachable and says so [F-M18-03][S20]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/screen-fit.spec.ts",
+     "title": "phone › notices on a phone take one compact line each: the server message keeps its button beside the text [F-M18-03][F-M16-06]",
      "status": "passed"
     }
    ]
