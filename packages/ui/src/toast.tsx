@@ -68,8 +68,9 @@ export const toast = {
     }
     items = kept;
     emit();
-    // A message with a button stays long enough to reach it, and waits while it is pointed at or focused.
-    const duration = options.durationMs ?? (options.action ? 10_000 : 3500);
+    // A message with a button (e.g. "Undo") stays until it is closed, so nobody has to race a clock
+    // to use it (WCAG 2.2.1). One given a time of its own waits while it is pointed at or focused.
+    const duration = options.durationMs ?? (options.action ? 0 : 3500);
     if (duration > 0) {
       remaining.set(id, { ms: duration, since: Date.now() });
       startTimer(id);
@@ -157,12 +158,12 @@ export function ToastViewport({ closeLabel }: { closeLabel: string }) {
                 toast.dismiss(item.id);
                 item.action?.onClick();
               }}
-              className="gk-focusable -my-2 inline-flex min-h-11 shrink-0 items-center rounded-skin-pill px-3 font-semibold text-primary-text hover:underline"
+              className="gk-toast-action gk-focusable -my-2 inline-flex min-h-11 shrink-0 items-center rounded-skin-pill px-3 font-semibold text-primary-text hover:underline"
             >
               {item.action.label}
             </button>
           ) : null}
-          <button type="button" aria-label={closeLabel} onClick={() => toast.dismiss(item.id)} className="gk-focusable -my-2 -me-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-skin-pill text-muted hover:text-fg">
+          <button type="button" aria-label={closeLabel} onClick={() => toast.dismiss(item.id)} className="gk-toast-close gk-focusable -my-2 -me-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-skin-pill text-muted hover:text-fg">
             <Icon name="close" />
           </button>
         </div>

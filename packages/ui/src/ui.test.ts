@@ -60,7 +60,7 @@ describe('ui / messages with an undo button [F-M04-01]', () => {
     vi.useRealTimers();
   });
 
-  it('a message with a button stays longer, and waits while it is pointed at or focused', () => {
+  it('a message with a button stays until it is closed; plain ones still go by themselves', () => {
     vi.useFakeTimers();
     const plain = toast.show('Saved');
     const undo = toast.show('Removed', { action: { label: 'Undo', onClick: () => undefined } });
@@ -72,6 +72,17 @@ describe('ui / messages with an undo button [F-M04-01]', () => {
     toast.hold(passing);
     vi.advanceTimersByTime(3600);
     expect(toast.list().map((item) => item.id)).toEqual([undo]);
+    // No clock: it is still there long after, and only closing it takes it away.
+    vi.advanceTimersByTime(10 * 60_000);
+    expect(toast.list().map((item) => item.id)).toEqual([undo]);
+    toast.dismiss(undo);
+    expect(toast.list()).toHaveLength(0);
+  });
+
+  it('a message with a button that is given a time waits while it is pointed at or focused', () => {
+    vi.useFakeTimers();
+    const undo = toast.show('Removed', { durationMs: 10_000, action: { label: 'Undo', onClick: () => undefined } });
+    vi.advanceTimersByTime(7600);
     toast.hold(undo);
     vi.advanceTimersByTime(60_000);
     expect(toast.list().map((item) => item.id)).toEqual([undo]);

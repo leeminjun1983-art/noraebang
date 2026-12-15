@@ -419,6 +419,10 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
   const tested = Object.keys(results).length;
   const left = videos.length - tested;
   const wasRunning = runner.running;
+  // Between two batches the player is idle while the next batch loads: the run is still on, so
+  // "Stop" stays on screen (stopping then means the next batch is not started).
+  const [continuing, setContinuing] = useState(false);
+  const active = runner.running || continuing;
   useEffect(() => {
     if (wasRunning) return;
     if (!auto.current) {
@@ -427,15 +431,21 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
       return;
     }
     // The batch is through: the next one follows until nothing is left or the day's maximum is reached.
+    setContinuing(true);
     void (async () => {
-      const next = capReached.current ? null : await load(country, skipped.current.size);
-      if (next && next.videos.length > 0 && auto.current) {
-        runner.start();
-        return;
+      try {
+        const next = capReached.current ? null : await load(country, skipped.current.size);
+        if (next && next.videos.length > 0 && auto.current) {
+          runner.start();
+          return;
+        }
+        const stoppedHere = !auto.current;
+        auto.current = false;
+        if (next && !stoppedHere) await load(country);
+        onRecorded();
+      } finally {
+        setContinuing(false);
       }
-      auto.current = false;
-      if (next) await load(country);
-      onRecorded();
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wasRunning]);
@@ -464,7 +474,7 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 text-sm">
             <span>{tx('이 기기가 있는 나라', 'Country of this device')}</span>
-            <select className="gk-focusable min-h-11 rounded-skin-md border border-line bg-surface-alt px-2 text-fg" value={country} onChange={(event) => setCountry(event.target.value)} disabled={runner.running} data-testid="review-queue-country">
+            <select className="gk-focusable min-h-11 rounded-skin-md border border-line bg-surface-alt px-2 text-fg" value={country} onChange={(event) => setCountry(event.target.value)} disabled={active} data-testid="review-queue-country">
               {countries.map((code) => (
                 <option key={code} value={code}>
                   {flagOf(code)} {countryName(code, lang)} ({code})
@@ -501,7 +511,7 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
           </Notice>
         ) : null}
         <div className="flex flex-wrap gap-2">
-          {runner.running ? (
+          {active ? (
             <Button onClick={stop} data-testid="review-queue-stop">
               {tx('멈춤', 'Stop')}
             </Button>
@@ -510,7 +520,7 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
               {tested > 0 && left > 0 ? tx('이어서 검수', 'Continue') : tx('검수 시작', 'Start reviewing')}
             </Button>
           )}
-          <Button onClick={() => void load(country)} disabled={runner.running} data-testid="review-queue-reload">
+          <Button onClick={() => void load(country)} disabled={active} data-testid="review-queue-reload">
             {tx('목록 새로 고침', 'Reload the list')}
           </Button>
         </div>
@@ -520,7 +530,7 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
             title={queueStatus === 'error' ? tx('미검수 목록을 불러오지 못했습니다', 'Could not load the unverified videos') : undefined}
             testId="review-queue-error"
             action={
-              queueStatus === 'error' && !runner.running ? (
+              queueStatus === 'error' && !active ? (
                 <Button onClick={() => void load(country)} data-testid="review-queue-retry">
                   {tx('다시 시도', 'Try again')}
                 </Button>
@@ -535,7 +545,7 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
             {tx('저장되지 않은 영상은 미검수로 남아 다음에 다시 틀어 봅니다.', 'Videos whose result was not stored stay unverified and are played again next time.')} ({saveError})
           </Notice>
         ) : null}
-        {runner.running ? (
+        {active ? (
           <Notice tone="info" testId="review-queue-running">
             {tx(
               '검수 중입니다. 미검수 곡이 없어지거나 하루 최대에 닿을 때까지 이어서 진행합니다. 화면을 켜 두고 이 화면을 벗어나지 마세요. YouTube 광고가 나오면 그대로 두세요.',

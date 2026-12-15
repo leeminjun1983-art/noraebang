@@ -169,6 +169,8 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
         Without the server the room cannot be reached either, so that single line says it all. Its
         height is published for the phone lyrics view (stage.css).
       */}
+      {/* The page title comes before the status lines, whose own headings (microphone requests) are below it. */}
+      <h1 className="sr-only">{variant === 'remote' ? t('remote.title') : t('app.name')}</h1>
       <div ref={statusRef} className="gk-stage-status flex flex-col gap-2 px-3 pt-2 empty:hidden md:mx-auto md:w-full md:max-w-3xl md:px-0" data-testid="stage-status">
         {serverUnreachable ? (
           // Without the server nothing but the video player works; say so where it cannot be missed.
@@ -190,7 +192,6 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
         {variant === 'stage' ? <MicIncoming collapsible /> : null}
       </div>
       <main id="main" className="gk-stage">
-        <h1 className="sr-only">{variant === 'remote' ? t('remote.title') : t('app.name')}</h1>
         <div className="gk-stage-area gk-stage-area--player gk-stage-player">
           {/* On phones the video and its controls stay on screen while everything else scrolls — the player's notices included. */}
           <section ref={playerRef} className={cn('gk-stage-pin', playing && 'gk-stage-sticky')} aria-label={t('nav.nowPlaying')}>

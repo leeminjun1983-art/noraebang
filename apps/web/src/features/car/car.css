@@ -85,3 +85,15 @@
 .gk-car .gk-video-frame {
   --gk-video-max: 45vh;
 }
+
+/* An "Undo" message on the car screen: its buttons are as big as the other car buttons,
+   so they can be hit with one glance (the message sits outside `.gk-car`, at the page root). */
+html[data-device='car'] .gk-toast-action,
+html[data-device='car'] .gk-toast-close {
+  min-height: 4rem;
+  min-width: 4rem;
+  margin-block: 0;
+  justify-content: center;
+  font-size: 1.2rem;
+  font-weight: 700;
+}

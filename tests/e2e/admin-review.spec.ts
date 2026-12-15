@@ -49,8 +49,25 @@ test.describe('review engine in the dashboard [F-M14-12]', () => {
       await expect(page.getByTestId('review-queue-held')).toHaveCount(0);
       await expect(page.getByTestId('review-queue-tap')).toBeVisible({ timeout: 60_000 });
       await page.getByTestId('fake-youtube-player').click();
+      // The next batch is asked for once this one is through: held back here, so the pause between batches can be seen.
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route('**/api/admin/review/queue**', async (route) => {
+        await held;
+        await route.continue();
+      });
       await page.getByTestId('review-queue-tap-play').click();
-      await expect(page.getByTestId('review-queue-start')).toBeVisible({ timeout: 90_000 });
+      // Between two batches the run is still on: "Stop" stays (no "Start" that cannot be pressed), and stopping
+      // there means the next batch is not started.
+      await expect(page.getByTestId('review-queue-player')).toBeHidden({ timeout: 90_000 });
+      await expect(page.getByTestId('review-queue-stop')).toBeVisible();
+      await expect(page.getByTestId('review-queue-running')).toBeVisible();
+      await expect(page.getByTestId('review-queue-start')).toHaveCount(0);
+      await page.getByTestId('review-queue-stop').click();
+      release();
+      await page.unroute('**/api/admin/review/queue**');
+      await expect(page.getByTestId('review-queue-start')).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('review-queue-player')).toBeHidden();
 
       // Played → verified, refused by the player → refused; the numbers follow.
       await expect(card.getByTestId('review-verified')).toHaveText('4');

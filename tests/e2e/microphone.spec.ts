@@ -252,6 +252,10 @@ test.describe('Phone microphone on a small start screen [M09]', () => {
 
     const box = host.getByTestId('mic-incoming');
     await expect(box).toContainText('1');
+    // Headings in reading order: the page title (h1) first, then the microphones' own heading.
+    const headings = await host.evaluate(() => [...document.querySelectorAll('h1, h2, h3, h4, h5, h6')].map((element) => element.tagName));
+    expect(headings[0]).toBe('H1');
+    expect(headings.filter((tag) => tag === 'H1')).toHaveLength(1);
     await expect(host.getByTestId('mic-incoming-list')).toBeHidden();
     const toggle = host.getByTestId('mic-incoming-toggle');
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
