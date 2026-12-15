@@ -8,6 +8,7 @@ import { useT } from '@/i18n/I18nProvider';
 import { AdSlot } from '@/features/ads/AdSlot';
 import { useReserverName } from '@/features/player/PlayerPanel';
 import { roomErrorKey } from '@/features/room/messages';
+import { announceRemoved } from './undo-remove';
 import { Thumbnail, songTitle } from '@/features/search/SongCard';
 import { useRoom } from '@/state/room';
 import { clearPlaybackPosition, useSession, whenDone, type SessionResult } from '@/state/session';
@@ -63,8 +64,15 @@ function WaitingRow({ entry, index, count }: { entry: QueueEntry; index: number;
         aria-label={t('queue.remove')}
         title={t('queue.remove')}
         data-testid="queue-remove"
-        onClick={() => {
-          whenDone(dispatch({ type: 'remove', entryId: entry.id }), () => toast.show(t('queue.removed', { title }), { durationMs: 2500 }));
+        onClick={(event) => {
+          // The row goes away: the focus moves on to the next song's button instead of being lost.
+          const row = event.currentTarget.closest('li');
+          const focused = event.detail === 0; // pressed with the keyboard
+          const neighbour = (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector<HTMLElement>('[data-testid="queue-remove"]');
+          whenDone(dispatch({ type: 'remove', entryId: entry.id }), () => {
+            announceRemoved(t, entry, index, title);
+            if (focused && neighbour?.isConnected) neighbour.focus();
+          });
         }}
       />
     ) : null;

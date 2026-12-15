@@ -103,9 +103,10 @@
    * Lyrics fill what is left of the screen under the video and above the tabs, and scroll inside
    * that space: the video and the line being sung stay on screen together.
    */
+  /* Status lines and player notices above the words (connection, microphones, cannot play) are left out too. */
   .gk-stage-area--lyrics[data-ready='true'] {
-    height: calc(100vh - var(--gk-player-h, 0px) - var(--gk-bottom-nav, 0px) - var(--gk-safe-top));
-    height: calc(100dvh - var(--gk-player-h, 0px) - var(--gk-bottom-nav, 0px) - var(--gk-safe-top));
+    height: calc(100vh - var(--gk-player-h, 0px) - var(--gk-bottom-nav, 0px) - var(--gk-safe-top) - var(--gk-status-h, 0px) - var(--gk-player-notices-h, 0px));
+    height: calc(100dvh - var(--gk-player-h, 0px) - var(--gk-bottom-nav, 0px) - var(--gk-safe-top) - var(--gk-status-h, 0px) - var(--gk-player-notices-h, 0px));
     min-height: 15rem;
   }
 }

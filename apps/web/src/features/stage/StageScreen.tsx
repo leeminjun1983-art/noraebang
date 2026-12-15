@@ -25,6 +25,7 @@ import { useRoom } from '@/state/room';
 import { useSearch } from '@/state/search';
 import { syncSessionAcrossTabs, useSession } from '@/state/session';
 import { useUi, type BrowseView } from '@/state/ui';
+import { usePublishedHeight } from '@/lib/publish-height';
 import { BottomNav } from './BottomNav';
 
 /**
@@ -132,6 +133,9 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
     };
   }, [variant]);
 
+  const statusRef = useRef<HTMLDivElement>(null);
+  usePublishedHeight(statusRef, '--gk-status-h');
+
   // The height of the video block, for panels that fill the rest of a phone screen (the lyrics).
   useEffect(() => {
     const app = appRef.current;
@@ -171,23 +175,31 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
       {/* Phones: with nothing playing the header (and its search box) stays on top while the page scrolls;
           with a song on screen the video is pinned there instead and the header scrolls away. */}
       <AppHeader center={<SearchBox videoBelow={variant === 'stage' && playing} />} actions={<RoomButton kind={variant} />} stickyFrom={playing ? 'md' : 'tall'} settingsExtra={<LibraryDataButtons />} />
-      <RoomStatusBar />
-      {serverUnreachable ? (
-        // Without the server nothing but the video player works; say so where it cannot be missed.
-        <Notice
-          tone="warning"
-          className="mx-3 mt-2 md:mx-auto md:w-full md:max-w-3xl"
-          testId="server-unreachable-banner"
-          action={
-            <Button icon="restart" data-testid="server-unreachable-retry" onClick={() => void useConfig.getState().load()}>
-              {t('common.retry')}
-            </Button>
-          }
-        >
-          {t('error.serverUnreachable')}
-        </Notice>
-      ) : null}
-      {variant === 'stage' ? <MicIncoming className="mx-3 mt-2 md:mx-auto md:w-full md:max-w-3xl" /> : null}
+      {/*
+        What needs attention about the connection and the microphones, in one place under the header.
+        Without the server the room cannot be reached either, so that single line says it all. Its
+        height is published for the phone lyrics view (stage.css).
+      */}
+      <div ref={statusRef} className="gk-stage-status flex flex-col gap-2 px-3 pt-2 empty:hidden md:mx-auto md:w-full md:max-w-3xl md:px-0" data-testid="stage-status">
+        {serverUnreachable ? (
+          // Without the server nothing but the video player works; say so where it cannot be missed.
+          <Notice
+            tone="warning"
+            actionPlacement="end"
+            testId="server-unreachable-banner"
+            action={
+              <Button icon="restart" data-testid="server-unreachable-retry" onClick={() => void useConfig.getState().load()}>
+                {t('common.retry')}
+              </Button>
+            }
+          >
+            {t('error.serverUnreachable')}
+          </Notice>
+        ) : (
+          <RoomStatusBar />
+        )}
+        {variant === 'stage' ? <MicIncoming collapsible /> : null}
+      </div>
       <main id="main" className="gk-stage">
         <h1 className="sr-only">{variant === 'remote' ? t('remote.title') : t('app.name')}</h1>
         <div className="gk-stage-area gk-stage-area--player gk-stage-player">

@@ -1,6 +1,7 @@
 'use client';
 
-import { Button, Icon, Notice, Slider, cn } from '@gk/ui';
+import { useState } from 'react';
+import { Badge, Button, Icon, Notice, Slider, cn } from '@gk/ui';
 import { useT } from '@/i18n/I18nProvider';
 import { useFeature } from '@/state/config';
 import { endIncomingMic, setIncomingVolume, unblockIncoming, useMic } from '@/state/microphone';
@@ -10,8 +11,10 @@ import { useRoom } from '@/state/room';
  * M09 — on a screen of a room: the phone microphones it is playing, each with its volume and a
  * way to end it. Nothing is shown while no phone has its microphone on.
  */
-export function MicIncoming({ className }: { className?: string }) {
+export function MicIncoming({ className, collapsible = false }: { className?: string; collapsible?: boolean }) {
   const t = useT();
+  // Phones (collapsible): one line with the count; the volumes open on a tap. Larger screens always show them.
+  const [expanded, setExpanded] = useState(false);
   const enabled = useFeature('microphone');
   const incoming = useMic((store) => store.incoming);
   const blocked = useMic((store) => store.blocked);
@@ -22,10 +25,26 @@ export function MicIncoming({ className }: { className?: string }) {
 
   return (
     <section className={cn('flex flex-col gap-2 rounded-skin-md border border-line bg-surface p-3', className)} aria-labelledby="gk-mic-incoming" data-testid="mic-incoming" data-count={incoming.length}>
-      <h2 id="gk-mic-incoming" className="flex items-center gap-2 font-display text-base font-bold">
-        <Icon name="mic" className="shrink-0 text-primary-text" />
-        {t('mic.incoming.title')}
-      </h2>
+      <div className="flex items-center gap-2">
+        <h2 id="gk-mic-incoming" className="flex min-w-0 flex-1 items-center gap-2 font-display text-base font-bold">
+          <Icon name="mic" className="shrink-0 text-primary-text" />
+          <span className="truncate">{t('mic.incoming.title')}</span>
+          <Badge tone="primary">{incoming.length}</Badge>
+        </h2>
+        {collapsible ? (
+          <Button
+            variant="ghost"
+            iconOnly
+            icon={expanded ? 'up' : 'down'}
+            aria-label={`${t('mic.incoming.title')} (${incoming.length})`}
+            aria-expanded={expanded}
+            aria-controls="gk-mic-incoming-list"
+            data-testid="mic-incoming-toggle"
+            className="md:hidden"
+            onClick={() => setExpanded((open) => !open)}
+          />
+        ) : null}
+      </div>
       {blocked ? (
         <Notice
           tone="warning"
@@ -39,7 +58,7 @@ export function MicIncoming({ className }: { className?: string }) {
           {t('mic.incoming.blocked')}
         </Notice>
       ) : null}
-      <ul className="flex flex-col gap-2">
+      <ul id="gk-mic-incoming-list" className={cn('flex flex-col gap-2', collapsible && !expanded && 'max-md:hidden')} data-testid="mic-incoming-list">
         {incoming.map((mic) => {
           const name = nameOf(mic.memberId);
           const volume = volumes[mic.memberId] ?? 1;

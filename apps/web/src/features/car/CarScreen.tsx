@@ -2,11 +2,13 @@
 
 import './car.css';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { COMMON_ERRORS } from '@gk/shared-types';
 import { CAR_RESULT_LIMIT, acknowledge, canOperate, carNotices, createWakeLock, lockedGate, type WakeLockController, type WakeLockStatus } from '@gk/car-mode';
 import { Icon, Notice, Spinner, cn, toast, type IconName } from '@gk/ui';
 import { useLocale, useT } from '@/i18n/I18nProvider';
 import { PlayerNotices } from '@/features/player/PlayerPanel';
 import { PlayerSurface } from '@/features/player/PlayerSurface';
+import { announceRemoved } from '@/features/queue/undo-remove';
 import { songTitle, useSongActions } from '@/features/search/SongCard';
 import { useConfig, useFeature, useSearchCountry } from '@/state/config';
 import { togglePlayback, usePlayer } from '@/state/player';
@@ -123,6 +125,9 @@ function CarSearch() {
   const status = useSearch((state) => state.status);
   const query = useSearch((state) => state.query);
   const results = useSearch((state) => state.results);
+  const errorCode = useSearch((state) => state.errorCode);
+  // While driving there is no way to sing on YouTube itself: videos refused here are left out.
+  const playable = results.filter((video) => video.playback !== 'blocked');
   const heard = useSearch((state) => state.provider);
   const configured = useConfig((state) => state.config.search);
   const provider = heard ?? configured;
@@ -192,31 +197,52 @@ function CarSearch() {
         </div>
       ) : status === 'error' ? (
         provider.state === 'not_configured' || provider.state === 'quota_exceeded' ? null : (
-          <Notice tone="danger" testId="car-search-error">
-            {t('search.failed')}
+          <Notice
+            tone="danger"
+            testId="car-search-error"
+            action={
+              errorCode === COMMON_ERRORS.FEATURE_DISABLED ? undefined : (
+                <BigButton tone="primary" icon="restart" data-testid="car-search-retry" onClick={() => void useSearch.getState().search(query, country)}>
+                  {t('common.retry')}
+                </BigButton>
+              )
+            }
+          >
+            {errorCode === COMMON_ERRORS.FEATURE_DISABLED ? t('error.featureDisabled') : errorCode === COMMON_ERRORS.RATE_LIMITED ? t('error.rateLimited') : errorCode === COMMON_ERRORS.NETWORK_ERROR ? t('error.serverUnreachable') : t('search.failed')}
           </Notice>
         )
       ) : status === 'done' ? (
-        <div className="flex flex-col gap-3" data-testid="car-results" data-query={query} data-count={results.length}>
+        <div className="flex flex-col gap-3" data-testid="car-results" data-query={query} data-count={playable.length}>
           <div className="flex items-center justify-between gap-3">
             <h2 className="min-w-0 truncate font-display text-xl font-bold">{t('search.resultsFor', { query })}</h2>
             <BigButton icon="close" data-testid="car-search-clear" onClick={() => useSearch.getState().clear()} aria-label={t('search.back')}>
               <span className="max-sm:sr-only">{t('search.back')}</span>
             </BigButton>
           </div>
-          {results.length === 0 ? (
+          {results.length > playable.length ? (
+            <p className="text-base text-muted" data-testid="car-results-hidden">
+              {t('car.blockedHidden', { count: results.length - playable.length })}
+            </p>
+          ) : null}
+          {playable.length === 0 ? (
             <p className="py-4 text-xl text-muted" data-testid="car-results-empty">
               {t('search.noResults')}
             </p>
           ) : (
             <ul className="flex flex-col gap-3">
-              {results.slice(0, CAR_RESULT_LIMIT).map((video) => (
+              {playable.slice(0, CAR_RESULT_LIMIT).map((video) => (
                 <li key={video.videoId} className="flex flex-col gap-3 rounded-skin-lg border border-line bg-surface p-3" data-testid="car-result" data-video-id={video.videoId}>
                   <div className="min-w-0">
                     <p className="gk-clamp-2 text-xl font-bold leading-snug" dir="auto" data-testid="car-result-title">
                       {songTitle(video, t)}
                     </p>
                     <p className="truncate text-base text-muted">{video.artist || video.channelTitle}</p>
+                    {video.playback === 'suspect' ? (
+                      <p className="mt-1 flex items-center gap-1.5 text-base text-warning" data-testid="car-result-suspect">
+                        <Icon name="alert" className="shrink-0" />
+                        {t('search.maybeBlocked')}
+                      </p>
+                    ) : null}
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <BigButton tone="primary" icon="play" data-testid="car-play-now" onClick={() => actions.playNow(video)}>
@@ -261,7 +287,12 @@ function CarQueue() {
                   title={t('queue.remove')}
                   data-testid="car-queue-remove"
                   className="px-0"
-                  onClick={() => whenDone(dispatch({ type: 'remove', entryId: entry.id }), () => toast.show(t('queue.removed', { title }), { durationMs: 2500 }))}
+                  // Easy to hit by mistake on the road: the message offers to put it back.
+                  onClick={() =>
+                    whenDone(dispatch({ type: 'remove', entryId: entry.id }), () =>
+                      announceRemoved(t, entry, index, title),
+                    )
+                  }
                 >
                   <span className="sr-only">{t('queue.remove')}</span>
                 </BigButton>

@@ -6,42 +6,103 @@ import { Icon } from './Icon';
 
 export type ToastTone = 'info' | 'success' | 'warning' | 'danger';
 
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
 export interface ToastItem {
   id: number;
   message: string;
   tone: ToastTone;
+  /** One button, e.g. "Undo"; pressing it also closes the message. */
+  action?: ToastAction;
 }
 
 let items: readonly ToastItem[] = [];
 let nextId = 1;
 const listeners = new Set<() => void>();
+/** Running timers, and how long each message still has once it is let go again. */
 const timers = new Map<number, ReturnType<typeof setTimeout>>();
+const remaining = new Map<number, { ms: number; since: number }>();
+/** Messages being pointed at or holding the focus: they wait until they are let go. */
+const held = new Set<number>();
+const MAX_VISIBLE = 3;
 
 function emit() {
   for (const listener of listeners) listener();
 }
 
+function stopTimer(id: number) {
+  const timer = timers.get(id);
+  if (timer) clearTimeout(timer);
+  timers.delete(id);
+}
+
+function startTimer(id: number) {
+  const left = remaining.get(id);
+  if (!left || held.has(id)) return;
+  stopTimer(id);
+  left.since = Date.now();
+  timers.set(id, setTimeout(() => toast.dismiss(id), left.ms));
+}
+
+function forget(id: number) {
+  stopTimer(id);
+  remaining.delete(id);
+  held.delete(id);
+}
+
 /** Global toast queue. Call from anywhere on the client: `toast.show('Reserved')`. */
 export const toast = {
-  show(message: string, options: { tone?: ToastTone; durationMs?: number } = {}): number {
+  show(message: string, options: { tone?: ToastTone; durationMs?: number; action?: ToastAction } = {}): number {
     const id = nextId++;
-    // Keep at most three visible so messages never cover the screen.
-    items = [...items.slice(-2), { id, message, tone: options.tone ?? 'info' }];
+    const item: ToastItem = { id, message, tone: options.tone ?? 'info', ...(options.action ? { action: options.action } : {}) };
+    // Keep at most three visible so messages never cover the screen; plain messages make way
+    // before ones with a button (an "Undo" must not vanish because another message came).
+    let kept = [...items, item];
+    while (kept.length > MAX_VISIBLE) {
+      const drop = kept.find((entry) => !entry.action && entry.id !== id) ?? kept[0]!;
+      forget(drop.id);
+      kept = kept.filter((entry) => entry !== drop);
+    }
+    items = kept;
     emit();
-    const duration = options.durationMs ?? 3500;
-    if (duration > 0) timers.set(id, setTimeout(() => toast.dismiss(id), duration));
+    // A message with a button stays long enough to reach it, and waits while it is pointed at or focused.
+    const duration = options.durationMs ?? (options.action ? 10_000 : 3500);
+    if (duration > 0) {
+      remaining.set(id, { ms: duration, since: Date.now() });
+      startTimer(id);
+    }
     return id;
   },
   dismiss(id: number): void {
-    const timer = timers.get(id);
-    if (timer) clearTimeout(timer);
-    timers.delete(id);
+    forget(id);
     items = items.filter((item) => item.id !== id);
     emit();
+  },
+  /** Stop the clock of a message while the person points at it or has the focus in it. */
+  hold(id: number): void {
+    // Only a message with a button waits: a plain one under a resting mouse pointer still goes.
+    if (held.has(id) || !items.some((item) => item.id === id && item.action)) return;
+    held.add(id);
+    const left = remaining.get(id);
+    if (left && timers.has(id)) left.ms = Math.max(1500, left.ms - (Date.now() - left.since));
+    stopTimer(id);
+  },
+  release(id: number): void {
+    if (!held.delete(id)) return;
+    startTimer(id);
+  },
+  /** The messages on screen, oldest first. */
+  list(): readonly ToastItem[] {
+    return items;
   },
   clear(): void {
     for (const timer of timers.values()) clearTimeout(timer);
     timers.clear();
+    remaining.clear();
+    held.clear();
     items = [];
     emit();
   },
@@ -79,9 +140,28 @@ export function ToastViewport({ closeLabel }: { closeLabel: string }) {
           key={item.id}
           role="status"
           data-testid="toast"
+          onPointerEnter={() => toast.hold(item.id)}
+          onPointerLeave={() => toast.release(item.id)}
+          onFocus={() => toast.hold(item.id)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) toast.release(item.id);
+          }}
           className={cn('pointer-events-auto flex max-w-md items-center gap-3 rounded-skin-md border bg-surface px-4 py-3 text-fg shadow-skin-lg', TONE[item.tone])}
         >
           <span className="min-w-0 flex-1 break-words">{item.message}</span>
+          {item.action ? (
+            <button
+              type="button"
+              data-testid="toast-action"
+              onClick={() => {
+                toast.dismiss(item.id);
+                item.action?.onClick();
+              }}
+              className="gk-focusable -my-2 inline-flex min-h-11 shrink-0 items-center rounded-skin-pill px-3 font-semibold text-primary-text hover:underline"
+            >
+              {item.action.label}
+            </button>
+          ) : null}
           <button type="button" aria-label={closeLabel} onClick={() => toast.dismiss(item.id)} className="gk-focusable -my-2 -me-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-skin-pill text-muted hover:text-fg">
             <Icon name="close" />
           </button>

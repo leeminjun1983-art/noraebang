@@ -34,6 +34,8 @@ interface LibraryState {
   addHistory: (song: SongLike) => void;
   addSearch: (query: string) => void;
   clear: (what: 'favorites' | 'history' | 'searches') => void;
+  /** Put back a list of recent searches (undo of clearing them). */
+  restoreSearches: (searches: string[]) => void;
 }
 
 export const useLibrary = create<LibraryState>((set, get) => ({
@@ -79,6 +81,12 @@ export const useLibrary = create<LibraryState>((set, get) => ({
       saveRecentSearches(store, []);
       set({ searches: [] });
     }
+  },
+  restoreSearches: (searches) => {
+    // Searches made since the list was cleared stay on top; the old ones come back under them.
+    const merged = [...searches].reverse().concat([...get().searches].reverse()).reduce<string[]>((list, query) => addRecentSearch(list, query), []);
+    saveRecentSearches(browserStore(), merged);
+    set({ searches: merged });
   },
 }));
 

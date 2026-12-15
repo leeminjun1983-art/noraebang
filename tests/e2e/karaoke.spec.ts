@@ -116,6 +116,29 @@ test.describe('song search [M02]', () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test('a version refused here is marked on its chip and can still be chosen: the card says why and offers YouTube [F-M02-17][F-M03-08]', async ({ page, pageErrors }) => {
+    // Two visitors report that the player refused the "male key" version here.
+    for (const from of ['203.0.113.7', '203.0.113.8']) {
+      const response = await page.request.post('/api/playback', { data: { videoId: 'fxversion04', channelId: 'UCfxversionlab', country: 'US', outcome: 'blocked', code: 'PLAYER_EMBED_BLOCKED' }, headers: { 'x-forwarded-for': from } });
+      expect(response.status()).toBe(204);
+    }
+    await page.goto('/en/');
+    await search(page, 'cobalt meadow lumen');
+    const card = page.getByTestId('search-result').filter({ has: page.getByTestId('song-versions') });
+    const refused = card.locator('[data-testid="song-version"][data-version="male_key"]');
+    await expect(refused).toHaveAttribute('data-playback', 'blocked');
+    await expect(refused).toBeEnabled();
+    await expect(refused).toHaveAccessibleName(/Male key — /);
+    await expect(card.getByTestId('song-versions')).toContainText('Choose the version to sing');
+    await refused.click();
+    await expect(card).toHaveAttribute('data-video-id', 'fxversion04');
+    await expect(card.getByTestId('song-blocked')).toBeVisible();
+    await expect(card.getByTestId('song-open-youtube')).toBeVisible();
+    // The chosen version is named once, on its chip (no second badge).
+    await expect(card.getByTestId('song-version-badge')).toHaveCount(0);
+    expect(pageErrors).toEqual([]);
+  });
+
   test('karaoke videos come first, then lyrics videos, official videos and the rest [F-M02-05]', async ({ page }) => {
     await page.goto('/en/');
     await search(page, 'neon skyline');
@@ -517,6 +540,11 @@ test.describe('reservation queue [M04]', () => {
     await page.getByTestId('queue-item').first().getByTestId('queue-remove').click();
     await expect(queueTitles(page)).resolves.toEqual([GRACE.other]);
     await expect(page.getByTestId('toast').filter({ hasText: 'Reservation cancelled' })).toContainText(GRACE.lyrics);
+    // Undo puts the song back where it was.
+    await page.getByTestId('toast').filter({ hasText: 'Reservation cancelled' }).getByTestId('toast-action').click();
+    await expect.poll(() => queueTitles(page)).toEqual([GRACE.lyrics, GRACE.other]);
+    await page.getByTestId('queue-item').first().getByTestId('queue-remove').click();
+    await expect.poll(() => queueTitles(page)).toEqual([GRACE.other]);
     // The song on screen is not affected.
     await expectPlaying(page, GRACE.karaoke);
   });
@@ -745,6 +773,11 @@ test.describe('favorites and history [M17]', () => {
 
     // Recent searches on the start screen: newest first, without repeats; one tap searches again.
     await page.getByTestId('browse-switch').locator('[data-value="search"]').click();
+    await expect(page.getByTestId('recent-search')).toHaveText(['amazing grace', 'neon skyline']);
+    // Clearing them can be undone.
+    await page.getByTestId('recent-searches-clear').click();
+    await expect(page.getByTestId('recent-search')).toHaveCount(0);
+    await page.getByTestId('toast').filter({ hasText: 'Cleared.' }).getByTestId('toast-action').click();
     await expect(page.getByTestId('recent-search')).toHaveText(['amazing grace', 'neon skyline']);
     await page.getByTestId('recent-search').nth(1).click();
     await expect(page.getByTestId('search-results')).toHaveAttribute('data-query', 'neon skyline');

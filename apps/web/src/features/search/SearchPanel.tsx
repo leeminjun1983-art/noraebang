@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { SEARCH_ERRORS } from '@gk/search/api';
 import { pickVersion } from '@gk/search/versions';
 import { COMMON_ERRORS, parseYouTubeVideoId, youtubeWatchUrl, type Video } from '@gk/shared-types';
-import { Button, EmptyState, Icon, Notice, SelectField, Spinner, TextField, cn } from '@gk/ui';
+import { Button, EmptyState, Icon, Notice, SelectField, Spinner, TextField, cn, toast } from '@gk/ui';
 import { useLocale, useT } from '@/i18n/I18nProvider';
 import { useMounted } from '@/lib/use-mounted';
 import { AUTO_COUNTRY, useCountryOptions } from '@/shell/country-options';
@@ -12,7 +12,7 @@ import { useConfig, useFeature, useSearchCountry } from '@/state/config';
 import { useLibrary } from '@/state/library';
 import { usePrefs } from '@/state/prefs';
 import { LINK_INVALID, useSearch } from '@/state/search';
-import { LINK_INPUT_ID, focusField } from '@/state/ui';
+import { LINK_INPUT_ID, SEARCH_INPUT_ID, focusField } from '@/state/ui';
 import { AdSlot } from '@/features/ads/AdSlot';
 import { PlayReserveButtons, SongCard, songTitle, useSongActions } from './SongCard';
 
@@ -49,7 +49,7 @@ function ProviderNotice() {
 
   if (!searchOn) {
     return (
-      <Notice tone="info" testId="search-off" action={byLink}>
+      <Notice tone="info" testId="search-off" action={byLink} actionPlacement="end">
         {t('search.off')}
       </Notice>
     );
@@ -63,14 +63,14 @@ function ProviderNotice() {
   }
   if (provider.state === 'quota_exceeded') {
     return (
-      <Notice tone="warning" testId="search-quota" action={byLink}>
+      <Notice tone="warning" testId="search-quota" action={byLink} actionPlacement="end">
         {t('search.quotaExceeded')}
       </Notice>
     );
   }
   if (provider.sample) {
     return (
-      <Notice tone="info" testId="search-sample">
+      <Notice tone="info" testId="search-sample" quiet>
         {t('search.sampleNotice')}
       </Notice>
     );
@@ -233,7 +233,18 @@ function HomeContent({ onSearch }: { onSearch: (query: string) => void }) {
         <section className="flex flex-col gap-2" data-testid="recent-searches">
           <SectionTitle
             action={
-              <Button variant="ghost" icon="trash" data-testid="recent-searches-clear" onClick={() => useLibrary.getState().clear('searches')}>
+              <Button
+                variant="ghost"
+                icon="trash"
+                data-testid="recent-searches-clear"
+                onClick={(event) => {
+                  const before = useLibrary.getState().searches;
+                  // The section goes away: from the keyboard, the focus goes to the search box instead of being lost.
+                  if (event.detail === 0) document.getElementById(SEARCH_INPUT_ID)?.focus({ preventScroll: true });
+                  useLibrary.getState().clear('searches');
+                  toast.show(t('library.cleared'), { action: { label: t('common.undo'), onClick: () => useLibrary.getState().restoreSearches(before) } });
+                }}
+              >
                 {t('search.recent.clear')}
               </Button>
             }
@@ -406,7 +417,8 @@ export function SearchPanel() {
 /**
  * One search result. When the channel published the song in several versions (ordinary, without
  * the guide melody, with chorus, in another key), the card offers them; the ordinary one is shown
- * first, and a version the official player refuses here cannot be chosen.
+ * first. A version the official player refuses here (or may refuse) is marked; choosing it shows
+ * why on the card and offers to sing it on YouTube itself.
  */
 function SearchResult({ video }: { video: Video }) {
   const t = useT();
@@ -416,29 +428,35 @@ function SearchResult({ video }: { video: Video }) {
   const picker =
     versions.length > 1 ? (
       <div className="flex flex-col gap-1" data-testid="song-versions">
-        <span className="text-xs text-muted">{t('search.version.label')}</span>
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('search.version.label')}>
+        <span className="text-xs text-muted" id={`${video.videoId}-versions`}>
+          {t('search.version.label')}
+        </span>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby={`${video.videoId}-versions`}>
           {versions.map((entry) => {
             const refused = entry.playback === 'blocked';
+            const suspect = entry.playback === 'suspect';
             const active = entry.videoId === song.videoId;
+            const name = t.raw(`search.version.${entry.version}`);
+            // A version refused here can still be chosen: the card then says so and offers YouTube itself.
+            const state = refused ? t('search.blockedHere') : suspect ? t('search.maybeBlocked') : null;
             return (
               <button
                 key={entry.videoId}
                 type="button"
-                disabled={refused}
                 aria-pressed={active}
+                aria-label={state ? `${name} — ${state}` : undefined}
                 data-testid="song-version"
                 data-version={entry.version}
                 data-video-id={entry.videoId}
-                title={refused ? t('search.blockedHere') : undefined}
+                data-playback={entry.playback ?? 'unknown'}
                 onClick={() => setChosen(entry.videoId)}
                 className={cn(
-                  'gk-focusable inline-flex min-h-11 items-center rounded-skin-pill border px-3 text-sm font-semibold',
+                  'gk-focusable inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-skin-pill border px-3 text-start text-sm font-semibold [overflow-wrap:anywhere]',
                   active ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface-alt text-fg hover:border-primary-text',
-                  refused ? 'cursor-not-allowed line-through opacity-50' : '',
                 )}
               >
-                {t.raw(`search.version.${entry.version}`)}
+                {state ? <Icon name={refused ? 'lock' : 'alert'} size="1em" className={cn('shrink-0', active ? '' : refused ? 'text-warning' : 'text-muted')} /> : null}
+                {name}
               </button>
             );
           })}
@@ -446,7 +464,7 @@ function SearchResult({ video }: { video: Video }) {
       </div>
     ) : null;
   return (
-    <SongCard song={song} testId="search-result" note={picker}>
+    <SongCard song={song} testId="search-result" note={picker} versionPicker={picker !== null}>
       <PlayReserveButtons song={song} />
     </SongCard>
   );

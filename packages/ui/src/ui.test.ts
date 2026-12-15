@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cn } from './cn';
 import { pickSpatialTarget, type Box } from './spatial';
+import { toast } from './toast';
 
 const box = (left: number, top: number, width = 100, height = 40): Box => ({ left, top, right: left + width, bottom: top + height });
 
@@ -50,5 +51,42 @@ describe('M07 TV remote focus navigation [F-M07-05]', () => {
   it('never picks an element behind the travel direction', () => {
     expect(go(F, 'down')).toBeNull();
     expect(go(E, 'right')).toBeNull();
+  });
+});
+
+describe('ui / messages with an undo button [F-M04-01]', () => {
+  afterEach(() => {
+    toast.clear();
+    vi.useRealTimers();
+  });
+
+  it('a message with a button stays longer, and waits while it is pointed at or focused', () => {
+    vi.useFakeTimers();
+    const plain = toast.show('Saved');
+    const undo = toast.show('Removed', { action: { label: 'Undo', onClick: () => undefined } });
+    vi.advanceTimersByTime(4000);
+    expect(toast.list().map((item) => item.id)).toEqual([undo]);
+    expect(plain).not.toBe(undo);
+    // A plain message does not wait for the pointer.
+    const passing = toast.show('Reserved');
+    toast.hold(passing);
+    vi.advanceTimersByTime(3600);
+    expect(toast.list().map((item) => item.id)).toEqual([undo]);
+    toast.hold(undo);
+    vi.advanceTimersByTime(60_000);
+    expect(toast.list().map((item) => item.id)).toEqual([undo]);
+    toast.release(undo);
+    // 7.6 s had gone when it was held: the rest (2.4 s) runs once it is let go.
+    vi.advanceTimersByTime(2300);
+    expect(toast.list()).toHaveLength(1);
+    vi.advanceTimersByTime(200);
+    expect(toast.list()).toHaveLength(0);
+  });
+
+  it('when too many messages come, plain ones make way before one with an undo button', () => {
+    const undo = toast.show('Removed', { action: { label: 'Undo', onClick: () => undefined } });
+    for (const message of ['a', 'b', 'c']) toast.show(message);
+    expect(toast.list().map((item) => item.message)).toEqual(['Removed', 'b', 'c']);
+    expect(toast.list()[0]!.id).toBe(undo);
   });
 });

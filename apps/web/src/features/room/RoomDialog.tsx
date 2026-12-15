@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { GuestPermissions, RoomMember } from '@gk/rooms';
 import { Badge, Button, Dialog, Icon, Notice, Spinner, Switch, TextField, toast } from '@gk/ui';
 import { NICKNAME_MAX, cleanNickname } from '@gk/user-prefs';
@@ -118,6 +118,20 @@ function HostTools() {
   const permissions = useRoom((state) => state.snapshot?.permissions);
   const hostToken = useRoom((state) => state.hostToken);
   const [showHostCode, setShowHostCode] = useState(false);
+  const [confirmRotate, setConfirmRotate] = useState(false);
+  // The button turns into the question and back: the focus follows, so it is never lost.
+  const rotateRef = useRef<HTMLButtonElement>(null);
+  const cancelRotateRef = useRef<HTMLButtonElement>(null);
+  const rotateAsked = useRef(false);
+  useEffect(() => {
+    if (confirmRotate) {
+      rotateAsked.current = true;
+      cancelRotateRef.current?.focus();
+    } else if (rotateAsked.current) {
+      rotateAsked.current = false;
+      rotateRef.current?.focus();
+    }
+  }, [confirmRotate]);
   if (!permissions) return null;
   const toggle = (key: keyof GuestPermissions, value: boolean) => void sendRoomCommand({ type: 'permissions', patch: { [key]: value } });
 
@@ -128,18 +142,38 @@ function HostTools() {
       ))}
 
       <div className="flex flex-col gap-1.5 pt-1">
-        <Button
-          icon="repeat"
-          className="self-start"
-          data-testid="room-rotate"
-          onClick={() => {
-            void sendRoomCommand({ type: 'rotateInvite' }).then((ok) => {
-              if (ok) toast.show(t('room.inviteRenewed'), { tone: 'success' });
-            });
-          }}
-        >
-          {t('room.renewInvite')}
-        </Button>
+        {/* Renewing shuts out everyone holding the old code, QR code or link: ask once before doing it. */}
+        {confirmRotate ? (
+          <Notice
+            tone="warning"
+            title={t('room.renewInviteConfirm')}
+            testId="room-rotate-confirm"
+            action={
+              <>
+                <Button
+                  variant="primary"
+                  icon="repeat"
+                  data-testid="room-rotate-yes"
+                  onClick={() => {
+                    setConfirmRotate(false);
+                    void sendRoomCommand({ type: 'rotateInvite' }).then((ok) => {
+                      if (ok) toast.show(t('room.inviteRenewed'), { tone: 'success' });
+                    });
+                  }}
+                >
+                  {t('room.renewInvite')}
+                </Button>
+                <Button ref={cancelRotateRef} data-testid="room-rotate-cancel" onClick={() => setConfirmRotate(false)}>
+                  {t('common.cancel')}
+                </Button>
+              </>
+            }
+          />
+        ) : (
+          <Button ref={rotateRef} icon="repeat" className="self-start" data-testid="room-rotate" onClick={() => setConfirmRotate(true)}>
+            {t('room.renewInvite')}
+          </Button>
+        )}
         <p className="text-sm text-muted">{t('room.renewInviteHint')}</p>
       </div>
 

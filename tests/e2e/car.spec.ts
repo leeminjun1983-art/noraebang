@@ -150,7 +150,40 @@ test.describe('Car mode [M10]', () => {
       await expect(page.getByTestId('car-queue')).toHaveAttribute('data-count', '1');
       await page.getByTestId('car-queue-remove').click();
       await expect(page.getByTestId('car-queue')).toHaveAttribute('data-count', '0');
+      // A removal tapped by mistake comes back with one tap.
+      await page.getByTestId('toast-action').click();
+      await expect(page.getByTestId('car-queue')).toHaveAttribute('data-count', '1');
+      await page.getByTestId('car-queue-remove').click();
+      await expect(page.getByTestId('car-queue')).toHaveAttribute('data-count', '0');
     }
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('a failed search says why and is tried again with one button; videos refused here are left out, doubtful ones are marked [F-M10-01][F-M03-08]', async ({ page, pageErrors }) => {
+    await page.goto('/en/car/');
+    await page.getByTestId('car-safety-agree').click();
+    // The server cannot be reached: the message says so and offers to try again.
+    await page.route('**/api/search?**', (route) => route.abort('connectionrefused'));
+    await page.getByTestId('car-search-input').fill('amazing grace');
+    await page.getByTestId('car-search-submit').click();
+    await expect(page.getByTestId('car-search-error')).toContainText("Can't reach the noraebang server");
+    await page.unroute('**/api/search?**');
+    // Back again: the first result is refused here, the second may be.
+    let refusedId = '';
+    let doubtfulId = '';
+    await page.route('**/api/search?**', async (route) => {
+      const response = await route.fetch();
+      const body = (await response.json()) as { results: Array<{ videoId: string; playback?: string }> };
+      [refusedId, doubtfulId] = [body.results[0]!.videoId, body.results[1]!.videoId];
+      body.results[0]!.playback = 'blocked';
+      body.results[1]!.playback = 'suspect';
+      await route.fulfill({ response, json: body });
+    });
+    await page.getByTestId('car-search-retry').click();
+    await expect(page.getByTestId('car-results')).toHaveAttribute('data-query', 'amazing grace');
+    await expect(page.locator(`[data-testid="car-result"][data-video-id="${refusedId}"]`)).toHaveCount(0);
+    await expect(page.getByTestId('car-results-hidden')).toHaveText("Left out because they can't play here: 1");
+    await expect(page.locator(`[data-testid="car-result"][data-video-id="${doubtfulId}"]`).getByTestId('car-result-suspect')).toHaveText('May not play here');
     expect(pageErrors).toEqual([]);
   });
 

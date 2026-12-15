@@ -217,6 +217,8 @@ export interface NoticeProps {
   testId?: string;
   /** A standing note that is part of the page (not news about something that just happened): not announced as a live message. */
   quiet?: boolean;
+  /** `end`: the action sits next to the text (one short row instead of two) and wraps below only when there is no room. */
+  actionPlacement?: 'below' | 'end';
 }
 
 const NOTICE_ICON: Record<NonNullable<NoticeProps['tone']>, IconName> = { info: 'info', warning: 'alert', danger: 'alert', success: 'check' };
@@ -229,19 +231,21 @@ const NOTICE_TONE: Record<NonNullable<NoticeProps['tone']>, string> = {
 const NOTICE_ICON_TONE: Record<NonNullable<NoticeProps['tone']>, string> = { info: 'text-primary-text', warning: 'text-warning', danger: 'text-danger', success: 'text-success' };
 
 /** Inline message block for states, warnings and errors (always text, never color alone). */
-export function Notice({ tone = 'info', title, children, action, className, testId, quiet }: NoticeProps) {
+export function Notice({ tone = 'info', title, children, action, className, testId, quiet, actionPlacement = 'below' }: NoticeProps) {
+  const end = actionPlacement === 'end';
   return (
     <div
       role={quiet ? 'note' : tone === 'danger' || tone === 'warning' ? 'alert' : 'status'}
       data-testid={testId}
-      className={cn('flex items-start gap-3 rounded-skin-md border bg-surface-alt p-3', NOTICE_TONE[tone], className)}
+      className={cn('flex items-start gap-3 rounded-skin-md border bg-surface-alt p-3', end && 'flex-wrap items-center gap-y-2 py-2', NOTICE_TONE[tone], className)}
     >
-      <Icon name={NOTICE_ICON[tone]} className={cn('mt-0.5 shrink-0', NOTICE_ICON_TONE[tone])} />
-      <div className="min-w-0 flex-1">
+      <Icon name={NOTICE_ICON[tone]} className={cn('shrink-0', end ? '' : 'mt-0.5', NOTICE_ICON_TONE[tone])} />
+      <div className={cn('min-w-0 flex-1', end && 'basis-40')}>
         {title ? <p className="font-semibold">{title}</p> : null}
         {children ? <div className="text-sm text-muted">{children}</div> : null}
-        {action ? <div className="mt-2 flex flex-wrap gap-2">{action}</div> : null}
+        {action && !end ? <div className="mt-2 flex flex-wrap gap-2">{action}</div> : null}
       </div>
+      {action && end ? <div className="ms-auto flex flex-wrap gap-2">{action}</div> : null}
     </div>
   );
 }

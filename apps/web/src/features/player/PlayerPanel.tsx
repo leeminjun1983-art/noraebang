@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { usePublishedHeight } from '@/lib/publish-height';
 import { QUEUE_ERRORS, type QueueEntry } from '@gk/queue';
 import { formatDuration, youtubeWatchUrl, type Video } from '@gk/shared-types';
 import { Button, EmptyState, Icon, Notice, Panel, toast } from '@gk/ui';
@@ -449,9 +450,12 @@ function FinishedCard() {
  */
 export function PlayerPanelNotices() {
   const current = useSession((state) => state.queue.current);
+  const ref = useRef<HTMLDivElement>(null);
+  // Its height is published for the phone lyrics view, which fills the rest of the screen (stage.css).
+  usePublishedHeight(ref, '--gk-player-notices-h', current?.id ?? null);
   if (!current) return null;
   return (
-    <div className="gk-player-notices bg-canvas" data-testid="player-notices">
+    <div ref={ref} className="gk-player-notices bg-canvas" data-testid="player-notices">
       <PlayerNotices entry={current} />
     </div>
   );

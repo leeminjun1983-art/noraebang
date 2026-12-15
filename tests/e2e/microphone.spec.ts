@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, joinByLink, startTvRoom, test } from '../support/room-pages';
+import { expect, joinByLink, readInvite, startTvRoom, test } from '../support/room-pages';
 import { card, search } from '../support/stage';
 
 /**
@@ -231,6 +231,40 @@ test.describe('Phone microphone [M09]', () => {
     await expect(phone.getByTestId('remote-player')).toBeVisible();
     await expect(phone.getByTestId('mic-panel')).toHaveCount(0);
     await expect(phone.getByTestId('open-mic')).toHaveCount(0);
+  });
+});
+
+test.describe('Phone microphone on a small start screen [M09]', () => {
+  test.use({ viewport: { width: 360, height: 740 }, hasTouch: true });
+
+  test('on a phone-sized screen the microphones fold into one line with a count, and open with one tap [F-M09-01][F-M16-06]', async ({ page: host, openDevice }) => {
+    await host.goto('/en/');
+    await host.getByTestId('open-room').click();
+    const dialog = host.getByTestId('room-dialog');
+    await dialog.getByTestId('room-create').click();
+    await expect(host.getByTestId('stage')).toHaveAttribute('data-room', 'active');
+    const invite = await readInvite(dialog);
+    await host.keyboard.press('Escape');
+    const phone = await openDevice('Mina', MIC_PHONE);
+    await joinByLink(phone, invite.link, 'Mina');
+    await turnOn(phone);
+    await expect(host.getByTestId('mic-incoming-item')).toHaveAttribute('data-status', 'connected', { timeout: 20_000 });
+
+    const box = host.getByTestId('mic-incoming');
+    await expect(box).toContainText('1');
+    await expect(host.getByTestId('mic-incoming-list')).toBeHidden();
+    const toggle = host.getByTestId('mic-incoming-toggle');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(host.getByTestId('mic-incoming-item')).toBeVisible();
+    // The space the notices take is known to the page, so the lyrics below them can still fit.
+    const gap = () =>
+      host.evaluate(() => {
+        const published = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gk-status-h'));
+        return Math.abs(published - document.querySelector('[data-testid="stage-status"]')!.getBoundingClientRect().height);
+      });
+    await expect.poll(gap).toBeLessThanOrEqual(1);
   });
 });
 

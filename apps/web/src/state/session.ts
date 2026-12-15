@@ -197,6 +197,59 @@ export function playNow(song: SongLike): SessionResult {
   return useSession.getState().dispatch({ type: 'playNow', video: toQueueVideo(song), by: localMember(), at: Date.now() });
 }
 
+/** How long an undo waits for the room to send back the restored song before leaving it at the end. */
+const RESTORE_WAIT_MS = 5000;
+
+/**
+ * Undo a removed reservation: reserve the same video again and move it back to where it was —
+ * right after the song that was before it, wherever that song is now. Singing alone the song
+ * keeps who reserved it; in a room the server records this member as the one who reserved it.
+ * In a room the move needs the right to reorder; without it the song stays at the end.
+ * The result is the one of reserving again (refused: the caller says why).
+ */
+export function restoreRemoved(entry: QueueEntry, index: number): SessionResult {
+  const session = useSession.getState();
+  const items = session.queue.items;
+  // The song that was before it when it was removed (null: it was first). Taken now, before anything else moves.
+  const anchor = index > 0 ? (items[index - 1]?.id ?? null) : null;
+  const before = new Set(items.map((item) => item.id));
+  const room = session.mode === 'room';
+  const result = session.dispatch({ type: 'add', video: entry.video, by: room ? localMember() : entry.addedBy, at: Date.now(), position: 'end' });
+  if (!result.ok) return result;
+  const predicted = result.state.items.find((item) => !before.has(item.id) && item.video.videoId === entry.video.videoId)?.id ?? null;
+
+  let placed = false;
+  const place = (): boolean => {
+    if (placed) return true;
+    const queue = useSession.getState().queue.items;
+    const added = (predicted ? queue.find((item) => item.id === predicted) : undefined) ?? queue.find((item) => !before.has(item.id) && item.video.videoId === entry.video.videoId);
+    if (!added) return false;
+    const at = anchor === null ? 0 : queue.findIndex((item) => item.id === anchor) + 1;
+    const target = Math.min(at > 0 || anchor === null ? at : index, queue.length - 1);
+    placed = true;
+    if (queue.indexOf(added) === target) return true;
+    const move = { type: 'move', entryId: added.id, toIndex: target } as const;
+    // A guest without the right to reorder keeps the song at the end, without a refusal message.
+    if (useSession.getState().mode === 'room' && roomBridge?.refusal(move)) return true;
+    useSession.getState().dispatch(move);
+    return true;
+  };
+
+  whenDone(result, () => {
+    if (place()) return;
+    // In a room the new entry arrives with the next state from the server.
+    const stop = useSession.subscribe(() => {
+      if (place()) done();
+    });
+    const timer = setTimeout(() => done(), RESTORE_WAIT_MS);
+    function done() {
+      stop();
+      clearTimeout(timer);
+    }
+  });
+  return result;
+}
+
 export function reserve(song: SongLike, position: 'end' | 'next' = 'end'): SessionResult {
   return useSession.getState().dispatch({ type: 'add', video: toQueueVideo(song), by: localMember(), at: Date.now(), position });
 }

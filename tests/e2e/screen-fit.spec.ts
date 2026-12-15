@@ -115,6 +115,25 @@ test.describe('phone', () => {
     expect(cut, cut.join('\n')).toEqual([]);
   });
 
+  test('notices on a phone take one compact line each: the server message keeps its button beside the text [F-M18-03][F-M16-06]', async ({ page }) => {
+    await page.route('**/api/config', (route) => route.abort('connectionrefused'));
+    await page.goto('/en/');
+    const banner = page.getByTestId('server-unreachable-banner');
+    await expect(banner).toBeVisible();
+    const retry = page.getByTestId('server-unreachable-retry');
+    await expect(retry).toBeVisible();
+    // The button is in the notice, after the text, and the notice is no taller than the text needs.
+    const [notice, button] = [await banner.boundingBox(), await retry.boundingBox()];
+    expect(button!.y + button!.height).toBeLessThanOrEqual(notice!.y + notice!.height + 1);
+    expect(notice!.height).toBeLessThan(260);
+    const gap = () =>
+      page.evaluate(() => {
+        const published = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--gk-status-h'));
+        return Math.abs(published - document.querySelector('[data-testid="stage-status"]')!.getBoundingClientRect().height);
+      });
+    await expect.poll(gap).toBeLessThanOrEqual(1);
+  });
+
   test('the search box stays on screen while browsing, and the search tab brings it back while singing [F-M16-06]', async ({ page }) => {
     await page.goto('/ko/');
     await searchFor(page, 'arirang');

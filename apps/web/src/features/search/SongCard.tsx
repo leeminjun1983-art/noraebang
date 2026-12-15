@@ -170,10 +170,12 @@ export interface SongCardProps {
   testId?: string;
   /** Extra line under the channel (e.g. a note about the video). */
   note?: ReactNode;
+  /** The card carries a version picker, which already shows the chosen version. */
+  versionPicker?: boolean;
 }
 
 /** One song in a list: thumbnail, title, channel, length, kind and its actions (work order §4.5). */
-export function SongCard({ song, children, testId = 'song-card', note }: SongCardProps) {
+export function SongCard({ song, children, testId = 'song-card', note, versionPicker = false }: SongCardProps) {
   const t = useT();
   const title = songTitle(song, t);
   const duration = formatDuration(song.durationSec);
@@ -202,7 +204,8 @@ export function SongCard({ song, children, testId = 'song-card', note }: SongCar
           </p>
           <div className="flex min-w-0 flex-wrap gap-1.5">
             <KindBadge kind={song.kind} />
-            {song.version && song.version !== 'standard' ? (
+            {/* With a version picker on the card the chosen version is already shown there. */}
+            {song.version && song.version !== 'standard' && !versionPicker ? (
               <Badge tone="neutral" data-testid="song-version-badge">
                 {t.raw(`search.version.${song.version}`)}
               </Badge>

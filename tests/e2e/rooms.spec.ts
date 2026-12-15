@@ -631,7 +631,13 @@ test.describe('rooms [M08]', () => {
     await expectPlaying(tv, GRACE.karaoke);
 
     // A new code and QR code: the old ones are dead, people in the room stay.
+    // Renewing is asked once first; cancelling keeps the code as it is.
     await dialog.getByTestId('room-rotate').click();
+    await expect(dialog.getByTestId('room-rotate-confirm')).toContainText('will stop working');
+    await dialog.getByTestId('room-rotate-cancel').click();
+    await expect(dialog.getByTestId('room-code')).toHaveAttribute('data-code', invite.code);
+    await dialog.getByTestId('room-rotate').click();
+    await dialog.getByTestId('room-rotate-yes').click();
     await expect(toast(tv, 'A new code and QR code are ready.')).toBeVisible();
     await expect(dialog.getByTestId('room-code')).not.toHaveAttribute('data-code', invite.code);
     const renewed = await readInvite(dialog);
@@ -881,6 +887,14 @@ test.describe('rooms on the start screen [M08]', () => {
     await page.getByTestId('queue-item').last().getByTestId('queue-up').click();
     await expect(phone.getByTestId('queue-item').nth(1)).toContainText(AULD.karaoke);
     expect(await queueOrder(phone)).toEqual(await queueOrder(page));
+    // The host removes the first waiting song by mistake and puts it back: it returns to its place on every device.
+    const titlesOf = (target: typeof page) => target.getByTestId('queue-item').getByTestId('queue-title').allTextContents();
+    const ordered = await titlesOf(page);
+    await page.getByTestId('queue-item').first().getByTestId('queue-remove').click();
+    await expect(phone.getByTestId('queue-item')).toHaveCount(2);
+    await page.getByTestId('toast').filter({ hasText: ordered[0]! }).getByTestId('toast-action').click();
+    await expect.poll(() => titlesOf(phone)).toEqual(ordered);
+    await expect.poll(() => titlesOf(page)).toEqual(ordered);
     const inRoom = await queueOrder(page);
 
     // End the room: the phone is told; this screen goes on singing alone with the songs of the room.

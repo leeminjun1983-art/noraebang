@@ -47,7 +47,7 @@ export function RoomStatusBar() {
   // The very first connection usually takes a moment: no warning for that.
   if (phase === 'starting' && connection === 'connecting') return null;
   return (
-    <Notice tone="warning" testId="room-status-bar" className="mx-3 mt-2 md:mx-auto md:w-full md:max-w-3xl">
+    <Notice tone="warning" testId="room-status-bar" className="py-2">
       <span data-status={connection}>{connection === 'offline' ? t('room.offlineHint') : t('room.reconnecting')}</span>
     </Notice>
   );
