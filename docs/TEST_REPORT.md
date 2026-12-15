@@ -2,8 +2,8 @@
 
 > 이 문서는 자동으로 만들어집니다 (`pnpm qa`). 직접 고치지 마세요 — 다음 검수 때 덮어씁니다.
 
-- 검수 시각: 2026-12-15T00:04:16.949Z
-- 코드 버전: `944ffc062d69` (소스 지문 `84883a1db929b402`)
+- 검수 시각: 2026-12-15T06:30:43.311Z
+- 코드 버전: `f43e25b5d33b` (소스 지문 `66c4807efbd455bf`)
 - 앱 버전: 0.1.0
 - **배포 판정: ✅ 배포 가능**
 
@@ -13,16 +13,16 @@
 
 | 단계 | 결과 | 소요 시간 | 비고 |
 | --- | --- | --- | --- |
-| 타입 검사 (typecheck) | ✅ 성공 | 23.1초 |  |
+| 타입 검사 (typecheck) | ✅ 성공 | 10.0초 |  |
 | 코드 규칙 검사 (lint) | ✅ 성공 | 5.8초 |  |
-| 단위·통합 테스트 (vitest) | ✅ 성공 | 22.4초 |  |
-| 운영용 빌드 (build) | ✅ 성공 | 38.5초 |  |
-| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1240.9초 |  |
+| 단위·통합 테스트 (vitest) | ✅ 성공 | 22.3초 |  |
+| 운영용 빌드 (build) | ✅ 성공 | 29.6초 |  |
+| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1514.9초 |  |
 | 실기기 검사 기록 확인 (device sign-offs) | ✅ 성공 | 0.0초 |  |
 
 ## 2. 자동 테스트 합계
 
-전체 1138건 — 통과 1138 · 실패 0 · 건너뜀 0
+전체 1145건 — 통과 1145 · 실패 0 · 건너뜀 0
 
 ## 3. 항목별 판정 합계
 
@@ -81,7 +81,7 @@
 | F-M01-01 | 브라우저 언어로 화면 언어를 자동 선택한다 (미지원 언어는 영어) | 핵심 | ✅ 통과 | 11건 |  |
 | F-M01-02 | 국가 추정은 검색 우선순위의 보조 신호로만 쓰고, 사용자가 검색 국가를 바꿀 수 있다 |  | ✅ 통과 | 7건 |  |
 | F-M01-03 | 사용자가 언어를 직접 바꿀 수 있고 선택이 유지된다 |  | ✅ 통과 | 5건 |  |
-| F-M01-04 | 제공하는 모든 언어의 번역이 빠짐없이 존재한다 |  | ✅ 통과 | 39건 |  |
+| F-M01-04 | 제공하는 모든 언어의 번역이 빠짐없이 존재한다 |  | ✅ 통과 | 40건 |  |
 | F-M01-05 | 오른쪽에서 왼쪽으로 쓰는 언어의 화면 방향을 지원한다 |  | ✅ 통과 | 4건 |  |
 
 ### M02 글로벌 노래 검색
@@ -100,7 +100,7 @@
 | F-M02-10 | 검색 결과를 캐시하고 API 사용량을 기록한다 |  | ✅ 통과 | 4건 |  |
 | F-M02-11 | 브랜드명은 검색 키워드일 뿐 제휴 DB가 아님을 알린다 |  | ✅ 통과 | 1건 |  |
 | F-M02-12 | 검색 API는 입력을 검증하고 요청 횟수를 제한한다 | 보안 | ✅ 통과 | 7건 |  |
-| F-M02-13 | 검색어를 몇 글자만 입력해도 추천 검색어를 보여준다 (초성 검색 포함, 글자마다 YouTube에 묻지 않음) |  | ✅ 통과 | 13건 |  |
+| F-M02-13 | 검색어를 몇 글자만 입력해도 추천 검색어를 보여준다 (초성 검색 포함, 글자마다 YouTube에 묻지 않음) |  | ✅ 통과 | 16건 |  |
 | F-M02-14 | 실제 재생 결과를 기록해 재생되는 영상·채널을 위로, 실제로 거부된 영상은 "이 사이트에서 재생 불가"로 맨 아래에, 채널로만 추정되는 영상은 "막혔을 수 있음"으로 그 위에 재생 버튼과 함께 둔다 |  | ✅ 통과 | 17건 |  |
 | F-M02-15 | 검색·가사를 불러오지 못한 원인(서버에 연결할 수 없음 등)을 구분해 알려준다 |  | ✅ 통과 | 3건 |  |
 | F-M02-16 | YouTube API를 쓸 수 없을 때(키 없음·할당량 소진·장애) 검수 엔진 목록에서 제목이 맞는 영상으로 검색에 답하고 일부 결과임을 알린다. 30일 동안 새로 확인하지 못한 제목 등 API 자료는 지우고, 검수 결과는 남긴다 |  | ⬜ 미실행 | 1건 | 로직 테스트만 통과 — 화면(브라우저) 검증 테스트가 아직 없음 |
@@ -114,7 +114,7 @@
 | F-M03-02 | 재생 종료를 감지해 다음 예약곡을 자동으로 재생한다 | 핵심 | ✅ 통과 | 6건 |  |
 | F-M03-03 | 삭제·비공개·임베드 금지·지역 제한 영상을 감지해 안내한다. 삭제·비공개 영상은 다음 곡으로 넘어가고, 임베드 금지·지역 제한 영상은 YouTube에서 열거나 건너뛸 수 있다 | 핵심 | ✅ 통과 | 8건 |  |
 | F-M03-04 | 자동 재생이 막히면 명확한 재생 버튼을 보여준다 |  | ✅ 통과 | 3건 |  |
-| F-M03-05 | 플레이어가 화면 크기에 맞게 조정되고 필수 요소를 가리지 않는다 |  | ✅ 통과 | 3건 |  |
+| F-M03-05 | 플레이어가 화면 크기에 맞게 조정되고 필수 요소를 가리지 않는다 |  | ✅ 통과 | 7건 |  |
 | F-M03-06 | 플레이어를 불러오지 못하면 안내하고 다시 시도할 수 있다 |  | ✅ 통과 | 6건 |  |
 | F-M03-07 | 영상·음원 추출, 다운로드, 광고 차단, 지역 제한 우회를 하지 않는다 | 보안 | ✅ 통과 | 6건 |  |
 | F-M03-09 | YouTube에서만 재생되는 영상은 YouTube에서 열어 부르고, 영상 길이로 끝을 추정해 화면으로 돌아오면 예약한 다음 곡을 이어서 재생한다 (제한을 우회하지 않음) |  | ✅ 통과 | 14건 |  |
@@ -178,7 +178,7 @@
 | F-M07-05 | TV 리모컨(방향키)으로 포커스를 이동해 조작할 수 있다 |  | ✅ 통과 | 5건 |  |
 | F-M07-06 | 추측하기 어려운 룸 토큰을 쓰고 룸이 끝나면 무효화한다 | 보안 | ✅ 통과 | 12건 |  |
 | F-M07-07 | 리모컨에서 댄스 난이도·캐릭터·스킨을 바꿀 수 있다 (허용된 경우) |  | ✅ 통과 | 2건 |  |
-| F-M07-08 | TV 화면은 큰 글씨와 분명한 포커스 표시를 사용한다 |  | ✅ 통과 | 6건 |  |
+| F-M07-08 | TV 화면은 큰 글씨와 분명한 포커스 표시를 사용한다 |  | ✅ 통과 | 7건 |  |
 
 ### M08 다중 사용자 룸
 
@@ -287,7 +287,7 @@
 | F-M16-03 | 실패 시 오류 메시지·재현 방법·첨부·시각·코드 버전을 기록한다 |  | ✅ 통과 | 2건 |  |
 | F-M16-04 | 주요 기능 실패·보안 문제·필수 설정 누락 시 배포를 차단한다 | 핵심 | ✅ 통과 | 16건 |  |
 | F-M16-05 | 실기기 검사 항목을 따로 추적한다 |  | ✅ 통과 | 4건 |  |
-| F-M16-06 | 휴대폰·태블릿·PC·TV 화면 크기에서 화면 검사를 한다 |  | ✅ 통과 | 107건 |  |
+| F-M16-06 | 휴대폰·태블릿·PC·TV 화면 크기에서 화면 검사를 한다 |  | ✅ 통과 | 110건 |  |
 
 ### M17 사용자 설정·즐겨찾기·최근 기록
 
@@ -450,6 +450,7 @@
 | packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word | passed |
 | packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › gives the plain words and where each reading applies | passed |
 | packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
+| packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › keeps a well-formed entry | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › unknown details are replaced by neutral values | passed |
 | packages/pronunciation/src/api.test.ts | reading converted lyrics › keeps a well-formed answer | passed |
@@ -489,7 +490,6 @@
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › ウィンク → winku / 윙쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › つづく → tsuzuku / 츠즈쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | operator corrections and unreadable words › a word the dictionary cannot read stays as written and is reported | passed |
-| packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
 | packages/queue/src/queue.test.ts | M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › lists a channel's most viewed videos over two pages, most viewed first, without filtering by embedding | passed |

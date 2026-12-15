@@ -1,33 +1,33 @@
 {
- "generatedAt": "2026-12-15T00:04:16.949Z",
- "codeVersion": "944ffc062d69",
+ "generatedAt": "2026-12-15T06:30:43.311Z",
+ "codeVersion": "f43e25b5d33b",
  "appVersion": "0.1.0",
- "sourceFingerprint": "84883a1db929b402",
+ "sourceFingerprint": "66c4807efbd455bf",
  "steps": [
   {
    "name": "타입 검사 (typecheck)",
    "ok": true,
-   "durationMs": 23082
+   "durationMs": 10024
   },
   {
    "name": "코드 규칙 검사 (lint)",
    "ok": true,
-   "durationMs": 5803
+   "durationMs": 5812
   },
   {
    "name": "단위·통합 테스트 (vitest)",
    "ok": true,
-   "durationMs": 22383
+   "durationMs": 22292
   },
   {
    "name": "운영용 빌드 (build)",
    "ok": true,
-   "durationMs": 38541
+   "durationMs": 29575
   },
   {
    "name": "브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright)",
    "ok": true,
-   "durationMs": 1240881
+   "durationMs": 1514875
   },
   {
    "name": "실기기 검사 기록 확인 (device sign-offs)",
@@ -36,8 +36,8 @@
   }
  ],
  "totals": {
-  "tests": 1138,
-  "passed": 1138,
+  "tests": 1145,
+  "passed": 1145,
   "failed": 0,
   "skipped": 0
  },
@@ -473,6 +473,12 @@
      "runner": "playwright",
      "file": "tests/e2e/locales.spec.ts",
      "title": "languages [M01] › the browser language picks the matching translation, including regional variants [F-M01-01][F-M01-04]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/screen-fit.spec.ts",
+     "title": "phone › bottom tab labels are never cut with \"…\" in any language [F-M01-04][F-M16-06]",
      "status": "passed"
     }
    ]
@@ -1330,6 +1336,24 @@
      "file": "tests/e2e/playable.spec.ts",
      "title": "search suggestions — phone › Korean songs are suggested from the first syllables, from initial consonants and without spaces [F-M02-13]",
      "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/screen-fit.spec.ts",
+     "title": "phone › while a video is on screen the search suggestions open in the page and never over the video [F-M02-13][F-M03-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/screen-fit.spec.ts",
+     "title": "768px wide › the search suggestions do not cover the video on a 768px screen either [F-M02-13][F-M03-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/screen-fit.spec.ts",
+     "title": "1280px wide › the search suggestions do not cover the video on a 1280px screen either [F-M02-13][F-M03-05]",
+     "status": "passed"
     }
    ]
   },
@@ -1846,6 +1870,30 @@
      "runner": "playwright",
      "file": "tests/e2e/karaoke.spec.ts",
      "title": "playback [M03] › notices and their buttons stay reachable on a small phone [F-M03-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/screen-fit.spec.ts",
+     "title": "TV screen › when the browser blocks autoplay the video stays fully on screen and the play button fits under it [F-M03-05][F-M07-08]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/screen-fit.spec.ts",
+     "title": "phone › while a video is on screen the search suggestions open in the page and never over the video [F-M02-13][F-M03-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/screen-fit.spec.ts",
+     "title": "768px wide › the search suggestions do not cover the video on a 768px screen either [F-M02-13][F-M03-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/screen-fit.spec.ts",
+     "title": "1280px wide › the search suggestions do not cover the video on a 1280px screen either [F-M02-13][F-M03-05]",
      "status": "passed"
     }
    ]
@@ -4862,6 +4910,12 @@
      "runner": "playwright",
      "file": "tests/e2e/rooms.spec.ts",
      "title": "TV mode [M07] › the TV layout is its own, in large type, drawn with the tokens of the skin [F-M07-08][F-M11-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/screen-fit.spec.ts",
+     "title": "TV screen › when the browser blocks autoplay the video stays fully on screen and the play button fits under it [F-M03-05][F-M07-08]",
      "status": "passed"
     },
     {
@@ -8972,6 +9026,24 @@
    "tests": [
     {
      "runner": "playwright",
+     "file": "tests/e2e/screen-fit.spec.ts",
+     "title": "phone › bottom tab labels are never cut with \"…\" in any language [F-M01-04][F-M16-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/screen-fit.spec.ts",
+     "title": "phone › the search box stays on screen while browsing, and the search tab brings it back while singing [F-M16-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/screen-fit.spec.ts",
+     "title": "phone › controls are at least 44px for a finger: version choices, compact buttons and the close button of notices [F-M16-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
      "file": "tests/visual/room-screens.spec.ts",
      "title": "room screens at phone size › TV mode has no layout problems in any language or skin (phone) [F-M16-06][F-M11-05][F-M11-06][F-M07-08]",
      "status": "passed"
@@ -11612,6 +11684,12 @@
   },
   {
    "runner": "vitest",
+   "file": "packages/microphone/src/microphone.test.ts",
+   "title": "M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
    "file": "packages/pronunciation/src/api.test.ts",
    "title": "reading what a script can offer › keeps a well-formed entry",
    "status": "passed"
@@ -11842,12 +11920,6 @@
    "runner": "vitest",
    "file": "packages/pronunciation/src/japanese.test.ts",
    "title": "operator corrections and unreadable words › a word the dictionary cannot read stays as written and is reported",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/microphone/src/microphone.test.ts",
-   "title": "M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones",
    "status": "passed"
   },
   {
