@@ -224,10 +224,13 @@ test.describe('Dance Coach [M12]', () => {
     // Tap along: after a few taps the coach follows the tapped beat (here about 150 a minute).
     await page.getByTestId('dance-tap').dispatchEvent('pointerdown');
     await expect(page.getByTestId('dance-tap-hint')).toContainText('Keep tapping');
-    for (let i = 0; i < 5; i += 1) {
-      await page.waitForTimeout(400);
-      await page.getByTestId('dance-tap').dispatchEvent('pointerdown');
-    }
+    // The taps are sent from inside the page, so a slow test machine's round trips do not stretch the beat.
+    await page.getByTestId('dance-tap').evaluate(async (button) => {
+      for (let i = 0; i < 5; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+      }
+    });
     await expect.poll(async () => Number(await tempo.getAttribute('data-bpm'))).toBeGreaterThan(125);
     const tapped = Number(await tempo.getAttribute('data-bpm'));
     expect(tapped).toBeLessThan(180);
