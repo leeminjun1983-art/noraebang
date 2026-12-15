@@ -108,6 +108,28 @@ export function handleSpatialKey(event: KeyboardEvent, root: ParentNode = docume
     }
     // Radio groups and tab lists manage their own arrow keys.
     if (active.closest('[data-arrow-keys="native"]')) return false;
+    // A scrolling area (the lyrics) scrolls with up/down while it can, a page at a time; at its end
+    // the controls inside it (shown there now) come next, then the focus moves on.
+    if (active.matches('[data-arrow-keys="scroll"]') && (direction === 'up' || direction === 'down')) {
+      const room = direction === 'up' ? active.scrollTop : active.scrollHeight - active.clientHeight - active.scrollTop;
+      if (room > 1) {
+        // Scrolled here rather than left to the browser: older TV browsers do not scroll a box with the arrows.
+        const step = Math.max(40, Math.round(active.clientHeight * 0.8));
+        active.scrollBy({ top: direction === 'up' ? -step : step, behavior: 'auto' });
+        return true;
+      }
+      if (direction === 'down') {
+        const box = active.getBoundingClientRect();
+        const inside = Array.from(active.querySelectorAll<HTMLElement>(FOCUSABLE)).find((el) => {
+          const rect = el.getBoundingClientRect();
+          return rect.width > 0 && rect.height > 0 && rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1;
+        });
+        if (inside) {
+          inside.focus();
+          return true;
+        }
+      }
+    }
   }
 
   // While a dialog is open, navigation stays inside it.

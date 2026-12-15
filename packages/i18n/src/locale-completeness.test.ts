@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { LOCALES } from './locales';
 import { EN_MESSAGES, MESSAGE_CATALOGS, getMessages, hasCatalog } from './messages';
@@ -46,4 +47,22 @@ describe('M01 getMessages [F-M01-04]', () => {
     expect(getMessages('xx')).toBe(EN_MESSAGES);
     expect(getMessages('ko')['common.play']).not.toBe(EN_MESSAGES['common.play']);
   });
+});
+
+describe('M01 message files [F-M01-04]', () => {
+  // JSON keeps only the last of two equal keys, so a key written twice is lost without a word.
+  const dir = new URL('../locales/', import.meta.url);
+  for (const file of readdirSync(dir).filter((name) => name.endsWith('.json'))) {
+    it(`${file}: no key is written twice`, () => {
+      const seen = new Set<string>();
+      const twice: string[] = [];
+      for (const match of readFileSync(new URL(file, dir), 'utf8').matchAll(/^\s*"((?:[^"\\]|\\.)+)"\s*:/gm)) {
+        const key = match[1]!;
+        if (seen.has(key)) twice.push(key);
+        seen.add(key);
+      }
+      expect(seen.size).toBeGreaterThan(100);
+      expect(twice).toEqual([]);
+    });
+  }
 });

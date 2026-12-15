@@ -83,6 +83,8 @@ export function LyricsLines({ lines, pronunciation, mode, language, target, sync
     const container = scrollRef.current;
     if (!container || activeIndex < 0) return;
     if (Date.now() - lastManualScroll.current < MANUAL_SCROLL_PAUSE_MS) return;
+    // TV: while the remote is in the lines, they stay where the singer scrolled them (up leads back to the controls).
+    if (document.activeElement === container && document.documentElement.dataset.device === 'tv') return;
     const line = container.querySelector<HTMLElement>(`[data-line="${activeIndex}"]`);
     if (!line) return;
     const top = line.offsetTop - (container.clientHeight - line.offsetHeight) / 2;
@@ -110,8 +112,10 @@ export function LyricsLines({ lines, pronunciation, mode, language, target, sync
   return (
     <div
       ref={scrollRef}
-      className={cn('gk-lyrics-scroll', className)}
+      className={cn('gk-lyrics-scroll gk-focusable', className)}
       data-testid={testId ? `${testId}-scroll` : undefined}
+      // TV remote: up/down scroll the lines while they can (see the spatial navigation).
+      data-arrow-keys="scroll"
       // A scrolling area must be reachable with the keyboard.
       tabIndex={0}
       role="group"

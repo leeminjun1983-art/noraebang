@@ -77,7 +77,8 @@ function FullscreenButton() {
     <Button
       variant="ghost"
       data-testid="tv-fullscreen"
-      pressed={active}
+      // The label already says the state ("Full screen" / "Leave full screen"): no pressed state on top of it,
+      // which screen readers would announce as a second, contradicting state.
       onClick={() => {
         // Refused by the browser (no permission, embedded page): the screen simply stays as it is.
         if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);

@@ -252,9 +252,9 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
 
   const header = (
     <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
-      <h2 className="flex flex-1 items-center gap-2 whitespace-nowrap font-display text-lg font-bold">
+      <h2 className="flex min-w-0 flex-1 basis-40 items-center gap-2 font-display text-lg font-bold leading-tight">
         <Icon name="dance" aria-hidden="true" />
-        <span>{t('dance.title')}</span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">{t('dance.title')}</span>
       </h2>
       {hasSong && session.status !== 'loading' ? (
         <Badge tone={SUPPORT_TONE[support]}>

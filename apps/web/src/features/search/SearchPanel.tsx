@@ -19,7 +19,7 @@ import { PlayReserveButtons, SongCard, songTitle, useSongActions } from './SongC
 function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="font-display text-lg font-bold">{children}</h2>
+      <h2 className="min-w-0 font-display text-lg font-bold [overflow-wrap:anywhere]">{children}</h2>
       {action}
     </div>
   );
@@ -27,7 +27,7 @@ function SectionTitle({ children, action }: { children: ReactNode; action?: Reac
 
 function Chip({ children, onClick, testId }: { children: ReactNode; onClick: () => void; testId?: string }) {
   return (
-    <button type="button" onClick={onClick} data-testid={testId} className="gk-focusable inline-flex min-h-11 max-w-full items-center rounded-skin-pill border border-line bg-surface-alt px-4 text-start font-medium hover:border-primary-text">
+    <button type="button" onClick={onClick} data-testid={testId} className="gk-focusable inline-flex min-h-11 max-w-full items-center rounded-skin-pill border border-line bg-surface-alt px-4 py-1.5 text-start font-medium [overflow-wrap:anywhere] hover:border-primary-text">
       {children}
     </button>
   );
@@ -152,8 +152,8 @@ function AddByLink() {
 
   return (
     <section className="flex flex-col gap-2 rounded-skin-md border border-line bg-surface-alt/50 p-3" data-testid="add-by-link">
-      <h2 className="flex items-center gap-2 font-display text-base font-bold">
-        <Icon name="link" />
+      <h2 className="flex min-w-0 items-center gap-2 font-display text-base font-bold [overflow-wrap:anywhere]">
+        <Icon name="link" className="shrink-0" />
         {t('search.addByLink.title')}
       </h2>
       <form
@@ -451,7 +451,7 @@ function SearchResult({ video }: { video: Video }) {
                 data-playback={entry.playback ?? 'unknown'}
                 onClick={() => setChosen(entry.videoId)}
                 className={cn(
-                  'gk-focusable inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-skin-pill border px-3 text-start text-sm font-semibold [overflow-wrap:anywhere]',
+                  'gk-focusable inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-skin-pill border px-3 py-1.5 text-start text-sm font-semibold [overflow-wrap:anywhere]',
                   active ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface-alt text-fg hover:border-primary-text',
                 )}
               >

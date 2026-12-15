@@ -290,6 +290,49 @@ test.describe('TV mode [M07]', () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test('on the TV the remote scrolls the lyrics with up and down, then moves on; the full-screen button says its state once [F-M07-05][F-M07-08]', async ({ page: tv, openDevice }) => {
+    const invite = await startTvRoom(tv);
+    const phone = await openDevice('phone');
+    await joinByLink(phone, invite.link, 'Mina');
+    await search(phone, 'amazing grace');
+    await reserve(phone, GRACE.karaoke);
+    await expectPlaying(tv, GRACE.karaoke);
+    await expect(tv.getByTestId('lyrics-panel')).toHaveAttribute('data-status', 'ready');
+    const lines = tv.getByTestId('lyrics-lines-scroll');
+    // A short box, so that the lines of this song do not all fit and there is something to scroll.
+    await lines.evaluate((element) => {
+      element.style.maxHeight = '160px';
+      element.scrollTop = 0;
+    });
+    await lines.focus();
+    const ring = await lines.evaluate((element) => getComputedStyle(element).outlineStyle);
+    expect(ring, 'the lyrics show where the focus is').toBe('solid');
+    const top = () => lines.evaluate((element) => element.scrollTop);
+    await tv.keyboard.press('ArrowDown');
+    await expect.poll(top).toBeGreaterThan(0);
+    await expect(lines).toBeFocused();
+    await tv.keyboard.press('ArrowUp');
+    await expect.poll(top).toBe(0);
+    // At the top, up leaves the lyrics for the control above them.
+    await tv.keyboard.press('ArrowUp');
+    await expect(lines).not.toBeFocused();
+
+    // A control at the end of the lines (like "suggest a correction") comes next once the lines are scrolled through.
+    await lines.evaluate((element) => {
+      const button = document.createElement('button');
+      button.textContent = 'end of the lines';
+      button.setAttribute('data-testid', 'probe-end');
+      element.append(button);
+      element.scrollTop = 0;
+    });
+    await lines.focus();
+    for (let press = 0; press < 30 && !(await tv.getByTestId('probe-end').evaluate((element) => element === document.activeElement)); press += 1) await tv.keyboard.press('ArrowDown');
+    await expect(tv.getByTestId('probe-end')).toBeFocused();
+
+    // The label says the state; no pressed state on top of it.
+    await expect(tv.getByTestId('tv-fullscreen')).not.toHaveAttribute('aria-pressed', /.*/);
+  });
+
   test('the TV layout is its own, in large type, drawn with the tokens of the skin [F-M07-08][F-M11-06]', async ({ page: tv, openDevice }) => {
     const invite = await startTvRoom(tv);
     const phone = await openDevice('phone');

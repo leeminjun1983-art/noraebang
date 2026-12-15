@@ -280,6 +280,8 @@ export function LyricsPanel({ className }: { className?: string }) {
         keeps the top corner and only the first row makes room for it.
       */}
       <div className="gk-lyrics-toolbar">
+        {/* First row: the title or the display modes, and the settings button at its end (never on a row of its own). */}
+        <div className="gk-lyrics-toolrow">
         {/* The controls name the panel once there are lyrics; phones say "Lyrics" on the tab. */}
         <h2 className={cn('gk-lyrics-toolgroup gk-lyrics-toolgroup--first min-h-11 font-display text-lg font-bold', ready ? 'sr-only' : 'max-md:sr-only')}>
           <Icon name="lyrics" aria-hidden="true" />
@@ -300,6 +302,7 @@ export function LyricsPanel({ className }: { className?: string }) {
           className="gk-lyrics-toolbar-end"
           onClick={() => setSettingsOpen(true)}
         />
+        </div>
         {ready && wantsPronunciation ? (
           <div className="gk-lyrics-toolgroup">
             <Segmented

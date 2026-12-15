@@ -134,6 +134,42 @@ test.describe('phone', () => {
     await expect.poll(gap).toBeLessThanOrEqual(1);
   });
 
+  test('a long search word without spaces, the Russian dance title and the touch lyrics toolbar stay inside the screen [F-M16-06][F-M01-04]', async ({ page }) => {
+    const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    await page.goto('/en/');
+    const long = 'supercalifragilisticexpialidocioussupercalifragilistic';
+    await page.getByTestId('search-input').fill(long);
+    await page.getByTestId('search-input').press('Enter');
+    await expect(page.getByTestId('search-results')).toHaveAttribute('data-query', long);
+    expect(await overflow()).toBeLessThanOrEqual(0);
+    await page.getByTestId('search-back').click();
+    // The recent searches list the long word too.
+    await expect(page.getByTestId('recent-search').first()).toBeVisible();
+    expect(await overflow()).toBeLessThanOrEqual(0);
+
+    await page.goto('/ru/');
+    await page.getByTestId('nav-dance').click();
+    const title = page.getByTestId('dance-panel').locator('h2').first();
+    await expect(title).toBeVisible();
+    const fits = await title.evaluate((element) => element.scrollWidth <= element.clientWidth + 1);
+    expect(fits, 'the dance title is not cut').toBe(true);
+    expect(await overflow()).toBeLessThanOrEqual(0);
+
+    // Touch screen: the toolbar rows sit closer, the buttons stay 44px.
+    await page.goto('/en/');
+    await searchFor(page, 'arirang');
+    await page.getByTestId('search-result').first().getByTestId('play-now').click();
+    await expect(page.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
+    await page.getByTestId('nav-lyrics').click();
+    await expect(page.getByTestId('lyrics-panel')).toHaveAttribute('data-status', 'ready');
+    const toolbar = await page.locator('.gk-lyrics-toolbar').evaluate((element) => ({
+      height: element.getBoundingClientRect().height,
+      buttons: [...element.querySelectorAll('button')].map((button) => button.getBoundingClientRect().height),
+    }));
+    for (const height of toolbar.buttons) expect(height).toBeGreaterThanOrEqual(44);
+    expect(toolbar.height).toBeLessThanOrEqual(104);
+  });
+
   test('the search box stays on screen while browsing, and the search tab brings it back while singing [F-M16-06]', async ({ page }) => {
     await page.goto('/ko/');
     await searchFor(page, 'arirang');
