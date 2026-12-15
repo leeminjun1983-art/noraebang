@@ -1,6 +1,6 @@
 'use client';
 
-import { Badge, Button, Panel } from '@gk/ui';
+import { Badge, Button, Notice, Panel, Spinner } from '@gk/ui';
 import { Facts, Loadable, SectionHeader, useAdminData } from '@/components/Loadable';
 import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
 import { ReviewToday, type ReviewPayload } from './Review';
@@ -35,16 +35,47 @@ export function OverviewSection() {
         title={tx('서비스 상태', 'Service status')}
         description={tx('서버, 데이터베이스, 배포 버전의 현재 상태입니다.', 'Current state of the server, database and deployed version.')}
         actions={
-          <Button icon="restart" onClick={() => void state.reload()} data-testid="status-reload">
+          <Button icon="restart" onClick={() => void Promise.all([state.reload(), review.reload()])} data-testid="status-reload">
             {tx('새로고침', 'Refresh')}
           </Button>
         }
       />
-      {review.data ? (
-        <div className="mb-4">
-          <ReviewToday data={review.data} />
-        </div>
-      ) : null}
+      <div className="mb-4" data-testid="overview-review">
+        {review.data ? (
+          review.data.channels.length > 0 ? (
+            <ReviewToday data={review.data} />
+          ) : (
+            <Notice
+              tone="info"
+              quiet
+              title={tx('검수할 채널이 아직 없습니다', 'No channels to review yet')}
+              testId="overview-review-none"
+              action={
+                <a className="gk-focusable inline-flex min-h-11 items-center gap-2 rounded-skin-md border border-line bg-surface-alt px-4 font-semibold text-fg hover:border-primary-text" href="#/review" data-testid="overview-review-go">
+                  {tx('검수 엔진에서 채널 등록', 'Register a channel in the review engine')}
+                </a>
+              }
+            >
+              {tx('노래방 채널을 등록하면 새 영상을 매일 가져오고, 오늘의 검수 현황이 여기에 나옵니다.', 'Register a noraebang channel: its new uploads are read every day and today’s review state appears here.')}
+            </Notice>
+          )
+        ) : review.error ? (
+          <Notice
+            tone="warning"
+            title={tx('검수 현황을 불러오지 못했습니다', 'Could not load the review state')}
+            testId="overview-review-error"
+            action={
+              <Button onClick={() => void review.reload()} data-testid="overview-review-retry">
+                {tx('다시 시도', 'Try again')}
+              </Button>
+            }
+          >
+            {review.error}
+          </Notice>
+        ) : (
+          <Spinner label={tx('검수 현황을 불러오는 중…', 'Loading the review state…')} />
+        )}
+      </div>
       <Loadable state={state}>
         {(status) => (
           <div className="grid gap-4 xl:grid-cols-2">

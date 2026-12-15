@@ -886,7 +886,8 @@ test.describe('rooms on the start screen [M08]', () => {
     // The start screen keeps all its controls (it is the host).
     await page.getByTestId('queue-item').last().getByTestId('queue-up').click();
     await expect(phone.getByTestId('queue-item').nth(1)).toContainText(AULD.karaoke);
-    expect(await queueOrder(phone)).toEqual(await queueOrder(page));
+    // Both devices get the same order from the server; the one that moved may see it a moment later.
+    await expect.poll(async () => JSON.stringify(await queueOrder(phone)) === JSON.stringify(await queueOrder(page))).toBe(true);
     // The host removes the first waiting song by mistake and puts it back: it returns to its place on every device.
     const titlesOf = (target: typeof page) => target.getByTestId('queue-item').getByTestId('queue-title').allTextContents();
     const ordered = await titlesOf(page);

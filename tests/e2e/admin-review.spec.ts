@@ -101,4 +101,53 @@ test.describe('review engine in the dashboard [F-M14-12]', () => {
     await page.getByTestId('review-channel-source').fill('UCfxplayertest');
     await expect(page.getByTestId('review-channel-add')).toBeDisabled();
   });
+
+  test('loading, failing and empty are told apart: the overview and the queue never say "nothing to review" when they could not tell [F-M14-12]', async ({ page, admin, adminSession }) => {
+    test.setTimeout(90_000);
+    try {
+      // The overview with no channel yet: it says what to do and leads to the review engine.
+      await page.route('**/api/admin/review', (route) => route.abort('connectionrefused'));
+      await openAdmin(page, adminSession);
+      await expect(page.getByTestId('overview-review-error')).toContainText('Could not load the review state');
+      await page.unroute('**/api/admin/review');
+      await page.getByTestId('overview-review-retry').click();
+      await expect(page.getByTestId('overview-review-none')).toBeVisible();
+      await page.getByTestId('overview-review-go').click();
+      await expect(page.getByTestId('review-empty')).toBeVisible();
+      // Next to the button that spends it, the quota it costs and what is used today.
+      await expect(page.getByTestId('review-run-cost')).toContainText('about 3 units per channel');
+      await expect(page.getByTestId('review-quota')).toHaveAttribute('data-budget', /^\d+$/);
+
+      // With a channel: a queue that cannot be loaded says so and offers to try again — not "no unverified videos".
+      await page.getByTestId('review-channel-source').fill(SAMPLE_CHANNEL);
+      await page.getByTestId('review-channel-country').fill('KR');
+      await page.route('**/api/admin/review/queue**', (route) => route.abort('connectionrefused'));
+      await page.getByTestId('review-channel-add').click();
+      await expect(page.getByTestId('review-queue-error')).toContainText('Could not load the unverified videos');
+      await expect(page.getByTestId('review-queue-total')).toHaveAttribute('data-status', 'error');
+      await expect(page.getByTestId('review-queue-empty')).toHaveCount(0);
+      await expect(page.getByTestId('review-queue-start')).toBeDisabled();
+      await page.unroute('**/api/admin/review/queue**');
+      await page.getByTestId('review-queue-retry').click();
+      await expect(page.getByTestId('review-queue-total')).toHaveAttribute('data-status', 'ready');
+      await expect(page.getByTestId('review-queue-total')).toHaveAttribute('data-total', '8');
+      await expect(page.getByTestId('review-queue-error')).toHaveCount(0);
+      await expect(page.getByTestId('review-queue-start')).toBeEnabled();
+    } finally {
+      await admin.delete(`/review/channels/${SAMPLE_CHANNEL}`).catch(() => undefined);
+      await admin.post('/playback/clear', {}).catch(() => undefined);
+    }
+  });
+
+  test('the fields of the review engine and the playback test show where the keyboard is [F-M14-12]', async ({ page, adminSession }) => {
+    await openAdmin(page, adminSession);
+    await page.getByTestId('admin-nav-review').click();
+    for (const id of ['review-channel-source', 'review-channel-country']) {
+      await page.getByTestId(id).focus();
+      await page.keyboard.press('Shift+Tab');
+      await page.keyboard.press('Tab');
+      await expect(page.getByTestId(id)).toBeFocused();
+      expect(await page.getByTestId(id).evaluate((el) => getComputedStyle(el).outlineStyle), id).toBe('solid');
+    }
+  });
 });

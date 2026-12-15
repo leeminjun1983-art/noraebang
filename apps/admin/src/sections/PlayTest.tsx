@@ -196,7 +196,7 @@ export function PlayTestSection() {
             <label className="flex flex-col gap-1 text-sm">
               <span className="font-semibold">{tx('채널 ID 또는 그 채널 영상의 주소', 'Channel id, or the address of one of its videos')}</span>
               <input
-                className="min-h-11 rounded-skin-md border border-line bg-surface-alt text-fg px-3 font-mono text-base"
+                className="gk-focusable min-h-11 rounded-skin-md border border-line bg-surface-alt text-fg px-3 font-mono text-base"
                 value={source}
                 onChange={(event) => setSource(event.target.value)}
                 data-testid="playtest-source"
@@ -210,7 +210,7 @@ export function PlayTestSection() {
               </Button>
               <label className="flex items-center gap-2 text-sm">
                 <span>{tx('곡 수', 'Songs')}</span>
-                <select className="min-h-11 rounded-skin-md border border-line bg-surface-alt text-fg px-2" value={count} onChange={(event) => setCount(Number(event.target.value))} data-testid="playtest-count">
+                <select className="gk-focusable min-h-11 rounded-skin-md border border-line bg-surface-alt text-fg px-2" value={count} onChange={(event) => setCount(Number(event.target.value))} data-testid="playtest-count">
                   {COUNTS.map((value) => (
                     <option key={value} value={value}>
                       {value}

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Badge, Button, EmptyState, Notice, Panel } from '@gk/ui';
+import { Badge, Button, EmptyState, Notice, Panel, Spinner } from '@gk/ui';
 import type { PlayTestOutcome } from '@gk/youtube-player';
 import { ConfirmButton, NumberInput } from '@/components/fields';
 import { SettingCard } from '@/components/SettingCard';
@@ -145,6 +145,8 @@ export function ReviewSection() {
   const tx = useTx();
   const { lang } = useAdminLang();
   const state = useAdminData<ReviewPayload>('/review');
+  // Today's YouTube quota, shown next to the button that spends it.
+  const quota = useAdminData<{ unitsToday: number; dailyUnitBudget: number; configured: boolean }>('/search/status');
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -159,7 +161,7 @@ export function ReviewSection() {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
       setBusy(false);
-      await state.reload();
+      await Promise.all([state.reload(), quota.reload()]);
     }
   };
 
@@ -191,6 +193,17 @@ export function ReviewSection() {
           </Button>
         }
       />
+      <p className="-mt-2 mb-4 text-sm text-muted" data-testid="review-run-cost">
+        {tx(
+          '"지금 새 영상 가져오기"를 누를 때마다 YouTube 사용량이 듭니다: 채널당 약 3단위, 등록된 영상 다시 확인에 최대 약 20단위, 그리고 최신 5,000곡을 아직 다 가져오지 못한 채널은 한 번에 최대 3개까지 채널당 약 200단위(남은 사용량이 300단위 이상일 때만). 하루 한 번은 자동으로 실행되므로 보통은 누를 필요가 없습니다.',
+          '“Read new uploads now” spends YouTube quota each time: about 3 units per channel, up to about 20 units to look listed videos up again, and about 200 units for each channel (up to 3 at a time) whose newest 5,000 videos are not read yet (only while at least 300 units are left). It also runs by itself once a day, so pressing it is rarely needed.',
+        )}
+        {quota.data?.configured ? (
+          <span className="ms-1 font-semibold text-fg" data-testid="review-quota" data-used={quota.data.unitsToday} data-budget={quota.data.dailyUnitBudget}>
+            {tx(`오늘 사용 ${quota.data.unitsToday.toLocaleString()} / ${quota.data.dailyUnitBudget.toLocaleString()}단위.`, `Used today: ${quota.data.unitsToday.toLocaleString()} of ${quota.data.dailyUnitBudget.toLocaleString()} units.`)}
+          </span>
+        ) : null}
+      </p>
       {message ? (
         <Notice tone="success" className="mb-4" testId="review-message">
           {message}
@@ -322,8 +335,15 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
   const countries = useMemo(() => data.countries.map((entry) => entry.country), [data.countries]);
   const [country, setCountry] = useState('');
   const [queue, setQueue] = useState<QueuePayload | null>(null);
+  /** The list of this country: still loading, loaded, or failed (then the count is unknown, not 0). */
+  const [queueStatus, setQueueStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [results, setResults] = useState<Record<string, PlayTestOutcome>>({});
+  /** Loading the list failed (cleared by the next successful load). */
   const [error, setError] = useState<string | null>(null);
+  /** Storing a result failed (kept until the operator starts again: some results were not stored). */
+  const [saveError, setSaveError] = useState<string | null>(null);
+  /** Only the newest request may change the list: a late answer for another country is dropped. */
+  const loadSeq = useRef(0);
   const [pace, setPace] = useState<Pace>(data.pace);
   const [sessionDone, setSessionDone] = useState(0);
   const [noVerdict, setNoVerdict] = useState(0);
@@ -344,20 +364,28 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
 
   const load = useCallback(async (where: string, offset = 0): Promise<QueuePayload | null> => {
     if (!where) return null;
+    const mine = ++loadSeq.current;
+    setQueueStatus('loading');
     try {
       const next = await adminApi<QueuePayload>(`/review/queue?country=${where}&limit=${QUEUE_BATCH}&offset=${offset}`);
+      if (mine !== loadSeq.current) return null;
       setQueue(next);
       setResults({});
       setError(null);
+      setQueueStatus('ready');
       return next;
     } catch (cause) {
+      if (mine !== loadSeq.current) return null;
       setError(cause instanceof Error ? cause.message : String(cause));
+      setQueueStatus('error');
       return null;
     }
   }, []);
   useEffect(() => {
     skipped.current.clear();
     setNoVerdict(0);
+    // Another country: the numbers of the previous one are not shown while this one loads.
+    setQueue(null);
     void load(country);
   }, [country, load]);
 
@@ -381,7 +409,7 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
             stopRunner.current();
           }
         },
-        (cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)),
+        (cause: unknown) => setSaveError(cause instanceof Error ? cause.message : String(cause)),
       );
     },
     [country],
@@ -413,6 +441,7 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
   }, [wasRunning]);
 
   const start = () => {
+    setSaveError(null);
     auto.current = true;
     capReached.current = pace.remaining <= 0;
     runner.start();
@@ -435,7 +464,7 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 text-sm">
             <span>{tx('이 기기가 있는 나라', 'Country of this device')}</span>
-            <select className="min-h-11 rounded-skin-md border border-line bg-surface-alt px-2 text-fg" value={country} onChange={(event) => setCountry(event.target.value)} disabled={runner.running} data-testid="review-queue-country">
+            <select className="gk-focusable min-h-11 rounded-skin-md border border-line bg-surface-alt px-2 text-fg" value={country} onChange={(event) => setCountry(event.target.value)} disabled={runner.running} data-testid="review-queue-country">
               {countries.map((code) => (
                 <option key={code} value={code}>
                   {flagOf(code)} {countryName(code, lang)} ({code})
@@ -443,9 +472,17 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
               ))}
             </select>
           </label>
-          <span className="text-sm" data-testid="review-queue-total" data-total={queue?.total ?? 0}>
-            {tx(`미검수 ${queue?.total ?? 0}곡`, `${queue?.total ?? 0} unverified`)}
-            {queue && queue.total > videos.length ? tx(` (한 번에 ${videos.length}곡씩 이어서)`, ` (${videos.length} at a time, one batch after another)`) : ''}
+          <span className="text-sm" data-testid="review-queue-total" data-total={queueStatus === 'error' && !queue ? '' : (queue?.total ?? 0)} data-status={queueStatus}>
+            {queueStatus === 'loading' && !queue ? (
+              <Spinner label={tx('미검수 목록을 불러오는 중…', 'Loading the unverified videos…')} />
+            ) : queueStatus === 'error' && !queue ? (
+              tx('미검수 곡 수를 알 수 없음', 'Number of unverified videos unknown')
+            ) : (
+              <>
+                {tx(`미검수 ${queue?.total ?? 0}곡`, `${queue?.total ?? 0} unverified`)}
+                {queue && queue.total > videos.length ? tx(` (한 번에 ${videos.length}곡씩 이어서)`, ` (${videos.length} at a time, one batch after another)`) : ''}
+              </>
+            )}
           </span>
         </div>
         <p className="text-xs text-muted">
@@ -469,7 +506,7 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
               {tx('멈춤', 'Stop')}
             </Button>
           ) : (
-            <Button variant="primary" icon="play" onClick={start} disabled={left === 0 || pace.remaining <= 0} data-testid="review-queue-start">
+            <Button variant="primary" icon="play" onClick={start} disabled={queueStatus !== 'ready' || left === 0 || pace.remaining <= 0} data-testid="review-queue-start">
               {tested > 0 && left > 0 ? tx('이어서 검수', 'Continue') : tx('검수 시작', 'Start reviewing')}
             </Button>
           )}
@@ -478,8 +515,24 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
           </Button>
         </div>
         {error ? (
-          <Notice tone="danger" testId="review-queue-error">
+          <Notice
+            tone="danger"
+            title={queueStatus === 'error' ? tx('미검수 목록을 불러오지 못했습니다', 'Could not load the unverified videos') : undefined}
+            testId="review-queue-error"
+            action={
+              queueStatus === 'error' && !runner.running ? (
+                <Button onClick={() => void load(country)} data-testid="review-queue-retry">
+                  {tx('다시 시도', 'Try again')}
+                </Button>
+              ) : undefined
+            }
+          >
             {error}
+          </Notice>
+        ) : null}
+        {saveError ? (
+          <Notice tone="danger" title={tx('일부 결과를 저장하지 못했습니다', 'Some results were not stored')} testId="review-queue-save-error">
+            {tx('저장되지 않은 영상은 미검수로 남아 다음에 다시 틀어 봅니다.', 'Videos whose result was not stored stay unverified and are played again next time.')} ({saveError})
           </Notice>
         ) : null}
         {runner.running ? (
@@ -539,11 +592,12 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
               );
             })}
           </ul>
-        ) : (
+        ) : queueStatus === 'ready' ? (
+          // Only a list that really came back empty says so: loading or failing is not "nothing to review".
           <p className="text-sm text-muted" data-testid="review-queue-empty">
             {tx('이 나라에는 미검수 영상이 없습니다.', 'No unverified videos for this country.')}
           </p>
-        )}
+        ) : null}
       </div>
     </Panel>
   );
@@ -580,12 +634,12 @@ function Channels({ data, lang, busy, act, onRegistered }: { data: ReviewPayload
         <div className="flex flex-wrap items-end gap-2">
           <label className="flex min-w-0 flex-1 basis-64 flex-col gap-1 text-sm">
             <span className="font-semibold">{tx('채널 ID 또는 그 채널 영상의 주소', 'Channel id, or the address of one of its videos')}</span>
-            <input className="min-h-11 rounded-skin-md border border-line bg-surface-alt px-3 font-mono text-base text-fg" value={source} onChange={(event) => setSource(event.target.value)} spellCheck={false} autoComplete="off" data-testid="review-channel-source" />
+            <input className="gk-focusable min-h-11 rounded-skin-md border border-line bg-surface-alt px-3 font-mono text-base text-fg" value={source} onChange={(event) => setSource(event.target.value)} spellCheck={false} autoComplete="off" data-testid="review-channel-source" />
           </label>
           <label className="flex flex-col gap-1 text-sm">
             <span className="font-semibold">{tx('나라 (2글자)', 'Country (2 letters)')}</span>
             <span className="flex items-center gap-2">
-              <input className="min-h-11 w-20 rounded-skin-md border border-line bg-surface-alt px-3 font-mono text-base uppercase text-fg" value={country} maxLength={2} onChange={(event) => setCountry(event.target.value)} data-testid="review-channel-country" />
+              <input className="gk-focusable min-h-11 w-20 rounded-skin-md border border-line bg-surface-alt px-3 font-mono text-base uppercase text-fg" value={country} maxLength={2} onChange={(event) => setCountry(event.target.value)} data-testid="review-channel-country" />
               <span className="text-sm" data-testid="review-channel-country-name">
                 {valid ? `${flagOf(code)} ${countryName(code, lang)}` : tx('예: KR, JP, US', 'e.g. KR, JP, US')}
               </span>
@@ -609,7 +663,7 @@ function Channels({ data, lang, busy, act, onRegistered }: { data: ReviewPayload
         </div>
         <p className="text-sm text-muted">
           {tx(
-            '등록하면 최신 영상 200개를 바로, 이어서 최신 5,000개까지 가져옵니다(한 번만, 할당량 약 200 단위). 이후 하루 한 번 새 영상을 확인합니다(채널당 하루 약 3 단위). 무료 서버는 쉬는 동안 돌지 않으므로 그날 처음 접속할 때 실행됩니다.',
+            '등록하면 최신 영상 200개를 바로, 이어서 최신 5,000개까지 가져옵니다(한 번만, 할당량 약 200단위). 이후 하루 한 번 새 영상을 확인합니다(채널당 하루 약 3단위). 무료 서버는 쉬는 동안 돌지 않으므로 그날 처음 접속할 때 실행됩니다.',
             'Registering lists the newest 200 videos at once and then up to the newest 5,000 (once, about 200 quota units). After that new uploads are checked once a day (about 3 units per channel and day). A free server does not run while it sleeps, so the run happens at the first visit of the day.',
           )}
         </p>
