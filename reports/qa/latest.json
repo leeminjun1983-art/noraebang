@@ -1,33 +1,33 @@
 {
- "generatedAt": "2026-12-14T20:09:47.903Z",
- "codeVersion": "4372b002a61b",
+ "generatedAt": "2026-12-15T00:04:16.949Z",
+ "codeVersion": "944ffc062d69",
  "appVersion": "0.1.0",
- "sourceFingerprint": "f0bcce2695253fe5",
+ "sourceFingerprint": "84883a1db929b402",
  "steps": [
   {
    "name": "타입 검사 (typecheck)",
    "ok": true,
-   "durationMs": 9941
+   "durationMs": 23082
   },
   {
    "name": "코드 규칙 검사 (lint)",
    "ok": true,
-   "durationMs": 4963
+   "durationMs": 5803
   },
   {
    "name": "단위·통합 테스트 (vitest)",
    "ok": true,
-   "durationMs": 17525
+   "durationMs": 22383
   },
   {
    "name": "운영용 빌드 (build)",
    "ok": true,
-   "durationMs": 28731
+   "durationMs": 38541
   },
   {
    "name": "브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright)",
    "ok": true,
-   "durationMs": 1318865
+   "durationMs": 1240881
   },
   {
    "name": "실기기 검사 기록 확인 (device sign-offs)",
@@ -36,13 +36,13 @@
   }
  ],
  "totals": {
-  "tests": 1130,
-  "passed": 1130,
+  "tests": 1138,
+  "passed": 1138,
   "failed": 0,
   "skipped": 0
  },
  "counts": {
-  "pass": 174,
+  "pass": 175,
   "fail": 0,
   "not_run": 1,
   "needs_external": 7,
@@ -1498,6 +1498,68 @@
      "runner": "vitest",
      "file": "tests/integration/review.test.ts",
      "title": "review engine [F-M14-12] › answers a search from the reviewed lists while the provider cannot be asked; unrefreshed titles go after 30 days, results stay [F-M02-16]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M02-17",
+   "kind": "feature",
+   "module": "M02",
+   "title": {
+    "ko": "같은 채널의 같은 곡 여러 버전(일반·멜로디 제거·코러스·남자 키·여자 키)을 검색 카드 하나로 묶고, 일반 반주를 먼저 보여 주며 카드에서 버전을 고를 수 있다. 이 나라에서 재생이 거부된 버전은 고를 수 없다",
+    "en": "Versions of one song from one channel (standard, no melody, chorus, male key, female key) share one search card that shows the standard version first and lets the user choose another; a version refused in this country cannot be chosen"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/review.test.ts",
+     "title": "review engine [F-M14-12] › reviews the standard versions first, leaves announcements out, counts songs, and lists what searches turn up [F-M14-13] [F-M02-17]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/search/src/versions.test.ts",
+     "title": "versions of one song [F-M02-17] › reads the version from a bracketed remark only",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/search/src/versions.test.ts",
+     "title": "versions of one song [F-M02-17] › reads song and singer without the version and without the translation in brackets",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/search/src/versions.test.ts",
+     "title": "versions of one song [F-M02-17] › finds catalogue numbers",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/search/src/versions.test.ts",
+     "title": "versions of one song [F-M02-17] › puts the versions of one song on one card, the standard version shown, at the place of the best ranked one",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/search/src/versions.test.ts",
+     "title": "versions of one song [F-M02-17] › shows another version when the standard one is refused here; the refused one stays listed",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/search/src/versions.test.ts",
+     "title": "versions of one song [F-M02-17] › keeps lyrics videos, other channels and re-uploads of the same version apart",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/karaoke.spec.ts",
+     "title": "song search [M02] › the versions of one song share one card: standard first, another one can be chosen and played [F-M02-17]",
      "status": "passed"
     }
    ]
@@ -8377,6 +8439,12 @@
      "status": "passed"
     },
     {
+     "runner": "vitest",
+     "file": "tests/integration/review.test.ts",
+     "title": "review engine [F-M14-12] › reviews the standard versions first, leaves announcements out, counts songs, and lists what searches turn up [F-M14-13] [F-M02-17]",
+     "status": "passed"
+    },
+    {
      "runner": "playwright",
      "file": "tests/e2e/admin-review.spec.ts",
      "title": "review engine in the dashboard [F-M14-12] › register a channel for a country, see the numbers with its flag, review the queue on this device [F-M14-12] [F-M03-10] [F-M14-13]",
@@ -8412,6 +8480,12 @@
      "runner": "vitest",
      "file": "tests/integration/review.test.ts",
      "title": "review engine [F-M14-12] › takes no more operator results than the daily maximum of the settings [F-M14-13]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/review.test.ts",
+     "title": "review engine [F-M14-12] › reviews the standard versions first, leaves announcements out, counts songs, and lists what searches turn up [F-M14-13] [F-M02-17]",
      "status": "passed"
     },
     {
@@ -11502,12 +11576,6 @@
   },
   {
    "runner": "vitest",
-   "file": "packages/microphone/src/microphone.test.ts",
-   "title": "M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
    "file": "packages/lyrics/src/api.test.ts",
    "title": "reading the lyrics answer of the server › keeps a well-formed answer as it is",
    "status": "passed"
@@ -11774,6 +11842,12 @@
    "runner": "vitest",
    "file": "packages/pronunciation/src/japanese.test.ts",
    "title": "operator corrections and unreadable words › a word the dictionary cannot read stays as written and is reported",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/microphone/src/microphone.test.ts",
+   "title": "M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones",
    "status": "passed"
   },
   {
