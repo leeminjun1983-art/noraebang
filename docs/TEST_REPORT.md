@@ -2,8 +2,8 @@
 
 > 이 문서는 자동으로 만들어집니다 (`pnpm qa`). 직접 고치지 마세요 — 다음 검수 때 덮어씁니다.
 
-- 검수 시각: 2026-12-15T11:26:50.082Z
-- 코드 버전: `931e08d1f5e2+uncommitted` (소스 지문 `c930007e652a6e9b`)
+- 검수 시각: 2026-12-15T12:42:09.151Z
+- 코드 버전: `b1dcad497f29+uncommitted` (소스 지문 `d58c2e813f62df37`)
 - 앱 버전: 0.1.0
 - **배포 판정: ✅ 배포 가능**
 
@@ -13,16 +13,16 @@
 
 | 단계 | 결과 | 소요 시간 | 비고 |
 | --- | --- | --- | --- |
-| 타입 검사 (typecheck) | ✅ 성공 | 9.2초 |  |
-| 코드 규칙 검사 (lint) | ✅ 성공 | 4.9초 |  |
-| 단위·통합 테스트 (vitest) | ✅ 성공 | 17.7초 |  |
-| 운영용 빌드 (build) | ✅ 성공 | 28.4초 |  |
-| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1385.0초 |  |
+| 타입 검사 (typecheck) | ✅ 성공 | 10.3초 |  |
+| 코드 규칙 검사 (lint) | ✅ 성공 | 6.0초 |  |
+| 단위·통합 테스트 (vitest) | ✅ 성공 | 18.3초 |  |
+| 운영용 빌드 (build) | ✅ 성공 | 31.2초 |  |
+| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1405.5초 |  |
 | 실기기 검사 기록 확인 (device sign-offs) | ✅ 성공 | 0.0초 |  |
 
 ## 2. 자동 테스트 합계
 
-전체 1153건 — 통과 1153 · 실패 0 · 건너뜀 0
+전체 1172건 — 통과 1172 · 실패 0 · 건너뜀 0
 
 ## 3. 항목별 판정 합계
 
@@ -81,7 +81,7 @@
 | F-M01-01 | 브라우저 언어로 화면 언어를 자동 선택한다 (미지원 언어는 영어) | 핵심 | ✅ 통과 | 11건 |  |
 | F-M01-02 | 국가 추정은 검색 우선순위의 보조 신호로만 쓰고, 사용자가 검색 국가를 바꿀 수 있다 |  | ✅ 통과 | 7건 |  |
 | F-M01-03 | 사용자가 언어를 직접 바꿀 수 있고 선택이 유지된다 |  | ✅ 통과 | 5건 |  |
-| F-M01-04 | 제공하는 모든 언어의 번역이 빠짐없이 존재한다 |  | ✅ 통과 | 40건 |  |
+| F-M01-04 | 제공하는 모든 언어의 번역이 빠짐없이 존재한다 |  | ✅ 통과 | 58건 |  |
 | F-M01-05 | 오른쪽에서 왼쪽으로 쓰는 언어의 화면 방향을 지원한다 |  | ✅ 통과 | 4건 |  |
 
 ### M02 글로벌 노래 검색
@@ -175,10 +175,10 @@
 | F-M07-02 | 휴대폰 리모컨으로 검색·예약·대기열·재생·일시정지·다음 곡·가사 모드를 조작한다 | 핵심 | ✅ 통과 | 7건 |  |
 | F-M07-03 | 실시간 양방향 통신으로 화면이 즉시 동기화된다 | 핵심 | ✅ 통과 | 17건 |  |
 | F-M07-04 | 연결이 끊기면 다시 접속해 서버의 현재 상태를 반영한다 | 핵심 | ✅ 통과 | 12건 |  |
-| F-M07-05 | TV 리모컨(방향키)으로 포커스를 이동해 조작할 수 있다 |  | ✅ 통과 | 5건 |  |
+| F-M07-05 | TV 리모컨(방향키)으로 포커스를 이동해 조작할 수 있다 |  | ✅ 통과 | 6건 |  |
 | F-M07-06 | 추측하기 어려운 룸 토큰을 쓰고 룸이 끝나면 무효화한다 | 보안 | ✅ 통과 | 12건 |  |
 | F-M07-07 | 리모컨에서 댄스 난이도·캐릭터·스킨을 바꿀 수 있다 (허용된 경우) |  | ✅ 통과 | 2건 |  |
-| F-M07-08 | TV 화면은 큰 글씨와 분명한 포커스 표시를 사용한다 |  | ✅ 통과 | 7건 |  |
+| F-M07-08 | TV 화면은 큰 글씨와 분명한 포커스 표시를 사용한다 |  | ✅ 통과 | 8건 |  |
 
 ### M08 다중 사용자 룸
 
@@ -287,7 +287,7 @@
 | F-M16-03 | 실패 시 오류 메시지·재현 방법·첨부·시각·코드 버전을 기록한다 |  | ✅ 통과 | 2건 |  |
 | F-M16-04 | 주요 기능 실패·보안 문제·필수 설정 누락 시 배포를 차단한다 | 핵심 | ✅ 통과 | 16건 |  |
 | F-M16-05 | 실기기 검사 항목을 따로 추적한다 |  | ✅ 통과 | 4건 |  |
-| F-M16-06 | 휴대폰·태블릿·PC·TV 화면 크기에서 화면 검사를 한다 |  | ✅ 통과 | 112건 |  |
+| F-M16-06 | 휴대폰·태블릿·PC·TV 화면 크기에서 화면 검사를 한다 |  | ✅ 통과 | 113건 |  |
 
 ### M17 사용자 설정·즐겨찾기·최근 기록
 
@@ -450,6 +450,7 @@
 | packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word | passed |
 | packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › gives the plain words and where each reading applies | passed |
 | packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
+| packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › keeps a well-formed entry | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › unknown details are replaced by neutral values | passed |
 | packages/pronunciation/src/api.test.ts | reading converted lyrics › keeps a well-formed answer | passed |
@@ -489,7 +490,6 @@
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › ウィンク → winku / 윙쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › つづく → tsuzuku / 츠즈쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | operator corrections and unreadable words › a word the dictionary cannot read stays as written and is reported | passed |
-| packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
 | packages/queue/src/queue.test.ts | M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › lists a channel's most viewed videos over two pages, most viewed first, without filtering by embedding | passed |
