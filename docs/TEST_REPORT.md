@@ -2,8 +2,8 @@
 
 > 이 문서는 자동으로 만들어집니다 (`pnpm qa`). 직접 고치지 마세요 — 다음 검수 때 덮어씁니다.
 
-- 검수 시각: 2026-12-15T19:30:17.326Z
-- 코드 버전: `fcf26a1d573b+uncommitted` (소스 지문 `afcf3562a2ea968d`)
+- 검수 시각: 2026-12-15T20:51:16.999Z
+- 코드 버전: `93b87105d418` (소스 지문 `5909b95ea5db9538`)
 - 앱 버전: 0.1.0
 - **배포 판정: ✅ 배포 가능**
 
@@ -13,16 +13,16 @@
 
 | 단계 | 결과 | 소요 시간 | 비고 |
 | --- | --- | --- | --- |
-| 타입 검사 (typecheck) | ✅ 성공 | 9.1초 |  |
-| 코드 규칙 검사 (lint) | ✅ 성공 | 4.9초 |  |
-| 단위·통합 테스트 (vitest) | ✅ 성공 | 16.4초 |  |
-| 운영용 빌드 (build) | ✅ 성공 | 28.9초 |  |
-| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1387.6초 |  |
+| 타입 검사 (typecheck) | ✅ 성공 | 9.7초 |  |
+| 코드 규칙 검사 (lint) | ✅ 성공 | 5.6초 |  |
+| 단위·통합 테스트 (vitest) | ✅ 성공 | 19.2초 |  |
+| 운영용 빌드 (build) | ✅ 성공 | 30.4초 |  |
+| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1370.9초 |  |
 | 실기기 검사 기록 확인 (device sign-offs) | ✅ 성공 | 0.0초 |  |
 
 ## 2. 자동 테스트 합계
 
-전체 1182건 — 통과 1182 · 실패 0 · 건너뜀 0
+전체 1183건 — 통과 1183 · 실패 0 · 건너뜀 0
 
 ## 3. 항목별 판정 합계
 
@@ -125,7 +125,7 @@
 
 | 번호 | 기능 | 구분 | 판정 | 연결된 테스트 | 비고 |
 | --- | --- | --- | --- | --- | --- |
-| F-M04-01 | 예약 추가·취소 | 핵심 | ✅ 통과 | 8건 |  |
+| F-M04-01 | 예약 추가·취소 | 핵심 | ✅ 통과 | 9건 |  |
 | F-M04-02 | 순서 변경과 우선 재생(다음 곡으로 올리기) | 핵심 | ✅ 통과 | 5건 |  |
 | F-M04-03 | 전체 삭제 |  | ✅ 통과 | 2건 |  |
 | F-M04-04 | 현재 곡과 대기 곡을 구분하고 제목·가수·순서·예약자·길이를 보여준다 |  | ✅ 통과 | 2건 |  |
@@ -450,7 +450,6 @@
 | packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word | passed |
 | packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › gives the plain words and where each reading applies | passed |
 | packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
-| packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › keeps a well-formed entry | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › unknown details are replaced by neutral values | passed |
 | packages/pronunciation/src/api.test.ts | reading converted lyrics › keeps a well-formed answer | passed |
@@ -490,6 +489,7 @@
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › ウィンク → winku / 윙쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › つづく → tsuzuku / 츠즈쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | operator corrections and unreadable words › a word the dictionary cannot read stays as written and is reported | passed |
+| packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
 | packages/queue/src/queue.test.ts | M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › lists a channel's most viewed videos over two pages, most viewed first, without filtering by embedding | passed |
