@@ -1,17 +1,18 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { usePublishedHeight } from '@/lib/publish-height';
+import { LAYOUT_HEIGHTS, matchesLayout, usePublishedHeight } from '@/shell/layout';
 import { QUEUE_ERRORS, type QueueEntry } from '@gk/queue';
 import { formatDuration, youtubeWatchUrl, type Video } from '@gk/shared-types';
 import { Button, EmptyState, Icon, Notice, Panel, toast } from '@gk/ui';
-import { PLAYER_ERRORS, type PlayerErrorCode, type PlayerErrorInfo } from '@gk/youtube-player';
+import { PLAYER_ERRORS, isVideoRefused, type PlayerErrorCode, type PlayerErrorInfo } from '@gk/youtube-player';
 import type { MessageKey } from '@gk/i18n';
 import { useT } from '@/i18n/I18nProvider';
-import { roomErrorKey } from '@/features/room/messages';
-import { FavoriteButton, Thumbnail, songTitle } from '@/features/search/SongCard';
+import { roomErrorKey } from '@/lib/room-messages';
+import { FavoriteButton, Thumbnail, songTitle } from '@/components/SongCard';
 import { useLocale } from '@/i18n/I18nProvider';
 import { reportError } from '@/lib/report-error';
+import { useReserverName } from '@/lib/reserver-name';
 import { togglePlayback, usePlayer } from '@/state/player';
 import { useRoom } from '@/state/room';
 import { SESSION_ERRORS, advance, clearPlaybackPosition, useSession, type SessionResult } from '@/state/session';
@@ -33,12 +34,6 @@ const ERROR_TEXT: Record<PlayerErrorCode, MessageKey> = {
   [PLAYER_ERRORS.PLAYER_CONFIG_ERROR]: 'player.error.config',
   [PLAYER_ERRORS.PLAYER_UNKNOWN_ERROR]: 'player.error.unknown',
 };
-
-/** Who reserved the song, as shown next to it. */
-export function useReserverName(): (entry: QueueEntry) => string {
-  const t = useT();
-  return (entry) => entry.addedBy.name || t('settings.nicknameDefault');
-}
 
 function skipSong(entry: QueueEntry, reason: 'skip' | 'error' | 'ended'): SessionResult {
   clearPlaybackPosition();
@@ -117,7 +112,6 @@ function ExternalNotice({ entry, external }: { entry: QueueEntry; external: Exte
 }
 
 const MAX_ALTERNATIVES = 3;
-const VIDEO_REFUSED: readonly string[] = [PLAYER_ERRORS.PLAYER_EMBED_BLOCKED, PLAYER_ERRORS.PLAYER_VIDEO_NOT_FOUND, PLAYER_ERRORS.PLAYER_INVALID_VIDEO];
 
 /**
  * Other videos of the search the refused video came from, best first: not the refused video, not
@@ -149,7 +143,7 @@ function Alternatives({ entry }: { entry: QueueEntry }) {
   useEffect(() => {
     // On a phone the notices scroll with the page (stage.css): bring this one into view, right
     // under the pinned video, for a user who was further down in the results when the video was refused.
-    if (shown && window.matchMedia('(max-width: 767px)').matches) box.current?.closest('.gk-player-notices')?.scrollIntoView({ block: 'start' });
+    if (shown && matchesLayout('phone')) box.current?.closest('.gk-player-notices')?.scrollIntoView({ block: 'start' });
   }, [shown]);
 
   if (alternatives.length === 0) {
@@ -207,7 +201,7 @@ function Alternatives({ entry }: { entry: QueueEntry }) {
 /** The video failed (work order §5.1): say why, then move on — or offer a retry when moving on would not help. */
 function ErrorNotice({ entry, error }: { entry: QueueEntry; error: PlayerErrorInfo }) {
   const t = useT();
-  const refused = VIDEO_REFUSED.includes(error.code);
+  const refused = isVideoRefused(error.code);
   // Refused here but fine on YouTube itself: the visitor can sing it there, so nothing moves on by itself.
   const onYouTubeOnly = error.code === PLAYER_ERRORS.PLAYER_EMBED_BLOCKED;
   // With a playable alternative on screen and no other song waiting, moving on by itself would
@@ -452,7 +446,7 @@ export function PlayerPanelNotices() {
   const current = useSession((state) => state.queue.current);
   const ref = useRef<HTMLDivElement>(null);
   // Its height is published for the phone lyrics view, which fills the rest of the screen (stage.css).
-  usePublishedHeight(ref, '--gk-player-notices-h', current?.id ?? null);
+  usePublishedHeight(ref, LAYOUT_HEIGHTS.playerNotices, current?.id ?? null);
   if (!current) return null;
   return (
     <div ref={ref} className="gk-player-notices bg-canvas" data-testid="player-notices">

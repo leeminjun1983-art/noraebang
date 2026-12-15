@@ -9,7 +9,7 @@ import { useLocale, useT } from '@/i18n/I18nProvider';
 import { PlayerNotices } from '@/features/player/PlayerPanel';
 import { PlayerSurface } from '@/features/player/PlayerSurface';
 import { announceRemoved } from '@/features/queue/undo-remove';
-import { songTitle, useSongActions } from '@/features/search/SongCard';
+import { songTitle, useSongActions } from '@/components/SongCard';
 import { useConfig, useFeature, useSearchCountry } from '@/state/config';
 import { togglePlayback, usePlayer } from '@/state/player';
 import { useSearch } from '@/state/search';

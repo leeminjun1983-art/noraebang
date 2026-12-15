@@ -136,13 +136,13 @@
   flex: 1 1 auto;
   max-height: 70vh;
 }
-@media (min-height: 560px) {
+@media (--gk-tall) {
   .gk-stage-area--lyrics .gk-lyrics-scroll {
     max-height: none;
   }
 }
 /* Phones give the panel a height only once there are lyrics to show. */
-@media (max-width: 767.98px) {
+@media (--gk-phone) {
   .gk-stage-area--lyrics:not([data-ready='true']) .gk-lyrics-scroll {
     max-height: 70vh;
   }
@@ -181,7 +181,7 @@ html[data-device='tv'] .gk-lyrics-scroll.gk-focusable:focus {
 }
 
 /* Narrow phones (360px): a little less padding, so that the display modes fit on one row in most languages. */
-@media (max-width: 24.99rem) {
+@media (--gk-small-phone) {
   .gk-lyrics-toolbar {
     padding-inline: 0.5rem;
   }

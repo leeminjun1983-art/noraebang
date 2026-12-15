@@ -1,5 +1,6 @@
 'use client';
 
+import './shell.css';
 import { useState, type ReactNode } from 'react';
 import { getLocaleInfo } from '@gk/i18n';
 import { Button, cn } from '@gk/ui';
@@ -46,7 +47,7 @@ export function AppHeader({ center, actions, settingsExtra, homeHref, stickyFrom
   const close = () => setDialog(null);
 
   return (
-    <header className={cn('gk-app-header pt-safe z-30 border-b border-line bg-canvas/95 backdrop-blur', stickyFrom === 'md' ? 'md:sticky md:top-0' : stickyFrom === 'tall' ? 'top-0 md:sticky [@media(min-height:520px)]:sticky' : 'sticky top-0')} data-testid="app-header">
+    <header className={cn('gk-app-header pt-safe z-30 border-b border-line bg-canvas/95 backdrop-blur', stickyFrom === 'md' ? 'md:sticky md:top-0' : stickyFrom === 'tall' ? 'gk-app-header--tall top-0 md:sticky' : 'sticky top-0')} data-testid="app-header">
       <div className="mx-auto flex w-full max-w-[120rem] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 md:flex-nowrap md:px-5">
         <a href={homeHref ?? `/${locale}/`} className="gk-focusable order-1 flex shrink-0 items-center gap-2 rounded-skin-md" data-testid="app-logo">
           <LogoMark />

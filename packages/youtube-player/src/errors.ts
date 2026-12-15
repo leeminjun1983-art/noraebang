@@ -47,6 +47,18 @@ export function mapPlayerError(ytCode: unknown): PlayerErrorInfo {
   }
 }
 
+/**
+ * Player errors that are a property of the video (the same for every visitor): refused outside
+ * YouTube, removed or private, not a video. A browser that cannot decode a video, or a player that
+ * did not load, says nothing about the video.
+ */
+export const VIDEO_REFUSED_CODES: readonly PlayerErrorCode[] = [PLAYER_ERRORS.PLAYER_EMBED_BLOCKED, PLAYER_ERRORS.PLAYER_VIDEO_NOT_FOUND, PLAYER_ERRORS.PLAYER_INVALID_VIDEO];
+
+/** True for an error code in `VIDEO_REFUSED_CODES`. */
+export function isVideoRefused(code: string): boolean {
+  return (VIDEO_REFUSED_CODES as readonly string[]).includes(code);
+}
+
 export function apiLoadError(): PlayerErrorInfo {
   return { code: PLAYER_ERRORS.PLAYER_API_LOAD_FAILED, ytCode: null, videoUnplayable: false };
 }

@@ -80,7 +80,7 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 | M12 댄스 코치 | `@gk/dance-coach`, `apps/web/src/features/dance`, `apps/server/src/services/dance.ts` | 5 | ✅ (실제 곡 안무는 외부 설정 필요, 실제 카메라는 실기기 검사) |
 | M13 댄스 캐릭터 | `@gk/dance-characters` | 5 | ✅ (저사양 기기 성능은 실기기 검사) |
 | M14 관리자 | `apps/admin`, `@gk/settings`, `apps/server` | 1~7 | 🔨 (인증·설정·이력·검수 결과·오류·사용량·노래 검색·가사·발음 가사. 댄스 코치, 광고·홍보) |
-| M15 광고 | `@gk/advertising`, `apps/web/src/features/ads`, `apps/admin/src/sections/Ads.tsx` | 6 | ✅ (자체 홍보. 외부 광고 제공자는 외부 설정 필요) |
+| M15 광고 | `@gk/advertising`, `apps/web/src/components/AdSlot.tsx`, `apps/admin/src/sections/Ads.tsx` | 6 | ✅ (자체 홍보. 외부 광고 제공자는 외부 설정 필요) |
 | M16 자동 검수 | `@gk/quality-check`, `scripts/qa-*.ts`, `tests/` | 1~7 | ✅ (기능이 늘 때마다 테스트 추가) |
 | M17 사용자 설정 | `@gk/user-prefs`, `apps/web/src/state`, `apps/web/src/features/library` | 1~2 | ✅ (설정 저장·초기화, 즐겨찾기, 최근 재생·최근 검색) |
 | M18 오류·성능·보안 | `apps/server`, `apps/web/src/lib` | 1 | ✅ |
@@ -209,7 +209,7 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 ### M15 광고·홍보 (`@gk/advertising`)
 - 의존성 없는 순수 로직: 영역 목록(`home`·`search`·`queue`), 설정 정리(`sanitizeAdsConfig`), 안전한 링크 검사, 영역에 보여 줄 항목 고르기(`slotItems`, `pickSlotItem`), 외부 제공자 판정(`resolveAdProvider`). 등록된 외부 제공자는 없다(`AD_PROVIDERS = []`).
 - 설정 `ads.config`(엄격한 검사는 `packages/settings/src/schemas/ads.ts`)가 공개 설정(`/api/config`)의 `ads`로 내려간다.
-- 화면: `apps/web/src/features/ads/AdSlot.tsx` 한 컴포넌트가 검색 패널과 예약 목록 안의 흐름 속 칸으로 들어간다. 플레이어·가사·TV 화면에는 없다.
+- 화면: `apps/web/src/components/AdSlot.tsx` 한 컴포넌트가 검색 패널과 예약 목록 안의 흐름 속 칸으로 들어간다. 플레이어·가사·TV 화면에는 없다.
 - 관리자: "광고·홍보" 섹션(`apps/admin/src/sections/Ads.tsx`).
 - 카메라 분석(§16): `CameraCoach`가 동의 창 뒤에만 카메라를 요청하고, `pose-engine.ts`가 이 앱이 제공하는 `/pose/` 파일(빌드 때 설치된 패키지에서 복사)을 불러 기기 안에서 분석합니다. 영상·좌표는 서버로 가지 않습니다. 결과는 참고용입니다.
 - 실제 곡의 안무는 권리 확보가 필요하므로 포함하지 않으며, 그런 곡은 "기본 연습 동작만 지원"으로 표시합니다.
@@ -272,6 +272,8 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 | 태블릿 (768px 이상) | 2열: 왼쪽에 플레이어와 예약 목록, 오른쪽에 검색 / 보관함 / 가사 (보기 전환) |
 | PC·TV (1280px 이상) | 3열: 검색·보관함 / 플레이어와 그 아래 가사 / 예약 목록 |
 
+- 화면 크기 조건(휴대폰·태블릿·넓은 화면·TV·차량)은 `shell/layout-media.json` 한 곳에 있습니다. CSS는 `@media (--gk-phone)`처럼 이름으로 쓰고(빌드 때 `postcss-layout-media.cjs`가 풀어 씀), 코드는 `shell/layout.ts`의 `matchesLayout()`으로 묻습니다. 하단 탭·영상·상태 줄·영상 아래 안내의 높이는 같은 파일의 `usePublishedHeight`가 `<html>`에 올립니다.
+- 여러 기능이 함께 쓰는 화면 조각은 `components/`(노래 카드, 홍보 칸), 도우미는 `lib/`에 둡니다. 기능 폴더끼리는 서로 불러오지 않고, 기능을 모아 만든 화면(stage·tv·car·room)만 예외입니다.
 - 화면 구성 파일: `features/stage`(배치와 하단 탭), `features/search`(검색창, 결과, 추천, 링크로 추가), `features/player`(플레이어, 현재 곡, 오류·자동 재생 차단·끝남 안내), `features/queue`(예약 목록), `features/library`(즐겨찾기, 최근 재생), `features/lyrics`(가사 패널, 가사 줄, 가사 설정 창, 발음 수정 제안 창).
 - 가사는 영상 위에 겹쳐 그리지 않습니다(YouTube 플레이어를 가리지 않음). 보기 방식은 원문 / 발음 / 둘 다 / 숨김이며, 글자 크기·줄 간격·배경 투명도·강조 색·발음 글자 크기·싱크 보정을 바꿀 수 있습니다. 가사 줄 부품(`LyricsLines`)은 4단계 TV 화면에서 다시 씁니다.
 - 상태(zustand): `usePrefs`(사용자 설정), `useConfig`(서버 공개 설정 — 실패하면 저장된 값·기본값으로 동작), `useSession`(예약 목록과 현재 곡, 브라우저에 저장), `useSearch`(검색 요청과 결과, 늦게 도착한 이전 검색 결과는 버림), `usePlayer`(플레이어 상태), `useLyrics`(지금 곡의 가사와 발음 가사, 영상별 싱크 보정 — 곡이 바뀐 뒤 늦게 도착한 답은 버림), `useLibrary`(즐겨찾기·최근 기록), `useUi`(보고 있는 탭).

@@ -197,6 +197,23 @@ test.describe('Promotion spaces [M15]', () => {
     await expect(page.locator('[data-ad-slot]')).toHaveCount(0);
   });
 
+  test('the promotions of a space take turns every "rotateSec" seconds, the first one from the start [F-M15-01]', async ({ page, admin, pageErrors }) => {
+    await presetFakeYouTube(page, {});
+    const SUMMER = { ...PROMO, id: 'summer', title: 'Summer song list' };
+    await admin.setSetting('ads.config', adsWith({ builtin: false, rotateSec: 10, slots: { search: false, queue: false, home: true }, promotions: [PROMO, SUMMER] }));
+    await page.clock.install();
+    await page.goto('/en/');
+    const home = page.getByTestId('ad-slot-home');
+    await expect(home).toHaveAttribute('data-ad-id', 'spring');
+    await page.clock.runFor(9000);
+    await expect(home).toHaveAttribute('data-ad-id', 'spring');
+    await page.clock.runFor(2000);
+    await expect(home).toHaveAttribute('data-ad-id', 'summer');
+    await page.clock.runFor(10_000);
+    await expect(home).toHaveAttribute('data-ad-id', 'spring');
+    expect(pageErrors).toEqual([]);
+  });
+
   test('the dashboard: add a promotion, a bad link is refused, the site shows it, and the change is in the history [F-M15-01][F-M14-04]', async ({ page, admin, adminSession }) => {
     void admin; // settings are reset afterwards
     await presetFakeYouTube(page, {});

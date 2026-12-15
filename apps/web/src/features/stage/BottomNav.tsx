@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { Icon, cn, type IconName } from '@gk/ui';
 import { useLocale, useT } from '@/i18n/I18nProvider';
 import { useFeature } from '@/state/config';
+import { LAYOUT_HEIGHTS, usePublishedHeight } from '@/shell/layout';
 import { useLyrics } from '@/state/lyrics';
 import { useSession } from '@/state/session';
 import { SEARCH_INPUT_ID, useUi, type StageTab } from '@/state/ui';
@@ -23,29 +24,14 @@ export function BottomNav({ tab, withDance = false }: { tab: StageTab; withDance
 
   // Reserve room at the bottom of the page (and move the toasts up) while the tabs exist.
   // Its real height (two-line labels, large system text) is published for the page, toasts and lyrics.
+  // Hidden (tablet and up) they measure 0px, the same as the stylesheet's value there.
   const navRef = useRef<HTMLElement>(null);
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute('data-bottom-nav', '1');
-    const nav = navRef.current;
-    let observer: ResizeObserver | undefined;
-    if (nav && typeof ResizeObserver !== 'undefined') {
-      const publish = () => {
-        const height = nav.getBoundingClientRect().height;
-        // Hidden (tablet and up): back to the stylesheet's value (no room kept at the bottom).
-        if (height > 0) root.style.setProperty('--gk-bottom-nav', `${Math.ceil(height)}px`);
-        else root.style.removeProperty('--gk-bottom-nav');
-      };
-      publish();
-      observer = new ResizeObserver(publish);
-      observer.observe(nav);
-    }
-    return () => {
-      observer?.disconnect();
-      root.removeAttribute('data-bottom-nav');
-      root.style.removeProperty('--gk-bottom-nav');
-    };
+    return () => root.removeAttribute('data-bottom-nav');
   }, []);
+  usePublishedHeight(navRef, LAYOUT_HEIGHTS.bottomNav);
 
   const items: Array<{ id: StageTab; icon: IconName; label: string; badge?: number; dot?: string }> = [
     { id: 'search', icon: 'search', label: t('nav.search') },

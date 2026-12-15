@@ -1,6 +1,5 @@
 'use client';
 
-import '@/features/stage/stage.css';
 import './tv.css';
 import { useEffect, useState } from 'react';
 import type { QueueEntry } from '@gk/queue';
@@ -8,14 +7,15 @@ import { Badge, Button, Notice, Panel, Spinner, useSpatialNavigation } from '@gk
 import { useT } from '@/i18n/I18nProvider';
 import { LyricsPanel } from '@/features/lyrics/LyricsPanel';
 import { LazyDancePanel as DancePanel } from '@/features/dance/LazyDancePanel';
-import { DanceToggle, NowPlayingBar, PlayerNotices, useReserverName } from '@/features/player/PlayerPanel';
+import { DanceToggle, NowPlayingBar, PlayerNotices } from '@/features/player/PlayerPanel';
+import { useReserverName } from '@/lib/reserver-name';
 import { PlayerSurface } from '@/features/player/PlayerSurface';
 import { InviteCard } from '@/features/room/InviteCard';
-import { roomClosedKey, roomErrorKey } from '@/features/room/messages';
+import { roomClosedKey, roomErrorKey } from '@/lib/room-messages';
 import { RoomButton } from '@/features/room/RoomButton';
 import { ConnectionBadge } from '@/features/room/RoomDialog';
 import { RoomRuntime } from '@/features/room/RoomRuntime';
-import { songTitle } from '@/features/search/SongCard';
+import { songTitle } from '@/components/SongCard';
 import { AppHeader, LogoMark } from '@/shell/AppHeader';
 import { useConfig, useFeature } from '@/state/config';
 import { useExternal } from '@/state/external';

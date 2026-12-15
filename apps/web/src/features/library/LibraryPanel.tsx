@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Button, EmptyState, Notice, Segmented, toast } from '@gk/ui';
 import { useT } from '@/i18n/I18nProvider';
-import { SongCard } from '@/features/search/SongCard';
+import { SongCard } from '@/components/SongCard';
 import { useLibrary } from '@/state/library';
 
 type LibraryView = 'favorites' | 'history';

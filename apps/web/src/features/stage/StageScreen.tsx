@@ -25,7 +25,7 @@ import { useRoom } from '@/state/room';
 import { useSearch } from '@/state/search';
 import { syncSessionAcrossTabs, useSession } from '@/state/session';
 import { useUi, type BrowseView } from '@/state/ui';
-import { usePublishedHeight } from '@/lib/publish-height';
+import { LAYOUT_HEIGHTS, usePublishedHeight } from '@/shell/layout';
 import { BottomNav } from './BottomNav';
 
 /**
@@ -110,7 +110,6 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
   const tab = (chosenTab === 'lyrics' && !lyricsOn) || (chosenTab === 'library' && !libraryOn) || (chosenTab === 'dance' && !danceOn) ? 'search' : chosenTab;
   const browse = (chosenBrowse === 'lyrics' && !lyricsOn) || (chosenBrowse === 'library' && !libraryOn) || (chosenBrowse === 'dance' && !danceOn) ? 'search' : chosenBrowse;
   const dance = danceOn && browse === 'dance';
-  const appRef = useRef<HTMLDivElement>(null);
   const playerRef = useRef<HTMLElement>(null);
   const configSettled = useConfig((state) => state.status !== 'loading');
   const serverUnreachable = useConfig((state) => state.status === 'unreachable');
@@ -134,19 +133,10 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
   }, [variant]);
 
   const statusRef = useRef<HTMLDivElement>(null);
-  usePublishedHeight(statusRef, '--gk-status-h');
+  usePublishedHeight(statusRef, LAYOUT_HEIGHTS.status);
 
   // The height of the video block, for panels that fill the rest of a phone screen (the lyrics).
-  useEffect(() => {
-    const app = appRef.current;
-    const player = playerRef.current;
-    if (!app || !player || typeof ResizeObserver === 'undefined') return;
-    const publish = () => app.style.setProperty('--gk-player-h', `${Math.round(player.getBoundingClientRect().height)}px`);
-    publish();
-    const observer = new ResizeObserver(publish);
-    observer.observe(player);
-    return () => observer.disconnect();
-  }, []);
+  usePublishedHeight(playerRef, LAYOUT_HEIGHTS.player);
 
   // Recommendations for the search country — asked once the country is known (not for every guess).
   useEffect(() => {
@@ -155,7 +145,6 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
 
   return (
     <div
-      ref={appRef}
       className="gk-app gk-app--fixed"
       data-testid="stage"
       data-variant={variant}

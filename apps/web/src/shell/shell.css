@@ -1,0 +1,6 @@
+/* Page header (AppHeader). With stickyFrom="tall" it stays on top once the screen is high enough. */
+@media (--gk-pin-height) {
+  .gk-app-header--tall {
+    position: sticky;
+  }
+}

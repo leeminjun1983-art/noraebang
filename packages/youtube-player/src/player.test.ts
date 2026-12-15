@@ -7,6 +7,7 @@ import {
   buildPlayerVars,
   createPlayerController,
   initialPlayerState,
+  isVideoRefused,
   loadYouTubeApi,
   mapPlayerError,
   reducePlayerState,
@@ -35,6 +36,13 @@ describe('M03 player error codes [F-M03-03]', () => {
     expect(mapPlayerError(153)).toEqual({ code: PLAYER_ERRORS.PLAYER_CONFIG_ERROR, ytCode: 153, videoUnplayable: false });
     expect(mapPlayerError(999)).toEqual({ code: PLAYER_ERRORS.PLAYER_UNKNOWN_ERROR, ytCode: 999, videoUnplayable: true });
     expect(mapPlayerError('boom')).toEqual({ code: PLAYER_ERRORS.PLAYER_UNKNOWN_ERROR, ytCode: null, videoUnplayable: true });
+  });
+
+  it('names the errors that belong to the video itself, the same for every visitor (one list for the whole app)', () => {
+    for (const ytCode of [2, 100, 101, 150]) expect(isVideoRefused(mapPlayerError(ytCode).code)).toBe(true);
+    // A browser that cannot decode the video, a page set up wrongly or a player that did not load say nothing about the video.
+    for (const ytCode of [5, 153, 999]) expect(isVideoRefused(mapPlayerError(ytCode).code)).toBe(false);
+    expect(isVideoRefused(PLAYER_ERRORS.PLAYER_API_LOAD_FAILED)).toBe(false);
   });
 });
 

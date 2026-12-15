@@ -1,7 +1,7 @@
 import type { Translator } from '@gk/i18n';
 import type { QueueEntry } from '@gk/queue';
 import { toast } from '@gk/ui';
-import { roomErrorKey } from '@/features/room/messages';
+import { roomErrorKey } from '@/lib/room-messages';
 import { restoreRemoved } from '@/state/session';
 
 /**

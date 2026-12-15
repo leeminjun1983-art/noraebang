@@ -13,8 +13,8 @@ import { useLibrary } from '@/state/library';
 import { usePrefs } from '@/state/prefs';
 import { LINK_INVALID, useSearch } from '@/state/search';
 import { LINK_INPUT_ID, SEARCH_INPUT_ID, focusField } from '@/state/ui';
-import { AdSlot } from '@/features/ads/AdSlot';
-import { PlayReserveButtons, SongCard, songTitle, useSongActions } from './SongCard';
+import { AdSlot } from '@/components/AdSlot';
+import { PlayReserveButtons, SongCard, songTitle, useSongActions } from '@/components/SongCard';
 
 function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (

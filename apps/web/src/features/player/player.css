@@ -1,0 +1,21 @@
+/*
+ * The video (PlayerSurface). Used by every screen that plays songs: the start screen, the TV and
+ * car mode, which only set their own share of the screen height (--gk-video-max).
+ *
+ * The embedded player keeps its 16:9 shape, is limited to a share of the screen height and never
+ * gets smaller than the minimum YouTube requires for embedded players (200 × 200 px).
+ */
+.gk-video-frame {
+  --gk-video-max: 40vh;
+  position: relative;
+  width: min(100%, max(calc(var(--gk-video-max) * 16 / 9), 356px));
+  min-height: 200px;
+  margin-inline: auto;
+  aspect-ratio: 16 / 9;
+  background: #000;
+}
+@supports (height: 1dvh) {
+  .gk-video-frame {
+    --gk-video-max: 40dvh;
+  }
+}

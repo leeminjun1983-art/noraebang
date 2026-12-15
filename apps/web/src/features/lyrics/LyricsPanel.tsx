@@ -17,7 +17,7 @@ import { LyricsLines, type LinesAppearance, type LinesMode } from './LyricsLines
 import { LyricsSettingsDialog } from './LyricsSettingsDialog';
 import { formatOffset, highlightColors, OFFSET_STEP_SEC, SCRIPT_LABEL, SCRIPT_SHORT } from './shared';
 import { SuggestDialog } from './SuggestDialog';
-import { useActiveLine } from './use-active-line';
+import { useActiveLine } from '@/lib/use-active-line';
 
 const LEVEL_TONE = { supported: 'success', limited: 'warning', unsupported: 'neutral', same: 'neutral' } as const;
 

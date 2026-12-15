@@ -66,7 +66,7 @@
 }
 
 /* Wide and low screens (a phone lying sideways, a car display): the video next to the controls. */
-@media (min-width: 700px) and (orientation: landscape) {
+@media (--gk-car-wide) {
   .gk-car-main {
     max-width: 90rem;
   }
@@ -79,16 +79,9 @@
 }
 
 /*
- * The video (official YouTube player). Its box is defined here because the car page does not
- * load the styles of the start screen: at least 200 × 200 px, never taller than about half the
- * screen so that the controls stay in reach.
+ * The video (official YouTube player; its box is in player/player.css): never taller than about
+ * half the screen so that the controls stay in reach.
  */
 .gk-car .gk-video-frame {
   --gk-video-max: 45vh;
-  position: relative;
-  width: min(100%, max(calc(var(--gk-video-max) * 16 / 9), 356px));
-  min-height: 200px;
-  margin-inline: auto;
-  aspect-ratio: 16 / 9;
-  background: #000;
 }

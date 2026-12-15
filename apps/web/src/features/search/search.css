@@ -1,0 +1,6 @@
+/* The search box has its own "clear" button. */
+.gk-search-input::-webkit-search-cancel-button,
+.gk-search-input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}

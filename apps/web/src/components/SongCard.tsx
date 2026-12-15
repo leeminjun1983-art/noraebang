@@ -5,7 +5,7 @@ import { formatDuration, videoThumbnailUrl, youtubeWatchUrl, type PlaybackStatus
 import { Badge, Button, Icon, cn, toast } from '@gk/ui';
 import { useT } from '@/i18n/I18nProvider';
 import type { Translator } from '@gk/i18n';
-import { roomErrorKey } from '@/features/room/messages';
+import { roomErrorKey } from '@/lib/room-messages';
 import { useFeature } from '@/state/config';
 import { useLibrary } from '@/state/library';
 import { expectExternal } from '@/state/external';

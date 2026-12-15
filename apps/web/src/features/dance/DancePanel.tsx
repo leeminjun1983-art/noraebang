@@ -7,7 +7,7 @@ import { resolveCharacter, type StageNotice } from '@gk/dance-characters';
 import type { MessageKey } from '@gk/i18n';
 import { Badge, Button, EmptyState, Icon, Notice, Segmented, SelectField, Spinner, Switch, cn } from '@gk/ui';
 import { useT } from '@/i18n/I18nProvider';
-import { useActiveLine } from '@/features/lyrics/use-active-line';
+import { useActiveLine } from '@/lib/use-active-line';
 import { useConfig, useFeature, useSkins } from '@/state/config';
 import { useDance } from '@/state/dance';
 import { useLyrics } from '@/state/lyrics';

@@ -26,8 +26,9 @@ description: 노래방 모노레포의 구조 규칙 (apps/web·admin·server, p
 
 ## 화면 코드 배치 (apps/web/src)
 
-- `app/` 경로(페이지 껍데기만), `features/<기능>/` 기능 화면, `shell/` 공통 틀, `state/` zustand 저장소, `i18n/`, `lib/`.
-- 기능끼리 서로 깊이 불러오지 말고 `state/` 또는 `packages/*`를 거칩니다.
+- `app/` 경로(페이지 껍데기만), `features/<기능>/` 기능 화면, `components/` 여러 기능이 함께 쓰는 화면 조각(노래 카드 `SongCard`, 홍보 칸 `AdSlot`), `shell/` 공통 틀(화면 크기 조건·높이 `shell/layout.ts`), `state/` zustand 저장소, `i18n/`, `lib/` 도우미.
+- 기능끼리 서로 불러오지 않습니다. 함께 쓰는 것은 `components/`·`lib/`·`state/`·`packages/*`에 둡니다. 예외는 기능을 모아 만든 화면 `stage`·`tv`·`car`·`room`뿐입니다 (`tests/unit/feature-boundaries.test.ts`가 검사).
+- 플레이어 오류 중 "이 영상 자체를 여기서 틀 수 없음"의 목록은 `@gk/youtube-player`의 `isVideoRefused` 하나만 씁니다. 관리자 재생 테스트(`playtest.ts`)는 목적이 달라 따로 판정합니다(재생 실패·알 수 없는 오류도 '거부'로 셈).
 - 공통 컴포넌트는 `@gk/ui`, 색·모양은 `@gk/themes` (`noraebang-design-system` 참고).
 
 ## 바꿀 때의 원칙

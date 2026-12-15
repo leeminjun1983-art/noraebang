@@ -1,5 +1,6 @@
 'use client';
 
+import './search.css';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { rankSuggestions, suggestKey, type SuggestCandidate } from '@gk/search/suggest';
 import { Button, Icon, cn, toast } from '@gk/ui';

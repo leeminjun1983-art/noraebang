@@ -10,7 +10,7 @@ import { AppHeader } from '@/shell/AppHeader';
 import { useConfig, useFeature } from '@/state/config';
 import { usePrefs } from '@/state/prefs';
 import { useRoom } from '@/state/room';
-import { roomClosedKey, roomErrorKey } from './messages';
+import { roomClosedKey, roomErrorKey } from '@/lib/room-messages';
 
 /** After these the invitation that brought the phone here is not offered again. */
 const USED_UP_AFTER: readonly ByeReason[] = ['ended', 'kicked', 'left', 'unauthorized'];

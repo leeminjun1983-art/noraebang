@@ -13,7 +13,7 @@ import { externalElapsed, useExternal } from '@/state/external';
 import { isDanceMode, useUi } from '@/state/ui';
 import { setRoomNotifier, setTransportHandler, useRoom, type RoomPageKind } from '@/state/room';
 import { advance, useSession } from '@/state/session';
-import { roomClosedKey, roomErrorKey } from './messages';
+import { roomClosedKey, roomErrorKey } from '@/lib/room-messages';
 import { attachMicrophone } from '@/state/microphone';
 import { createRemoteController, remotePlayerState } from './remote-controller';
 

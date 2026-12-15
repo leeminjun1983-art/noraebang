@@ -11,7 +11,7 @@ import { sendRoomCommand, useRoom, type RoomPageKind } from '@/state/room';
 import { screenDisplay } from '@/state/room-display';
 import { useSession } from '@/state/session';
 import { InviteCard, inviteUrl } from './InviteCard';
-import { roomErrorKey } from './messages';
+import { roomErrorKey } from '@/lib/room-messages';
 import { QrCode } from './QrCode';
 
 function Section({ title, children, testId }: { title: string; children: ReactNode; testId?: string }) {

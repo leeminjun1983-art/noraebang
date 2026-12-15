@@ -124,7 +124,7 @@
 }
 
 /* A narrow window (TV mode opened on a tablet or phone): one column, and the page scrolls. */
-@media (max-width: 899.98px) {
+@media (--gk-tv-narrow) {
   .gk-tv {
     height: auto;
     min-height: 100vh;
@@ -147,11 +147,22 @@
 }
 
 /* A low screen (720p TVs scaled up, or a small window): the video gives way a little more. */
-@media (min-width: 900px) and (max-height: 620px) {
+@media (--gk-tv-wide) and (--gk-tv-low) {
   .gk-tv .gk-video-frame {
     --gk-video-max: 54vh;
   }
   .gk-tv[data-lyrics='on'] .gk-video-frame {
     --gk-video-max: 40vh;
+  }
+}
+
+/*
+ * A narrow window: a control that is scrolled to (keyboard focus) stops a little clear of the edge.
+ * Nothing is pinned on the TV page, so the start screen's room for the video and tabs is not needed.
+ */
+@media (--gk-phone) {
+  .gk-tv :is(button, a, input, select, textarea, summary, [tabindex]) {
+    scroll-margin-top: 0.5rem;
+    scroll-margin-bottom: 0.5rem;
   }
 }

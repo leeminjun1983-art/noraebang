@@ -67,14 +67,14 @@
 }
 
 /* Phones: the video stays on top; the character gets a third of the screen. */
-@media (max-width: 767.98px) {
+@media (--gk-phone) {
   .gk-dance-stage {
     height: clamp(9rem, 26vh, 16rem);
   }
 }
 
 /* Wide screens: the lyrics are under the video already. */
-@media (min-width: 1280px) {
+@media (--gk-wide) {
   .gk-dance-lyrics {
     display: none;
   }

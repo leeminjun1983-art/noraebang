@@ -25,16 +25,18 @@ export function AdSlot({ slot, className }: { slot: AdSlotId; className?: string
   const items = slotItems(config, slot, { adsEnabled, locale, available });
   const provider = resolveAdProvider(config, AD_PROVIDERS, adsEnabled && config.slots[slot]);
 
-  // The promotions of a slot take turns. The first one is shown until the page has been open for `rotateSec`.
-  const [elapsed, setElapsed] = useState(0);
+  // The promotions of a slot take turns. The first one is shown until the page has been open for
+  // `rotateSec`; the slot is drawn again only when the turn changes (not every second). Turns are
+  // counted, not measured, so a timer that fires a little early cannot skip one.
+  const [turn, setTurn] = useState(0);
   const rotates = items.length > 1;
+  const rotateMs = Math.max(1, config.rotateSec) * 1000;
   useEffect(() => {
     if (!rotates) return;
-    const started = Date.now();
-    const timer = window.setInterval(() => setElapsed(Date.now() - started), 1000);
+    const timer = window.setInterval(() => setTurn((count) => count + 1), rotateMs);
     return () => window.clearInterval(timer);
-  }, [rotates]);
-  const item = pickSlotItem(items, elapsed, config.rotateSec);
+  }, [rotates, rotateMs]);
+  const item = pickSlotItem(items, turn * rotateMs, config.rotateSec);
 
   // An external provider fills a box of its own inside the slot — only one that is part of this build and configured.
   const box = useRef<HTMLDivElement>(null);
