@@ -168,7 +168,9 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
         {t('a11y.skipToContent')}
       </a>
       <RoomRuntime kind={variant} />
-      <AppHeader center={<SearchBox />} actions={<RoomButton kind={variant} />} stickyFrom="md" settingsExtra={<LibraryDataButtons />} />
+      {/* Phones: with nothing playing the header (and its search box) stays on top while the page scrolls;
+          with a song on screen the video is pinned there instead and the header scrolls away. */}
+      <AppHeader center={<SearchBox />} actions={<RoomButton kind={variant} />} stickyFrom={playing ? 'md' : 'always'} settingsExtra={<LibraryDataButtons />} />
       <RoomStatusBar />
       {serverUnreachable ? (
         // Without the server nothing but the video player works; say so where it cannot be missed.

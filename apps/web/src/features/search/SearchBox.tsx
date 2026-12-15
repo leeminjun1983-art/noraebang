@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { useFeature, useSearchCountry } from '@/state/config';
 import { useLibrary } from '@/state/library';
 import { looksLikeYouTubeLink, useSearch } from '@/state/search';
+import { useSession } from '@/state/session';
 import { SEARCH_INPUT_ID, useUi } from '@/state/ui';
 
 const MAX_SUGGESTIONS = 8;
@@ -74,6 +75,7 @@ export function SearchBox() {
   const { country } = useSearchCountry(locale);
   const searchOn = useFeature('search');
   const linkOn = useFeature('addByLink');
+  const videoOnScreen = useSession((state) => state.queue.current !== null);
   const input = useSearch((state) => state.input);
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
@@ -127,7 +129,7 @@ export function SearchBox() {
   return (
     <form
       role="search"
-      className="flex items-center gap-2"
+      className="flex items-start gap-2"
       data-testid="search-form"
       onSubmit={(event) => {
         event.preventDefault();
@@ -137,75 +139,83 @@ export function SearchBox() {
       }}
     >
       <div className="relative min-w-0 flex-1">
-        <Icon name="search" className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-muted" />
-        <input
-          ref={inputRef}
-          id={SEARCH_INPUT_ID}
-          type="search"
-          role="combobox"
-          aria-expanded={shown}
-          aria-controls={listId}
-          aria-autocomplete="list"
-          aria-activedescendant={shown && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
-          enterKeyHint="search"
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          maxLength={200}
-          value={input}
-          placeholder={placeholder}
-          aria-label={placeholder}
-          data-testid="search-input"
-          onChange={(event) => {
-            useSearch.getState().setInput(event.target.value);
-            openList();
-          }}
-          onFocus={openList}
-          // The list closes a moment later, so that a tap on a suggestion still arrives.
-          onBlur={() => {
-            if (closeTimer.current) clearTimeout(closeTimer.current);
-            closeTimer.current = setTimeout(() => setOpen(false), 150);
-          }}
-          onKeyDown={(event) => {
-            // While a Korean (or other composed) character is being typed, keys belong to the input method.
-            if (event.nativeEvent.isComposing) return;
-            if (event.key === 'Escape' && shown) {
-              event.preventDefault();
-              setOpen(false);
-            } else if (event.key === 'ArrowDown' && suggestions.length > 0) {
-              event.preventDefault();
+        <div className="relative">
+          <Icon name="search" className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-muted" />
+          <input
+            ref={inputRef}
+            id={SEARCH_INPUT_ID}
+            type="search"
+            role="combobox"
+            aria-expanded={shown}
+            aria-controls={listId}
+            aria-autocomplete="list"
+            aria-activedescendant={shown && activeIndex >= 0 ? `${listId}-${activeIndex}` : undefined}
+            enterKeyHint="search"
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            maxLength={200}
+            value={input}
+            placeholder={placeholder}
+            aria-label={placeholder}
+            data-testid="search-input"
+            onChange={(event) => {
+              useSearch.getState().setInput(event.target.value);
               openList();
-              setActiveIndex((index) => (index + 1) % suggestions.length);
-            } else if (event.key === 'ArrowUp' && shown) {
-              event.preventDefault();
-              setActiveIndex((index) => (index <= 0 ? suggestions.length - 1 : index - 1));
-            }
-          }}
-          className="gk-focusable gk-search-input min-h-11 w-full rounded-skin-pill border border-line bg-surface-alt pe-11 ps-11 text-fg placeholder:text-muted"
-        />
-        {input ? (
-          <button
-            type="button"
-            aria-label={t('search.clear')}
-            title={t('search.clear')}
-            data-testid="search-clear"
-            onClick={() => {
-              useSearch.getState().clear();
-              inputRef.current?.focus();
             }}
-            className="gk-focusable absolute end-0.5 top-1/2 inline-flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-skin-pill text-muted hover:text-fg"
-          >
-            <Icon name="close" />
-          </button>
-        ) : null}
+            onFocus={openList}
+            // The list closes a moment later, so that a tap on a suggestion still arrives.
+            onBlur={() => {
+              if (closeTimer.current) clearTimeout(closeTimer.current);
+              closeTimer.current = setTimeout(() => setOpen(false), 150);
+            }}
+            onKeyDown={(event) => {
+              // While a Korean (or other composed) character is being typed, keys belong to the input method.
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === 'Escape' && shown) {
+                event.preventDefault();
+                setOpen(false);
+              } else if (event.key === 'ArrowDown' && suggestions.length > 0) {
+                event.preventDefault();
+                openList();
+                setActiveIndex((index) => (index + 1) % suggestions.length);
+              } else if (event.key === 'ArrowUp' && shown) {
+                event.preventDefault();
+                setActiveIndex((index) => (index <= 0 ? suggestions.length - 1 : index - 1));
+              }
+            }}
+            className="gk-focusable gk-search-input min-h-11 w-full rounded-skin-pill border border-line bg-surface-alt pe-11 ps-11 text-fg placeholder:text-muted"
+          />
+          {input ? (
+            <button
+              type="button"
+              aria-label={t('search.clear')}
+              title={t('search.clear')}
+              data-testid="search-clear"
+              onClick={() => {
+                useSearch.getState().clear();
+                inputRef.current?.focus();
+              }}
+              className="gk-focusable absolute end-0 top-1/2 inline-flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-skin-pill text-muted hover:text-fg"
+            >
+              <Icon name="close" />
+            </button>
+          ) : null}
+        </div>
         <ul
           id={listId}
           role="listbox"
           aria-label={t('search.suggest.label')}
           data-testid="search-suggestions"
           hidden={!shown}
-          className="absolute inset-x-0 top-full z-40 mt-1 max-h-[60vh] overflow-y-auto rounded-skin-md border border-line bg-surface py-1 shadow-lg"
+          data-placement={videoOnScreen ? 'inline' : 'overlay'}
+          className={cn(
+            'mt-1 overflow-y-auto rounded-skin-md border border-line bg-surface py-1',
+            // While a video is on screen the list takes its own place in the page and moves the video
+            // down instead of opening over it: nothing is ever drawn over the YouTube player.
+            videoOnScreen ? 'max-h-[40vh]' : 'absolute inset-x-0 top-full z-40 max-h-[60vh] shadow-skin-md',
+          )}
         >
           {shown
             ? suggestions.map((suggestion, index) => (

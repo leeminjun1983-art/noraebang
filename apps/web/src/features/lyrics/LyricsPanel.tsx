@@ -235,7 +235,7 @@ export function LyricsPanel({ className }: { className?: string }) {
                   {guessed.length > 0 ? <p data-testid="pron-guessed">{t('pron.guessed', { words: guessed.join(', ') })}</p> : null}
                   {pair && pair.limits.length > 0 ? (
                     <details data-testid="pron-limits">
-                      <summary className="gk-focusable cursor-pointer rounded-skin-sm font-medium text-fg">{t('pron.limits.title')}</summary>
+                      <summary className="gk-focusable min-h-11 cursor-pointer rounded-skin-sm py-2.5 font-medium text-fg">{t('pron.limits.title')}</summary>
                       <ul className="ms-5 mt-1 list-disc">
                         {pair.limits.map((limit) => (
                           <li key={limit}>{t.raw(`pron.limit.${limit}`)}</li>

@@ -18,6 +18,7 @@ import { RoomRuntime } from '@/features/room/RoomRuntime';
 import { songTitle } from '@/features/search/SongCard';
 import { AppHeader, LogoMark } from '@/shell/AppHeader';
 import { useConfig, useFeature } from '@/state/config';
+import { useExternal } from '@/state/external';
 import { useLibrary } from '@/state/library';
 import { useLyrics } from '@/state/lyrics';
 import { MicIncoming } from '@/features/mic/MicIncoming';
@@ -148,7 +149,8 @@ function TvRoom() {
 
   // Playback has to be started by hand on this TV: put the focus on that button.
   useEffect(() => {
-    if (blocked) document.querySelector<HTMLElement>('[data-testid="tap-to-play"]')?.focus();
+    // No page scroll for it: the notice already fits on screen under the video (see tv.css).
+    if (blocked) document.querySelector<HTMLElement>('[data-testid="tap-to-play"]')?.focus({ preventScroll: true });
   }, [blocked]);
 
   return (
@@ -176,7 +178,9 @@ function TvRoom() {
               <NowPlayingBar entry={current}>
                 <DanceToggle />
               </NowPlayingBar>
-              <PlayerNotices entry={current} />
+              <div className="gk-tv-notices" data-testid="tv-notices">
+                <PlayerNotices entry={current} />
+              </div>
               {lyricsOn ? (
                 <div className="gk-tv-lyrics">
                   <LyricsPanel />
@@ -278,6 +282,10 @@ export function TvScreen() {
   const playing = useSession((state) => state.queue.current !== null);
   const lyricsOn = useFeature('lyrics');
   const lyricsReady = useLyrics((state) => state.status === 'ready');
+  // A message under the video needs room (see tv.css): autoplay blocked, a refused video, or the song opened on YouTube.
+  const playerNotice = usePlayer((store) => store.state.status === 'blocked' || store.state.status === 'error');
+  const externalNotice = useExternal((store) => store.active !== null);
+  const notice = phase === 'active' && playing && (playerNotice || externalNotice);
 
   useSpatialNavigation(true);
   useMediaKeys();
@@ -293,7 +301,7 @@ export function TvScreen() {
   }, []);
 
   return (
-    <div className="gk-app gk-tv" data-testid="tv" data-room={phase} data-lyrics={lyricsOn && playing && lyricsReady ? 'on' : 'off'}>
+    <div className="gk-app gk-tv" data-testid="tv" data-room={phase} data-lyrics={lyricsOn && playing && lyricsReady ? 'on' : 'off'} data-notice={notice ? 'on' : 'off'}>
       <RoomRuntime kind="tv" />
       {phase === 'active' ? <TvRoom /> : <TvStart />}
     </div>

@@ -13,16 +13,17 @@ const VARIANT: Record<ButtonVariant, string> = {
   danger: 'bg-danger text-on-danger hover:brightness-110',
 };
 
-// Minimum touch target is 44px (md and up); "sm" is for dense desktop lists only.
+// Minimum touch target is 44px (md and up). "sm" is compact for dense lists with a mouse only:
+// on a touch screen (phones, tablets, TVs with touch) it grows to the same 44px.
 const SIZE: Record<ButtonSize, string> = {
-  sm: 'min-h-9 px-3 text-sm gap-1.5',
+  sm: 'min-h-9 [@media(pointer:coarse)]:min-h-11 px-3 text-sm gap-1.5',
   md: 'min-h-11 px-4 text-base gap-2',
   lg: 'min-h-[3.25rem] px-5 text-lg gap-2.5',
   xl: 'min-h-[4.5rem] px-7 text-2xl gap-3',
 };
 
 const ICON_ONLY: Record<ButtonSize, string> = {
-  sm: 'min-h-9 min-w-9 px-0',
+  sm: 'min-h-9 min-w-9 [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11 px-0',
   md: 'min-h-11 min-w-11 px-0',
   lg: 'min-h-[3.25rem] min-w-[3.25rem] px-0',
   xl: 'min-h-[4.5rem] min-w-[4.5rem] px-0',

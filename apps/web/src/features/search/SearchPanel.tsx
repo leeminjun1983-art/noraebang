@@ -433,7 +433,7 @@ function SearchResult({ video }: { video: Video }) {
                 title={refused ? t('search.blockedHere') : undefined}
                 onClick={() => setChosen(entry.videoId)}
                 className={cn(
-                  'gk-focusable inline-flex min-h-9 items-center rounded-skin-pill border px-3 text-sm font-semibold',
+                  'gk-focusable inline-flex min-h-11 items-center rounded-skin-pill border px-3 text-sm font-semibold',
                   active ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface-alt text-fg hover:border-primary-text',
                   refused ? 'cursor-not-allowed line-through opacity-50' : '',
                 )}

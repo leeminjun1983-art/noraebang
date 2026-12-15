@@ -2,11 +2,11 @@
 
 import { useEffect } from 'react';
 import { Icon, cn, type IconName } from '@gk/ui';
-import { useT } from '@/i18n/I18nProvider';
+import { useLocale, useT } from '@/i18n/I18nProvider';
 import { useFeature } from '@/state/config';
 import { useLyrics } from '@/state/lyrics';
 import { useSession } from '@/state/session';
-import { useUi, type StageTab } from '@/state/ui';
+import { SEARCH_INPUT_ID, useUi, type StageTab } from '@/state/ui';
 
 /**
  * Bottom tabs of the phone layout (work order §3.1 "하단 탭 중심의 간단한 화면"). Larger screens
@@ -14,6 +14,7 @@ import { useUi, type StageTab } from '@/state/ui';
  */
 export function BottomNav({ tab, withDance = false }: { tab: StageTab; withDance?: boolean }) {
   const t = useT();
+  const lang = useLocale();
   const waiting = useSession((state) => state.queue.items.length);
   const libraryOn = useFeature('favorites');
   const lyricsOn = useFeature('lyrics');
@@ -46,11 +47,14 @@ export function BottomNav({ tab, withDance = false }: { tab: StageTab; withDance
                 aria-current={active ? 'page' : undefined}
                 data-testid={`nav-${item.id}`}
                 onClick={() => {
+                  // "Search" again while already searching: back to the search box, ready to type.
+                  const again = item.id === 'search' && active;
                   useUi.getState().show(item.id);
                   // Each tab starts at its top; the video (when there is one) stays on screen.
                   window.scrollTo({ top: 0 });
+                  if (again) document.getElementById(SEARCH_INPUT_ID)?.focus({ preventScroll: true });
                 }}
-                className={cn('gk-focusable flex h-16 w-full flex-col items-center justify-center gap-0.5 px-1 text-xs font-semibold', active ? 'text-primary-text' : 'text-muted hover:text-fg')}
+                className={cn('gk-focusable flex h-16 w-full flex-col items-center justify-center gap-0.5 px-0.5 text-xs font-semibold', active ? 'text-primary-text' : 'text-muted hover:text-fg')}
               >
                 <span className="relative">
                   <Icon name={item.icon} size={24} />
@@ -65,7 +69,11 @@ export function BottomNav({ tab, withDance = false }: { tab: StageTab; withDance
                     </span>
                   ) : null}
                 </span>
-                <span className="max-w-full truncate">{item.label}</span>
+                {/* Up to two lines, never cut with "…": long words (German, French, Russian, Arabic) wrap,
+                    hyphenated where the browser knows the language, broken anywhere as a last resort. */}
+                <span className="gk-nav-label max-w-full text-center leading-tight tracking-tight" lang={lang}>
+                  {item.label}
+                </span>
               </button>
             </li>
           );

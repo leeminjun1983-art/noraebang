@@ -11,6 +11,9 @@
   height: 100dvh;
   flex-direction: column;
   overflow: hidden;
+  /* Not a scroll box: moving the focus (remote, autoplay notice) must never slide the whole screen
+     up and push the video off the top. Browsers without clip keep hidden. */
+  overflow: clip;
 }
 
 .gk-tv-bar {
@@ -56,6 +59,25 @@
 }
 .gk-tv[data-lyrics='on'] .gk-video-frame {
   --gk-video-max: 42vh;
+}
+/* A message needs the viewer (autoplay blocked, video refused, opened on YouTube): the video gives
+   up some height and the lyrics step aside, so the message and its buttons fit under the video and
+   the video stays fully on screen. The words come back as soon as the song plays here. */
+.gk-tv[data-notice='on'] .gk-video-frame {
+  --gk-video-max: 48vh;
+}
+.gk-tv[data-notice='on'] .gk-tv-lyrics {
+  display: none;
+}
+
+/* The message area under the video: scrolls inside itself when it is long (alternatives). */
+.gk-tv-notices {
+  min-height: 0;
+  flex: 0 1 auto;
+  overflow-y: auto;
+}
+.gk-tv-notices:empty {
+  display: none;
 }
 
 .gk-tv-lyrics {

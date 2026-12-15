@@ -82,7 +82,7 @@ export function ToastViewport({ closeLabel }: { closeLabel: string }) {
           className={cn('pointer-events-auto flex max-w-md items-center gap-3 rounded-skin-md border bg-surface px-4 py-3 text-fg shadow-skin-lg', TONE[item.tone])}
         >
           <span className="min-w-0 flex-1 break-words">{item.message}</span>
-          <button type="button" aria-label={closeLabel} onClick={() => toast.dismiss(item.id)} className="gk-focusable -me-1 rounded-skin-pill p-1 text-muted hover:text-fg">
+          <button type="button" aria-label={closeLabel} onClick={() => toast.dismiss(item.id)} className="gk-focusable -my-2 -me-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-skin-pill text-muted hover:text-fg">
             <Icon name="close" />
           </button>
         </div>

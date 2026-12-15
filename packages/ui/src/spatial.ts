@@ -59,9 +59,26 @@ const FOCUSABLE =
 
 const KEY_DIRECTION: Record<string, Direction> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 
+/**
+ * Whether a control can be reached on screen: it has a size, is rendered (fixed controls such as
+ * a notification's close button have no offsetParent but count), and is not entirely cut away by
+ * a box that does not scroll (overflow hidden / clip). Such a control would get the focus without
+ * being seen, and scrolling it into view would slide a fixed layout such as the TV screen.
+ */
 function isVisible(el: HTMLElement): boolean {
   const rect = el.getBoundingClientRect();
-  return rect.width > 0 && rect.height > 0 && el.offsetParent !== null;
+  if (rect.width <= 0 || rect.height <= 0) return false;
+  if (el.offsetParent === null && getComputedStyle(el).position !== 'fixed') return false;
+  for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    const clipsX = style.overflowX === 'hidden' || style.overflowX === 'clip';
+    const clipsY = style.overflowY === 'hidden' || style.overflowY === 'clip';
+    if (!clipsX && !clipsY) continue;
+    const box = node.getBoundingClientRect();
+    if (clipsY && (rect.bottom <= box.top || rect.top >= box.bottom)) return false;
+    if (clipsX && (rect.right <= box.left || rect.left >= box.right)) return false;
+  }
+  return true;
 }
 
 /** Handle one keydown. Returns true when focus was moved (the caller should preventDefault). */

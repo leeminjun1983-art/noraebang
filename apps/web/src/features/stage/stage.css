@@ -232,3 +232,14 @@
     grid-template-rows: auto minmax(0, 1fr);
   }
 }
+
+/* Bottom tab labels: two lines at most, whole words when they fit (see BottomNav). */
+.gk-nav-label {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  hyphens: auto;
+  overflow-wrap: anywhere;
+}
