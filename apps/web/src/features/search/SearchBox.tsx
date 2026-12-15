@@ -8,7 +8,6 @@ import { api } from '@/lib/api';
 import { useFeature, useSearchCountry } from '@/state/config';
 import { useLibrary } from '@/state/library';
 import { looksLikeYouTubeLink, useSearch } from '@/state/search';
-import { useSession } from '@/state/session';
 import { SEARCH_INPUT_ID, useUi } from '@/state/ui';
 
 const MAX_SUGGESTIONS = 8;
@@ -69,13 +68,13 @@ function useSuggestions(input: string, enabled: boolean, country: string | null)
  * a pasted YouTube address is looked up as a link instead. While typing, matching songs are
  * suggested below the box (also by Hangul initial consonants, e.g. "ㄴㅇㅇㅈㅇ").
  */
-export function SearchBox() {
+/** `videoBelow`: the video of this screen is under the header (see the suggestion list below). */
+export function SearchBox({ videoBelow = false }: { videoBelow?: boolean }) {
   const t = useT();
   const locale = useLocale();
   const { country } = useSearchCountry(locale);
   const searchOn = useFeature('search');
   const linkOn = useFeature('addByLink');
-  const videoOnScreen = useSession((state) => state.queue.current !== null);
   const input = useSearch((state) => state.input);
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
@@ -209,12 +208,13 @@ export function SearchBox() {
           aria-label={t('search.suggest.label')}
           data-testid="search-suggestions"
           hidden={!shown}
-          data-placement={videoOnScreen ? 'inline' : 'overlay'}
+          data-placement={videoBelow ? 'inline' : 'overlay'}
           className={cn(
             'mt-1 overflow-y-auto rounded-skin-md border border-line bg-surface py-1',
-            // While a video is on screen the list takes its own place in the page and moves the video
-            // down instead of opening over it: nothing is ever drawn over the YouTube player.
-            videoOnScreen ? 'max-h-[40vh]' : 'absolute inset-x-0 top-full z-40 max-h-[60vh] shadow-skin-md',
+            // With the video of this screen under the header (phone, tablet and PC alike) the list takes
+            // its own place in the page and moves the video down instead of opening over it: nothing is
+            // ever drawn over the YouTube player, not even for a moment.
+            videoBelow ? 'max-h-[40vh]' : 'absolute inset-x-0 top-full z-40 max-h-[60vh] shadow-skin-md',
           )}
         >
           {shown

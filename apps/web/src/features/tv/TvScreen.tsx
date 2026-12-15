@@ -284,7 +284,9 @@ export function TvScreen() {
   const lyricsReady = useLyrics((state) => state.status === 'ready');
   // A message under the video needs room (see tv.css): autoplay blocked, a refused video, or the song opened on YouTube.
   const playerNotice = usePlayer((store) => store.state.status === 'blocked' || store.state.status === 'error');
-  const externalNotice = useExternal((store) => store.active !== null);
+  const currentId = useSession((state) => state.queue.current?.id ?? null);
+  // Only the song on screen counts (as in PlayerNotices): an older YouTube hand-over never shrinks the video.
+  const externalNotice = useExternal((store) => store.active !== null && store.active.entryId === currentId);
   const notice = phase === 'active' && playing && (playerNotice || externalNotice);
 
   useSpatialNavigation(true);
@@ -301,7 +303,14 @@ export function TvScreen() {
   }, []);
 
   return (
-    <div className="gk-app gk-tv" data-testid="tv" data-room={phase} data-lyrics={lyricsOn && playing && lyricsReady ? 'on' : 'off'} data-notice={notice ? 'on' : 'off'}>
+    <div
+      className="gk-app gk-tv"
+      // Browsers without overflow:clip (older TV browsers) can still scroll the screen box when the
+      // focus moves; put it straight back so the video never slides off the top.
+      onScroll={(event) => {
+        if (event.currentTarget === event.target && event.currentTarget.scrollTop !== 0 && getComputedStyle(event.currentTarget).overflowY !== 'visible') event.currentTarget.scrollTop = 0;
+      }}
+      data-testid="tv" data-room={phase} data-lyrics={lyricsOn && playing && lyricsReady ? 'on' : 'off'} data-notice={notice ? 'on' : 'off'}>
       <RoomRuntime kind="tv" />
       {phase === 'active' ? <TvRoom /> : <TvStart />}
     </div>

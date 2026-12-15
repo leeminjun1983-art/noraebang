@@ -32,9 +32,11 @@ export interface AppHeaderProps {
   homeHref?: string;
   /**
    * `md`: on phones the header scrolls away with the page (the start screen keeps the video on
-   * screen instead); from tablet size up it stays on top. Default: always on top.
+   * screen instead); from tablet size up it stays on top. `tall`: on top everywhere except a low
+   * screen (a phone on its side, under 520px high), where it would take too much of the page.
+   * Default: always on top.
    */
-  stickyFrom?: 'always' | 'md';
+  stickyFrom?: 'always' | 'md' | 'tall';
 }
 
 export function AppHeader({ center, actions, settingsExtra, homeHref, stickyFrom = 'always' }: AppHeaderProps) {
@@ -44,7 +46,7 @@ export function AppHeader({ center, actions, settingsExtra, homeHref, stickyFrom
   const close = () => setDialog(null);
 
   return (
-    <header className={cn('gk-app-header pt-safe z-30 border-b border-line bg-canvas/95 backdrop-blur', stickyFrom === 'md' ? 'md:sticky md:top-0' : 'sticky top-0')} data-testid="app-header">
+    <header className={cn('gk-app-header pt-safe z-30 border-b border-line bg-canvas/95 backdrop-blur', stickyFrom === 'md' ? 'md:sticky md:top-0' : stickyFrom === 'tall' ? 'top-0 md:sticky [@media(min-height:520px)]:sticky' : 'sticky top-0')} data-testid="app-header">
       <div className="mx-auto flex w-full max-w-[120rem] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 md:flex-nowrap md:px-5">
         <a href={homeHref ?? `/${locale}/`} className="gk-focusable order-1 flex shrink-0 items-center gap-2 rounded-skin-md" data-testid="app-logo">
           <LogoMark />

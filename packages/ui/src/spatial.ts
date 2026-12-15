@@ -65,16 +65,23 @@ const KEY_DIRECTION: Record<string, Direction> = { ArrowUp: 'up', ArrowDown: 'do
  * a box that does not scroll (overflow hidden / clip). Such a control would get the focus without
  * being seen, and scrolling it into view would slide a fixed layout such as the TV screen.
  */
-function isVisible(el: HTMLElement): boolean {
+type Clip = { x: boolean; y: boolean; box: DOMRect } | null;
+
+function isVisible(el: HTMLElement, clips: Map<Element, Clip>): boolean {
   const rect = el.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return false;
   if (el.offsetParent === null && getComputedStyle(el).position !== 'fixed') return false;
   for (let node = el.parentElement; node && node !== document.body; node = node.parentElement) {
-    const style = getComputedStyle(node);
-    const clipsX = style.overflowX === 'hidden' || style.overflowX === 'clip';
-    const clipsY = style.overflowY === 'hidden' || style.overflowY === 'clip';
-    if (!clipsX && !clipsY) continue;
-    const box = node.getBoundingClientRect();
+    let clip = clips.get(node);
+    if (clip === undefined) {
+      const style = getComputedStyle(node);
+      const x = style.overflowX === 'hidden' || style.overflowX === 'clip';
+      const y = style.overflowY === 'hidden' || style.overflowY === 'clip';
+      clip = x || y ? { x, y, box: node.getBoundingClientRect() } : null;
+      clips.set(node, clip);
+    }
+    if (!clip) continue;
+    const { x: clipsX, y: clipsY, box } = clip;
     if (clipsY && (rect.bottom <= box.top || rect.top >= box.bottom)) return false;
     if (clipsX && (rect.right <= box.left || rect.left >= box.right)) return false;
   }
@@ -106,7 +113,9 @@ export function handleSpatialKey(event: KeyboardEvent, root: ParentNode = docume
   // While a dialog is open, navigation stays inside it.
   const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"]');
   const scope: ParentNode = dialogs.length > 0 ? dialogs[dialogs.length - 1]! : root;
-  const all = Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(isVisible);
+  // One look at each box per key press (TV browsers are slow); the focused control always counts as the start.
+  const clips = new Map<Element, Clip>();
+  const all = Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el === active || isVisible(el, clips));
   if (all.length === 0) return false;
 
   if (!active || active === document.body || !all.includes(active)) {

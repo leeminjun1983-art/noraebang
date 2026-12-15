@@ -148,3 +148,23 @@ test.describe('phone', () => {
     expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
   });
 });
+
+for (const viewport of [{ width: 768, height: 1024 }, { width: 1280, height: 800 }]) {
+  test.describe(`${viewport.width}px wide`, () => {
+    test.use({ viewport });
+
+    test(`the search suggestions do not cover the video on a ${viewport.width}px screen either [F-M02-13][F-M03-05]`, async ({ page }) => {
+      await page.goto('/ko/');
+      await searchFor(page, 'arirang');
+      await page.getByTestId('search-result').first().getByTestId('play-now').click();
+      await expect(page.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
+      await page.getByTestId('search-input').fill('ar');
+      await page.getByTestId('search-input').fill('ari');
+      await expect(page.getByTestId('search-suggestion').first()).toBeVisible();
+      await expect(page.getByTestId('search-suggestions')).toHaveAttribute('data-placement', 'inline');
+      expect((await videoOnScreen(page, '[data-testid="search-suggestions"]')).covered).toBe(0);
+      await page.getByTestId('search-input').press('Escape');
+      await expect(page.getByTestId('search-suggestions')).toBeHidden();
+    });
+  });
+}
