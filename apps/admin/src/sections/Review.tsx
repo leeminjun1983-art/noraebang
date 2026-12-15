@@ -48,7 +48,16 @@ interface Pace {
   gapSeconds: number;
   doneToday: number;
   remaining: number;
+  /** When the maximum is reached: when one more video may be reviewed again. */
+  resumeAt?: number | null;
 }
+
+/** What an unattended run waits for: a place under the day's maximum, or the next part of the channels. */
+type Waiting = { reason: 'cap' | 'next' | 'budget'; until: number };
+/** How long a run waits before asking again for the next part of the channels. */
+const NEXT_CHUNK_RETRY_MS = 30 * 60 * 1000;
+/** Longest single wait: the day's maximum is asked again at least this often. */
+const CAP_POLL_MS = 10 * 60 * 1000;
 
 export interface ReviewPayload {
   provider: { configured: boolean; sample: boolean };
@@ -56,7 +65,7 @@ export interface ReviewPayload {
   lastRunAt: number | null;
   totals: Counts;
   countries: Array<Counts & { country: string; channels: number }>;
-  channels: Array<Counts & { channelId: string; title: string; country: string; gone: number; notSongs: number; lastSyncedAt: number | null; lastError: string; warning: boolean; backlogPending: boolean }>;
+  channels: Array<Counts & { channelId: string; title: string; country: string; gone: number; notSongs: number; lastSyncedAt: number | null; lastError: string; warning: boolean; backlogPending: boolean; listed?: number; end?: boolean }>;
   candidates: Array<{ channelId: string; country: string; okVideos: number }>;
 }
 
@@ -419,10 +428,88 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
   const tested = Object.keys(results).length;
   const left = videos.length - tested;
   const wasRunning = runner.running;
-  // Between two batches the player is idle while the next batch loads: the run is still on, so
-  // "Stop" stays on screen (stopping then means the next batch is not started).
+  // Between two batches the player is idle while the next batch loads, or while the run waits for
+  // the day's maximum or the next part of the channels: the run is still on, so "Stop" stays on
+  // screen (stopping then means nothing more is started).
   const [continuing, setContinuing] = useState(false);
+  const [waiting, setWaiting] = useState<Waiting | null>(null);
+  /** Every channel of the country is listed to its end and nothing is left to review. */
+  const [finished, setFinished] = useState(false);
   const active = runner.running || continuing;
+  /** Ends a wait at once (the operator pressed "Stop"). */
+  const wakeUp = useRef<() => void>(() => undefined);
+  const sleep = (ms: number) =>
+    new Promise<void>((resolve) => {
+      const timer = window.setTimeout(resolve, Math.max(0, ms));
+      wakeUp.current = () => {
+        window.clearTimeout(timer);
+        resolve();
+      };
+    });
+
+  /**
+   * After a batch: the next one, until the operator stops. When the day's maximum is reached the
+   * run waits until a place opens (results older than 24 hours no longer count) and goes on; when
+   * nothing is left, the next older part of the channels is listed (5,000 videos each) and the run
+   * goes on with it — so a device can be left on its own.
+   */
+  const carryOn = async () => {
+    setContinuing(true);
+    try {
+      while (auto.current) {
+        if (capReached.current) {
+          const fresh = await adminApi<ReviewPayload>('/review').catch(() => null);
+          if (!auto.current) break;
+          if (fresh) setPace(fresh.pace);
+          if (fresh && fresh.pace.remaining > 0) {
+            capReached.current = false;
+            setWaiting(null);
+            continue;
+          }
+          const until = fresh?.pace.resumeAt ?? Date.now() + CAP_POLL_MS;
+          setWaiting({ reason: 'cap', until });
+          await sleep(Math.min(Math.max(until - Date.now(), 30_000), CAP_POLL_MS));
+          continue;
+        }
+        const next = await load(country, skipped.current.size);
+        if (!auto.current) break;
+        if (next && next.videos.length > 0) {
+          setWaiting(null);
+          runner.start();
+          return;
+        }
+        if (next) {
+          // Nothing left here: the next older part of the channels (videos already listed are not added again).
+          const chunk = await adminApi<{ added: number; state: 'added' | 'end' | 'waiting' | 'budget' | 'failed' }>('/review/next-chunk', {
+            method: 'POST',
+            body: { country, skipped: skipped.current.size },
+          }).catch(() => null);
+          if (!auto.current) break;
+          if (chunk?.state === 'added') {
+            onRecorded();
+            continue;
+          }
+          if (chunk?.state === 'end') {
+            setFinished(true);
+            break;
+          }
+          setWaiting({ reason: chunk?.state === 'budget' ? 'budget' : 'next', until: Date.now() + NEXT_CHUNK_RETRY_MS });
+        } else {
+          // The list could not be loaded (the server restarts, the network is away): try again later.
+          setWaiting({ reason: 'next', until: Date.now() + NEXT_CHUNK_RETRY_MS });
+        }
+        await sleep(NEXT_CHUNK_RETRY_MS);
+      }
+      const stoppedHere = !auto.current;
+      auto.current = false;
+      setWaiting(null);
+      if (!stoppedHere) await load(country);
+      onRecorded();
+    } finally {
+      setContinuing(false);
+    }
+  };
+
   useEffect(() => {
     if (wasRunning) return;
     if (!auto.current) {
@@ -430,35 +517,58 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
       if (tested > 0) onRecorded();
       return;
     }
-    // The batch is through: the next one follows until nothing is left or the day's maximum is reached.
-    setContinuing(true);
-    void (async () => {
-      try {
-        const next = capReached.current ? null : await load(country, skipped.current.size);
-        if (next && next.videos.length > 0 && auto.current) {
-          runner.start();
-          return;
-        }
-        const stoppedHere = !auto.current;
-        auto.current = false;
-        if (next && !stoppedHere) await load(country);
-        onRecorded();
-      } finally {
-        setContinuing(false);
-      }
-    })();
+    void carryOn();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wasRunning]);
 
+  // Leaving the page ends the run: nothing goes on unseen in the background.
+  useEffect(
+    () => () => {
+      auto.current = false;
+      wakeUp.current();
+    },
+    [],
+  );
+
+  // The screen stays on while a run waits too (between videos the player keeps it on itself).
+  useEffect(() => {
+    if (!waiting) return;
+    let lock: { release: () => Promise<void> } | null = null;
+    let gone = false;
+    const wakeLock = (navigator as Navigator & { wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock;
+    const ask = () => {
+      if (gone || document.visibilityState !== 'visible') return;
+      wakeLock?.request('screen').then(
+        (value) => {
+          if (gone) void value.release().catch(() => undefined);
+          else lock = value;
+        },
+        () => undefined,
+      );
+    };
+    ask();
+    document.addEventListener('visibilitychange', ask);
+    return () => {
+      gone = true;
+      document.removeEventListener('visibilitychange', ask);
+      void lock?.release().catch(() => undefined);
+    };
+  }, [waiting]);
+
   const start = () => {
     setSaveError(null);
+    setFinished(false);
     auto.current = true;
     capReached.current = pace.remaining <= 0;
-    runner.start();
+    // Nothing to play right now (the day's maximum, or the list is through): the run waits and goes on by itself.
+    if (capReached.current || left === 0) void carryOn();
+    else runner.start();
   };
   const stop = () => {
     auto.current = false;
     runner.stop();
+    wakeUp.current();
+    setWaiting(null);
   };
 
   if (countries.length === 0) return null;
@@ -507,7 +617,10 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
         </p>
         {pace.remaining <= 0 ? (
           <Notice tone="warning" testId="review-queue-cap">
-            {tx('오늘 하루 최대 곡 수를 다 채웠습니다. 24시간이 지나면 다시 검수할 수 있습니다. 한도는 아래 "검수 속도"에서 바꿀 수 있습니다.', 'Today’s maximum is reached. Reviewing is possible again once 24 hours have passed. The maximum can be changed under “Review queue pace” below.')}
+            {tx(
+              '오늘 하루 최대 곡 수를 다 채웠습니다. "검수 시작"을 눌러 두면 자리가 생기는 대로(24시간 전 검수분부터) 자동으로 이어서 합니다. 한도는 아래 "검수 속도"에서 바꿀 수 있습니다.',
+              'Today’s maximum is reached. Press “Start reviewing” and the run goes on by itself as soon as places open (as results become 24 hours old). The maximum can be changed under “Review queue pace” below.',
+            )}
           </Notice>
         ) : null}
         <div className="flex flex-wrap gap-2">
@@ -516,7 +629,7 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
               {tx('멈춤', 'Stop')}
             </Button>
           ) : (
-            <Button variant="primary" icon="play" onClick={start} disabled={queueStatus !== 'ready' || left === 0 || pace.remaining <= 0} data-testid="review-queue-start">
+            <Button variant="primary" icon="play" onClick={start} disabled={queueStatus !== 'ready' || finished} data-testid="review-queue-start">
               {tested > 0 && left > 0 ? tx('이어서 검수', 'Continue') : tx('검수 시작', 'Start reviewing')}
             </Button>
           )}
@@ -548,9 +661,25 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
         {active ? (
           <Notice tone="info" testId="review-queue-running">
             {tx(
-              '검수 중입니다. 미검수 곡이 없어지거나 하루 최대에 닿을 때까지 이어서 진행합니다. 화면을 켜 두고 이 화면을 벗어나지 마세요. YouTube 광고가 나오면 그대로 두세요.',
-              'Reviewing — it goes on until nothing is unverified or the day’s maximum is reached. Keep the screen on and stay on this page. If YouTube shows an ad, leave it as it is.',
+              '검수 중입니다. 멈춤을 누를 때까지 이어서 진행합니다. 미검수 곡이 없어지면 채널의 다음 5,000곡(이미 목록에 있는 곡은 빼고)을 가져와 이어 가고, 하루 최대에 닿으면 자리가 생길 때까지 기다렸다가 이어 갑니다. 화면을 켜 두고 이 화면을 벗어나지 마세요. PC 절전 모드는 꺼 두세요. YouTube 광고가 나오면 그대로 두세요.',
+              'Reviewing — it goes on until you stop it. When nothing is unverified, the next 5,000 videos of the channels (without those already listed) are fetched; at the day’s maximum it waits for places to open and goes on. Keep the screen on and stay on this page; turn off sleep mode. If YouTube shows an ad, leave it as it is.',
             )}
+          </Notice>
+        ) : null}
+        {waiting ? (
+          <div data-testid="review-queue-waiting" data-reason={waiting.reason}>
+            <Notice tone="warning">
+              {waiting.reason === 'cap'
+                ? tx(`하루 최대에 닿아 기다리는 중입니다. ${formatDateTime(waiting.until, lang)}쯤 자동으로 이어서 합니다.`, `Waiting: the day’s maximum is reached. It goes on by itself around ${formatDateTime(waiting.until, lang)}.`)
+                : waiting.reason === 'budget'
+                  ? tx(`오늘 YouTube 사용량이 모자라 다음 곡 목록을 아직 못 가져왔습니다. ${formatDateTime(waiting.until, lang)}에 다시 시도합니다.`, `Waiting: not enough YouTube quota left today to fetch the next videos. Trying again at ${formatDateTime(waiting.until, lang)}.`)
+                  : tx(`다음 곡 목록을 기다리는 중입니다. ${formatDateTime(waiting.until, lang)}에 다시 확인합니다.`, `Waiting for the next videos. Checking again at ${formatDateTime(waiting.until, lang)}.`)}
+            </Notice>
+          </div>
+        ) : null}
+        {finished ? (
+          <Notice tone="success" testId="review-queue-finished">
+            {tx('이 나라 채널에서 더 가져올 영상이 없고(채널 끝, 또는 YouTube가 주는 목록의 끝), 남은 미검수 곡도 없습니다. 새 영상은 하루 한 번 자동으로 들어옵니다.', 'There is nothing more to fetch from this country’s channels (the end of the channel, or of what YouTube lists) and nothing is left to review. New uploads come in once a day by themselves.')}
           </Notice>
         ) : null}
         {runner.held ? (
@@ -691,6 +820,11 @@ function Channels({ data, lang, busy, act, onRegistered }: { data: ReviewPayload
                     <p className="text-sm text-muted">
                       <CountryLabel country={channel.country} lang={lang} /> · {tx(`${channel.total}곡`, `${channel.total} videos`)}
                       {channel.newToday > 0 ? ` · ${tx(`오늘 새 영상 ${channel.newToday}곡`, `${channel.newToday} new today`)}` : ''}
+                      {channel.end
+                        ? ` · ${tx('더 가져올 영상 없음 (채널 끝, 또는 YouTube가 주는 목록의 끝)', 'nothing more to fetch (the end of the channel, or of what YouTube lists)')}`
+                        : !channel.backlogPending && channel.listed
+                          ? ` · ${tx(`최신 ${channel.listed.toLocaleString()}곡까지 가져옴 (검수가 끝나면 다음 5,000곡)`, `newest ${channel.listed.toLocaleString()} listed (the next 5,000 once these are reviewed)`)}`
+                          : ''}
                       {channel.gone > 0 ? ` · ${tx(`삭제·비공개 ${channel.gone}곡 제외`, `${channel.gone} removed or private left out`)}` : ''}
                       {channel.notSongs > 0 ? ` · ${tx(`곡 번호 없는 영상(홍보 등) ${channel.notSongs}개 제외`, `${channel.notSongs} videos without a song number (announcements …) left out`)}` : ''}
                     </p>

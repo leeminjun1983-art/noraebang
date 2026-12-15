@@ -267,6 +267,14 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
       return ctx.review.queue(query.country, query.limit, query.offset);
     });
 
+    // The queue of a country ran empty: list the next older part of its channels (5,000 more each).
+    admin.post('/api/admin/review/next-chunk', { config: { rateLimit: { max: 6, timeWindow: '1 minute' } } }, async (req) => {
+      const body = parseInput(z.object({ country: z.string().regex(/^[A-Za-z]{2}$/), skipped: z.number().int().min(0).max(100_000).default(0) }), req.body);
+      const result = await ctx.review.nextChunk(body.country, body.skipped);
+      if (result.added > 0) await ctx.settings.recordAudit(ACTOR, 'review.next_chunk', body.country.toUpperCase(), { note: `${result.added} videos` });
+      return { ok: true, ...result };
+    });
+
     // What the operator's own device showed for videos of the queue, in the country it is in.
     admin.post('/api/admin/review/results', { bodyLimit: 32 * 1024 }, async (req) => {
       const body = parseInput(

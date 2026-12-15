@@ -53,9 +53,11 @@ export interface SearchProvider {
   channelTop(channelId: string, maxResults: number, signal?: AbortSignal): Promise<ProviderResult>;
   /**
    * The newest uploads of one channel, newest first (at most 5000; used by the review engine).
-   * `channelTitle` is '' when the channel does not exist.
+   * `channelTitle` is '' when the channel does not exist. With `from`, only the videos from that
+   * position on (0 = newest) are looked up — an older part of a long channel. `end` tells that the
+   * channel has no more videos after the last one returned.
    */
-  channelUploads(channelId: string, maxResults: number, signal?: AbortSignal): Promise<ProviderResult & { channelTitle: string }>;
+  channelUploads(channelId: string, maxResults: number, signal?: AbortSignal, from?: number): Promise<ProviderResult & { channelTitle: string; end?: boolean }>;
 }
 
 /**

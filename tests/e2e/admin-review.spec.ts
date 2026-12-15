@@ -156,6 +156,71 @@ test.describe('review engine in the dashboard [F-M14-12]', () => {
     }
   });
 
+  test('left on its own, a run fetches the next part of the channels, waits at the day\'s maximum, and says when everything is through [F-M14-13]', async ({ page, admin, adminSession }) => {
+    test.setTimeout(120_000);
+    const empty = { country: 'KR', total: 0, videos: [] };
+    try {
+      await admin.post('/review/channels', { channel: SAMPLE_CHANNEL, country: 'KR' });
+      await openAdmin(page, adminSession);
+      await page.getByTestId('admin-nav-review').click();
+      await expect(page.getByTestId('review-queue-total')).toHaveAttribute('data-total', '8');
+
+      // Nothing left to review: "Start" asks for the next part of the channels, and the run goes on with it.
+      await page.route('**/api/admin/review/queue**', (route) => route.fulfill({ json: empty }));
+      await page.getByTestId('review-queue-reload').click();
+      await expect(page.getByTestId('review-queue-total')).toHaveAttribute('data-total', '0');
+      const asked: unknown[] = [];
+      await page.route('**/api/admin/review/next-chunk', async (route) => {
+        asked.push(route.request().postDataJSON());
+        await page.unroute('**/api/admin/review/queue**');
+        await route.fulfill({ json: { ok: true, added: 8, state: 'added' } });
+      });
+      await page.getByTestId('review-queue-start').click();
+      await expect(page.getByTestId('review-queue-player')).toBeVisible({ timeout: 30_000 });
+      expect(asked).toEqual([{ country: 'KR', skipped: 0 }]);
+      await page.getByTestId('review-queue-stop').click();
+      await expect(page.getByTestId('review-queue-start')).toBeVisible();
+      await page.unroute('**/api/admin/review/next-chunk');
+
+      // The channels have nothing more yet: the run waits (with "Stop" on screen) and says when it looks again.
+      await page.route('**/api/admin/review/queue**', (route) => route.fulfill({ json: empty }));
+      await page.route('**/api/admin/review/next-chunk', (route) => route.fulfill({ json: { ok: true, added: 0, state: 'waiting' } }));
+      await page.getByTestId('review-queue-reload').click();
+      await page.getByTestId('review-queue-start').click();
+      await expect(page.getByTestId('review-queue-waiting')).toHaveAttribute('data-reason', 'next');
+      await expect(page.getByTestId('review-queue-stop')).toBeVisible();
+      await page.getByTestId('review-queue-stop').click();
+      await expect(page.getByTestId('review-queue-waiting')).toHaveCount(0);
+      await expect(page.getByTestId('review-queue-start')).toBeVisible();
+
+      // Every channel is read to its end and reviewed: said so, and there is nothing to start.
+      await page.route('**/api/admin/review/next-chunk', (route) => route.fulfill({ json: { ok: true, added: 0, state: 'end' } }));
+      await page.getByTestId('review-queue-start').click();
+      await expect(page.getByTestId('review-queue-finished')).toBeVisible();
+      await expect(page.getByTestId('review-queue-start')).toBeDisabled();
+      await page.unroute('**/api/admin/review/next-chunk');
+      await page.unroute('**/api/admin/review/queue**');
+
+      // The day's maximum is reached: "Start" waits until a place opens, and says when.
+      const resumeAt = Date.now() + 3 * 3_600_000;
+      await page.route('**/api/admin/review', async (route) => {
+        const body = (await (await route.fetch()).json()) as { pace: Record<string, unknown> };
+        await route.fulfill({ json: { ...body, pace: { ...body.pace, doneToday: 5000, remaining: 0, resumeAt } } });
+      });
+      await page.reload();
+      await expect(page.getByTestId('review-queue-cap')).toBeVisible();
+      await expect(page.getByTestId('review-queue-start')).toBeEnabled();
+      await page.getByTestId('review-queue-start').click();
+      await expect(page.getByTestId('review-queue-waiting')).toHaveAttribute('data-reason', 'cap');
+      await expect(page.getByTestId('review-queue-player')).toBeHidden();
+      await page.getByTestId('review-queue-stop').click();
+      await expect(page.getByTestId('review-queue-waiting')).toHaveCount(0);
+    } finally {
+      await admin.delete(`/review/channels/${SAMPLE_CHANNEL}`).catch(() => undefined);
+      await admin.post('/playback/clear', {}).catch(() => undefined);
+    }
+  });
+
   test('the fields of the review engine and the playback test show where the keyboard is [F-M14-12]', async ({ page, adminSession }) => {
     await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-review').click();

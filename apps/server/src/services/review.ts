@@ -36,6 +36,8 @@ export interface ReviewChannel {
   lastError: string;
   /** How many of the newest videos the back-catalog reading asked for (0: only the first reading so far). */
   depth: number;
+  /** The whole channel is listed: there are no older videos to read. */
+  end: boolean;
 }
 
 export interface ReviewVideo {
@@ -91,6 +93,8 @@ export interface ReviewPace {
   /** Operator results of the last 24 hours. */
   doneToday: number;
   remaining: number;
+  /** When the maximum is reached: the time one more video may be reviewed again (null otherwise). */
+  resumeAt: number | null;
 }
 
 export interface ReviewDashboard {
@@ -99,7 +103,7 @@ export interface ReviewDashboard {
   lastRunAt: number | null;
   totals: ReviewCounts;
   countries: Array<ReviewCounts & { country: string; channels: number }>;
-  channels: Array<ReviewCounts & { channelId: string; title: string; country: string; gone: number; notSongs: number; lastSyncedAt: number | null; lastError: string; warning: boolean; backlogPending: boolean }>;
+  channels: Array<ReviewCounts & { channelId: string; title: string; country: string; gone: number; notSongs: number; lastSyncedAt: number | null; lastError: string; warning: boolean; backlogPending: boolean; listed: number; end: boolean }>;
   /** Channels whose videos played for visitors and that are not registered yet. */
   candidates: Array<{ channelId: string; country: string; okVideos: number }>;
 }
@@ -131,6 +135,12 @@ export const REVIEW_RECHECK_EVERY_MS = DAY;
 export const REVIEW_INITIAL_VIDEOS = 200;
 /** The back catalog: this many of the newest videos are listed by the first run after registering. */
 export const REVIEW_BACKLOG_VIDEOS = 5000;
+/** Older videos listed in one go once every listed video of a channel was reviewed. */
+export const REVIEW_CHUNK_VIDEOS = 5000;
+/** A chunk is read from a little before where the last one ended: removed videos move older ones up. */
+const CHUNK_OVERLAP = 200;
+/** Videos without a verdict (an ad, a slow network) do not hold the next chunk back when asked for. */
+const CHUNK_SKIPPED_MAX = 500;
 /** Back catalogs read in one run (each costs about 200 quota units). */
 const BACKLOGS_PER_RUN = 3;
 export const REVIEW_DAILY_VIDEOS = 50;
@@ -138,7 +148,8 @@ const RECHECK_PER_RUN = 1000;
 /** Provider data (titles …) that could not be refreshed for this long is deleted. */
 export const REVIEW_STALE_AFTER_MS = 30 * DAY;
 export const REVIEW_MAX_CHANNELS = 200;
-const MAX_VIDEOS = 60_000;
+/** Every registered channel together (a large karaoke channel alone has about 78,000 videos). */
+const MAX_VIDEOS = 100_000;
 const RUN_EVERY_MS = HOUR;
 /** A channel is flagged once this many of its videos were refused and more were refused than verified. */
 const WARNING_MIN_REFUSED = 3;
@@ -189,7 +200,7 @@ export class ReviewService {
   async load(): Promise<void> {
     const { db } = this.deps;
     const [channels, videos, results] = await Promise.all([
-      db.query('SELECT channel_id, title, country, added_at, last_synced_at, last_error, depth FROM review_channels'),
+      db.query('SELECT channel_id, title, country, added_at, last_synced_at, last_error, depth, catalog_end FROM review_channels'),
       db.query('SELECT video_id, channel_id, title, duration_sec, embeddable, blocked_in, allowed_in, live, added_at, initial, rank, checked_at, gone_at, version, song_key, catalog FROM review_videos'),
       db.query('SELECT video_id, country, verdict, source, code, at FROM review_results'),
     ]);
@@ -206,6 +217,7 @@ export class ReviewService {
         lastSyncedAt: time(row.last_synced_at),
         lastError: String(row.last_error ?? ''),
         depth: Number(row.depth) || 0,
+        end: row.catalog_end === true,
       });
     }
     for (const row of videos) {
@@ -346,9 +358,17 @@ export class ReviewService {
   async pace(): Promise<ReviewPace> {
     const { dailyMax, gapSeconds } = await this.deps.config();
     const since = this.deps.now() - DAY;
-    let doneToday = 0;
-    for (const result of this.results.values()) if (result.source === 'operator' && result.at > since) doneToday += 1;
-    return { dailyMax, gapSeconds, doneToday, remaining: Math.max(0, dailyMax - doneToday) };
+    const times: number[] = [];
+    for (const result of this.results.values()) if (result.source === 'operator' && result.at > since) times.push(result.at);
+    const doneToday = times.length;
+    const remaining = Math.max(0, dailyMax - doneToday);
+    // The window is the last 24 hours: a place opens when the oldest results in it are a day old.
+    let resumeAt: number | null = null;
+    if (remaining <= 0 && times.length > 0) {
+      times.sort((a, b) => a - b);
+      resumeAt = times[Math.min(times.length - 1, doneToday - dailyMax)]! + DAY;
+    }
+    return { dailyMax, gapSeconds, doneToday, remaining, resumeAt };
   }
 
   // ---- channels --------------------------------------------------------------------------------
@@ -356,9 +376,9 @@ export class ReviewService {
   private async saveChannel(channel: ReviewChannel): Promise<void> {
     this.channels.set(channel.channelId, channel);
     await this.deps.db.query(
-      `INSERT INTO review_channels (channel_id, title, country, added_at, last_synced_at, last_error, depth) VALUES ($1, $2, $3, $4, $5, $6, $7)
-       ON CONFLICT (channel_id) DO UPDATE SET title = EXCLUDED.title, country = EXCLUDED.country, last_synced_at = EXCLUDED.last_synced_at, last_error = EXCLUDED.last_error, depth = EXCLUDED.depth`,
-      [channel.channelId, channel.title, channel.country, new Date(channel.addedAt), channel.lastSyncedAt ? new Date(channel.lastSyncedAt) : null, channel.lastError, channel.depth],
+      `INSERT INTO review_channels (channel_id, title, country, added_at, last_synced_at, last_error, depth, catalog_end) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (channel_id) DO UPDATE SET title = EXCLUDED.title, country = EXCLUDED.country, last_synced_at = EXCLUDED.last_synced_at, last_error = EXCLUDED.last_error, depth = EXCLUDED.depth, catalog_end = EXCLUDED.catalog_end`,
+      [channel.channelId, channel.title, channel.country, new Date(channel.addedAt), channel.lastSyncedAt ? new Date(channel.lastSyncedAt) : null, channel.lastError, channel.depth, channel.end],
     );
   }
 
@@ -469,11 +489,119 @@ export class ReviewService {
         rows.push(this.merge(raw, channel.channelId, rank, initial));
       }
       await this.saveVideos(rows);
-      await this.saveChannel({ ...channel, title: answer.value.channelTitle || channel.title, lastSyncedAt: now(), lastError: '', depth });
+      // The back catalog reached the oldest video: there is nothing older to read later.
+      const end = channel.end || (mode === 'backlog' && answer.value.end === true);
+      await this.saveChannel({ ...channel, title: answer.value.channelTitle || channel.title, lastSyncedAt: now(), lastError: '', depth, end });
     } catch (error) {
       await this.saveChannel({ ...channel, lastError: error instanceof AppError ? error.code : 'failed' });
     }
     return added;
+  }
+
+  /**
+   * The next older part of a long channel: `REVIEW_CHUNK_VIDEOS` more, behind the ones listed.
+   * Videos already listed are not added again (only their details are refreshed). Returns how many
+   * videos were added, or why nothing was read.
+   */
+  private async readChunk(channel: ReviewChannel): Promise<number | 'budget' | 'failed'> {
+    const { search } = this.deps;
+    const from = Math.max(0, channel.depth - CHUNK_OVERLAP);
+    const to = channel.depth + REVIEW_CHUNK_VIDEOS;
+    // One unit per page of 50 up to the end of the chunk, one per 50 videos looked up, one for the channel.
+    const cost = search.providerInfo.videosCost * (Math.ceil(to / 50) + Math.ceil((to - from) / 50) + 1);
+    try {
+      const answer = await search.direct(cost, (provider) => provider.channelUploads(channel.channelId, to, undefined, from));
+      if (!answer.ok) {
+        await this.saveChannel({ ...channel, lastError: answer.reason });
+        return answer.reason === 'budget' ? 'budget' : 'failed';
+      }
+      const rows: ReviewVideo[] = [];
+      let room = MAX_VIDEOS - this.videos.size;
+      let added = 0;
+      let full = false;
+      for (const [index, raw] of answer.value.videos.entries()) {
+        if (!this.videos.has(raw.videoId)) {
+          if (room <= 0) {
+            full = true;
+            break;
+          }
+          room -= 1;
+          added += 1;
+        }
+        // Older than everything listed so far: old stock, not new uploads.
+        rows.push(this.merge(raw, channel.channelId, from + index, true));
+      }
+      await this.saveVideos(rows);
+      await this.saveChannel({
+        ...channel,
+        title: answer.value.channelTitle || channel.title,
+        lastError: full ? 'list_full' : '',
+        depth: full ? channel.depth : to,
+        end: !full && answer.value.end === true,
+      });
+      return added;
+    } catch (error) {
+      await this.saveChannel({ ...channel, lastError: error instanceof AppError ? error.code : 'failed' });
+      return 'failed';
+    }
+  }
+
+  /** Unverified videos of a channel in its own country. */
+  private unverifiedOf(channel: ReviewChannel): number {
+    let count = 0;
+    for (const video of this.videos.values()) if (video.channelId === channel.channelId && this.stateOf(video, channel.country) === 'unverified') count += 1;
+    return count;
+  }
+
+  /**
+   * May the next older part of this channel be listed? Only once its back catalog was read, when
+   * the channel has more, nothing listed waits for review (up to `skipped` videos the operator's
+   * device could not judge), the list has room, and the channel is not flagged for refusals.
+   */
+  private chunkDue(channel: ReviewChannel, skipped = 0): boolean {
+    if (channel.lastSyncedAt === null || channel.end || channel.depth < REVIEW_BACKLOG_VIDEOS) return false;
+    if (channel.lastError === 'list_full' || this.videos.size >= MAX_VIDEOS) return false;
+    if (this.flagged(channel)) return false;
+    return this.unverifiedOf(channel) <= Math.min(skipped, CHUNK_SKIPPED_MAX);
+  }
+
+  /** More refused than verified (and at least a few refused): no more of this channel by itself. */
+  private flagged(channel: ReviewChannel): boolean {
+    let verified = 0;
+    let refused = 0;
+    for (const video of this.videos.values()) {
+      if (video.channelId !== channel.channelId) continue;
+      const state = this.stateOf(video, channel.country);
+      if (state === 'verified') verified += 1;
+      else if (state === 'refused') refused += 1;
+    }
+    return refused >= WARNING_MIN_REFUSED && refused > verified;
+  }
+
+  /**
+   * The operator's queue of a country ran empty: list the next older part of its channels now
+   * (not waiting for the hourly run). `skipped` is how many videos this device could not judge.
+   */
+  nextChunk(country: string, skipped = 0): Promise<{ added: number; state: 'added' | 'end' | 'waiting' | 'budget' | 'failed' }> {
+    return this.serial(async () => {
+      await this.ready();
+      const where = country.toUpperCase();
+      const mine = [...this.channels.values()].filter((channel) => channel.country === where);
+      if (mine.length > 0 && mine.every((channel) => channel.end)) return { added: 0, state: 'end' as const };
+      const due = mine.filter((channel) => this.chunkDue(channel, skipped));
+      if (due.length === 0) return { added: 0, state: 'waiting' as const };
+      let added = 0;
+      let problem: 'budget' | 'failed' | null = null;
+      for (const channel of due.slice(0, BACKLOGS_PER_RUN)) {
+        const result = await this.readChunk(channel);
+        if (typeof result === 'number') added += result;
+        else problem = result;
+      }
+      if (added > 0) return { added, state: 'added' as const };
+      if (problem) return { added: 0, state: problem };
+      // Read, but every video was listed already: the channel may have ended there.
+      return { added: 0, state: mine.every((channel) => this.channels.get(channel.channelId)?.end) ? ('end' as const) : ('waiting' as const) };
+    });
   }
 
   /** Register a channel for a country and list its newest videos. */
@@ -486,7 +614,7 @@ export class ReviewService {
         throw new AppError(REVIEW_ERRORS.REVIEW_TOO_MANY_CHANNELS, `At most ${REVIEW_MAX_CHANNELS} channels can be registered`, { module: 'M14', status: 400 });
       }
       if (!search.providerInfo.configured) throw new AppError(REVIEW_ERRORS.REVIEW_PROVIDER_UNAVAILABLE, 'The search provider is not connected', { module: 'M14', status: 503 });
-      const channel: ReviewChannel = known ? { ...known, country: input.country.toUpperCase() } : { channelId: input.channelId, title: '', country: input.country.toUpperCase(), addedAt: now(), lastSyncedAt: null, lastError: '', depth: 0 };
+      const channel: ReviewChannel = known ? { ...known, country: input.country.toUpperCase() } : { channelId: input.channelId, title: '', country: input.country.toUpperCase(), addedAt: now(), lastSyncedAt: null, lastError: '', depth: 0, end: false };
       await this.saveChannel(channel);
       await this.syncChannel(channel, REVIEW_INITIAL_VIDEOS, 'register');
       const stored = this.channels.get(input.channelId)!;
@@ -569,6 +697,9 @@ export class ReviewService {
       // Back catalogs: a few channels per run, so one run never uses up the day's quota.
       const waiting = [...this.channels.values()].filter((channel) => channel.lastSyncedAt !== null && channel.depth < REVIEW_BACKLOG_VIDEOS);
       for (const channel of waiting.slice(0, BACKLOGS_PER_RUN)) newVideos += await this.syncChannel(channel, REVIEW_BACKLOG_VIDEOS, 'backlog');
+      // Channels whose listed videos are all reviewed: their next older part (one per run).
+      const due = [...this.channels.values()].find((channel) => this.chunkDue(channel));
+      if (due) await this.readChunk(due);
       try {
         await this.recheck();
       } catch {
@@ -628,7 +759,7 @@ export class ReviewService {
     const channels = [...this.channels.values()]
       .map((channel) => {
         const counts = perChannel.get(channel.channelId)!;
-        return { ...counts, channelId: channel.channelId, title: channel.title, country: channel.country, lastSyncedAt: channel.lastSyncedAt, lastError: channel.lastError, warning: counts.refused >= WARNING_MIN_REFUSED && counts.refused > counts.verified, backlogPending: channel.depth < REVIEW_BACKLOG_VIDEOS };
+        return { ...counts, channelId: channel.channelId, title: channel.title, country: channel.country, lastSyncedAt: channel.lastSyncedAt, lastError: channel.lastError, warning: counts.refused >= WARNING_MIN_REFUSED && counts.refused > counts.verified, backlogPending: channel.depth < REVIEW_BACKLOG_VIDEOS, listed: channel.depth, end: channel.end };
       })
       .sort((a, b) => a.country.localeCompare(b.country) || b.total - a.total);
     const byCountry = new Map<string, ReviewCounts & { country: string; channels: number }>();

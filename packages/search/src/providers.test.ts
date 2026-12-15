@@ -158,7 +158,7 @@ describe('M02 YouTube provider: requests', () => {
 
     // A channel that does not exist: one call, nothing listed.
     const none = fakeFetch([{ body: { items: [] } }]);
-    expect(await createYouTubeProvider({ apiKey: KEY, fetch: none.fetchImpl }).channelUploads('UCnone', 50)).toEqual({ videos: [], units: 1, channelTitle: '' });
+    expect(await createYouTubeProvider({ apiKey: KEY, fetch: none.fetchImpl }).channelUploads('UCnone', 50)).toEqual({ videos: [], units: 1, channelTitle: '', end: true });
     expect(none.calls).toHaveLength(1);
   });
 

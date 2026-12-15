@@ -298,6 +298,13 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE review_videos ADD COLUMN catalog text NOT NULL DEFAULT '';
     `,
   },
+  {
+    id: '011_review_catalog_end',
+    sql: `
+      -- The whole channel is listed (its older videos are read 5,000 at a time until the end).
+      ALTER TABLE review_channels ADD COLUMN catalog_end boolean NOT NULL DEFAULT false;
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

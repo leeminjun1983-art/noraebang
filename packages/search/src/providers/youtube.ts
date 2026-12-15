@@ -290,8 +290,10 @@ export function createYouTubeProvider(options: YouTubeProviderOptions): SearchPr
       return { videos: details.videos, units: units + details.units };
     },
 
-    async channelUploads(channelId: string, maxResults: number, signal?: AbortSignal): Promise<ProviderResult & { channelTitle: string }> {
-      const want = clamp(Math.floor(maxResults) || 50, 1, 5000);
+    async channelUploads(channelId: string, maxResults: number, signal?: AbortSignal, from = 0): Promise<ProviderResult & { channelTitle: string; end: boolean }> {
+      // The list is paged from the newest; an older part costs the pages in front of it (1 unit each).
+      const want = clamp(Math.floor(maxResults) || 50, 1, 100_000);
+      const skip = clamp(Math.floor(from) || 0, 0, want - 1);
       // The channel's "uploads" playlist is named by the channel itself (channels.list, 1 unit).
       const channel = await call('channels', 'channels.list', YOUTUBE_UNIT_COST.videosList, { part: 'snippet,contentDetails', id: channelId, fields: 'items(snippet(title),contentDetails(relatedPlaylists(uploads)))' }, signal);
       let units = channel.units;
@@ -300,9 +302,10 @@ export function createYouTubeProvider(options: YouTubeProviderOptions): SearchPr
       const channelTitle = isObject(item) && isObject(item.snippet) ? text(item.snippet.title, 200) : '';
       const related = isObject(item) && isObject(item.contentDetails) && isObject(item.contentDetails.relatedPlaylists) ? item.contentDetails.relatedPlaylists : null;
       const playlistId = related && typeof related.uploads === 'string' ? related.uploads : '';
-      if (!playlistId) return { videos: [], units, channelTitle };
+      if (!playlistId) return { videos: [], units, channelTitle, end: true };
       const ids: string[] = [];
       let pageToken: string | null = null;
+      let end = false;
       while (ids.length < want) {
         const params: Record<string, string> = { part: 'contentDetails', playlistId, maxResults: '50', fields: 'nextPageToken,items(contentDetails(videoId))' };
         if (pageToken) params.pageToken = pageToken;
@@ -315,11 +318,14 @@ export function createYouTubeProvider(options: YouTubeProviderOptions): SearchPr
           if (typeof id === 'string' && !ids.includes(id)) ids.push(id);
         }
         pageToken = typeof found.body.nextPageToken === 'string' ? found.body.nextPageToken : null;
-        if (!pageToken || items.length === 0) break;
+        if (!pageToken || items.length === 0) {
+          end = true;
+          break;
+        }
       }
-      if (ids.length === 0) return { videos: [], units, channelTitle };
-      const details = await fetchDetails(ids.slice(0, want), signal);
-      return { videos: details.videos, units: units + details.units, channelTitle };
+      if (ids.length <= skip) return { videos: [], units, channelTitle, end };
+      const details = await fetchDetails(ids.slice(skip, want), signal);
+      return { videos: details.videos, units: units + details.units, channelTitle, end };
     },
   };
 }

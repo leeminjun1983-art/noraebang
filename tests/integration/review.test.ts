@@ -232,6 +232,53 @@ describe('review engine [F-M14-12]', () => {
     expect(await s.ctx.review.run()).toEqual({ channels: 0, newVideos: 0 });
   });
 
+  it('once every listed video is reviewed, the next 5,000 older ones are listed — none twice — until the channel ends [F-M14-13]', async () => {
+    const clock = { now: Date.parse('2026-12-14T00:00:00Z') };
+    const videos = many(10_300);
+    const { admin, dashboard, queue, server: s } = await start(videos, clock);
+    expect((await admin({ method: 'PUT', url: '/api/admin/settings/review.config', payload: { value: { dailyMax: 10_000, gapSeconds: 2 } } })).statusCode).toBe(200);
+    await admin({ method: 'POST', url: '/api/admin/review/channels', payload: { channel: CHANNEL, country: 'KR' } });
+    clock.now += 3_600_000;
+    await s.ctx.review.run();
+    expect((await dashboard()).channels[0]).toMatchObject({ total: 5000, listed: 5000, end: false, backlogPending: false });
+
+    const verify = async (ids: string[]) => {
+      for (let i = 0; i < ids.length; i += 200) {
+        const answer = await admin({ method: 'POST', url: '/api/admin/review/results', payload: { country: 'KR', results: ids.slice(i, i + 200).map((videoId) => ({ videoId, verdict: 'verified' })) } });
+        expect(answer.statusCode, answer.body).toBe(200);
+      }
+    };
+    const nextChunk = async (skipped = 0) => (await admin({ method: 'POST', url: '/api/admin/review/next-chunk', payload: { country: 'KR', skipped } })).json() as { added: number; state: string };
+
+    // Not before the listed ones are reviewed.
+    expect(await nextChunk()).toEqual({ ok: true, added: 0, state: 'waiting' });
+    await verify(videos.slice(0, 5000).map((video) => video.videoId));
+    clock.now += 3_600_000;
+    // The hourly run lists the next part by itself.
+    await s.ctx.review.run();
+    let view = await dashboard();
+    expect(view.channels[0]).toMatchObject({ total: 10_000, listed: 10_000, end: false, verified: 5000, unverified: 5000 });
+    // Only the new part waits for review: nothing reviewed comes back, nothing is listed twice.
+    const open = await queue('KR');
+    expect(open.total).toBe(5000);
+    expect(open.videos.every((video) => Number(video.videoId.slice(6)) >= 5000)).toBe(true);
+    expect(open.videos.some((video) => video.isNew)).toBe(false);
+
+    // The operator's device could not judge 3 videos: asked for, the next part comes anyway.
+    await verify(videos.slice(5000, 9997).map((video) => video.videoId));
+    expect(await nextChunk(2)).toEqual({ ok: true, added: 0, state: 'waiting' });
+    expect(await nextChunk(3)).toEqual({ ok: true, added: 300, state: 'added' });
+    view = await dashboard();
+    expect(view.channels[0]).toMatchObject({ total: 10_300, end: true, unverified: 303 });
+    expect(new Set((await s.ctx.review.catalog('Bulk Review Song', 20_000)).map((video) => video.videoId)).size).toBe(10_300);
+
+    // The end of the channel is kept across a restart: nothing more is asked for.
+    await s.ctx.review.load();
+    expect((await dashboard()).channels[0]).toMatchObject({ end: true });
+    await verify(videos.slice(9997).map((video) => video.videoId));
+    expect(await nextChunk()).toEqual({ ok: true, added: 0, state: 'end' });
+  }, 120_000);
+
   it('takes no more operator results than the daily maximum of the settings [F-M14-13]', async () => {
     const clock = { now: Date.parse('2026-12-14T00:00:00Z') };
     const videos = many(120);
@@ -241,12 +288,14 @@ describe('review engine [F-M14-12]', () => {
     for (const value of [{ dailyMax: 99 }, { dailyMax: 10_001 }, { gapSeconds: 0 }, { gapSeconds: 31 }]) {
       expect((await admin({ method: 'PUT', url: '/api/admin/settings/review.config', payload: { value } })).statusCode, JSON.stringify(value)).toBe(400);
     }
-    expect((await dashboard()).pace).toEqual({ dailyMax: 100, gapSeconds: 5, doneToday: 0, remaining: 100 });
+    expect((await dashboard()).pace).toEqual({ dailyMax: 100, gapSeconds: 5, doneToday: 0, remaining: 100, resumeAt: null });
 
     const send = async (from: number, to: number) =>
       (await admin({ method: 'POST', url: '/api/admin/review/results', payload: { country: 'KR', results: videos.slice(from, to).map((video) => ({ videoId: video.videoId, verdict: 'verified' })) } })).json() as { stored: number; pace: { remaining: number } };
     expect(await send(0, 90)).toMatchObject({ stored: 90, pace: { remaining: 10 } });
     expect(await send(90, 120)).toMatchObject({ stored: 10, pace: { remaining: 0 } });
+    // The page waits and goes on by itself: a place opens when the oldest results are a day old.
+    expect((await dashboard()).pace.resumeAt).toBe(clock.now + DAY);
     expect(await send(100, 120)).toMatchObject({ stored: 0, pace: { remaining: 0 } });
     expect((await dashboard()).countries[0]).toMatchObject({ verified: 100, unverified: 20 });
 

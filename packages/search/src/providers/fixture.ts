@@ -102,14 +102,16 @@ export function createFixtureProvider(options: FixtureProviderOptions = {}): Sea
       return { videos: list.slice(0, clamp(Math.floor(maxResults) || 50, 1, 100)).map(strip), units: YOUTUBE_UNIT_COST.searchList + YOUTUBE_UNIT_COST.videosList };
     },
 
-    async channelUploads(channelId: string, maxResults: number): Promise<ProviderResult & { channelTitle: string }> {
+    async channelUploads(channelId: string, maxResults: number, _signal?: AbortSignal, from = 0): Promise<ProviderResult & { channelTitle: string; end: boolean }> {
       // The catalog is read at every call, so a test can "upload" a video by adding it to the list.
       const list = catalog.filter((video) => video.channelId === channelId);
       report('channels.list', YOUTUBE_UNIT_COST.videosList, true);
-      if (list.length === 0) return { videos: [], units: YOUTUBE_UNIT_COST.videosList, channelTitle: '' };
+      if (list.length === 0) return { videos: [], units: YOUTUBE_UNIT_COST.videosList, channelTitle: '', end: true };
       report('playlistItems.list', YOUTUBE_UNIT_COST.videosList, true);
       report('videos.list', YOUTUBE_UNIT_COST.videosList, true);
-      return { videos: list.slice(0, clamp(Math.floor(maxResults) || 50, 1, 5000)).map(strip), units: 3 * YOUTUBE_UNIT_COST.videosList, channelTitle: list[0]!.channelTitle };
+      const want = clamp(Math.floor(maxResults) || 50, 1, 100_000);
+      const skip = Math.max(0, Math.floor(from) || 0);
+      return { videos: list.slice(skip, want).map(strip), units: 3 * YOUTUBE_UNIT_COST.videosList, channelTitle: list[0]!.channelTitle, end: list.length <= want };
     },
   };
 }
