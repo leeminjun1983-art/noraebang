@@ -138,10 +138,11 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
   // The height of the video block, for panels that fill the rest of a phone screen (the lyrics).
   usePublishedHeight(playerRef, LAYOUT_HEIGHTS.player);
 
-  // Recommendations for the search country — asked once the country is known (not for every guess).
+  // Recommendations for the search country, quick searches in the screen language — asked once the
+  // country is known (not for every guess).
   useEffect(() => {
-    if (configSettled && prefsReady && searchOn) void useSearch.getState().loadHome(country);
-  }, [configSettled, prefsReady, searchOn, country]);
+    if (configSettled && prefsReady && searchOn) void useSearch.getState().loadHome(country, locale);
+  }, [configSettled, prefsReady, searchOn, country, locale]);
 
   return (
     <div

@@ -305,6 +305,23 @@ describe('M02 search API with the sample catalog', () => {
     expect((await get(server, '/api/search/home?country=KOREA')).status).toBe(400);
   });
 
+  it('the quick searches follow the screen language; the country keeps its own list when it is in that language [F-M02-09]', async () => {
+    const s = (server = await createTestServer());
+    const quick = async (query: string) => (await get<{ quickSearches: string[]; popular: Video[] }>(s, `/api/search/home?${query}`)).body;
+    // Korean screen in the US: the Korean list, the songs of the US.
+    expect((await quick('country=US&lang=ko')).quickSearches).toEqual(expect.arrayContaining(['발라드', '트로트']));
+    // English screen in Korea: the English list.
+    expect((await quick('country=KR&lang=en')).quickSearches).toEqual(expect.arrayContaining(['pop hits']));
+    // Spanish screen in Mexico: Mexico's own Spanish list, not Spain's.
+    expect((await quick('country=MX&lang=es')).quickSearches).toEqual(expect.arrayContaining(['rancheras']));
+    expect((await quick('country=KR&lang=ko')).quickSearches).toEqual(expect.arrayContaining(['발라드']));
+    // A language without a list of its own: the English one. An unknown language: the country's list.
+    expect((await quick('country=KR&lang=he')).quickSearches).toEqual(expect.arrayContaining(['pop hits']));
+    expect((await quick('country=KR&lang=xx')).quickSearches).toEqual(expect.arrayContaining(['발라드']));
+    // The popular songs follow the country, whatever the language.
+    expect((await quick('country=KR&lang=en')).popular.map((video) => video.videoId)).toEqual((await quick('country=KR&lang=ko')).popular.map((video) => video.videoId));
+  });
+
   it('looks up a single video for "add by link" [F-M02-08]', async () => {
     server = await createTestServer();
     const found = await get<{ video: Video; known: boolean; playable: boolean; reason: string | null }>(server, '/api/videos/BLOCKEDauto?country=KR');
@@ -411,6 +428,26 @@ const workingApi = (url: URL) => {
 const TEST_KEY = 'integration-test-key';
 const youtubeEnv = { SEARCH_PROVIDER: 'youtube', YOUTUBE_API_KEY: TEST_KEY };
 const errorLogCodes = async (s: TestServer) => (await s.ctx.errorLog.list({ limit: 50 })).map((entry) => entry.code);
+
+describe('M02 start screen with the YouTube music chart (API answers stubbed) [F-M02-09]', () => {
+  it('the popular list leaves out reactions, teasers and dance practice; covers and live clips go after the songs', async () => {
+    const chart = [
+      item('ppppppppp01', 'Love TWO', 'Roy Kim - Topic'),
+      item('ppppppppp06', 'FUERZA REGIDA - POR MUJERES CÓMO TÚ (LIVE SESSION)', 'FUERZA REGIDA'),
+      item('ppppppppp02', '머무르 - 꿈꾸던 어른이 되었나요? 원곡자 등장?! 노래 한 소절에 난리 난 주변 반응ㄷㄷ', '빡다혜dahye'),
+      item('ppppppppp03', 'HANA / Special Dance Break', 'HANA official'),
+      item('ppppppppp04', '星街すいせい - ビビデバ / THE FIRST TAKE', 'THE FIRST TAKE'),
+      item('ppppppppp05', 'Sample Band - Yesterday (Official Teaser)', 'Sample Band'),
+    ];
+    const api = fakeYouTubeApi((url) => (url.searchParams.get('chart') ? { body: { items: chart } } : workingApi(url)));
+    server = await createTestServer({ env: youtubeEnv, app: { fetch: api.fetchImpl } });
+    const home = (await get<{ popular: Video[] }>(server, '/api/search/home?country=KR&lang=ko')).body;
+    // Non-songs are gone; the live session goes after the songs.
+    expect(home.popular.map((video) => video.videoId)).toEqual(['ppppppppp01', 'ppppppppp04', 'ppppppppp06']);
+    // An auto-generated channel names the singer, so "find the karaoke version" searches song and singer.
+    expect(home.popular[0]).toMatchObject({ songTitle: 'Love TWO', artist: 'Roy Kim' });
+  });
+});
 
 describe('M02 search API with the YouTube provider (API answers stubbed) [F-M02-07]', () => {
   it('searches through the YouTube Data API, sending the key only in a header', async () => {

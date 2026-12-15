@@ -25,6 +25,56 @@ export const OFFICIAL_MARKERS: readonly string[] = [
   'official video', 'official music video', 'official mv', 'official audio', 'music video', 'mv', 'm v', '뮤직비디오', '뮤비', 'ミュージックビデオ', '官方', '官方mv', 'video oficial', 'vídeo oficial', 'videoclip', 'clip officiel', 'offizielles video',
 ];
 
+/**
+ * Words of videos that are about a song but are not the song: reactions, teasers, interviews,
+ * dance practice. Used only to keep such videos out of the start screen's popular list (YouTube's
+ * music chart includes them); search results keep them. Covers and live clips are songs and stay.
+ */
+export const NOT_SONG_MARKERS: readonly string[] = [
+  'reaction', 'teaser', 'trailer', 'interview', 'vlog', 'behind the scenes', 'making film', 'dance practice', 'dance break', 'performance video', 'unboxing',
+  '리액션', '반응', '비하인드', '티저', '예고편', '인터뷰', '브이로그', '안무 연습', '메이킹',
+  'ティザー', 'インタビュー', 'メイキング', 'ダンス練習', '予告編',
+];
+
+/** Whether a title says the video is about a song rather than the song ("… 주변 반응", "Dance Break"). */
+export function isNotASong(title: string): boolean {
+  const tokens = tokenize(title);
+  const squashed = tokens.join('');
+  return NOT_SONG_MARKERS.some((marker) => containsKeyword(tokens, squashed, marker));
+}
+
+/**
+ * Words of covers and live recordings: still the song, but not what a karaoke user looks for first.
+ * "Cover" and "live" alone are also song names ("Cover Me", "Live Forever"), so they count only in
+ * brackets or in these phrases.
+ */
+export const COVER_LIVE_MARKERS: readonly string[] = [
+  'cover by', 'covered by', 'cover ver', 'cover version', 'live session', 'live performance', 'live at', 'live from', 'live ver', 'live version', 'live clip', 'live stage', 'fancam', 'concert',
+  '커버', '라이브', '직캠', '콘서트', '歌ってみた', 'ライブ', '翻唱', '现场', '現場',
+];
+const BRACKETED_COVER_LIVE = /[[(（【［][^\])）】］]*\b(?:cover|live)\b[^\])）】］]*[\])）】］]/i;
+
+/** Words that, typed in the search, mean the person wants such videos (no pushing back then). */
+const COVER_LIVE_QUERY_WORDS = ['cover', 'live', ...COVER_LIVE_MARKERS];
+
+/**
+ * How well a video serves singing (work order: the app is for karaoke), for ordering only:
+ *  0 — the song (karaoke, lyrics, official video, other uploads of the song)
+ *  1 — a cover or a live recording
+ *  2 — about the song, not the song (teaser, behind the scenes, interview, dance practice …)
+ * Words the person typed themselves are not held against a video ("아이유 라이브" finds live clips first).
+ */
+export function songFit(title: string, query = ''): 0 | 1 | 2 {
+  const tokens = tokenize(title);
+  const squashed = tokens.join('');
+  const queryTokens = tokenize(query);
+  const querySquashed = queryTokens.join('');
+  const asked = (markers: readonly string[]) => queryTokens.length > 0 && markers.some((marker) => containsKeyword(queryTokens, querySquashed, marker));
+  if (!asked(NOT_SONG_MARKERS) && NOT_SONG_MARKERS.some((marker) => containsKeyword(tokens, squashed, marker))) return 2;
+  if (!asked(COVER_LIVE_QUERY_WORDS) && (BRACKETED_COVER_LIVE.test(title.normalize('NFKC')) || COVER_LIVE_MARKERS.some((marker) => containsKeyword(tokens, squashed, marker)))) return 1;
+  return 0;
+}
+
 const hasAny = (tokens: readonly string[], squashed: string, markers: readonly string[]) => markers.some((marker) => containsKeyword(tokens, squashed, marker));
 
 /**
@@ -130,15 +180,25 @@ export function parseSongInfo(title: string, channelTitle = ''): { songTitle: st
     return ['노래방', '반주', 'カラオケ', '伴奏', 'ktv'].some((marker) => containsKeyword(tokens, squashed, marker));
   })();
 
-  let text = stripBrackets(title.normalize('NFKC'), isNoise);
-  // Japanese titles often quote the song name: 歌手「曲名」.
+  // An auto-generated "Artist - Topic" channel: the whole title is the song, the channel is the singer
+  // ("春が灯り - When Spring Glows" is one song name with its translation, not "singer - song").
+  const topic = /^(.+?)\s+-\s+topic$/i.exec(channelTitle.normalize('NFKC').trim());
+  if (topic && topic[1]) {
+    const song = trimRemark(stripBrackets(title.normalize('NFKC'), isNoise)).replace(/\s+/g, ' ').trim();
+    return { songTitle: song.slice(0, 200), artist: topic[1].trim().slice(0, 200) };
+  }
+
+  let text = trimRemark(stripBrackets(title.normalize('NFKC'), isNoise));
+  // Japanese titles often quote the song name: 歌手「曲名」. Only at the start: a quote after a
+  // separator names a show or a tour ("BE:FIRST / Missing -from 読売テレビ「…歌謡祭」-").
   const quoted = /^(.*?)[「『]([^」』]+)[」』]/.exec(text);
-  if (quoted && quoted[2]) {
+  if (quoted && quoted[2] && !/\s[-–—|/／]\s|[|｜／]/.test(quoted[1]!) && !/^from\b/i.test(quoted[1]!.trim())) {
     return { songTitle: quoted[2].trim().slice(0, 200), artist: quoted[1]!.replace(/[\s\-–—/|:]+$/g, '').trim().slice(0, 200) };
   }
   const parts = splitOutsideBrackets(text)
-    .map((part) => part.replace(/\s+/g, ' ').trim())
-    .filter((part) => part && !isNoisePart(part));
+    .map((part) => trimRemark(part).replace(/\s+/g, ' ').trim())
+    // "from『… Tour …』", "from 読売テレビ": where it was recorded, not the song or the singer.
+    .filter((part) => part && !isNoisePart(part) && !/^from\b/i.test(part));
   if (parts.length === 0) {
     text = text.replace(/\s+/g, ' ').trim();
     return { songTitle: text.slice(0, 200), artist: '' };
@@ -146,5 +206,36 @@ export function parseSongInfo(title: string, channelTitle = ''): { songTitle: st
   if (parts.length === 1) return { songTitle: parts[0]!.slice(0, 200), artist: '' };
   // Karaoke channels in Korea, Japan and China list "song - singer"; elsewhere "artist - song".
   const [first, second] = parts as [string, string];
+  if (!karaokeStyle) {
+    // The part that names the channel's own artist is the singer, whichever side it is on
+    // ("Sazón - Dany Ome y Kevincito El 13" on the channel "Dany Ome & Kevincito El 13").
+    const firstIsChannel = namesChannel(first, channelTitle);
+    const secondIsChannel = namesChannel(second, channelTitle);
+    if (secondIsChannel && !firstIsChannel) return { songTitle: first.slice(0, 200), artist: cleanArtist(second).slice(0, 200) };
+    if (firstIsChannel && !secondIsChannel) return { songTitle: second.slice(0, 200), artist: cleanArtist(first).slice(0, 200) };
+  }
   return karaokeStyle ? { songTitle: first.slice(0, 200), artist: second.slice(0, 200) } : { songTitle: second.slice(0, 200), artist: first.slice(0, 200) };
+}
+
+/** Words of a channel name that do not name the artist. */
+const CHANNEL_WORDS = new Set(['official', 'vevo', 'topic', 'channel', 'ch', 'music', 'tv', '공식', '公式', 'オフィシャル']);
+
+/** Whether a title part names the artist of the channel ("BE:FIRST" on "BE:FIRST Official"). */
+function namesChannel(part: string, channelTitle: string): boolean {
+  const channel = tokenize(channelTitle.normalize('NFKC').replace(/vevo$/i, '')).filter((token) => !CHANNEL_WORDS.has(token));
+  const words = tokenize(part.replace(/^#/, ''));
+  if (channel.length === 0 || words.length === 0) return false;
+  const partSquashed = words.join('');
+  const channelSquashed = channel.join('');
+  if (channelSquashed.length < 2 || partSquashed.length < 2) return false;
+  // Every word of the channel's name is in the part, or the part is the channel's name.
+  return channel.every((token) => partSquashed.includes(token)) || (partSquashed.length >= 3 && channelSquashed.includes(partSquashed));
+}
+
+/** "#原因は自分にある。" → "原因は自分にある。" */
+const cleanArtist = (artist: string) => artist.replace(/^#/, '').trim();
+
+/** A remark between dashes at the end: "Dance on Christmas -Music Video-", "Missing -from 読売テレビ-". */
+function trimRemark(text: string): string {
+  return text.replace(/\s+[-–—]\s*(?:from\b[^]*|(?:official\s+)?(?:music\s+video|mv|video|audio|lyric\s+video))\s*[-–—]\s*$/i, '');
 }

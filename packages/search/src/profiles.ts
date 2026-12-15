@@ -51,3 +51,28 @@ export function profileFor(country: string | null | undefined, profiles: readonl
   const code = country?.toUpperCase();
   return find(code) ?? find(code ? PROFILE_ALIASES[code] : undefined) ?? find(DEFAULT_PROFILE_COUNTRY) ?? DEFAULT_KEYWORD_PROFILES[0]!;
 }
+
+/** The screen languages whose words each built-in profile's quick searches are in. */
+const PROFILE_LANGUAGES: Record<string, readonly string[]> = {
+  [DEFAULT_PROFILE_COUNTRY]: ['en'], KR: ['ko'], JP: ['ja'], CN: ['zh-CN'], TW: ['zh-TW'], HK: ['zh-TW'], ES: ['es'], MX: ['es'], BR: ['pt'],
+  FR: ['fr'], DE: ['de'], IT: [], RU: ['ru'], TR: ['tr'], VN: ['vi'], TH: ['th'], ID: ['id'], PH: ['en'], IN: ['hi', 'en'], SA: ['ar'],
+};
+
+/** The profile whose quick searches suit a screen language when the country's do not. */
+const LANGUAGE_PROFILES: Record<string, string> = {
+  en: DEFAULT_PROFILE_COUNTRY, ko: 'KR', ja: 'JP', 'zh-CN': 'CN', 'zh-TW': 'TW', es: 'ES', pt: 'BR', fr: 'FR', de: 'DE', ru: 'RU', tr: 'TR', vi: 'VN', th: 'TH', id: 'ID', hi: 'IN', ar: 'SA',
+};
+
+/**
+ * The profile for the start screen's quick searches: they are words to tap, so they follow the
+ * screen language. The search country's own list is kept when it is in that language (Spanish in
+ * Mexico: "rancheras"); otherwise the language's list is used (Korean in the US: "발라드").
+ * A profile the operator added, whose language is not known here, is kept as it is.
+ */
+export function quickSearchProfile(country: string | null | undefined, locale: string | null | undefined, profiles: readonly KeywordProfile[]): KeywordProfile {
+  const own = profileFor(country, profiles);
+  if (!locale) return own;
+  const languages = PROFILE_LANGUAGES[own.country];
+  if (!languages || languages.includes(locale)) return own;
+  return profileFor(LANGUAGE_PROFILES[locale] ?? DEFAULT_PROFILE_COUNTRY, profiles);
+}

@@ -14,6 +14,7 @@ import {
   runSearch,
   sanitizeQuery,
   scoreVideos,
+  songFit,
   tierScore,
   type QueryPlanStep,
   type RawVideo,
@@ -171,6 +172,59 @@ describe('M02 ranking [F-M02-05]', () => {
     expect(titlesOf(rankVideos([a, b], context('zzz')))).toEqual([a.title, b.title]);
     expect(titlesOf(rankVideos([b, a], context('zzz')))).toEqual([b.title, a.title]);
     expect(rankVideos([a, { ...a }], context('song'))).toHaveLength(1);
+  });
+});
+
+describe('M02 ranking for a karaoke app: covers, live clips and videos about a song go back [F-M02-05]', () => {
+  const songs = () => [
+    raw('IU - Good Day (Official MV Teaser)', { channelTitle: 'IU Official' }),
+    raw('IU - Good Day (Live at Seoul Concert)', { channelTitle: 'Fan Channel' }),
+    raw('Good Day - IU [Behind the Scenes]', { channelTitle: 'IU Official' }),
+    raw('IU - Good Day (Cover by Mina)', { channelTitle: 'Mina Covers' }),
+    raw('IU - Good Day (Official MV)', { channelTitle: 'IU Official' }),
+    raw('[노래방] 좋은날(Good Day) - 아이유 / Karaoke', { channelTitle: 'Karaoke Hits' }),
+    raw('IU - Good Day (Lyrics)', { channelTitle: 'Lyrics Channel' }),
+    raw('IU Good Day Dance Practice', { channelTitle: 'IU Official' }),
+  ];
+
+  it('orders: karaoke, lyrics, official video, then covers and live clips, then teasers, behind the scenes and dance practice', () => {
+    expect(titlesOf(rankVideos(songs(), context('good day')))).toEqual([
+      '[노래방] 좋은날(Good Day) - 아이유 / Karaoke',
+      'IU - Good Day (Lyrics)',
+      'IU - Good Day (Official MV)',
+      'IU - Good Day (Live at Seoul Concert)',
+      'IU - Good Day (Cover by Mina)',
+      'IU - Good Day (Official MV Teaser)',
+      'Good Day - IU [Behind the Scenes]',
+      'IU Good Day Dance Practice',
+    ]);
+  });
+
+  it('one search box: the singer, the song, or both in either order find the karaoke version first', () => {
+    for (const query of ['IU', 'good day', 'IU good day', 'good day IU']) {
+      expect(titlesOf(rankVideos(songs(), context(query)))[0], query).toBe('[노래방] 좋은날(Good Day) - 아이유 / Karaoke');
+    }
+  });
+
+  it('what the person typed is not held against a video: with "live" live clips are not pushed back, with "cover" covers', () => {
+    const live = titlesOf(rankVideos(songs(), context('IU good day live')));
+    expect(live.indexOf('IU - Good Day (Live at Seoul Concert)')).toBeLessThan(live.indexOf('IU - Good Day (Official MV Teaser)'));
+    // Not pushed back is not pushed forward: the official video still comes first.
+    expect(live.indexOf('IU - Good Day (Official MV)')).toBeLessThan(live.indexOf('IU - Good Day (Live at Seoul Concert)'));
+    const cover = titlesOf(rankVideos(songs(), context('good day cover')));
+    expect(cover.indexOf('IU - Good Day (Cover by Mina)')).toBeLessThan(cover.indexOf('IU - Good Day (Live at Seoul Concert)'));
+    expect(cover.indexOf('IU - Good Day (Cover by Mina)')).toBeLessThan(cover.indexOf('IU - Good Day (Official MV Teaser)'));
+  });
+
+  it('tells song names that only look like covers or live clips apart', () => {
+    expect(songFit('Bruce Springsteen - Cover Me (Official Video)')).toBe(0);
+    expect(songFit('Oasis - Live Forever (Official Video)')).toBe(0);
+    expect(songFit('Behind Blue Eyes - The Who')).toBe(0);
+    expect(songFit('【LIVE】ラブリーズン')).toBe(1);
+    expect(songFit('아이유 좋은날 직캠')).toBe(1);
+    expect(songFit('【歌ってみた】アンハッピーリフレイン')).toBe(1);
+    expect(songFit('Song (Official Teaser)')).toBe(2);
+    expect(songFit('Song (Official Teaser)', 'song teaser')).toBe(0);
   });
 });
 

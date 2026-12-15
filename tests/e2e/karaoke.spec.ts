@@ -185,6 +185,26 @@ test.describe('song search [M02]', () => {
     await expect(page.getByTestId('link-video').getByTestId('song-title')).toHaveText(PLAYER_TEST.autoplayBlocked);
   });
 
+  test('while YouTube cannot be asked, an answer from the reviewed lists is shown with a note that some songs may be missing [F-M02-16]', async ({ page }) => {
+    await page.goto('/en/');
+    // The server answers from its reviewed lists: the real answer, marked partial as the server does
+    // then (the server side is covered by the integration test of the same requirement).
+    await page.route('**/api/search?**', async (route) => {
+      const answer = (await (await route.fetch()).json()) as Record<string, unknown>;
+      await route.fulfill({ json: { ...answer, partial: true } });
+    });
+    await page.getByTestId('search-input').fill('amazing grace');
+    await page.getByTestId('search-input').press('Enter');
+    await expect(page.getByTestId('search-partial')).toContainText('Some results may be missing');
+    await expect(card(page, GRACE.karaoke)).toBeVisible();
+    await expect(page.getByTestId('search-error')).toHaveCount(0);
+    // A complete answer takes the note away.
+    await page.unroute('**/api/search?**');
+    await page.getByTestId('search-submit').click();
+    await expect(card(page, GRACE.karaoke)).toBeVisible();
+    await expect(page.getByTestId('search-partial')).toHaveCount(0);
+  });
+
   test('an exhausted quota and a network failure are explained, and a retry works [F-M02-07][S20]', async ({ page }) => {
     await page.goto('/en/');
     const quota = { error: { code: 'SEARCH_QUOTA_EXCEEDED', message: 'The daily search quota is used up', module: 'M02', status: 503, retryable: false } };

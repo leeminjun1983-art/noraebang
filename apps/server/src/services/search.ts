@@ -1,8 +1,11 @@
 import { createHash } from 'node:crypto';
 import {
   exclusionReason,
+  isNotASong,
+  songFit,
   groupVersions,
   profileFor,
+  quickSearchProfile,
   rankVideos,
   runSearch,
   sanitizeQuery,
@@ -34,7 +37,7 @@ export type { VideoLookup };
 
 export interface HomeResponse {
   country: string | null;
-  /** Quick searches of the country's keyword profile. */
+  /** Quick searches in the screen language (the country's own when they are in that language). */
   quickSearches: string[];
   /** Popular music videos of the country (empty when the provider cannot be asked). */
   popular: Video[];
@@ -390,8 +393,11 @@ export class SearchService {
     return { outcome: { ...outcome, cached: outcome.steps.every((step) => step.cached), sample: this.deps.provider.id === 'fixture' }, scored };
   }
 
-  /** Start-screen content: quick searches and popular songs. Never fails — worst case the lists are empty. */
-  async home(country: string | null): Promise<HomeResponse> {
+  /**
+   * Start-screen content: quick searches and popular songs. Never fails — worst case the lists are empty.
+   * The quick searches follow the screen language (`locale`), the popular songs the country.
+   */
+  async home(country: string | null, locale: string | null = null): Promise<HomeResponse> {
     const { rules, profiles } = await this.config();
     const profile = profileFor(country, profiles);
     let popular: Video[] = [];
@@ -401,14 +407,18 @@ export class SearchService {
         // Recommendations never include a video that is known not to play inside this site.
         popular = result.videos
           .filter((video) => exclusionReason(video, { country, rules }) === null)
+          // The music chart also lists reactions, teasers and dance practice: not songs to sing.
+          .filter((video) => !isNotASong(video.title))
           .map((video) => toVideo(video, profile, rules, this.playbackOf(video, country, rules)))
-          .filter((video) => video.playback !== 'blocked' && video.playback !== 'suspect');
+          .filter((video) => video.playback !== 'blocked' && video.playback !== 'suspect')
+          // Covers and live recordings after the songs (a stable sort keeps the chart's order otherwise).
+          .sort((a, b) => songFit(a.title) - songFit(b.title));
         this.noteChannels(popular);
       }
     } catch {
       popular = [];
     }
-    return { country, quickSearches: [...profile.quickSearches], popular, search: { state: this.state(rules), sample: this.deps.provider.id === 'fixture' } };
+    return { country, quickSearches: [...quickSearchProfile(country, locale, profiles).quickSearches], popular, search: { state: this.state(rules), sample: this.deps.provider.id === 'fixture' } };
   }
 
   private noteChannels(videos: readonly Pick<Video, 'videoId' | 'channelId'>[]): void {

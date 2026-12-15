@@ -1,6 +1,6 @@
 import { songVersion } from './versions';
 import type { PlaybackStatus, Video, VideoKind } from '@gk/shared-types';
-import { classifyVideo, KARAOKE_MARKERS, matchTrustedChannel, parseSongInfo } from './classify';
+import { classifyVideo, KARAOKE_MARKERS, matchTrustedChannel, parseSongInfo, songFit } from './classify';
 import { containsKeyword, queryMatch, tokenMatch, tokenize } from './text';
 import type { KeywordProfile, RawVideo, SearchRules } from './types';
 
@@ -160,7 +160,8 @@ export function tierScore(kind: VideoKind, trusted: boolean, rules: SearchRules)
 /**
  * Classify, filter and order provider results:
  *   score = type tier + title match + artist match + regional fit + "played here before" bonus
- * with the provider's own order as the tie-breaker. Videos known not to play inside this site are
+ * with the provider's own order as the tie-breaker. Covers and live recordings, then videos about
+ * a song that are not the song, come after the songs (`songFit`). Videos known not to play inside this site are
  * kept — the user sees why the song they expected is not offered — but always come last. Results that share no word with the query are
  * kept (the provider matched them in another language or script); they simply rank by type.
  */
@@ -198,7 +199,11 @@ export function scoreVideos(videos: readonly RawVideo[], context: RankContext): 
   });
   // Refused videos last; before them the suspects (their channel is known for refusing).
   const blocked = (entry: ScoredVideo) => (entry.video.playback === 'blocked' ? 2 : entry.video.playback === 'suspect' ? 1 : 0);
-  scored.sort((a, b) => blocked(a) - blocked(b) || b.score - a.score || a.order - b.order);
+  // This is a karaoke app: covers and live recordings come after the songs, videos about a song
+  // (teasers, interviews, dance practice) after those — unless the search asked for them.
+  // A karaoke video is always the song, whatever else its title says.
+  const fit = new Map(scored.map((entry) => [entry, entry.video.kind === 'karaoke' ? 0 : songFit(entry.video.title, context.query)]));
+  scored.sort((a, b) => blocked(a) - blocked(b) || fit.get(a)! - fit.get(b)! || b.score - a.score || a.order - b.order);
   return scored.map(({ video, score, parts }) => ({ video, score, parts }));
 }
 

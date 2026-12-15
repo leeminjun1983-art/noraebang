@@ -8,7 +8,9 @@ import {
   editDistance,
   isTrusted,
   matchTrustedChannel,
+  isNotASong,
   parseSongInfo,
+  quickSearchProfile,
   profileFor,
   queryMatch,
   scriptsOf,
@@ -145,6 +147,55 @@ describe('M02 video classification [F-M02-05]', () => {
     expect(parseSongInfo('Live Forever - Video Games')).toEqual({ songTitle: 'Video Games', artist: 'Live Forever' });
     expect(parseSongInfo('(Karaoke)')).toEqual({ songTitle: '', artist: '' });
     expect(parseSongInfo('x'.repeat(500)).songTitle.length).toBe(200);
+  });
+
+  // Titles seen in the popular charts of KR, JP and US on 2026-12-15.
+  it('an auto-generated "Artist - Topic" channel names the singer; the title is the whole song name', () => {
+    expect(parseSongInfo('Pastel', 'LEE MU JIN - Topic')).toEqual({ songTitle: 'Pastel', artist: 'LEE MU JIN' });
+    expect(parseSongInfo('OK OK OK (Feat. ZICO)', 'Sik-K - Topic')).toEqual({ songTitle: 'OK OK OK', artist: 'Sik-K' });
+    expect(parseSongInfo('春が灯り - When Spring Glows', 'Kenshi Yonezu - Topic')).toEqual({ songTitle: '春が灯り - When Spring Glows', artist: 'Kenshi Yonezu' });
+  });
+
+  it('the part that names the channel is the singer, on either side', () => {
+    expect(parseSongInfo('Sazón - Dany Ome y Kevincito El 13 (Video Oficial)', 'Dany Ome & Kevincito El 13')).toEqual({ songTitle: 'Sazón', artist: 'Dany Ome y Kevincito El 13' });
+    expect(parseSongInfo('【LIVE】ラブリーズン / #原因は自分にある。', '原因は自分にある。Official')).toEqual({ songTitle: 'ラブリーズン', artist: '原因は自分にある。' });
+    expect(parseSongInfo('LNMLDM - Hades66 (Official Video)', 'Hades 66')).toEqual({ songTitle: 'LNMLDM', artist: 'Hades66' });
+    expect(parseSongInfo('JYT - Which One (Official Music Video)', 'JYTVEVO')).toEqual({ songTitle: 'Which One', artist: 'JYT' });
+    // No part names the channel: "artist - song" as before.
+    expect(parseSongInfo('NoCap - Close The Curtains', 'Some Label')).toEqual({ songTitle: 'Close The Curtains', artist: 'NoCap' });
+    // Karaoke channels keep "song - singer", whatever the channel is called.
+    expect(parseSongInfo('밤 편지 - 아이유 (KY.49492) / KY Karaoke', '금영 노래방 공식 유튜브 채널')).toEqual({ songTitle: '밤 편지', artist: '아이유' });
+  });
+
+  it('a show or tour after the song is not the song name', () => {
+    expect(parseSongInfo('BE:FIRST / Missing -from 読売テレビ「ベストヒット歌謡祭2026」-', 'BE:FIRST Official')).toEqual({ songTitle: 'Missing', artist: 'BE:FIRST' });
+    expect(parseSongInfo('back number - ヒロイン / from『“Grateful Yesterdays Tour 2026 asia” at Taipei Arena』', 'back number')).toEqual({ songTitle: 'ヒロイン', artist: 'back number' });
+    expect(parseSongInfo('BE:FIRST / Dance on Christmas -Music Video-', 'BE:FIRST Official')).toEqual({ songTitle: 'Dance on Christmas', artist: 'BE:FIRST' });
+  });
+});
+
+describe('M02 start screen lists [F-M02-09]', () => {
+  it('tells videos about a song apart from the song', () => {
+    for (const title of ['머무르 - 꿈꾸던 어른이 되었나요? 원곡자 등장?! 노래 한 소절에 난리 난 주변 반응ㄷㄷ', 'HANA / Special Dance Break', 'Song (Official Teaser)', '[MV 비하인드] 노래', 'Dance Practice | Song', '新曲 予告編']) {
+      expect(isNotASong(title), title).toBe(true);
+    }
+    for (const title of ['ビビデバ / THE FIRST TAKE', 'LA NOCHE PERFECTA (LIVE SESSION)', '【歌ってみた】アンハッピーリフレイン', 'Behind Blue Eyes', '예고 없이', 'Love TWO']) {
+      expect(isNotASong(title), title).toBe(false);
+    }
+  });
+
+  it('picks the quick searches by screen language, keeping the country list in that language', () => {
+    expect(quickSearchProfile('US', 'ko', DEFAULT_KEYWORD_PROFILES).country).toBe('KR');
+    expect(quickSearchProfile('KR', 'en', DEFAULT_KEYWORD_PROFILES).country).toBe('DEFAULT');
+    expect(quickSearchProfile('MX', 'es', DEFAULT_KEYWORD_PROFILES).country).toBe('MX');
+    expect(quickSearchProfile('AR', 'es', DEFAULT_KEYWORD_PROFILES).country).toBe('MX');
+    expect(quickSearchProfile('US', 'es', DEFAULT_KEYWORD_PROFILES).country).toBe('ES');
+    expect(quickSearchProfile('IN', 'en', DEFAULT_KEYWORD_PROFILES).country).toBe('IN');
+    expect(quickSearchProfile('IL', 'he', DEFAULT_KEYWORD_PROFILES).country).toBe('DEFAULT');
+    expect(quickSearchProfile('KR', null, DEFAULT_KEYWORD_PROFILES).country).toBe('KR');
+    // A profile the operator added for a country whose language is not known here is kept.
+    const custom = [...DEFAULT_KEYWORD_PROFILES, { country: 'PL', karaoke: ['karaoke'], brands: [], lyrics: [], quickSearches: ['disco polo'] }];
+    expect(quickSearchProfile('PL', 'en', custom).country).toBe('PL');
   });
 });
 

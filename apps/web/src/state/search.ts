@@ -51,7 +51,8 @@ interface SearchState {
   /** Back to the start screen (recommendations). */
   clear: () => void;
   clearLink: () => void;
-  loadHome: (country: string | null) => Promise<void>;
+  /** Start-screen lists: popular songs of `country`, quick searches in the screen language `locale`. */
+  loadHome: (country: string | null, locale?: string) => Promise<void>;
   /**
    * The player of this browser just showed whether a video can be played here: mark it in the
    * lists on screen right away (a refused video moves to the end and is labelled).
@@ -220,11 +221,11 @@ export const useSearch = create<SearchState>((set, get) => ({
     set({ link: IDLE_LINK });
   },
 
-  loadHome: async (country) => {
+  loadHome: async (country, locale) => {
     const run = ++homeRun;
     set((state) => ({ home: { ...state.home, status: 'loading' } }));
     try {
-      const params = countryParam(country);
+      const params = [countryParam(country), locale ? `lang=${encodeURIComponent(locale)}` : ''].filter(Boolean).join('&');
       const raw = await api<unknown>(`/api/search/home${params ? `?${params}` : ''}`, { timeoutMs: 10_000 });
       if (run !== homeRun) return;
       const body = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>;

@@ -1,3 +1,4 @@
+import { isLocaleCode } from '@gk/i18n';
 import { SEARCH_ERRORS } from '@gk/search';
 import { AppError, COMMON_ERRORS, PLAYBACK_OUTCOMES, VIDEO_ID_PATTERN, isVideoId } from '@gk/shared-types';
 import type { FastifyInstance, FastifyReply } from 'fastify';
@@ -50,14 +51,16 @@ export async function registerSearchRoutes(app: FastifyInstance, ctx: ServerCont
     }
   });
 
-  /** Start screen: quick searches of the country profile and popular songs. */
+  /** Start screen: quick searches in the screen language and popular songs of the country. */
   app.get('/api/search/home', { config: { rateLimit: { max: perMinute * 2, timeWindow: '1 minute' } } }, async (req, reply) => {
-    const query = parseInput(z.object({ country: Country }), req.query);
+    const query = parseInput(z.object({ country: Country, lang: z.string().max(10).optional() }), req.query);
+    // An unknown language is not an error: the country's quick searches are offered.
+    const locale = query.lang && isLocaleCode(query.lang) ? query.lang : null;
     const features = await ctx.settings.get('features');
     if (!features.search) {
       return reply.header('Cache-Control', 'no-store').send({ country: query.country ?? null, quickSearches: [], popular: [], search: await ctx.search.publicStatus() });
     }
-    return reply.header('Cache-Control', 'no-store').send(await ctx.search.home(query.country ?? null));
+    return reply.header('Cache-Control', 'no-store').send(await ctx.search.home(query.country ?? null, locale));
   });
 
   /**
