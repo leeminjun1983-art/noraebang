@@ -172,6 +172,9 @@ export interface ReviewServiceDeps {
 }
 
 /** Lower case, without marks and punctuation — for matching a query against titles. */
+/** Short Latin words ("iu", "bts") match whole words only, not the inside of others ("stadium"). */
+const SHORT_LATIN = /^[a-z0-9]{1,3}$/;
+
 const fold = (value: string): string =>
   value
     .normalize('NFKD')
@@ -849,7 +852,7 @@ export class ReviewService {
     for (const video of this.videos.values()) {
       if (video.goneAt !== null || !video.title || video.checkedAt < fresh) continue;
       const title = ` ${fold(video.title)} `;
-      if (!words.every((word) => title.includes(word))) continue;
+      if (!words.every((word) => title.includes(SHORT_LATIN.test(word) ? ` ${word} ` : word))) continue;
       found.push({
         videoId: video.videoId,
         title: video.title,

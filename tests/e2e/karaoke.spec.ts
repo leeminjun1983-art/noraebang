@@ -145,6 +145,25 @@ test.describe('song search [M02]', () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test('a search for a singer alone lists their reviewed karaoke songs before videos about them [F-M02-19]', async ({ page, admin, pageErrors }) => {
+    // The search finds only videos about the singer; their karaoke songs are in a reviewed channel's uploads.
+    await admin.post('/review/channels', { channel: 'UCfxsingerlab', country: 'KR' });
+    try {
+      await page.goto('/ko/');
+      await search(page, 'velvet orbit');
+      const results = page.getByTestId('search-result');
+      await expect(results.first()).toBeVisible();
+      const listed = await results.evaluateAll((items) => items.map((item) => [item.getAttribute('data-video-id'), item.getAttribute('data-kind')]));
+      expect(listed.slice(0, 2).map(([, kind]) => kind)).toEqual(['karaoke', 'karaoke']);
+      expect(listed.slice(0, 2).map(([id]) => id).sort()).toEqual(['fxsinger001', 'fxsinger002']);
+      expect(listed.map(([id]) => id)).toEqual(expect.arrayContaining(['fxsingerNw1', 'fxsingerNw2']));
+      await expect(results.first().getByTestId('play-now')).toBeVisible();
+      expect(pageErrors).toEqual([]);
+    } finally {
+      await admin.delete('/review/channels/UCfxsingerlab').catch(() => undefined);
+    }
+  });
+
   test('a version refused here is marked on its chip and can still be chosen: the card says why and offers YouTube [F-M02-17][F-M03-08]', async ({ page, pageErrors }) => {
     // Two visitors report that the player refused the "male key" version here.
     for (const from of ['203.0.113.7', '203.0.113.8']) {

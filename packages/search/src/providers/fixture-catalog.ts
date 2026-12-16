@@ -149,6 +149,8 @@ export interface FixtureVideo extends RawVideo {
   country: string;
   /** The variant this entry was generated as (the classifier still decides the kind from the title). */
   variant: Variant | 'special';
+  /** Listed in its channel's uploads but never returned by a search, as real search leaves many karaoke videos out. */
+  uploadsOnly?: boolean;
 }
 
 /** FNV-1a hash → 9 base-36 characters (deterministic sample ids and view counts). */
@@ -247,6 +249,20 @@ const VERSIONED_SONG: readonly FixtureVideo[] = [
 ];
 
 /**
+ * A made-up singer: their karaoke songs are found in the channel's uploads only, while a search
+ * for the name returns videos about them — as with real singers (see D-086).
+ */
+const singer = (videoId: string, title: string, extra: Partial<FixtureVideo> = {}): FixtureVideo =>
+  special(videoId, title, { channelId: 'UCfxsingerlab', channelTitle: 'Singer Lab Karaoke [sample]', durationSec: 230, viewCount: 2000, searchText: 'velvet orbit', country: 'KR', ...extra });
+
+const SINGER_SONGS: readonly FixtureVideo[] = [
+  singer('fxsinger001', 'Amber Comet - Velvet Orbit (SL.70001) / Singer Lab Karaoke', { uploadsOnly: true }),
+  singer('fxsinger002', 'Paper Moon - Velvet Orbit (SL.70002) / Singer Lab Karaoke', { uploadsOnly: true }),
+  singer('fxsingerNw1', 'Velvet Orbit spotted at the airport', { channelId: 'UCfxgossipdsk', channelTitle: 'Gossip Desk [sample]', durationSec: 300, viewCount: 90_000 }),
+  singer('fxsingerNw2', 'Velvet Orbit: the week in pictures', { channelId: 'UCfxgossipdsk', channelTitle: 'Gossip Desk [sample]', durationSec: 320, viewCount: 80_000 }),
+];
+
+/**
  * Entries for exercising failure handling. The ids starting with ERR / BLOCKED are understood by
  * the test double of the YouTube player (tests/support/fake-youtube.ts).
  */
@@ -268,6 +284,7 @@ export const FIXTURE_SPECIAL_VIDEOS: readonly FixtureVideo[] = [
   // the situation found with the official channels of karaoke companies. The other videos play.
   ...REFUSED_SONG,
   ...VERSIONED_SONG,
+  ...SINGER_SONGS,
 ];
 
 export const FIXTURE_VIDEOS: readonly FixtureVideo[] = [...buildCatalog(), ...FIXTURE_SPECIAL_VIDEOS];

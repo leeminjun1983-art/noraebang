@@ -390,4 +390,47 @@ describe('review engine [F-M14-12]', () => {
     expect(switched).toMatchObject({ videoId: 'kynomel0001', version: 'no_melody', playback: 'ok' });
     expect(switched!.versions!.find((entry) => entry.version === 'standard')).toMatchObject({ videoId: 'kystand0001', playback: 'blocked' });
   });
+
+  it('a search for a singer alone also lists the reviewed karaoke songs of that singer, at no extra quota [F-M02-19]', async () => {
+    const clock = { now: Date.parse('2026-12-16T00:00:00Z') };
+    const reviewed = [
+      song('rvsinger001', 'Paper Lantern - Moonlit Singer (KY.11111) / KY Karaoke', { searchText: '' }),
+      song('rvsinger002', '[멜로디제거] Paper Lantern - Moonlit Singer (KY.11111) / KY Karaoke', { searchText: '' }),
+      song('rvsinger003', 'Glass River - Moonlit Singer (KY.22222) / KY Karaoke', { searchText: '' }),
+      song('rvsinger004', 'Slow Tide - Other Singer (KY.33333) / KY Karaoke', { searchText: '' }),
+    ];
+    const news = (videoId: string, title: string): FixtureVideo => ({ ...song(videoId, title), channelId: 'UCnewsdesk001', channelTitle: 'News Desk', searchText: 'moonlit singer', variant: 'other' });
+    const other = [news('rvnews00001', 'Moonlit Singer wedding guest look goes viral'), news('rvnews00002', 'Moonlit Singer today: the week in pictures')];
+    // YouTube, as with real singers, answers with videos about the singer and none of the reviewed karaoke ones.
+    const fixture = createFixtureProvider({ videos: [...reviewed, ...other] });
+    const provider = { ...fixture, search: async (params: Parameters<typeof fixture.search>[0]) => {
+      const answer = await fixture.search(params);
+      return { ...answer, videos: answer.videos.filter((video) => video.channelId !== CHANNEL) };
+    } };
+    server = await createTestServer({ app: { searchProvider: provider, now: () => clock.now } });
+    const s = server;
+    const admin = await s.admin();
+    await admin({ method: 'POST', url: '/api/admin/review/channels', payload: { channel: CHANNEL, country: 'KR' } });
+    await s.ctx.review.run();
+    await admin({ method: 'POST', url: '/api/admin/review/results', payload: { country: 'KR', results: [{ videoId: 'rvsinger001', verdict: 'verified' }] } });
+    const find = async (q: string) => {
+      const answer = await s.app.inject({ method: 'GET', url: `/api/search?q=${encodeURIComponent(q)}&country=KR` });
+      expect(answer.statusCode, answer.body).toBe(200);
+      return answer.json() as { partial: boolean; results: Video[] };
+    };
+
+    const found = await find('moonlit singer');
+    expect(found.partial).toBe(false);
+    const ids = found.results.map((video) => video.videoId);
+    // The singer's karaoke songs come before the videos about the singer; the verified one first, with its other version on the card.
+    expect(ids.slice(0, 2)).toEqual(['rvsinger001', 'rvsinger003']);
+    expect(found.results[0]!.versions?.map((entry) => entry.videoId)).toEqual(['rvsinger001', 'rvsinger002']);
+    expect(ids).toEqual(expect.arrayContaining(['rvnews00001', 'rvnews00002']));
+    expect(ids.indexOf('rvnews00001')).toBeGreaterThan(1);
+    expect(ids).not.toContain('rvsinger004');
+
+    // Short Latin words match whole words only: "lit" is not found inside "Moonlit".
+    const short = await s.app.inject({ method: 'GET', url: `/api/search?q=lit&country=KR` });
+    if (short.statusCode === 200) expect((short.json() as { results: Video[] }).results.map((video) => video.videoId).filter((id) => id.startsWith('rvsinger'))).toEqual([]);
+  });
 });

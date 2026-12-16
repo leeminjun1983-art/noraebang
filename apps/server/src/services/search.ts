@@ -7,6 +7,7 @@ import {
   profileFor,
   quickSearchProfile,
   rankVideos,
+  CATALOG_MATCHES_MAX,
   runSearch,
   sanitizeQuery,
   scoreVideos,
@@ -63,7 +64,7 @@ export interface SearchServiceDeps {
   apiUsage: ApiUsageService;
   errorLog: ErrorLogService;
   provider: SearchProvider;
-  /** Videos of the reviewed channels whose title matches a query (used while the provider cannot be asked). */
+  /** Videos of the reviewed channels whose title matches a query: they join every search, and answer alone while the provider cannot be asked. */
   catalog?: (query: string) => RawVideo[];
   /** Every video a search returned (the review engine lists those of registered channels). */
   onVideos?: (videos: readonly RawVideo[]) => void;
@@ -338,6 +339,7 @@ export class SearchService {
         profiles,
         rules,
         playback: this.deps.playback,
+        catalog: this.deps.catalog,
         fetchStep: async (step) => {
           const result = await fetchStep(step);
           if (result !== 'budget') this.deps.onVideos?.(result.videos);
@@ -383,13 +385,20 @@ export class SearchService {
       profiles,
       rules,
       playback: this.deps.playback,
+      // The reviewed videos that joined the search are previewed with the provider's.
+      catalog: (query) => {
+        const found = this.deps.catalog?.(query) ?? [];
+        collected.push(...found.slice(0, CATALOG_MATCHES_MAX));
+        return found;
+      },
       fetchStep: async (step) => {
         const result = await fetchStep(step);
         if (result !== 'budget') collected.push(...result.videos);
         return result;
       },
     });
-    const scored = scoreVideos(collected, { query: sanitizeQuery(request.query), country: outcome.country, profile: profileFor(outcome.country, profiles), rules, playback: this.deps.playback }).slice(0, rules.maxResults);
+    const unique = [...new Map(collected.map((video) => [video.videoId, video])).values()];
+    const scored = scoreVideos(unique, { query: sanitizeQuery(request.query), country: outcome.country, profile: profileFor(outcome.country, profiles), rules, playback: this.deps.playback }).slice(0, rules.maxResults);
     return { outcome: { ...outcome, cached: outcome.steps.every((step) => step.cached), sample: this.deps.provider.id === 'fixture' }, scored };
   }
 

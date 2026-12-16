@@ -50,7 +50,16 @@ export interface SearchDeps {
   fetchStep: StepFetcher;
   /** What real playback has shown so far; videos known not to play here do not count as found. */
   playback?: PlaybackLookup | undefined;
+  /**
+   * Videos of the reviewed channels whose title matches the query. They join the provider's
+   * results and are ranked with them (they cost no quota): a search for a singer alone finds the
+   * reviewed karaoke versions of their songs even when the provider returns only other videos.
+   */
+  catalog?: ((query: string) => readonly RawVideo[]) | undefined;
 }
+
+/** At most this many reviewed videos join one search (before ranking and the result limit). */
+export const CATALOG_MATCHES_MAX = 40;
 
 export function invalidQuery(): AppError {
   return new AppError(SEARCH_ERRORS.SEARCH_QUERY_INVALID, 'The search text is empty', { module: 'M02', status: 400 });
@@ -103,6 +112,19 @@ export async function runSearch(request: SearchRequest, deps: SearchDeps): Promi
       // A karaoke video that cannot be played here does not make the next planned query unnecessary.
       if (exclusionReason(video, { query, country, rules }) === null && classifyVideo(video, profile) === 'karaoke' && !['blocked', 'suspect'].includes(playbackStatus(video, { country, rules, playback }) ?? '')) karaoke += 1;
     }
+  }
+
+  // After the provider's own results, so that they keep the lead among equally ranked videos.
+  let fromCatalog: readonly RawVideo[] = [];
+  try {
+    fromCatalog = deps.catalog?.(query) ?? [];
+  } catch {
+    // The reviewed lists only add to a search; without them the provider's results stand alone.
+  }
+  for (const video of fromCatalog.slice(0, CATALOG_MATCHES_MAX)) {
+    if (seen.has(video.videoId)) continue;
+    seen.add(video.videoId);
+    collected.push(video);
   }
 
   const limit = clamp(Math.floor(request.limit ?? rules.maxResults) || rules.maxResults, 1, rules.maxResults);

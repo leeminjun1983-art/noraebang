@@ -11,6 +11,7 @@ import {
   profileFor,
   queryHasKaraokeMarker,
   rankVideos,
+  CATALOG_MATCHES_MAX,
   runSearch,
   sanitizeQuery,
   scoreVideos,
@@ -268,6 +269,24 @@ describe('M02 playback knowledge in the ranking [F-M02-14]', () => {
     // The channel is on the "does not play" list, but a real player played this video.
     expect(ranked.find((entry) => entry.video.videoId === c.videoId)!.video.playback).toBe('ok');
     expect(new Set(seen)).toEqual(new Set(['KR']));
+  });
+
+  it('adds the matching videos of the reviewed channels to the provider results and ranks them together, at no extra call [F-M02-19]', async () => {
+    const about = [raw('Moonlit Singer at the airport'), raw('Moonlit Singer interview')];
+    const reviewed = [raw('Paper Lantern - Moonlit Singer (Karaoke)', { channelTitle: 'Karaoke Hits' }), raw('Glass River - Moonlit Singer (Karaoke)', { channelTitle: 'Karaoke Hits' })];
+    const fetchStep: StepFetcher = vi.fn(async () => ({ videos: about, cached: false }));
+    const outcome = await runSearch({ query: 'moonlit singer', country: 'US' }, { profiles, rules, fetchStep, catalog: () => [...reviewed, about[0]!] });
+    expect(outcome.results.slice(0, 2).map((video) => video.kind)).toEqual(['karaoke', 'karaoke']);
+    // The same video twice (from YouTube and the lists) is listed once.
+    expect(outcome.results.filter((video) => video.videoId === about[0]!.videoId)).toHaveLength(1);
+    expect(outcome.steps.length).toBe((fetchStep as ReturnType<typeof vi.fn>).mock.calls.length);
+    // The lists only add: when they fail, the provider's results stand alone.
+    const alone = await runSearch({ query: 'moonlit singer', country: 'US' }, { profiles, rules, fetchStep, catalog: () => { throw new Error('lists unavailable'); } });
+    expect(alone.results.map((video) => video.videoId).sort()).toEqual(about.map((video) => video.videoId).sort());
+    // At most CATALOG_MATCHES_MAX join one search.
+    const many = Array.from({ length: CATALOG_MATCHES_MAX + 10 }, (_, index) => raw(`Song ${index} - Moonlit Singer (Karaoke)`, { channelTitle: 'Karaoke Hits' }));
+    const capped = await runSearch({ query: 'moonlit singer', country: 'US', limit: 50 }, { profiles, rules: { ...rules, maxResults: 100 }, fetchStep: vi.fn(async () => ({ videos: [], cached: false })), catalog: () => many });
+    expect(capped.results.length).toBeLessThanOrEqual(CATALOG_MATCHES_MAX);
   });
 
   it('does not count refused backing videos as "enough karaoke results"', async () => {

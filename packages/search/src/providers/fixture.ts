@@ -31,7 +31,7 @@ function splitQuery(query: string): { content: string[]; markers: string[] } {
   return { content: tokens.filter((_, i) => !isMarker[i]), markers: tokens.filter((_, i) => isMarker[i]) };
 }
 
-const strip = ({ searchText: _searchText, country: _country, variant: _variant, ...video }: FixtureVideo): RawVideo => ({
+const strip = ({ searchText: _searchText, country: _country, variant: _variant, uploadsOnly: _uploadsOnly, ...video }: FixtureVideo): RawVideo => ({
   ...video,
   blockedIn: video.blockedIn ? [...video.blockedIn] : null,
   allowedIn: video.allowedIn ? [...video.allowedIn] : null,
@@ -62,6 +62,7 @@ export function createFixtureProvider(options: FixtureProviderOptions = {}): Sea
       const { content, markers } = splitQuery(params.query);
       const matches: Array<{ video: FixtureVideo; relevance: number }> = [];
       for (const video of catalog) {
+        if (video.uploadsOnly) continue;
         const haystack = `${video.title} ${video.searchText}`;
         const songMatch = content.length > 0 ? queryMatch(content, haystack) : 1;
         if (content.length > 0 && songMatch < 0.6) continue;
