@@ -850,7 +850,8 @@ export class ReviewService {
     const fresh = this.deps.now() - REVIEW_STALE_AFTER_MS;
     const found: RawVideo[] = [];
     for (const video of this.videos.values()) {
-      if (video.goneAt !== null || !video.title || video.checkedAt < fresh) continue;
+      // Announcements and challenges of a channel that numbers its songs are no songs to sing.
+      if (video.goneAt !== null || !video.title || video.checkedAt < fresh || !this.isSong(video)) continue;
       const title = ` ${fold(video.title)} `;
       if (!words.every((word) => title.includes(SHORT_LATIN.test(word) ? ` ${word} ` : word))) continue;
       found.push({

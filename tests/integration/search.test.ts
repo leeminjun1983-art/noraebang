@@ -531,7 +531,8 @@ describe('M02 search API with the YouTube provider (API answers stubbed) [F-M02-
     await search(server, 'another song');
     expect(api.calls).toHaveLength(1);
     expect((await get<{ search: { state: string } }>(server, '/api/config')).body.search.state).toBe('not_configured');
-    expect(await errorLogCodes(server)).toEqual(['SEARCH_PROVIDER_NOT_CONFIGURED']);
+    // The log is written after the answer (it never delays it): wait for it.
+    await expect.poll(() => errorLogCodes(server!)).toEqual(['SEARCH_PROVIDER_NOT_CONFIGURED']);
     const logged = (await server.ctx.errorLog.list({ limit: 5 }))[0]!;
     expect(JSON.stringify(logged.context)).toContain('API_KEY_INVALID');
     expect(JSON.stringify(logged)).not.toContain(TEST_KEY);
@@ -560,7 +561,8 @@ describe('M02 search API with the YouTube provider (API answers stubbed) [F-M02-
     const cached = await search(server, 'yesterday');
     expect(cached.status).toBe(200);
     expect(cached.body.cached).toBe(true);
-    expect(await errorLogCodes(server)).toEqual(['SEARCH_QUOTA_EXCEEDED']);
+    // The log is written after the answer (it never delays it): wait for it.
+    await expect.poll(() => errorLogCodes(server!)).toEqual(['SEARCH_QUOTA_EXCEEDED']);
   });
 
   it('a provider outage is a retryable error and the next search tries again', async () => {
@@ -574,7 +576,8 @@ describe('M02 search API with the YouTube provider (API answers stubbed) [F-M02-
     down = false;
     expect((await search(server, 'yesterday')).status).toBe(200);
     // The outage was logged once for the operator.
-    expect(await errorLogCodes(server)).toEqual(['SEARCH_PROVIDER_ERROR']);
+    // The log is written after the answer (it never delays it): wait for it.
+    await expect.poll(() => errorLogCodes(server!)).toEqual(['SEARCH_PROVIDER_ERROR']);
     const usage = await server.ctx.apiUsage.list(1);
     expect(usage.find((row) => row.endpoint === 'search.list')).toMatchObject({ calls: 2, errors: 1 });
   });

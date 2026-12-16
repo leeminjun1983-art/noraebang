@@ -398,6 +398,8 @@ describe('review engine [F-M14-12]', () => {
       song('rvsinger002', '[멜로디제거] Paper Lantern - Moonlit Singer (KY.11111) / KY Karaoke', { searchText: '' }),
       song('rvsinger003', 'Glass River - Moonlit Singer (KY.22222) / KY Karaoke', { searchText: '' }),
       song('rvsinger004', 'Slow Tide - Other Singer (KY.33333) / KY Karaoke', { searchText: '' }),
+      // An announcement of the channel (no catalogue number) that names the singer.
+      song('rvsinger005', '[속보] Review Karaoke ON (feat. Moonlit Singer)', { searchText: '' }),
     ];
     const news = (videoId: string, title: string): FixtureVideo => ({ ...song(videoId, title), channelId: 'UCnewsdesk001', channelTitle: 'News Desk', searchText: 'moonlit singer', variant: 'other' });
     const other = [news('rvnews00001', 'Moonlit Singer wedding guest look goes viral'), news('rvnews00002', 'Moonlit Singer today: the week in pictures')];
@@ -428,6 +430,7 @@ describe('review engine [F-M14-12]', () => {
     expect(ids).toEqual(expect.arrayContaining(['rvnews00001', 'rvnews00002']));
     expect(ids.indexOf('rvnews00001')).toBeGreaterThan(1);
     expect(ids).not.toContain('rvsinger004');
+    expect(ids).not.toContain('rvsinger005');
 
     // Short Latin words match whole words only: "lit" is not found inside "Moonlit".
     const short = await s.app.inject({ method: 'GET', url: `/api/search?q=lit&country=KR` });
