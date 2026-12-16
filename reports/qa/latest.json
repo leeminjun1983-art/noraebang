@@ -1,33 +1,33 @@
 {
- "generatedAt": "2026-12-16T10:13:38.971Z",
- "codeVersion": "31b980b5f8d5+uncommitted",
+ "generatedAt": "2026-12-16T12:28:16.307Z",
+ "codeVersion": "ebd37ef01bec+uncommitted",
  "appVersion": "0.1.0",
- "sourceFingerprint": "b2de7a84447e5448",
+ "sourceFingerprint": "bf5a540612c47574",
  "steps": [
   {
    "name": "타입 검사 (typecheck)",
    "ok": true,
-   "durationMs": 9557
+   "durationMs": 9363
   },
   {
    "name": "코드 규칙 검사 (lint)",
    "ok": true,
-   "durationMs": 5575
+   "durationMs": 5915
   },
   {
    "name": "단위·통합 테스트 (vitest)",
    "ok": true,
-   "durationMs": 19191
+   "durationMs": 23658
   },
   {
    "name": "운영용 빌드 (build)",
    "ok": true,
-   "durationMs": 28101
+   "durationMs": 30933
   },
   {
    "name": "브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright)",
    "ok": true,
-   "durationMs": 1383503
+   "durationMs": 1373951
   },
   {
    "name": "실기기 검사 기록 확인 (device sign-offs)",
@@ -36,13 +36,13 @@
   }
  ],
  "totals": {
-  "tests": 1203,
-  "passed": 1203,
+  "tests": 1208,
+  "passed": 1208,
   "failed": 0,
   "skipped": 0
  },
  "counts": {
-  "pass": 178,
+  "pass": 179,
   "fail": 0,
   "not_run": 0,
   "needs_external": 7,
@@ -1850,7 +1850,51 @@
     {
      "runner": "playwright",
      "file": "tests/e2e/karaoke.spec.ts",
-     "title": "song search [M02] › a search for a singer alone lists their reviewed karaoke songs before videos about them [F-M02-19]",
+     "title": "song search [M02] › reviewed songs of a singer › a search for a singer alone lists their reviewed karaoke songs before videos about them [F-M02-19]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M02-20",
+   "kind": "feature",
+   "module": "M02",
+   "title": {
+    "ko": "가수 이름을 그 나라 글자로 검색해도(\"크러쉬\") 다른 글자로 적힌 제목(\"Crush\")의 검수된 노래방 곡이 함께 나온다. 이름 짝은 서로 다른 영상 두 개 이상의 제목에서 자동으로 읽는다",
+    "en": "A search for a singer in one script (\"크러쉬\") also lists reviewed karaoke songs whose title writes the singer in another (\"Crush\"); the name pairs are read automatically from the titles of at least two different videos"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "tests/integration/review.test.ts",
+     "title": "review engine [F-M14-12] › a search in one script also finds reviewed songs whose title writes the singer in another, learnt from titles [F-M02-20]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/search/src/aliases.test.ts",
+     "title": "a singer's names in other scripts, read from titles [F-M02-20] › reads the script of a name and its compared form",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/search/src/aliases.test.ts",
+     "title": "a singer's names in other scripts, read from titles [F-M02-20] › reads pairs from the artist part of karaoke and lyrics titles",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/search/src/aliases.test.ts",
+     "title": "a singer's names in other scripts, read from titles [F-M02-20] › reads no song-title translations, remarks, numbers or same-script pairs",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/karaoke.spec.ts",
+     "title": "song search [M02] › reviewed songs of a singer › a search for a singer in Hangul also lists their reviewed karaoke songs titled in Latin letters [F-M02-20]",
      "status": "passed"
     }
    ]
@@ -8835,6 +8879,12 @@
      "runner": "vitest",
      "file": "tests/integration/review.test.ts",
      "title": "review engine [F-M14-12] › a search for a singer alone also lists the reviewed karaoke songs of that singer, at no extra quota [F-M02-19]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/review.test.ts",
+     "title": "review engine [F-M14-12] › a search in one script also finds reviewed songs whose title writes the singer in another, learnt from titles [F-M02-20]",
      "status": "passed"
     },
     {
