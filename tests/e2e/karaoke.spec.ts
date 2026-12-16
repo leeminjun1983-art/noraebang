@@ -254,6 +254,31 @@ test.describe('song search [M02]', () => {
     await expect(page.getByTestId('search-quota')).toHaveCount(0);
   });
 
+  test('a start screen answer that arrives after a failed search does not hide why it failed [F-M02-07][F-M02-15]', async ({ page, pageErrors }) => {
+    // The start screen (asked for when the page opens) is held back until the search has failed.
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route('**/api/search/home**', async (route) => {
+      await held;
+      await route.continue();
+    });
+    const homeAnswered = page.waitForResponse('**/api/search/home**');
+    const quota = { error: { code: 'SEARCH_QUOTA_EXCEEDED', message: 'The daily search quota is used up', module: 'M02', status: 503, retryable: false } };
+    await page.route('**/api/search?**', (route) => route.fulfill({ status: 503, json: quota }));
+    await page.goto('/en/');
+    await page.getByTestId('search-input').fill('amazing grace');
+    await page.getByTestId('search-input').press('Enter');
+    await expect(page.getByTestId('search-quota')).toContainText('daily search limit');
+    // The older answer ("search works") arrives now: the quota notice stays.
+    release();
+    await homeAnswered;
+    // Back to the start screen: its suggestions arrived, and the notice is still there.
+    await page.getByTestId('search-clear').click();
+    await expect(page.getByTestId('quick-search').first()).toBeVisible();
+    await expect(page.getByTestId('search-quota')).toContainText('daily search limit');
+    expect(pageErrors).toEqual([]);
+  });
+
   test('a song can be added by YouTube link or video id [F-M02-08]', async ({ page }) => {
     await page.goto('/en/');
     // Not a link: explained next to the field, nothing is looked up.

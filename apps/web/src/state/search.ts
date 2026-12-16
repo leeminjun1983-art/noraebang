@@ -114,6 +114,20 @@ let searchAbort: AbortController | null = null;
 let linkRun = 0;
 let homeRun = 0;
 
+/**
+ * Searches and the start screen both report whether search works (ready, quota used up, not
+ * connected). Answers can arrive in any order, so each request takes a ticket when it starts and
+ * only an answer to a request started later than the one last heard from may change that state:
+ * a start screen asked for before a search does not undo what the search found out.
+ */
+let providerTicket = 0;
+let providerHeard = 0;
+function newerThanHeard(ticket: number): boolean {
+  if (ticket < providerHeard) return false;
+  providerHeard = ticket;
+  return true;
+}
+
 /** True when the text is a YouTube address (a bare word is always treated as a search). */
 export function looksLikeYouTubeLink(text: string): boolean {
   return /(^|[/.\s])(youtube\.com|youtube-nocookie\.com|youtu\.be)\//i.test(text.trim());
@@ -137,6 +151,7 @@ export const useSearch = create<SearchState>((set, get) => ({
     const query = text.trim().replace(/\s+/g, ' ').slice(0, 200);
     if (!query) return;
     const run = ++searchRun;
+    const ticket = ++providerTicket;
     searchAbort?.abort();
     const abort = new AbortController();
     searchAbort = abort;
@@ -146,23 +161,26 @@ export const useSearch = create<SearchState>((set, get) => ({
       const parsed = parseSearchResult(await api<unknown>(`/api/search?${params}`, { signal: abort.signal }));
       if (!parsed) throw malformed();
       if (run !== searchRun) return;
-      set({ status: 'done', results: blockedLast(parsed.results.map(withSeen)), partial: parsed.partial, sample: parsed.sample, provider: { state: 'ready', sample: parsed.sample } });
+      set({
+        status: 'done',
+        results: blockedLast(parsed.results.map(withSeen)),
+        partial: parsed.partial,
+        sample: parsed.sample,
+        provider: newerThanHeard(ticket) ? { state: 'ready', sample: parsed.sample } : get().provider,
+      });
       if (useConfig.getState().config.features.favorites) useLibrary.getState().addSearch(query);
     } catch (error) {
       if (run !== searchRun) return;
       const errorCode = codeOf(error);
       const provider = get().provider;
       const sample = provider?.sample ?? false;
-      set({
-        status: 'error',
-        errorCode,
-        provider:
-          errorCode === SEARCH_ERRORS.SEARCH_PROVIDER_NOT_CONFIGURED
-            ? { state: 'not_configured', sample }
-            : errorCode === SEARCH_ERRORS.SEARCH_QUOTA_EXCEEDED
-              ? { state: 'quota_exceeded', sample }
-              : provider,
-      });
+      const heard =
+        errorCode === SEARCH_ERRORS.SEARCH_PROVIDER_NOT_CONFIGURED
+          ? ({ state: 'not_configured', sample } as const)
+          : errorCode === SEARCH_ERRORS.SEARCH_QUOTA_EXCEEDED
+            ? ({ state: 'quota_exceeded', sample } as const)
+            : null;
+      set({ status: 'error', errorCode, provider: heard && newerThanHeard(ticket) ? heard : provider });
     }
   },
 
@@ -223,6 +241,7 @@ export const useSearch = create<SearchState>((set, get) => ({
 
   loadHome: async (country, locale) => {
     const run = ++homeRun;
+    const ticket = ++providerTicket;
     set((state) => ({ home: { ...state.home, status: 'loading' } }));
     try {
       const params = [countryParam(country), locale ? `lang=${encodeURIComponent(locale)}` : ''].filter(Boolean).join('&');
@@ -234,7 +253,7 @@ export const useSearch = create<SearchState>((set, get) => ({
         : [];
       set({
         home: { status: 'done', country, quickSearches, popular: parseVideoList(body.popular, 12).map(withSeen).filter((video) => video.playback !== 'blocked') },
-        provider: body.search !== undefined ? sanitizeSearchStatus(body.search) : get().provider,
+        provider: body.search !== undefined && newerThanHeard(ticket) ? sanitizeSearchStatus(body.search) : get().provider,
       });
     } catch {
       if (run !== homeRun) return;
