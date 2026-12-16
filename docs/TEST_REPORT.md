@@ -2,8 +2,8 @@
 
 > 이 문서는 자동으로 만들어집니다 (`pnpm qa`). 직접 고치지 마세요 — 다음 검수 때 덮어씁니다.
 
-- 검수 시각: 2026-12-16T02:12:26.576Z
-- 코드 버전: `4eaa7afd0068+uncommitted` (소스 지문 `0291066255140016`)
+- 검수 시각: 2026-12-16T04:49:12.212Z
+- 코드 버전: `05b55ef61a2c+uncommitted` (소스 지문 `51223d80e0a33d84`)
 - 앱 버전: 0.1.0
 - **배포 판정: ✅ 배포 가능**
 
@@ -13,22 +13,22 @@
 
 | 단계 | 결과 | 소요 시간 | 비고 |
 | --- | --- | --- | --- |
-| 타입 검사 (typecheck) | ✅ 성공 | 8.3초 |  |
-| 코드 규칙 검사 (lint) | ✅ 성공 | 4.9초 |  |
-| 단위·통합 테스트 (vitest) | ✅ 성공 | 17.8초 |  |
+| 타입 검사 (typecheck) | ✅ 성공 | 7.8초 |  |
+| 코드 규칙 검사 (lint) | ✅ 성공 | 4.0초 |  |
+| 단위·통합 테스트 (vitest) | ✅ 성공 | 17.6초 |  |
 | 운영용 빌드 (build) | ✅ 성공 | 27.7초 |  |
-| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1329.2초 |  |
+| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1300.7초 |  |
 | 실기기 검사 기록 확인 (device sign-offs) | ✅ 성공 | 0.0초 |  |
 
 ## 2. 자동 테스트 합계
 
-전체 1200건 — 통과 1200 · 실패 0 · 건너뜀 0
+전체 1203건 — 통과 1203 · 실패 0 · 건너뜀 0
 
 ## 3. 항목별 판정 합계
 
 | 판정 | 건수 |
 | --- | --- |
-| ✅ 통과 | 177 |
+| ✅ 통과 | 178 |
 | ❌ 실패 | 0 |
 | ⬜ 미실행 | 0 |
 | 🔑 외부 서비스 설정 필요 | 7 |
@@ -39,7 +39,7 @@
 | 모듈 | 이름 | 개발 단계 | 기능 수 | 통과 | 실패 | 미실행 | 외부 설정 필요 | 실기기 필요 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | M01 | 국가·언어 자동 감지 | 1단계 | 5 | 5 | 0 | 0 | 0 | 1 |
-| M02 | 글로벌 노래 검색 | 2단계 | 18 | 18 | 0 | 0 | 2 | 1 |
+| M02 | 글로벌 노래 검색 | 2단계 | 19 | 19 | 0 | 0 | 2 | 1 |
 | M03 | YouTube 영상 재생 | 2단계 | 10 | 10 | 0 | 0 | 0 | 6 |
 | M04 | 예약 대기열 | 2단계 | 9 | 9 | 0 | 0 | 0 | 1 |
 | M05 | 원어 가사·싱크 | 3단계 | 9 | 9 | 0 | 0 | 1 | 1 |
@@ -100,11 +100,12 @@
 | F-M02-11 | 브랜드명은 검색 키워드일 뿐 제휴 DB가 아님을 알린다 |  | ✅ 통과 | 1건 |  |
 | F-M02-12 | 검색 API는 입력을 검증하고 요청 횟수를 제한한다 | 보안 | ✅ 통과 | 7건 |  |
 | F-M02-13 | 검색어를 몇 글자만 입력해도 추천 검색어를 보여준다 (초성 검색 포함, 글자마다 YouTube에 묻지 않음) |  | ✅ 통과 | 16건 |  |
-| F-M02-14 | 실제 재생 결과를 기록해 재생되는 영상·채널을 위로, 실제로 거부된 영상은 "이 사이트에서 재생 불가"로 맨 아래에, 채널로만 추정되는 영상은 "막혔을 수 있음"으로 그 위에 재생 버튼과 함께 둔다 |  | ✅ 통과 | 17건 |  |
+| F-M02-14 | 실제 재생 결과를 기록해 재생되는 영상·채널을 위로, 실제로 거부된 영상은 "이 사이트에서 재생 불가"로 맨 아래에, 채널로만 추정되는 영상은 "막혔을 수 있음"으로 그 위에 재생 버튼과 함께 둔다 |  | ✅ 통과 | 18건 |  |
 | F-M02-15 | 검색·가사를 불러오지 못한 원인(서버에 연결할 수 없음 등)을 구분해 알려준다 |  | ✅ 통과 | 4건 |  |
 | F-M02-16 | YouTube API를 쓸 수 없을 때(키 없음·할당량 소진·장애) 검수 엔진 목록에서 제목이 맞는 영상으로 검색에 답하고 일부 결과임을 알린다. 30일 동안 새로 확인하지 못한 제목 등 API 자료는 지우고, 검수 결과는 남긴다 |  | ✅ 통과 | 2건 |  |
 | F-M02-17 | 같은 채널의 같은 곡 여러 버전(일반·멜로디 제거·코러스·남자 키·여자 키)을 검색 카드 하나로 묶고, 일반 반주를 먼저 보여 주며 카드에서 버전을 고를 수 있다. 이 나라에서 재생이 거부된 버전은 고를 수 없다 |  | ✅ 통과 | 10건 |  |
 | F-M02-18 | 사용자가 설정에서 먼저 보여 줄 버전(일반·멜로디 제거·코러스·남자 키·여자 키)을 고르면, 그 버전이 있고 재생이 거부되지 않은 곡은 카드에 그 버전이 먼저 보이고 버전 칩도 맨 앞에 온다. 설정은 이 기기에만 저장된다 |  | ✅ 통과 | 2건 |  |
+| F-M02-19 | 검수 엔진에 등록된 채널의 영상 중 검색어와 맞는 것은 YouTube 사용량을 더 쓰지 않고 모든 검색 결과에 함께 넣어 같은 규칙으로 순위를 매긴다(가수 이름만 검색해도 그 가수의 노래방 곡이 나온다) |  | ✅ 통과 | 3건 |  |
 
 ### M03 YouTube 영상 재생
 
@@ -266,7 +267,7 @@
 | F-M14-09 | 서비스 상태·API 사용량·배포 버전을 표시한다 |  | ✅ 통과 | 4건 |  |
 | F-M14-10 | 검색·발음·가사·안무·캐릭터·광고 설정을 관리자 화면에서 관리한다 |  | ✅ 통과 | 12건 |  |
 | F-M14-11 | 운영자가 열려 있는 룸을 확인·종료하고 룸 제한 값을 관리한다 |  | ✅ 통과 | 3건 |  |
-| F-M14-12 | 검수 엔진: 운영자가 나라별로 채널을 등록하면 새 영상을 하루 한 번 공식 API로 가져오고, YouTube가 표시한 퍼가기 금지·지역 제한을 나라별로 적용하며, 그 나라의 실제 플레이어(손님 또는 운영자 기기)가 재생한 영상만 검수 완료로 올린다. 삭제·비공개 영상은 빼고, 나라별 국기와 검수 완료·미검수·거부 수를 보여준다 |  | ✅ 통과 | 17건 |  |
+| F-M14-12 | 검수 엔진: 운영자가 나라별로 채널을 등록하면 새 영상을 하루 한 번 공식 API로 가져오고, YouTube가 표시한 퍼가기 금지·지역 제한을 나라별로 적용하며, 그 나라의 실제 플레이어(손님 또는 운영자 기기)가 재생한 영상만 검수 완료로 올린다. 삭제·비공개 영상은 빼고, 나라별 국기와 검수 완료·미검수·거부 수를 보여준다 |  | ✅ 통과 | 18건 |  |
 | F-M14-13 | 검수 범위와 속도: 채널마다 최신 5,000곡까지 목록에 올리고, 검수함은 미검수가 없어질 때까지 이어서 진행한다. 하루 최대 곡 수와 곡 사이 간격은 운영자 설정이며 서버가 하루 최대를 지킨다. 플레이어가 화면에 절반 이상 보이지 않으면 기다린다 |  | ✅ 통과 | 6건 |  |
 
 ### M15 광고·수익화
@@ -490,6 +491,7 @@
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › ウィンク → winku / 윙쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › つづく → tsuzuku / 츠즈쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | operator corrections and unreadable words › a word the dictionary cannot read stays as written and is reported | passed |
+| packages/queue/src/queue.test.ts | M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › lists a channel's most viewed videos over two pages, most viewed first, without filtering by embedding | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › asks for one page only when the channel has no more videos or fewer are wanted | passed |
@@ -509,6 +511,5 @@
 | packages/shared-types/src/shared-types.test.ts | shared-types / text + errors › round-trips AppError through JSON | passed |
 | packages/shared-types/src/shared-types.test.ts | shared-types / plain guards match the server schemas › video ids | passed |
 | packages/shared-types/src/shared-types.test.ts | shared-types / plain guards match the server schemas › country codes and language tags | passed |
-| packages/queue/src/queue.test.ts | M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not | passed |
 | packages/ui/src/ui.test.ts | ui / cn › joins truthy class names | passed |
 
