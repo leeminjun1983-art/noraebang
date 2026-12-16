@@ -167,6 +167,8 @@ export function parseSongInfo(title: string, channelTitle = ''): { songTitle: st
     if (versionOfRemark(inner)) return true;
     // A translation of the whole title: "밤 편지 - 아이유(Through the Night - IU)".
     if (/\s[-–—]\s/.test(inner)) return true;
+    // Japanese key and guide remarks: "【原曲キー±8】", "【女性キー+4】", "【ガイドメロディ付】", "【音程バー付】".
+    if (/キー|ガイド|音程バー|ふりがな/.test(inner)) return true;
     return ALL_MARKERS.some((marker) => containsKeyword(tokens, squashed, marker));
   };
   // A title segment is dropped only when it consists of nothing but such words ("TJ Karaoke"),
@@ -189,6 +191,15 @@ export function parseSongInfo(title: string, channelTitle = ''): { songTitle: st
   }
 
   let text = trimRemark(stripBrackets(title.normalize('NFKC'), isNoise));
+  if (karaokeStyle) {
+    text = text
+      // Hashtags name no song or singer ("#shorts", "#カラオケ").
+      .replace(/(^|\s)#\S+/g, ' ')
+      // "カラオケ♬ 曲名 - 歌手": the marker in front of the song.
+      .replace(/^\s*(?:カラオケ|karaoke)\s*[♬♪:：]+\s*/i, '')
+      // A trailing list of search words: "… - 歌手 インスト, BGM, 歌詞 ふりがな …".
+      .replace(/\s+(?:インスト|BGM|歌詞|ふりがな|instrumental|off\s?vocal)\s*[,、][^]*$/i, '');
+  }
   // Japanese titles often quote the song name: 歌手「曲名」. Only at the start: a quote after a
   // separator names a show or a tour ("BE:FIRST / Missing -from 読売テレビ「…歌謡祭」-").
   const quoted = /^(.*?)[「『]([^」』]+)[」』]/.exec(text);
@@ -203,7 +214,15 @@ export function parseSongInfo(title: string, channelTitle = ''): { songTitle: st
     text = text.replace(/\s+/g, ' ').trim();
     return { songTitle: text.slice(0, 200), artist: '' };
   }
-  if (parts.length === 1) return { songTitle: parts[0]!.slice(0, 200), artist: '' };
+  if (parts.length === 1) {
+    // Karaoke channels in Japan also write "曲名/歌手" without spaces ("【カラオケ】雨/三善英史").
+    // Only one slash and only for karaoke titles: "Fate/stay night/…" or "Song/AC/DC" stay whole.
+    const halves = parts[0]!.split('/');
+    if (karaokeStyle && halves.length === 2 && halves.every((half) => /\p{L}/u.test(half))) {
+      return { songTitle: halves[0]!.trim().slice(0, 200), artist: halves[1]!.trim().slice(0, 200) };
+    }
+    return { songTitle: parts[0]!.slice(0, 200), artist: '' };
+  }
   // Karaoke channels in Korea, Japan and China list "song - singer"; elsewhere "artist - song".
   const [first, second] = parts as [string, string];
   if (!karaokeStyle) {

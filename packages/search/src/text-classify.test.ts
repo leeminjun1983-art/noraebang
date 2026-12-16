@@ -167,6 +167,21 @@ describe('M02 video classification [F-M02-05]', () => {
     expect(parseSongInfo('밤 편지 - 아이유 (KY.49492) / KY Karaoke', '금영 노래방 공식 유튜브 채널')).toEqual({ songTitle: '밤 편지', artist: '아이유' });
   });
 
+  // Titles of Japanese karaoke channels read on 2026-12-16 (D-088).
+  it('Japanese karaoke titles: "曲/歌手" without spaces, key and guide remarks, trailing search words and hashtags', () => {
+    expect(parseSongInfo('【カラオケ】雨/三善英史', 'カラオケ歌っちゃ王')).toEqual({ songTitle: '雨', artist: '三善英史' });
+    expect(parseSongInfo('【ガイドなし】雨/三善英史【カラオケ】', 'カラオケ歌っちゃ王')).toEqual({ songTitle: '雨', artist: '三善英史' });
+    expect(parseSongInfo('【カラオケ】MY TIME TO SHINE/DREAMS COME TRUE #shorts', 'カラオケ歌っちゃ王')).toEqual({ songTitle: 'MY TIME TO SHINE', artist: 'DREAMS COME TRUE' });
+    expect(parseSongInfo('【カラオケ】大阪LOVER/DREAMS COME TRUE【音程バー付】', 'UtaKara')).toEqual({ songTitle: '大阪LOVER', artist: 'DREAMS COME TRUE' });
+    expect(parseSongInfo('【女性キー(+4)】雫 - スキマスイッチ【生音風カラオケ・オフボーカル】', '生音風カラオケ屋')).toEqual({ songTitle: '雫', artist: 'スキマスイッチ' });
+    expect(parseSongInfo('カラオケ♬【原曲キー±8】あの子コンプレックス - ＝LOVE 【ガイドメロディなし】 インスト, 歌詞 ふりがな キー変更, キー上げ, 女性キー, 男性キー', 'EdKara')).toEqual({ songTitle: 'あの子コンプレックス', artist: '=LOVE' });
+    expect(parseSongInfo('カラオケ♬ Preserved Roses - T.M.Revolution×水樹奈々 【ガイドメロディ付】 インスト, BGM, 歌詞 ふりがな 革命機ヴァルヴレイヴ', 'EdKara')).toEqual({ songTitle: 'Preserved Roses', artist: 'T.M.Revolution×水樹奈々' });
+    // More than one slash, or no karaoke title: left whole.
+    expect(parseSongInfo('【カラオケ】Fate/stay night/Unlimited', 'カラオケ歌っちゃ王')).toEqual({ songTitle: 'Fate/stay night/Unlimited', artist: '' });
+    expect(parseSongInfo('Either/Or', 'Some Label')).toEqual({ songTitle: 'Either/Or', artist: '' });
+    expect(parseSongInfo('Neon Skyline #shorts', 'Some Label').songTitle).toBe('Neon Skyline #shorts');
+  });
+
   it('a show or tour after the song is not the song name', () => {
     expect(parseSongInfo('BE:FIRST / Missing -from 読売テレビ「ベストヒット歌謡祭2026」-', 'BE:FIRST Official')).toEqual({ songTitle: 'Missing', artist: 'BE:FIRST' });
     expect(parseSongInfo('back number - ヒロイン / from『“Grateful Yesterdays Tour 2026 asia” at Taipei Arena』', 'back number')).toEqual({ songTitle: 'ヒロイン', artist: 'back number' });
