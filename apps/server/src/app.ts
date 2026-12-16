@@ -6,7 +6,7 @@ import { YOUTUBE_REGION_CODES } from '@gk/i18n';
 import type { LicensedLyricsProvider } from '@gk/lyrics';
 import type { PronunciationResources } from '@gk/pronunciation/engine';
 import { createNodeResources } from '@gk/pronunciation/server';
-import type { SearchProvider } from '@gk/search';
+import type { RawVideo, SearchProvider } from '@gk/search';
 import { createFixtureProvider, createYouTubeProvider, fetchOEmbed, type ProviderUsageListener } from '@gk/search/server';
 import { isAppError } from '@gk/shared-types';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
@@ -24,6 +24,7 @@ import { registerPublicRoutes } from './routes/public';
 import { registerRoomRoutes } from './routes/rooms';
 import { registerSearchRoutes } from './routes/search';
 import { AdminAuthService } from './services/admin-auth';
+import { AliasService } from './services/aliases';
 import { ApiUsageService } from './services/api-usage';
 import { ErrorLogService } from './services/error-log';
 import { DanceService } from './services/dance';
@@ -114,12 +115,25 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   // Ranking order of what is known: reports about the video itself, then the review of registered
   // channels (kept longer than reports), then the hint from other videos of the channel.
   let review: ReviewService | null = null;
+  // Names of singers in other scripts ("크러쉬" / "Crush"), read from titles (D-087).
+  const aliases = new AliasService({ db, now, reviewTitles: () => review?.titles() ?? [], onError: (error) => app.log.warn({ err: error }, 'artist alias write failed') });
   const search = new SearchService({
     db,
     playback: (video, country) => playback.own(video.videoId, country) ?? review?.lookup(video.videoId, country) ?? playback.hint(video.channelId, country),
-    // When the provider cannot answer, a search is answered from the reviewed channels' lists.
-    catalog: (query) => review?.catalog(query) ?? [],
-    onVideos: (videos) => void review?.adopt(videos).catch(() => undefined),
+    // The reviewed channels' videos that match join every search (D-086), also under the singer's
+    // name in another script (D-087); when the provider cannot answer, they answer alone.
+    catalog: (query) => {
+      if (!review) return [];
+      const found = new Map<string, RawVideo>();
+      for (const [index, text] of [query, ...aliases.variants(query)].entries()) {
+        for (const video of review.catalog(text, 200, index > 0)) if (!found.has(video.videoId)) found.set(video.videoId, video);
+      }
+      return [...found.values()];
+    },
+    onVideos: (videos) => {
+      aliases.learn(videos);
+      void review?.adopt(videos).catch(() => undefined);
+    },
     settings,
     apiUsage,
     errorLog,
@@ -146,6 +160,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     search,
     playback,
     review,
+    aliases,
     suggest: new SuggestService({ db, now, startScreenTitles: (country) => search.startScreenTitles(country) }),
     lyrics: new LyricsService(db, settings, {
       provider: options.lyricsProvider === undefined ? connectLyricsProvider(env) : options.lyricsProvider,
@@ -181,6 +196,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   const stopSuggestMaintenance = ctx.suggest.startMaintenance((error) => app.log.warn({ err: error }, 'search suggestion clean-up failed'));
   // The review engine reads its channels at start (a sleeping server wakes up as a new process) and hourly.
   await ctx.review.load().catch((error: unknown) => app.log.warn({ err: error }, 'review data could not be read at start'));
+  await ctx.aliases.load().catch((error: unknown) => app.log.warn({ err: error }, 'artist aliases could not be read at start'));
   const stopReviewMaintenance = ctx.review.startMaintenance((error) => app.log.warn({ err: error }, 'review run failed'));
   app.addHook('onClose', async () => {
     stopReviewMaintenance();

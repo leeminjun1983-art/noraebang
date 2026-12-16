@@ -305,6 +305,18 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE review_channels ADD COLUMN catalog_end boolean NOT NULL DEFAULT false;
     `,
   },
+  {
+    id: '012_artist_aliases',
+    sql: `
+      -- Names of one singer in two scripts ("크러쉬" / "Crush"), confirmed by two video titles (D-087).
+      CREATE TABLE artist_aliases (
+        name_a text NOT NULL,
+        name_b text NOT NULL,
+        learned_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (name_a, name_b)
+      );
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

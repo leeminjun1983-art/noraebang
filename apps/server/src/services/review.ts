@@ -840,11 +840,19 @@ export class ReviewService {
     });
   }
 
+  /** The titles of the listed videos (for the names of singers in other scripts). */
+  *titles(): Iterable<{ videoId: string; title: string; channelTitle: string }> {
+    for (const video of this.videos.values()) {
+      if (video.goneAt === null && video.title) yield { videoId: video.videoId, title: video.title, channelTitle: this.channels.get(video.channelId)?.title ?? '' };
+    }
+  }
+
   /**
    * Listed videos whose title contains every word of the query — the answer to a search while the
    * provider cannot be asked. Only entries refreshed within the last 30 days are used.
+   * `wholeWords`: every word must be a whole word of the title (for names in another script).
    */
-  catalog(query: string, limit = 200): RawVideo[] {
+  catalog(query: string, limit = 200, wholeWords = false): RawVideo[] {
     const words = fold(query).split(' ').filter(Boolean);
     if (words.length === 0) return [];
     const fresh = this.deps.now() - REVIEW_STALE_AFTER_MS;
@@ -853,7 +861,7 @@ export class ReviewService {
       // Announcements and challenges of a channel that numbers its songs are no songs to sing.
       if (video.goneAt !== null || !video.title || video.checkedAt < fresh || !this.isSong(video)) continue;
       const title = ` ${fold(video.title)} `;
-      if (!words.every((word) => title.includes(SHORT_LATIN.test(word) ? ` ${word} ` : word))) continue;
+      if (!words.every((word) => title.includes(wholeWords || SHORT_LATIN.test(word) ? ` ${word} ` : word))) continue;
       found.push({
         videoId: video.videoId,
         title: video.title,

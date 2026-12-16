@@ -260,6 +260,9 @@ const SINGER_SONGS: readonly FixtureVideo[] = [
   singer('fxsinger002', 'Paper Moon - Velvet Orbit (SL.70002) / Singer Lab Karaoke', { uploadsOnly: true }),
   singer('fxsingerNw1', 'Velvet Orbit spotted at the airport', { channelId: 'UCfxgossipdsk', channelTitle: 'Gossip Desk [sample]', durationSec: 300, viewCount: 90_000 }),
   singer('fxsingerNw2', 'Velvet Orbit: the week in pictures', { channelId: 'UCfxgossipdsk', channelTitle: 'Gossip Desk [sample]', durationSec: 320, viewCount: 80_000 }),
+  // Lyrics videos that write the singer in Hangul and Latin letters (names in other scripts, D-087).
+  singer('fxsingerLy1', '벨벳 오빗(Velvet Orbit) - Amber Comet [가사]', { channelId: 'UCfxlyricrm1', channelTitle: 'Lyric Room [sample]', durationSec: 232, viewCount: 5000, searchText: '벨벳 오빗 velvet orbit' }),
+  singer('fxsingerLy2', 'Velvet Orbit (벨벳 오빗) - Paper Moon [Lyrics]', { channelId: 'UCfxlyricrm1', channelTitle: 'Lyric Room [sample]', durationSec: 231, viewCount: 4000, searchText: '벨벳 오빗 velvet orbit' }),
 ];
 
 /**

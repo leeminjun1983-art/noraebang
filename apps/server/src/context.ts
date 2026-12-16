@@ -12,6 +12,7 @@ import type { QaReportService } from './services/qa-report';
 import type { ReviewService } from './services/review';
 import type { RoomService } from './services/rooms';
 import type { SearchService } from './services/search';
+import type { AliasService } from './services/aliases';
 import type { SettingsService } from './services/settings';
 import type { SuggestService } from './services/suggest';
 import type { BuildInfo } from './version';
@@ -34,6 +35,8 @@ export interface ServerContext {
   playback: PlaybackService;
   /** Review engine: registered channels, their new uploads and what playback showed per country. */
   review: ReviewService;
+  /** Singers' names in other scripts, read from video titles (D-087). */
+  aliases: AliasService;
   /** Search suggestions while typing. */
   suggest: SuggestService;
   lyrics: LyricsService;

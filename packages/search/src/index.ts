@@ -15,3 +15,4 @@ export * from './engine';
 export * from './api';
 export * from './suggest';
 export * from './versions';
+export * from './aliases';

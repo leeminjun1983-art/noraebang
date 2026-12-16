@@ -436,4 +436,52 @@ describe('review engine [F-M14-12]', () => {
     const short = await s.app.inject({ method: 'GET', url: `/api/search?q=lit&country=KR` });
     if (short.statusCode === 200) expect((short.json() as { results: Video[] }).results.map((video) => video.videoId).filter((id) => id.startsWith('rvsinger'))).toEqual([]);
   });
+
+  it("a search in one script also finds reviewed songs whose title writes the singer in another, learnt from titles [F-M02-20]", async () => {
+    const clock = { now: Date.parse('2026-12-16T00:00:00Z') };
+    const reviewed = [
+      song('rvalias0001', 'Sunset - 크러쉬(Crush) (KY.41001) / KY Karaoke', { searchText: '' }),
+      song('rvalias0002', 'Sofa - Crush(크러쉬) (KY.41002) / KY Karaoke', { searchText: '' }),
+      // Written in English only: before D-087 a search for "크러쉬" never found it.
+      song('rvalias0003', '삐그덕 - Crush (KY.41003) / KY Karaoke', { searchText: '' }),
+      // The other spelling is matched as a whole word: "Crushed" is somebody else.
+      song('rvalias0004', 'Crushed Ice - Other Singer (KY.41004) / KY Karaoke', { searchText: '' }),
+    ];
+    const lyrics = (videoId: string, title: string): FixtureVideo => ({ ...song(videoId, title), channelId: 'UClyricroom01', channelTitle: 'Lyric Room', searchText: 'velvet lyrics', variant: 'other' });
+    const other = [lyrics('rvlyric0001', '벨벳 오빗(Velvet Orbit) - Paper Moon [가사]'), lyrics('rvlyric0002', 'Velvet Orbit (벨벳 오빗) - Glass Sky [Lyrics]')];
+    const fixture = createFixtureProvider({ videos: [...reviewed, ...other] });
+    const provider = { ...fixture, search: async (params: Parameters<typeof fixture.search>[0]) => {
+      const answer = await fixture.search(params);
+      return { ...answer, videos: answer.videos.filter((video) => video.channelId !== CHANNEL) };
+    } };
+    server = await createTestServer({ app: { searchProvider: provider, now: () => clock.now } });
+    const s = server;
+    const admin = await s.admin();
+    await admin({ method: 'POST', url: '/api/admin/review/channels', payload: { channel: CHANNEL, country: 'KR' } });
+    await s.ctx.review.run();
+    const ids = async (q: string) => {
+      const answer = await s.app.inject({ method: 'GET', url: `/api/search?q=${encodeURIComponent(q)}&country=KR` });
+      expect(answer.statusCode, answer.body).toBe(200);
+      return (answer.json() as { results: Video[] }).results.map((video) => video.videoId);
+    };
+
+    // The reviewed list itself shows 크러쉬 = Crush in two videos.
+    const hangul = await ids('크러쉬');
+    expect(hangul).toEqual(expect.arrayContaining(['rvalias0001', 'rvalias0002', 'rvalias0003']));
+    expect(hangul).not.toContain('rvalias0004');
+    expect(await ids('crush')).toEqual(expect.arrayContaining(['rvalias0001', 'rvalias0002', 'rvalias0003']));
+    expect(await ids('크러쉬 삐그덕')).toContain('rvalias0003');
+
+    // Names read from search results are kept once two different videos show them.
+    expect(s.ctx.aliases.variants('벨벳 오빗')).toEqual([]);
+    await ids('velvet lyrics');
+    expect(s.ctx.aliases.variants('벨벳 오빗')).toEqual(['velvet orbit']);
+    expect(s.ctx.aliases.variants('Velvet Orbit')).toEqual(['벨벳 오빗']);
+    await expect.poll(async () => (await s.ctx.db.query<{ name_a: string; name_b: string }>('SELECT name_a, name_b FROM artist_aliases')).map((row) => [row.name_a, row.name_b])).toEqual([['Velvet Orbit', '벨벳 오빗']]);
+    // A new process (a sleeping server that wakes up) reads them again.
+    const { AliasService } = await import('../../apps/server/src/services/aliases');
+    const restarted = new AliasService({ db: s.ctx.db, now: () => clock.now });
+    await restarted.load();
+    expect(restarted.variants('벨벳 오빗 paper moon')).toEqual(['velvet orbit paper moon']);
+  });
 });
