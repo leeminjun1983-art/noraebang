@@ -2,8 +2,8 @@
 
 > 이 문서는 자동으로 만들어집니다 (`pnpm qa`). 직접 고치지 마세요 — 다음 검수 때 덮어씁니다.
 
-- 검수 시각: 2026-12-16T01:09:07.123Z
-- 코드 버전: `da56c4f68bcd+uncommitted` (소스 지문 `ed1b52dc97f1b840`)
+- 검수 시각: 2026-12-16T02:12:26.576Z
+- 코드 버전: `4eaa7afd0068+uncommitted` (소스 지문 `0291066255140016`)
 - 앱 버전: 0.1.0
 - **배포 판정: ✅ 배포 가능**
 
@@ -13,16 +13,16 @@
 
 | 단계 | 결과 | 소요 시간 | 비고 |
 | --- | --- | --- | --- |
-| 타입 검사 (typecheck) | ✅ 성공 | 8.7초 |  |
+| 타입 검사 (typecheck) | ✅ 성공 | 8.3초 |  |
 | 코드 규칙 검사 (lint) | ✅ 성공 | 4.9초 |  |
-| 단위·통합 테스트 (vitest) | ✅ 성공 | 28.9초 |  |
-| 운영용 빌드 (build) | ✅ 성공 | 28.6초 |  |
-| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1318.5초 |  |
+| 단위·통합 테스트 (vitest) | ✅ 성공 | 17.8초 |  |
+| 운영용 빌드 (build) | ✅ 성공 | 27.7초 |  |
+| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1329.2초 |  |
 | 실기기 검사 기록 확인 (device sign-offs) | ✅ 성공 | 0.0초 |  |
 
 ## 2. 자동 테스트 합계
 
-전체 1199건 — 통과 1199 · 실패 0 · 건너뜀 0
+전체 1200건 — 통과 1200 · 실패 0 · 건너뜀 0
 
 ## 3. 항목별 판정 합계
 
@@ -93,7 +93,7 @@
 | F-M02-04 | 국가별 검색 키워드 프로필을 적용한다 |  | ✅ 통과 | 9건 |  |
 | F-M02-05 | 결과 우선순위: 노래방 반주 > 신뢰 채널 > 가사 영상 > 공식 MV > 기타 | 핵심 | ✅ 통과 | 21건 |  |
 | F-M02-06 | 관리자가 우선순위·제외 규칙과 키워드 프로필을 조정할 수 있다 |  | ✅ 통과 | 12건 |  |
-| F-M02-07 | 검색 제공자 미설정·할당량 초과·오류를 사실대로 안내하고 대안을 제시한다 |  | ✅ 통과 | 24건 |  |
+| F-M02-07 | 검색 제공자 미설정·할당량 초과·오류를 사실대로 안내하고 대안을 제시한다 |  | ✅ 통과 | 25건 |  |
 | F-M02-08 | YouTube 링크나 영상 ID로 곡을 직접 추가할 수 있다 | 핵심 | ✅ 통과 | 5건 |  |
 | F-M02-09 | 첫 화면에 추천·빠른 검색 영역을 제공한다 |  | ✅ 통과 | 6건 |  |
 | F-M02-10 | 검색 결과를 캐시하고 API 사용량을 기록한다 |  | ✅ 통과 | 4건 |  |
@@ -101,7 +101,7 @@
 | F-M02-12 | 검색 API는 입력을 검증하고 요청 횟수를 제한한다 | 보안 | ✅ 통과 | 7건 |  |
 | F-M02-13 | 검색어를 몇 글자만 입력해도 추천 검색어를 보여준다 (초성 검색 포함, 글자마다 YouTube에 묻지 않음) |  | ✅ 통과 | 16건 |  |
 | F-M02-14 | 실제 재생 결과를 기록해 재생되는 영상·채널을 위로, 실제로 거부된 영상은 "이 사이트에서 재생 불가"로 맨 아래에, 채널로만 추정되는 영상은 "막혔을 수 있음"으로 그 위에 재생 버튼과 함께 둔다 |  | ✅ 통과 | 17건 |  |
-| F-M02-15 | 검색·가사를 불러오지 못한 원인(서버에 연결할 수 없음 등)을 구분해 알려준다 |  | ✅ 통과 | 3건 |  |
+| F-M02-15 | 검색·가사를 불러오지 못한 원인(서버에 연결할 수 없음 등)을 구분해 알려준다 |  | ✅ 통과 | 4건 |  |
 | F-M02-16 | YouTube API를 쓸 수 없을 때(키 없음·할당량 소진·장애) 검수 엔진 목록에서 제목이 맞는 영상으로 검색에 답하고 일부 결과임을 알린다. 30일 동안 새로 확인하지 못한 제목 등 API 자료는 지우고, 검수 결과는 남긴다 |  | ✅ 통과 | 2건 |  |
 | F-M02-17 | 같은 채널의 같은 곡 여러 버전(일반·멜로디 제거·코러스·남자 키·여자 키)을 검색 카드 하나로 묶고, 일반 반주를 먼저 보여 주며 카드에서 버전을 고를 수 있다. 이 나라에서 재생이 거부된 버전은 고를 수 없다 |  | ✅ 통과 | 10건 |  |
 | F-M02-18 | 사용자가 설정에서 먼저 보여 줄 버전(일반·멜로디 제거·코러스·남자 키·여자 키)을 고르면, 그 버전이 있고 재생이 거부되지 않은 곡은 카드에 그 버전이 먼저 보이고 버전 칩도 맨 앞에 온다. 설정은 이 기기에만 저장된다 |  | ✅ 통과 | 2건 |  |
@@ -444,6 +444,12 @@
 | packages/dance-coach/src/song.test.ts | tempo › starts a new count after a pause | passed |
 | packages/dance-coach/src/song.test.ts | tempo › carries the position of the video on between two readings | passed |
 | packages/dance-coach/src/song.test.ts | practice › does not count waiting in a gap as practice | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › keeps a well-formed answer as it is | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › readings are kept only where they can be drawn above the words | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › gives the plain words and where each reading applies | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
 | packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › keeps a well-formed entry | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › unknown details are replaced by neutral values | passed |
@@ -484,22 +490,6 @@
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › ウィンク → winku / 윙쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › つづく → tsuzuku / 츠즈쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | operator corrections and unreadable words › a word the dictionary cannot read stays as written and is reported | passed |
-| packages/queue/src/queue.test.ts | M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not | passed |
-| packages/shared-types/src/shared-types.test.ts | shared-types / video › parses video ids from common YouTube link shapes | passed |
-| packages/shared-types/src/shared-types.test.ts | shared-types / video › rejects non-YouTube links and malformed ids | passed |
-| packages/shared-types/src/shared-types.test.ts | shared-types / video › derives thumbnails from the id only | passed |
-| packages/shared-types/src/shared-types.test.ts | shared-types / video › formats durations | passed |
-| packages/shared-types/src/shared-types.test.ts | shared-types / video › applies defaults and rejects invalid videos | passed |
-| packages/shared-types/src/shared-types.test.ts | shared-types / text + errors › normalizes text across scripts | passed |
-| packages/shared-types/src/shared-types.test.ts | shared-types / text + errors › round-trips AppError through JSON | passed |
-| packages/shared-types/src/shared-types.test.ts | shared-types / plain guards match the server schemas › video ids | passed |
-| packages/shared-types/src/shared-types.test.ts | shared-types / plain guards match the server schemas › country codes and language tags | passed |
-| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › keeps a well-formed answer as it is | passed |
-| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › readings are kept only where they can be drawn above the words | passed |
-| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered | passed |
-| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word | passed |
-| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › gives the plain words and where each reading applies | passed |
-| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › lists a channel's most viewed videos over two pages, most viewed first, without filtering by embedding | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › asks for one page only when the channel has no more videos or fewer are wanted | passed |
@@ -510,5 +500,15 @@
 | packages/search/src/providers.test.ts | M02 sample provider (development and tests) › has a valid catalog: unique 11-character ids, no real karaoke brand names | passed |
 | packages/search/src/providers.test.ts | M02 sample provider (development and tests) › finds songs by title, by performer and by both | passed |
 | packages/search/src/providers.test.ts | M02 sample provider (development and tests) › answers details, popular lists and reports quota units like the real API | passed |
+| packages/shared-types/src/shared-types.test.ts | shared-types / video › parses video ids from common YouTube link shapes | passed |
+| packages/shared-types/src/shared-types.test.ts | shared-types / video › rejects non-YouTube links and malformed ids | passed |
+| packages/shared-types/src/shared-types.test.ts | shared-types / video › derives thumbnails from the id only | passed |
+| packages/shared-types/src/shared-types.test.ts | shared-types / video › formats durations | passed |
+| packages/shared-types/src/shared-types.test.ts | shared-types / video › applies defaults and rejects invalid videos | passed |
+| packages/shared-types/src/shared-types.test.ts | shared-types / text + errors › normalizes text across scripts | passed |
+| packages/shared-types/src/shared-types.test.ts | shared-types / text + errors › round-trips AppError through JSON | passed |
+| packages/shared-types/src/shared-types.test.ts | shared-types / plain guards match the server schemas › video ids | passed |
+| packages/shared-types/src/shared-types.test.ts | shared-types / plain guards match the server schemas › country codes and language tags | passed |
+| packages/queue/src/queue.test.ts | M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not | passed |
 | packages/ui/src/ui.test.ts | ui / cn › joins truthy class names | passed |
 
