@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SEARCH_ERRORS } from '@gk/search/api';
-import { pickVersion } from '@gk/search/versions';
+import { pickVersion, preferVersion } from '@gk/search/versions';
 import { COMMON_ERRORS, parseYouTubeVideoId, youtubeWatchUrl, type Video } from '@gk/shared-types';
 import { Button, EmptyState, Icon, Notice, SelectField, Spinner, TextField, cn, toast } from '@gk/ui';
 import { useLocale, useT } from '@/i18n/I18nProvider';
@@ -417,13 +417,17 @@ export function SearchPanel() {
 /**
  * One search result. When the channel published the song in several versions (ordinary, without
  * the guide melody, with chorus, in another key), the card offers them; the ordinary one is shown
- * first. A version the official player refuses here (or may refuse) is marked; choosing it shows
- * why on the card and offers to sing it on YouTube itself.
+ * first — or the version the user prefers in the settings, when the song has it. A version the
+ * official player refuses here (or may refuse) is marked; choosing it shows why on the card and
+ * offers to sing it on YouTube itself.
  */
-function SearchResult({ video }: { video: Video }) {
+function SearchResult({ video: found }: { video: Video }) {
   const t = useT();
-  const [chosen, setChosen] = useState(video.videoId);
-  const song = pickVersion(video, chosen);
+  // The version the user prefers (settings) is offered first and shown when the song has it.
+  const preferred = usePrefs((state) => state.prefs.preferredVersion);
+  const video = useMemo(() => preferVersion(found, preferred), [found, preferred]);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const song = pickVersion(video, chosen ?? video.videoId);
   const versions = video.versions ?? [];
   const picker =
     versions.length > 1 ? (

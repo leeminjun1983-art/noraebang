@@ -575,6 +575,8 @@
   "settings.clearFavorites": "Favoriten löschen",
   "settings.countryHint": "Dient nur dazu, Songs aus diesem Land zuerst anzuzeigen. Du kannst Songs von überall suchen.",
   "settings.nicknameHint": "Wird neben den Songs angezeigt, die du vormerkst.",
+  "settings.preferredVersion": "Zuerst gezeigte Version",
+  "settings.preferredVersionHint": "Gibt es ein Lied in mehreren Versionen (Standard, ohne Melodie, Chor, Männertonart, Frauentonart), wird diese zuerst gezeigt. Lieder ohne diese Version oder bei denen sie nicht abspielbar ist, erscheinen wie bisher. Wird nur auf diesem Gerät gespeichert.",
   "settings.about": "Info",
   "settings.serverUnreachable": "Der Server war nicht erreichbar. Die App läuft mit gespeicherten Einstellungen; Suche und Räume funktionieren möglicherweise nicht.",
   "settings.youtubeNotice": "Videos werden mit dem offiziellen YouTube-Player abgespielt. Dieser Dienst lädt keine Videos oder Audiodaten herunter, extrahiert oder verändert sie nicht.",

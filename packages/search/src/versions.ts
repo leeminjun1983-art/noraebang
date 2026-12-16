@@ -97,3 +97,20 @@ export function pickVersion(video: Video, videoId: string): Video {
   const { playback: _drop, ...rest } = video;
   return { ...rest, videoId: chosen.videoId, title: chosen.title, durationSec: chosen.durationSec, version: chosen.version, ...(chosen.playback ? { playback: chosen.playback } : {}) };
 }
+
+/**
+ * The card as this user wants to see it: the version they chose in their settings first among the
+ * offered ones, and shown on the card when the channel published it and it is not known to be
+ * refused (or possibly refused) here. Otherwise the card stays as it was — the ordinary version,
+ * or the first one that plays.
+ */
+export function preferVersion(video: Video, preferred: SongVersion): Video {
+  const versions = video.versions;
+  if (!versions || versions.length < 2 || preferred === 'standard') return video;
+  const index = versions.findIndex((entry) => entry.version === preferred);
+  if (index < 0) return video;
+  const wanted = versions[index]!;
+  const ordered = [wanted, ...versions.slice(0, index), ...versions.slice(index + 1)];
+  const shown = playable(wanted.playback) ? pickVersion(video, wanted.videoId) : video;
+  return { ...shown, versions: ordered };
+}

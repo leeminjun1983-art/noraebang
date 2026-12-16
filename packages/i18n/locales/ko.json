@@ -575,6 +575,8 @@
   "settings.clearFavorites": "즐겨찾기 지우기",
   "settings.countryHint": "이 나라의 노래를 먼저 보여주는 데만 사용합니다. 어느 나라 노래든 검색할 수 있습니다.",
   "settings.nicknameHint": "예약한 노래 옆에 표시됩니다.",
+  "settings.preferredVersion": "먼저 보여 줄 노래 버전",
+  "settings.preferredVersionHint": "같은 곡이 여러 버전(일반·멜로디 제거·코러스·남자 키·여자 키)으로 있으면 이 버전을 먼저 보여 줍니다. 이 버전이 없거나 재생되지 않는 곡은 지금처럼 보여 줍니다. 이 기기에만 저장됩니다.",
   "settings.about": "정보",
   "settings.serverUnreachable": "서버에 연결할 수 없습니다. 저장된 설정으로 실행 중이며 검색과 방 기능이 작동하지 않을 수 있습니다.",
   "settings.youtubeNotice": "영상은 YouTube 공식 플레이어로 재생합니다. 이 서비스는 영상·음원을 다운로드, 추출, 재가공하지 않습니다.",

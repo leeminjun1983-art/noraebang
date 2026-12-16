@@ -1,4 +1,4 @@
-import { clamp, TARGET_SCRIPTS, type TargetScript } from '@gk/shared-types';
+import { clamp, SONG_VERSIONS, TARGET_SCRIPTS, type SongVersion, type TargetScript } from '@gk/shared-types';
 import { readJson, STORAGE_KEYS, writeJson, type KeyValueStore } from './storage';
 
 export const LYRICS_MODES = ['original', 'pronunciation', 'both', 'hidden'] as const;
@@ -41,6 +41,8 @@ export interface UserPrefs {
   skin: string | null;
   /** Name shown next to reserved songs. */
   nickname: string;
+  /** The version of a song shown first when a channel published several (ordinary, without melody, …). */
+  preferredVersion: SongVersion;
   lyrics: LyricsPrefs;
   dance: DancePrefs;
 }
@@ -50,6 +52,7 @@ export const DEFAULT_PREFS: UserPrefs = Object.freeze({
   country: null,
   skin: null,
   nickname: '',
+  preferredVersion: 'standard',
   lyrics: Object.freeze({ mode: 'both', fontScale: 1, lineHeight: 1.5, bgOpacity: 0.85, highlightColor: null, pronScale: 0.8, target: null }),
   dance: Object.freeze({ difficulty: 'easy', characterId: null, mirror: true, speed: 1 }),
 }) as UserPrefs;
@@ -83,6 +86,7 @@ export function sanitizePrefs(raw: unknown): UserPrefs {
     country: typeof r.country === 'string' && /^[A-Z]{2}$/.test(r.country) ? r.country : null,
     skin: str(r.skin, 40),
     nickname: cleanNickname(r.nickname),
+    preferredVersion: oneOf(r.preferredVersion, SONG_VERSIONS, d.preferredVersion),
     lyrics: {
       mode: oneOf(lyrics.mode, LYRICS_MODES, d.lyrics.mode),
       fontScale: num(lyrics.fontScale, 0.7, 2, d.lyrics.fontScale),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Video } from '@gk/shared-types';
 import { parseSongInfo } from './classify';
-import { catalogNumber, groupVersions, pickVersion, songVersion } from './versions';
+import { catalogNumber, groupVersions, pickVersion, preferVersion, songVersion } from './versions';
 
 const KY = 'UCDqaUIUSJP5EVMEI178Zfag';
 const video = (videoId: string, title: string, extra: Partial<Video> = {}): Video => {
@@ -80,5 +80,35 @@ describe('versions of one song [F-M02-17]', () => {
       video('lyrics00001', '밤 편지 - 아이유', { kind: 'lyrics' }),
     ]);
     expect(grouped.map((entry) => entry.videoId)).toEqual(['standard001', 'standard002', 'lyrics00001']);
+  });
+
+  it('shows the version the user prefers first when the song has it and it is not refused here [F-M02-18]', () => {
+    const [card] = groupVersions([
+      video('standard001', '밤 편지 - 아이유 (KY.49492)'),
+      video('nomelody001', '[멜로디제거] 밤 편지 - 아이유 (KY.49492)'),
+      video('malekey0001', '[남자키] 밤 편지 - 아이유 (KY.49492)'),
+    ]);
+    const order = (entry: Video) => entry.versions!.map((item) => item.version);
+    expect(card!.videoId).toBe('standard001');
+
+    const melody = preferVersion(card!, 'no_melody');
+    expect(melody.videoId).toBe('nomelody001');
+    expect(melody.version).toBe('no_melody');
+    expect(melody.title).toContain('멜로디제거');
+    expect(order(melody)).toEqual(['no_melody', 'standard', 'male_key']);
+
+    // Standard preferred, or a version the song does not have: the card stays as it was.
+    expect(preferVersion(card!, 'standard')).toBe(card);
+    expect(preferVersion(card!, 'female_key')).toBe(card);
+
+    // The preferred version refused here: its chip comes first, but the card keeps a playable one.
+    const [refused] = groupVersions([video('standard001', '밤 편지 - 아이유 (KY.49492)'), video('malekey0001', '[남자키] 밤 편지 - 아이유 (KY.49492)', { playback: 'blocked' })]);
+    const kept = preferVersion(refused!, 'male_key');
+    expect(kept.videoId).toBe('standard001');
+    expect(order(kept)).toEqual(['male_key', 'standard']);
+
+    // A single video is left alone.
+    const single = video('single00001', '좋은날 - 아이유 (KY.12345)');
+    expect(preferVersion(single, 'no_melody')).toBe(single);
   });
 });

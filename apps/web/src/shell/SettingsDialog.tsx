@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { LOCALES, isLocaleCode } from '@gk/i18n';
 import { Button, Dialog, Icon, Notice, SelectField, TextField, toast } from '@gk/ui';
+import { SONG_VERSIONS, type SongVersion } from '@gk/shared-types';
 import { DEFAULT_PREFS, NICKNAME_MAX, cleanNickname } from '@gk/user-prefs';
 import { useLocale, useT } from '@/i18n/I18nProvider';
 import { useConfig, useFeature } from '@/state/config';
@@ -103,6 +104,20 @@ export function SettingsDialog({ open, onClose, extra }: { open: boolean; onClos
           onKeyDown={(event) => {
             if (event.key === 'Enter') saveNickname();
           }}
+        />
+      </Section>
+
+      <Section title={t('settings.preferredVersion')}>
+        <SelectField
+          label={t('settings.preferredVersion')}
+          hint={t('settings.preferredVersionHint')}
+          value={prefs.preferredVersion}
+          data-testid="settings-preferred-version"
+          onChange={(event) => {
+            const next = event.target.value as SongVersion;
+            if (SONG_VERSIONS.includes(next)) update({ preferredVersion: next });
+          }}
+          options={SONG_VERSIONS.map((version) => ({ value: version, label: t.raw(`search.version.${version}`) }))}
         />
       </Section>
 

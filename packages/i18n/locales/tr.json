@@ -575,6 +575,8 @@
   "settings.clearFavorites": "Favorileri temizle",
   "settings.countryHint": "Yalnızca bu ülkedeki şarkıları öne almak için kullanılır. Her yerden şarkı arayabilirsin.",
   "settings.nicknameHint": "Sıraya eklediğin şarkıların yanında gösterilir.",
+  "settings.preferredVersion": "Önce gösterilecek sürüm",
+  "settings.preferredVersionHint": "Bir şarkının birden çok sürümü (standart, melodisiz, koro, erkek tonu, kadın tonu) varsa önce bu gösterilir. Bu sürümü olmayan ya da çalınamayan şarkılar eskisi gibi gösterilir. Yalnızca bu cihazda saklanır.",
   "settings.about": "Hakkında",
   "settings.serverUnreachable": "Sunucuya ulaşılamadı. Uygulama kayıtlı ayarlarla çalışıyor; arama ve odalar çalışmayabilir.",
   "settings.youtubeNotice": "Videolar resmi YouTube oynatıcısıyla oynatılır. Bu hizmet videoları veya sesleri indirmez, ayıklamaz ve değiştirmez.",

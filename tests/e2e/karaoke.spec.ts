@@ -116,6 +116,35 @@ test.describe('song search [M02]', () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test('the version chosen in the settings is shown first on cards that have it, and kept after reload [F-M02-18][F-M17-01]', async ({ page, pageErrors }) => {
+    await page.goto('/ko/');
+    await page.getByTestId('open-settings').click();
+    const setting = page.getByTestId('settings-preferred-version');
+    await expect(setting).toHaveValue('standard');
+    await setting.selectOption('no_melody');
+    await page.keyboard.press('Escape');
+    await search(page, 'cobalt meadow lumen');
+    const card = page.getByTestId('search-result').filter({ has: page.getByTestId('song-versions') });
+    const versions = card.getByTestId('song-version');
+    expect(await versions.evaluateAll((items) => items.map((item) => item.getAttribute('data-version')))).toEqual(['no_melody', 'standard', 'chorus', 'male_key']);
+    await expect(card).toHaveAttribute('data-video-id', 'fxversion02');
+    await expect(versions.first()).toHaveAttribute('aria-pressed', 'true');
+    await expect(versions.first()).toHaveText('멜로디 제거');
+    // Another version can still be chosen on the card.
+    await versions.nth(1).click();
+    await expect(card).toHaveAttribute('data-video-id', 'fxversion01');
+    // Kept on this device: after a reload the same version comes first.
+    await page.reload();
+    await search(page, 'cobalt meadow lumen');
+    await expect(page.getByTestId('search-result').filter({ has: page.getByTestId('song-versions') })).toHaveAttribute('data-video-id', 'fxversion02');
+    // A version the song does not have ("female key"): the card stays as before.
+    await page.getByTestId('open-settings').click();
+    await page.getByTestId('settings-preferred-version').selectOption('female_key');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('search-result').filter({ has: page.getByTestId('song-versions') })).toHaveAttribute('data-video-id', 'fxversion01');
+    expect(pageErrors).toEqual([]);
+  });
+
   test('a version refused here is marked on its chip and can still be chosen: the card says why and offers YouTube [F-M02-17][F-M03-08]', async ({ page, pageErrors }) => {
     // Two visitors report that the player refused the "male key" version here.
     for (const from of ['203.0.113.7', '203.0.113.8']) {

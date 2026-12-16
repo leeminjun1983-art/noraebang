@@ -39,20 +39,21 @@ describe('M17 preferences [F-M17-01]', () => {
 
   it('clamps out-of-range values and drops unknown enums', () => {
     const prefs = sanitizePrefs({
-      locale: 'ko', country: 'kr', skin: 'neon-club', nickname: '  민준\u0000\u202e  ',
+      locale: 'ko', country: 'kr', skin: 'neon-club', nickname: '  민준\u0000\u202e  ', preferredVersion: 'karaoke',
       lyrics: { mode: 'karaoke!', fontScale: 99, lineHeight: 0, bgOpacity: 2, highlightColor: 'red', pronScale: -1, target: 'klingon' },
       dance: { difficulty: 'impossible', characterId: 'robot', mirror: 'yes', speed: 10 },
     });
     expect(prefs.locale).toBe('ko');
     expect(prefs.country).toBeNull(); // lower-case code is not a valid country
     expect(prefs.nickname).toBe('민준');
+    expect(prefs.preferredVersion).toBe('standard'); // unknown version → the ordinary one
     expect(prefs.lyrics).toEqual({ mode: 'both', fontScale: 2, lineHeight: 1.1, bgOpacity: 1, highlightColor: null, pronScale: 0.5, target: null });
     expect(prefs.dance).toEqual({ difficulty: 'easy', characterId: 'robot', mirror: true, speed: 1.25 });
   });
 
   it('round-trips and mirrors skin/locale for the boot script', () => {
     const store = memoryStore();
-    const prefs = { ...DEFAULT_PREFS, locale: 'ko', skin: 'neon-club', nickname: 'DJ', lyrics: { ...DEFAULT_PREFS.lyrics, mode: 'pronunciation' as const, target: 'hangul' as const } };
+    const prefs = { ...DEFAULT_PREFS, locale: 'ko', skin: 'neon-club', nickname: 'DJ', preferredVersion: 'no_melody' as const, lyrics: { ...DEFAULT_PREFS.lyrics, mode: 'pronunciation' as const, target: 'hangul' as const } };
     savePrefs(store, prefs);
     expect(loadPrefs(store)).toEqual(prefs);
     expect(store.getItem(STORAGE_KEYS.skinMirror)).toBe('neon-club');

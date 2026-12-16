@@ -36,7 +36,7 @@ function writeLocaleCookie(locale: string | null): void {
   }
 }
 
-type TopLevelPatch = Partial<Pick<UserPrefs, 'locale' | 'country' | 'skin' | 'nickname'>>;
+type TopLevelPatch = Partial<Pick<UserPrefs, 'locale' | 'country' | 'skin' | 'nickname' | 'preferredVersion'>>;
 
 interface PrefsState {
   prefs: UserPrefs;

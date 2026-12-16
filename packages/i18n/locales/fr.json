@@ -575,6 +575,8 @@
   "settings.clearFavorites": "Effacer les favoris",
   "settings.countryHint": "Sert uniquement à afficher en premier les chansons de ce pays. Vous pouvez chercher des chansons de partout.",
   "settings.nicknameHint": "Affiché à côté des chansons que vous réservez.",
+  "settings.preferredVersion": "Version affichée en premier",
+  "settings.preferredVersionHint": "Quand une chanson existe en plusieurs versions (standard, sans mélodie, chœurs, tonalité homme, tonalité femme), celle-ci est affichée en premier. Les chansons qui ne l'ont pas, ou où elle ne se lit pas, s'affichent comme avant. Enregistré sur cet appareil uniquement.",
   "settings.about": "À propos",
   "settings.serverUnreachable": "Le serveur est injoignable. L'application fonctionne avec les réglages enregistrés ; la recherche et les salles peuvent ne pas fonctionner.",
   "settings.youtubeNotice": "Les vidéos sont lues avec le lecteur officiel YouTube. Ce service ne télécharge, n'extrait et ne modifie ni les vidéos ni l'audio.",

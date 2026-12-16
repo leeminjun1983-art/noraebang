@@ -560,6 +560,8 @@
   "settings.clearFavorites": "Xóa mục yêu thích",
   "settings.countryHint": "Chỉ dùng để đưa bài hát của quốc gia này lên trước. Bạn vẫn tìm được bài hát từ mọi nơi.",
   "settings.nicknameHint": "Hiển thị bên cạnh các bài bạn đặt.",
+  "settings.preferredVersion": "Phiên bản hiển thị trước",
+  "settings.preferredVersionHint": "Khi một bài hát có nhiều phiên bản (thường, không giai điệu, bè, tông nam, tông nữ), phiên bản này được hiển thị trước. Bài không có phiên bản này hoặc không phát được sẽ hiển thị như cũ. Chỉ lưu trên thiết bị này.",
   "settings.about": "Giới thiệu",
   "settings.serverUnreachable": "Không kết nối được với máy chủ. Ứng dụng đang chạy bằng cài đặt đã lưu; tìm kiếm và phòng có thể không hoạt động.",
   "settings.youtubeNotice": "Video được phát bằng trình phát YouTube chính thức. Dịch vụ này không tải xuống, trích xuất hay chỉnh sửa video hoặc âm thanh.",

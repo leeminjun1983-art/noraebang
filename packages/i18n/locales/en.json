@@ -575,6 +575,8 @@
   "settings.clearFavorites": "Clear favorites",
   "settings.countryHint": "Used only to put songs from this country first. You can search songs from anywhere.",
   "settings.nicknameHint": "Shown next to the songs you reserve.",
+  "settings.preferredVersion": "Version to show first",
+  "settings.preferredVersionHint": "When a song comes in several versions (standard, no melody, chorus, male key, female key), this one is shown first. Songs without it, or where it does not play, are shown as before. Kept on this device only.",
   "settings.about": "About",
   "settings.serverUnreachable": "The server could not be reached. The app is running on saved settings; search and rooms may not work.",
   "settings.youtubeNotice": "Videos are played with the official YouTube player. This service does not download, extract or modify videos or audio.",

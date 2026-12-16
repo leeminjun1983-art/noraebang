@@ -560,6 +560,8 @@
   "settings.clearFavorites": "清除我的最愛",
   "settings.countryHint": "僅用來把這個國家/地區的歌曲排在前面。任何地方的歌曲都能搜尋。",
   "settings.nicknameHint": "顯示在你點的歌曲旁邊。",
+  "settings.preferredVersion": "優先顯示的版本",
+  "settings.preferredVersionHint": "同一首歌有多個版本（標準、無旋律、和聲、男調、女調）時，優先顯示此版本。沒有此版本或無法播放的歌曲照常顯示。僅儲存在本裝置上。",
   "settings.about": "關於",
   "settings.serverUnreachable": "無法連上伺服器。應用程式正以已儲存的設定運作；搜尋和房間可能無法使用。",
   "settings.youtubeNotice": "影片透過 YouTube 官方播放器播放。本服務不會下載、擷取或修改影片或音訊。",

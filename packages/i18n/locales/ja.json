@@ -560,6 +560,8 @@
   "settings.clearFavorites": "お気に入りを消去",
   "settings.countryHint": "この国の曲を優先して表示するためにのみ使われます。どの国の曲でも検索できます。",
   "settings.nicknameHint": "予約した曲の横に表示されます。",
+  "settings.preferredVersion": "最初に表示するバージョン",
+  "settings.preferredVersionHint": "同じ曲に複数のバージョン（通常・メロディなし・コーラス・男性キー・女性キー）がある場合、このバージョンを最初に表示します。このバージョンがない曲や再生できない曲は、これまでどおり表示します。この端末にのみ保存されます。",
   "settings.about": "このアプリについて",
   "settings.serverUnreachable": "サーバーに接続できませんでした。アプリは保存済みの設定で動作しています。検索とルームは使えない場合があります。",
   "settings.youtubeNotice": "動画は YouTube 公式プレーヤーで再生されます。本サービスは動画や音声のダウンロード、抽出、改変を行いません。",
