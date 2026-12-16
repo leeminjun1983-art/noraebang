@@ -1,33 +1,33 @@
 {
- "generatedAt": "2026-12-15T23:51:14.777Z",
- "codeVersion": "b7630510913c",
+ "generatedAt": "2026-12-16T01:09:07.123Z",
+ "codeVersion": "da56c4f68bcd+uncommitted",
  "appVersion": "0.1.0",
- "sourceFingerprint": "66982c252cd88236",
+ "sourceFingerprint": "ed1b52dc97f1b840",
  "steps": [
   {
    "name": "타입 검사 (typecheck)",
    "ok": true,
-   "durationMs": 8480
+   "durationMs": 8679
   },
   {
    "name": "코드 규칙 검사 (lint)",
    "ok": true,
-   "durationMs": 4568
+   "durationMs": 4856
   },
   {
    "name": "단위·통합 테스트 (vitest)",
    "ok": true,
-   "durationMs": 20539
+   "durationMs": 28857
   },
   {
    "name": "운영용 빌드 (build)",
    "ok": true,
-   "durationMs": 34798
+   "durationMs": 28617
   },
   {
    "name": "브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright)",
    "ok": true,
-   "durationMs": 1286949
+   "durationMs": 1318503
   },
   {
    "name": "실기기 검사 기록 확인 (device sign-offs)",
@@ -36,13 +36,13 @@
   }
  ],
  "totals": {
-  "tests": 1197,
-  "passed": 1197,
+  "tests": 1199,
+  "passed": 1199,
   "failed": 0,
   "skipped": 0
  },
  "counts": {
-  "pass": 176,
+  "pass": 177,
   "fail": 0,
   "not_run": 0,
   "needs_external": 7,
@@ -995,6 +995,12 @@
     },
     {
      "runner": "vitest",
+     "file": "packages/settings/src/settings.test.ts",
+     "title": "M14 browser-side settings [F-M14-05] › the search settings of the registry are the defaults of the search module [F-M02-06]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
      "file": "packages/search/src/plan-rank.test.ts",
      "title": "M02 exclusion and operator rules [F-M02-06] › never lists videos that cannot be played here",
      "status": "passed"
@@ -1027,12 +1033,6 @@
      "runner": "vitest",
      "file": "packages/search/src/providers.test.ts",
      "title": "M02 search settings schemas [F-M02-06] › reject values that would break the search",
-     "status": "passed"
-    },
-    {
-     "runner": "vitest",
-     "file": "packages/settings/src/settings.test.ts",
-     "title": "M14 browser-side settings [F-M14-05] › the search settings of the registry are the defaults of the search module [F-M02-06]",
      "status": "passed"
     },
     {
@@ -1760,6 +1760,12 @@
      "status": "passed"
     },
     {
+     "runner": "vitest",
+     "file": "packages/search/src/versions.test.ts",
+     "title": "versions of one song [F-M02-17] › shows the version the user prefers first when the song has it and it is not refused here [F-M02-18]",
+     "status": "passed"
+    },
+    {
      "runner": "playwright",
      "file": "tests/e2e/karaoke.spec.ts",
      "title": "song search [M02] › the versions of one song share one card: standard first, another one can be chosen and played [F-M02-17]",
@@ -1769,6 +1775,32 @@
      "runner": "playwright",
      "file": "tests/e2e/karaoke.spec.ts",
      "title": "song search [M02] › a version refused here is marked on its chip and can still be chosen: the card says why and offers YouTube [F-M02-17][F-M03-08]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M02-18",
+   "kind": "feature",
+   "module": "M02",
+   "title": {
+    "ko": "사용자가 설정에서 먼저 보여 줄 버전(일반·멜로디 제거·코러스·남자 키·여자 키)을 고르면, 그 버전이 있고 재생이 거부되지 않은 곡은 카드에 그 버전이 먼저 보이고 버전 칩도 맨 앞에 온다. 설정은 이 기기에만 저장된다",
+    "en": "A user can choose in the settings which version (standard, no melody, chorus, male key, female key) is shown first; songs that have it, not refused here, show it on the card and its chip comes first. The choice is kept on this device only"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "vitest",
+     "file": "packages/search/src/versions.test.ts",
+     "title": "versions of one song [F-M02-17] › shows the version the user prefers first when the song has it and it is not refused here [F-M02-18]",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/karaoke.spec.ts",
+     "title": "song search [M02] › the version chosen in the settings is shown first on cards that have it, and kept after reload [F-M02-18][F-M17-01]",
      "status": "passed"
     }
    ]
@@ -10086,6 +10118,12 @@
      "file": "tests/e2e/foundation.spec.ts",
      "title": "settings and resilience [M17][M18] › settings are stored in the browser and can be reset [F-M17-01][F-M17-04]",
      "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/karaoke.spec.ts",
+     "title": "song search [M02] › the version chosen in the settings is shown first on cards that have it, and kept after reload [F-M02-18][F-M17-01]",
+     "status": "passed"
     }
    ]
   },
@@ -12007,42 +12045,6 @@
   },
   {
    "runner": "vitest",
-   "file": "packages/lyrics/src/api.test.ts",
-   "title": "reading the lyrics answer of the server › keeps a well-formed answer as it is",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/lyrics/src/api.test.ts",
-   "title": "reading the lyrics answer of the server › readings are kept only where they can be drawn above the words",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/lyrics/src/api.test.ts",
-   "title": "reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/lyrics/src/lyrics.test.ts",
-   "title": "readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/lyrics/src/lyrics.test.ts",
-   "title": "readings written into the lyrics › gives the plain words and where each reading applies",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/lyrics/src/lyrics.test.ts",
-   "title": "readings written into the lyrics › leaves text without the notation alone",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
    "file": "packages/microphone/src/microphone.test.ts",
    "title": "M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones",
    "status": "passed"
@@ -12289,6 +12291,96 @@
   },
   {
    "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / video › parses video ids from common YouTube link shapes",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / video › rejects non-YouTube links and malformed ids",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / video › derives thumbnails from the id only",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / video › formats durations",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / video › applies defaults and rejects invalid videos",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / text + errors › normalizes text across scripts",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / text + errors › round-trips AppError through JSON",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / plain guards match the server schemas › video ids",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / plain guards match the server schemas › country codes and language tags",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/lyrics/src/api.test.ts",
+   "title": "reading the lyrics answer of the server › keeps a well-formed answer as it is",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/lyrics/src/api.test.ts",
+   "title": "reading the lyrics answer of the server › readings are kept only where they can be drawn above the words",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/lyrics/src/api.test.ts",
+   "title": "reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/lyrics/src/lyrics.test.ts",
+   "title": "readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/lyrics/src/lyrics.test.ts",
+   "title": "readings written into the lyrics › gives the plain words and where each reading applies",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/lyrics/src/lyrics.test.ts",
+   "title": "readings written into the lyrics › leaves text without the notation alone",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
    "file": "packages/search/src/providers.test.ts",
    "title": "M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order",
    "status": "passed"
@@ -12345,60 +12437,6 @@
    "runner": "vitest",
    "file": "packages/search/src/providers.test.ts",
    "title": "M02 sample provider (development and tests) › answers details, popular lists and reports quota units like the real API",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/shared-types/src/shared-types.test.ts",
-   "title": "shared-types / video › parses video ids from common YouTube link shapes",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/shared-types/src/shared-types.test.ts",
-   "title": "shared-types / video › rejects non-YouTube links and malformed ids",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/shared-types/src/shared-types.test.ts",
-   "title": "shared-types / video › derives thumbnails from the id only",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/shared-types/src/shared-types.test.ts",
-   "title": "shared-types / video › formats durations",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/shared-types/src/shared-types.test.ts",
-   "title": "shared-types / video › applies defaults and rejects invalid videos",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/shared-types/src/shared-types.test.ts",
-   "title": "shared-types / text + errors › normalizes text across scripts",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/shared-types/src/shared-types.test.ts",
-   "title": "shared-types / text + errors › round-trips AppError through JSON",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/shared-types/src/shared-types.test.ts",
-   "title": "shared-types / plain guards match the server schemas › video ids",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/shared-types/src/shared-types.test.ts",
-   "title": "shared-types / plain guards match the server schemas › country codes and language tags",
    "status": "passed"
   },
   {
