@@ -1,33 +1,33 @@
 {
- "generatedAt": "2026-12-16T21:23:43.660Z",
- "codeVersion": "2ed24e7646f0+uncommitted",
+ "generatedAt": "2026-12-17T19:54:30.269Z",
+ "codeVersion": "859506c687b5+uncommitted",
  "appVersion": "0.1.0",
- "sourceFingerprint": "229c4f29b1ae8d55",
+ "sourceFingerprint": "76c94ee341cf4997",
  "steps": [
   {
    "name": "타입 검사 (typecheck)",
    "ok": true,
-   "durationMs": 9918
+   "durationMs": 9622
   },
   {
    "name": "코드 규칙 검사 (lint)",
    "ok": true,
-   "durationMs": 5552
+   "durationMs": 4977
   },
   {
    "name": "단위·통합 테스트 (vitest)",
    "ok": true,
-   "durationMs": 25495
+   "durationMs": 21049
   },
   {
    "name": "운영용 빌드 (build)",
    "ok": true,
-   "durationMs": 57114
+   "durationMs": 29094
   },
   {
    "name": "브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright)",
    "ok": true,
-   "durationMs": 1375015
+   "durationMs": 1381150
   },
   {
    "name": "실기기 검사 기록 확인 (device sign-offs)",
@@ -36,13 +36,13 @@
   }
  ],
  "totals": {
-  "tests": 1209,
-  "passed": 1209,
+  "tests": 1213,
+  "passed": 1213,
   "failed": 0,
   "skipped": 0
  },
  "counts": {
-  "pass": 179,
+  "pass": 181,
   "fail": 0,
   "not_run": 0,
   "needs_external": 7,
@@ -2624,7 +2624,19 @@
     {
      "runner": "vitest",
      "file": "packages/queue/src/queue.test.ts",
-     "title": "M04 reservations: add and cancel [F-M04-01] › \"play now\" replaces the song on screen and keeps the waiting list",
+     "title": "M04 reservations: add and cancel [F-M04-01] › \"play now\" starts the song at once; the song on screen goes back to the front of the list, so a mistaken tap loses nothing",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/queue/src/queue.test.ts",
+     "title": "M04 reservations: add and cancel [F-M04-01] › \"play now\" with replace drops the song on screen (a refused video swapped for another)",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/queue/src/queue.test.ts",
+     "title": "M04 reservations: add and cancel [F-M04-01] › the interrupted song is not put back when the list is full, when it already waits without duplicates, or when the list had finished",
      "status": "passed"
     },
     {
@@ -2704,7 +2716,7 @@
     {
      "runner": "playwright",
      "file": "tests/e2e/karaoke.spec.ts",
-     "title": "reservation queue [M04] › the order can be changed, a song moved to the front or played at once [F-M04-02][S06]",
+     "title": "reservation queue [M04] › the order can be changed, a song moved to the front or played at once [F-M04-02][F-M04-10][S06]",
      "status": "passed"
     }
    ]
@@ -2933,6 +2945,26 @@
      "runner": "playwright",
      "file": "tests/e2e/rooms.spec.ts",
      "title": "rooms [M08] › three phones reserve at the same moment: every device shows the same order [S13][F-M04-08][F-M08-08]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M04-10",
+   "kind": "feature",
+   "module": "M04",
+   "title": {
+    "ko": "바로 재생으로 밀려난 곡은 사라지지 않고 예약 목록 맨 앞으로 돌아가며 화면에 알린다. 다음 곡으로 넘긴 곡은 알림의 되돌리기로 다시 부를 수 있다",
+    "en": "A song pushed off the screen by \"play now\" is not lost: it waits first in the list again and the page says so. A skipped song can be sung again with the undo of its message"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/karaoke.spec.ts",
+     "title": "reservation queue [M04] › the order can be changed, a song moved to the front or played at once [F-M04-02][F-M04-10][S06]",
      "status": "passed"
     }
    ]
@@ -4739,14 +4771,14 @@
     },
     {
      "runner": "vitest",
-     "file": "packages/settings/src/settings.test.ts",
-     "title": "M14 browser-side settings [F-M14-05] › pronunciation settings: converters can be switched off and the default script follows the app language [F-M06-12]",
+     "file": "packages/pronunciation/src/engine.test.ts",
+     "title": "default script [F-M06-12] › follows the language chosen for the app",
      "status": "passed"
     },
     {
      "runner": "vitest",
-     "file": "packages/pronunciation/src/engine.test.ts",
-     "title": "default script [F-M06-12] › follows the language chosen for the app",
+     "file": "packages/settings/src/settings.test.ts",
+     "title": "M14 browser-side settings [F-M14-05] › pronunciation settings: converters can be switched off and the default script follows the app language [F-M06-12]",
      "status": "passed"
     },
     {
@@ -8830,7 +8862,7 @@
     {
      "runner": "vitest",
      "file": "tests/integration/review.test.ts",
-     "title": "review engine [F-M14-12] › a visitor whose player played the video verifies it for that country only; one refusal is not a fact, two are",
+     "title": "review engine [F-M14-12] › visitors whose players played the video verify it for that country only; one word is not a fact, two visitors are",
      "status": "passed"
     },
     {
@@ -10554,6 +10586,12 @@
     {
      "runner": "vitest",
      "file": "tests/integration/foundation.test.ts",
+     "title": "M18/M19 service basics [F-M19-01] › says how many forwarding proxies a request passed, never an address [F-M18-05]",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
      "title": "M18 request limits [F-M18-05] › limits API calls per client but never the pages and their files",
      "status": "passed"
     },
@@ -10696,6 +10734,26 @@
    ]
   },
   {
+   "id": "F-M18-09",
+   "kind": "feature",
+   "module": "M18",
+   "title": {
+    "ko": "검색·가사·댄스 코치 같은 한 영역이 오류를 내거나 불러오지 못하면 그 영역만 안내와 다시 불러오기를 보여 주고, 영상과 예약은 계속된다",
+    "en": "When one area (search, lyrics, dance coach …) fails or cannot be downloaded, only that area shows a notice with a retry; the video and the reservations go on"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/dance.spec.ts",
+     "title": "Dance Coach [M12] › when the dance coach cannot be downloaded, only its area says so and retries; the song keeps playing [F-M18-09]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
    "id": "F-M18-08",
    "kind": "feature",
    "module": "M18",
@@ -10731,6 +10789,12 @@
      "runner": "vitest",
      "file": "tests/integration/foundation.test.ts",
      "title": "M18/M19 service basics [F-M19-01] › reports health and version",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "tests/integration/foundation.test.ts",
+     "title": "M18/M19 service basics [F-M19-01] › says how many forwarding proxies a request passed, never an address [F-M18-05]",
      "status": "passed"
     },
     {
@@ -11142,7 +11206,7 @@
     {
      "runner": "playwright",
      "file": "tests/e2e/karaoke.spec.ts",
-     "title": "reservation queue [M04] › the order can be changed, a song moved to the front or played at once [F-M04-02][S06]",
+     "title": "reservation queue [M04] › the order can be changed, a song moved to the front or played at once [F-M04-02][F-M04-10][S06]",
      "status": "passed"
     }
    ]
@@ -12199,132 +12263,6 @@
   },
   {
    "runner": "vitest",
-   "file": "packages/queue/src/queue.test.ts",
-   "title": "M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/search/src/providers.test.ts",
-   "title": "M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/search/src/providers.test.ts",
-   "title": "M02 YouTube provider: requests › lists a channel's most viewed videos over two pages, most viewed first, without filtering by embedding",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/search/src/providers.test.ts",
-   "title": "M02 YouTube provider: requests › asks for one page only when the channel has no more videos or fewer are wanted",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/search/src/providers.test.ts",
-   "title": "M02 YouTube provider: requests › reads a channel's newest uploads through its uploads playlist: three cheap calls for 50 videos",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/search/src/providers.test.ts",
-   "title": "M02 YouTube provider: requests › omits the region for countries the API does not know and retries without it when rejected",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/search/src/providers.test.ts",
-   "title": "M02 YouTube provider: requests › loads video details in batches of 50 and ignores malformed ids",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/search/src/providers.test.ts",
-   "title": "M02 YouTube provider: requests › reads the music chart of a country; a missing chart is an empty list",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/search/src/providers.test.ts",
-   "title": "M02 sample provider (development and tests) › has a valid catalog: unique 11-character ids, no real karaoke brand names",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/search/src/providers.test.ts",
-   "title": "M02 sample provider (development and tests) › finds songs by title, by performer and by both",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/search/src/providers.test.ts",
-   "title": "M02 sample provider (development and tests) › answers details, popular lists and reports quota units like the real API",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/shared-types/src/shared-types.test.ts",
-   "title": "shared-types / video › parses video ids from common YouTube link shapes",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/shared-types/src/shared-types.test.ts",
-   "title": "shared-types / video › rejects non-YouTube links and malformed ids",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/shared-types/src/shared-types.test.ts",
-   "title": "shared-types / video › derives thumbnails from the id only",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/shared-types/src/shared-types.test.ts",
-   "title": "shared-types / video › formats durations",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/shared-types/src/shared-types.test.ts",
-   "title": "shared-types / video › applies defaults and rejects invalid videos",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/shared-types/src/shared-types.test.ts",
-   "title": "shared-types / text + errors › normalizes text across scripts",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/shared-types/src/shared-types.test.ts",
-   "title": "shared-types / text + errors › round-trips AppError through JSON",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/shared-types/src/shared-types.test.ts",
-   "title": "shared-types / plain guards match the server schemas › video ids",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/shared-types/src/shared-types.test.ts",
-   "title": "shared-types / plain guards match the server schemas › country codes and language tags",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/ui/src/ui.test.ts",
-   "title": "ui / cn › joins truthy class names",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
    "file": "packages/pronunciation/src/api.test.ts",
    "title": "reading what a script can offer › keeps a well-formed entry",
    "status": "passed"
@@ -12555,6 +12493,132 @@
    "runner": "vitest",
    "file": "packages/pronunciation/src/japanese.test.ts",
    "title": "operator corrections and unreadable words › a word the dictionary cannot read stays as written and is reported",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/queue/src/queue.test.ts",
+   "title": "M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/search/src/providers.test.ts",
+   "title": "M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/search/src/providers.test.ts",
+   "title": "M02 YouTube provider: requests › lists a channel's most viewed videos over two pages, most viewed first, without filtering by embedding",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/search/src/providers.test.ts",
+   "title": "M02 YouTube provider: requests › asks for one page only when the channel has no more videos or fewer are wanted",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/search/src/providers.test.ts",
+   "title": "M02 YouTube provider: requests › reads a channel's newest uploads through its uploads playlist: three cheap calls for 50 videos",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/search/src/providers.test.ts",
+   "title": "M02 YouTube provider: requests › omits the region for countries the API does not know and retries without it when rejected",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/search/src/providers.test.ts",
+   "title": "M02 YouTube provider: requests › loads video details in batches of 50 and ignores malformed ids",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/search/src/providers.test.ts",
+   "title": "M02 YouTube provider: requests › reads the music chart of a country; a missing chart is an empty list",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/search/src/providers.test.ts",
+   "title": "M02 sample provider (development and tests) › has a valid catalog: unique 11-character ids, no real karaoke brand names",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/search/src/providers.test.ts",
+   "title": "M02 sample provider (development and tests) › finds songs by title, by performer and by both",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/search/src/providers.test.ts",
+   "title": "M02 sample provider (development and tests) › answers details, popular lists and reports quota units like the real API",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / video › parses video ids from common YouTube link shapes",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / video › rejects non-YouTube links and malformed ids",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / video › derives thumbnails from the id only",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / video › formats durations",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / video › applies defaults and rejects invalid videos",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / text + errors › normalizes text across scripts",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / text + errors › round-trips AppError through JSON",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / plain guards match the server schemas › video ids",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/shared-types/src/shared-types.test.ts",
+   "title": "shared-types / plain guards match the server schemas › country codes and language tags",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/ui/src/ui.test.ts",
+   "title": "ui / cn › joins truthy class names",
    "status": "passed"
   }
  ],
