@@ -35,7 +35,7 @@ export type ClientQueueCommand = DistributiveOmit<QueueCommand, 'by' | 'at'>;
 
 export function toClientQueueCommand(command: QueueCommand): ClientQueueCommand {
   if (command.type === 'add') return { type: 'add', video: command.video, ...(command.position ? { position: command.position } : {}) };
-  if (command.type === 'playNow') return { type: 'playNow', video: command.video };
+  if (command.type === 'playNow') return { type: 'playNow', video: command.video, ...(command.replace ? { replace: true } : {}) };
   return command;
 }
 

@@ -21,6 +21,12 @@ describe('M18/M19 service basics [F-M19-01]', () => {
     expect(version.json()).toHaveProperty('gitSha');
   });
 
+  it('says how many forwarding proxies a request passed, never an address [F-M18-05]', async () => {
+    const res = await server.app.inject({ method: 'GET', url: '/api/diag/forwarded', headers: { 'x-forwarded-for': '203.0.113.9, 198.51.100.4', 'cf-connecting-ip': '203.0.113.9' } });
+    expect(res.json()).toEqual({ forwardedFor: 2, cfConnectingIp: true, trueClientIp: false, xRealIp: false });
+    expect(res.body).not.toContain('203.0.113');
+  });
+
   it('sends security headers [F-M18-04]', async () => {
     const res = await server.app.inject({ method: 'GET', url: '/api/health' });
     expect(res.headers['content-security-policy']).toContain("frame-ancestors 'none'");

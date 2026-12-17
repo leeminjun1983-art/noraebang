@@ -731,7 +731,8 @@ describe('M08 rooms survive a restart of the server [F-M08-06]', () => {
     servers.unshift(second);
     const again = await connect((await listen(second)).ws, minaKey);
     expect(again.state!.queue).toEqual(before.queue);
-    expect(order(again.state!)).toEqual([4, 2, 3, 5].map((n) => song(n).videoId));
+    // Song 1 was on screen when song 4 was started: it waits first again.
+    expect(order(again.state!)).toEqual([4, 1, 2, 3, 5].map((n) => song(n).videoId));
   });
 
   it('a damaged row does not stop the server; that room is simply gone', async () => {

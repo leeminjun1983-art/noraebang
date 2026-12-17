@@ -107,6 +107,19 @@ const isQueued = (state: QueueState, videoId: string): boolean => state.current?
  * when singing alone and on the server for rooms, where it is the single authority on order.
  * It never throws and never mutates its input: a rejected command returns the state unchanged.
  */
+/**
+ * The song that was on screen when another one was started: it goes back to the front of the
+ * list (a mistaken "play now" loses nothing). Not when nothing was playing, when it is the very
+ * song now started, when the list is full, or when the same video already waits and duplicates are off.
+ */
+function keepInterrupted(state: QueueState, items: QueueEntry[], startedVideoId: string): QueueEntry[] {
+  const current = state.current;
+  if (!current || state.phase === 'finished' || current.video.videoId === startedVideoId) return items;
+  if (items.length >= state.settings.maxItems) return items;
+  if (!state.settings.allowDuplicates && items.some((item) => item.video.videoId === current.video.videoId)) return items;
+  return [current, ...items];
+}
+
 export function applyQueueCommand(state: QueueState, command: QueueCommand): QueueResult {
   switch (command.type) {
     case 'add': {
@@ -127,7 +140,8 @@ export function applyQueueCommand(state: QueueState, command: QueueCommand): Que
       const entry: QueueEntry = { id: `q${state.nextSeq}`, video, addedBy: sanitizeQueueMember(command.by), addedAt: command.at };
       // If the same video was waiting, it is played now instead of twice.
       const items = state.settings.allowDuplicates ? state.items : state.items.filter((item) => item.video.videoId !== video.videoId);
-      return done(state, { current: entry, items, phase: 'playing', nextSeq: state.nextSeq + 1 }, { entry, currentChanged: true });
+      const kept = command.replace ? items : keepInterrupted(state, items, video.videoId);
+      return done(state, { current: entry, items: kept, phase: 'playing', nextSeq: state.nextSeq + 1 }, { entry, currentChanged: true });
     }
 
     case 'remove': {
@@ -151,7 +165,8 @@ export function applyQueueCommand(state: QueueState, command: QueueCommand): Que
     case 'jump': {
       const entry = state.items.find((item) => item.id === command.entryId);
       if (!entry) return fail(state, QUEUE_ERRORS.QUEUE_ITEM_NOT_FOUND);
-      return done(state, { current: entry, items: state.items.filter((item) => item.id !== entry.id), phase: 'playing' }, { entry, currentChanged: true });
+      const items = keepInterrupted(state, state.items.filter((item) => item.id !== entry.id), entry.video.videoId);
+      return done(state, { current: entry, items, phase: 'playing' }, { entry, currentChanged: true });
     }
 
     case 'advance': {

@@ -168,6 +168,8 @@
   "queue.allowDuplicates": "לאפשר להזמין את אותו שיר יותר מפעם אחת",
   "queue.cleared": "השירים המוזמנים הוסרו.",
   "queue.removed": "ההזמנה בוטלה: {title}",
+  "queue.skipped": "דילגת: {title}",
+  "queue.requeued": "השיר ששרת חזר לראש הרשימה: {title}",
   "queue.movedNext": "יתנגן הבא: {title}",
   "queue.totalAtLeast": "סה״כ לפחות {duration}",
   "queue.options": "אפשרויות תור",

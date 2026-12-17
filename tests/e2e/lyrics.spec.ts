@@ -341,7 +341,8 @@ test.describe('lyrics panel [M05]', () => {
     await expect(page.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
     await search(page, 'amazing grace');
     await card(page, SONG.grace).getByTestId('reserve').click();
-    await expect(page.getByTestId('queue-count')).toHaveAttribute('data-count', '2');
+    // The song that was playing when arirang started waits first again.
+    await expect(page.getByTestId('queue-count')).toHaveAttribute('data-count', '3');
     failing = false;
     await page.getByTestId('lyrics-retry').click();
     await ready(page, 'builtin:arirang');
@@ -351,7 +352,7 @@ test.describe('lyrics panel [M05]', () => {
     await page.unroute(LYRICS_API);
     await page.route(LYRICS_API, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"lyrics":{"id":"x","lines":[{"text":"no rights stated"}]}}' }));
     await page.getByTestId('player-next').click();
-    await expectPlaying(page, SONG.neon);
+    await expectPlaying(page, SONG.neonOfficial);
     await expect(panel(page)).toHaveAttribute('data-status', 'error');
     await expect(page.getByText('no rights stated')).toHaveCount(0);
     await page.unroute(LYRICS_API);
@@ -359,7 +360,7 @@ test.describe('lyrics panel [M05]', () => {
     // The operator switches lyrics off: no panel at all, the song still plays.
     await admin.setSetting('features', { lyrics: false });
     await page.reload();
-    await expect(page.getByTestId('now-playing-title')).toHaveText(SONG.neon);
+    await expect(page.getByTestId('now-playing-title')).toHaveText(SONG.neonOfficial);
     await expect(panel(page)).toHaveCount(0);
     await expect(page.getByTestId('player-panel')).toBeVisible();
     await search(page, 'arirang');

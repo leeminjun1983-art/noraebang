@@ -168,6 +168,8 @@
   "queue.allowDuplicates": "Cho phép đặt cùng một bài nhiều lần",
   "queue.cleared": "Đã xóa các bài đã đặt.",
   "queue.removed": "Đã hủy đặt bài: {title}",
+  "queue.skipped": "Đã chuyển bài: {title}",
+  "queue.requeued": "Bài đang hát đã được đưa lại lên đầu danh sách: {title}",
   "queue.movedNext": "Phát tiếp theo: {title}",
   "queue.totalAtLeast": "Tổng ít nhất {duration}",
   "queue.options": "Tùy chọn danh sách chờ",

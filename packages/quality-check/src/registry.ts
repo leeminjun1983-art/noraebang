@@ -112,6 +112,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M04-06', '§6', '새로고침 후에도 대기열이 복구된다', 'The queue is restored after a reload', 'critical'),
   f('F-M04-07', '§3.2', '대기열이 비면 종료 화면과 검색 안내를 보여준다', 'An empty queue shows the finished screen and a hint to search'),
   f('F-M04-08', '§6', '여러 사용자가 동시에 예약해도 서버 기준으로 순서가 정해진다', 'With concurrent reservations the server decides the order', 'critical'),
+  f('F-M04-10', '§6', '바로 재생으로 밀려난 곡은 사라지지 않고 예약 목록 맨 앞으로 돌아가며 화면에 알린다. 다음 곡으로 넘긴 곡은 알림의 되돌리기로 다시 부를 수 있다', 'A song pushed off the screen by "play now" is not lost: it waits first in the list again and the page says so. A skipped song can be sung again with the undo of its message'),
   f('F-M04-09', '§6', '다음 곡·곡 건너뛰기', 'Skip to the next song', 'critical'),
 
   // ---- M05 가사 --------------------------------------------------------------------------
@@ -248,6 +249,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M18-05', '§20', '요청 횟수를 제한한다', 'Requests are rate limited', 'security'),
   f('F-M18-06', '§20', 'API 입력을 검증한다', 'API input is validated', 'security'),
   f('F-M18-07', '§20', 'API 키와 관리자 비밀번호는 환경변수로만 관리하고 저장소에 넣지 않는다', 'API keys and the admin password come only from the environment, never from the repository', 'critical', 'security'),
+  f('F-M18-09', '§1', '검색·가사·댄스 코치 같은 한 영역이 오류를 내거나 불러오지 못하면 그 영역만 안내와 다시 불러오기를 보여 주고, 영상과 예약은 계속된다', 'When one area (search, lyrics, dance coach …) fails or cannot be downloaded, only that area shows a notice with a retry; the video and the reservations go on'),
   f('F-M18-08', '§1', '첫 화면에 필요한 프로그램 용량을 기준 이하로 유지한다', 'The start screen stays within its script size budget'),
 
   // ---- M19 배포 --------------------------------------------------------------------------

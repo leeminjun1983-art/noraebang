@@ -173,6 +173,8 @@
   "queue.allowDuplicates": "Autoriser la même chanson plusieurs fois",
   "queue.cleared": "Les chansons réservées ont été retirées.",
   "queue.removed": "Réservation annulée : {title}",
+  "queue.skipped": "Passée : {title}",
+  "queue.requeued": "La chanson en cours est de nouveau en tête de liste : {title}",
   "queue.movedNext": "Sera lue ensuite : {title}",
   "queue.totalAtLeast": "Total : au moins {duration}",
   "queue.options": "Options de la file d'attente",

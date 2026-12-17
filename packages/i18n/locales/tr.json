@@ -173,6 +173,8 @@
   "queue.allowDuplicates": "Aynı şarkının birden fazla kez eklenmesine izin ver",
   "queue.cleared": "Sıradaki şarkılar kaldırıldı.",
   "queue.removed": "Sıradan çıkarıldı: {title}",
+  "queue.skipped": "Geçildi: {title}",
+  "queue.requeued": "Söylediğin şarkı yeniden listenin başında: {title}",
   "queue.movedNext": "Sırada çalacak: {title}",
   "queue.totalAtLeast": "Toplam en az {duration}",
   "queue.options": "Sıra seçenekleri",

@@ -19,6 +19,7 @@ import { SESSION_ERRORS, advance, clearPlaybackPosition, useSession, type Sessio
 import { useFeature, useSearchCountry } from '@/state/config';
 import { useSearch } from '@/state/search';
 import { playNow } from '@/state/session';
+import { announceSkipped } from './undo-skip';
 import { isDanceMode, openSearch, useUi } from '@/state/ui';
 import { extendExternal, externalRemaining, startExternal, stopExternal, useExternal, type ExternalPlayback } from '@/state/external';
 import { PlayerSurface } from './PlayerSurface';
@@ -186,7 +187,8 @@ function Alternatives({ entry }: { entry: QueueEntry }) {
                 data-testid="player-alternative-play"
                 onClick={() => {
                   clearPlaybackPosition();
-                  const result = playNow(video);
+                  // The refused video is replaced, not kept for later.
+                  const result = playNow(video, { replace: true });
                   if (!result.ok) toast.show(t(roomErrorKey(result.error)), { tone: 'warning' });
                 }}
               />
@@ -376,7 +378,8 @@ export function NowPlayingBar({ entry, statusLabel, children }: { entry: QueueEn
             data-testid="player-next"
             onClick={() => {
               const result = skipSong(entry, 'skip');
-              if (!result.ok && result.error !== QUEUE_ERRORS.QUEUE_STALE) toast.show(t(roomErrorKey(result.error)), { tone: 'warning' });
+              if (result.ok) announceSkipped(t, entry);
+              else if (result.error !== QUEUE_ERRORS.QUEUE_STALE) toast.show(t(roomErrorKey(result.error)), { tone: 'warning' });
             }}
           />
         </div>

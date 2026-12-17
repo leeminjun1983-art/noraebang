@@ -168,6 +168,8 @@
   "queue.allowDuplicates": "同じ曲の重複予約を許可する",
   "queue.cleared": "予約曲を削除しました。",
   "queue.removed": "予約を取り消しました：{title}",
+  "queue.skipped": "次の曲へ進みました：{title}",
+  "queue.requeued": "歌っていた曲は予約の先頭に戻しました：{title}",
   "queue.movedNext": "次に再生します：{title}",
   "queue.totalAtLeast": "合計 {duration} 以上",
   "queue.options": "予約リストのオプション",

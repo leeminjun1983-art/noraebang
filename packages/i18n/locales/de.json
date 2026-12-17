@@ -173,6 +173,8 @@
   "queue.allowDuplicates": "Denselben Song mehrfach erlauben",
   "queue.cleared": "Die vorgemerkten Songs wurden entfernt.",
   "queue.removed": "Vormerkung aufgehoben: {title}",
+  "queue.skipped": "Übersprungen: {title}",
+  "queue.requeued": "Das Lied, das du gesungen hast, steht wieder vorn in der Liste: {title}",
   "queue.movedNext": "Läuft als Nächstes: {title}",
   "queue.totalAtLeast": "Gesamt mindestens {duration}",
   "queue.options": "Warteschlangen-Optionen",

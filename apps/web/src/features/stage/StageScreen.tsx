@@ -3,6 +3,7 @@
 import './stage.css';
 import { useEffect, useRef } from 'react';
 import { Button, Notice, Panel, Segmented, cn } from '@gk/ui';
+import { PanelBoundary } from '@/components/PanelBoundary';
 import { useLocale, useT } from '@/i18n/I18nProvider';
 import { LazyDancePanel as DancePanel } from '@/features/dance/LazyDancePanel';
 import { LibraryDataButtons, LibraryPanel } from '@/features/library/LibraryPanel';
@@ -72,11 +73,15 @@ function BrowsePanel({ browse, withDance }: { browse: BrowseView; withDance: boo
         </div>
       ) : null}
       <div className={cn(view !== 'search' && 'hidden')}>
-        <SearchPanel />
+        <PanelBoundary name="search">
+          <SearchPanel />
+        </PanelBoundary>
       </div>
       {libraryOn ? (
         <div className={cn(view !== 'library' && 'hidden')}>
-          <LibraryPanel />
+          <PanelBoundary name="library">
+            <LibraryPanel />
+          </PanelBoundary>
         </div>
       ) : null}
     </Panel>
@@ -202,8 +207,14 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
         </div>
         <section className="gk-stage-area gk-stage-area--queue" data-inactive={tab !== 'queue'} aria-label={t('nav.queue')}>
           {/* M09: the phone's microphone card — in the page flow, never in the block that stays on screen. */}
-          {variant === 'remote' ? <MicPanel /> : null}
-          <QueuePanel />
+          {variant === 'remote' ? (
+            <PanelBoundary name="mic">
+              <MicPanel />
+            </PanelBoundary>
+          ) : null}
+          <PanelBoundary name="queue">
+            <QueuePanel />
+          </PanelBoundary>
         </section>
         <section className="gk-stage-area gk-stage-area--browse" data-inactive={tab === 'queue' || tab === 'lyrics' || tab === 'dance'} data-side-hidden={browse === 'lyrics'} data-dance-hidden={dance} aria-label={t('nav.browse')}>
           <BrowsePanel browse={browse} withDance={danceOn} />
@@ -227,7 +238,9 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
             <div className="hidden rounded-skin-lg border border-line bg-surface p-2 md:block xl:hidden">
               <SideSwitch value={browse} withLyrics testId="lyrics-side-switch" />
             </div>
-            <LyricsPanel />
+            <PanelBoundary name="lyrics">
+              <LyricsPanel />
+            </PanelBoundary>
           </div>
         ) : null}
       </main>

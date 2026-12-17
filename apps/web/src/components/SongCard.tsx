@@ -10,7 +10,8 @@ import { useFeature } from '@/state/config';
 import { useLibrary } from '@/state/library';
 import { expectExternal } from '@/state/external';
 import { useRoom } from '@/state/room';
-import { playNow, reserve, whenDone, type SongLike } from '@/state/session';
+import type { QueueEntry, QueueState } from '@gk/queue';
+import { playNow, reserve, useSession, whenDone, type SongLike } from '@/state/session';
 
 /** Title shown for a song; one added by link has no title until it plays. */
 export function songTitle(song: Pick<SongLike, 'videoId' | 'title'>, t: Translator): string {
@@ -82,6 +83,11 @@ export function FavoriteButton({ song, className }: { song: SongLike; className?
 let reservedToast: number | null = null;
 
 /** Why a song could not be played or reserved (in a room also: no connection, or not allowed by the host). */
+/** The song that was on screen (`before`) went back to the front of the list (see `playNow`): say so. */
+export function announceRequeued(t: Translator, before: QueueEntry | null, state: QueueState): void {
+  if (before && state.items[0]?.id === before.id) toast.show(t('queue.requeued', { title: songTitle(before.video, t) }), { durationMs: 3500 });
+}
+
 const queueErrorText = (code: string, t: Translator): string => t(roomErrorKey(code));
 
 /** "Play now" and "Reserve" with their messages — the same behaviour wherever a song is listed. */
@@ -90,8 +96,10 @@ export function useSongActions(): { playNow: (song: SongLike) => void; reserve: 
   return useMemo(
     () => ({
       playNow: (song) => {
+        const before = useSession.getState().queue.current;
         const result = playNow(song);
         if (!result.ok) toast.show(queueErrorText(result.error, t), { tone: 'warning' });
+        else announceRequeued(t, before, result.state);
       },
       reserve: (song) => {
         const result = reserve(song);

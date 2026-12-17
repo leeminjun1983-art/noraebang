@@ -76,6 +76,8 @@ export class PlaybackService {
   private loaded = false;
   /** Who reported a refusal, per row — hashes salted per server start, in memory only. */
   private readonly reporters = new Map<string, Set<string>>();
+  /** Who reported that the video played, per row (same hashes, memory only). */
+  private readonly okReporters = new Map<string, Set<string>>();
   private readonly salt = randomBytes(16);
   /** Read the stored reports (the table is small: ids and counters only). */
   load(): Promise<void> {
@@ -170,6 +172,15 @@ export class PlaybackService {
     return row ? this.statusOf(row) : null;
   }
 
+  /**
+   * Did different visitors see this video play here (at least `PLAYBACK_CONFIRM_REPORTERS`)? One
+   * visitor's word ranks the video, but only this makes it a reviewed result (D-089): a single
+   * report can be sent by anyone, also without a browser.
+   */
+  playedForOthers(videoId: string, country: string | null): boolean {
+    return (this.okReporters.get(rowKey(country?.toUpperCase() ?? '', videoId))?.size ?? 0) >= PLAYBACK_CONFIRM_REPORTERS && this.own(videoId, country) === 'ok';
+  }
+
   /** What other videos of the channel did: a hint, not a fact (embedding is allowed per video). */
   hint(channelId: string, country: string | null): PlaybackStatus | null {
     if (!channelId) return null;
@@ -187,19 +198,26 @@ export class PlaybackService {
     const key = rowKey(country, report.videoId);
     const row = this.rows.get(key) ?? { videoId: report.videoId, channelId: '', country, okCount: 0, blockedCount: 0, lastOkAt: null, lastBlockedAt: null, lastCode: '', blockedReporters: 0 };
     if (report.channelId) row.channelId = report.channelId;
+    const who = createHash('sha256').update(this.salt).update(report.reporter ?? '').digest('base64').slice(0, 16);
     if (report.outcome === 'ok') {
       row.okCount += 1;
       row.lastOkAt = now;
       // It played: earlier refusals are history, and so is who reported them.
       row.blockedReporters = 0;
       this.reporters.delete(key);
+      const played = this.okReporters.get(key) ?? new Set<string>();
+      if (played.size < PLAYBACK_CONFIRM_REPORTERS) played.add(who);
+      if (report.trusted) for (let i = played.size; i < PLAYBACK_CONFIRM_REPORTERS; i += 1) played.add(`trusted${i}`);
+      this.okReporters.delete(key);
+      this.okReporters.set(key, played);
+      if (this.okReporters.size > MAX_ROWS) this.okReporters.delete(this.okReporters.keys().next().value as string);
     } else {
+      this.okReporters.delete(key);
       // A refusal older than its validity starts a new count.
       if (row.lastBlockedAt === null || now - row.lastBlockedAt >= PLAYBACK_BLOCKED_TTL_MS) {
         row.blockedReporters = 0;
         this.reporters.delete(key);
       }
-      const who = createHash('sha256').update(this.salt).update(report.reporter ?? '').digest('base64').slice(0, 16);
       const seen = this.reporters.get(key) ?? new Set<string>();
       // After a restart nobody is remembered: the stored number stands and a new reporter adds to it.
       if (!seen.has(who)) {
@@ -246,6 +264,7 @@ export class PlaybackService {
     const removed = videoId
       ? await this.db.query<{ video_id: string }>('DELETE FROM playback_reports WHERE video_id = $1 RETURNING video_id', [videoId])
       : await this.db.query<{ video_id: string }>('DELETE FROM playback_reports RETURNING video_id');
+    for (const key of [...this.okReporters.keys()]) if (!videoId || key.endsWith(`|${videoId}`)) this.okReporters.delete(key);
     await this.loadNow();
     return removed.length;
   }

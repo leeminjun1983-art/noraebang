@@ -168,6 +168,8 @@
   "queue.allowDuplicates": "एक ही गाना एक से ज़्यादा बार रिज़र्व करने दें",
   "queue.cleared": "रिज़र्व किए गए गाने हटा दिए गए।",
   "queue.removed": "रिज़र्वेशन रद्द हुआ: {title}",
+  "queue.skipped": "छोड़ा गया: {title}",
+  "queue.requeued": "आप जो गाना गा रहे थे वह फिर से सूची में सबसे ऊपर है: {title}",
   "queue.movedNext": "इसके बाद चलेगा: {title}",
   "queue.totalAtLeast": "कुल कम से कम {duration}",
   "queue.options": "कतार के विकल्प",

@@ -168,6 +168,8 @@
   "queue.allowDuplicates": "อนุญาตให้จองเพลงเดียวกันได้มากกว่าหนึ่งครั้ง",
   "queue.cleared": "นำเพลงที่จองไว้ออกแล้ว",
   "queue.removed": "ยกเลิกการจองแล้ว: {title}",
+  "queue.skipped": "ข้ามแล้ว: {title}",
+  "queue.requeued": "เพลงที่กำลังร้องกลับไปอยู่ลำดับแรกของรายการแล้ว: {title}",
   "queue.movedNext": "จะเล่นเป็นเพลงถัดไป: {title}",
   "queue.totalAtLeast": "รวมอย่างน้อย {duration}",
   "queue.options": "ตัวเลือกคิวเพลง",

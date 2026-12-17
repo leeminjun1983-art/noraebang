@@ -152,12 +152,13 @@ test.describe('Car mode [M10]', () => {
       await expect(page.getByTestId('car-queue')).toHaveAttribute('data-count', '0');
       // A removal tapped by mistake comes back with one tap, on a button as big as the other car buttons,
       // that does not go away by itself.
-      const undo = page.getByTestId('toast-action');
+      const removed = page.getByTestId('toast').filter({ hasText: 'Reservation cancelled' });
+      const undo = removed.getByTestId('toast-action');
       if (viewport.width === 390) await page.waitForTimeout(11_000); // once is enough: it used to go after 10 s
       await expect(undo).toBeVisible();
       const undoBox = (await undo.boundingBox())!;
       expect(undoBox.height, label).toBeGreaterThanOrEqual(64);
-      expect((await page.getByTestId('toast').getByRole('button').last().boundingBox())!.height, label).toBeGreaterThanOrEqual(64);
+      expect((await removed.getByRole('button').last().boundingBox())!.height, label).toBeGreaterThanOrEqual(64);
       await undo.click();
       await expect(page.getByTestId('car-queue')).toHaveAttribute('data-count', '1');
       await page.getByTestId('car-queue-remove').click();

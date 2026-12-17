@@ -41,6 +41,19 @@ export async function registerPublicRoutes(app: FastifyInstance, ctx: ServerCont
 
   app.get('/api/version', async (_req, reply) => reply.header('Cache-Control', 'no-store').send(ctx.build));
 
+  /**
+   * How many forwarding proxies stand in front of this server, as this request saw them: only the
+   * number of entries and which headers came, never an address. Used to set how many of them the
+   * server may trust (TRUST_PROXY) so that a visitor cannot pass for another address (D-089).
+   */
+  app.get('/api/diag/forwarded', async (req, reply) => {
+    const forwarded = req.headers['x-forwarded-for'];
+    const entries = (Array.isArray(forwarded) ? forwarded.join(',') : forwarded ?? '').split(',').filter((part) => part.trim()).length;
+    return reply
+      .header('Cache-Control', 'no-store')
+      .send({ forwardedFor: entries, cfConnectingIp: typeof req.headers['cf-connecting-ip'] === 'string', trueClientIp: typeof req.headers['true-client-ip'] === 'string', xRealIp: typeof req.headers['x-real-ip'] === 'string' });
+  });
+
   app.get('/api/config', async (req, reply) => reply.header('Cache-Control', 'no-store').send(await buildPublicConfig(ctx, req)));
 
   /** M18: browsers report runtime errors here so the operator can see them in the dashboard. */

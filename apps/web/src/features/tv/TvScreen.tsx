@@ -4,6 +4,7 @@ import './tv.css';
 import { useEffect, useState } from 'react';
 import type { QueueEntry } from '@gk/queue';
 import { Badge, Button, Notice, Panel, Spinner, useSpatialNavigation } from '@gk/ui';
+import { PanelBoundary } from '@/components/PanelBoundary';
 import { useT } from '@/i18n/I18nProvider';
 import { LyricsPanel } from '@/features/lyrics/LyricsPanel';
 import { LazyDancePanel as DancePanel } from '@/features/dance/LazyDancePanel';
@@ -184,7 +185,9 @@ function TvRoom() {
               </div>
               {lyricsOn ? (
                 <div className="gk-tv-lyrics">
-                  <LyricsPanel />
+                  <PanelBoundary name="lyrics">
+                    <LyricsPanel />
+                  </PanelBoundary>
                 </div>
               ) : null}
             </>

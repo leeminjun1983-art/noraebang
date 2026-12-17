@@ -82,6 +82,27 @@ test.describe('Dance Coach [M12]', () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test('when the dance coach cannot be downloaded, only its area says so and retries; the song keeps playing [F-M18-09]', async ({ page, pageErrors }) => {
+    await presetFakeYouTube(page, {});
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('/en/');
+    await playSong(page, DANCE_SONG.query, DANCE_SONG.title);
+    // The connection drops (or a new release replaced the files) before dance mode is opened.
+    await page.route('**/_next/static/chunks/**', (route) => route.abort());
+    await page.getByTestId('dance-toggle').click();
+    await expect(page.getByTestId('panel-error-dance')).toBeVisible();
+    await expect(page.getByTestId('root-error')).toHaveCount(0);
+    await expect(page.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
+    await expect(page.getByTestId('queue-panel')).toBeVisible();
+    // Back online: the retry downloads it again.
+    await page.unroute('**/_next/static/chunks/**');
+    await page.getByTestId('panel-error-dance').getByRole('button').click();
+    await expect(dancePanel(page)).toHaveAttribute('data-status', /ready|offline/);
+    await expect(page.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
+    // The failed download is reported as an error of the page; nothing else went wrong.
+    expect(pageErrors.filter((message) => !/chunk|Loading|dynamically imported|import/i.test(message))).toEqual([]);
+  });
+
   test('on a phone the areas are switched with the bottom tabs and the controls fold away [F-M12-01]', async ({ page, pageErrors }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openDance(page);

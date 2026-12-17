@@ -9,7 +9,7 @@ import { AdSlot } from '@/components/AdSlot';
 import { useReserverName } from '@/lib/reserver-name';
 import { roomErrorKey } from '@/lib/room-messages';
 import { announceRemoved } from './undo-remove';
-import { Thumbnail, songTitle } from '@/components/SongCard';
+import { Thumbnail, announceRequeued, songTitle } from '@/components/SongCard';
 import { useRoom } from '@/state/room';
 import { clearPlaybackPosition, useSession, whenDone, type SessionResult } from '@/state/session';
 import { openSearch } from '@/state/ui';
@@ -105,7 +105,9 @@ function WaitingRow({ entry, index, count }: { entry: QueueEntry; index: number;
             data-testid="queue-jump"
             onClick={() => {
               clearPlaybackPosition();
-              dispatch({ type: 'jump', entryId: entry.id });
+              const before = useSession.getState().queue.current;
+              const result = dispatch({ type: 'jump', entryId: entry.id });
+              if (result.ok) announceRequeued(t, before, result.state);
             }}
           />
           <Button

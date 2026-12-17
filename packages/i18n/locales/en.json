@@ -173,6 +173,8 @@
   "queue.allowDuplicates": "Allow the same song more than once",
   "queue.cleared": "The reserved songs were removed.",
   "queue.removed": "Reservation cancelled: {title}",
+  "queue.skipped": "Skipped: {title}",
+  "queue.requeued": "The song you were singing is first in the list again: {title}",
   "queue.movedNext": "Plays next: {title}",
   "queue.totalAtLeast": "Total at least {duration}",
   "queue.options": "Queue options",

@@ -663,7 +663,7 @@ test.describe('reservation queue [M04]', () => {
     await expectPlaying(page, GRACE.karaoke);
   });
 
-  test('the order can be changed, a song moved to the front or played at once [F-M04-02][S06]', async ({ page }) => {
+  test('the order can be changed, a song moved to the front or played at once [F-M04-02][F-M04-10][S06]', async ({ page }) => {
     await startSession(page);
     const item = (title: string) => page.getByTestId('queue-item').filter({ has: page.getByTestId('queue-title').getByText(title, { exact: true }) });
     await expect(queueTitles(page)).resolves.toEqual([GRACE.instrumental, GRACE.lyrics, GRACE.other]);
@@ -678,10 +678,20 @@ test.describe('reservation queue [M04]', () => {
     await expect(queueTitles(page)).resolves.toEqual([GRACE.instrumental, GRACE.lyrics, GRACE.other]);
     await expect(page.getByTestId('queue-order')).toHaveText(['1', '2', '3']);
 
-    // "Play this song now" takes it out of the line; the rest keeps its order.
+    // "Play this song now" takes it out of the line; the song that was on screen waits first
+    // again (a mistaken tap loses nothing) and the page says so; the rest keeps its order.
     await item(GRACE.other).getByTestId('queue-jump').click();
     await expectPlaying(page, GRACE.other);
-    await expect(queueTitles(page)).resolves.toEqual([GRACE.instrumental, GRACE.lyrics]);
+    await expect(queueTitles(page)).resolves.toEqual([GRACE.karaoke, GRACE.instrumental, GRACE.lyrics]);
+    await expect(page.getByTestId('toast').filter({ hasText: GRACE.karaoke })).toBeVisible();
+
+    // "Next" pressed by mistake: the message offers to sing the skipped song again, and nothing is lost.
+    await page.getByTestId('player-next').click();
+    await expectPlaying(page, GRACE.karaoke);
+    const skipped = page.getByTestId('toast').filter({ hasText: `Skipped: ${GRACE.other}` });
+    await skipped.getByTestId('toast-action').click();
+    await expectPlaying(page, GRACE.other);
+    await expect(queueTitles(page)).resolves.toEqual([GRACE.karaoke, GRACE.instrumental, GRACE.lyrics]);
   });
 
   test('all reservations can be removed after a confirmation [F-M04-03]', async ({ page }) => {

@@ -21,7 +21,7 @@ const Video = z.object({
 
 const QueueCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('add'), video: Video, position: z.enum(['end', 'next']).optional() }),
-  z.object({ type: z.literal('playNow'), video: Video }),
+  z.object({ type: z.literal('playNow'), video: Video, replace: z.boolean().optional() }),
   z.object({ type: z.literal('remove'), entryId }),
   z.object({ type: z.literal('move'), entryId, toIndex: z.number().int().min(0).max(1000) }),
   z.object({ type: z.literal('playNext'), entryId }),

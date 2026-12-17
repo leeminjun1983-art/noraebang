@@ -173,6 +173,8 @@
   "queue.allowDuplicates": "Permitir a mesma música mais de uma vez",
   "queue.cleared": "As músicas reservadas foram removidas.",
   "queue.removed": "Reserva cancelada: {title}",
+  "queue.skipped": "Pulada: {title}",
+  "queue.requeued": "A música que você cantava voltou ao início da lista: {title}",
   "queue.movedNext": "Toca a seguir: {title}",
   "queue.totalAtLeast": "Total: pelo menos {duration}",
   "queue.options": "Opções da fila",

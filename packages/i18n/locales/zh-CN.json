@@ -168,6 +168,8 @@
   "queue.allowDuplicates": "允许重复点同一首歌",
   "queue.cleared": "已移除已点歌曲。",
   "queue.removed": "已取消点歌：{title}",
+  "queue.skipped": "已切到下一首：{title}",
+  "queue.requeued": "正在唱的歌已放回点歌列表最前面：{title}",
   "queue.movedNext": "下一首播放：{title}",
   "queue.totalAtLeast": "共至少 {duration}",
   "queue.options": "点歌列表选项",

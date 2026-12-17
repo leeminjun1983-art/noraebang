@@ -168,6 +168,8 @@
   "queue.allowDuplicates": "السماح بحجز الأغنية نفسها أكثر من مرة",
   "queue.cleared": "تمت إزالة الأغاني المحجوزة.",
   "queue.removed": "تم إلغاء الحجز: {title}",
+  "queue.skipped": "تم التخطي: {title}",
+  "queue.requeued": "الأغنية التي كنت تغنيها عادت إلى أول القائمة: {title}",
   "queue.movedNext": "تُشغَّل تاليًا: {title}",
   "queue.totalAtLeast": "الإجمالي {duration} على الأقل",
   "queue.options": "خيارات قائمة الانتظار",

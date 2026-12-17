@@ -168,6 +168,8 @@
   "queue.allowDuplicates": "Izinkan lagu yang sama dipesan lebih dari sekali",
   "queue.cleared": "Lagu yang dipesan telah dihapus.",
   "queue.removed": "Pesanan dibatalkan: {title}",
+  "queue.skipped": "Dilewati: {title}",
+  "queue.requeued": "Lagu yang sedang kamu nyanyikan kembali ke urutan pertama: {title}",
   "queue.movedNext": "Diputar berikutnya: {title}",
   "queue.totalAtLeast": "Total minimal {duration}",
   "queue.options": "Opsi antrean",

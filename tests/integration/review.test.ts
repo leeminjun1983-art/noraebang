@@ -121,7 +121,7 @@ describe('review engine [F-M14-12]', () => {
     expect(forced.json()).toMatchObject({ channels: 1, newVideos: 1 });
   });
 
-  it('a visitor whose player played the video verifies it for that country only; one refusal is not a fact, two are', async () => {
+  it('visitors whose players played the video verify it for that country only; one word is not a fact, two visitors are', async () => {
     const clock = { now: Date.parse('2026-12-14T00:00:00Z') };
     const { admin, dashboard, server: s } = await start(catalog(), clock);
     await admin({ method: 'POST', url: '/api/admin/review/channels', payload: { channel: CHANNEL, country: 'KR' } });
@@ -129,7 +129,11 @@ describe('review engine [F-M14-12]', () => {
 
     await report({ videoId: 'rvsong00001', country: 'JP', outcome: 'ok' }, '10.0.0.1');
     expect((await dashboard()).countries[0]).toMatchObject({ verified: 0, unverified: 2 }); // played in Japan: says nothing about Korea
+    // One "played" can be sent by anyone, even without a browser (D-089): it ranks the video but verifies nothing.
     await report({ videoId: 'rvsong00001', country: 'KR', outcome: 'ok' }, '10.0.0.1');
+    await report({ videoId: 'rvsong00001', country: 'KR', outcome: 'ok' }, '10.0.0.1');
+    expect((await dashboard()).countries[0]).toMatchObject({ verified: 0, unverified: 2, refused: 3 });
+    await report({ videoId: 'rvsong00001', country: 'KR', outcome: 'ok' }, '10.0.0.2');
     expect((await dashboard()).countries[0]).toMatchObject({ verified: 1, unverified: 1, refused: 3 });
 
     await report({ videoId: 'rvsong00002', country: 'KR', outcome: 'blocked', code: 'PLAYER_EMBED_BLOCKED' }, '10.0.0.1');

@@ -173,6 +173,8 @@
   "queue.allowDuplicates": "같은 곡 중복 예약 허용",
   "queue.cleared": "예약 목록을 비웠습니다.",
   "queue.removed": "예약을 취소했습니다: {title}",
+  "queue.skipped": "다음 곡으로 넘겼습니다: {title}",
+  "queue.requeued": "부르던 곡은 예약 목록 맨 앞에 넣었습니다: {title}",
   "queue.movedNext": "다음 곡으로 올렸습니다: {title}",
   "queue.totalAtLeast": "총 {duration} 이상",
   "queue.options": "예약 목록 설정",

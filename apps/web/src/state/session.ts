@@ -193,8 +193,9 @@ export function toQueueVideo(song: SongLike): QueueVideo {
   };
 }
 
-export function playNow(song: SongLike): SessionResult {
-  return useSession.getState().dispatch({ type: 'playNow', video: toQueueVideo(song), by: localMember(), at: Date.now() });
+/** `replace`: the song on screen is dropped instead of going back to the front of the list. */
+export function playNow(song: SongLike, options: { replace?: boolean } = {}): SessionResult {
+  return useSession.getState().dispatch({ type: 'playNow', video: toQueueVideo(song), by: localMember(), at: Date.now(), ...(options.replace ? { replace: true } : {}) });
 }
 
 /** How long an undo waits for the room to send back the restored song before leaving it at the end. */

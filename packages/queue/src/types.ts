@@ -59,8 +59,11 @@ export type AdvanceReason = 'ended' | 'skip' | 'error';
 export type QueueCommand =
   /** Reserve a song. Starts playing right away when nothing is on screen. */
   | { type: 'add'; video: QueueVideo; by: QueueMember; at: number; position?: 'end' | 'next' }
-  /** Play this song immediately, replacing whatever is on screen. */
-  | { type: 'playNow'; video: QueueVideo; by: QueueMember; at: number }
+  /**
+   * Play this song immediately. The song on screen goes back to the front of the list, so that a
+   * mistaken tap loses nothing; `replace` drops it instead (a refused video swapped for another).
+   */
+  | { type: 'playNow'; video: QueueVideo; by: QueueMember; at: number; replace?: boolean }
   /** Cancel a waiting reservation. */
   | { type: 'remove'; entryId: string }
   /** Move a waiting song to a position (0 = next). */

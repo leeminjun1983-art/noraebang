@@ -269,9 +269,9 @@ for (const size of SIZES) {
       await expect(page.getByTestId('now-playing-title')).toHaveText(LANTERN.refused);
       await expect(external).toBeVisible();
       await expect(page.getByTestId('player-error')).toHaveCount(0);
-      // "Done" moves on at once.
+      // "Done" moves on at once — to the song that was on screen before, which waited first again.
       await page.getByTestId('player-external-done').click();
-      await expectPlaying(page, LANTERN.official);
+      await expectPlaying(page, LANTERN.lyrics);
       await expect(external).toHaveCount(0);
       expect(pageErrors).toEqual([]);
     });

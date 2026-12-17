@@ -62,12 +62,36 @@ describe('M04 reservations: add and cancel [F-M04-01]', () => {
     expect(applyQueueCommand(state, { type: 'remove', entryId: state.current!.id })).toMatchObject({ ok: false, error: QUEUE_ERRORS.QUEUE_ITEM_NOT_FOUND });
   });
 
-  it('"play now" replaces the song on screen and keeps the waiting list', () => {
+  it('"play now" starts the song at once; the song on screen goes back to the front of the list, so a mistaken tap loses nothing', () => {
     const state = run(createQueueState(), add(1), add(2));
     const result = applyQueueCommand(state, { type: 'playNow', video: video(9), by: you, at: 5 });
     expect(result.ok && result.currentChanged).toBe(true);
     expect(result.state.current?.video.title).toBe('Song 9');
+    expect(titles(result.state)).toEqual(['Song 1', 'Song 2']);
+    // The same entry (who reserved it, when) is kept.
+    expect(result.state.items[0]).toEqual(state.current);
+    // "Undo": playing it again puts the other one back in front — the list is as before.
+    const undone = applyQueueCommand(result.state, { type: 'playNow', video: video(1), by: me, at: 6 });
+    expect(undone.state.current?.video.title).toBe('Song 1');
+    expect(titles(undone.state)).toEqual(['Song 9', 'Song 2']);
+  });
+
+  it('"play now" with replace drops the song on screen (a refused video swapped for another)', () => {
+    const state = run(createQueueState(), add(1), add(2));
+    const result = applyQueueCommand(state, { type: 'playNow', video: video(9), by: you, at: 5, replace: true });
+    expect(result.state.current?.video.title).toBe('Song 9');
     expect(titles(result.state)).toEqual(['Song 2']);
+  });
+
+  it('the interrupted song is not put back when the list is full, when it already waits without duplicates, or when the list had finished', () => {
+    const full = run(createQueueState({ maxItems: 2 }), add(1), add(2), add(3));
+    expect(titles(applyQueueCommand(full, { type: 'playNow', video: video(9), by: you, at: 5 }).state)).toEqual(['Song 2', 'Song 3']);
+    const strict = run(createQueueState({ allowDuplicates: false }), add(1), add(2));
+    const waiting = { ...strict, items: [...strict.items, { ...strict.current!, id: 'qcopy' }] };
+    expect(titles(applyQueueCommand(waiting, { type: 'playNow', video: video(9), by: you, at: 5 }).state)).toEqual(['Song 2', 'Song 1']);
+    const finished = applyQueueCommand(run(createQueueState(), add(1)), { type: 'advance', reason: 'ended' }).state;
+    expect(finished.phase).toBe('finished');
+    expect(titles(applyQueueCommand(finished, { type: 'playNow', video: video(9), by: you, at: 5 }).state)).toEqual([]);
   });
 
   it('rejects malformed videos without changing anything', () => {
@@ -121,7 +145,8 @@ describe('M04 reorder and priority play [F-M04-02]', () => {
     const jumped = applyQueueCommand(state, { type: 'jump', entryId: state.items[1]!.id });
     expect(jumped.ok && jumped.currentChanged).toBe(true);
     expect(jumped.state.current?.video.title).toBe('Song 3');
-    expect(titles(jumped.state)).toEqual(['Song 2', 'Song 4']);
+    // The song that was on screen waits first again.
+    expect(titles(jumped.state)).toEqual(['Song 1', 'Song 2', 'Song 4']);
   });
 });
 
@@ -161,7 +186,7 @@ describe('M04 duplicate policy [F-M04-05]', () => {
     const state = run(createQueueState(), add(1), add(2), add(3));
     const result = applyQueueCommand(state, { type: 'playNow', video: video(3), by: me, at: 9 });
     expect(result.state.current?.video.title).toBe('Song 3');
-    expect(titles(result.state)).toEqual(['Song 2']);
+    expect(titles(result.state)).toEqual(['Song 1', 'Song 2']);
   });
 
   it('the waiting list has an upper bound', () => {

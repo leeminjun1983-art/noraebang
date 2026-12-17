@@ -13,6 +13,7 @@ import { songTitle, useSongActions } from '@/components/SongCard';
 import { useConfig, useFeature, useSearchCountry } from '@/state/config';
 import { togglePlayback, usePlayer } from '@/state/player';
 import { useSearch } from '@/state/search';
+import { announceSkipped } from '@/features/player/undo-skip';
 import { advance, clearPlaybackPosition, syncSessionAcrossTabs, useSession, whenDone } from '@/state/session';
 
 const TONE = {
@@ -105,7 +106,7 @@ function NowPlaying() {
             onClick={() => {
               if (!current) return;
               clearPlaybackPosition();
-              advance('skip', current.id);
+              if (advance('skip', current.id).ok) announceSkipped(t, current);
             }}
           >
             {t('common.next')}

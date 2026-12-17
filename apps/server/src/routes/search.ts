@@ -96,7 +96,9 @@ export async function registerSearchRoutes(app: FastifyInstance, ctx: ServerCont
     );
     await ctx.playback.report({ videoId: body.videoId, channelId: body.channelId || ctx.search.channelIdOf(body.videoId), country: body.country ?? null, outcome: body.outcome, code: body.code, reporter: req.ip });
     // A video of a registered channel: the review learns what this country's player showed.
-    await ctx.review.noteVisitor(body.videoId, body.country ?? null, ctx.playback.own(body.videoId, body.country ?? null));
+    // "Played" becomes a reviewed result only once different visitors saw it (D-089).
+    const status = ctx.playback.own(body.videoId, body.country ?? null);
+    await ctx.review.noteVisitor(body.videoId, body.country ?? null, status === 'ok' && !ctx.playback.playedForOthers(body.videoId, body.country ?? null) ? null : status);
     return reply.status(204).send();
   });
 

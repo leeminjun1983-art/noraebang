@@ -173,6 +173,8 @@
   "queue.allowDuplicates": "Разрешить заказывать одну песню несколько раз",
   "queue.cleared": "Заказанные песни убраны.",
   "queue.removed": "Заказ отменён: {title}",
+  "queue.skipped": "Пропущено: {title}",
+  "queue.requeued": "Песня, которую вы пели, снова первая в списке: {title}",
   "queue.movedNext": "Будет следующей: {title}",
   "queue.totalAtLeast": "Всего не менее {duration}",
   "queue.options": "Параметры очереди",
