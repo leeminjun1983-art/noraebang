@@ -13,4 +13,5 @@ export * from './figure';
 export * from './renderer';
 export * from './render2d';
 export * from './render3d';
+export * from './model3d';
 export * from './stage';

@@ -103,6 +103,7 @@ export class CharacterStage {
       ...DEFAULT_RENDER_OPTIONS,
       ...this.options.colors,
       shadow: { x: rig.joints.pelvis[0], z: rig.joints.pelvis[2], radius: 0.2 + Math.max(0, 0.06 - (rig.joints.ankleL[1] + rig.joints.ankleR[1]) * 0.2) },
+      figure: { characterId: this.spec.id, rig, proportions: this.spec.proportions },
     };
   }
 

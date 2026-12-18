@@ -1,3 +1,4 @@
+import type { Proportions, RigState } from '@gk/dance-coach';
 import type { Part } from './figure';
 
 /**
@@ -9,6 +10,11 @@ export interface RenderOptions {
   /** CSS colors of the outline (2D) and of the shadow. */
   outlineColor: string;
   shadowColor: string;
+  /**
+   * The character and the rig the shapes were built from. A view that has a rigged model of the
+   * character draws that model instead of the shapes (the 3D view); others ignore it.
+   */
+  figure?: { characterId: string; rig: RigState; proportions: Proportions };
 }
 
 export const DEFAULT_RENDER_OPTIONS: RenderOptions = Object.freeze({ shadow: null, outlineColor: 'rgba(12, 14, 28, 0.55)', shadowColor: 'rgba(0, 0, 0, 0.22)' });

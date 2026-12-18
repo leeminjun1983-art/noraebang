@@ -1,0 +1,9 @@
+Dance coach character models (basic.glb, idol.glb, robot.glb, ninja.glb, animal.glb)
+
+Original character meshes and palettes made for this project. They are skinned to the
+skeleton of "KayKit Adventurers 2.0" (Rogue rig) by Kay Lousberg, which is released
+under the Creative Commons Zero (CC0 1.0) license:
+https://kaylousberg.itch.io/kaykit-adventurers
+https://creativecommons.org/publicdomain/zero/1.0/
+
+No attribution is required by CC0; it is given here as a courtesy.

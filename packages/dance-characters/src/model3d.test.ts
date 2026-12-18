@@ -1,0 +1,120 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { STANCE, completePose, mirrorRig, solvePose, type RigState } from '@gk/dance-coach';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { describe, expect, it } from 'vitest';
+import { CHARACTERS } from './definitions';
+import { CHARACTER_MODELS, createRetarget, hasCharacterModel, unpackGlb } from './model3d';
+
+const file = (id: string) => {
+  const bytes = readFileSync(fileURLToPath(new URL(`../../../apps/web/public/dance/models/${id}.glb`, import.meta.url)));
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+};
+
+async function load(id: string) {
+  const { file: glb, png } = unpackGlb(file(id));
+  const gltf = await new GLTFLoader().parseAsync(glb, '');
+  return { scene: gltf.scene, png };
+}
+
+const worldOf = (scene: THREE.Object3D, name: string) => {
+  let found: THREE.Object3D | undefined;
+  scene.traverse((node) => {
+    if (node.name === name.replace('.', '')) found = node;
+  });
+  return found!.getWorldPosition(new THREE.Vector3());
+};
+
+const direction = (rig: RigState, from: keyof RigState['joints'], to: keyof RigState['joints']) =>
+  new THREE.Vector3(...rig.joints[to]).sub(new THREE.Vector3(...rig.joints[from])).normalize();
+
+describe('rigged 3D models of the five characters [F-M13-01] [F-M13-02]', () => {
+  it('every character has a model, and its texture is taken out of the file (no blob: fetch)', async () => {
+    for (const spec of CHARACTERS) {
+      expect(hasCharacterModel(spec.id)).toBe(true);
+      const { png } = unpackGlb(file(spec.id));
+      expect(png).not.toBeNull();
+      expect([...png!.subarray(1, 4)]).toEqual([0x50, 0x4e, 0x47]); // "PNG"
+    }
+    expect(hasCharacterModel('someone-else')).toBe(false);
+    expect(() => unpackGlb(new ArrayBuffer(8))).toThrow();
+  });
+
+  it('limbs of the model point where the limbs of the common rig point, feet stay on the floor', async () => {
+    for (const spec of CHARACTERS) {
+      const { scene } = await load(spec.id);
+      const footBind = Math.min(worldOf(scene, 'foot.l').y, worldOf(scene, 'foot.r').y);
+      // As on the stage: the model is held by a group that scales it to the size of the rig.
+      const holder = new THREE.Group();
+      holder.scale.setScalar(0.48);
+      holder.add(scene);
+      holder.updateMatrixWorld(true);
+      const retarget = createRetarget(THREE, scene, CHARACTER_MODELS[spec.id]!);
+      const footRest = footBind * 0.48;
+      const poses = [
+        STANCE,
+        completePose({ armRaiseL: 150, armRaiseR: 60, armSwingR: 40, elbowR: 70, kneeL: 60, legLiftL: 50, turn: 30, lean: 10 }),
+        completePose({ kneeL: 60, kneeR: 60 }),
+      ];
+      for (const pose of poses) {
+        for (const rig of [solvePose(pose, spec.proportions), mirrorRig(solvePose(pose, spec.proportions))]) {
+          retarget.pose({ rig, proportions: spec.proportions });
+          for (const [bone, next, from, to] of [
+            ['upperarm.l', 'lowerarm.l', 'shoulderL', 'elbowL'],
+            ['lowerarm.r', 'wrist.r', 'elbowR', 'wristR'],
+            ['upperleg.l', 'lowerleg.l', 'hipL', 'kneeL'],
+            ['lowerleg.r', 'foot.r', 'kneeR', 'ankleR'],
+          ] as const) {
+            const model = worldOf(scene, next).sub(worldOf(scene, bone)).normalize();
+            expect(model.dot(direction(rig, from, to)), `${spec.id} ${bone}`).toBeGreaterThan(0.995);
+          }
+          const foot = Math.min(worldOf(scene, 'foot.l').y, worldOf(scene, 'foot.r').y);
+          expect(foot).toBeCloseTo(footRest, 4);
+        }
+      }
+      expect(retarget.height).toBeGreaterThan(1);
+    }
+  });
+
+  it('standing and with bent knees, the soles of the shoes touch the floor', async () => {
+    for (const spec of CHARACTERS) {
+      const { scene } = await load(spec.id);
+      const retarget = createRetarget(THREE, scene, CHARACTER_MODELS[spec.id]!);
+      let mesh: THREE.SkinnedMesh | undefined;
+      scene.traverse((node) => {
+        if ((node as THREE.SkinnedMesh).isSkinnedMesh) mesh = node as THREE.SkinnedMesh;
+      });
+      const lowest = () => {
+        const position = mesh!.geometry.getAttribute('position');
+        const point = new THREE.Vector3();
+        let min = Infinity;
+        for (let i = 0; i < position.count; i++) {
+          mesh!.getVertexPosition(i, point);
+          point.applyMatrix4(mesh!.matrixWorld);
+          min = Math.min(min, point.y);
+        }
+        return min;
+      };
+      scene.updateMatrixWorld(true);
+      const rest = lowest();
+      for (const pose of [STANCE, completePose({ kneeL: 60, kneeR: 60 }), completePose({ turn: 45 })]) {
+        retarget.pose({ rig: solvePose(pose, spec.proportions), proportions: spec.proportions });
+        expect(Math.abs(lowest() - rest), spec.id).toBeLessThan(0.006);
+      }
+    }
+  });
+
+  it('raised arms lift the shoulders so the hands clear the big head', async () => {
+    const spec = CHARACTERS[0]!;
+    const { scene } = await load(spec.id);
+    const retarget = createRetarget(THREE, scene, CHARACTER_MODELS[spec.id]!);
+    retarget.pose({ rig: solvePose(STANCE, spec.proportions), proportions: spec.proportions });
+    const restShoulder = worldOf(scene, 'upperarm.l');
+    retarget.pose({ rig: solvePose(completePose({ armRaiseL: 172, armRaiseR: 172, elbowL: 0, elbowR: 0 }), spec.proportions), proportions: spec.proportions });
+    const up = worldOf(scene, 'upperarm.l');
+    expect(up.x - restShoulder.x).toBeGreaterThan(0.3);
+    expect(up.y - restShoulder.y).toBeGreaterThan(0.25);
+    expect(worldOf(scene, 'hand.l').y).toBeGreaterThan(worldOf(scene, 'head').y);
+  });
+});

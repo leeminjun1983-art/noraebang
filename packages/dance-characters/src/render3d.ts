@@ -2,6 +2,7 @@ import type { Mat3, Vec3 } from '@gk/dance-coach';
 import type * as Three from 'three';
 import type { Part } from './figure';
 import { VIEW } from './render2d';
+import { hasCharacterModel, loadCharacterModel, type LoadedModel } from './model3d';
 import type { CharacterRenderer, RenderOptions } from './renderer';
 
 /**
@@ -29,6 +30,11 @@ interface Shape {
 export interface ThreeRendererOptions {
   /** The drawing surface was taken away by the browser (memory pressure, driver reset). */
   onContextLost?: () => void;
+  /**
+   * Where the rigged model of a character is (null: none). Characters with a model are drawn
+   * with it once it has loaded; until then, and if it fails to load, with the simple shapes.
+   */
+  modelUrl?: (characterId: string) => string | null;
 }
 
 export async function createThreeRenderer(canvas: HTMLCanvasElement, options: ThreeRendererOptions = {}): Promise<CharacterRenderer> {
@@ -74,6 +80,59 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
 
   const figure = new THREE.Group();
   scene.add(figure);
+  const modelSpot = new THREE.Group();
+  scene.add(modelSpot);
+  /** Loaded models by character (null: none or failed, not tried again); loading ones are pending. */
+  const models = new Map<string, LoadedModel | null>();
+  const pending = new Set<string>();
+  const loads = new AbortController();
+  let disposed = false;
+  let last: { parts: readonly Part[]; view: RenderOptions } | null = null;
+  let draw: ((parts: readonly Part[], view: RenderOptions) => void) | null = null;
+  const requestModel = (id: string) => {
+    let url: string | null = null;
+    try {
+      url = hasCharacterModel(id) ? (options.modelUrl?.(id) ?? null) : null;
+    } catch {
+      url = null;
+    }
+    if (!url) {
+      models.set(id, null);
+      return;
+    }
+    pending.add(id);
+    loadCharacterModel(THREE, url, id, loads.signal).then(
+      (model) => {
+        pending.delete(id);
+        if (disposed) {
+          model.dispose();
+          return;
+        }
+        models.set(id, model);
+        // Show it now, even while the dance stands still.
+        if (last?.view.figure?.characterId === id) {
+          try {
+            draw?.(last.parts, last.view);
+          } catch {
+            // Not even the simple shapes could be drawn: the 3D view itself is broken. A paused
+            // dance would not draw again, so hand over to the 2D view now.
+            options.onContextLost?.();
+          }
+        }
+      },
+      () => {
+        pending.delete(id);
+        models.set(id, null);
+      },
+    );
+  };
+  /** The model to draw for this picture, or null for the simple shapes. */
+  const modelFor = (view: RenderOptions): LoadedModel | null => {
+    const id = view.figure?.characterId;
+    if (!id) return null;
+    if (!models.has(id) && !pending.has(id)) requestModel(id);
+    return models.get(id) ?? null;
+  };
   let shapes: Shape[] = [];
   let signature = '';
 
@@ -152,22 +211,56 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
   };
   frame(canvas.clientWidth || 300, canvas.clientHeight || 300);
 
-  return {
-    kind: '3d',
-    render(parts: readonly Part[], view: RenderOptions) {
+  draw = (parts: readonly Part[], view: RenderOptions) => {
+    last = { parts, view };
+    shadow.visible = view.shadow !== null;
+    if (view.shadow) {
+      shadow.position.x = view.shadow.x;
+      shadow.position.z = view.shadow.z;
+      shadow.scale.setScalar(view.shadow.radius);
+    }
+    const model = modelFor(view);
+    let drawn = false;
+    if (model && view.figure) {
+      try {
+        if (modelSpot.children[0] !== model.root) {
+          modelSpot.clear();
+          modelSpot.add(model.root);
+        }
+        model.pose(view.figure);
+        modelSpot.visible = true;
+        figure.visible = false;
+        renderer.render(scene, camera);
+        drawn = true;
+      } catch {
+        // This model cannot be drawn: forget it and draw the simple shapes. Only a failure of the
+        // 3D view itself (below) makes the stage change to 2D.
+        models.set(view.figure.characterId, null);
+        modelSpot.clear();
+        try {
+          model.dispose();
+        } catch {
+          // gone anyway
+        }
+      }
+    }
+    if (!drawn) {
+      modelSpot.visible = false;
+      figure.visible = true;
       const next = parts.map(keyOf).join('|');
       if (next !== signature) {
         rebuild(parts);
         signature = next;
       }
       update(parts);
-      shadow.visible = view.shadow !== null;
-      if (view.shadow) {
-        shadow.position.x = view.shadow.x;
-        shadow.position.z = view.shadow.z;
-        shadow.scale.setScalar(view.shadow.radius);
-      }
       renderer.render(scene, camera);
+    }
+  };
+
+  return {
+    kind: '3d',
+    render(parts: readonly Part[], view: RenderOptions) {
+      draw!(parts, view);
     },
     resize(width, height, pixelRatio) {
       renderer.setPixelRatio(pixelRatio);
@@ -175,7 +268,12 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
       frame(width, height);
     },
     dispose() {
+      disposed = true;
+      loads.abort();
       canvas.removeEventListener('webglcontextlost', onLost);
+      modelSpot.clear();
+      for (const model of models.values()) model?.dispose();
+      models.clear();
       figure.clear();
       sphere.dispose();
       tube.dispose();

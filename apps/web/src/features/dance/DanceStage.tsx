@@ -48,7 +48,7 @@ export function DanceStage({ spec, mirror, prefer3d, frame, skinId, onNotice, la
         return canvas;
       },
       supports3d: supportsWebGl,
-      create3d: (canvas, hooks) => createThreeRenderer(canvas, hooks),
+      create3d: (canvas, hooks) => createThreeRenderer(canvas, { ...hooks, modelUrl: (id) => `/dance/models/${id}.glb` }),
       create2d: createCanvas2dRenderer,
     };
     const fit = (created: CharacterStage) => {
