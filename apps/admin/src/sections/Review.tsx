@@ -7,6 +7,7 @@ import { ConfirmButton, NumberInput } from '@/components/fields';
 import { SettingCard } from '@/components/SettingCard';
 import { Loadable, SectionHeader, useAdminData } from '@/components/Loadable';
 import { adminApi } from '@/lib/api';
+import { nextBatch } from '@/lib/review-batch';
 import { formatDateTime, useAdminLang, useTx, type AdminLang } from '@/lib/tx';
 import { usePlayRunner } from '@/lib/usePlayRunner';
 import { KY_CHANNEL, parsePlayTestSource } from './PlayTest';
@@ -337,6 +338,8 @@ function PaceCard() {
 }
 
 const QUEUE_BATCH = 100;
+/** The most the server lists in one answer. */
+const QUEUE_PAGE = 200;
 
 /** The review queue: unverified videos of one country, played on this device, batch after batch. */
 function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: AdminLang; onRecorded: () => void }) {
@@ -371,12 +374,16 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
     setCountry(countries.includes(here) ? here : (countries[0] ?? ''));
   }, [countries, country]);
 
-  const load = useCallback(async (where: string, offset = 0): Promise<QueuePayload | null> => {
+  /**
+   * The list of a country. `leaveOut`: videos this run already passed over ("no verdict") — they
+   * are skipped by id, not by counting from the top, because new uploads join the list at its top.
+   */
+  const load = useCallback(async (where: string, leaveOut: ReadonlySet<string> = new Set()): Promise<QueuePayload | null> => {
     if (!where) return null;
     const mine = ++loadSeq.current;
     setQueueStatus('loading');
     try {
-      const next = await adminApi<QueuePayload>(`/review/queue?country=${where}&limit=${QUEUE_BATCH}&offset=${offset}`);
+      const next = await nextBatch((offset, limit) => adminApi<QueuePayload>(`/review/queue?country=${where}&limit=${limit}&offset=${offset}`), leaveOut, QUEUE_BATCH, QUEUE_PAGE);
       if (mine !== loadSeq.current) return null;
       setQueue(next);
       setResults({});
@@ -399,6 +406,8 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
   }, [country, load]);
 
   const videos = useMemo(() => queue?.videos ?? [], [queue]);
+  /** Results sent and not answered yet: the next batch is asked for only once they are stored. */
+  const saving = useRef(new Set<Promise<unknown>>());
   const onResult = useCallback(
     (videoId: string, outcome: PlayTestOutcome) => {
       setResults((previous) => ({ ...previous, [videoId]: outcome }));
@@ -408,7 +417,7 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
         setNoVerdict(skipped.current.size);
         return;
       }
-      adminApi<{ stored: number; pace: Pace }>('/review/results', { method: 'POST', body: { country, results: [{ videoId, verdict: outcome.verdict === 'played' ? 'verified' : 'refused', code: outcome.ytCode !== null ? `YT_${outcome.ytCode}` : '' }] } }).then(
+      const saved = adminApi<{ stored: number; pace: Pace }>('/review/results', { method: 'POST', body: { country, results: [{ videoId, verdict: outcome.verdict === 'played' ? 'verified' : 'refused', code: outcome.ytCode !== null ? `YT_${outcome.ytCode}` : '' }] } }).then(
         (answer) => {
           setPace(answer.pace);
           setSessionDone((count) => count + answer.stored);
@@ -420,6 +429,8 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
         },
         (cause: unknown) => setSaveError(cause instanceof Error ? cause.message : String(cause)),
       );
+      saving.current.add(saved);
+      void saved.finally(() => saving.current.delete(saved));
     },
     [country],
   );
@@ -471,7 +482,10 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
           await sleep(Math.min(Math.max(until - Date.now(), 30_000), CAP_POLL_MS));
           continue;
         }
-        const next = await load(country, skipped.current.size);
+        // A result still on its way would leave its video in the list: it would be played again.
+        await Promise.allSettled([...saving.current]);
+        if (!auto.current) break;
+        const next = await load(country, skipped.current);
         if (!auto.current) break;
         if (next && next.videos.length > 0) {
           setWaiting(null);

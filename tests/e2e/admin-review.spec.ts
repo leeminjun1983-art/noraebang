@@ -221,6 +221,51 @@ test.describe('review engine in the dashboard [F-M14-12]', () => {
     }
   });
 
+  test('the next batch is asked for only once every result of this one is stored, so no video is played twice [F-M14-13]', async ({ page, admin, adminSession }) => {
+    test.setTimeout(150_000);
+    try {
+      await admin.post('/review/channels', { channel: SAMPLE_CHANNEL, country: 'KR' });
+      await openAdmin(page, adminSession);
+      await page.getByTestId('admin-nav-review').click();
+      await expect(page.getByTestId('review-queue-total')).toHaveAttribute('data-total', '8');
+
+      // Storing is slow (as while the server syncs channels): each result takes a while to be answered.
+      const sent: string[] = [];
+      const stored: number[] = [];
+      await page.route('**/api/admin/review/results', async (route) => {
+        const body = route.request().postDataJSON() as { results: Array<{ videoId: string }> };
+        sent.push(...body.results.map((entry) => entry.videoId));
+        await new Promise((resolve) => setTimeout(resolve, 2_500));
+        await route.continue();
+        stored.push(Date.now());
+      });
+      const asked: number[] = [];
+      await page.route('**/api/admin/review/queue**', async (route) => {
+        asked.push(Date.now());
+        await route.continue();
+      });
+
+      await page.getByTestId('review-queue-start').click();
+      await expect(page.getByTestId('review-queue-tap')).toBeVisible({ timeout: 60_000 });
+      await page.getByTestId('fake-youtube-player').click();
+      await page.getByTestId('review-queue-tap-play').click();
+      await expect.poll(() => asked.length, { timeout: 90_000 }).toBeGreaterThan(0);
+      await expect(page.getByTestId('review-queue-player')).toBeHidden();
+      await page.getByTestId('review-queue-stop').click();
+      await expect(page.getByTestId('review-queue-start')).toBeVisible({ timeout: 30_000 });
+
+      // Every video was sent once, and the next list was read only after the last answer.
+      expect(sent).toHaveLength(8);
+      expect(new Set(sent).size).toBe(8);
+      expect(stored).toHaveLength(8);
+      expect(asked[0]!).toBeGreaterThanOrEqual(Math.max(...stored));
+    } finally {
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await admin.delete(`/review/channels/${SAMPLE_CHANNEL}`).catch(() => undefined);
+      await admin.post('/playback/clear', {}).catch(() => undefined);
+    }
+  });
+
   test('the fields of the review engine and the playback test show where the keyboard is [F-M14-12]', async ({ page, adminSession }) => {
     await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-review').click();
