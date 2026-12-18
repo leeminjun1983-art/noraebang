@@ -2,8 +2,8 @@
 
 > 이 문서는 자동으로 만들어집니다 (`pnpm qa`). 직접 고치지 마세요 — 다음 검수 때 덮어씁니다.
 
-- 검수 시각: 2026-12-17T19:54:30.269Z
-- 코드 버전: `859506c687b5+uncommitted` (소스 지문 `76c94ee341cf4997`)
+- 검수 시각: 2026-12-18T00:05:21.978Z
+- 코드 버전: `c9bddfa2887a+uncommitted` (소스 지문 `62858b232645c12e`)
 - 앱 버전: 0.1.0
 - **배포 판정: ✅ 배포 가능**
 
@@ -13,16 +13,16 @@
 
 | 단계 | 결과 | 소요 시간 | 비고 |
 | --- | --- | --- | --- |
-| 타입 검사 (typecheck) | ✅ 성공 | 9.6초 |  |
-| 코드 규칙 검사 (lint) | ✅ 성공 | 5.0초 |  |
-| 단위·통합 테스트 (vitest) | ✅ 성공 | 21.0초 |  |
-| 운영용 빌드 (build) | ✅ 성공 | 29.1초 |  |
-| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1381.2초 |  |
+| 타입 검사 (typecheck) | ✅ 성공 | 8.5초 |  |
+| 코드 규칙 검사 (lint) | ✅ 성공 | 4.8초 |  |
+| 단위·통합 테스트 (vitest) | ✅ 성공 | 37.1초 |  |
+| 운영용 빌드 (build) | ✅ 성공 | 27.8초 |  |
+| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1333.7초 |  |
 | 실기기 검사 기록 확인 (device sign-offs) | ✅ 성공 | 0.0초 |  |
 
 ## 2. 자동 테스트 합계
 
-전체 1213건 — 통과 1213 · 실패 0 · 건너뜀 0
+전체 1217건 — 통과 1217 · 실패 0 · 건너뜀 0
 
 ## 3. 항목별 판정 합계
 
@@ -269,8 +269,8 @@
 | F-M14-09 | 서비스 상태·API 사용량·배포 버전을 표시한다 |  | ✅ 통과 | 4건 |  |
 | F-M14-10 | 검색·발음·가사·안무·캐릭터·광고 설정을 관리자 화면에서 관리한다 |  | ✅ 통과 | 12건 |  |
 | F-M14-11 | 운영자가 열려 있는 룸을 확인·종료하고 룸 제한 값을 관리한다 |  | ✅ 통과 | 3건 |  |
-| F-M14-12 | 검수 엔진: 운영자가 나라별로 채널을 등록하면 새 영상을 하루 한 번 공식 API로 가져오고, YouTube가 표시한 퍼가기 금지·지역 제한을 나라별로 적용하며, 그 나라의 실제 플레이어(손님 또는 운영자 기기)가 재생한 영상만 검수 완료로 올린다. 삭제·비공개 영상은 빼고, 나라별 국기와 검수 완료·미검수·거부 수를 보여준다 |  | ✅ 통과 | 19건 |  |
-| F-M14-13 | 검수 범위와 속도: 채널마다 최신 5,000곡까지 목록에 올리고, 검수함은 미검수가 없어질 때까지 이어서 진행한다. 하루 최대 곡 수와 곡 사이 간격은 운영자 설정이며 서버가 하루 최대를 지킨다. 플레이어가 화면에 절반 이상 보이지 않으면 기다린다 |  | ✅ 통과 | 6건 |  |
+| F-M14-12 | 검수 엔진: 운영자가 나라별로 채널을 등록하면 새 영상을 하루 한 번 공식 API로 가져오고, YouTube가 표시한 퍼가기 금지·지역 제한을 나라별로 적용하며, 그 나라의 실제 플레이어(손님 또는 운영자 기기)가 재생한 영상만 검수 완료로 올린다. 삭제·비공개 영상은 빼고, 나라별 국기와 검수 완료·미검수·거부 수를 보여준다 |  | ✅ 통과 | 20건 |  |
+| F-M14-13 | 검수 범위와 속도: 채널마다 최신 5,000곡까지 목록에 올리고, 검수함은 미검수가 없어질 때까지 이어서 진행한다. 하루 최대 곡 수와 곡 사이 간격은 운영자 설정이며 서버가 하루 최대를 지킨다. 플레이어가 화면에 절반 이상 보이지 않으면 기다린다 |  | ✅ 통과 | 10건 |  |
 
 ### M15 광고·수익화
 
@@ -448,12 +448,6 @@
 | packages/dance-coach/src/song.test.ts | tempo › starts a new count after a pause | passed |
 | packages/dance-coach/src/song.test.ts | tempo › carries the position of the video on between two readings | passed |
 | packages/dance-coach/src/song.test.ts | practice › does not count waiting in a gap as practice | passed |
-| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › keeps a well-formed answer as it is | passed |
-| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › readings are kept only where they can be drawn above the words | passed |
-| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered | passed |
-| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word | passed |
-| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › gives the plain words and where each reading applies | passed |
-| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
 | packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › keeps a well-formed entry | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › unknown details are replaced by neutral values | passed |
@@ -495,6 +489,12 @@
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › つづく → tsuzuku / 츠즈쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | operator corrections and unreadable words › a word the dictionary cannot read stays as written and is reported | passed |
 | packages/queue/src/queue.test.ts | M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › keeps a well-formed answer as it is | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › readings are kept only where they can be drawn above the words | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › gives the plain words and where each reading applies | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › lists a channel's most viewed videos over two pages, most viewed first, without filtering by embedding | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › asks for one page only when the channel has no more videos or fewer are wanted | passed |
