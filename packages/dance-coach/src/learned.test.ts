@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DOFS, STANCE, solvePose, type Pose } from './rig';
 import { landmarksFromRig, type Landmark } from './scoring';
-import { CentreTracker, DanceRecorder, LEARNED_FPS, cleanLearned, decodeLearned, dancersOf, encodeLearned, fitPose, jitterOf, learnedCoverage, learnedPose, learnedQualityOk, type LearnedDance } from './learned';
+import { CentreTracker, DanceRecorder, agreeingDancers, LEARNED_FPS, cleanLearned, decodeLearned, dancersOf, encodeLearned, fitPose, jitterOf, learnedCoverage, learnedPose, learnedQualityOk, type LearnedDance } from './learned';
 import { getMove } from './moves';
 import { trackPose, buildTrack } from './motion';
 
@@ -241,5 +241,52 @@ describe('M12 learning steadily from a real video (D-105) [F-M12-18]', () => {
     // Learned before the quality was measured: nothing to hold against it.
     expect(learnedQualityOk(undefined)).toBe(true);
     expect(decodeLearned({ ...encodeLearned(dance([STANCE])), quality: { jitter: 'x' } })!.quality).toBeUndefined();
+  });
+});
+
+describe('M12 learning from several dancers doing the same move (D-106) [F-M12-18]', () => {
+  const SHIFTS = [-0.3, -0.15, 0, 0.15, 0.3];
+  const move = (i: number): Pose => ({ ...STANCE, armRaiseL: 60 + 50 * Math.sin(i / 5), armRaiseR: 40 + 30 * Math.cos(i / 4), kneeL: 20 + 15 * Math.sin(i / 3) });
+  const learn = (frames: number, people: (i: number) => Landmark[][]) => {
+    const recorder = new DanceRecorder();
+    for (let i = 0; i < frames; i += 1) recorder.add(i / LEARNED_FPS, people(i), ASPECT);
+    return recorder.finish('abcdefghijk')!.frames as Pose[];
+  };
+  // The centre dancer's left arm misread for a few frames in a row (shown up high).
+  const misread = (i: number) => i >= 20 && i < 24;
+
+  it('the dancers doing the same move are found; one doing something else is left out', () => {
+    const dancers = dancersOf(SHIFTS.map((shift, k) => pointsOf(k === 4 ? { ...STANCE, armRaiseL: 170, armRaiseR: 170, kneeL: 90 } : move(0), shift)));
+    const group = agreeingDancers(dancers, 2, ASPECT);
+    expect([...group.members].sort()).toEqual([0, 1, 2, 3]);
+    expect(group.withFollowed).toBe(true);
+    // Only two dancers: no group.
+    expect(agreeingDancers(dancersOf([pointsOf(move(0), -0.1), pointsOf(move(0), 0.1)]), 0, ASPECT).members).toEqual([]);
+  });
+
+  it('a misreading of the centre dancer is replaced by what the others show', () => {
+    const frames = learn(40, (i) => SHIFTS.map((shift, k) => pointsOf(k === 2 && misread(i) ? { ...move(i), armRaiseL: 175, armRaiseR: 175 } : move(i), shift)));
+    for (let i = 20; i < 24; i += 1) expect(Math.abs(frames[i]!.armRaiseL - move(i).armRaiseL), `frame ${i}`).toBeLessThan(15);
+    // Recorded for the operator: most frames were read from the group.
+    const recorder = new DanceRecorder();
+    for (let i = 0; i < 10; i += 1) recorder.add(i / LEARNED_FPS, SHIFTS.map((shift) => pointsOf(move(i), shift)), ASPECT);
+    const quality = recorder.finish('abcdefghijk')!.quality!;
+    expect(quality.grouped).toBeGreaterThan(0.8);
+    expect(quality.dropped).toBe(0);
+    expect(decodeLearned(encodeLearned(recorder.finish('abcdefghijk')!))!.quality).toEqual(quality);
+  });
+
+  it('alone, a reading that jumps for a few frames is dropped and filled in; a change that lasts is kept', () => {
+    const jumpy = learn(40, (i) => [pointsOf(misread(i) && i < 22 ? { ...move(i), armRaiseL: 175 } : move(i))]);
+    for (const i of [20, 21]) expect(Math.abs(jumpy[i]!.armRaiseL - move(i).armRaiseL), `frame ${i}`).toBeLessThan(20);
+    const lasting = learn(40, (i) => [pointsOf(i >= 20 ? { ...move(i), armRaiseL: 175 } : move(i))]);
+    expect(lasting[30]!.armRaiseL).toBeGreaterThan(160);
+  });
+
+  it('the centre dancing a part of their own while the others agree keeps the centre\'s move', () => {
+    const solo = (i: number): Pose => ({ ...move(i), armRaiseL: 140 + 20 * Math.sin(i / 2), armRaiseR: 140 + 20 * Math.cos(i / 2) });
+    const frames = learn(40, (i) => SHIFTS.map((shift, k) => pointsOf(k === 2 && i >= 10 ? solo(i) : move(i), shift)));
+    // A jump at the start of the part (dropped for a moment), then the centre's own move.
+    expect(frames[30]!.armRaiseL).toBeGreaterThan(130);
   });
 });

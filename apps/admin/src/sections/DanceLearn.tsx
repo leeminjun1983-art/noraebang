@@ -518,7 +518,13 @@ export function DanceLearn() {
     tx(
       `떨림 ${quality.jitter}°(기준 ${LEARNED_QUALITY_LIMITS.jitter}° 이하) · 다른 사람으로 바뀜 분당 ${quality.switchesPerMin}회 · 흐리게 보임 ${Math.round(quality.unclear * 100)}%`,
       `jitter ${quality.jitter}° (limit ${LEARNED_QUALITY_LIMITS.jitter}°) · dancer changed ${quality.switchesPerMin}×/min · unclear ${Math.round(quality.unclear * 100)}%`,
-    );
+    ) +
+    (quality.grouped === undefined
+      ? ''
+      : tx(
+          ` · 여러 명으로 맞춤 ${Math.round(quality.grouped * 100)}% · 잘못 잡혀 버림 ${Math.round((quality.dropped ?? 0) * 100)}%`,
+          ` · read from several dancers ${Math.round(quality.grouped * 100)}% · dropped as misread ${Math.round((quality.dropped ?? 0) * 100)}%`,
+        ));
 
   return (
     <Panel title={tx('안무 익히기 (시험)', 'Learn choreography (trial)')} testId="dance-learn">

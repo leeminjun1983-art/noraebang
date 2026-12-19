@@ -382,6 +382,10 @@ export interface LearnedQuality {
   jitter: number;
   switchesPerMin: number;
   unclear: number;
+  /** D-106: share of the frames read from several dancers doing the same move (absent before D-106). */
+  grouped?: number | undefined;
+  /** D-106: share of the frames dropped as misreadings and filled in from their neighbours. */
+  dropped?: number | undefined;
 }
 
 /** Above these, automatic learning does not keep the result but leaves it for the operator (first values, to be tuned on real videos). */
@@ -408,6 +412,100 @@ export interface LearnedDance {
 /** Share of a new depth reading in the smoothed depth (D-105). */
 const DEPTH_SMOOTHING = 0.4;
 
+// ---- Several dancers doing the same move (D-106) -------------------------------------------------
+
+/** Up to this many dancers nearest the followed one are compared with it. */
+const GROUP_SIZE = 5;
+/** Two body shapes agree when their joints are on average this close, in torso lengths. */
+const AGREE_DISTANCE = 0.4;
+/** A body seen less surely than this is not used for agreement, and such a frame is dropped. */
+const MIN_VISIBILITY = 0.5;
+/** A raise, swing, lift or bend moving more than this in 0.1 s is taken for a misreading ... */
+const SPIKE_DEGREES = 80;
+/** ... unless it lasts this many frames in a row (then it is a real move, or the dancer is read differently from now on). */
+const SPIKE_FRAMES = 3;
+const SPIKE_GAP_SEC = 0.5;
+const SPIKE_FRAMES_WITH_GROUP = 6;
+const SPIKE_DOFS: readonly Dof[] = DOFS.filter((dof) => /^(armRaise|armSwing|elbow|leg|knee)/.test(dof));
+const SHAPE_POINTS = [LM.shoulderL, LM.shoulderR, LM.elbowL, LM.elbowR, LM.wristL, LM.wristR, LM.kneeL, LM.kneeR, LM.ankleL, LM.ankleR];
+
+interface Shape {
+  /** Every point relative to the middle of the hips, in torso lengths (across, up, depth). */
+  points: Array<readonly [number, number, number]>;
+  hip: readonly [number, number];
+  torso: number;
+}
+
+function shapeOf(landmarks: readonly Landmark[], aspect: number): Shape | null {
+  const hl = landmarks[LM.hipL];
+  const hr = landmarks[LM.hipR];
+  const sl = landmarks[LM.shoulderL];
+  const sr = landmarks[LM.shoulderR];
+  if (!hl || !hr || !sl || !sr) return null;
+  const hip = [(hl.x + hr.x) / 2, (hl.y + hr.y) / 2] as const;
+  const torso = Math.hypot(((sl.x + sr.x) / 2 - hip[0]) * aspect, (sl.y + sr.y) / 2 - hip[1]);
+  if (torso < 1e-3) return null;
+  return { hip, torso, points: landmarks.map((p) => [((p.x - hip[0]) * aspect) / torso, (p.y - hip[1]) / torso, (p.z * aspect) / torso] as const) };
+}
+
+function shapeDistance(a: Shape, b: Shape): number {
+  let sum = 0;
+  for (const index of SHAPE_POINTS) sum += Math.hypot(a.points[index]![0] - b.points[index]![0], a.points[index]![1] - b.points[index]![1]);
+  return sum / SHAPE_POINTS.length;
+}
+
+const median = (values: number[]): number => {
+  const sorted = [...values].sort((x, y) => x - y);
+  const middle = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
+};
+
+/**
+ * D-106 — the dancers near the followed one who are doing the same move: the largest group whose
+ * body shapes agree, found around the shape that agrees with the most others. Returns their
+ * indexes (empty when fewer than three agree), and whether the followed dancer is one of them.
+ */
+export function agreeingDancers(dancers: readonly Dancer[], followed: number, aspect: number): { members: number[]; withFollowed: boolean } {
+  const near = dancers
+    .map((dancer, index) => ({ index, distance: Math.abs(dancer.hip[0] - dancers[followed]!.hip[0]) }))
+    .sort((a, b) => a.distance - b.distance)
+    .slice(0, GROUP_SIZE)
+    .filter(({ index }) => averageVisibility(dancers[index]!.landmarks) >= MIN_VISIBILITY)
+    .map(({ index }) => index);
+  const shapes = new Map<number, Shape>();
+  for (const index of near) {
+    const shape = shapeOf(dancers[index]!.landmarks, aspect);
+    if (shape) shapes.set(index, shape);
+  }
+  const ids = [...shapes.keys()];
+  if (ids.length < 3) return { members: [], withFollowed: false };
+  let best: number[] = [];
+  for (const centre of ids) {
+    const group = ids.filter((other) => shapeDistance(shapes.get(centre)!, shapes.get(other)!) <= AGREE_DISTANCE);
+    if (group.length > best.length) best = group;
+  }
+  if (best.length < 3) return { members: [], withFollowed: false };
+  return { members: best, withFollowed: best.includes(followed) };
+}
+
+/** The joints the agreeing dancers share (the middle reading of each point), placed where the followed dancer stands. */
+function agreedLandmarks(dancers: readonly Dancer[], members: readonly number[], followed: Dancer, aspect: number): Landmark[] | null {
+  const base = shapeOf(followed.landmarks, aspect);
+  if (!base) return null;
+  const shapes = members.map((index) => ({ shape: shapeOf(dancers[index]!.landmarks, aspect)!, landmarks: dancers[index]!.landmarks }));
+  return followed.landmarks.map((point, k) => {
+    const nx = median(shapes.map(({ shape }) => shape.points[k]![0]));
+    const ny = median(shapes.map(({ shape }) => shape.points[k]![1]));
+    const nz = median(shapes.map(({ shape }) => shape.points[k]![2]));
+    return {
+      x: base.hip[0] + (nx * base.torso) / aspect,
+      y: base.hip[1] + ny * base.torso,
+      z: (nz * base.torso) / aspect,
+      visibility: Math.max(point.visibility, median(shapes.map(({ landmarks }) => landmarks[k]?.visibility ?? 0))),
+    };
+  });
+}
+
 /**
  * Collects fitted poses at the video time they were seen. Frames arrive whenever the screen
  * capture delivers them; they are put on the fixed grid of LEARNED_FPS.
@@ -421,6 +519,11 @@ export class DanceRecorder {
   private unclear = 0;
   /** Depth of each point, smoothed over the frames of the same dancer (D-105). */
   private depth: number[] | null = null;
+  /** D-106: video time of the last frame kept; frames dropped as misreadings; how many in a row; frames read from several dancers. */
+  private lastSec: number | null = null;
+  private dropped = 0;
+  private rejectedInARow = 0;
+  private grouped = 0;
 
   /** One analysed frame: every person found in it, at a time of the video. Returns the pose used (for a live preview). */
   add(videoSec: number, people: ReadonlyArray<readonly Landmark[]>, aspect: number): Pose | null {
@@ -433,13 +536,57 @@ export class DanceRecorder {
       return null;
     }
     const dancer = dancers[index]!;
-    // The depth of a point is the least sure reading: smoothed over time (a new dancer starts afresh).
-    if (this.tracker.switches !== switches) this.depth = null;
+    // A new dancer: their depth starts afresh, and their first pose is not held against the last one.
+    if (this.tracker.switches !== switches) {
+      this.depth = null;
+      this.lastSec = null;
+    }
+    // D-106: several dancers doing the same move as the followed one: their shared reading is
+    // surer than one person's (an arm hidden or misread in one of them is outvoted).
+    const group = agreeingDancers(dancers, index, aspect);
+    const agreed = group.members.length >= 3 ? agreedLandmarks(dancers, group.members, dancer, aspect) : null;
+    const own = this.fit(dancer, group.withFollowed && agreed ? agreed : dancer.landmarks, aspect);
+    const ownSteady = own !== null && this.steady(own, videoSec);
+    // A change the followed dancer keeps up is real (a part of their own, or a big move): accept it.
+    this.rejectedInARow = ownSteady ? 0 : this.rejectedInARow + 1;
+    // Others showing the same move as before: a misreading of the centre is likelier, so wait longer.
+    const needed = agreed && !group.withFollowed ? SPIKE_FRAMES_WITH_GROUP : SPIKE_FRAMES;
+    const lasting = this.rejectedInARow >= needed && own !== null && averageVisibility(dancer.landmarks) >= MIN_VISIBILITY;
+    let pose = ownSteady || lasting ? own : null;
+    let used = group.withFollowed && agreed ? 'group' : 'own';
+    // The followed dancer was misread while the others agree: use the others for this frame.
+    if (!pose && agreed && !group.withFollowed) {
+      const others = this.fit(dancer, agreed, aspect);
+      if (others && this.steady(others, videoSec)) {
+        pose = others;
+        used = 'group';
+      }
+    }
+    if (!pose) {
+      this.dropped += 1;
+      return null;
+    }
+    if (lasting) this.rejectedInARow = 0;
+    if (used === 'group') this.grouped += 1;
+    this.last = pose;
+    this.lastSec = videoSec;
+    this.frames.set(Math.round(videoSec * LEARNED_FPS), pose);
+    this.seen += 1;
+    if (averageVisibility(dancer.landmarks) < 0.7) this.unclear += 1;
+    return pose;
+  }
+
+  /** The pose of these points (smoothed depth, continuing from the last frame), moved across the stage as the dancer is. */
+  private fit(dancer: Dancer, landmarks: readonly Landmark[], aspect: number): Pose | null {
+    // The depth of a point is the least sure reading: smoothed over time.
     const before = this.depth;
-    this.depth = dancer.landmarks.map((point, k) => (before && before[k] !== undefined ? before[k]! * (1 - DEPTH_SMOOTHING) + point.z * DEPTH_SMOOTHING : point.z));
-    dancer.landmarks = dancer.landmarks.map((point, k) => ({ ...point, z: this.depth![k]! }));
-    const fitted = fitPose(dancer.landmarks, { start: this.last ?? undefined, aspect, continuous: true });
+    const depth = landmarks.map((point, k) => (before && before[k] !== undefined ? before[k]! * (1 - DEPTH_SMOOTHING) + point.z * DEPTH_SMOOTHING : point.z));
+    const fitted = fitPose(
+      landmarks.map((point, k) => ({ ...point, z: depth[k]! })),
+      { start: this.last ?? undefined, aspect, continuous: true },
+    );
     if (!fitted) return null;
+    this.depth = depth;
     // Moving across the stage: measured from the hips' place in the picture, in body heights.
     const torso = Math.hypot(
       (dancer.landmarks[LM.shoulderL]!.x + dancer.landmarks[LM.shoulderR]!.x) / 2 - dancer.hip[0],
@@ -447,12 +594,16 @@ export class DanceRecorder {
     );
     if (this.hipStart === null) this.hipStart = dancer.hip[0];
     const heights = torso > 1e-3 ? ((dancer.hip[0] - this.hipStart) * aspect * rigTorsoLength()) / (torso * aspect) : 0;
-    const pose: Pose = { ...fitted, rootX: clampDof('rootX', heights) };
-    this.last = pose;
-    this.frames.set(Math.round(videoSec * LEARNED_FPS), pose);
-    this.seen += 1;
-    if (averageVisibility(dancer.landmarks) < 0.7) this.unclear += 1;
-    return pose;
+    return { ...fitted, rootX: clampDof('rootX', heights) };
+  }
+
+  /** D-106: false for a pose that jumps further than a dancer can move since the last frame kept. */
+  private steady(pose: Pose, videoSec: number): boolean {
+    // Long after the last frame kept (nobody seen for a while), anything may have happened.
+    if (!this.last || this.lastSec === null || videoSec - this.lastSec > SPIKE_GAP_SEC) return true;
+    // The same limit across a frame or two that were dropped: a misreading often lasts more than one frame.
+    for (const dof of SPIKE_DOFS) if (Math.abs(pose[dof] - this.last[dof]) > SPIKE_DEGREES) return false;
+    return true;
   }
 
   get frameCount(): number {
@@ -471,6 +622,8 @@ export class DanceRecorder {
       jitter: Math.round(jitterOf(frames) * 10) / 10,
       switchesPerMin: Math.round((this.tracker.switches / minutes) * 10) / 10,
       unclear: Math.round((this.unclear / Math.max(1, this.seen)) * 1000) / 1000,
+      grouped: Math.round((this.grouped / Math.max(1, this.seen)) * 1000) / 1000,
+      dropped: Math.round((this.dropped / Math.max(1, this.seen + this.dropped)) * 1000) / 1000,
     };
     const raw: LearnedDance = { version: 1, fps: LEARNED_FPS, startSec: first / LEARNED_FPS, frames: fillGaps(frames), sourceVideoId, quality };
     const clean = cleanLearned(raw);
@@ -614,7 +767,10 @@ export function readLearnedQuality(raw: unknown): LearnedQuality | undefined {
   const jitter = number(q.jitter, 180);
   const switchesPerMin = number(q.switchesPerMin, 600);
   const unclear = number(q.unclear, 1);
-  return jitter === null || switchesPerMin === null || unclear === null ? undefined : { jitter, switchesPerMin, unclear };
+  if (jitter === null || switchesPerMin === null || unclear === null) return undefined;
+  const grouped = number(q.grouped, 1);
+  const dropped = number(q.dropped, 1);
+  return { jitter, switchesPerMin, unclear, ...(grouped === null ? {} : { grouped }), ...(dropped === null ? {} : { dropped }) };
 }
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;

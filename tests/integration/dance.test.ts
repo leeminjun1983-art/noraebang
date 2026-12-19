@@ -419,7 +419,7 @@ describe('M12 choreography learned from a dance video (D-100, D-101)', () => {
 
     // What was learned now records how steady it was (D-105).
     const learned = (await admin({ method: 'GET', url: '/api/admin/dance/learned' })).json() as { learned: Array<{ quality: { jitter: number; switchesPerMin: number; unclear: number } | null }> };
-    expect(learned.learned[0]!.quality).toEqual({ jitter: expect.any(Number), switchesPerMin: 0, unclear: 0 });
+    expect(learned.learned[0]!.quality).toEqual({ jitter: expect.any(Number), switchesPerMin: 0, unclear: 0, grouped: 0, dropped: 0 });
 
     // A video switched off is not offered; the list goes with the dance coach.
     await admin({ method: 'PUT', url: '/api/admin/dance/blocked/songKY00002', payload: { note: 'x' } });
