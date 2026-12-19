@@ -547,6 +547,16 @@ export function DanceSection() {
               />
             </Group>
             <Switch
+              label={tx('익힌 안무가 있는 곡만 댄스 코치 쓰기', 'Dance Coach only for songs with learned choreography')}
+              description={tx(
+                '켜면 사용자 화면의 댄스 코치는 안무 영상에서 익힌 원래 안무만 춥니다. 익히지 않은 곡은 "아직 익힌 안무가 없어요"로 표시되고, 기본 연습 동작과 직접 등록한 안무는 쓰지 않습니다.',
+                'When on, Dance Coach dances only the original choreography learned from dance videos. Other songs say that nothing was learned yet; basic practice moves and registered choreography are not used.',
+              )}
+              checked={draft.learnedOnly}
+              onChange={(learnedOnly) => patch({ learnedOnly })}
+              testId="dance-learned-only"
+            />
+            <Switch
               label={tx('안무가 없는 곡에 기본 연습 동작 보여 주기', 'Basic practice moves for songs without choreography')}
               description={tx('끄면 안무를 등록하지 않은 곡은 "안무 미지원"으로 표시됩니다.', 'When off, songs without registered choreography show "not supported".')}
               checked={draft.basicPractice}

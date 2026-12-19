@@ -54,11 +54,12 @@ const setSetting = async (s: TestServer, key: string, value: unknown) => {
 };
 
 describe('M12 dance coach API', () => {
-  it('[F-M12-08] every song gets the practice routine until choreography is registered for it', async () => {
+  it('[F-M12-08] every song gets the practice routine until choreography is registered for it (when not "learned only")', async () => {
     const s = await start();
+    expect((await setSetting(s, 'dance.config', { learnedOnly: false })).statusCode).toBe(200);
     const basic = await danceOf(s, VIDEO);
     expect(basic.status).toBe(200);
-    expect(basic.body).toEqual({ support: 'basic', choreography: null });
+    expect(basic.body).toEqual({ support: 'basic', choreography: null, learned: false });
     expect(basic.headers['cache-control']).toBe('no-store');
     expect((await danceOf(s, 'bad id')).status).toBe(400);
 
@@ -90,7 +91,7 @@ describe('M12 dance coach API', () => {
 
     // removing it gives the practice routine back
     expect((await admin({ method: 'DELETE', url: `/api/admin/dance/choreographies/${detail.id}` })).statusCode).toBe(200);
-    expect((await danceOf(s, VIDEO)).body).toEqual({ support: 'basic', choreography: null });
+    expect((await danceOf(s, VIDEO)).body).toEqual({ support: 'basic', choreography: null, learned: false });
     expect((await admin({ method: 'DELETE', url: `/api/admin/dance/choreographies/${detail.id}` })).statusCode).toBe(404);
 
     const audit = (await admin({ method: 'GET', url: '/api/admin/audit' })).json<{ entries: Array<{ action: string; target: string }> }>();
@@ -141,13 +142,13 @@ describe('M12 dance coach API', () => {
   it('the operator can switch practice moves off, switch single videos off, and switch the whole feature off', async () => {
     const s = await start();
     const admin = await s.admin();
-    expect((await setSetting(s, 'dance.config', { basicPractice: false })).statusCode).toBe(200);
+    expect((await setSetting(s, 'dance.config', { learnedOnly: false, basicPractice: false })).statusCode).toBe(200);
     expect((await danceOf(s, VIDEO)).body.support).toBe('none');
     await admin({ method: 'POST', url: '/api/admin/dance/choreographies', payload: registration() });
     expect((await danceOf(s, VIDEO)).body.support).toBe('partial');
 
     expect((await admin({ method: 'PUT', url: `/api/admin/dance/blocked/${VIDEO}`, payload: { note: 'requested by the rights holder' } })).statusCode).toBe(200);
-    expect((await danceOf(s, VIDEO)).body).toEqual({ support: 'none', choreography: null });
+    expect((await danceOf(s, VIDEO)).body).toEqual({ support: 'none', choreography: null, learned: false });
     const blocked = (await admin({ method: 'GET', url: '/api/admin/dance' })).json<{ blocked: BlockedVideo[] }>().blocked;
     expect(blocked).toMatchObject([{ videoId: VIDEO, note: 'requested by the rights holder' }]);
     expect((await admin({ method: 'DELETE', url: `/api/admin/dance/blocked/${VIDEO}` })).statusCode).toBe(200);
@@ -164,22 +165,23 @@ describe('M12 dance coach API', () => {
     const s = await start();
     expect((await s.app.inject({ method: 'GET', url: '/api/admin/dance' })).statusCode).toBe(401);
     expect((await s.app.inject({ method: 'POST', url: '/api/admin/dance/choreographies', payload: registration() })).statusCode).toBeGreaterThanOrEqual(401);
-    expect((await danceOf(s, VIDEO)).body.support).toBe('basic');
+    expect((await danceOf(s, VIDEO)).body.support).toBe('none');
   });
 
   it('[F-M14-10] character and dance settings are validated and reach the browser', async () => {
     const s = await start();
     const config = async () => (await s.app.inject({ method: 'GET', url: '/api/config' })).json<PublicConfig>();
-    expect((await config()).dance).toEqual({ characters: { enabled: ['basic', 'idol', 'robot', 'ninja', 'animal'], defaultId: 'basic' }, basicPractice: true, defaultBpm: 100, prefer3d: true, cameraModelPath: '' });
+    expect((await config()).dance).toEqual({ characters: { enabled: ['basic', 'idol', 'robot', 'ninja', 'animal'], defaultId: 'basic' }, learnedOnly: true, basicPractice: true, defaultBpm: 100, prefer3d: true, cameraModelPath: '' });
 
     const saved = await setSetting(s, 'dance.config', { characters: { enabled: ['robot', 'animal'], defaultId: 'robot' }, defaultBpm: 120, prefer3d: false, cameraModelPath: '/pose/pose_landmarker_lite.task' });
     expect(saved.statusCode, saved.body).toBe(200);
-    expect((await config()).dance).toEqual({ characters: { enabled: ['basic', 'robot', 'animal'], defaultId: 'robot' }, basicPractice: true, defaultBpm: 120, prefer3d: false, cameraModelPath: '/pose/pose_landmarker_lite.task' });
+    expect((await config()).dance).toEqual({ characters: { enabled: ['basic', 'robot', 'animal'], defaultId: 'robot' }, learnedOnly: true, basicPractice: true, defaultBpm: 120, prefer3d: false, cameraModelPath: '/pose/pose_landmarker_lite.task' });
 
     for (const value of [
       { characters: { enabled: ['robot'], defaultId: 'ninja' } },
       { characters: { enabled: ['dragon'] } },
       { defaultBpm: 5 },
+      { learnedOnly: 'yes' },
       { cameraModelPath: 'https://elsewhere.example/model.task' },
       { cameraModelPath: '/pose/../secret' },
       { cameraModelPath: '//elsewhere.example/model.task' },
@@ -304,6 +306,45 @@ describe('M12 choreography learned from a dance video (D-100, D-101)', () => {
     expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id)).toBe(units);
     // A video that never looked for its dance video gets nothing (nothing is searched here).
     expect((await learnedOf(s, VIDEO)).statusCode).toBe(404);
+  });
+
+  it('[F-M12-17] the coach dances only learned songs by default; songs say whether they were learned (D-104)', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    const songs = (ids: string) => s.app.inject({ method: 'GET', url: `/api/dance/learned-songs?ids=${ids}` });
+    // Learned only (the default): no practice routine, and registered choreography is not used.
+    expect((await danceOf(s, VIDEO)).body).toEqual({ support: 'none', choreography: null, learned: false });
+    await admin({ method: 'POST', url: '/api/admin/dance/choreographies', payload: registration() });
+    expect((await danceOf(s, VIDEO)).body).toEqual({ support: 'none', choreography: null, learned: false });
+
+    // The noraebang video found its dance video, and that dance video was learned.
+    const found = await s.app.inject({ method: 'GET', url: '/api/dance/video?videoId=fxdancekar1' });
+    const dance = (found.json() as { candidates: Array<{ videoId: string }> }).candidates[0]!.videoId;
+    expect((await songs(`fxdancekar1,${VIDEO},${dance}`)).json()).toEqual({ ids: [] });
+    expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}`, payload: { document: learned(dance) } })).statusCode).toBe(200);
+    const units = s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id);
+    const info = await danceOf(s, 'fxdancekar1');
+    expect(info.body).toEqual({ support: 'full', choreography: null, learned: true });
+    expect(sanitizeDanceInfo(info.body)).toEqual(info.body);
+    expect((await danceOf(s, dance)).body.learned).toBe(true);
+    const marked = await songs(`fxdancekar1,${VIDEO},${dance}`);
+    expect(marked.statusCode).toBe(200);
+    expect(marked.json()).toEqual({ ids: ['fxdancekar1', dance] });
+    // Nothing is searched for the marks or the coach.
+    expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id)).toBe(units);
+
+    // Learned choreography comes before registered choreography in the old mode too.
+    await setSetting(s, 'dance.config', { learnedOnly: false });
+    expect((await danceOf(s, 'fxdancekar1')).body.learned).toBe(true);
+    expect((await danceOf(s, VIDEO)).body.support).toBe('partial');
+    // A video switched off stays off.
+    await admin({ method: 'PUT', url: '/api/admin/dance/blocked/fxdancekar1', payload: { note: 'x' } });
+    expect((await danceOf(s, 'fxdancekar1')).body).toEqual({ support: 'none', choreography: null, learned: false });
+
+    // Bad requests are refused; the marks go with the dance coach.
+    for (const ids of ['', 'bad id', Array.from({ length: 51 }, () => VIDEO).join(',')]) expect((await songs(encodeURIComponent(ids))).statusCode, ids).toBe(400);
+    await setSetting(s, 'features', { danceCoach: false });
+    expect((await songs(VIDEO)).statusCode).toBe(403);
   });
 
   it('[F-M12-15] a broken document, a document of another dance video, a wrong id or a visitor without the operator sign-in is refused', async () => {

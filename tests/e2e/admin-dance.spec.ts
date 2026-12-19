@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { horizontalOverflow, openAdmin, type AdminSession } from '../support/e2e';
-import { DANCE_SONG, choreography, dancePanel, danceStage, expect, test } from '../support/dance';
+import { DANCE_SONG, choreography, dancePanel, danceStage, expect, test, useLegacyDance } from '../support/dance';
 import { presetFakeYouTube } from '../support/fake-youtube';
 import { playSong, videoIdOf } from '../support/stage';
 
@@ -23,6 +23,9 @@ interface PublicDance {
 }
 
 test.describe('Dance Coach in the dashboard [M12][M13][M14]', () => {
+  // Registered choreography and the practice moves are the coach before D-104.
+  test.beforeEach(async ({ admin }) => useLegacyDance(admin));
+
   test('the operator registers checked choreography with a stated right, dancers get it, and changes and removal follow [F-M14-10][F-M14-04][F-M12-08]', async ({ page, request, server, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin; // what this test registers is removed afterwards
     await presetFakeYouTube(page, { defaultDuration: 60 });

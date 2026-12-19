@@ -39,6 +39,15 @@ export async function registerDanceRoutes(app: FastifyInstance, ctx: ServerConte
     return reply.header('Cache-Control', 'public, max-age=300').send(learned);
   });
 
+  // D-104: which of the songs on screen have learned choreography (the "dance" mark in lists).
+  app.get('/api/dance/learned-songs', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const { ids } = parseInput(z.object({ ids: z.string().max(50 * 12).transform((value) => value.split(',').filter(Boolean)).pipe(VideoId.array().min(1).max(50)) }), req.query);
+    const features = await ctx.settings.get('features');
+    if (!features.danceCoach) throw featureDisabled('danceCoach');
+    const found = await ctx.dance.learnedAmong(ids);
+    return reply.header('Cache-Control', 'public, max-age=60').send({ ids: ids.filter((id) => found.has(id)) });
+  });
+
   // The song's choreography video (D-095). Asked only when the visitor turns the video on. The
   // song is named by the karaoke video's id alone: the server reads its title from the provider.
   app.get('/api/dance/video', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {

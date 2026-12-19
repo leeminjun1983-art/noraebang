@@ -18,6 +18,8 @@ export const DanceConfigSchema = z.object({
     })
     .default({ enabled: [...CHARACTER_IDS], defaultId: BASIC_CHARACTER_ID })
     .refine((value) => value.enabled.includes(value.defaultId), { message: 'the default character must be one of the offered characters', path: ['defaultId'] }),
+  /** D-104: the coach dances only songs whose choreography was learned from their dance video. */
+  learnedOnly: z.boolean().default(true),
   basicPractice: z.boolean().default(true),
   defaultBpm: z.number().int().min(DANCE_BPM_RANGE[0]).max(DANCE_BPM_RANGE[1]).default(100),
   prefer3d: z.boolean().default(true),

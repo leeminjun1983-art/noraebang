@@ -3,8 +3,10 @@ import { horizontalOverflow } from '../support/e2e';
 import {
   DANCE_SONG,
   OTHER_SONG,
+  SONG_SECONDS,
   cameraState,
   choreography,
+  cleanDanceData,
   dancePanel,
   danceStage,
   expect,
@@ -12,10 +14,12 @@ import {
   installFakePoseEngine,
   openDance,
   panelNumber,
+  learnedDocument,
   test,
+  useLegacyDance,
 } from '../support/dance';
 import { fakePlayerState, installFakeYouTube, presetFakeYouTube, pressSecondary, secondaryPlayerState } from '../support/fake-youtube';
-import { TV_VIEWPORT, joinByLink, startTvRoom, test as roomTest } from '../support/room-pages';
+import { TV_VIEWPORT, joinByLink, startTvRoom, test as roomTest, type OpenDevice } from '../support/room-pages';
 import { boxOf, card, expectPlaying, overlap, pauseSong, playSong, search, seekTo, videoIdOf } from '../support/stage';
 
 /**
@@ -32,6 +36,9 @@ async function waitForBeat(page: Page, atLeast: number): Promise<void> {
 }
 
 test.describe('Dance Coach [M12]', () => {
+  // These tests are about the coach before D-104: practice routine and registered choreography.
+  test.beforeEach(async ({ admin }) => useLegacyDance(admin));
+
   test('dance mode shows the video, the lyrics, the character and the practice controls side by side [S15][F-M12-01][F-M12-04][F-M12-08][F-M12-13]', async ({ page, pageErrors }) => {
     await installFakeCamera(page);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -318,7 +325,7 @@ test.describe('Dance Coach [M12]', () => {
 
     // Practice moves switched off altogether: songs without choreography are "not supported".
     await page.getByTestId('dance-close').click();
-    await admin.setSetting('dance.config', { characters: { enabled: ['basic', 'idol', 'robot', 'ninja', 'animal'], defaultId: 'basic' }, basicPractice: false, defaultBpm: 100, prefer3d: true, cameraModelPath: '' });
+    await admin.setSetting('dance.config', { learnedOnly: false, characters: { enabled: ['basic', 'idol', 'robot', 'ninja', 'animal'], defaultId: 'basic' }, basicPractice: false, defaultBpm: 100, prefer3d: true, cameraModelPath: '' });
     await page.reload();
     await search(page, 'amazing grace');
     await card(page, 'Amazing Grace - acoustic cover').getByTestId('play-now').click();
@@ -345,6 +352,9 @@ test.describe('Dance Coach [M12]', () => {
 });
 
 test.describe('choreography video [M12 D-095]', () => {
+  // These tests are about the coach before D-104: practice routine and registered choreography.
+  test.beforeEach(async ({ admin }) => useLegacyDance(admin));
+
   const STARLIT = { query: 'starlit steps', title: 'Starlit Steps - Neon Comet (Karaoke Version)' };
   const near = (a: number, b: number, within = 0.6) => Math.abs(a - b) <= within;
 
@@ -441,6 +451,9 @@ test.describe('choreography video [M12 D-095]', () => {
 });
 
 test.describe('dance characters [M13]', () => {
+  // These tests are about the coach before D-104: practice routine and registered choreography.
+  test.beforeEach(async ({ admin }) => useLegacyDance(admin));
+
   test('five characters to choose from; the choice stays when the song changes and is reset in the settings [S17][F-M13-01][F-M13-03]', async ({ page, pageErrors }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openDance(page);
@@ -491,7 +504,7 @@ test.describe('dance characters [M13]', () => {
     await expect(danceStage(page)).toHaveAttribute('data-character', 'ninja');
 
     // The operator takes the ninja away.
-    await admin.setSetting('dance.config', { characters: { enabled: ['basic', 'idol'], defaultId: 'idol' }, basicPractice: true, defaultBpm: 100, prefer3d: true, cameraModelPath: '' });
+    await admin.setSetting('dance.config', { learnedOnly: false, characters: { enabled: ['basic', 'idol'], defaultId: 'idol' }, basicPractice: true, defaultBpm: 100, prefer3d: true, cameraModelPath: '' });
     await page.reload();
     await page.getByTestId('dance-toggle').click();
     // The dancer's choice cannot be shown: the standard character dances instead and the coach says why.
@@ -528,7 +541,7 @@ test.describe('dance characters [M13]', () => {
   });
 
   test('the operator can give every device the 2D view [F-M13-05]', async ({ page, admin }) => {
-    await admin.setSetting('dance.config', { characters: { enabled: ['basic', 'idol', 'robot', 'ninja', 'animal'], defaultId: 'robot' }, basicPractice: true, defaultBpm: 90, prefer3d: false, cameraModelPath: '' });
+    await admin.setSetting('dance.config', { learnedOnly: false, characters: { enabled: ['basic', 'idol', 'robot', 'ninja', 'animal'], defaultId: 'robot' }, basicPractice: true, defaultBpm: 90, prefer3d: false, cameraModelPath: '' });
     await openDance(page);
     await expect(danceStage(page)).toHaveAttribute('data-renderer', '2d');
     // The operator's standard character and tempo apply until the dancer chooses.
@@ -539,6 +552,9 @@ test.describe('dance characters [M13]', () => {
 });
 
 test.describe('camera motion analysis [M12 §16]', () => {
+  // These tests are about the coach before D-104: practice routine and registered choreography.
+  test.beforeEach(async ({ admin }) => useLegacyDance(admin));
+
   test('the camera is switched on only after the dancer agrees, the score is marked as a guide, and nothing is sent to the server [F-M12-10][F-M12-12]', async ({ page, pageErrors }) => {
     await installFakeCamera(page);
     const pose = await installFakePoseEngine(page);
@@ -665,50 +681,131 @@ test.describe('camera motion analysis [M12 §16]', () => {
   });
 });
 
-roomTest.describe('Dance Coach on the TV [M07]', () => {
-  roomTest('a phone remote switches Dance Coach on for the TV and sets its difficulty and character [F-M07-07]', async ({ page: tv, openDevice, pageErrors, deviceErrors }) => {
-    await tv.setViewportSize(TV_VIEWPORT);
-    await presetFakeYouTube(tv, { defaultDuration: 240 });
-    const invite = await startTvRoom(tv);
-    const phone = await openDevice('phone');
-    await joinByLink(phone, invite.link, 'Mina');
-    await search(phone, DANCE_SONG.query);
-    await card(phone, DANCE_SONG.title).getByTestId('reserve').click();
-    await expectPlaying(tv, DANCE_SONG.title);
-    await expect(tv.getByTestId('dance-panel')).toHaveCount(0);
-    await expect(tv.getByTestId('tv-invite')).toBeVisible();
+test.describe('learned choreography [M12 D-104]', () => {
+  test('only songs with learned choreography are danced; they are marked in lists and the coach follows the video time [F-M12-17]', async ({ page, admin, danceAdmin, pageErrors }) => {
+    void danceAdmin; // what this test learns is removed afterwards
+    await installFakeCamera(page);
+    await installFakePoseEngine(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await presetFakeYouTube(page, { defaultDuration: SONG_SECONDS });
+    await page.goto('/en/');
+    const learnedVideo = await videoIdOf(page, DANCE_SONG.query, DANCE_SONG.title);
+    // Learned from the song's own video here; songs that found a dance video use it the same way (tests/integration).
+    await admin.put(`/dance/learned/${learnedVideo}`, { document: learnedDocument(learnedVideo), title: 'Dance practice' });
 
-    // The remote has no character of its own: it sets the screen.
-    await phone.getByTestId('open-screen-settings').click();
-    await expect(phone.getByTestId('screen-dance')).toHaveAttribute('aria-checked', 'false');
-    await expect(phone.getByTestId('screen-dance-difficulty')).toHaveCount(0);
-    await phone.getByTestId('screen-dance').click();
-    const panel = tv.getByTestId('dance-panel');
-    await expect(panel).toHaveAttribute('data-status', 'ready');
-    await expect(tv.getByTestId('dance-stage')).toBeVisible();
-    await expect(tv.getByTestId('dance-move-name')).not.toBeEmpty();
-    // On the TV the character has the side column: the video and the lyrics stay where they are.
-    expect(overlap(await boxOf(tv.getByTestId('player-frame')), await boxOf(panel))).toBe(false);
-    await expect(tv.getByTestId('tv-invite')).toHaveCount(0);
-    await expect(tv.getByTestId('tv-queue')).toBeVisible();
-    expect(await tv.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+    // Songs are marked in the lists: the learned one, not the other.
+    await playSong(page, OTHER_SONG.query, OTHER_SONG.title);
+    await expect(card(page, DANCE_SONG.title).getByTestId('song-dance-badge')).toContainText('Dance');
+    await expect(card(page, OTHER_SONG.title).getByTestId('song-dance-badge')).toHaveCount(0);
+    await card(page, DANCE_SONG.title).getByTestId('reserve').click();
+    const waiting = page.locator(`[data-testid="queue-item"][data-video-id="${learnedVideo}"]`);
+    await expect(waiting.getByTestId('song-dance-badge')).toHaveCount(1);
 
-    await phone.getByTestId('screen-dance-difficulty').locator('[data-value="hard"]').click();
-    await expect(panel).toHaveAttribute('data-difficulty', 'hard');
-    await phone.getByTestId('screen-dance-character').selectOption('robot');
-    await expect(tv.getByTestId('dance-stage')).toHaveAttribute('data-character', 'robot');
-    await phone.getByTestId('screen-skin').selectOption({ index: 1 });
-    await expect.poll(() => tv.evaluate(() => document.documentElement.getAttribute('data-skin'))).not.toBeNull();
+    // A song that was not learned: the coach says so; no practice moves.
+    await page.getByTestId('dance-toggle').click();
+    await expect(dancePanel(page)).toHaveAttribute('data-status', 'ready');
+    await expect(page.getByTestId('dance-unsupported')).toContainText('No learned choreography yet');
+    await expect(page.getByTestId('dance-unsupported')).toContainText('marked “Dance”');
+    await expect(danceStage(page)).toHaveCount(0);
 
-    // Changed on the TV itself, the remote follows.
-    await tv.getByTestId('dance-difficulty').locator('[data-value="medium"]').click();
-    await expect(phone.getByTestId('screen-dance-difficulty').locator('[data-value="medium"]')).toHaveAttribute('aria-checked', 'true');
+    // The learned song is next: the coach dances it.
+    await page.getByTestId('player-next').click();
+    await expectPlaying(page, DANCE_SONG.title);
 
-    // And off again.
-    await phone.getByTestId('screen-dance').click();
-    await expect(panel).toHaveCount(0);
-    await expect(tv.getByTestId('tv-invite')).toBeVisible();
-    await expect(tv.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
-    expect([...pageErrors, ...deviceErrors]).toEqual([]);
+    const panel = dancePanel(page);
+    await expect(panel).toHaveAttribute('data-source', 'learned');
+    await expect(page.getByTestId('dance-support')).toHaveAttribute('data-learned', 'true');
+    await expect(page.getByTestId('dance-support')).toHaveText('Original choreography');
+    await expect(page.getByTestId('dance-move-name')).toHaveText('Original choreography');
+    await expect(danceStage(page)).toBeVisible();
+    // No made-up parts, moves or tempo for learned choreography.
+    await expect(page.getByTestId('dance-sections')).toHaveCount(0);
+    await expect(page.getByTestId('dance-tempo')).toHaveCount(0);
+    await expect(page.getByTestId('dance-basic-note')).toHaveCount(0);
+    await expect(page.getByTestId('dance-count')).toHaveCount(0);
+    // It follows the video's time.
+    const before = await panelNumber(page, 'data-beat');
+    await expect.poll(() => panelNumber(page, 'data-beat'), { timeout: 10_000 }).toBeGreaterThan(before);
+
+    // Shifted by hand when the dance video starts earlier or later than the song; kept on this device.
+    const shift = page.getByTestId('dance-learned-shift');
+    await expect(shift).toHaveAttribute('data-offset', '0');
+    await page.getByTestId('dance-learned-later-1').click();
+    await page.getByTestId('dance-learned-earlier').click();
+    await expect(shift).toHaveAttribute('data-offset', '0.9');
+    await expect(page.getByTestId('dance-learned-shift-value')).toHaveText('+0.9 s');
+    await page.reload();
+    await playSong(page, DANCE_SONG.query, DANCE_SONG.title);
+    await page.getByTestId('dance-toggle').click();
+    await expect(page.getByTestId('dance-learned-shift')).toHaveAttribute('data-offset', '0.9');
+    await page.getByTestId('dance-learned-shift-reset').click();
+    await expect(page.getByTestId('dance-learned-shift')).toHaveAttribute('data-offset', '0');
+
+    // The camera compares the dancer with the learned moves.
+    await page.getByTestId('dance-camera-start').click();
+    await page.getByTestId('dance-camera-agree').click();
+    await expect(page.getByTestId('dance-camera')).toHaveAttribute('data-state', 'on');
+    await expect(page.getByTestId('dance-camera-score')).toHaveText(/^\d{1,3}$/, { timeout: 15_000 });
+    expect(pageErrors).toEqual([]);
   });
 });
+
+roomTest.describe('Dance Coach on the TV [M07]', () => {
+  roomTest('a phone remote switches Dance Coach on for the TV and sets its difficulty and character [F-M07-07]', async ({ page: tv, admin, openDevice, pageErrors, deviceErrors }) => {
+    // The TV dances learned choreography too (D-104).
+    const learnedVideo = await videoIdOf(tv, DANCE_SONG.query, DANCE_SONG.title);
+    await admin.put(`/dance/learned/${learnedVideo}`, { document: learnedDocument(learnedVideo) });
+    try {
+      await tvRemoteDance(tv, openDevice, pageErrors, deviceErrors);
+    } finally {
+      await cleanDanceData(admin);
+    }
+  });
+});
+
+async function tvRemoteDance(tv: Page, openDevice: OpenDevice, pageErrors: string[], deviceErrors: string[]): Promise<void> {
+  await tv.setViewportSize(TV_VIEWPORT);
+  await presetFakeYouTube(tv, { defaultDuration: 240 });
+  const invite = await startTvRoom(tv);
+  const phone = await openDevice('phone');
+  await joinByLink(phone, invite.link, 'Mina');
+  await search(phone, DANCE_SONG.query);
+  await card(phone, DANCE_SONG.title).getByTestId('reserve').click();
+  await expectPlaying(tv, DANCE_SONG.title);
+  await expect(tv.getByTestId('dance-panel')).toHaveCount(0);
+  await expect(tv.getByTestId('tv-invite')).toBeVisible();
+
+  // The remote has no character of its own: it sets the screen.
+  await phone.getByTestId('open-screen-settings').click();
+  await expect(phone.getByTestId('screen-dance')).toHaveAttribute('aria-checked', 'false');
+  await expect(phone.getByTestId('screen-dance-difficulty')).toHaveCount(0);
+  await phone.getByTestId('screen-dance').click();
+  const panel = tv.getByTestId('dance-panel');
+  await expect(panel).toHaveAttribute('data-status', 'ready');
+  await expect(tv.getByTestId('dance-stage')).toBeVisible();
+  await expect(panel).toHaveAttribute('data-source', 'learned');
+  await expect(tv.getByTestId('dance-move-name')).not.toBeEmpty();
+  // On the TV the character has the side column: the video and the lyrics stay where they are.
+  expect(overlap(await boxOf(tv.getByTestId('player-frame')), await boxOf(panel))).toBe(false);
+  await expect(tv.getByTestId('tv-invite')).toHaveCount(0);
+  await expect(tv.getByTestId('tv-queue')).toBeVisible();
+  expect(await tv.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+
+  await phone.getByTestId('screen-dance-difficulty').locator('[data-value="hard"]').click();
+  await expect(panel).toHaveAttribute('data-difficulty', 'hard');
+  await phone.getByTestId('screen-dance-character').selectOption('robot');
+  await expect(tv.getByTestId('dance-stage')).toHaveAttribute('data-character', 'robot');
+  await phone.getByTestId('screen-skin').selectOption({ index: 1 });
+  await expect.poll(() => tv.evaluate(() => document.documentElement.getAttribute('data-skin'))).not.toBeNull();
+
+  // Changed on the TV itself, the remote follows.
+  await tv.getByTestId('dance-difficulty').locator('[data-value="medium"]').click();
+  await expect(phone.getByTestId('screen-dance-difficulty').locator('[data-value="medium"]')).toHaveAttribute('aria-checked', 'true');
+
+  // And off again.
+  await phone.getByTestId('screen-dance').click();
+  await expect(panel).toHaveCount(0);
+  await expect(tv.getByTestId('tv-invite')).toBeVisible();
+  await expect(tv.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
+  expect([...pageErrors, ...deviceErrors]).toEqual([]);
+}

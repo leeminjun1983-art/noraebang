@@ -1,8 +1,8 @@
 'use client';
 
 import './dance.css';
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { DIFFICULTIES, MOVES, TAPS_NEEDED, beatAt, summarizeProgress, type Difficulty, type TimelineMove, type TimelineSection } from '@gk/dance-coach';
+import { useEffect, useMemo, useState } from 'react';
+import { DIFFICULTIES, MOVES, TAPS_NEEDED, summarizeProgress, type Difficulty, type TimelineMove, type TimelineSection } from '@gk/dance-coach';
 import { resolveCharacter, type StageNotice } from '@gk/dance-characters';
 import type { MessageKey } from '@gk/i18n';
 import { Badge, Button, EmptyState, Icon, Notice, Segmented, SelectField, Spinner, Switch, cn } from '@gk/ui';
@@ -156,6 +156,41 @@ function TempoControls({ session }: { session: DanceSession }) {
   );
 }
 
+/**
+ * D-104: the learned choreography starts with the video; when the dance video it was learned
+ * from starts earlier or later than the song, the dancer shifts it here (kept on this device,
+ * shared with the choreography video of the same pair).
+ */
+function LearnedShift({ session }: { session: DanceSession }) {
+  const t = useT();
+  const { videoId, learned, shiftSec } = session;
+  if (!videoId || !learned) return null;
+  const shift = (delta: number | null) => useDanceVideo.getState().shiftPair(videoId, learned.sourceVideoId, delta);
+  const steps = [
+    { delta: -1, id: 'earlier-1', label: t('dance.learned.earlier', { seconds: 1 }), text: '−1s' },
+    { delta: -0.1, id: 'earlier', label: t('dance.learned.earlier', { seconds: 0.1 }), text: '−0.1s' },
+    { delta: 0.1, id: 'later', label: t('dance.learned.later', { seconds: 0.1 }), text: '+0.1s' },
+    { delta: 1, id: 'later-1', label: t('dance.learned.later', { seconds: 1 }), text: '+1s' },
+  ];
+  return (
+    <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t('dance.video.shift')} data-testid="dance-learned-shift" data-offset={shiftSec}>
+      {steps.map((step) => (
+        <Button key={step.id} size="sm" variant="secondary" aria-label={step.label} title={step.label} data-testid={`dance-learned-${step.id}`} onClick={() => shift(step.delta)}>
+          {step.text}
+        </Button>
+      ))}
+      <span className="text-sm tabular-nums" data-testid="dance-learned-shift-value">
+        {shiftSec === 0 ? t('dance.video.shift.none') : t('dance.video.shift.value', { seconds: (shiftSec > 0 ? '+' : '') + shiftSec.toFixed(1) })}
+      </span>
+      {shiftSec !== 0 ? (
+        <Button size="sm" variant="ghost" data-testid="dance-learned-shift-reset" onClick={() => shift(null)}>
+          {t('dance.video.shift.reset')}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
 function Sections({ session }: { session: DanceSession }) {
   const t = useT();
   const repeat = useDance((state) => state.repeat);
@@ -263,12 +298,11 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
   const [controlsOpen, setControlsOpen] = useState(true);
 
   const resolved = useMemo(() => resolveCharacter(prefs.characterId, danceConfig.characters), [prefs.characterId, danceConfig.characters]);
-  const { timeline, live, support } = session;
-  const current = moveText(t, live.move);
+  const { timeline, live, support, learned } = session;
+  const current = learned ? { name: t('dance.support.learned'), guide: t('dance.learned.guide') } : moveText(t, live.move);
   const upcoming = moveText(t, live.next);
   const speed = session.speeds.includes(prefs.speed) ? prefs.speed : 1;
   const notice: StageNotice | 'unavailable' | null = stageNotice ?? (resolved.fallback ? 'unavailable' : null);
-  const songBeat = useCallback(() => beatAt(session.positionSec(), session.tempo), [session]);
 
   const header = (
     <div className="flex flex-wrap items-center gap-2 border-b border-line px-3 py-2">
@@ -278,9 +312,9 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
       </h2>
       {/* The support badge describes the character's moves: not shown over the choreography video. */}
       {hasSong && session.status !== 'loading' && !(videoOn && videoCandidate) ? (
-        <Badge tone={SUPPORT_TONE[support]}>
-          <span data-testid="dance-support" data-support={support}>
-            {t.raw(`dance.support.${support}`)}
+        <Badge tone={learned ? 'success' : SUPPORT_TONE[support]}>
+          <span data-testid="dance-support" data-support={support} data-learned={learned !== null}>
+            {learned ? t('dance.support.learned') : t.raw(`dance.support.${support}`)}
           </span>
         </Badge>
       ) : null}
@@ -299,8 +333,18 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
         <Spinner label={t('common.loading')} />
       </div>
     );
-  } else if (!timeline) {
-    body = <EmptyState icon="dance" title={t('dance.support.none')} body={t('dance.support.noneNote')} testId="dance-unsupported" />;
+  } else if (!timeline && !learned) {
+    // D-104: with "learned only" the coach dances only songs it learned; the others say so.
+    body = danceConfig.learnedOnly ? (
+      <EmptyState
+        icon="dance"
+        title={t('dance.support.notLearned')}
+        body={session.status === 'offline' ? t('dance.learned.offline') : t('dance.support.notLearnedNote')}
+        testId="dance-unsupported"
+      />
+    ) : (
+      <EmptyState icon="dance" title={t('dance.support.none')} body={t('dance.support.noneNote')} testId="dance-unsupported" />
+    );
   } else {
     const difficulty = (
       <Segmented<Difficulty>
@@ -348,7 +392,7 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
           {videoOn && videoCandidate ? null : (
             <div className="flex flex-col gap-1 px-3 py-2" data-testid="dance-guide" aria-live="off">
               <p className="flex items-center gap-2">
-                <CountDots count={live.count} playing={live.playing} />
+                {learned ? null : <CountDots count={live.count} playing={live.playing} />}
                 <span className="min-w-0 truncate font-display text-lg font-bold" data-testid="dance-move-name">
                   {current.name || t('dance.move.idle')}
                 </span>
@@ -437,15 +481,24 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
                   </p>
                 )}
               </div>
-              <div className="flex flex-col gap-1.5">
-                <span className="text-sm font-medium text-muted">{t('dance.section')}</span>
-                <Sections session={session} />
-              </div>
-              <div className="flex flex-col gap-1.5">
-                <span className="text-sm font-medium text-muted">{t('dance.tempo')}</span>
-                <TempoControls session={session} />
-              </div>
-              {cameraOn ? <CameraCoach timeline={timeline} beat={songBeat} beatsPerSecond={session.beatsPerSecond} playing={live.playing} /> : null}
+              {learned ? (
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-sm font-medium text-muted">{t('dance.video.shift')}</span>
+                  <LearnedShift session={session} />
+                </div>
+              ) : (
+                <>
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-sm font-medium text-muted">{t('dance.section')}</span>
+                    <Sections session={session} />
+                  </div>
+                  <div className="flex flex-col gap-1.5">
+                    <span className="text-sm font-medium text-muted">{t('dance.tempo')}</span>
+                    <TempoControls session={session} />
+                  </div>
+                </>
+              )}
+              {cameraOn ? <CameraCoach poseAt={session.poseAt} beat={session.cue} beatsPerSecond={session.cuesPerSecond} playing={live.playing} /> : null}
             </div>
           </div>
         )}
@@ -460,7 +513,7 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
       data-testid="dance-panel"
       data-status={session.status}
       data-support={hasSong ? support : undefined}
-      data-source={timeline?.source}
+      data-source={learned ? 'learned' : timeline?.source}
       data-difficulty={prefs.difficulty}
       data-complexity={timeline?.complexity.score}
       data-playing={live.playing}

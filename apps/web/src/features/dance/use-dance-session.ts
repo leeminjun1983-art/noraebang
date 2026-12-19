@@ -6,14 +6,17 @@ import {
   STANCE,
   beatAt,
   choreographyTimeline,
+  learnedPose,
   locate,
   nextMove,
   practiceTimeline,
   repeatSeek,
   sectionRange,
   timelinePerformPose,
+  timelinePose,
   type DanceSupport,
   type DanceTimeline,
+  type LearnedDance,
   type Pose,
   type RepeatRange,
   type Tempo,
@@ -21,6 +24,7 @@ import {
 } from '@gk/dance-coach';
 import { useConfig } from '@/state/config';
 import { useDance, type DanceStatus } from '@/state/dance';
+import { pairOf, useDanceVideo } from '@/state/dance-video';
 import { usePlayer } from '@/state/player';
 import { usePrefs } from '@/state/prefs';
 import { playingEntry, useSession } from '@/state/session';
@@ -46,6 +50,13 @@ export interface DanceSession {
   support: DanceSupport;
   /** What the coach dances; null without a song or when the song has no dance support. */
   timeline: DanceTimeline | null;
+  /**
+   * D-104: the choreography learned from the song's dance video. When there is one the coach
+   * dances it (and `timeline` is null): no moves, parts or tempo, only the video's time.
+   */
+  learned: LearnedDance | null;
+  /** How far the learned choreography is shifted against the song, in seconds (this device). */
+  shiftSec: number;
   tempo: Tempo;
   /** False when the tempo comes from registered choreography. */
   tempoEditable: boolean;
@@ -58,6 +69,13 @@ export interface DanceSession {
   frame: () => { pose: Pose; stamp: number };
   /** Beats per second at the current playback speed. */
   beatsPerSecond: () => number;
+  /**
+   * For the camera: the coach's pose at a cue, the cue now and cues per second. A cue is a beat
+   * of the song, or a second of the dance video for learned choreography.
+   */
+  poseAt: (cue: number) => Pose;
+  cue: () => number;
+  cuesPerSecond: () => number;
   seekToSection: (sectionIndex: number) => void;
 }
 
@@ -93,11 +111,15 @@ export function useDanceSession(active: boolean): DanceSession {
 
   const current = active && videoId !== null && loadedFor === videoId;
   const choreography = current ? (info.choreography?.document ?? null) : null;
-  const support: DanceSupport = current ? info.support : 'basic';
+  const learnedOnly = useConfig((state) => state.config.dance.learnedOnly);
+  const learned = useDance((state) => (current && state.info.learned ? state.learned : null));
+  // Until the server answered: what a song gets without anything registered or learned.
+  const support: DanceSupport = current ? info.support : learnedOnly ? 'none' : 'basic';
+  const shiftSec = useDanceVideo((state) => (videoId && learned ? (state.offsets[pairOf(videoId, learned.sourceVideoId)] ?? 0) : 0));
   const timeline = useMemo<DanceTimeline | null>(() => {
-    if (!videoId || support === 'none') return null;
+    if (!videoId || support === 'none' || learned) return null;
     return choreography ? choreographyTimeline(choreography, difficulty) : practiceTimeline(difficulty);
-  }, [videoId, support, choreography, difficulty]);
+  }, [videoId, support, choreography, difficulty, learned]);
   const tempo = useMemo<Tempo>(
     () => (choreography ? { bpm: choreography.bpm, firstBeatSec: choreography.firstBeatSec } : (savedTempo ?? { bpm: defaultBpm, firstBeatSec: 0 })),
     [choreography, savedTempo, defaultBpm],
@@ -112,6 +134,8 @@ export function useDanceSession(active: boolean): DanceSession {
   timelineRef.current = timeline;
   const tempoRef = useRef(tempo);
   tempoRef.current = tempo;
+  const learnedRef = useRef({ learned, shiftSec, difficulty });
+  learnedRef.current = { learned, shiftSec, difficulty };
 
   // The stretch of the video that is repeated: fixed when the repeat is switched on.
   const range = useRef<RepeatRange | null>(null);
@@ -148,6 +172,12 @@ export function useDanceSession(active: boolean): DanceSession {
       }
 
       const line = timelineRef.current;
+      if (learnedRef.current.learned && usable) {
+        // Learned choreography follows the video's time: no moves or beats to show.
+        const beat = Math.max(0, Math.floor(clock.now(now)));
+        setLive((previous) => (previous.playing === playing && previous.beat === beat && previous.move === null ? previous : { ...IDLE_LIVE, playing, beat }));
+        return;
+      }
       if (!line || !usable) {
         setLive((previous) => (previous === IDLE_LIVE ? previous : IDLE_LIVE));
         return;
@@ -173,7 +203,7 @@ export function useDanceSession(active: boolean): DanceSession {
   useEffect(() => {
     const controller = usePlayer.getState().controller;
     if (!controller || !playerReady) return;
-    if (active && timeline) {
+    if (active && (timeline || learned)) {
       const wanted = speeds.includes(speed) ? speed : 1;
       if (controller.getPlaybackRate() !== wanted && (wanted !== 1 || speedApplied.current)) controller.setPlaybackRate(wanted);
       speedApplied.current = wanted !== 1;
@@ -181,7 +211,7 @@ export function useDanceSession(active: boolean): DanceSession {
       controller.setPlaybackRate(1);
       speedApplied.current = false;
     }
-  }, [active, timeline, speed, speeds, playerReady, videoId]);
+  }, [active, timeline, learned, speed, speeds, playerReady, videoId]);
   useEffect(
     () => () => {
       if (speedApplied.current) usePlayer.getState().controller?.setPlaybackRate(1);
@@ -195,18 +225,37 @@ export function useDanceSession(active: boolean): DanceSession {
       status: active ? status : 'idle',
       support,
       timeline,
+      learned,
+      shiftSec,
       tempo,
       tempoEditable: timeline !== null && timeline.source === 'practice',
       live,
       speeds,
       positionSec: () => clock.now(performance.now()),
       frame: () => {
+        const own = learnedRef.current;
+        if (own.learned) {
+          const sec = clock.now(performance.now()) + own.shiftSec;
+          return { pose: learnedPose(own.learned, sec, own.difficulty) ?? STANCE, stamp: sec };
+        }
         const line = timelineRef.current;
         if (!line) return { pose: STANCE, stamp: -1 };
         const songBeat = beatAt(clock.now(performance.now()), tempoRef.current);
         return { pose: timelinePerformPose(line, songBeat), stamp: songBeat };
       },
       beatsPerSecond: () => (tempoRef.current.bpm / 60) * clock.speed,
+      poseAt: (cue) => {
+        const own = learnedRef.current;
+        if (own.learned) return learnedPose(own.learned, cue, own.difficulty) ?? STANCE;
+        const line = timelineRef.current;
+        return line ? timelinePose(line, cue) : STANCE;
+      },
+      cue: () => {
+        const own = learnedRef.current;
+        const sec = clock.now(performance.now());
+        return own.learned ? sec + own.shiftSec : beatAt(sec, tempoRef.current);
+      },
+      cuesPerSecond: () => (learnedRef.current.learned ? clock.speed : (tempoRef.current.bpm / 60) * clock.speed),
       seekToSection: (sectionIndex) => {
         const line = timelineRef.current;
         const controller = usePlayer.getState().controller;
@@ -218,6 +267,6 @@ export function useDanceSession(active: boolean): DanceSession {
         controller.play();
       },
     }),
-    [videoId, active, status, support, timeline, tempo, live, speeds, clock],
+    [videoId, active, status, support, timeline, learned, shiftSec, tempo, live, speeds, clock],
   );
 }

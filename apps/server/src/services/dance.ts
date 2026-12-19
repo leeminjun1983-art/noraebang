@@ -117,7 +117,10 @@ export class DanceService {
         [videoId],
       ),
     ]);
-    if (blocked.length > 0) return { support: 'none', choreography: null };
+    if (blocked.length > 0) return { support: 'none', choreography: null, learned: false };
+    // D-104: learned choreography comes first; with "learned only" (the default) it is the only thing danced.
+    if ((await this.learnedAmong([videoId])).has(videoId)) return { support: 'full', choreography: null, learned: true };
+    if (config.learnedOnly) return { support: 'none', choreography: null, learned: false };
     const row = rows[0];
     // A stored document was valid when it was saved; one that no longer is (the move library changed) is not sent.
     const parsed = row ? parseChoreography(row.document) : null;
@@ -125,6 +128,7 @@ export class DanceService {
     return {
       support: resolveSupport({ coverage: document ? coverageOf(document) : null, basicPractice: config.basicPractice }),
       choreography: row && document ? { id: row.id, title: row.title, artist: row.artist, document } : null,
+      learned: false,
     };
   }
 
@@ -197,6 +201,26 @@ export class DanceService {
       if (dance) return encodeLearned(dance);
     }
     return null;
+  }
+
+  /**
+   * Which of these videos have learned choreography (D-104: the "dance" mark on songs): their own,
+   * or that of a dance video found for them. Nothing is searched here.
+   */
+  async learnedAmong(videoIds: readonly string[]): Promise<Set<string>> {
+    const ids = [...new Set(videoIds.filter((id) => isVideoId(id)))];
+    if (ids.length === 0) return new Set();
+    const rows = await this.db.query<{ id: string }>(
+      `SELECT v.id FROM unnest($1::text[]) AS v(id)
+        WHERE EXISTS (SELECT 1 FROM learned_choreography l WHERE l.dance_video_id = v.id)
+           OR EXISTS (
+             SELECT 1 FROM dance_video_links k
+               CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(k.candidates) = 'array' THEN k.candidates ELSE '[]'::jsonb END) AS c(item)
+               JOIN learned_choreography l ON l.dance_video_id = c.item->>'videoId'
+              WHERE k.video_id = v.id)`,
+      [ids],
+    );
+    return new Set(rows.map((row) => row.id));
   }
 
   async learnedList(): Promise<LearnedSummary[]> {

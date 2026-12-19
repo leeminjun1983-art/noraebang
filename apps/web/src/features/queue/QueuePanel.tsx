@@ -13,6 +13,9 @@ import { Thumbnail, announceRequeued, songTitle } from '@/components/SongCard';
 import { useRoom } from '@/state/room';
 import { clearPlaybackPosition, useSession, whenDone, type SessionResult } from '@/state/session';
 import { openSearch } from '@/state/ui';
+import { DanceBadge, useWantDanceMark } from '@/components/DanceBadge';
+import { useFeature } from '@/state/config';
+import { useLearnedSongs } from '@/state/learned-songs';
 
 /** Artist (or channel), length and who reserved the song. */
 function entryByline(entry: QueueEntry, addedBy: string): string {
@@ -27,7 +30,10 @@ function CurrentRow({ entry }: { entry: QueueEntry }) {
     <div className="flex items-center gap-2.5 rounded-skin-md border border-primary-text bg-surface-alt p-2" data-testid="queue-current" data-entry-id={entry.id} data-video-id={entry.video.videoId}>
       <Thumbnail videoId={entry.video.videoId} className="w-20" />
       <div className="min-w-0 flex-1">
-        <Badge tone="primary">{t('queue.now')}</Badge>
+        <p className="flex flex-wrap gap-1">
+          <Badge tone="primary">{t('queue.now')}</Badge>
+          <DanceBadge videoId={entry.video.videoId} />
+        </p>
         <p dir="auto" className="gk-clamp-2 font-semibold leading-snug">{songTitle(entry.video, t)}</p>
         <p className="truncate text-sm text-muted">{entryByline(entry, t('queue.addedBy', { name: reserver(entry) }))}</p>
       </div>
@@ -55,6 +61,10 @@ function WaitingRow({ entry, index, count }: { entry: QueueEntry; index: number;
   const mine = useRoom((state) => state.me === null || state.me.id === entry.addedBy.id);
   // "Mine" is only worth saying where others reserve too: in a room.
   const markMine = useRoom((state) => state.me !== null && state.me.id === entry.addedBy.id);
+  const danceOn = useFeature('danceCoach');
+  useWantDanceMark(entry.video.videoId);
+  // The dance mark asks for itself; the row only needs to know whether there is one to show.
+  const learned = useLearnedSongs((state) => state.known[entry.video.videoId] === true) && danceOn;
   const title = songTitle(entry.video, t);
   const order = index + 1;
   const removeButton =
@@ -86,7 +96,7 @@ function WaitingRow({ entry, index, count }: { entry: QueueEntry; index: number;
         </span>
         <Thumbnail videoId={entry.video.videoId} className="w-20" />
         <div className="min-w-0 flex-1">
-          {index === 0 || markMine ? (
+          {index === 0 || markMine || learned ? (
             <p className="flex flex-wrap gap-1">
               {index === 0 ? (
                 <span data-testid="queue-next-badge">
@@ -98,6 +108,7 @@ function WaitingRow({ entry, index, count }: { entry: QueueEntry; index: number;
                   <Badge tone="success">{t('queue.mine')}</Badge>
                 </span>
               ) : null}
+              <DanceBadge videoId={entry.video.videoId} />
             </p>
           ) : null}
           <p className="gk-clamp-2 font-semibold leading-snug" dir="auto" data-testid="queue-title">

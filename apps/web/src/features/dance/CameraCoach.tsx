@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DANCE_ERRORS, PoseScorer, timelinePose, type DanceErrorCode, type DanceTimeline, type PracticeScore } from '@gk/dance-coach';
+import { DANCE_ERRORS, PoseScorer, type DanceErrorCode, type PracticeScore, type Pose } from '@gk/dance-coach';
 import { Badge, Button, Dialog, Notice, Spinner } from '@gk/ui';
 import type { MessageKey } from '@gk/i18n';
 import { useT } from '@/i18n/I18nProvider';
@@ -23,9 +23,11 @@ const ERROR_TEXT: Partial<Record<DanceErrorCode, MessageKey>> = {
 const percent = (value: number | null): string => (value === null ? '–' : `${Math.round(value * 100)}%`);
 
 export interface CameraCoachProps {
-  timeline: DanceTimeline;
-  /** The beat of the song now. */
+  /** The coach's pose at a cue (a beat of the song, or a second of the learned dance video). */
+  poseAt: (cue: number) => Pose;
+  /** The cue now. */
   beat: () => number;
+  /** Cues per second at the current playback speed. */
   beatsPerSecond: () => number;
   playing: boolean;
 }
@@ -36,7 +38,7 @@ export interface CameraCoachProps {
  * not remembered). The picture is analysed on this device and neither stored nor sent anywhere;
  * the numbers are a hint. When anything fails, the dance coach itself goes on as before.
  */
-export function CameraCoach({ timeline, beat, beatsPerSecond, playing }: CameraCoachProps) {
+export function CameraCoach({ poseAt, beat, beatsPerSecond, playing }: CameraCoachProps) {
   const t = useT();
   const modelPath = useConfig((state) => state.config.dance.cameraModelPath);
   const [state, setState] = useState<CameraState>('off');
@@ -47,8 +49,8 @@ export function CameraCoach({ timeline, beat, beatsPerSecond, playing }: CameraC
   const stream = useRef<MediaStream | null>(null);
   const engine = useRef<PoseEngine | null>(null);
   const run = useRef(0);
-  const live = useRef({ timeline, beat, beatsPerSecond, playing });
-  live.current = { timeline, beat, beatsPerSecond, playing };
+  const live = useRef({ poseAt, beat, beatsPerSecond, playing });
+  live.current = { poseAt, beat, beatsPerSecond, playing };
 
   const stop = useCallback(() => {
     run.current += 1;
@@ -119,7 +121,7 @@ export function CameraCoach({ timeline, beat, beatsPerSecond, playing }: CameraC
     if (run.current !== id) return;
     setState('on');
 
-    const scorer = new PoseScorer({ poseAt: (at) => timelinePose(live.current.timeline, at) });
+    const scorer = new PoseScorer({ poseAt: (at) => live.current.poseAt(at) });
     let analysed = 0;
     let lastScore = 0;
     let broken = 0;

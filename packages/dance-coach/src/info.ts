@@ -8,22 +8,32 @@ import { isDanceSupport, type DanceSupport } from './practice';
 export interface DanceInfo {
   support: DanceSupport;
   choreography: { id: string; title: string; artist: string; document: Choreography } | null;
+  /**
+   * D-104: choreography was learned from the song's dance video (`GET /api/dance/learned`). The
+   * coach then dances that, and nothing else.
+   */
+  learned: boolean;
 }
 
+/** What a song gets when the coach has nothing to dance for it. */
+export const NO_DANCE_INFO: DanceInfo = Object.freeze({ support: 'none', choreography: null, learned: false });
+
 /** What every song gets when the server cannot be asked: the practice routine. */
-export const BASIC_DANCE_INFO: DanceInfo = Object.freeze({ support: 'basic', choreography: null });
+export const BASIC_DANCE_INFO: DanceInfo = Object.freeze({ support: 'basic', choreography: null, learned: false });
 
 /** Read an answer from the network. Choreography that does not validate is dropped (the practice routine remains). */
 export function sanitizeDanceInfo(raw: unknown): DanceInfo {
   if (typeof raw !== 'object' || raw === null) return BASIC_DANCE_INFO;
-  const source = raw as { support?: unknown; choreography?: unknown };
+  const source = raw as { support?: unknown; choreography?: unknown; learned?: unknown };
   const support = isDanceSupport(source.support) ? source.support : 'basic';
-  if (support === 'none') return { support, choreography: null };
+  if (support === 'none') return NO_DANCE_INFO;
+  if (source.learned === true) return { support: 'full', choreography: null, learned: true };
   const given = (typeof source.choreography === 'object' && source.choreography !== null ? source.choreography : null) as { id?: unknown; title?: unknown; artist?: unknown; document?: unknown } | null;
   const parsed = given ? parseChoreography(given.document) : null;
-  if (!given || !parsed || !parsed.ok) return { support: 'basic', choreography: null };
+  if (!given || !parsed || !parsed.ok) return BASIC_DANCE_INFO;
   return {
     support: coverageOf(parsed.value),
+    learned: false,
     choreography: { id: typeof given.id === 'string' ? given.id.slice(0, 40) : '', title: typeof given.title === 'string' ? given.title.slice(0, 200) : '', artist: typeof given.artist === 'string' ? given.artist.slice(0, 200) : '', document: parsed.value },
   };
 }

@@ -173,7 +173,7 @@ describe('M14 browser-side settings [F-M14-05]', () => {
       geo: { country: 'KR' },
       search: { state: 'not_configured', sample: false },
       pronunciation: { disabledAdapters: ['ko-katakana'], defaults: { ko: 'hangul', ja: 'latin' }, fallback: 'latin' },
-      dance: { characters: { enabled: ['basic', 'ninja'], defaultId: 'ninja' }, basicPractice: false, defaultBpm: 128, prefer3d: false, cameraModelPath: '/pose/model.task' },
+      dance: { characters: { enabled: ['basic', 'ninja'], defaultId: 'ninja' }, learnedOnly: false, basicPractice: false, defaultBpm: 128, prefer3d: false, cameraModelPath: '/pose/model.task' },
       ads: {
         slots: { search: true, queue: false, home: true },
         builtin: false,

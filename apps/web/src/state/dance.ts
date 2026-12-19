@@ -3,8 +3,10 @@
 import { create } from 'zustand';
 import {
   BASIC_DANCE_INFO,
+  NO_DANCE_INFO,
   addTap,
   changeBpm,
+  decodeLearned,
   emptyProgress,
   markBeat,
   nudgeTempo,
@@ -13,6 +15,7 @@ import {
   tempoFromTaps,
   type DanceInfo,
   type DanceTimeline,
+  type LearnedDance,
   type PracticeProgress,
   type Tap,
   type Tempo,
@@ -20,13 +23,15 @@ import {
 import { COMMON_ERRORS, isAppError } from '@gk/shared-types';
 import { loadDanceTempos, saveDanceTempo } from '@gk/user-prefs';
 import { api } from '@/lib/api';
+import { useConfig } from './config';
 import { browserStore } from './prefs';
 
 /**
  *  idle     no song on screen
  *  loading  asking the server what this song supports
  *  ready    the answer is here
- *  offline  the server could not be asked — the practice routine is offered meanwhile
+ *  offline  the server could not be asked — the practice routine is offered meanwhile (none
+ *           when the coach dances learned choreography only, D-104)
  *  off      the operator switched the dance coach off
  */
 export type DanceStatus = 'idle' | 'loading' | 'ready' | 'offline' | 'off';
@@ -35,6 +40,8 @@ interface DanceState {
   videoId: string | null;
   status: DanceStatus;
   info: DanceInfo;
+  /** D-104: the choreography learned from the song's dance video, when `info.learned`. */
+  learned: LearnedDance | null;
   /** Tempos the dancer set, per video (this browser only). */
   tempos: Record<string, Tempo>;
   taps: Tap[];
@@ -62,6 +69,7 @@ export const useDance = create<DanceState>((set, get) => ({
   videoId: null,
   status: 'idle',
   info: BASIC_DANCE_INFO,
+  learned: null,
   tempos: {},
   taps: [],
   repeat: null,
@@ -70,20 +78,36 @@ export const useDance = create<DanceState>((set, get) => ({
 
   load: async (videoId, options = {}) => {
     if (!videoId) {
-      if (get().videoId !== null) set({ videoId: null, status: 'idle', info: BASIC_DANCE_INFO, repeat: null, taps: [] });
+      if (get().videoId !== null) set({ videoId: null, status: 'idle', info: BASIC_DANCE_INFO, learned: null, repeat: null, taps: [] });
       return;
     }
     const current = get();
     if (current.videoId === videoId && !options.force && current.status !== 'offline') return;
-    set({ videoId, status: 'loading', info: BASIC_DANCE_INFO, repeat: null, taps: [] });
+    set({ videoId, status: 'loading', info: BASIC_DANCE_INFO, learned: null, repeat: null, taps: [] });
+    // Without an answer the practice routine still works: it needs nothing from the server. When
+    // only learned choreography is danced (D-104) there is nothing to dance without one.
+    const unanswered = () => (useConfig.getState().config.dance.learnedOnly ? NO_DANCE_INFO : BASIC_DANCE_INFO);
+    let info: DanceInfo;
     try {
-      const info = sanitizeDanceInfo(await api<unknown>(`/api/dance?videoId=${encodeURIComponent(videoId)}`));
-      if (get().videoId === videoId) set({ status: 'ready', info });
+      info = sanitizeDanceInfo(await api<unknown>(`/api/dance?videoId=${encodeURIComponent(videoId)}`));
     } catch (error) {
       if (get().videoId !== videoId) return;
       const off = isAppError(error) && error.code === COMMON_ERRORS.FEATURE_DISABLED;
-      // Without an answer the practice routine still works: it needs nothing from the server.
-      set({ status: off ? 'off' : 'offline', info: off ? { support: 'none', choreography: null } : BASIC_DANCE_INFO });
+      set({ status: off ? 'off' : 'offline', info: off ? NO_DANCE_INFO : unanswered() });
+      return;
+    }
+    if (get().videoId !== videoId) return;
+    if (!info.learned) {
+      set({ status: 'ready', info });
+      return;
+    }
+    try {
+      const learned = decodeLearned(await api<unknown>(`/api/dance/learned?videoId=${encodeURIComponent(videoId)}`));
+      if (get().videoId !== videoId) return;
+      if (learned) set({ status: 'ready', info, learned });
+      else set({ status: 'ready', info: NO_DANCE_INFO });
+    } catch {
+      if (get().videoId === videoId) set({ status: 'offline', info: unanswered() });
     }
   },
 

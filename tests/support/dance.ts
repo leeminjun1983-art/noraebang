@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { STANCE, landmarksFromRig, solvePose } from '@gk/dance-coach';
+import { LEARNED_FPS, STANCE, encodeLearned, landmarksFromRig, solvePose } from '@gk/dance-coach';
 import { expect, test as base, type AdminClient } from './e2e';
 import { presetFakeYouTube } from './fake-youtube';
 import { playSong } from './stage';
@@ -139,6 +139,28 @@ export async function cleanDanceData(admin: AdminClient): Promise<void> {
   for (const entry of learned.learned) await admin.delete(`/dance/learned/${entry.danceVideoId}`);
   const attempts = await admin.get<{ attempts: Array<{ danceVideoId: string }> }>('/dance/learn-attempts');
   for (const entry of attempts.attempts) await admin.delete(`/dance/learn-attempts/${entry.danceVideoId}`);
+}
+
+/**
+ * D-104: the coach dances only songs whose choreography was learned. Tests of the coach as it
+ * was before (practice routine, registered choreography) switch that off for themselves; the
+ * admin fixture puts the setting back afterwards.
+ */
+export async function useLegacyDance(admin: AdminClient): Promise<void> {
+  await admin.setSetting('dance.config', { learnedOnly: false });
+}
+
+/**
+ * Choreography "learned" from a dance video for the tests: the left arm goes up and down every
+ * two seconds, the right arm stays down, from `startSec` for `seconds`.
+ */
+export function learnedDocument(sourceVideoId: string, options: { startSec?: number; seconds?: number } = {}) {
+  const seconds = options.seconds ?? 60;
+  const frames = Array.from({ length: seconds * LEARNED_FPS }, (_, i) => {
+    const phase = (i % (2 * LEARNED_FPS)) / (2 * LEARNED_FPS);
+    return { ...STANCE, armRaiseL: Math.round(20 + 140 * (phase < 0.5 ? phase * 2 : 2 - phase * 2)) };
+  });
+  return encodeLearned({ version: 1, fps: LEARNED_FPS, startSec: options.startSec ?? 0, frames, sourceVideoId });
 }
 
 /** The shared fixtures plus `danceAdmin`: tests that store dance data leave none behind. */

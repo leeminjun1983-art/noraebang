@@ -7,6 +7,11 @@ import { defaultCharacterCatalog, sanitizeCharacterCatalog, type CharacterCatalo
 export interface DanceConfig {
   /** Which characters are offered, and which one is shown before a dancer chose. */
   characters: CharacterCatalog;
+  /**
+   * D-104: only songs whose choreography was learned from their dance video get the coach; the
+   * practice routine and registered choreography are not offered. Off: as before D-104.
+   */
+  learnedOnly: boolean;
   /** Songs without registered choreography get the practice routine. Off: such songs show "not supported". */
   basicPractice: boolean;
   /** Tempo of the practice routine until the dancer sets the tempo of the song. */
@@ -25,7 +30,7 @@ export const DANCE_BPM_RANGE = [40, 240] as const;
 export const CAMERA_MODEL_PATH_PATTERN = /^(?:|\/[A-Za-z0-9._-][A-Za-z0-9._\-/]{0,199})$/;
 
 export function defaultDanceConfig(): DanceConfig {
-  return { characters: defaultCharacterCatalog(), basicPractice: true, defaultBpm: 100, prefer3d: true, cameraModelPath: '' };
+  return { characters: defaultCharacterCatalog(), learnedOnly: true, basicPractice: true, defaultBpm: 100, prefer3d: true, cameraModelPath: '' };
 }
 
 /** Forgiving reader for the browser: anything unexpected falls back to the defaults. */
@@ -37,6 +42,7 @@ export function sanitizeDanceConfig(raw: unknown): DanceConfig {
   const path = source.cameraModelPath;
   return {
     characters: sanitizeCharacterCatalog(source.characters),
+    learnedOnly: typeof source.learnedOnly === 'boolean' ? source.learnedOnly : fallback.learnedOnly,
     basicPractice: typeof source.basicPractice === 'boolean' ? source.basicPractice : fallback.basicPractice,
     defaultBpm: typeof bpm === 'number' && Number.isFinite(bpm) && bpm >= DANCE_BPM_RANGE[0] && bpm <= DANCE_BPM_RANGE[1] ? bpm : fallback.defaultBpm,
     prefer3d: typeof source.prefer3d === 'boolean' ? source.prefer3d : fallback.prefer3d,

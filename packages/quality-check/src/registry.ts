@@ -203,6 +203,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M12-14', '§14.1', '노래의 안무 영상을 두 번째 YouTube 플레이어로 띄우고, 사용자가 재생하면 노래방 영상에 맞춰 자동으로 싱크한다', "The song's choreography video plays in a second YouTube player that the user starts and that then follows the karaoke video"),
   f('F-M12-15', '§14.1', '운영자 화면에서 안무 영상(공식 플레이어, 이 탭 화면 공유)의 센터 댄서 동작(손목 포함)을 익혀 안무 영상 기준으로 저장하고, 난이도별 동작을 만든다 (시험판, D-100·D-101)', 'The coach learns the moves of the centre dancer of a dance video on the operator\'s screen (official player, this tab shared), stores them per dance video and derives the difficulties (trial, D-100, D-101)'),
   f('F-M12-16', '§14.1', '많이 부른 노래부터 안무 영상을 자동으로 이어서 익히고, 댄서가 잘 보인 곡은 저장, 나머지는 운영자 확인 목록에 남긴다 (D-102)', 'Automatic learning goes through the dance videos of the most sung songs, saves what saw the dancer well and leaves the rest for the operator to check (D-102)'),
+  f('F-M12-17', '§14.1', '댄스 코치는 원곡 안무를 익힌 노래만 추고(익히지 않은 곡은 그렇게 안내), 검색·예약 목록에 "댄스" 표시를 하며, 시작 시점은 ±0.1·±1초 버튼으로 맞춘다 (D-104)', 'Dance Coach dances only songs whose original choreography was learned (others say so), marks them "Dance" in search and queue lists, and its start is shifted with ±0.1 s / ±1 s buttons (D-104)'),
 
   // ---- M13 캐릭터 ------------------------------------------------------------------------
   f('F-M13-01', '§15', '아이돌·로봇·닌자·귀여운 동물·기본 댄서 캐릭터를 고를 수 있다', 'Choose idol, robot, ninja, cute animal or basic dancer'),

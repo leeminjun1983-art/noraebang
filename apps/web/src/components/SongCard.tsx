@@ -12,6 +12,7 @@ import { expectExternal } from '@/state/external';
 import { useRoom } from '@/state/room';
 import type { QueueEntry, QueueState } from '@gk/queue';
 import { playNow, reserve, useSession, whenDone, type SongLike } from '@/state/session';
+import { DanceBadge } from './DanceBadge';
 
 /** Title shown for a song; one added by link has no title until it plays. */
 export function songTitle(song: Pick<SongLike, 'videoId' | 'title'>, t: Translator): string {
@@ -212,6 +213,7 @@ export function SongCard({ song, children, testId = 'song-card', note, versionPi
           </p>
           <div className="flex min-w-0 flex-wrap gap-1.5">
             <KindBadge kind={song.kind} />
+            <DanceBadge videoId={song.videoId} />
             {/* With a version picker on the card the chosen version is already shown there. */}
             {song.version && song.version !== 'standard' && !versionPicker ? (
               <Badge tone="neutral" data-testid="song-version-badge">

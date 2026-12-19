@@ -40,6 +40,11 @@ interface DanceVideoState {
   hydrate: () => void;
   shift: (deltaSec: number) => void;
   resetShift: () => void;
+  /**
+   * Shift of any pair, 0 forgetting it (D-104: the coach dancing choreography learned from a
+   * dance video keeps to the same shift as that video).
+   */
+  shiftPair: (songVideoId: string, danceVideoId: string, deltaSec: number | null) => void;
 }
 
 const sanitize = (raw: unknown): { candidates: DanceVideoCandidate[]; reason: string | null } => {
@@ -110,20 +115,20 @@ export const useDanceVideo = create<DanceVideoState>((set, get) => ({
   hydrate: () => set({ offsets: loadDanceVideoOffsets(browserStore()) }),
 
   shift: (deltaSec) => {
-    const { forVideoId, candidates, index, offsets } = get();
+    const { forVideoId, candidates, index } = get();
     const dance = candidates[index];
-    if (!forVideoId || !dance) return;
-    const now = offsets[pairOf(forVideoId, dance.videoId)] ?? 0;
-    const next =
-      Math.round(Math.max(-DANCE_VIDEO_OFFSET_MAX, Math.min(DANCE_VIDEO_OFFSET_MAX, now + deltaSec)) * 10) /
-      10;
-    set({ offsets: saveDanceVideoOffset(browserStore(), forVideoId, dance.videoId, next) });
+    if (forVideoId && dance) get().shiftPair(forVideoId, dance.videoId, deltaSec);
   },
 
   resetShift: () => {
     const { forVideoId, candidates, index } = get();
     const dance = candidates[index];
-    if (!forVideoId || !dance) return;
-    set({ offsets: saveDanceVideoOffset(browserStore(), forVideoId, dance.videoId, 0) });
+    if (forVideoId && dance) get().shiftPair(forVideoId, dance.videoId, null);
+  },
+
+  shiftPair: (songVideoId, danceVideoId, deltaSec) => {
+    const now = get().offsets[pairOf(songVideoId, danceVideoId)] ?? 0;
+    const next = deltaSec === null ? 0 : Math.round(Math.max(-DANCE_VIDEO_OFFSET_MAX, Math.min(DANCE_VIDEO_OFFSET_MAX, now + deltaSec)) * 10) / 10;
+    set({ offsets: saveDanceVideoOffset(browserStore(), songVideoId, danceVideoId, next) });
   },
 }));
