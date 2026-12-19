@@ -14,7 +14,7 @@ import { useDanceVideo, type DanceVideoStatus } from '@/state/dance-video';
 import { useLyrics } from '@/state/lyrics';
 import { usePlayer } from '@/state/player';
 import { usePrefs } from '@/state/prefs';
-import { useSession } from '@/state/session';
+import { playingEntry, useSession } from '@/state/session';
 import { useUi } from '@/state/ui';
 import { CameraCoach } from './CameraCoach';
 import { DanceStage } from './DanceStage';
@@ -58,7 +58,7 @@ function LyricsStrip() {
   const pronunciation = useLyrics((state) => state.pronunciation);
   const offsets = useLyrics((state) => state.offsets);
   const prefs = usePrefs((state) => state.prefs.lyrics);
-  const videoId = useSession((state) => state.queue.current?.video.videoId ?? null);
+  const videoId = useSession((state) => playingEntry(state)?.video.videoId ?? null);
   const synced = lyrics?.synced === true && prefs.mode !== 'hidden';
   const index = useActiveLine(lyrics?.lines ?? [], synced, (videoId ? (offsets[videoId] ?? 0) : 0) * 1000);
   if (!lyrics || !synced) return null;
@@ -258,7 +258,7 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
     void useDanceVideo.getState().load(videoOn ? session.videoId : null, country);
   }, [videoOn, session.videoId, country]);
   const { activeId: skinId } = useSkins();
-  const hasSong = useSession((state) => state.queue.current !== null);
+  const hasSong = useSession((state) => playingEntry(state) !== null);
   const [stageNotice, setStageNotice] = useState<StageNotice | null>(null);
   const [controlsOpen, setControlsOpen] = useState(true);
 

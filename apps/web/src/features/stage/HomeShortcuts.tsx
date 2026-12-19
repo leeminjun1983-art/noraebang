@@ -7,7 +7,7 @@ import { useT } from '@/i18n/I18nProvider';
 import { RoomDialog } from '@/features/room/RoomDialog';
 import { useFeature } from '@/state/config';
 import { useRoom } from '@/state/room';
-import { useSession } from '@/state/session';
+import { parkedEntry, useSession } from '@/state/session';
 import { useUi } from '@/state/ui';
 
 /**
@@ -19,8 +19,10 @@ export function HomeShortcuts() {
   const t = useT();
   const roomsOn = useFeature('rooms');
   const inRoom = useRoom((state) => state.phase === 'active');
-  const waiting = useSession((state) => state.queue.items.length);
-  const next = useSession((state) => state.queue.items[0]?.video ?? null);
+  // A song parked by a fresh launch (D-097) is the first of the reserved songs here, one tap from playing.
+  const parked = useSession(parkedEntry);
+  const waiting = useSession((state) => state.queue.items.length) + (parked ? 1 : 0);
+  const next = useSession((state) => parked?.video ?? state.queue.items[0]?.video ?? null);
   const [roomOpen, setRoomOpen] = useState(false);
 
   return (
@@ -31,9 +33,16 @@ export function HomeShortcuts() {
           <p className="text-muted [overflow-wrap:anywhere]" dir="auto">
             {t('home.continue.body', { count: waiting, title: songTitle(next, t) })}
           </p>
-          <Button icon="queue" className="self-start" data-testid="home-continue-open" onClick={() => useUi.getState().show('queue')}>
-            {t('home.continue.open')}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {parked ? (
+              <Button variant="primary" icon="play" data-testid="home-continue-play" onClick={() => useSession.getState().unpark()}>
+                {t('search.playNow')}
+              </Button>
+            ) : null}
+            <Button icon="queue" data-testid="home-continue-open" onClick={() => useUi.getState().show('queue')}>
+              {t('home.continue.open')}
+            </Button>
+          </div>
         </section>
       ) : null}
       {roomsOn && !inRoom ? (

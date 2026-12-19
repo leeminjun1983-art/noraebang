@@ -23,7 +23,7 @@ import { useConfig } from '@/state/config';
 import { useDance, type DanceStatus } from '@/state/dance';
 import { usePlayer } from '@/state/player';
 import { usePrefs } from '@/state/prefs';
-import { useSession } from '@/state/session';
+import { playingEntry, useSession } from '@/state/session';
 
 const POLL_MS = 200;
 /** Practice speeds offered when the video supports them (work order §14.3). */
@@ -70,7 +70,7 @@ const IDLE_LIVE: DanceLive = { playing: false, sectionIndex: 0, move: null, next
  * is read from the video itself.
  */
 export function useDanceSession(active: boolean): DanceSession {
-  const videoId = useSession((state) => state.queue.current?.video.videoId ?? null);
+  const videoId = useSession((state) => playingEntry(state)?.video.videoId ?? null);
   const status = useDance((state) => state.status);
   const info = useDance((state) => state.info);
   const loadedFor = useDance((state) => state.videoId);

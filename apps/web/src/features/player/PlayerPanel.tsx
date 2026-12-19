@@ -15,7 +15,7 @@ import { reportError } from '@/lib/report-error';
 import { useReserverName } from '@/lib/reserver-name';
 import { togglePlayback, usePlayer } from '@/state/player';
 import { useRoom } from '@/state/room';
-import { SESSION_ERRORS, advance, clearPlaybackPosition, useSession, type SessionResult } from '@/state/session';
+import { advance, clearPlaybackPosition, playingEntry, SESSION_ERRORS, type SessionResult, useSession } from '@/state/session';
 import { useFeature, useSearchCountry } from '@/state/config';
 import { useSearch } from '@/state/search';
 import { playNow } from '@/state/session';
@@ -481,7 +481,8 @@ export function PlayerPanelNotices() {
 
 export function PlayerPanel() {
   const t = useT();
-  const current = useSession((state) => state.queue.current);
+  // A song parked by a fresh launch (D-097) waits on the home view until the visitor starts it.
+  const current = useSession(playingEntry);
   const phase = useSession((state) => state.queue.phase);
 
   if (current) {

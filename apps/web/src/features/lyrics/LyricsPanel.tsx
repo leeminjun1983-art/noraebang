@@ -12,7 +12,7 @@ import { useLocale, useT } from '@/i18n/I18nProvider';
 import { useConfig, useFeature, useSkins } from '@/state/config';
 import { useLyrics } from '@/state/lyrics';
 import { usePrefs } from '@/state/prefs';
-import { useSession } from '@/state/session';
+import { playingEntry, useSession } from '@/state/session';
 import { LyricsLines, type LinesAppearance, type LinesMode } from './LyricsLines';
 import { LyricsSettingsDialog } from './LyricsSettingsDialog';
 import { formatOffset, highlightColors, OFFSET_STEP_SEC, SCRIPT_LABEL, SCRIPT_SHORT } from './shared';
@@ -37,7 +37,7 @@ function songOf(entry: QueueEntry | null) {
 export function LyricsPanel({ className }: { className?: string }) {
   const t = useT();
   const locale = useLocale();
-  const current = useSession((state) => state.queue.current);
+  const current = useSession(playingEntry);
   const pronunciationOn = useFeature('pronunciation');
   const suggestionsOn = useFeature('pronunciationSuggestions');
   const pronunciationConfig = useConfig((state) => state.config.pronunciation);

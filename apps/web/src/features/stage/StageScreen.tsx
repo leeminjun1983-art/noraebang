@@ -25,7 +25,7 @@ import { useLyrics } from '@/state/lyrics';
 import { usePrefs } from '@/state/prefs';
 import { useRoom } from '@/state/room';
 import { useSearch } from '@/state/search';
-import { syncSessionAcrossTabs, useSession } from '@/state/session';
+import { openedFresh, playingEntry, syncSessionAcrossTabs, useSession } from '@/state/session';
 import { goHome, startNavHistory } from '@/state/nav-history';
 import { useUi, type BrowseView } from '@/state/ui';
 import { LAYOUT_HEIGHTS, usePublishedHeight } from '@/shell/layout';
@@ -106,7 +106,7 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
   const chosenTab = useUi((state) => state.tab);
   const chosenBrowse = useUi((state) => state.browse);
   const phase = useSession((state) => state.queue.phase);
-  const playing = useSession((state) => state.queue.current !== null);
+  const playing = useSession((state) => playingEntry(state) !== null);
   const searchOn = useFeature('search');
   const lyricsOn = useFeature('lyrics');
   const libraryOn = useFeature('favorites');
@@ -129,9 +129,9 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
     const stopLibrary = syncLibraryAcrossTabs();
     if (variant !== 'stage') return stopLibrary;
     // A browser that opened a room comes back to it (as its screen); otherwise it sings alone
-    // with the songs saved here.
+    // with the songs saved here. Opened afresh, it starts on home with the last song first in line (D-097).
     const room = useRoom.getState();
-    if (!(room.init('stage') && room.resume())) useSession.getState().hydrate();
+    if (!(room.init('stage') && room.resume())) useSession.getState().hydrate({ openedFresh: openedFresh() });
     const stopSession = syncSessionAcrossTabs();
     return () => {
       stopSession();

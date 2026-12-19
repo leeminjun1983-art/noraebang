@@ -98,8 +98,19 @@ interface SessionState {
   mode: 'solo' | 'room';
   /** False until the saved session was read (the first render matches the server: an empty queue). */
   hydrated: boolean;
-  /** Read the queue saved in this browser. Does nothing in a room. */
-  hydrate: () => void;
+  /**
+   * Read the queue saved in this browser. Does nothing in a room. `openedFresh`: the app was just
+   * opened (not reloaded): the saved song waits on the home view instead of coming back in the
+   * player (`parked`, D-097). Nothing saved changes.
+   */
+  hydrate: (options?: { openedFresh?: boolean }) => void;
+  /**
+   * The entry id of the saved song that is not put in the player until the visitor starts it (this
+   * page only, D-097). It no longer applies once another song is current (`playingEntry`).
+   */
+  parked: string | null;
+  /** Start the parked song: the player shows it (and plays it, the tap being the visitor's). */
+  unpark: () => void;
   /** Apply one queue command; accepted changes are saved. Rejected commands change nothing. */
   dispatch: (command: QueueCommand) => SessionResult;
   /**
@@ -120,10 +131,16 @@ export const useSession = create<SessionState>((set, get) => ({
   queue: createQueueState(),
   mode: 'solo',
   hydrated: false,
-  hydrate: () => {
+  parked: null,
+  hydrate: (options = {}) => {
     if (get().mode === 'room') return;
-    set({ queue: readSession(Date.now()), hydrated: true });
+    const queue = readSession(Date.now());
+    // Opened afresh: the saved song is parked. Read again later (another tab changed the queue): it
+    // stays parked only while it is still the current song.
+    const parked = options.openedFresh && queue.current ? queue.current.id : get().parked === queue.current?.id ? get().parked : null;
+    set({ queue, hydrated: true, parked });
   },
+  unpark: () => set({ parked: null }),
   dispatch: (command) => {
     if (get().mode === 'room') {
       const before = get().queue;
@@ -147,7 +164,7 @@ export const useSession = create<SessionState>((set, get) => ({
     const { mode, queue } = get();
     // The songs moved into the room; this browser's own saved queue keeps only its settings.
     if (mode === 'solo' && options.keep) writeSession(createQueueState(queue.settings), Date.now());
-    set({ mode: 'room', hydrated: true, queue: options.keep ? queue : createQueueState() });
+    set({ mode: 'room', hydrated: true, parked: null, queue: options.keep ? queue : createQueueState() });
   },
   mirrorRoom: (queue) => {
     if (get().mode === 'room') set({ queue });
@@ -160,10 +177,10 @@ export const useSession = create<SessionState>((set, get) => ({
       const adopt = (entry: QueueEntry): QueueEntry => ({ ...entry, addedBy: mine });
       const kept: QueueState = { ...queue, current: queue.current ? adopt(queue.current) : null, items: queue.items.map(adopt) };
       writeSession(kept, Date.now());
-      set({ mode: 'solo', hydrated: true, queue: kept });
+      set({ mode: 'solo', hydrated: true, parked: null, queue: kept });
       return;
     }
-    set({ mode: 'solo', hydrated: true, queue: readSession(Date.now()) });
+    set({ mode: 'solo', hydrated: true, parked: null, queue: readSession(Date.now()) });
   },
 }));
 
@@ -278,6 +295,40 @@ export function syncSessionAcrossTabs(): () => void {
 export function savePlaybackPosition(entryId: string, seconds: number): void {
   if (!Number.isFinite(seconds) || seconds < 0) return;
   writeJson(browserStore(), POSITION_KEY, { entryId, seconds: Math.floor(seconds) });
+}
+
+/**
+ * The song in the player: the current song, unless it is parked on the home view by a fresh launch
+ * (D-097). Panels that follow the playing song (lyrics, dance) use this, not `queue.current`.
+ */
+export function playingEntry(state: Pick<SessionState, 'queue' | 'parked'>): QueueEntry | null {
+  const current = state.queue.current;
+  return current && state.parked === current.id ? null : current;
+}
+
+/** The song parked on the home view, if any. */
+export function parkedEntry(state: Pick<SessionState, 'queue' | 'parked'>): QueueEntry | null {
+  const current = state.queue.current;
+  return current && state.parked === current.id ? current : null;
+}
+
+/** Kept for the life of a browser tab: set once the app has been shown in it. */
+const OPENED_KEY = 'gk.opened.v1';
+
+/**
+ * Is this the first time the app is shown in this browser tab (launched from its icon, opened in a
+ * new tab, the address typed)? A reload or a language change keeps the tab, and with it the mark
+ * left here, so the song on screen comes back (F-M04-06). Asked once per page.
+ */
+export function openedFresh(): boolean {
+  try {
+    if (window.sessionStorage.getItem(OPENED_KEY)) return false;
+    window.sessionStorage.setItem(OPENED_KEY, '1');
+    return true;
+  } catch {
+    // No tab storage (blocked): keep the old behaviour, the saved song comes back.
+    return false;
+  }
 }
 
 /**

@@ -778,6 +778,34 @@ test.describe('reservation queue [M04]', () => {
     await expect(page.getByTestId('queue-order')).toHaveText(['1', '2', '3']);
   });
 
+  test('opening the app again starts on home: the last song waits first in line, one tap plays it [F-M04-06]', async ({ page, context }) => {
+    await startSession(page);
+    const waiting = await queueTitles(page);
+    const stored = (tab: Page) => tab.evaluate(() => [localStorage.getItem('gk.session.v1'), localStorage.getItem('gk.session.pos.v1')]);
+    const saved = await stored(page);
+    await page.close();
+    const errors: string[] = [];
+
+    // A new launch of the app from its icon: a new tab of the same browser, starting at the language landing page.
+    const app = await context.newPage();
+    app.on('pageerror', (error) => errors.push(error.message));
+    await installFakeYouTube(app);
+    await app.goto('/');
+    await expect(app).toHaveURL(/\/en\/$/);
+    await expect(app.getByTestId('home-continue')).toContainText(GRACE.karaoke);
+    await expect(app.getByTestId('player-panel')).toHaveCount(0);
+    await expect(app.getByTestId('now-playing-title')).toHaveCount(0);
+    // Waiting on home changed nothing saved: the queue and the place in the song are as they were.
+    expect(await stored(app)).toEqual(saved);
+
+    await app.getByTestId('home-continue-play').click();
+    await expect(app.getByTestId('now-playing-title')).toHaveText(GRACE.karaoke);
+    await expect(app.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
+    await expect(queueTitles(app)).resolves.toEqual(waiting);
+    await expect(app.getByTestId('home-continue-play')).toHaveCount(0);
+    expect(errors).toEqual([]);
+  });
+
   test('damaged saved data starts an empty queue instead of breaking the page [F-M17-05]', async ({ page, pageErrors }) => {
     await page.goto('/en/');
     await page.evaluate(() => {
@@ -845,8 +873,10 @@ test.describe('reservation queue [M04]', () => {
     const second = await context.newPage();
     await installFakeYouTube(second);
     await second.goto('/en/');
-    await expect(second.getByTestId('now-playing-title')).toHaveText(GRACE.karaoke);
+    // Opened afresh, the second tab starts on home with the song first in line (D-097); the first keeps playing.
+    await expect(second.getByTestId('home-continue')).toContainText(GRACE.karaoke);
     await expect(second.getByTestId('queue-item')).toHaveCount(3);
+    await expectPlaying(page, GRACE.karaoke);
     // A change made in one tab appears in the other.
     await second.getByTestId('queue-item').first().getByTestId('queue-remove').click();
     await expect(page.getByTestId('queue-item')).toHaveCount(2);
