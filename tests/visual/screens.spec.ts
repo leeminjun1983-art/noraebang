@@ -321,7 +321,6 @@ const SCREENS: Screen[] = [
   },
   { id: 'settings', path: '/', ready: 'app-header', open: dialog('open-settings', 'settings-dialog') },
   { id: 'language', path: '/', ready: 'app-header', open: dialog('open-language', 'language-dialog') },
-  { id: 'skins', path: '/', ready: 'app-header', open: dialog('open-skin', 'skin-dialog') },
   { id: 'not-found', path: '/no-such-page/', ready: 'not-found' },
 ];
 
@@ -412,7 +411,7 @@ test.describe('keyboard focus', () => {
       await useSkin(page, skin);
       await page.reload();
       await expect(page.locator('html')).toHaveAttribute('data-skin', skin);
-      for (const id of ['open-language', 'open-skin', 'open-settings']) {
+      for (const id of ['open-language', 'open-settings']) {
         expect(await hasVisibleFocus(page, `[data-testid="${id}"]`), `${id} in ${skin}`).toBe(true);
       }
     }

@@ -539,7 +539,7 @@ test.describe('rooms [M08]', () => {
     expect([...pageErrors, ...deviceErrors]).toEqual([]);
   });
 
-  test('guests reserve and cancel their own songs; the host decides what else they may do [F-M08-03][F-M08-02]', async ({ page: tv, openDevice }) => {
+  test('guests reserve and cancel their own songs; the host decides what else they may do [F-M08-03][F-M08-02][F-M04-11]', async ({ page: tv, openDevice }) => {
     const invite = await startTvRoom(tv);
     const ann = await openDevice('Ann');
     const ben = await openDevice('Ben');
@@ -562,10 +562,18 @@ test.describe('rooms [M08]', () => {
     await expect(annRows).toHaveCount(3);
     await expect(annRows.filter({ hasText: GRACE.instrumental }).getByTestId('queue-remove')).toBeVisible();
     await expect(annRows.filter({ hasText: AULD.karaoke }).getByTestId('queue-remove')).toHaveCount(0);
+    // The first waiting song says it is next; each phone marks its own reservations.
+    await expect(annRows.first().getByTestId('queue-next-badge')).toBeVisible();
+    await expect(ann.getByTestId('queue-next-badge')).toHaveCount(1);
+    await expect(annRows.filter({ hasText: GRACE.instrumental }).getByTestId('queue-mine-badge')).toBeVisible();
+    await expect(annRows.filter({ hasText: GRACE.lyrics }).getByTestId('queue-mine-badge')).toBeVisible();
+    await expect(annRows.filter({ hasText: AULD.karaoke }).getByTestId('queue-mine-badge')).toHaveCount(0);
     for (const id of ['queue-up', 'queue-down', 'queue-jump', 'queue-play-next', 'queue-clear', 'queue-allow-duplicates']) await expect(ann.getByTestId(id)).toHaveCount(0);
     await ben.getByTestId('nav-queue').click();
     await expect(ben.getByTestId('queue-item').filter({ hasText: AULD.karaoke }).getByTestId('queue-remove')).toBeVisible();
     await expect(ben.getByTestId('queue-item').filter({ hasText: GRACE.lyrics }).getByTestId('queue-remove')).toHaveCount(0);
+    await expect(ben.getByTestId('queue-mine-badge')).toHaveCount(1);
+    await expect(ben.getByTestId('queue-item').filter({ hasText: AULD.karaoke }).getByTestId('queue-mine-badge')).toBeVisible();
 
     // Guests may pause and skip — until the host says otherwise.
     await ann.getByTestId('player-toggle').click();

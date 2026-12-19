@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { LAYOUT_HEIGHTS, matchesLayout, usePublishedHeight } from '@/shell/layout';
 import { QUEUE_ERRORS, type QueueEntry } from '@gk/queue';
 import { formatDuration, youtubeWatchUrl, type Video } from '@gk/shared-types';
-import { Button, EmptyState, Icon, Notice, Panel, toast } from '@gk/ui';
+import { Button, EmptyState, Icon, Notice, Panel, cn, toast } from '@gk/ui';
 import { PLAYER_ERRORS, isVideoRefused, type PlayerErrorCode, type PlayerErrorInfo } from '@gk/youtube-player';
 import type { MessageKey } from '@gk/i18n';
 import { useT } from '@/i18n/I18nProvider';
@@ -357,37 +357,58 @@ export function NowPlayingBar({ entry, statusLabel, children }: { entry: QueueEn
         <div className="flex shrink-0 items-center gap-1">
           {children}
           <FavoriteButton song={entry.video} className="max-xs:hidden" />
-          <Button
-            variant="ghost"
-            icon="restart"
-            iconOnly
-            disabled={!canToggle}
-            aria-label={t('player.restart')}
-            title={t('player.restart')}
-            data-testid="player-restart"
-            className="max-xs:hidden"
-            onClick={() => usePlayer.getState().controller?.restart()}
-          />
-          <Button variant="primary" icon={active ? 'pause' : 'play'} iconOnly disabled={!canToggle} aria-label={toggleLabel} title={toggleLabel} data-testid="player-toggle" onClick={togglePlayback} />
-          <Button
-            icon="next"
-            iconOnly
-            disabled={!mayControl}
-            aria-label={t('common.next')}
-            title={t('common.next')}
-            data-testid="player-next"
-            onClick={() => {
-              const result = skipSong(entry, 'skip');
-              if (result.ok) announceSkipped(t, entry);
-              else if (result.error !== QUEUE_ERRORS.QUEUE_STALE) toast.show(t(roomErrorKey(result.error)), { tone: 'warning' });
-            }}
-          />
+          <ControlCaption text={t('player.short.restart')} className="max-xs:hidden">
+            <Button
+              variant="ghost"
+              icon="restart"
+              iconOnly
+              disabled={!canToggle}
+              aria-label={t('player.restart')}
+              title={t('player.restart')}
+              data-testid="player-restart"
+              onClick={() => usePlayer.getState().controller?.restart()}
+            />
+          </ControlCaption>
+          <ControlCaption text={active ? t('player.short.pause') : t('player.short.play')}>
+            <Button variant="primary" icon={active ? 'pause' : 'play'} iconOnly disabled={!canToggle} aria-label={toggleLabel} title={toggleLabel} data-testid="player-toggle" onClick={togglePlayback} />
+          </ControlCaption>
+          <ControlCaption text={t('player.short.next')}>
+            <Button
+              icon="next"
+              iconOnly
+              disabled={!mayControl}
+              aria-label={t('common.next')}
+              title={t('common.next')}
+              data-testid="player-next"
+              onClick={() => {
+                const result = skipSong(entry, 'skip');
+                if (result.ok) announceSkipped(t, entry);
+                else if (result.error !== QUEUE_ERRORS.QUEUE_STALE) toast.show(t(roomErrorKey(result.error)), { tone: 'warning' });
+              }}
+            />
+          </ControlCaption>
         </div>
       </div>
       <p className="hidden truncate text-sm text-muted md:block" data-testid="up-next">
         <span className="font-semibold">{t('player.upNext')}:</span> {next ? songTitle(next.video, t) : t('player.nothingNext')}
       </p>
     </div>
+  );
+}
+
+/**
+ * A playback button with a short word under it on phones, where the buttons are icons only and a
+ * first-time singer should not have to guess. The word repeats the button's own label for the eye
+ * only (screen readers already hear that label); wider screens keep the icons alone.
+ */
+function ControlCaption({ text, className, children }: { text: string; className?: string; children: ReactNode }) {
+  return (
+    <span className={cn('flex flex-col items-center gap-0.5', className)} data-testid="player-caption">
+      {children}
+      <span aria-hidden="true" className="whitespace-nowrap text-xs font-semibold leading-none text-muted md:hidden">
+        {text}
+      </span>
+    </span>
   );
 }
 

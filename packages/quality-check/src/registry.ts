@@ -69,6 +69,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M01-04', '§2', '제공하는 모든 언어의 번역이 빠짐없이 존재한다', 'Every offered language has a complete translation'),
   f('F-M01-05', '§2', '오른쪽에서 왼쪽으로 쓰는 언어의 화면 방향을 지원한다', 'Right-to-left languages are laid out correctly'),
   f('F-M01-06', '§3.1', '첫 탭의 시작 화면이 홈(검색창·예약한 노래·같이 부르기·추천)이고, 휴대폰 뒤로 버튼은 열린 창을 닫거나 이전 화면으로 돌아가며 첫 화면에서만 앱을 나간다. 앱 안 로고는 설치 아이콘과 같은 그림이고 누르면 홈으로 간다', 'The first tab\'s start view is home (search box, reservations, singing together, suggestions); the phone\'s Back closes an open dialog or returns to the screen before and leaves the app only from the first screen; the logo is the installed icon\'s picture and goes home'),
+  f('F-M01-07', '§3.1', '휴대폰에서 재생 버튼(처음부터·재생/일시정지·다음 곡) 아래에 짧은 이름표를 보여주고, 상단에는 언어·설정만 두며 스킨은 설정에서 고른다', 'On phones the playback buttons (restart, play / pause, next) carry a short word under them; the header has language and settings, and the skin is chosen in the settings'),
 
   // ---- M02 검색 --------------------------------------------------------------------------
   f('F-M02-01', '§4.1, §4.5', '제목·가수·조합으로 검색하고 결과에 썸네일·제목·채널·길이·재생·예약 버튼을 보여준다', 'Search by title / artist / both; results show thumbnail, title, channel, length, play and reserve', 'critical'),
@@ -115,6 +116,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M04-08', '§6', '여러 사용자가 동시에 예약해도 서버 기준으로 순서가 정해진다', 'With concurrent reservations the server decides the order', 'critical'),
   f('F-M04-10', '§6', '바로 재생으로 밀려난 곡은 사라지지 않고 예약 목록 맨 앞으로 돌아가며 화면에 알린다. 다음 곡으로 넘긴 곡은 알림의 되돌리기로 다시 부를 수 있다', 'A song pushed off the screen by "play now" is not lost: it waits first in the list again and the page says so. A skipped song can be sung again with the undo of its message'),
   f('F-M04-09', '§6', '다음 곡·곡 건너뛰기', 'Skip to the next song', 'critical'),
+  f('F-M04-11', '§6', '예약 목록에서 첫 대기 곡에 "다음 곡"을, 방에서는 내가 예약한 곡에 "내 예약"을 표시한다', 'In the queue the first waiting song is marked as next and, in a room, your own reservations are marked as yours'),
 
   // ---- M05 가사 --------------------------------------------------------------------------
   f('F-M05-01', '§7.1', '가사 패널은 영상과 독립적이며 원문·발음·동시·숨김 모드를 지원한다', 'The lyrics panel is independent of the video with original / pronunciation / both / hidden modes'),

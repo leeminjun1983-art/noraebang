@@ -7,7 +7,6 @@ import { Button, cn } from '@gk/ui';
 import { useLocale, useT } from '@/i18n/I18nProvider';
 import { LanguageDialog } from './LanguageDialog';
 import { SettingsDialog } from './SettingsDialog';
-import { SkinDialog } from './SkinDialog';
 
 /**
  * The app's mark: the same picture as the installed app icon (`public/icon.svg`), so the page and
@@ -18,7 +17,7 @@ export function LogoMark({ className }: { className?: string }) {
 }
 
 export interface AppHeaderProps {
-  /** Usually the search box (work order §3.1: logo, search box, language, skin, settings). */
+  /** Usually the search box (work order §3.1: logo, search box, language, settings; the skin is chosen in the settings, D-096). */
   center?: ReactNode;
   /** Extra actions placed before the language button (e.g. room status). */
   actions?: ReactNode;
@@ -40,7 +39,7 @@ export interface AppHeaderProps {
 export function AppHeader({ center, actions, settingsExtra, homeHref, stickyFrom = 'always', onHome }: AppHeaderProps) {
   const t = useT();
   const locale = useLocale();
-  const [dialog, setDialog] = useState<'language' | 'skin' | 'settings' | null>(null);
+  const [dialog, setDialog] = useState<'language' | 'settings' | null>(null);
   const close = () => setDialog(null);
 
   return (
@@ -75,13 +74,11 @@ export function AppHeader({ center, actions, settingsExtra, homeHref, stickyFrom
               {locale}
             </span>
           </Button>
-          <Button variant="ghost" icon="palette" iconOnly onClick={() => setDialog('skin')} aria-label={t('nav.skin')} data-testid="open-skin" />
           <Button variant="ghost" icon="settings" iconOnly onClick={() => setDialog('settings')} aria-label={t('nav.settings')} data-testid="open-settings" />
         </div>
       </div>
 
       <LanguageDialog open={dialog === 'language'} onClose={close} />
-      <SkinDialog open={dialog === 'skin'} onClose={close} />
       <SettingsDialog open={dialog === 'settings'} onClose={close} extra={settingsExtra} />
     </header>
   );

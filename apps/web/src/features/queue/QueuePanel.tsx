@@ -53,6 +53,8 @@ function WaitingRow({ entry, index, count }: { entry: QueueEntry; index: number;
   // In a room the host decides what guests may do; a guest can always cancel their own songs.
   const rights = useRoom((state) => state.rights);
   const mine = useRoom((state) => state.me === null || state.me.id === entry.addedBy.id);
+  // "Mine" is only worth saying where others reserve too: in a room.
+  const markMine = useRoom((state) => state.me !== null && state.me.id === entry.addedBy.id);
   const title = songTitle(entry.video, t);
   const order = index + 1;
   const removeButton =
@@ -84,6 +86,20 @@ function WaitingRow({ entry, index, count }: { entry: QueueEntry; index: number;
         </span>
         <Thumbnail videoId={entry.video.videoId} className="w-20" />
         <div className="min-w-0 flex-1">
+          {index === 0 || markMine ? (
+            <p className="flex flex-wrap gap-1">
+              {index === 0 ? (
+                <span data-testid="queue-next-badge">
+                  <Badge tone="primary">{t('player.upNext')}</Badge>
+                </span>
+              ) : null}
+              {markMine ? (
+                <span data-testid="queue-mine-badge">
+                  <Badge tone="success">{t('queue.mine')}</Badge>
+                </span>
+              ) : null}
+            </p>
+          ) : null}
           <p className="gk-clamp-2 font-semibold leading-snug" dir="auto" data-testid="queue-title">
             {title}
           </p>

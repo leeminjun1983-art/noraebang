@@ -1,7 +1,7 @@
 'use client';
 
 import type { SkinDefinition } from '@gk/themes';
-import { Dialog, Icon, cn } from '@gk/ui';
+import { Icon, cn } from '@gk/ui';
 import { useT } from '@/i18n/I18nProvider';
 import { useSkins } from '@/state/config';
 import { usePrefs } from '@/state/prefs';
@@ -54,14 +54,5 @@ export function SkinPicker({ columns = 2 }: { columns?: 1 | 2 }) {
         );
       })}
     </div>
-  );
-}
-
-export function SkinDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const t = useT();
-  return (
-    <Dialog open={open} onClose={onClose} title={t('settings.skin')} closeLabel={t('common.close')} variant="sheet" testId="skin-dialog">
-      <SkinPicker />
-    </Dialog>
   );
 }

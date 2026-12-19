@@ -90,4 +90,39 @@ test.describe('home, Back and the logo [F-M01-06]', () => {
     await expect(page).toHaveURL(/about:blank|^$/);
     expect(pageErrors).toEqual([]);
   });
+
+  test('on a phone the playback buttons carry a short word, the header has language and settings only, and the skin is chosen in the settings [F-M01-07]', async ({ page, pageErrors }) => {
+    await page.goto('/ko/');
+    // Header: language and settings; the skin moved into the settings.
+    await expect(page.getByTestId('open-language')).toBeVisible();
+    await expect(page.getByTestId('open-settings')).toBeVisible();
+    await expect(page.getByTestId('open-skin')).toHaveCount(0);
+    await page.getByTestId('open-settings').click();
+    await expect(page.getByRole('dialog').getByTestId('skin-picker')).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    await search(page, 'amazing grace');
+    await page.getByTestId('search-result').first().getByTestId('play-now').click();
+    await expect(page.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
+    const captions = page.getByTestId('now-playing').getByTestId('player-caption');
+    await expect(captions.filter({ has: page.getByTestId('player-restart') })).toContainText('처음부터');
+    await expect(captions.filter({ has: page.getByTestId('player-toggle') })).toContainText('일시정지');
+    await expect(captions.filter({ has: page.getByTestId('player-next') })).toContainText('다음 곡');
+    // The word is for the eye: the button's name is still its full label.
+    await expect(page.getByTestId('player-next')).toHaveAccessibleName('다음 곡');
+    await page.getByTestId('player-toggle').click();
+    await expect(captions.filter({ has: page.getByTestId('player-toggle') })).toContainText('재생');
+    // Every word fits under its button, inside the screen.
+    for (const box of await captions.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().right))) expect(box).toBeLessThanOrEqual(390);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('wide screens keep the playback buttons as icons [F-M01-07]', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto('/ko/');
+    await search(page, 'amazing grace');
+    await page.getByTestId('search-result').first().getByTestId('play-now').click();
+    await expect(page.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
+    await expect(page.getByTestId('now-playing').getByTestId('player-caption').first().locator('span[aria-hidden]')).toBeHidden();
+  });
 });

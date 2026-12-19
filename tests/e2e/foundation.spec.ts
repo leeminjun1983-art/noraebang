@@ -73,7 +73,9 @@ test.describe('skins [M11]', () => {
     await page.goto('/en/');
     await expect(page.locator('html')).toHaveAttribute('data-skin', 'premium-dark');
     const before = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-    await page.getByTestId('open-skin').click();
+    // The skins are chosen in the settings (D-096): the header keeps language and settings only.
+    await expect(page.getByTestId('open-skin')).toHaveCount(0);
+    await page.getByTestId('open-settings').click();
     await page.getByTestId('skin-option-minimal-light').click();
     await expect(page.locator('html')).toHaveAttribute('data-skin', 'minimal-light');
     const after = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -88,7 +90,7 @@ test.describe('skins [M11]', () => {
     await admin.setSetting('themes.config', { enabled: ['neon-club', 'luxury-gold'], defaultSkin: 'neon-club', overrides: {} });
     await page.goto('/en/');
     await expect(page.locator('html')).toHaveAttribute('data-skin', 'neon-club');
-    await page.getByTestId('open-skin').click();
+    await page.getByTestId('open-settings').click();
     await expect(page.getByTestId('skin-option-neon-club')).toBeVisible();
     await expect(page.getByTestId('skin-option-luxury-gold')).toBeVisible();
     await expect(page.getByTestId('skin-option-premium-dark')).toHaveCount(0);
