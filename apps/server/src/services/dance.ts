@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { coverageOf, coveredShare, DANCE_ERRORS, decodeLearned, encodeLearned, learnedCoverage, LEARNED_LIMITS, parseChoreography, resolveSupport, type Choreography, type ChoreographyCoverage, type DanceInfo, type StoredLearnedDance } from '@gk/dance-coach';
-import { AppError, isVideoId, squashText } from '@gk/shared-types';
+import { coverageOf, coveredShare, DANCE_ERRORS, decodeLearned, encodeLearned, learnedCoverage, LEARNED_LIMITS, parseChoreography, readLearnedQuality, resolveSupport, type LearnedQuality, type Choreography, type ChoreographyCoverage, type DanceInfo, type StoredLearnedDance } from '@gk/dance-coach';
+import { toVideo, type RawVideo } from '@gk/search';
+import { AppError, isVideoId, squashText, type Video } from '@gk/shared-types';
 import type { Db, Queryable } from '../db';
 import type { SettingsService } from './settings';
 
@@ -44,6 +45,8 @@ export interface LearnedSummary {
   /** Share of the frames in which the dancer was seen. */
   coverage: number;
   learnedAt: string;
+  /** How steady the learning was (D-105); null for what was learned before it was measured. */
+  quality: LearnedQuality | null;
 }
 
 /** A song to learn next (D-102): sung often here, with a dance video found and not yet tried. */
@@ -65,7 +68,7 @@ export interface LearnQueue {
 
 export const LEARN_ATTEMPT_STATUSES = ['review', 'skipped'] as const;
 export type LearnAttemptStatus = (typeof LEARN_ATTEMPT_STATUSES)[number];
-export const LEARN_ATTEMPT_REASONS = ['low_coverage', 'no_dancer', 'unplayable', 'too_long', 'operator'] as const;
+export const LEARN_ATTEMPT_REASONS = ['low_coverage', 'unsteady', 'no_dancer', 'unplayable', 'too_long', 'operator'] as const;
 export type LearnAttemptReason = (typeof LEARN_ATTEMPT_REASONS)[number];
 
 export interface LearnAttempt {
@@ -223,11 +226,57 @@ export class DanceService {
     return new Set(rows.map((row) => row.id));
   }
 
-  async learnedList(): Promise<LearnedSummary[]> {
-    const rows = await this.db.query<{ dance_video_id: string; title: string; frames: number; coverage: number; learned_at: Date }>(
-      'SELECT dance_video_id, title, frames, coverage, learned_at FROM learned_choreography ORDER BY learned_at DESC LIMIT 500',
+  /**
+   * D-105 — the songs the coach can dance, for the visitors' list: noraebang videos of the
+   * registered channels (the review engine's catalogue, still online and playable in a player)
+   * that found a dance video that was learned. One video per song (the ordinary backing track of
+   * the best-ranked channel first), the most recently learned first. Nothing is searched.
+   */
+  async learnedSongs(limit = 100): Promise<Video[]> {
+    const rows = await this.db.query<{ video_id: string; title: string; channel_id: string; channel_title: string | null; duration_sec: number | null; song_key: string; version: string; rank: number; learned_at: Date }>(
+      `SELECT DISTINCT ON (r.video_id) r.video_id, r.title, r.channel_id, ch.title AS channel_title, r.duration_sec, r.song_key, r.version, r.rank, l.learned_at
+         FROM dance_video_links k
+         CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(k.candidates) = 'array' THEN k.candidates ELSE '[]'::jsonb END) AS c(item)
+         JOIN learned_choreography l ON l.dance_video_id = c.item->>'videoId'
+         JOIN review_videos r ON r.video_id = k.video_id
+         LEFT JOIN review_channels ch ON ch.channel_id = r.channel_id
+        WHERE r.gone_at IS NULL AND r.embeddable IS NOT FALSE AND r.live = false
+          AND NOT EXISTS (SELECT 1 FROM dance_blocked_videos b WHERE b.video_id = r.video_id)
+        ORDER BY r.video_id, l.learned_at DESC`,
     );
-    return rows.map((row) => ({ danceVideoId: row.dance_video_id, title: row.title, seconds: row.frames / 10, coverage: Math.round(row.coverage * 1000) / 1000, learnedAt: row.learned_at.toISOString() }));
+    const ordered = rows.sort(
+      (a, b) =>
+        b.learned_at.getTime() - a.learned_at.getTime() ||
+        (a.version === 'standard' ? 0 : 1) - (b.version === 'standard' ? 0 : 1) ||
+        a.rank - b.rank ||
+        a.video_id.localeCompare(b.video_id),
+    );
+    const songs = new Set<string>();
+    const out: Video[] = [];
+    for (const row of ordered) {
+      // The same song in several channels or versions: one entry.
+      const song = row.song_key ? row.song_key.split('|').slice(1).join('|') : `video:${row.video_id}`;
+      if (songs.has(song)) continue;
+      songs.add(song);
+      const raw: RawVideo = { videoId: row.video_id, title: row.title, channelId: row.channel_id, channelTitle: row.channel_title ?? '', durationSec: row.duration_sec, embeddable: true, blockedIn: null, allowedIn: null, viewCount: null, live: false };
+      out.push(toVideo(raw, undefined, { trustedChannels: [] }));
+      if (out.length >= limit) break;
+    }
+    return out;
+  }
+
+  async learnedList(): Promise<LearnedSummary[]> {
+    const rows = await this.db.query<{ dance_video_id: string; title: string; frames: number; coverage: number; learned_at: Date; quality: unknown }>(
+      "SELECT dance_video_id, title, frames, coverage, learned_at, data->'quality' AS quality FROM learned_choreography ORDER BY learned_at DESC LIMIT 500",
+    );
+    return rows.map((row) => ({
+      danceVideoId: row.dance_video_id,
+      title: row.title,
+      seconds: row.frames / 10,
+      coverage: Math.round(row.coverage * 1000) / 1000,
+      learnedAt: row.learned_at.toISOString(),
+      quality: readLearnedQuality(row.quality) ?? null,
+    }));
   }
 
   /** Stores (or replaces) what was learned from a dance video. The document is checked and clamped first. */
@@ -248,7 +297,7 @@ export class DanceService {
       [danceVideoId, name, json, dance.frames.length, coverage],
     );
     await this.db.query('DELETE FROM learn_attempts WHERE dance_video_id = $1', [danceVideoId]);
-    return { danceVideoId, title: name, seconds: dance.frames.length / 10, coverage: Math.round(coverage * 1000) / 1000, learnedAt: rows[0]!.learned_at.toISOString() };
+    return { danceVideoId, title: name, seconds: dance.frames.length / 10, coverage: Math.round(coverage * 1000) / 1000, learnedAt: rows[0]!.learned_at.toISOString(), quality: dance.quality ?? null };
   }
 
   /**

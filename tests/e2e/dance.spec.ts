@@ -750,6 +750,46 @@ test.describe('learned choreography [M12 D-104]', () => {
   });
 });
 
+test.describe('songs the coach can dance [M12 D-105]', () => {
+  test('the dance tab lists the learned songs to play or reserve; while a song plays the list folds away [F-M12-19]', async ({ page, admin, request, server, danceAdmin, pageErrors }) => {
+    void danceAdmin; // what this test learns is removed afterwards
+    // A reviewed noraebang channel's song found its dance video, and that dance video was learned.
+    await admin.post('/review/channels', { channel: 'UCfxsamplekar', country: 'KR' });
+    try {
+      const found = await request.get(`${server.url}/api/dance/video?videoId=fxdancekar1`);
+      const dance = ((await found.json()) as { candidates: Array<{ videoId: string }> }).candidates[0]!.videoId;
+      await admin.put(`/dance/learned/${dance}`, { document: learnedDocument(dance) });
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      await presetFakeYouTube(page, { defaultDuration: SONG_SECONDS });
+      await page.goto('/en/');
+      await page.getByTestId('nav-dance').click();
+      await expect(page.getByTestId('dance-idle')).toBeVisible();
+      const list = page.getByTestId('dance-songs');
+      await expect(list).toHaveAttribute('data-status', 'ready');
+      await expect(list.getByRole('heading', { level: 3 }).first()).toContainText('Songs Dance Coach can dance');
+      const songs = list.getByTestId('dance-song');
+      await expect(songs).toHaveCount(1);
+      await expect(songs.first()).toHaveAttribute('data-video-id', 'fxdancekar1');
+      expect(await horizontalOverflow(page)).toBe(0);
+
+      await songs.first().getByTestId('play-now').click();
+      await expect.poll(async () => (await fakePlayerState(page))?.videoId).toBe('fxdancekar1');
+      await page.getByTestId('nav-dance').click();
+      await expect(dancePanel(page)).toHaveAttribute('data-source', 'learned');
+      // Folded while the song plays; opened on demand.
+      const toggle = page.getByTestId('dance-songs-toggle');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.getByTestId('dance-songs-list')).toHaveCount(0);
+      await toggle.click();
+      await expect(page.getByTestId('dance-song')).toHaveCount(1);
+      expect(pageErrors).toEqual([]);
+    } finally {
+      await admin.delete('/review/channels/UCfxsamplekar').catch(() => undefined);
+    }
+  });
+});
+
 roomTest.describe('Dance Coach on the TV [M07]', () => {
   roomTest('a phone remote switches Dance Coach on for the TV and sets its difficulty and character [F-M07-07]', async ({ page: tv, admin, openDevice, pageErrors, deviceErrors }) => {
     // The TV dances learned choreography too (D-104).

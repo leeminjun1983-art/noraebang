@@ -347,6 +347,60 @@ describe('M12 choreography learned from a dance video (D-100, D-101)', () => {
     expect((await songs(VIDEO)).statusCode).toBe(403);
   });
 
+  it('[F-M12-19] everyone sees the songs the coach can dance: one entry per song, playable ones only (D-105)', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    const list = async () => {
+      const response = await s.app.inject({ method: 'GET', url: '/api/dance/songs' });
+      return { status: response.statusCode, songs: response.statusCode === 200 ? (response.json() as { songs: Array<{ videoId: string; title: string; channelTitle: string }> }).songs : [] };
+    };
+    expect(await list()).toEqual({ status: 200, songs: [] });
+    await s.db.query(`INSERT INTO review_channels (channel_id, title, country, added_at) VALUES ('UCky', '노래방 채널', 'KR', now())`);
+    const listed = (videoId: string, songKey: string, version = 'standard', extra = '') =>
+      s.db.query(`INSERT INTO review_videos (video_id, channel_id, title, added_at, checked_at, version, song_key${extra ? ', gone_at' : ''}) VALUES ($1, $2, $3, now(), now(), $4, $5${extra ? ', now()' : ''})`, [
+        videoId,
+        songKey.split('|')[0],
+        `[노래방] ${videoId}`,
+        version,
+        songKey,
+      ]);
+    const linked = (videoId: string, dance: string) =>
+      s.db.query(`INSERT INTO dance_video_links (video_id, candidates, found, looked_up_at) VALUES ($1, $2::jsonb, true, now())`, [
+        videoId,
+        JSON.stringify([{ videoId: dance, title: `Dance ${dance}`, channelTitle: 'Studio', durationSec: 200 }]),
+      ]);
+    await listed('songKY00001', 'UCky|hypeboy|singer');
+    await listed('songTJ00001', 'UCtj|hypeboy|singer'); // the same song in another channel
+    await listed('songKY00002', 'UCky|ditto|singer');
+    await listed('songKY00003', 'UCky|gone|singer', 'standard', 'gone');
+    await listed('songKY00004', 'UCky|other|singer'); // its dance video was not learned
+    for (const [song, dance] of [['songKY00001', 'danceHype01'], ['songTJ00001', 'danceHype01'], ['songKY00002', 'danceDitt01'], ['songKY00003', 'danceGone01'], ['songKY00004', 'danceNone01']] as const) await linked(song, dance);
+    const learn = (dance: string) => {
+      const recorder = new DanceRecorder();
+      for (let i = 0; i < 20; i += 1) recorder.add(5 + i / LEARNED_FPS, [landmarksFromRig(solvePose({ ...STANCE, armRaiseL: 40 + i * 5 }), { aspect: 16 / 9, scale: 0.5 })], 16 / 9);
+      return admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}`, payload: { document: encodeLearned(recorder.finish(dance)!) } });
+    };
+    for (const dance of ['danceHype01', 'danceGone01', 'danceDitt01']) expect((await learn(dance)).statusCode).toBe(200);
+
+    const units = s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id);
+    const shown = await list();
+    expect(shown.status).toBe(200);
+    // Newest learned first; one entry for hypeboy; the removed video is not offered.
+    expect(shown.songs.map((song) => song.videoId)).toEqual(['songKY00002', expect.stringMatching(/^song(KY|TJ)00001$/)]);
+    expect(shown.songs[0]).toMatchObject({ title: '[노래방] songKY00002', channelTitle: '노래방 채널' });
+    expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id)).toBe(units);
+
+    // What was learned now records how steady it was (D-105).
+    const learned = (await admin({ method: 'GET', url: '/api/admin/dance/learned' })).json() as { learned: Array<{ quality: { jitter: number; switchesPerMin: number; unclear: number } | null }> };
+    expect(learned.learned[0]!.quality).toEqual({ jitter: expect.any(Number), switchesPerMin: 0, unclear: 0 });
+
+    // A video switched off is not offered; the list goes with the dance coach.
+    await admin({ method: 'PUT', url: '/api/admin/dance/blocked/songKY00002', payload: { note: 'x' } });
+    expect((await list()).songs.map((song) => song.videoId)).not.toContain('songKY00002');
+    await setSetting(s, 'features', { danceCoach: false });
+    expect((await list()).status).toBe(403);
+  });
+
   it('[F-M12-15] a broken document, a document of another dance video, a wrong id or a visitor without the operator sign-in is refused', async () => {
     const s = await start();
     const admin = await s.admin();
@@ -440,6 +494,9 @@ describe('M12 automatic learning: what to learn next (D-102)', () => {
     expect([401, 403]).toContain((await s.app.inject({ method: 'PUT', url: '/api/admin/dance/learn-attempts/danceAAAA01', payload: { status: 'review', reason: 'no_dancer' } })).statusCode);
     expect((await admin({ method: 'PUT', url: '/api/admin/dance/learn-attempts/danceAAAA01', payload: { status: 'kept', reason: 'no_dancer' } })).statusCode).toBe(400);
     expect((await admin({ method: 'PUT', url: '/api/admin/dance/learn-attempts/danceAAAA01', payload: { status: 'review', reason: 'bored' } })).statusCode).toBe(400);
+    // D-105: a shaky result waits for review.
+    expect((await admin({ method: 'PUT', url: '/api/admin/dance/learn-attempts/danceAAAA01', payload: { status: 'review', reason: 'unsteady' } })).statusCode).toBe(200);
+    expect((await admin({ method: 'DELETE', url: '/api/admin/dance/learn-attempts/danceAAAA01' })).statusCode).toBe(200);
     expect((await admin({ method: 'DELETE', url: '/api/admin/dance/learn-attempts/danceAAAA01' })).statusCode).toBe(404);
   });
 });

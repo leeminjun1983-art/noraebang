@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DOFS, STANCE, solvePose, type Pose } from './rig';
 import { landmarksFromRig, type Landmark } from './scoring';
-import { CentreTracker, DanceRecorder, LEARNED_FPS, decodeLearned, dancersOf, encodeLearned, fitPose, learnedCoverage, learnedPose } from './learned';
+import { CentreTracker, DanceRecorder, LEARNED_FPS, cleanLearned, decodeLearned, dancersOf, encodeLearned, fitPose, jitterOf, learnedCoverage, learnedPose, learnedQualityOk, type LearnedDance } from './learned';
 import { getMove } from './moves';
 import { trackPose, buildTrack } from './motion';
 
@@ -180,5 +180,66 @@ describe('M12 learning choreography from a dance video [F-M12-15]', () => {
     expect(medium.kneeL).toBeLessThan(hard.kneeL);
     // Outside the learned part: nothing to show.
     expect(learnedPose(dance, 10, 'hard')).toBeNull();
+  });
+});
+
+describe('M12 learning steadily from a real video (D-105) [F-M12-18]', () => {
+  const dance = (frames: Array<Pose | null>): LearnedDance => ({ version: 1, fps: LEARNED_FPS, startSec: 0, sourceVideoId: 'abcdefghijk', frames });
+
+  it('a reading that jumps for a frame or two is dropped; a real move of half a second stays', () => {
+    const frames: Pose[] = Array.from({ length: 30 }, (_, i) => ({ ...STANCE, armRaiseL: i >= 15 && i < 22 ? 150 : 20 }));
+    frames[5] = { ...frames[5]!, armRaiseL: 170 };
+    frames[9] = { ...frames[9]!, kneeL: 120 };
+    frames[10] = { ...frames[10]!, kneeL: 120 };
+    const clean = cleanLearned(dance(frames)).frames as Pose[];
+    expect(clean[5]!.armRaiseL).toBe(20);
+    expect(clean[9]!.kneeL).toBe(STANCE.kneeL);
+    expect(clean[18]!.armRaiseL).toBe(150);
+    expect(clean[14]!.armRaiseL).toBe(20);
+    expect(jitterOf(clean)).toBeLessThan(jitterOf(frames));
+  });
+
+  it('the turn stays continuous: no jump across ±180°, no flip to the back for a frame', () => {
+    const turns = [170, 175, -178, -172, 0, -168, -165];
+    const clean = cleanLearned(dance(turns.map((turn) => ({ ...STANCE, turn })))).frames as Pose[];
+    // -178 is 182: the median keeps it next to its neighbours, and the one-frame flip to 0 is gone.
+    expect(Math.abs(clean[4]!.turn)).toBeGreaterThan(160);
+    for (const pose of clean) expect(Math.abs(pose.turn)).toBeLessThanOrEqual(180);
+  });
+
+  it('with a noisy depth reading the recorder still follows the dance closely, and says how steady it was', () => {
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const gauss = () => Math.sqrt(-2 * Math.log(random() + 1e-9)) * Math.cos(2 * Math.PI * random());
+    const truth = Array.from({ length: 120 }, (_, i): Pose => {
+      const t = i / LEARNED_FPS;
+      return { ...STANCE, armRaiseL: 80 + 60 * Math.sin(t * 2), armSwingL: 30 + 30 * Math.sin(t * 1.3), elbowL: 40 + 30 * Math.sin(t * 3), armRaiseR: 60 + 50 * Math.cos(t * 1.7), legLiftL: 20 + 20 * Math.sin(t * 2.5), kneeL: 30 + 25 * Math.sin(t * 2.5), turn: 20 * Math.sin(t * 0.7) };
+    });
+    const recorder = new DanceRecorder();
+    truth.forEach((pose, i) => {
+      const seen = pointsOf(pose).map((p) => ({ ...p, x: p.x + gauss() * 0.003, y: p.y + gauss() * 0.003, z: p.z + gauss() * 0.05 }));
+      recorder.add(i / LEARNED_FPS, [seen], ASPECT);
+    });
+    const learned = recorder.finish('abcdefghijk')!;
+    const keys = ['armRaiseL', 'armSwingL', 'elbowL', 'armRaiseR', 'legLiftL', 'kneeL', 'turn'] as const;
+    let sum = 0;
+    for (let i = 0; i < truth.length; i += 1) for (const key of keys) sum += Math.abs(learned.frames[i]![key] - truth[i]![key]);
+    // Measured: about 14° (it was about 30° before D-105 with this noise).
+    expect(sum / (truth.length * keys.length)).toBeLessThan(20);
+    expect(jitterOf(learned.frames)).toBeLessThan(5);
+    expect(learned.quality).toMatchObject({ switchesPerMin: 0, unclear: 0 });
+    expect(learned.quality!.jitter).toBeGreaterThan(0);
+    // Stored and read back with its quality.
+    expect(decodeLearned(encodeLearned(learned))!.quality).toEqual(learned.quality);
+  });
+
+  it('a result that is too unsteady, follows other dancers too often or hardly sees the dancer is not kept automatically', () => {
+    expect(learnedQualityOk({ jitter: 6, switchesPerMin: 1, unclear: 0.1 })).toBe(true);
+    expect(learnedQualityOk({ jitter: 16, switchesPerMin: 1, unclear: 0.1 })).toBe(false);
+    expect(learnedQualityOk({ jitter: 6, switchesPerMin: 9, unclear: 0.1 })).toBe(false);
+    expect(learnedQualityOk({ jitter: 6, switchesPerMin: 1, unclear: 0.6 })).toBe(false);
+    // Learned before the quality was measured: nothing to hold against it.
+    expect(learnedQualityOk(undefined)).toBe(true);
+    expect(decodeLearned({ ...encodeLearned(dance([STANCE])), quality: { jitter: 'x' } })!.quality).toBeUndefined();
   });
 });

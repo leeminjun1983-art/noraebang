@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { DanceRecorder, DIFFICULTIES, LEARNED_FPS, LEARNED_LIMITS, decodeLearned, encodeLearned, learnedCoverage, learnedPose, solvePose, type Difficulty, type Joint, type LearnedDance, type Pose } from '@gk/dance-coach';
+import { DanceRecorder, DIFFICULTIES, LEARNED_FPS, LEARNED_LIMITS, LEARNED_QUALITY_LIMITS, cleanLearned, decodeLearned, encodeLearned, learnedCoverage, learnedPose, learnedQualityOk, solvePose, type Difficulty, type Joint, type LearnedDance, type LearnedQuality, type Pose } from '@gk/dance-coach';
 import { isAppError, parseYouTubeVideoId } from '@gk/shared-types';
 import { createPlayerController, type PlayerController } from '@gk/youtube-player';
 import { Badge, Button, Notice, Panel } from '@gk/ui';
@@ -19,6 +19,8 @@ interface LearnedSummary {
   seconds: number;
   coverage: number;
   learnedAt: string;
+  /** D-105: how steady the learning was (null: learned before it was measured). */
+  quality: LearnedQuality | null;
 }
 
 interface Candidate {
@@ -41,7 +43,7 @@ interface LearnQueue {
   items: LearnQueueItem[];
   notLookedUp: string[];
 }
-type AttemptReason = 'low_coverage' | 'no_dancer' | 'unplayable' | 'too_long' | 'operator';
+type AttemptReason = 'low_coverage' | 'unsteady' | 'no_dancer' | 'unplayable' | 'too_long' | 'operator';
 interface LearnAttempt {
   danceVideoId: string;
   songVideoId: string;
@@ -387,11 +389,12 @@ export function DanceLearn() {
       if (outcome.kind === 'stopped' || !autoOn.current) break;
       try {
         const coverage = outcome.kind === 'done' && outcome.dance ? learnedCoverage(outcome.dance) : 0;
-        if (outcome.kind === 'done' && outcome.dance && coverage >= AUTO_KEEP_COVERAGE) {
+        // D-105: kept only when the dancer was seen enough and the motion was steady.
+        if (outcome.kind === 'done' && outcome.dance && coverage >= AUTO_KEEP_COVERAGE && learnedQualityOk(outcome.dance.quality)) {
           await adminApi(`/dance/learned/${current.danceVideoId}`, { method: 'PUT', body: { document: encodeLearned(outcome.dance), title: current.title } });
           kept += 1;
         } else {
-          const reason: AttemptReason = outcome.kind === 'unplayable' ? 'unplayable' : outcome.kind === 'too_long' ? 'too_long' : outcome.kind === 'done' && outcome.dance ? 'low_coverage' : 'no_dancer';
+          const reason: AttemptReason = outcome.kind === 'unplayable' ? 'unplayable' : outcome.kind === 'too_long' ? 'too_long' : outcome.kind === 'done' && outcome.dance ? (coverage >= AUTO_KEEP_COVERAGE ? 'unsteady' : 'low_coverage') : 'no_dancer';
           await adminApi(`/dance/learn-attempts/${current.danceVideoId}`, {
             method: 'PUT',
             body: { songVideoId: current.songVideoId, title: current.title, status: 'review', reason, coverage: Math.round(coverage * 1000) / 1000 },
@@ -422,6 +425,8 @@ export function DanceLearn() {
   const reasonText = (reason: AttemptReason): string =>
     reason === 'low_coverage'
       ? tx('댄서가 잘 안 보임', 'Dancer seen too little')
+      : reason === 'unsteady'
+        ? tx('동작이 불안정함', 'Motion unsteady')
       : reason === 'no_dancer'
         ? tx('댄서를 못 찾음', 'No dancer found')
         : reason === 'unplayable'
@@ -467,7 +472,8 @@ export function DanceLearn() {
       const dance = decodeLearned(await response.json());
       if (!dance) return;
       setDanceInput(dance.sourceVideoId);
-      setResult(dance);
+      // Played back cleaned, as the dance coach does (D-105).
+      setResult(cleanLearned(dance));
       setPhase('saved');
       ensurePlayer()?.load(dance.sourceVideoId, { startSeconds: dance.startSec });
     } catch {
@@ -476,6 +482,12 @@ export function DanceLearn() {
   };
 
   const coverage = result ? Math.round(learnedCoverage(result) * 100) : 0;
+  // D-105: the quality figures, with their limits for automatic learning.
+  const qualityText = (quality: LearnedQuality): string =>
+    tx(
+      `떨림 ${quality.jitter}°(기준 ${LEARNED_QUALITY_LIMITS.jitter}° 이하) · 다른 사람으로 바뀜 분당 ${quality.switchesPerMin}회 · 흐리게 보임 ${Math.round(quality.unclear * 100)}%`,
+      `jitter ${quality.jitter}° (limit ${LEARNED_QUALITY_LIMITS.jitter}°) · dancer changed ${quality.switchesPerMin}×/min · unclear ${Math.round(quality.unclear * 100)}%`,
+    );
 
   return (
     <Panel title={tx('안무 익히기 (시험)', 'Learn choreography (trial)')} testId="dance-learn">
@@ -651,6 +663,7 @@ export function DanceLearn() {
           {result ? (
             <span className="text-sm" data-testid="learn-result" data-coverage={coverage}>
               {tx(`${Math.round(result.frames.length / result.fps)}초 분량, 댄서가 보인 비율 ${coverage}%`, `${Math.round(result.frames.length / result.fps)} s, dancer seen ${coverage}% of the time`)}
+              {result.quality ? ` · ${qualityText(result.quality)}` : ''}
             </span>
           ) : null}
         </div>
@@ -720,6 +733,11 @@ export function DanceLearn() {
                 {item.title ? <span>{item.title}</span> : null}
                 <span className="font-mono text-muted">{item.danceVideoId}</span>
                 <Badge tone={item.coverage >= 0.8 ? 'success' : 'warning'}>{Math.round(item.coverage * 100)}%</Badge>
+                <span data-testid="learn-item-quality" data-ok={item.quality ? learnedQualityOk(item.quality) : ''}>
+                  <Badge tone={!item.quality ? 'neutral' : learnedQualityOk(item.quality) ? 'success' : 'warning'}>
+                    {item.quality ? qualityText(item.quality) : tx('품질 측정 전(D-105 이전)', 'Quality not measured (before D-105)')}
+                  </Badge>
+                </span>
                 <span className="text-muted">
                   {Math.round(item.seconds)}
                   {tx('초', ' s')} · {formatDateTime(item.learnedAt, lang)}

@@ -48,6 +48,13 @@ export async function registerDanceRoutes(app: FastifyInstance, ctx: ServerConte
     return reply.header('Cache-Control', 'public, max-age=60').send({ ids: ids.filter((id) => found.has(id)) });
   });
 
+  // D-105: the songs the coach can dance (learned ones), for the list in the dance tab.
+  app.get('/api/dance/songs', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (_req, reply) => {
+    const features = await ctx.settings.get('features');
+    if (!features.danceCoach) throw featureDisabled('danceCoach');
+    return reply.header('Cache-Control', 'public, max-age=120').send({ songs: await ctx.dance.learnedSongs() });
+  });
+
   // The song's choreography video (D-095). Asked only when the visitor turns the video on. The
   // song is named by the karaoke video's id alone: the server reads its title from the provider.
   app.get('/api/dance/video', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {

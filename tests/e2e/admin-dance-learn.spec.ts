@@ -92,6 +92,8 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(learn.getByTestId('learn-message')).toContainText('Saved');
     // Kept for the dance video, so every noraebang video that finds it uses it (D-101).
     await expect(learn.locator(`[data-testid="learn-item"][data-video-id="${DANCE}"]`)).toBeVisible();
+    // How steady the learning was is recorded and shown (D-105): one clear dancer, no switches.
+    await expect(learn.locator(`[data-testid="learn-item"][data-video-id="${DANCE}"]`).getByTestId('learn-item-quality')).toHaveAttribute('data-ok', 'true');
 
     // What every visitor's coach reads: the centre dancer's arms go up and down.
     const served = await request.get(`${server.url}/api/dance/learned?videoId=${DANCE}`);

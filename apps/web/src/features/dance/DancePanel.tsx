@@ -17,6 +17,7 @@ import { usePrefs } from '@/state/prefs';
 import { playingEntry, useSession } from '@/state/session';
 import { useUi } from '@/state/ui';
 import { CameraCoach } from './CameraCoach';
+import { DanceSongs } from './DanceSongs';
 import { DanceStage } from './DanceStage';
 import { DanceVideo } from './DanceVideo';
 import { useDanceSession, type DanceSession } from './use-dance-session';
@@ -326,7 +327,13 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
 
   let body;
   if (!hasSong) {
-    body = <EmptyState icon="dance" title={t('dance.idle.title')} body={t('dance.idle.body')} testId="dance-idle" />;
+    body = (
+      <>
+        <EmptyState icon="dance" title={t('dance.idle.title')} body={t('dance.idle.body')} testId="dance-idle" />
+        {/* D-105: the songs the coach can dance, to start one from here. */}
+        {compact ? null : <DanceSongs />}
+      </>
+    );
   } else if (session.status === 'loading') {
     body = (
       <div className="flex justify-center p-6">
@@ -336,12 +343,15 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
   } else if (!timeline && !learned) {
     // D-104: with "learned only" the coach dances only songs it learned; the others say so.
     body = danceConfig.learnedOnly ? (
-      <EmptyState
-        icon="dance"
-        title={t('dance.support.notLearned')}
-        body={session.status === 'offline' ? t('dance.learned.offline') : t('dance.support.notLearnedNote')}
-        testId="dance-unsupported"
-      />
+      <>
+        <EmptyState
+          icon="dance"
+          title={t('dance.support.notLearned')}
+          body={session.status === 'offline' ? t('dance.learned.offline') : t('dance.support.notLearnedNote')}
+          testId="dance-unsupported"
+        />
+        {compact ? null : <DanceSongs />}
+      </>
     ) : (
       <EmptyState icon="dance" title={t('dance.support.none')} body={t('dance.support.noneNote')} testId="dance-unsupported" />
     );
@@ -502,6 +512,7 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
             </div>
           </div>
         )}
+        {compact || !learned ? null : <DanceSongs folded />}
       </>
     );
   }

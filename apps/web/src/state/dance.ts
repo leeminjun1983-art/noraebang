@@ -6,6 +6,7 @@ import {
   NO_DANCE_INFO,
   addTap,
   changeBpm,
+  cleanLearned,
   decodeLearned,
   emptyProgress,
   markBeat,
@@ -104,7 +105,8 @@ export const useDance = create<DanceState>((set, get) => ({
     try {
       const learned = decodeLearned(await api<unknown>(`/api/dance/learned?videoId=${encodeURIComponent(videoId)}`));
       if (get().videoId !== videoId) return;
-      if (learned) set({ status: 'ready', info, learned });
+      // D-105: cleaned again here, so what was learned before the clean-up was added dances steadily too.
+      if (learned) set({ status: 'ready', info, learned: cleanLearned(learned) });
       else set({ status: 'ready', info: NO_DANCE_INFO });
     } catch {
       if (get().videoId === videoId) set({ status: 'offline', info: unanswered() });
