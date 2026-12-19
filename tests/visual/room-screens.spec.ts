@@ -1,4 +1,5 @@
 import type { Page, TestInfo } from '@playwright/test';
+import { searchBox } from '../support/e2e';
 import { presetFakeYouTube } from '../support/fake-youtube';
 import { auditLayout, captureScreen, PLAYER_EMBED, SCREEN_COMBINATIONS, useSkin, VIEWPORT_NAMES, VIEWPORTS, type ViewportName } from '../support/layout';
 import { expect, joinByCode, openRoomDialog, startTvRoom, test } from '../support/room-pages';
@@ -15,7 +16,7 @@ const SONG_SEC = 3600;
 const toastsGone = (page: Page) => expect(page.getByTestId('toast')).toHaveCount(0);
 
 async function searchFor(page: Page, query: string): Promise<void> {
-  await page.getByTestId('search-input').fill(query);
+  await (await searchBox(page)).fill(query);
   await page.getByTestId('search-input').press('Enter');
   await expect(page.getByTestId('search-results')).toHaveAttribute('data-query', query);
 }

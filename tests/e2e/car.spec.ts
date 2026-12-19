@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, horizontalOverflow, test } from '../support/e2e';
+import { expect, horizontalOverflow, test, searchBox } from '../support/e2e';
 import { fakePlayerState, presetFakeYouTube } from '../support/fake-youtube';
 
 /**
@@ -199,7 +199,7 @@ test.describe('Car mode [M10]', () => {
     await presetFakeYouTube(page, { defaultDuration: 120 });
     await installFakeWakeLock(page, 'grant');
     await page.goto('/en/');
-    await page.getByTestId('search-input').fill('amazing grace');
+    await (await searchBox(page)).fill('amazing grace');
     await page.getByTestId('search-input').press('Enter');
     const card = (title: string) => page.getByTestId('search-result').filter({ has: page.getByTestId('song-title').getByText(title, { exact: true }) });
     await card(GRACE.karaoke).getByTestId('play-now').click();

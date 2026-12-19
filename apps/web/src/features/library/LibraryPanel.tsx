@@ -5,6 +5,7 @@ import { Button, EmptyState, Notice, Segmented, toast } from '@gk/ui';
 import { useT } from '@/i18n/I18nProvider';
 import { SongCard } from '@/components/SongCard';
 import { useLibrary } from '@/state/library';
+import { useUi } from '@/state/ui';
 
 type LibraryView = 'favorites' | 'history';
 
@@ -64,7 +65,8 @@ export function LibraryDataButtons() {
 /** M17 favorites and recently played songs, kept in this browser only. */
 export function LibraryPanel() {
   const t = useT();
-  const [view, setView] = useState<LibraryView>('favorites');
+  const view = useUi((state) => state.libraryView);
+  const setView = (next: LibraryView) => useUi.setState({ libraryView: next });
   const favorites = useLibrary((state) => state.favorites);
   const history = useLibrary((state) => state.history);
   const songs = view === 'favorites' ? favorites : history;

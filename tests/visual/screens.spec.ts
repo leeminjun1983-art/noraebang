@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { SKIN_IDS } from '@gk/themes';
-import { expect, openAdmin, test, type AdminClient } from '../support/e2e';
+import { expect, openAdmin, searchBox, test, type AdminClient } from '../support/e2e';
 import { finishFakeVideo, presetFakeYouTube } from '../support/fake-youtube';
 import { auditLayout, captureScreen, hasVisibleFocus, PLAYER_EMBED, SCREEN_COMBINATIONS, useSkin, VIEWPORT_NAMES, VIEWPORTS, type ViewportName } from '../support/layout';
 import { pauseSong, seekTo, videoIdOf } from '../support/stage';
@@ -32,7 +32,7 @@ const dialog = (opener: string, id: string) => async (page: Page) => {
 const isPhoneLayout = (page: Page) => page.getByTestId('bottom-nav').isVisible();
 
 async function searchFor(page: Page, query: string): Promise<void> {
-  await page.getByTestId('search-input').fill(query);
+  await (await searchBox(page)).fill(query);
   await page.getByTestId('search-input').press('Enter');
   await expect(page.getByTestId('search-results')).toHaveAttribute('data-query', query);
 }
@@ -275,8 +275,8 @@ const SCREENS: Screen[] = [
     open: async (page) => {
       // Searched twice by earlier visitors → offered to everybody, whatever the country.
       for (let i = 0; i < 2; i += 1) await page.request.get('/api/search?q=neon%20skyline&country=US');
-      await page.getByTestId('search-input').click();
-      await page.getByTestId('search-input').pressSequentially('ne', { delay: 30 });
+      await (await searchBox(page)).click();
+      await (await searchBox(page)).pressSequentially('ne', { delay: 30 });
       await expect(page.getByTestId('search-suggestion').first()).toBeVisible();
       // An open list lies over the page like a menu: the box and its list are what is checked.
       return '[data-testid="search-form"]';

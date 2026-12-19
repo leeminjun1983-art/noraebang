@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect, horizontalOverflow, test } from '../support/e2e';
+import { expect, horizontalOverflow, test, searchBox } from '../support/e2e';
 import { fakePlayerState, finishFakeVideo, installFakeYouTube, presetFakeYouTube } from '../support/fake-youtube';
 
 /**
@@ -22,7 +22,7 @@ const PLAYER_TEST = {
 };
 
 async function search(page: Page, query: string): Promise<void> {
-  await page.getByTestId('search-input').fill(query);
+  await (await searchBox(page)).fill(query);
   await page.getByTestId('search-input').press('Enter');
   await expect(page.getByTestId('search-results')).toHaveAttribute('data-query', query);
 }
@@ -240,7 +240,7 @@ test.describe('song search [M02]', () => {
     await expect(page.getByTestId('search-not-configured')).toContainText('Search is not connected yet');
     await expect(page.getByTestId('search-sample')).toHaveCount(0);
 
-    await page.getByTestId('search-input').fill('amazing grace');
+    await (await searchBox(page)).fill('amazing grace');
     await page.getByTestId('search-input').press('Enter');
     await expect(page.getByTestId('search-error')).toHaveAttribute('data-code', 'SEARCH_PROVIDER_NOT_CONFIGURED');
     await expect(page.getByTestId('search-not-configured')).toBeVisible();
@@ -262,7 +262,7 @@ test.describe('song search [M02]', () => {
       const answer = (await (await route.fetch()).json()) as Record<string, unknown>;
       await route.fulfill({ json: { ...answer, partial: true } });
     });
-    await page.getByTestId('search-input').fill('amazing grace');
+    await (await searchBox(page)).fill('amazing grace');
     await page.getByTestId('search-input').press('Enter');
     await expect(page.getByTestId('search-partial')).toContainText('Some results may be missing');
     await expect(card(page, GRACE.karaoke)).toBeVisible();
@@ -278,7 +278,7 @@ test.describe('song search [M02]', () => {
     await page.goto('/en/');
     const quota = { error: { code: 'SEARCH_QUOTA_EXCEEDED', message: 'The daily search quota is used up', module: 'M02', status: 503, retryable: false } };
     await page.route('**/api/search?**', (route) => route.fulfill({ status: 503, json: quota }));
-    await page.getByTestId('search-input').fill('amazing grace');
+    await (await searchBox(page)).fill('amazing grace');
     await page.getByTestId('search-input').press('Enter');
     await expect(page.getByTestId('search-quota')).toContainText('daily search limit');
     await page.unroute('**/api/search?**');
@@ -306,7 +306,7 @@ test.describe('song search [M02]', () => {
     const quota = { error: { code: 'SEARCH_QUOTA_EXCEEDED', message: 'The daily search quota is used up', module: 'M02', status: 503, retryable: false } };
     await page.route('**/api/search?**', (route) => route.fulfill({ status: 503, json: quota }));
     await page.goto('/en/');
-    await page.getByTestId('search-input').fill('amazing grace');
+    await (await searchBox(page)).fill('amazing grace');
     await page.getByTestId('search-input').press('Enter');
     await expect(page.getByTestId('search-quota')).toContainText('daily search limit');
     // The older answer ("search works") arrives now: the quota notice stays.
@@ -335,7 +335,7 @@ test.describe('song search [M02]', () => {
     await expectPlaying(page, PLAYER_TEST.unknownLength);
 
     // A pasted address in the main search box is looked up as a link, not searched as text.
-    await page.getByTestId('search-input').fill('https://www.youtube.com/watch?v=BLOCKEDauto&t=10s');
+    await (await searchBox(page)).fill('https://www.youtube.com/watch?v=BLOCKEDauto&t=10s');
     await page.getByTestId('search-submit').click();
     await expect(page.getByTestId('link-video').getByTestId('song-title')).toHaveText(PLAYER_TEST.autoplayBlocked);
     await page.getByTestId('link-video').getByTestId('reserve').click();
@@ -414,7 +414,7 @@ test.describe('song search [M02]', () => {
     await expect(page.getByTestId('search-off')).toBeVisible();
     await expect(page.getByTestId('quick-search')).toHaveCount(0);
     await expect(page.getByTestId('search-input')).toHaveAttribute('placeholder', 'Paste a YouTube link');
-    await page.getByTestId('search-input').fill('fxnolength1');
+    await (await searchBox(page)).fill('fxnolength1');
     await page.getByTestId('search-submit').click();
     await page.getByTestId('link-video').getByTestId('play-now').click();
     await expectPlaying(page, PLAYER_TEST.unknownLength);

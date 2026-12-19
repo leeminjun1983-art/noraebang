@@ -1,0 +1,256 @@
+/* App intro (D-099), drafted in the design collaboration and reviewed here. Only opacity and transform move. */
+.gk-intro-layer {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  container-type: size;
+  overflow: hidden;
+  isolation: isolate;
+  font-family: system-ui, sans-serif;
+  color: #f4f4f8;
+  text-align: center;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Shown only while the boot script marked a fresh launch; it ends by itself even without JavaScript. */
+html[data-intro] .gk-intro-layer {
+  display: block;
+  cursor: pointer;
+  animation: gk-intro-gone 2400ms linear both;
+}
+@keyframes gk-intro-gone {
+  0%, 99.9% { visibility: visible; }
+  100% { visibility: hidden; }
+}
+.gk-intro-layer svg { display: block; }
+.gk-intro-scene {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 75% 24% at 50% 82%, #6551de75, transparent 94%),
+    radial-gradient(ellipse 84% 34% at 40% 78%, #1d216780, transparent),
+    linear-gradient(#04061f, #090d30 42%, #0b0b29 68%, #15174a 82%, #04061f);
+  animation-name: gk-intro-exit;
+}
+.gk-intro-stars, .gk-intro-lake {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.gk-intro-stars { top: 0; width: 100%; height: 82%; }
+.gk-intro-lake { bottom: 0; width: max(100%, 65cqh); height: 27%; }
+
+/* All positions below share an origin at the centre of the viewport. */
+.gk-intro-stage {
+  --lift: 4.7em;
+  --slide: 0em;
+  font-size: min(calc(100cqw / 19.5), calc(100cqh / 39.2), 24.8px);
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+.gk-intro-hero {
+  position: absolute;
+  left: 0;
+  top: -6.25em;
+  animation-name: gk-intro-arrive;
+}
+.gk-intro-halo {
+  position: absolute;
+  inset: -10.65em -12.65em;
+  background: radial-gradient(ellipse, #0084ffc9 4%, #006eff66 28%, #3749f338 47%, transparent 70%);
+  animation-name: gk-intro-glow;
+}
+.gk-intro-score, .gk-intro-notes {
+  position: absolute;
+  top: -8.35em;
+  left: -13.5em;
+  width: 27em;
+  height: 16.7em;
+}
+.gk-intro-score { animation-name: gk-intro-sweep; }
+.gk-intro-icon {
+  position: absolute;
+  inset: -6.75em;
+  -webkit-mask-image: radial-gradient(circle, black 43%, transparent 70%);
+  mask-image: radial-gradient(circle, black 43%, transparent 70%);
+}
+.gk-intro-icon img { display: block; width: 100%; height: 100%; }
+.gk-intro-chord, .gk-intro-flare {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.gk-intro-chord { animation-name: gk-intro-float; }
+.gk-intro-flare { animation-name: gk-intro-twinkle; }
+.gk-intro-copy {
+  position: absolute;
+  width: 18.5em;
+  left: -9.25em;
+  top: -1.25em;
+}
+.gk-intro-title {
+  margin: 0;
+  font-size: 3.1em;
+  line-height: 1.2;
+  font-weight: 900;
+  letter-spacing: -.055em;
+  padding-left: .055em;
+  -webkit-text-stroke: .024em #f4f4f8;
+  text-shadow: 0 .05em .38em #447bff66;
+  animation-name: gk-intro-title-in;
+}
+.gk-intro-trio {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 1.15em;
+  margin-top: 1.35em;
+}
+.gk-intro-badge {
+  width: 2.7em;
+  height: 2.7em;
+  box-sizing: border-box;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background:
+    radial-gradient(ellipse 85% 55% at 50% -5%, rgb(var(--light) / .29), transparent),
+    linear-gradient(155deg, rgb(var(--light) / .22), rgb(var(--light) / .05) 63%, rgb(var(--light) / .23)),
+    #090c2a;
+  box-shadow: inset 0 0 0 .0675em rgb(var(--light) / .76),
+              inset 0 0 0.55em rgb(var(--light) / .19),
+              0 0 1.05em rgb(var(--light) / .17);
+}
+.gk-intro-badge svg { width: 1.45em; height: 1.45em; }
+.gk-intro-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .4em;
+  animation-name: gk-intro-pop;
+}
+.gk-intro-pick-label {
+  font-size: .72em;
+  font-weight: 700;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+}
+.gk-intro-sing { --light: 255 190 67; color: #ffd166; }
+.gk-intro-dance { --light: 131 99 255; color: #c2abff; }
+.gk-intro-group { --light: 77 163 255; color: #80dfff; }
+.gk-intro-tagline {
+  margin: 1.25em 0 0;
+  font-size: 1em;
+  font-weight: 650;
+  line-height: 1.5;
+  letter-spacing: -.037em;
+  white-space: nowrap;
+  animation-name: gk-intro-words;
+}
+.gk-intro-tagline strong { color: #ffd166; font-weight: 800; }
+.gk-intro-skip {
+  position: absolute;
+  inset: auto 0 0;
+  margin: 0;
+  padding-bottom: max(4.5cqh, env(safe-area-inset-bottom, 0px), 14px);
+  font-size: 13px;
+  letter-spacing: -.015em;
+  line-height: 1.5;
+  color: #b8bdd7;
+  animation-name: gk-intro-dismiss;
+}
+@container (min-aspect-ratio: 13/10) and (max-height: 680px) {
+  .gk-intro-stage {
+    font-size: min(calc(100cqw / 35.5), calc(100cqh / 24.25), 23.4px);
+    --slide: 7.5em;
+    --lift: 0em;
+  }
+  .gk-intro-hero { left: -7.75em; top: -1.3em; }
+  .gk-intro-copy { left: -2em; top: -6.45em; }
+  .gk-intro-score { mask-image: linear-gradient(90deg, black 65%, transparent 84%); }
+}
+
+/* One timeline for playback and review. Only opacity and transform change. */
+.gk-intro-motion {
+  animation-duration: 2400ms;
+  animation-delay: var(--gk-intro-delay, 0ms);
+  animation-play-state: var(--gk-intro-state, running);
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+  animation-iteration-count: 1;
+}
+@keyframes gk-intro-arrive {
+  0%    { opacity: 0; transform: translate(var(--slide), var(--lift)) scale(.54); animation-timing-function: cubic-bezier(.17,.72,.22,1); }
+  24%   { opacity: 1; transform: translate(var(--slide), var(--lift)) scale(1.13); }
+  30%   { opacity: 1; transform: translate(var(--slide), var(--lift)) scale(1.1); animation-timing-function: cubic-bezier(.4,0,.12,1); }
+  46%, 100% { opacity: 1; transform: translate(0, 0) scale(1); }
+}
+@keyframes gk-intro-glow {
+  0% { opacity: .2; transform: scale(.6); }
+  23% { opacity: 1; transform: scale(1.16); }
+  45% { opacity: .78; transform: scale(.96); }
+  66% { opacity: 1; transform: scale(1.07); }
+  100% { opacity: .86; transform: scale(1); }
+}
+@keyframes gk-intro-sweep {
+  0%, 6% { opacity: 0; transform: scale(.5) rotate(12deg); }
+  25% { opacity: 1; transform: scale(1.06) rotate(-2deg); }
+  47%, 100% { opacity: .86; transform: scale(1); }
+}
+@keyframes gk-intro-float {
+  0%, 9% { opacity: 0; transform: translateY(23px) scale(.4) rotate(12deg); }
+  23% { opacity: 1; transform: translateY(-4px) scale(1.09) rotate(-4deg); }
+  40% { transform: translateY(2px) scale(1); }
+  71% { transform: translateY(-6px) rotate(5deg); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+@keyframes gk-intro-twinkle {
+  0%, 11% { opacity: 0; transform: scale(.2) rotate(-30deg); }
+  25%, 62%, 94% { opacity: 1; transform: scale(1); }
+  42%, 80% { opacity: .48; transform: scale(.56) rotate(24deg); }
+  100% { opacity: .85; transform: scale(.9); }
+}
+@keyframes gk-intro-title-in {
+  0%, 33.333% { opacity: 0; transform: translateY(.46em) scale(.9); animation-timing-function: ease-out; }
+  46% { opacity: 1; transform: scale(1.04); }
+  51%, 100% { opacity: 1; transform: scale(1); }
+}
+.gk-intro-pick { animation-duration: 384ms; }
+@keyframes gk-intro-pop {
+  0% { opacity: 0; transform: translateY(0.9em) scale(.46); animation-timing-function: ease-out; }
+  50% { opacity: 1; transform: translateY(-0.35em) scale(1.09); }
+  81.25% { transform: translateY(.05em) scale(.98); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.gk-intro-sing { animation-delay: calc(var(--gk-intro-delay, 0ms) + 960ms); }
+.gk-intro-dance { animation-delay: calc(var(--gk-intro-delay, 0ms) + 1080ms); }
+.gk-intro-group { animation-delay: calc(var(--gk-intro-delay, 0ms) + 1200ms); }
+@keyframes gk-intro-words {
+  0%, 66.666% { opacity: 0; transform: translateY(.6em); animation-timing-function: ease-out; }
+  75%, 100% { opacity: 1; transform: translateY(0); }
+}
+@keyframes gk-intro-exit {
+  0%, 90% { opacity: 1; transform: translateY(0); animation-timing-function: ease-in; }
+  100% { opacity: 0; transform: translateY(-2%); }
+}
+@keyframes gk-intro-dismiss {
+  0%, 90% { opacity: 1; transform: translateY(0); }
+  98% { opacity: 0; transform: translateY(-1%); }
+  99.9% { opacity: 0; transform: translateY(-1%); }
+  100% { opacity: 0; transform: translateY(-105%); }
+}
+/* Reduced motion: the finished picture, still, then gone. */
+@media (prefers-reduced-motion: reduce) {
+  .gk-intro-layer .gk-intro-motion {
+    animation: none;
+  }
+  /* Beats the global reduced-motion rule, which would end it at once: the still picture stays 1.5 s. */
+  html[data-intro] .gk-intro-layer {
+    animation-duration: 1500ms !important;
+  }
+}
+

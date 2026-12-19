@@ -17,6 +17,8 @@ import { RoomButton, RoomStatusBar } from '@/features/room/RoomButton';
 import { RoomRuntime } from '@/features/room/RoomRuntime';
 import { SearchBox } from '@/features/search/SearchBox';
 import { SearchPanel } from '@/features/search/SearchPanel';
+import { AppIntro } from '@/features/intro/AppIntro';
+import { HomeScreen } from './HomeScreen';
 import { HomeShortcuts } from './HomeShortcuts';
 import { AppHeader } from '@/shell/AppHeader';
 import { useConfig, useFeature, useSearchCountry } from '@/state/config';
@@ -27,7 +29,7 @@ import { useRoom } from '@/state/room';
 import { useSearch } from '@/state/search';
 import { openedFresh, playingEntry, syncSessionAcrossTabs, useSession } from '@/state/session';
 import { goHome, startNavHistory } from '@/state/nav-history';
-import { useUi, type BrowseView } from '@/state/ui';
+import { openSearch, useUi, type BrowseView } from '@/state/ui';
 import { LAYOUT_HEIGHTS, usePublishedHeight } from '@/shell/layout';
 import { BottomNav } from './BottomNav';
 
@@ -76,7 +78,14 @@ function BrowsePanel({ browse, withDance }: { browse: BrowseView; withDance: boo
       ) : null}
       <div className={cn(view !== 'search' && 'hidden')}>
         <PanelBoundary name="search">
-          <SearchPanel homeShortcuts={<HomeShortcuts />} />
+          {/* Phones have these on their home screen (D-099); larger screens start on the search. */}
+          <SearchPanel
+            homeShortcuts={
+              <div className="hidden flex-col gap-4 md:flex">
+                <HomeShortcuts />
+              </div>
+            }
+          />
         </PanelBoundary>
       </div>
       {libraryOn ? (
@@ -114,7 +123,8 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
   const danceOn = useFeature('danceCoach') && variant === 'stage';
   const lyricsReady = useLyrics((state) => state.status === 'ready');
   // A panel the operator switched off cannot stay selected.
-  const tab = (chosenTab === 'lyrics' && !lyricsOn) || (chosenTab === 'library' && !libraryOn) || (chosenTab === 'dance' && !danceOn) ? 'search' : chosenTab;
+  // The home screen is the singing phone's own (D-099); a phone remote starts on the search.
+  const tab = (chosenTab === 'lyrics' && !lyricsOn) || (chosenTab === 'library' && !libraryOn) || (chosenTab === 'dance' && !danceOn) || (chosenTab === 'home' && variant !== 'stage') ? 'search' : chosenTab;
   const browse = (chosenBrowse === 'lyrics' && !lyricsOn) || (chosenBrowse === 'library' && !libraryOn) || (chosenBrowse === 'dance' && !danceOn) ? 'search' : chosenBrowse;
   const dance = danceOn && browse === 'dance';
   const playerRef = useRef<HTMLElement>(null);
@@ -130,8 +140,10 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
     if (variant !== 'stage') return stopLibrary;
     // A browser that opened a room comes back to it (as its screen); otherwise it sings alone
     // with the songs saved here. Opened afresh, it starts on home with the last song first in line (D-097).
+    // Asked every time, so the tab gets its mark (no intro after a reload, D-099) even when it resumes a room.
+    const fresh = openedFresh();
     const room = useRoom.getState();
-    if (!(room.init('stage') && room.resume())) useSession.getState().hydrate({ openedFresh: openedFresh() });
+    if (!(room.init('stage') && room.resume())) useSession.getState().hydrate({ openedFresh: fresh });
     const stopSession = syncSessionAcrossTabs();
     return () => {
       stopSession();
@@ -174,7 +186,18 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
       <RoomRuntime kind={variant} />
       {/* Phones: with nothing playing the header (and its search box) stays on top while the page scrolls;
           with a song on screen the video is pinned there instead and the header scrolls away. */}
-      <AppHeader center={<SearchBox videoBelow={variant === 'stage' && playing} />} actions={<RoomButton kind={variant} />} stickyFrom={playing ? 'md' : 'tall'} settingsExtra={<LibraryDataButtons />} onHome={goHome} />
+      <AppHeader
+        center={
+          <div className="gk-header-search">
+            <SearchBox videoBelow={variant === 'stage' && playing} />
+          </div>
+        }
+        actions={
+          <>
+            {variant === 'stage' ? <Button variant="ghost" icon="search" iconOnly className="gk-home-search-button" aria-label={t('nav.search')} data-testid="home-open-search" onClick={() => openSearch()} /> : null}
+            <RoomButton kind={variant} />
+          </>
+        } stickyFrom={playing ? 'md' : 'tall'} settingsExtra={<LibraryDataButtons />} onHome={goHome} />
       {/*
         What needs attention about the connection and the microphones, in one place under the header.
         Without the server the room cannot be reached either, so that single line says it all. Its
@@ -221,7 +244,14 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
             <QueuePanel />
           </PanelBoundary>
         </section>
-        <section className="gk-stage-area gk-stage-area--browse" data-inactive={tab === 'queue' || tab === 'lyrics' || tab === 'dance'} data-side-hidden={browse === 'lyrics'} data-dance-hidden={dance} aria-label={t('nav.browse')}>
+        {variant === 'stage' ? (
+          <section className="gk-stage-area gk-stage-area--home" data-inactive={tab !== 'home'} aria-label={t('nav.home')}>
+            <PanelBoundary name="home">
+              <HomeScreen withDance={danceOn} />
+            </PanelBoundary>
+          </section>
+        ) : null}
+        <section className="gk-stage-area gk-stage-area--browse" data-inactive={tab === 'home' || tab === 'queue' || tab === 'lyrics' || tab === 'dance'} data-side-hidden={browse === 'lyrics'} data-dance-hidden={dance} aria-label={t('nav.browse')}>
           <BrowsePanel browse={browse} withDance={danceOn} />
         </section>
         {dance ? (
@@ -249,7 +279,8 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
           </div>
         ) : null}
       </main>
-      <BottomNav tab={tab} withDance={danceOn} />
+      <BottomNav tab={tab} withDance={danceOn} withHome={variant === 'stage'} />
+      {variant === 'stage' ? <AppIntro /> : null}
     </div>
   );
 }

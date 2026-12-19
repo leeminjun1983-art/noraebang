@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, type RefObject } from 'react';
+import { useCallback, useEffect, useSyncExternalStore, type RefObject } from 'react';
 import media from './layout-media.json';
 
 /**
@@ -17,6 +17,25 @@ export const LAYOUT_MEDIA: Readonly<Record<LayoutMediaName, string>> = media;
 /** Whether a screen-size switch is on now (false where there is no window). */
 export function matchesLayout(name: LayoutMediaName): boolean {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(LAYOUT_MEDIA[name]).matches;
+}
+
+/** The same switch, kept up to date while the screen turns or the window changes size (false before the page runs). */
+export function useLayout(name: LayoutMediaName): boolean {
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => undefined;
+      const query = window.matchMedia(LAYOUT_MEDIA[name]);
+      // Safari 13 only has the older addListener.
+      if (typeof query.addEventListener === 'function') {
+        query.addEventListener('change', changed);
+        return () => query.removeEventListener('change', changed);
+      }
+      query.addListener(changed);
+      return () => query.removeListener(changed);
+    },
+    [name],
+  );
+  return useSyncExternalStore(subscribe, () => matchesLayout(name), () => false);
 }
 
 /**

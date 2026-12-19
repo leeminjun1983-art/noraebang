@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { expect } from './e2e';
+import { expect, searchBox } from './e2e';
 
 /**
  * Steps on the start screen that several browser tests share: search the sample catalog, pick a
@@ -9,7 +9,7 @@ import { expect } from './e2e';
 
 /** Search and wait until the results of exactly this query are on screen. */
 export async function search(page: Page, query: string): Promise<void> {
-  await page.getByTestId('search-input').fill(query);
+  await (await searchBox(page)).fill(query);
   await page.getByTestId('search-input').press('Enter');
   await expect(page.getByTestId('search-results')).toHaveAttribute('data-query', query);
 }

@@ -15,6 +15,7 @@ import {
 } from '@gk/queue';
 import { readJson, writeJson } from '@gk/user-prefs';
 import { browserStore, usePrefs } from './prefs';
+import { OPENED_TAB_KEY } from '@/shell/boot-script';
 
 /**
  * The karaoke session of this page: the reservation queue of `@gk/queue`.
@@ -313,7 +314,7 @@ export function parkedEntry(state: Pick<SessionState, 'queue' | 'parked'>): Queu
 }
 
 /** Kept for the life of a browser tab: set once the app has been shown in it. */
-const OPENED_KEY = 'gk.opened.v1';
+const OPENED_KEY = OPENED_TAB_KEY;
 
 /**
  * Is this the first time the app is shown in this browser tab (launched from its icon, opened in a

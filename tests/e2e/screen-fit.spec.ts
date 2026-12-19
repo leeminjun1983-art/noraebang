@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { LOCALE_CODES } from '@gk/i18n';
+import { searchBox } from '../support/e2e';
 import { expect, joinByCode, startTvRoom, test } from '../support/room-pages';
 
 /**
@@ -11,7 +12,7 @@ import { expect, joinByCode, startTvRoom, test } from '../support/room-pages';
 const PHONE = { viewport: { width: 360, height: 740 }, hasTouch: true };
 
 async function searchFor(page: Page, query: string): Promise<void> {
-  await page.getByTestId('search-input').fill(query);
+  await (await searchBox(page)).fill(query);
   await page.getByTestId('search-input').press('Enter');
   await expect(page.getByTestId('search-results')).toHaveAttribute('data-query', query);
 }
@@ -83,7 +84,7 @@ test.describe('phone', () => {
     await page.goto('/ko/');
     await searchFor(page, 'arirang'); // a recent search to suggest
     // Nothing playing: the list opens over the page as usual.
-    await page.getByTestId('search-input').fill('ari');
+    await (await searchBox(page)).fill('ari');
     await expect(page.getByTestId('search-suggestion').first()).toBeVisible();
     await expect(page.getByTestId('search-suggestions')).toHaveAttribute('data-placement', 'overlay');
     await page.getByTestId('search-input').press('Escape');
@@ -91,8 +92,8 @@ test.describe('phone', () => {
     await page.getByTestId('search-result').first().getByTestId('play-now').click();
     await expect(page.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.getByTestId('search-input').fill('ar');
-    await page.getByTestId('search-input').fill('ari');
+    await (await searchBox(page)).fill('ar');
+    await (await searchBox(page)).fill('ari');
     await expect(page.getByTestId('search-suggestion').first()).toBeVisible();
     await expect(page.getByTestId('search-suggestions')).toHaveAttribute('data-placement', 'inline');
     const screen = await videoOnScreen(page, '[data-testid="search-suggestions"]');
@@ -138,7 +139,7 @@ test.describe('phone', () => {
     const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     await page.goto('/en/');
     const long = 'supercalifragilisticexpialidocioussupercalifragilistic';
-    await page.getByTestId('search-input').fill(long);
+    await (await searchBox(page)).fill(long);
     await page.getByTestId('search-input').press('Enter');
     await expect(page.getByTestId('search-results')).toHaveAttribute('data-query', long);
     expect(await overflow()).toBeLessThanOrEqual(0);
@@ -213,8 +214,8 @@ for (const viewport of [{ width: 768, height: 1024 }, { width: 1280, height: 800
       await searchFor(page, 'arirang');
       await page.getByTestId('search-result').first().getByTestId('play-now').click();
       await expect(page.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
-      await page.getByTestId('search-input').fill('ar');
-      await page.getByTestId('search-input').fill('ari');
+      await (await searchBox(page)).fill('ar');
+      await (await searchBox(page)).fill('ari');
       await expect(page.getByTestId('search-suggestion').first()).toBeVisible();
       await expect(page.getByTestId('search-suggestions')).toHaveAttribute('data-placement', 'inline');
       expect((await videoOnScreen(page, '[data-testid="search-suggestions"]')).covered).toBe(0);

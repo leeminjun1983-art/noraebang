@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, horizontalOverflow, openAdmin, test } from '../support/e2e';
+import { expect, horizontalOverflow, openAdmin, test, searchBox } from '../support/e2e';
 import { card, expectPlaying, search } from '../support/stage';
 
 /**
@@ -286,8 +286,8 @@ for (const size of SIZES) {
         if (/\/api\/search\?/.test(request.url())) searches.push(request.url());
       });
       await page.goto('/en/');
-      await input(page).click();
-      await input(page).pressSequentially('neo', { delay: 40 });
+      await (await searchBox(page)).click();
+      await (await searchBox(page)).pressSequentially('neo', { delay: 40 });
       const list = page.getByTestId('search-suggestions');
       await expect(list).toBeVisible();
       await expect(suggestions(page).first()).toContainText(/neon skyline/i);
@@ -304,7 +304,7 @@ for (const size of SIZES) {
       // Escape closes it; typing opens it again.
       await input(page).press('Escape');
       await expect(list).toBeHidden();
-      await input(page).pressSequentially('n', { delay: 40 });
+      await (await searchBox(page)).pressSequentially('n', { delay: 40 });
       await expect(list).toBeVisible();
 
       // Tap a suggestion: it is searched at once.
@@ -318,7 +318,7 @@ for (const size of SIZES) {
 
       // Keyboard: arrow down marks, Enter searches the marked one. The visitor's own search is now offered first.
       await page.getByTestId('search-clear').click();
-      await input(page).pressSequentially(picked.slice(0, 2).toLowerCase(), { delay: 40 });
+      await (await searchBox(page)).pressSequentially(picked.slice(0, 2).toLowerCase(), { delay: 40 });
       await expect(suggestions(page).first()).toHaveText(picked);
       await input(page).press('ArrowDown');
       await expect(suggestions(page).first()).toHaveAttribute('aria-selected', 'true');
@@ -327,11 +327,11 @@ for (const size of SIZES) {
 
       // Free text still works: Enter without a marked suggestion searches what was typed.
       await page.getByTestId('search-clear').click();
-      await input(page).fill('amazing');
+      await (await searchBox(page)).fill('amazing');
       await input(page).press('Enter');
       await expect(page.getByTestId('search-results')).toHaveAttribute('data-query', 'amazing');
       // A pasted link is looked up, never "suggested".
-      await input(page).fill('https://youtu.be/fxnolength1');
+      await (await searchBox(page)).fill('https://youtu.be/fxnolength1');
       await expect(suggestions(page)).toHaveCount(0);
       expect(pageErrors).toEqual([]);
     });
@@ -344,16 +344,16 @@ for (const size of SIZES) {
       const wanted = /별빛\s*정류장/;
       await page.goto('/ko/');
 
-      await input(page).click();
-      await input(page).pressSequentially(title.slice(0, 2), { delay: 40 });
+      await (await searchBox(page)).click();
+      await (await searchBox(page)).pressSequentially(title.slice(0, 2), { delay: 40 });
       await expect(suggestions(page).filter({ hasText: wanted }).first()).toBeVisible();
 
       await page.getByTestId('search-clear').click();
-      await input(page).pressSequentially(choseong(title).slice(0, 3), { delay: 40 });
+      await (await searchBox(page)).pressSequentially(choseong(title).slice(0, 3), { delay: 40 });
       await expect(suggestions(page).filter({ hasText: wanted }).first()).toBeVisible();
 
       await page.getByTestId('search-clear').click();
-      await input(page).pressSequentially(title.replace(/\s+/g, '').slice(0, 4), { delay: 40 });
+      await (await searchBox(page)).pressSequentially(title.replace(/\s+/g, '').slice(0, 4), { delay: 40 });
       const match = suggestions(page).filter({ hasText: wanted }).first();
       await expect(match).toBeVisible();
       const text = (await match.innerText()).trim();
@@ -363,7 +363,7 @@ for (const size of SIZES) {
       // Searched only once by somebody else: not offered.
       await page.getByTestId('search-clear').click();
       const answered = page.waitForResponse((response) => response.url().includes('/api/search/suggest') && response.url().includes(encodeURIComponent('하늘소')));
-      await input(page).pressSequentially('하늘소', { delay: 40 });
+      await (await searchBox(page)).pressSequentially('하늘소', { delay: 40 });
       await answered;
       await expect(suggestions(page).filter({ hasText: '하늘소리' })).toHaveCount(0);
       expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
@@ -382,7 +382,7 @@ test.describe('what failed is told apart [F-M02-15]', () => {
       await page.goto('/en/');
       const banner = page.getByTestId('server-unreachable-banner');
       await expect(banner).toContainText("Can't reach the noraebang server");
-      await input(page).fill('amazing grace');
+      await (await searchBox(page)).fill('amazing grace');
       await input(page).press('Enter');
       await expect(page.getByTestId('search-error')).toHaveAttribute('data-code', 'NETWORK_ERROR');
       await expect(page.getByTestId('search-error')).toContainText("Can't reach the noraebang server");

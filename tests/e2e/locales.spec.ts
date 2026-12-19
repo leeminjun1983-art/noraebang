@@ -1,5 +1,5 @@
 import { LOCALES } from '@gk/i18n';
-import { expect, horizontalOverflow, test } from '../support/e2e';
+import { expect, horizontalOverflow, searchBox, test } from '../support/e2e';
 import { installFakeYouTube } from '../support/fake-youtube';
 import { boxOf, card, expectPlaying, search } from '../support/stage';
 
@@ -114,7 +114,7 @@ test.describe('right-to-left languages [M01]', () => {
       expect(settings.x + settings.width / 2, 'settings button on the left half').toBeLessThan(width / 2);
 
       // Typed text starts from the right in the search field.
-      const input = page.getByTestId('search-input');
+      const input = await searchBox(page);
       expect(await input.evaluate((el) => getComputedStyle(el).direction)).toBe('rtl');
 
       await search(page, 'amazing grace');

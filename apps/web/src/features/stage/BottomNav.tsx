@@ -6,15 +6,20 @@ import { useLocale, useT } from '@/i18n/I18nProvider';
 import { useFeature } from '@/state/config';
 import { LAYOUT_HEIGHTS, usePublishedHeight } from '@/shell/layout';
 import { useLyrics } from '@/state/lyrics';
+import { useSearch } from '@/state/search';
 import { useSession } from '@/state/session';
 import { goHome } from '@/state/nav-history';
 import { SEARCH_INPUT_ID, useUi, type StageTab } from '@/state/ui';
+
+function clearSearch(): void {
+  if (useSearch.getState().status !== 'idle') useSearch.getState().clear();
+}
 
 /**
  * Bottom tabs of the phone layout (work order §3.1 "하단 탭 중심의 간단한 화면"). Larger screens
  * show every panel at once, so the tabs are hidden there.
  */
-export function BottomNav({ tab, withDance = false }: { tab: StageTab; withDance?: boolean }) {
+export function BottomNav({ tab, withDance = false, withHome = true }: { tab: StageTab; withDance?: boolean; /** A phone remote has no home screen of its own. */ withHome?: boolean }) {
   const t = useT();
   const lang = useLocale();
   const waiting = useSession((state) => state.queue.items.length);
@@ -35,7 +40,8 @@ export function BottomNav({ tab, withDance = false }: { tab: StageTab; withDance
   usePublishedHeight(navRef, LAYOUT_HEIGHTS.bottomNav);
 
   const items: Array<{ id: StageTab; icon: IconName; label: string; badge?: number; dot?: string }> = [
-    { id: 'search', icon: 'home', label: t('nav.home') },
+    ...(withHome ? [{ id: 'home' as const, icon: 'home' as const, label: t('nav.home') }] : []),
+    { id: 'search', icon: 'search', label: t('nav.search') },
     { id: 'queue', icon: 'queue', label: t('nav.queue'), badge: waiting },
     ...(lyricsOn ? [{ id: 'lyrics' as const, icon: 'lyrics' as const, label: t('nav.lyrics'), dot: lyricsReady && tab !== 'lyrics' ? t('nav.lyrics.available') : undefined }] : []),
     ...(withDance ? [{ id: 'dance' as const, icon: 'dance' as const, label: t('nav.dance.short') }] : []),
@@ -54,10 +60,11 @@ export function BottomNav({ tab, withDance = false }: { tab: StageTab; withDance
                 aria-current={active ? 'page' : undefined}
                 data-testid={`nav-${item.id}`}
                 onClick={() => {
-                  // "Home" again while already on it: the home view (results cleared), search box ready to type.
-                  // From another tab it comes back to the search as it was left.
+                  // "Search" from another tab comes back to the search as it was left; pressed again it
+                  // starts a new one (results cleared, the box ready to type). "Home" is the home screen (D-099).
                   const again = item.id === 'search' && active;
-                  if (again) goHome();
+                  if (item.id === 'home') goHome();
+                  else if (again) clearSearch();
                   else useUi.getState().show(item.id);
                   // Each tab starts at its top; the video (when there is one) stays on screen.
                   window.scrollTo({ top: 0 });

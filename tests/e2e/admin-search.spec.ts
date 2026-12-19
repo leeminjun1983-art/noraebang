@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, openAdmin, test, type AdminSession } from '../support/e2e';
+import { expect, openAdmin, test, type AdminSession, searchBox } from '../support/e2e';
 
 /**
  * Search settings in the dashboard (work order §4.4, §17): provider status, ranking / exclusion
@@ -20,7 +20,7 @@ async function openSearchSettings(page: Page, session: AdminSession): Promise<vo
 
 async function userSearch(page: Page, query: string): Promise<string[]> {
   await page.goto('/en/');
-  await page.getByTestId('search-input').fill(query);
+  await (await searchBox(page)).fill(query);
   await page.getByTestId('search-input').press('Enter');
   await expect(page.getByTestId('search-results')).toHaveAttribute('data-query', query);
   return page.getByTestId('search-result').getByTestId('song-title').allTextContents();

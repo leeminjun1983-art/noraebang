@@ -45,6 +45,37 @@
   grid-area: browse;
 }
 
+/*
+ * The phone's home screen (D-099). Larger screens show every panel at once and start on the search,
+ * so it exists on phones only.
+ */
+.gk-stage-area--home {
+  grid-area: browse;
+}
+.gk-home-hero {
+  background: linear-gradient(135deg, rgb(var(--gk-color-primary) / 0.45), rgb(var(--gk-color-surface)) 70%);
+}
+@media (--gk-tablet-up) {
+  .gk-stage-area--home {
+    display: none;
+  }
+}
+/* On home the header shows a magnifier instead of the search box: no field, no keyboard. */
+@media (--gk-phone) {
+  .gk-app[data-tab='home'] .gk-header-search,
+  .gk-app[data-tab='home'] .gk-app-header div:has(> .gk-header-search) {
+    display: none;
+  }
+}
+.gk-app:not([data-tab='home']) .gk-home-search-button {
+  display: none;
+}
+@media (--gk-tablet-up) {
+  .gk-home-search-button {
+    display: none;
+  }
+}
+
 /* ---- phones -------------------------------------------------------------------------------- */
 @media (--gk-phone) {
   /* One panel at a time; the others stay mounted (their scroll position and input are kept). */

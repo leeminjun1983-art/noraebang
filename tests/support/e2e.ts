@@ -4,7 +4,7 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { test as base, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { test as base, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { installFakeYouTube } from './fake-youtube';
 
 export const E2E_ADMIN_PASSWORD = 'e2e-admin-password-123';
@@ -262,4 +262,14 @@ export async function loginToAdmin(page: Page): Promise<void> {
   await page.getByTestId('admin-password').fill(E2E_ADMIN_PASSWORD);
   await page.getByTestId('admin-login').click();
   await expect(page.getByTestId('status-server')).toBeVisible();
+}
+
+/**
+ * The search box. A phone opens on its home screen, which has none (D-099): the search tab is
+ * opened first, as a person would. Elsewhere the box is already there and nothing changes.
+ */
+export async function searchBox(page: Page): Promise<Locator> {
+  const input = page.getByTestId('search-input');
+  if (!(await input.isVisible()) && (await page.getByTestId('nav-search').isVisible())) await page.getByTestId('nav-search').click();
+  return input;
 }

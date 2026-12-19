@@ -21,6 +21,12 @@ interface NavEntry {
 
 const KEY = 'gkNav';
 
+/**
+ * Set by "Home" while search results are open: home takes the results' place in the history
+ * instead of adding a step, so Back does not show an emptied results screen (D-099).
+ */
+let homeReplacesResults = false;
+
 const entryOf = (state: unknown): NavEntry | null => {
   const value = state && typeof state === 'object' ? (state as Record<string, unknown>)[KEY] : undefined;
   return value && typeof value === 'object' ? (value as NavEntry) : null;
@@ -45,7 +51,7 @@ export function startNavHistory(): () => void {
   let applying = false;
 
   const stopBack = setBackHandler((state) => {
-    const entry = entryOf(state) ?? { tab: 'search' as StageTab, results: false };
+    const entry = entryOf(state) ?? { tab: 'home' as StageTab, results: false };
     applying = true;
     try {
       if (useUi.getState().tab !== entry.tab) useUi.getState().show(entry.tab);
@@ -58,7 +64,9 @@ export function startNavHistory(): () => void {
 
   const stopUi = useUi.subscribe((state, previous) => {
     if (applying || state.tab === previous.tab) return;
-    write(snapshot(), 'push');
+    const replace = homeReplacesResults && entryOf(window.history.state)?.forResults === true;
+    homeReplacesResults = false;
+    write(snapshot(), replace ? 'replace' : 'push');
   });
 
   const stopSearch = useSearch.subscribe((state, previous) => {
@@ -84,9 +92,14 @@ export function startNavHistory(): () => void {
   };
 }
 
-/** "Home" (the logo, or the home tab again): the start content at the top of the page. */
+/**
+ * "Home" (the logo, or the home tab again): the phone's home screen (D-099) at the top of the page,
+ * with no search results left open behind it. Larger screens show the start content of the search.
+ */
 export function goHome(): void {
-  useUi.getState().show('search');
+  homeReplacesResults = useSearch.getState().status !== 'idle' && useUi.getState().tab !== 'home';
+  useUi.getState().show('home');
+  homeReplacesResults = false;
   if (useSearch.getState().status !== 'idle') useSearch.getState().clear();
   window.scrollTo({ top: 0 });
 }

@@ -12,6 +12,7 @@ import { useConfig, useFeature, useSearchCountry } from '@/state/config';
 import { useLibrary } from '@/state/library';
 import { usePrefs } from '@/state/prefs';
 import { LINK_INVALID, useSearch } from '@/state/search';
+import { useLayout } from '@/shell/layout';
 import { LINK_INPUT_ID, SEARCH_INPUT_ID, focusField } from '@/state/ui';
 import { AdSlot } from '@/components/AdSlot';
 import { PlayReserveButtons, SongCard, songTitle, useSongActions } from '@/components/SongCard';
@@ -211,10 +212,6 @@ function HomeContent({ onSearch, shortcuts }: { onSearch: (query: string) => voi
 
   return (
     <>
-      <div className="md:hidden" data-testid="home-welcome">
-        <p className="font-display text-2xl font-bold">{t('home.welcome')}</p>
-        <p className="text-muted">{t('app.tagline')}</p>
-      </div>
       {shortcuts}
 
       {searchOn && home.quickSearches.length > 0 ? (
@@ -388,6 +385,8 @@ export function SearchPanel({ homeShortcuts }: { homeShortcuts?: ReactNode } = {
   const searchOn = useFeature('search');
   const linkOn = useFeature('addByLink');
   const status = useSearch((state) => state.status);
+  // Phones show the start screen's promotion on their home screen (D-099).
+  const phone = useLayout('phone');
   const onSearch = (query: string) => void useSearch.getState().search(query, country);
 
   // A different search country re-orders (and may change) the results: search again.
@@ -405,7 +404,7 @@ export function SearchPanel({ homeShortcuts }: { homeShortcuts?: ReactNode } = {
       <LinkResult />
       {status === 'idle' ? <HomeContent onSearch={onSearch} shortcuts={homeShortcuts} /> : <Results onSearch={onSearch} />}
       {/* M15: a space of its own below the songs — never between a song and its buttons. */}
-      {status === 'idle' ? <AdSlot slot="home" /> : status === 'done' ? <AdSlot slot="search" /> : null}
+      {status === 'idle' ? phone ? null : <AdSlot slot="home" /> : status === 'done' ? <AdSlot slot="search" /> : null}
       {linkOn ? <AddByLink /> : null}
       {searchOn ? <SearchCountry /> : null}
       <div className="flex flex-col gap-1 text-xs text-muted">
