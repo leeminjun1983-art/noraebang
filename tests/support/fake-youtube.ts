@@ -21,7 +21,7 @@ export const FAKE_YOUTUBE_SCRIPT = String.raw`
   if (window.YT && window.YT.Player) return;
   var State = { UNSTARTED: -1, ENDED: 0, PLAYING: 1, PAUSED: 2, BUFFERING: 3, CUED: 5 };
   var preset = window.__gkFakeYTPreset || {};
-  var registry = { players: [], durations: preset.durations || {}, defaultDuration: preset.defaultDuration || 8, log: [] };
+  var registry = { players: [], secondary: [], durations: preset.durations || {}, defaultDuration: preset.defaultDuration || 8, log: [] };
 
   function Player(target, options) {
     var self = this;
@@ -32,22 +32,28 @@ export const FAKE_YOUTUBE_SCRIPT = String.raw`
     this.time = 0;
     this.rate = 1;
     this.volume = 100;
-    this.muted = false;
+    // A player created muted is the silent choreography video beside the karaoke video (D-095):
+    // it is listed apart, so that "the player" of a test stays the karaoke one.
+    this.secondary = !!(options && options.playerVars && options.playerVars.mute);
+    this.muted = this.secondary;
     this.destroyed = false;
     this.userActivated = false;
     this.timer = null;
     this.lastTick = 0;
     var host = typeof target === 'string' ? document.getElementById(target) : target;
     var frame = document.createElement('div');
-    frame.setAttribute('data-testid', 'fake-youtube-player');
+    frame.setAttribute('data-testid', this.secondary ? 'fake-youtube-player-secondary' : 'fake-youtube-player');
     frame.setAttribute('data-fake-youtube', '1');
     frame.style.cssText = 'width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#000;color:#9aa;font:14px sans-serif;';
     frame.id = host && host.id ? host.id : '';
     if (host && host.parentNode) host.parentNode.replaceChild(frame, host);
     this.frame = frame;
     frame.addEventListener('click', function () { self.userActivated = true; });
-    registry.players.push(this);
-    registry.current = this;
+    if (this.secondary) registry.secondary.push(this);
+    else {
+      registry.players.push(this);
+      registry.current = this;
+    }
     setTimeout(function () {
       if (self.destroyed) return;
       self.render();
@@ -160,6 +166,8 @@ export const FAKE_YOUTUBE_SCRIPT = String.raw`
     if (this.frame && this.frame.parentNode) this.frame.parentNode.removeChild(this.frame);
     var index = registry.players.indexOf(this);
     if (index >= 0) registry.players.splice(index, 1);
+    var second = registry.secondary.indexOf(this);
+    if (second >= 0) registry.secondary.splice(second, 1);
     if (registry.current === this) registry.current = registry.players[registry.players.length - 1] || null;
   };
 
@@ -176,6 +184,19 @@ export const FAKE_YOUTUBE_SCRIPT = String.raw`
     if (p && !p.destroyed) p.fire('onError', { target: p, data: code });
   };
   registry.seek = function (seconds) { var p = registry.current; if (p) p.seekTo(seconds); };
+  /** The silent second player (choreography video): what it shows, and "the visitor presses its play button". */
+  registry.secondarySnapshot = function () {
+    var p = registry.secondary[registry.secondary.length - 1];
+    return p && !p.destroyed ? { videoId: p.videoId, state: p.state, time: p.time, rate: p.rate, muted: p.muted, players: registry.secondary.length } : null;
+  };
+  registry.playSecondary = function () {
+    var p = registry.secondary[registry.secondary.length - 1];
+    if (p && !p.destroyed) p.playVideo();
+  };
+  registry.pauseSecondary = function () {
+    var p = registry.secondary[registry.secondary.length - 1];
+    if (p && !p.destroyed) p.pauseVideo();
+  };
   registry.snapshot = function () {
     var p = registry.current;
     return p && !p.destroyed ? { videoId: p.videoId, state: p.state, time: p.time, rate: p.rate, players: registry.players.length } : null;
@@ -225,6 +246,27 @@ export async function presetFakeYouTube(page: Page, preset: { defaultDuration?: 
   await page.addInitScript((value) => {
     (window as unknown as { __gkFakeYTPreset?: unknown }).__gkFakeYTPreset = value;
   }, preset);
+}
+
+/** The choreography video's player (D-095), or null when there is none. */
+export async function secondaryPlayerState(page: Page): Promise<{ videoId: string; state: number; time: number; rate: number; muted: boolean; players: number } | null> {
+  return page.evaluate(() => (window as unknown as { __gkFakeYT?: { secondarySnapshot: () => unknown } }).__gkFakeYT?.secondarySnapshot() ?? null) as Promise<{
+    videoId: string;
+    state: number;
+    time: number;
+    rate: number;
+    muted: boolean;
+    players: number;
+  } | null>;
+}
+
+/** The visitor presses play / pause on the choreography video's own controls. */
+export async function pressSecondary(page: Page, action: 'play' | 'pause'): Promise<void> {
+  await page.evaluate((what) => {
+    const fake = (window as unknown as { __gkFakeYT?: { playSecondary: () => void; pauseSecondary: () => void } }).__gkFakeYT;
+    if (what === 'play') fake?.playSecondary();
+    else fake?.pauseSecondary();
+  }, action);
 }
 
 /** Read the fake player's state from the page (null when no player exists). */

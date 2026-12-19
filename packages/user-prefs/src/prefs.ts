@@ -30,6 +30,8 @@ export interface DancePrefs {
   mirror: boolean;
   /** Practice speed multiplier (0.5 – 1.25). */
   speed: number;
+  /** Show the song's choreography video instead of the coach character (D-095). */
+  video: boolean;
 }
 
 export interface UserPrefs {
@@ -54,7 +56,7 @@ export const DEFAULT_PREFS: UserPrefs = Object.freeze({
   nickname: '',
   preferredVersion: 'standard',
   lyrics: Object.freeze({ mode: 'both', fontScale: 1, lineHeight: 1.5, bgOpacity: 0.85, highlightColor: null, pronScale: 0.8, target: null }),
-  dance: Object.freeze({ difficulty: 'easy', characterId: null, mirror: true, speed: 1 }),
+  dance: Object.freeze({ difficulty: 'easy', characterId: null, mirror: true, speed: 1, video: false }),
 }) as UserPrefs;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -101,6 +103,7 @@ export function sanitizePrefs(raw: unknown): UserPrefs {
       characterId: str(dance.characterId, 40),
       mirror: typeof dance.mirror === 'boolean' ? dance.mirror : d.dance.mirror,
       speed: num(dance.speed, 0.5, 1.25, d.dance.speed),
+      video: typeof dance.video === 'boolean' ? dance.video : d.dance.video,
     },
   };
 }
@@ -125,6 +128,7 @@ export function resetPrefs(store: KeyValueStore): UserPrefs {
   store.removeItem(STORAGE_KEYS.skinMirror);
   store.removeItem(STORAGE_KEYS.localeMirror);
   store.removeItem(STORAGE_KEYS.danceTempos);
+  store.removeItem(STORAGE_KEYS.danceVideoOffsets);
   return sanitizePrefs(undefined);
 }
 
@@ -177,6 +181,38 @@ export function loadDanceTempos(store: KeyValueStore): Record<string, SavedTempo
     out[videoId] = { bpm, firstBeatSec };
   }
   return out;
+}
+
+const MAX_VIDEO_OFFSETS = 300;
+const VIDEO_PAIR = /^[A-Za-z0-9_-]{6,32}>[A-Za-z0-9_-]{6,32}$/;
+/** Largest shift between a karaoke video and its choreography video, in seconds. */
+export const DANCE_VIDEO_OFFSET_MAX = 120;
+
+/**
+ * How far the choreography video is ahead of the karaoke video, per pair "karaoke>dance", in
+ * seconds (this browser only, D-095).
+ */
+export function loadDanceVideoOffsets(store: KeyValueStore): Record<string, number> {
+  const raw = readJson(store, STORAGE_KEYS.danceVideoOffsets);
+  const out: Record<string, number> = {};
+  if (!isRecord(raw)) return out;
+  for (const [pair, value] of Object.entries(raw)) {
+    if (!VIDEO_PAIR.test(pair) || typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > DANCE_VIDEO_OFFSET_MAX) continue;
+    out[pair] = value;
+  }
+  return out;
+}
+
+/** Remember the shift of a pair (0 forgets it). The most recent pairs are kept. */
+export function saveDanceVideoOffset(store: KeyValueStore, karaokeId: string, danceId: string, offsetSec: number): Record<string, number> {
+  const all = loadDanceVideoOffsets(store);
+  const pair = `${karaokeId}>${danceId}`;
+  delete all[pair];
+  const value = Math.round(Math.max(-DANCE_VIDEO_OFFSET_MAX, Math.min(DANCE_VIDEO_OFFSET_MAX, offsetSec)) * 100) / 100;
+  if (value !== 0 && VIDEO_PAIR.test(pair)) all[pair] = value;
+  const next = Object.fromEntries(Object.entries(all).slice(-MAX_VIDEO_OFFSETS));
+  writeJson(store, STORAGE_KEYS.danceVideoOffsets, next);
+  return next;
 }
 
 /** Remember the tempo of a video (null forgets it). The most recent videos are kept. */

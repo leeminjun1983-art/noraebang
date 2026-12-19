@@ -8,6 +8,7 @@ export interface YTPlayerVars {
   origin?: string;
   hl?: string;
   start?: number;
+  mute?: 0 | 1;
 }
 
 export interface YTPlayerOptions {
@@ -25,6 +26,7 @@ export interface YTPlayerOptions {
 
 export interface YTPlayer {
   loadVideoById(options: { videoId: string; startSeconds?: number }): void;
+  cueVideoById?(options: { videoId: string; startSeconds?: number }): void;
   playVideo(): void;
   pauseVideo(): void;
   stopVideo(): void;
@@ -36,6 +38,8 @@ export interface YTPlayer {
   setPlaybackRate(rate: number): void;
   getPlaybackRate(): number;
   getAvailablePlaybackRates(): number[];
+  mute?(): void;
+  isMuted?(): boolean;
   getIframe?(): HTMLElement;
   destroy(): void;
 }

@@ -266,6 +266,20 @@ const SINGER_SONGS: readonly FixtureVideo[] = [
 ];
 
 /**
+ * A made-up song with dance practice videos, for the dance coach's choreography video (D-095).
+ * The most viewed one is refused by the player, so the next one has to be tried.
+ */
+const dance = (videoId: string, title: string, extra: Partial<FixtureVideo> = {}): FixtureVideo =>
+  special(videoId, title, { channelId: 'UCfxneoncomet', channelTitle: 'Neon Comet Official [sample]', durationSec: 214, viewCount: 4000, searchText: 'starlit steps neon comet', ...extra });
+
+const DANCE_VIDEO_SONG: readonly FixtureVideo[] = [
+  dance('fxdancekar1', 'Starlit Steps - Neon Comet (Karaoke Version)', { channelId: 'UCfxsamplekar', channelTitle: 'Sample Karaoke Studio', durationSec: 208, viewCount: 9000 }),
+  dance('ERR150dance', 'Neon Comet - Starlit Steps Dance Practice', { viewCount: 90_000 }),
+  dance('fxdancepr01', 'Neon Comet - Starlit Steps Dance Practice (Fix ver.)', { viewCount: 60_000 }),
+  dance('fxdancetut1', 'Starlit Steps Dance Tutorial (Slow Mirrored)', { channelId: 'UCfxdanceclas', channelTitle: 'Dance Class [sample]', durationSec: 600, viewCount: 30_000 }),
+];
+
+/**
  * Entries for exercising failure handling. The ids starting with ERR / BLOCKED are understood by
  * the test double of the YouTube player (tests/support/fake-youtube.ts).
  */
@@ -288,6 +302,7 @@ export const FIXTURE_SPECIAL_VIDEOS: readonly FixtureVideo[] = [
   ...REFUSED_SONG,
   ...VERSIONED_SONG,
   ...SINGER_SONGS,
+  ...DANCE_VIDEO_SONG,
 ];
 
 export const FIXTURE_VIDEOS: readonly FixtureVideo[] = [...buildCatalog(), ...FIXTURE_SPECIAL_VIDEOS];

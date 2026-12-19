@@ -8,10 +8,11 @@ import { initialPlayerState, reducePlayerState, type PlayerEvent, type PlayerSta
  * Parameters of the embedded player. The native controls stay on and nothing of the player is
  * hidden or covered (YouTube API terms; work order §5.2).
  */
-export function buildPlayerVars(input: { origin: string; locale?: string; startSeconds?: number }): YTPlayerVars {
-  const vars: YTPlayerVars = { autoplay: 1, controls: 1, playsinline: 1, rel: 0, enablejsapi: 1, origin: input.origin };
+export function buildPlayerVars(input: { origin: string; locale?: string; startSeconds?: number; mute?: boolean; autoplay?: boolean }): YTPlayerVars {
+  const vars: YTPlayerVars = { autoplay: input.autoplay === false ? 0 : 1, controls: 1, playsinline: 1, rel: 0, enablejsapi: 1, origin: input.origin };
   if (input.locale) vars.hl = input.locale;
   if (input.startSeconds && input.startSeconds > 0) vars.start = Math.floor(input.startSeconds);
+  if (input.mute) vars.mute = 1;
   return vars;
 }
 
@@ -31,6 +32,16 @@ export interface PlayerControllerOptions {
   autoplayCheckMs?: number;
   /** Injected for tests; defaults to the official loader. */
   loadApi?: () => Promise<YTNamespace>;
+  /**
+   * A player that starts silent (the choreography video beside the karaoke video, D-095): muted when
+   * it is ready and when it loads a video. The visitor can still turn the sound on with its controls.
+   */
+  muted?: boolean;
+  /**
+   * False for a player the visitor starts with its own play button (the choreography video): a
+   * video is only cued, never started by the app on loading. Default true.
+   */
+  autoplay?: boolean;
 }
 
 export interface PlayerController {
@@ -65,6 +76,7 @@ export interface PlayerController {
 export function createPlayerController(options: PlayerControllerOptions): PlayerController {
   const loadApi = options.loadApi ?? (() => loadYouTubeApi());
   const autoplayCheckMs = options.autoplayCheckMs ?? 3500;
+  const autoplay = options.autoplay !== false;
   let state = initialPlayerState();
   let player: YTPlayer | null = null;
   let playerReady = false;
@@ -114,8 +126,13 @@ export function createPlayerController(options: PlayerControllerOptions): Player
   const startWanted = () => {
     if (!player || !playerReady || !wanted) return;
     try {
-      player.loadVideoById({ videoId: wanted.videoId, startSeconds: wanted.startSeconds });
-      armAutoplayTimer();
+      if (autoplay) {
+        player.loadVideoById({ videoId: wanted.videoId, startSeconds: wanted.startSeconds });
+        armAutoplayTimer();
+      } else if (player.cueVideoById) player.cueVideoById({ videoId: wanted.videoId, startSeconds: wanted.startSeconds });
+      // A player that cannot only prepare a video is never asked to play one on its own.
+      else dispatch({ type: 'yt-error', code: null });
+      mute();
     } catch {
       dispatch({ type: 'yt-error', code: null });
     }
@@ -130,14 +147,15 @@ export function createPlayerController(options: PlayerControllerOptions): Player
       width: '100%',
       height: '100%',
       videoId: first.videoId,
-      playerVars: buildPlayerVars({ origin: options.container.ownerDocument.defaultView?.location.origin ?? '', locale: options.locale, startSeconds: first.startSeconds }),
+      playerVars: buildPlayerVars({ origin: options.container.ownerDocument.defaultView?.location.origin ?? '', locale: options.locale, startSeconds: first.startSeconds, mute: options.muted, autoplay }),
       events: {
         onReady: () => {
           if (destroyed) return;
           playerReady = true;
+          mute();
           // Another song may have been requested while the player was starting.
           if (wanted && wanted !== first) startWanted();
-          else armAutoplayTimer();
+          else if (autoplay) armAutoplayTimer();
         },
         onStateChange: (event) => {
           if (destroyed || !isCurrent(event.target)) return;
@@ -177,6 +195,13 @@ export function createPlayerController(options: PlayerControllerOptions): Player
         if (!destroyed) dispatch({ type: 'api-failed' });
       },
     );
+  };
+
+  const mute = () => {
+    if (!options.muted) return;
+    safely(undefined, (p) => {
+      if (!p.isMuted?.()) p.mute?.();
+    });
   };
 
   const play = () => {

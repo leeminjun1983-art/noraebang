@@ -1,15 +1,16 @@
 'use client';
 
 import './dance.css';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { DIFFICULTIES, MOVES, TAPS_NEEDED, beatAt, summarizeProgress, type Difficulty, type TimelineMove, type TimelineSection } from '@gk/dance-coach';
 import { resolveCharacter, type StageNotice } from '@gk/dance-characters';
 import type { MessageKey } from '@gk/i18n';
 import { Badge, Button, EmptyState, Icon, Notice, Segmented, SelectField, Spinner, Switch, cn } from '@gk/ui';
-import { useT } from '@/i18n/I18nProvider';
+import { useLocale, useT } from '@/i18n/I18nProvider';
 import { useActiveLine } from '@/lib/use-active-line';
-import { useConfig, useFeature, useSkins } from '@/state/config';
+import { useConfig, useFeature, useSearchCountry, useSkins } from '@/state/config';
 import { useDance } from '@/state/dance';
+import { useDanceVideo, type DanceVideoStatus } from '@/state/dance-video';
 import { useLyrics } from '@/state/lyrics';
 import { usePlayer } from '@/state/player';
 import { usePrefs } from '@/state/prefs';
@@ -17,6 +18,7 @@ import { useSession } from '@/state/session';
 import { useUi } from '@/state/ui';
 import { CameraCoach } from './CameraCoach';
 import { DanceStage } from './DanceStage';
+import { DanceVideo } from './DanceVideo';
 import { useDanceSession, type DanceSession } from './use-dance-session';
 
 const SUPPORT_TONE = { full: 'success', partial: 'primary', basic: 'neutral', none: 'warning' } as const;
@@ -25,6 +27,13 @@ const NOTICE_TEXT: Record<StageNotice | 'unavailable', MessageKey> = {
   engine: 'dance.webglFallback',
   slow: 'dance.notice.slow',
   unavailable: 'dance.character.unavailable',
+};
+
+/** Why the choreography video is not shown (the coach character is shown instead). */
+const VIDEO_NOTICE: Partial<Record<DanceVideoStatus, MessageKey>> = {
+  none: 'dance.video.none',
+  busy: 'dance.video.busy',
+  offline: 'dance.video.offline',
 };
 
 type Translator = ReturnType<typeof useT>;
@@ -234,9 +243,20 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
   const t = useT();
   const session = useDanceSession(true);
   const prefs = usePrefs((state) => state.prefs.dance);
+  // The same country as search (chosen, or estimated): videos blocked there are not offered.
+  const { country } = useSearchCountry(useLocale());
   const updateDance = usePrefs((state) => state.updateDance);
   const danceConfig = useConfig((state) => state.config.dance);
   const cameraOn = useFeature('cameraAnalysis');
+  const videoFeature = useFeature('danceVideo');
+  // The choreography video (D-095): phones and computers; the TV keeps the character.
+  const videoOn = !compact && videoFeature && prefs.video;
+  const videoStatus = useDanceVideo((state) => state.status);
+  const videoCandidate = useDanceVideo((state) => (state.status === 'ready' && state.forVideoId === session.videoId ? (state.candidates[state.index] ?? null) : null));
+  useEffect(() => useDanceVideo.getState().hydrate(), []);
+  useEffect(() => {
+    void useDanceVideo.getState().load(videoOn ? session.videoId : null, country);
+  }, [videoOn, session.videoId, country]);
   const { activeId: skinId } = useSkins();
   const hasSong = useSession((state) => state.queue.current !== null);
   const [stageNotice, setStageNotice] = useState<StageNotice | null>(null);
@@ -305,33 +325,44 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
     );
     body = (
       <>
-        <div className="gk-dance-main">
-          <DanceStage
-            spec={resolved.spec}
-            mirror={prefs.mirror}
-            prefer3d={danceConfig.prefer3d}
-            frame={session.frame}
-            skinId={skinId}
-            onNotice={setStageNotice}
-            label={t('dance.stage.label', { character: t.raw(`dance.character.${resolved.spec.id}`, undefined, resolved.spec.id), move: current.name || t('dance.move.idle') })}
-          />
-          <div className="flex flex-col gap-1 px-3 py-2" data-testid="dance-guide" aria-live="off">
-            <p className="flex items-center gap-2">
-              <CountDots count={live.count} playing={live.playing} />
-              <span className="min-w-0 truncate font-display text-lg font-bold" data-testid="dance-move-name">
-                {current.name || t('dance.move.idle')}
-              </span>
-            </p>
-            {/* What to do, in words (work order §14.3 "동작별 안내"). */}
-            <p className="text-sm" data-testid="dance-move-guide">
-              {current.guide || t('dance.guide.idle')}
-            </p>
-            {upcoming.name ? (
-              <p className="truncate text-sm text-muted" data-testid="dance-next-move">
-                {t('dance.nextMove')}: {upcoming.name}
+        <div className="gk-dance-main" data-view={videoOn && videoCandidate ? 'video' : 'coach'}>
+          {videoOn && videoCandidate && session.videoId ? (
+            // One player per video: a late event of a refused video can never reach the next one.
+            <DanceVideo
+              key={`${session.videoId}>${videoCandidate.videoId}`}
+              karaokeVideoId={session.videoId}
+              danceVideoId={videoCandidate.videoId}
+            />
+          ) : (
+            <DanceStage
+              spec={resolved.spec}
+              mirror={prefs.mirror}
+              prefer3d={danceConfig.prefer3d}
+              frame={session.frame}
+              skinId={skinId}
+              onNotice={setStageNotice}
+              label={t('dance.stage.label', { character: t.raw(`dance.character.${resolved.spec.id}`, undefined, resolved.spec.id), move: current.name || t('dance.move.idle') })}
+            />
+          )}
+          {videoOn && videoCandidate ? null : (
+            <div className="flex flex-col gap-1 px-3 py-2" data-testid="dance-guide" aria-live="off">
+              <p className="flex items-center gap-2">
+                <CountDots count={live.count} playing={live.playing} />
+                <span className="min-w-0 truncate font-display text-lg font-bold" data-testid="dance-move-name">
+                  {current.name || t('dance.move.idle')}
+                </span>
               </p>
-            ) : null}
-          </div>
+              {/* What to do, in words (work order §14.3 "동작별 안내"). */}
+              <p className="text-sm" data-testid="dance-move-guide">
+                {current.guide || t('dance.guide.idle')}
+              </p>
+              {upcoming.name ? (
+                <p className="truncate text-sm text-muted" data-testid="dance-next-move">
+                  {t('dance.nextMove')}: {upcoming.name}
+                </p>
+              ) : null}
+            </div>
+          )}
           <LyricsStrip />
         </div>
 
@@ -340,7 +371,12 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
             {t('dance.offline')}
           </Notice>
         ) : null}
-        {notice ? (
+        {videoOn && VIDEO_NOTICE[videoStatus] ? (
+          <Notice tone="info" quiet className="mx-3" testId="dance-video-notice">
+            <span data-reason={videoStatus}>{t(VIDEO_NOTICE[videoStatus])}</span>
+          </Notice>
+        ) : null}
+        {notice && !(videoOn && videoCandidate) ? (
           <Notice tone="info" quiet className="mx-3" testId="dance-notice">
             <span data-notice={notice}>{t(NOTICE_TEXT[notice])}</span>
           </Notice>
@@ -378,6 +414,9 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
                   {t.raw(`dance.difficulty.${prefs.difficulty}Desc`)}
                 </p>
               </div>
+              {videoFeature ? (
+                <Switch checked={prefs.video} onChange={(video) => updateDance({ video })} label={t('dance.video')} description={t('dance.video.desc')} testId="dance-video-toggle" />
+              ) : null}
               {character}
               <Switch checked={prefs.mirror} onChange={(mirror) => updateDance({ mirror })} label={t('dance.mirror')} description={t('dance.mirror.desc')} testId="dance-mirror" />
               <div className="flex flex-col gap-1.5">

@@ -14,7 +14,7 @@ import {
   panelNumber,
   test,
 } from '../support/dance';
-import { fakePlayerState, installFakeYouTube, presetFakeYouTube } from '../support/fake-youtube';
+import { fakePlayerState, installFakeYouTube, presetFakeYouTube, pressSecondary, secondaryPlayerState } from '../support/fake-youtube';
 import { TV_VIEWPORT, joinByLink, startTvRoom, test as roomTest } from '../support/room-pages';
 import { boxOf, card, expectPlaying, overlap, pauseSong, playSong, search, seekTo, videoIdOf } from '../support/stage';
 
@@ -341,6 +341,101 @@ test.describe('Dance Coach [M12]', () => {
     await playSong(page, DANCE_SONG.query, DANCE_SONG.title);
     await expect(page.getByTestId('dance-toggle')).toHaveCount(0);
     expect((await request.get(`${server.url}/api/dance?videoId=dQw4w9WgXcQ`)).status()).toBe(403);
+  });
+});
+
+test.describe('choreography video [M12 D-095]', () => {
+  const STARLIT = { query: 'starlit steps', title: 'Starlit Steps - Neon Comet (Karaoke Version)' };
+  const near = (a: number, b: number, within = 0.6) => Math.abs(a - b) <= within;
+
+  test('the song\'s dance video is shown muted in its own player, starts only when the visitor plays it, then follows the song [F-M12-14]', async ({ page, pageErrors }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openDance(page, { song: STARLIT });
+    await page.getByTestId('dance-video-toggle').click();
+    const video = page.getByTestId('dance-video');
+
+    // The most viewed dance video is refused by its owner: the next one is shown instead.
+    await expect(video).toHaveAttribute('data-video-id', 'fxdancepr01');
+    await expect(page.getByTestId('dance-guide')).toHaveCount(0);
+    const frame = page.getByTestId('fake-youtube-player-secondary');
+    await expect(frame).toHaveAttribute('data-video-id', 'fxdancepr01');
+    // Its own player, at least 200 × 200 px, beside the karaoke video and never over it.
+    const box = await boxOf(frame);
+    expect(box.width).toBeGreaterThanOrEqual(200);
+    expect(box.height).toBeGreaterThanOrEqual(200);
+    expect(overlap(box, await boxOf(page.getByTestId('player-frame')))).toBe(false);
+    // The karaoke video is still "the" player and plays; the dance video is muted and waits for the visitor.
+    expect((await fakePlayerState(page))?.videoId).toBe('fxdancekar1');
+    const waiting = await secondaryPlayerState(page);
+    expect(waiting).toMatchObject({ videoId: 'fxdancepr01', muted: true, players: 1 });
+    expect(waiting?.state).not.toBe(1);
+    await page.waitForTimeout(600);
+    expect((await secondaryPlayerState(page))?.state).not.toBe(1);
+    await expect(page.getByTestId('dance-video-hint')).toContainText('Press play');
+
+    // The visitor presses play on the dance video: it jumps to where the song is and follows it.
+    await pressSecondary(page, 'play');
+    await expect(video).toHaveAttribute('data-following', 'true');
+    await expect.poll(async () => near((await secondaryPlayerState(page))!.time, (await fakePlayerState(page))!.time), { timeout: 5000 }).toBe(true);
+
+    // Pausing the song pauses the dance video; playing it plays the dance video again.
+    await pauseSong(page);
+    await expect.poll(async () => (await secondaryPlayerState(page))?.state, { timeout: 5000 }).toBe(2);
+    await page.getByTestId('player-toggle').click();
+    await expect.poll(async () => (await secondaryPlayerState(page))?.state, { timeout: 5000 }).toBe(1);
+
+    // A jump in the song is followed.
+    await seekTo(page, 60);
+    await expect.poll(async () => near((await secondaryPlayerState(page))!.time, (await fakePlayerState(page))!.time), { timeout: 5000 }).toBe(true);
+    expect((await secondaryPlayerState(page))!.time).toBeGreaterThan(55);
+
+    // The visitor shifts the dance by one second (kept for this song on this device).
+    await page.getByTestId('dance-video-later-1').click();
+    await expect(page.getByTestId('dance-video-shift-value')).toHaveText('+1.0 s');
+    await expect.poll(async () => near((await secondaryPlayerState(page))!.time, (await fakePlayerState(page))!.time + 1), { timeout: 5000 }).toBe(true);
+    const saved = await page.evaluate(() => localStorage.getItem('gk.danceVideoOffsets.v1'));
+    expect(JSON.parse(saved ?? '{}')).toEqual({ 'fxdancekar1>fxdancepr01': 1 });
+
+    // Pausing the dance video itself stops the following; the song plays on.
+    await pressSecondary(page, 'pause');
+    await expect(video).toHaveAttribute('data-following', 'false');
+    await page.waitForTimeout(600);
+    expect((await secondaryPlayerState(page))?.state).toBe(2);
+    await expectPlaying(page, STARLIT.title);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('a song without a dance video keeps the character and says why; the operator can switch the video off [F-M12-14]', async ({ page, admin, request, server, pageErrors }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openDance(page);
+    await page.getByTestId('dance-video-toggle').click();
+    await expect(page.getByTestId('dance-video-notice').locator('[data-reason]')).toHaveAttribute('data-reason', 'none');
+    await expect(danceStage(page)).toBeVisible();
+    await expect(page.getByTestId('dance-video')).toHaveCount(0);
+    expect(await secondaryPlayerState(page)).toBeNull();
+
+    const features = (await (await request.get(`${server.url}/api/config`)).json()) as { features: Record<string, boolean> };
+    await admin.setSetting('features', { ...features.features, danceVideo: false });
+    await page.reload();
+    await playSong(page, DANCE_SONG.query, DANCE_SONG.title);
+    await page.getByTestId('dance-toggle').click();
+    await expect(dancePanel(page)).toHaveAttribute('data-status', /ready|offline/);
+    await expect(page.getByTestId('dance-video-toggle')).toHaveCount(0);
+    await expect(danceStage(page)).toBeVisible();
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('on a phone the dance video keeps YouTube\'s minimum size [F-M12-14]', async ({ page, pageErrors }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await openDance(page, { song: STARLIT });
+    await page.getByTestId('dance-video-toggle').click();
+    const frame = page.getByTestId('fake-youtube-player-secondary');
+    await expect(frame).toHaveAttribute('data-video-id', 'fxdancepr01');
+    const box = await boxOf(frame);
+    expect(box.width).toBeGreaterThanOrEqual(200);
+    expect(box.height).toBeGreaterThanOrEqual(200);
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    expect(pageErrors).toEqual([]);
   });
 });
 

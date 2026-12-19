@@ -17,6 +17,8 @@ export const DEFAULT_FEATURES = {
   pronunciationSuggestions: true,
   /** M12/M13 Dance Coach. */
   danceCoach: true,
+  /** M12 choreography video: the song's dance practice video in a second YouTube player (D-095). */
+  danceVideo: true,
   /** §16 optional camera motion analysis (on-device only). */
   cameraAnalysis: true,
   /** M09 experimental phone microphone. */

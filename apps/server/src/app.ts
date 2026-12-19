@@ -28,6 +28,7 @@ import { AliasService } from './services/aliases';
 import { ApiUsageService } from './services/api-usage';
 import { ErrorLogService } from './services/error-log';
 import { DanceService } from './services/dance';
+import { DanceVideoService } from './services/dance-video';
 import { LyricsService } from './services/lyrics';
 import { PlaybackService } from './services/playback';
 import { ReviewService } from './services/review';
@@ -183,6 +184,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
       },
     }),
     dance: new DanceService(db, settings),
+    danceVideo: new DanceVideoService(db, search),
   };
   await ctx.apiUsage.warmUp();
   // Expired search answers are removed at start and on a timer, not only while people search.
@@ -194,6 +196,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   // Playback reports and stored searches are read at start and old ones removed on a timer.
   const stopPlaybackMaintenance = ctx.playback.startMaintenance((error) => app.log.warn({ err: error }, 'playback report clean-up failed'));
   const stopSuggestMaintenance = ctx.suggest.startMaintenance((error) => app.log.warn({ err: error }, 'search suggestion clean-up failed'));
+  const stopDanceVideoMaintenance = ctx.danceVideo.startMaintenance((error) => app.log.warn({ err: error }, 'dance video clean-up failed'));
   // The review engine reads its channels at start (a sleeping server wakes up as a new process) and hourly.
   await ctx.review.load().catch((error: unknown) => app.log.warn({ err: error }, 'review data could not be read at start'));
   await ctx.aliases.load().catch((error: unknown) => app.log.warn({ err: error }, 'artist aliases could not be read at start'));
@@ -202,6 +205,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     stopReviewMaintenance();
     stopPlaybackMaintenance();
     stopSuggestMaintenance();
+    stopDanceVideoMaintenance();
   });
 
   // ---- Security middleware --------------------------------------------------------------

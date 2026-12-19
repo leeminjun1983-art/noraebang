@@ -186,3 +186,64 @@ describe('M12 dance coach API', () => {
     expect((await config()).dance.defaultBpm).toBe(120);
   });
 });
+
+describe('M12 choreography video API (D-095)', () => {
+  const videoOf = async (s: TestServer, videoId: string) => {
+    const response = await s.app.inject({ method: 'GET', url: `/api/dance/video?videoId=${videoId}` });
+    return { status: response.statusCode, body: response.json() as { candidates: Array<{ videoId: string; title: string }>; reason: string | null } & ErrorBody };
+  };
+  const units = (s: TestServer) => s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id);
+
+  it('[F-M12-14] finds the dance practice videos of the song once, then answers from what it found', async () => {
+    const s = await start();
+    const first = await videoOf(s, 'fxdancekar1');
+    expect(first.status).toBe(200);
+    expect(first.body.reason).toBeNull();
+    // The tutorial is left out; the refused one stays a candidate until a player reports it.
+    expect(first.body.candidates.map((c) => c.videoId)).toEqual(['ERR150dance', 'fxdancepr01']);
+    const spent = units(s);
+    expect(spent).toBeGreaterThan(0);
+    const again = await videoOf(s, 'fxdancekar1');
+    expect(again.body).toEqual(first.body);
+    expect(units(s)).toBe(spent);
+    // Nothing about the visitor is kept: only the karaoke video and what was found.
+    const rows = await s.db.query<{ video_id: string }>('SELECT * FROM dance_video_links');
+    expect(rows.map((row) => Object.keys(row).sort())).toEqual([['candidates', 'found', 'looked_up_at', 'video_id']]);
+  });
+
+  it('[F-M12-14] a song without a dance video says so, and a link older than 30 days is looked up again', async () => {
+    const s = await start();
+    const none = await videoOf(s, 'fxversion01');
+    expect(none.status).toBe(200);
+    expect(none.body).toEqual({ candidates: [], reason: 'no_match' });
+    await videoOf(s, 'fxdancekar1');
+    await s.db.query("UPDATE dance_video_links SET looked_up_at = now() - interval '31 days' WHERE video_id = 'fxdancekar1'");
+    expect(await s.ctx.danceVideo.prune()).toBe(1);
+    expect((await videoOf(s, 'fxdancekar1')).body.candidates.length).toBe(2);
+  });
+
+  it('[F-M12-14] made-up video ids cannot use up the quota: the feature has its own daily limit', async () => {
+    const s = await start();
+    const { DANCE_TITLE_LOOKUPS_PER_DAY } = await import('../../apps/server/src/services/dance-video');
+    for (let i = 0; i < DANCE_TITLE_LOOKUPS_PER_DAY; i += 1) {
+      const id = `nosuchvid${String(i).padStart(2, '0')}`;
+      await s.ctx.danceVideo.forVideo(id, null).catch(() => undefined);
+    }
+    const spent = units(s);
+    const answer = await videoOf(s, 'fxdancekar1');
+    expect(answer.status).toBe(200);
+    expect(answer.body).toEqual({ candidates: [], reason: 'busy' });
+    expect(units(s)).toBe(spent);
+  });
+
+  it('[F-M12-14] the video is looked up by id only, and is switched off with the dance coach or on its own', async () => {
+    const s = await start();
+    expect((await s.app.inject({ method: 'GET', url: '/api/dance/video?videoId=bad%20id' })).statusCode).toBe(400);
+    expect((await s.app.inject({ method: 'GET', url: '/api/dance/video?q=anything' })).statusCode).toBe(400);
+    const features = (await s.app.inject({ method: 'GET', url: '/api/config' })).json() as PublicConfig;
+    expect((await setSetting(s, 'features', { ...features.features, danceVideo: false })).statusCode).toBe(200);
+    expect((await videoOf(s, 'fxdancekar1')).status).toBe(403);
+    expect((await setSetting(s, 'features', { ...features.features, danceVideo: true, danceCoach: false })).statusCode).toBe(200);
+    expect((await videoOf(s, 'fxdancekar1')).status).toBe(403);
+  });
+});

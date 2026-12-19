@@ -87,3 +87,15 @@
 .gk-dance-panel--compact .gk-dance-stage {
   height: clamp(12rem, 36vh, 28rem);
 }
+
+/*
+ * The choreography video (D-094): an unmodified YouTube player of its own, never covered, at least
+ * 200 × 200 px (YouTube's minimum) — on a narrow phone it is taller than 16:9 rather than smaller.
+ */
+.gk-dance-video {
+  width: 100%;
+  min-width: 200px;
+  aspect-ratio: 16 / 9;
+  min-height: 200px;
+  background: #000;
+}

@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import {
+  danceVideoQuery,
   exclusionReason,
+  pickDanceVideos,
   isNotASong,
   songFit,
   groupVersions,
@@ -287,10 +289,10 @@ export class SearchService {
    * One provider call behind the cache. Returns 'budget' when the call was not made because the
    * daily budget is used up; throws an AppError when the provider is unavailable or failed.
    */
-  private async cachedCall(endpoint: string, params: unknown, rules: SearchRules, cost: number, call: () => Promise<ProviderResult>): Promise<StepResult | 'budget'> {
+  private async cachedCall(endpoint: string, params: unknown, rules: SearchRules, cost: number, call: () => Promise<ProviderResult>, admit?: () => boolean, useCache = true): Promise<StepResult | 'budget'> {
     const { provider, apiUsage, now } = this.deps;
     const key = this.cacheKey(endpoint, params);
-    const ttlMs = rules.cacheTtlHours * 3_600_000;
+    const ttlMs = useCache ? rules.cacheTtlHours * 3_600_000 : 0;
     if (ttlMs > 0) {
       const hit = await this.readCache(key);
       if (hit) return { videos: hit, cached: true };
@@ -301,6 +303,7 @@ export class SearchService {
     if (!provider.configured) throw this.notConfigured();
     if (this.paused && this.paused.until > now()) throw this.paused.reason === 'quota_exceeded' ? this.quotaExceeded() : this.notConfigured();
     if (apiUsage.unitsToday(provider.id) + cost > rules.dailyUnitBudget) return 'budget';
+    if (admit && !admit()) return 'budget';
 
     const request = (async () => {
       const result = await call();
@@ -455,12 +458,12 @@ export class SearchService {
   }
 
   /** Look up one video for "add by link" (work order §4.2). */
-  async video(videoId: string, country: string | null): Promise<VideoLookup> {
+  async video(videoId: string, country: string | null, options: { admit?: () => boolean; linkFallback?: boolean } = {}): Promise<VideoLookup> {
     const { rules, profiles } = await this.config();
     const profile = profileFor(country, profiles);
     let answer: RawVideo[] | null = null;
     try {
-      const result = await this.cachedCall('videos', { id: videoId }, rules, this.deps.provider.cost.videos, () => this.deps.provider.videos([videoId]));
+      const result = await this.cachedCall('videos', { id: videoId }, rules, this.deps.provider.cost.videos, () => this.deps.provider.videos([videoId]), options.admit);
       if (result !== 'budget') answer = result.videos;
     } catch {
       answer = null; // provider unavailable: the link can still be added, the player decides
@@ -472,9 +475,51 @@ export class SearchService {
       const reason = exclusionReason(raw, { country, rules: hardRulesOnly(rules) });
       return { video: toVideo(raw, profile, rules, this.playbackOf(raw, country, rules)), known: true, playable: reason === null, reason };
     }
-    const label = await this.labelByLink(videoId);
+    const label = options.linkFallback === false ? null : await this.labelByLink(videoId);
     const raw: RawVideo = { videoId, title: label?.title ?? '', channelId: '', channelTitle: label?.channelTitle ?? '', durationSec: null, embeddable: null, blockedIn: null, allowedIn: null, viewCount: null, live: false };
     return { video: toVideo(raw, profile, rules, this.playbackOf(raw, country, rules)), known: false, playable: true, reason: null };
+  }
+
+  /**
+   * Dance practice videos of the song a karaoke video plays (M12 choreography video, D-095). The
+   * song is read from the provider's title of that video, never from the visitor, and found with
+   * one search behind the usual guards. `admit` is asked before every call that costs quota (the
+   * dance feature's own daily limits). The search is not kept in the search cache: the caller keeps
+   * what it found and knows when it was fetched (YouTube allows 30 days). Region and playback
+   * reports are not applied here — see `danceVideoAllowed`, applied whenever candidates are served.
+   * Throws when the provider is unavailable.
+   */
+  async danceVideos(request: { videoId: string; admit: (kind: 'title' | 'search') => boolean }): Promise<{ videos: RawVideo[]; reason: 'unknown_song' | 'budget' | 'limit' | null }> {
+    const { rules } = await this.config();
+    let limited = false;
+    const admit = (kind: 'title' | 'search') => () => {
+      limited = !request.admit(kind);
+      return !limited;
+    };
+    // No "add by link" label fallback: a song is only looked for with the provider's own title.
+    const lookup = await this.video(request.videoId, null, { admit: admit('title'), linkFallback: false });
+    const song = { songTitle: lookup.video.songTitle, artist: lookup.video.artist, durationSec: lookup.video.durationSec };
+    const query = danceVideoQuery(song);
+    // Without the provider's title the song is not known yet: "not now", not "no such song".
+    if (!query) return { videos: [], reason: lookup.known ? 'unknown_song' : limited ? 'limit' : 'budget' };
+    const max = 15;
+    const result = await this.cachedCall('dance-search', { q: query.toLowerCase(), max }, rules, this.deps.provider.cost.search, () => this.deps.provider.search({ query, regionCode: null, maxResults: max }), admit('search'), false);
+    if (result === 'budget') return { videos: [], reason: limited ? 'limit' : 'budget' };
+    const videos = pickDanceVideos(result.videos, song, {
+      karaokeVideoId: request.videoId,
+      excluded: (video) => exclusionReason(video, { country: null, rules: hardRulesOnly(rules) }) !== null,
+      playback: (video) => this.playbackOf(video, null, rules),
+      // Kept for every country: some may be blocked where a visitor is (three are shown).
+      max: 8,
+    });
+    return { videos, reason: null };
+  }
+
+  /** Whether a choreography video may be offered to a visitor in this country, as far as is known now. */
+  async danceVideoAllowed(video: RawVideo, country: string | null): Promise<boolean> {
+    const { rules } = await this.config();
+    const where = country && /^[A-Za-z]{2}$/.test(country) ? country.toUpperCase() : null;
+    return exclusionReason(video, { country: where, rules: hardRulesOnly(rules) }) === null && this.playbackOf(video, where, rules) !== 'blocked';
   }
 
   /**

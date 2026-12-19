@@ -204,7 +204,7 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 - `@gk/dance-characters`: `definitions.ts`(외형 데이터 5종, 운영자 목록), `figure.ts`(외형 + 관절 위치 → 도형 목록), `render3d.ts`(Three.js)·`render2d.ts`(캔버스)가 같은 도형 목록을 그림, `stage.ts`(3D → 2D → 기본 댄서 순서의 대체).
 - 외형(캐릭터)과 동작 데이터는 분리되어 있고, 모든 캐릭터가 같은 뼈대와 동작 인터페이스를 씁니다.
 - 화면(`apps/web/src/features/dance`): `use-dance-session.ts`가 공식 플레이어의 위치를 읽어 박자를 계산하고(`seekTo`, `setPlaybackRate`만 사용), `DancePanel`이 캐릭터·동작 설명·조작을 보여 줍니다. 캐릭터는 영상 옆 영역에 그리며 플레이어를 덮지 않습니다.
-- 서버: `GET /api/dance?videoId=`(지원 상태와 등록 안무), 관리자 API `/api/admin/dance/*`(안무 등록·수정·삭제·검사, 영상별 끄기), 설정 `dance.config`.
+- 서버: `GET /api/dance?videoId=`(지원 상태와 등록 안무), `GET /api/dance/video?videoId=`(노래의 안무 영상 후보, D-095; 표 `dance_video_links`에 28일 사용, 29일에 삭제), 관리자 API `/api/admin/dance/*`(안무 등록·수정·삭제·검사, 영상별 끄기), 설정 `dance.config`.
 
 ### M15 광고·홍보 (`@gk/advertising`)
 - 의존성 없는 순수 로직: 영역 목록(`home`·`search`·`queue`), 설정 정리(`sanitizeAdsConfig`), 안전한 링크 검사, 영역에 보여 줄 항목 고르기(`slotItems`, `pickSlotItem`), 외부 제공자 판정(`resolveAdProvider`). 등록된 외부 제공자는 없다(`AD_PROVIDERS = []`).

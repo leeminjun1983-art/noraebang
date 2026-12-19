@@ -27,6 +27,16 @@ export async function registerDanceRoutes(app: FastifyInstance, ctx: ServerConte
     if (!features.danceCoach) throw featureDisabled('danceCoach');
     return reply.header('Cache-Control', 'no-store').send(await ctx.dance.forVideo(query.videoId));
   });
+
+  // The song's choreography video (D-095). Asked only when the visitor turns the video on. The
+  // song is named by the karaoke video's id alone: the server reads its title from the provider.
+  app.get('/api/dance/video', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const query = parseInput(z.object({ videoId: VideoId, country: z.string().regex(/^[A-Za-z]{2}$/).optional() }), req.query);
+    const features = await ctx.settings.get('features');
+    if (!features.danceCoach) throw featureDisabled('danceCoach');
+    if (!features.danceVideo) throw featureDisabled('danceVideo');
+    return reply.header('Cache-Control', 'no-store').send(await ctx.danceVideo.forVideo(query.videoId, query.country ?? null));
+  });
 }
 
 const auditView = (detail: ChoreographyDetail) => ({

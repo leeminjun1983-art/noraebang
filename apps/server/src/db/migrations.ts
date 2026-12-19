@@ -317,6 +317,19 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    id: '013_dance_videos',
+    sql: `
+      -- Choreography videos found for a karaoke video (M12, D-095): YouTube API data, kept 30 days at most.
+      CREATE TABLE dance_video_links (
+        video_id text PRIMARY KEY,
+        candidates jsonb NOT NULL DEFAULT '[]'::jsonb,
+        found boolean NOT NULL,
+        looked_up_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX dance_video_links_looked_up_at ON dance_video_links (looked_up_at);
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

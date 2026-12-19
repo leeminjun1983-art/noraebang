@@ -4,6 +4,7 @@ import type { Env } from './env';
 import type { AdminAuthService } from './services/admin-auth';
 import type { ApiUsageService } from './services/api-usage';
 import type { DanceService } from './services/dance';
+import type { DanceVideoService } from './services/dance-video';
 import type { ErrorLogService } from './services/error-log';
 import type { LyricsService } from './services/lyrics';
 import type { PlaybackService } from './services/playback';
@@ -43,4 +44,6 @@ export interface ServerContext {
   pronunciation: PronunciationService;
   rooms: RoomService;
   dance: DanceService;
+  /** Choreography videos found for a song (D-095). */
+  danceVideo: DanceVideoService;
 }

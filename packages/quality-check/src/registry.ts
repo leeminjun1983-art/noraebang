@@ -197,6 +197,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M12-11', '§16', '관절 위치로 팔 동작 유사도·몸 방향·타이밍을 비교해 점수를 낸다', 'Joint positions are compared for arm similarity, body direction and timing to give a score'),
   f('F-M12-12', '§16', '분석 결과는 참고용임을 알리고 카메라 영상을 서버에 저장하지 않는다', 'Results are marked as reference only and camera video never reaches the server', 'security'),
   f('F-M12-13', '§16', '카메라가 없어도 댄스 코치를 쓸 수 있다', 'Dance Coach works without a camera'),
+  f('F-M12-14', '§14.1', '노래의 안무 영상을 두 번째 YouTube 플레이어로 띄우고, 사용자가 재생하면 노래방 영상에 맞춰 자동으로 싱크한다', "The song's choreography video plays in a second YouTube player that the user starts and that then follows the karaoke video"),
 
   // ---- M13 캐릭터 ------------------------------------------------------------------------
   f('F-M13-01', '§15', '아이돌·로봇·닌자·귀여운 동물·기본 댄서 캐릭터를 고를 수 있다', 'Choose idol, robot, ninja, cute animal or basic dancer'),
