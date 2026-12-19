@@ -105,7 +105,7 @@ describe('rigged 3D models of the five characters [F-M13-01] [F-M13-02]', () => 
     }
   });
 
-  it('raised arms lift the shoulders so the hands clear the big head', async () => {
+  it('raised arms shrug the shoulders a little and the hands go above the head', async () => {
     const spec = CHARACTERS[0]!;
     const { scene } = await load(spec.id);
     const retarget = createRetarget(THREE, scene, CHARACTER_MODELS[spec.id]!);
@@ -113,8 +113,9 @@ describe('rigged 3D models of the five characters [F-M13-01] [F-M13-02]', () => 
     const restShoulder = worldOf(scene, 'upperarm.l');
     retarget.pose({ rig: solvePose(completePose({ armRaiseL: 172, armRaiseR: 172, elbowL: 0, elbowR: 0 }), spec.proportions), proportions: spec.proportions });
     const up = worldOf(scene, 'upperarm.l');
-    expect(up.x - restShoulder.x).toBeGreaterThan(0.3);
-    expect(up.y - restShoulder.y).toBeGreaterThan(0.25);
+    expect(up.x - restShoulder.x).toBeGreaterThan(0.01);
+    expect(up.y - restShoulder.y).toBeGreaterThan(0.02);
+    expect(up.distanceTo(restShoulder)).toBeLessThan(0.15);
     expect(worldOf(scene, 'hand.l').y).toBeGreaterThan(worldOf(scene, 'head').y);
   });
 });

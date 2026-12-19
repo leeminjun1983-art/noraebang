@@ -7,13 +7,13 @@ import type * as Three from 'three';
  * the model are turned so that every limb points where the rig's limb points. The models keep
  * their own (big-head) proportions; only directions are copied.
  *
- * Models: original designs on the CC0 "KayKit Adventurers" skeleton (Kay Lousberg), see
+ * Models: the original Vesper cast (D-092) on the CC0 "KayKit Adventurers" skeleton (Kay Lousberg), see
  * apps/web/public/dance/models/NOTICE.txt.
  */
 
 /**
- * How far the shoulders move (model units, frame of the chest) so that raised arms clear the big
- * head. Measured per model by the designer; without it raised arms sink into the head.
+ * How far the shoulders move (model units, frame of the chest) when the arms go up or across the
+ * face: a small shrug, as a person does, so that raised arms clear the head and hair.
  */
 export interface ShoulderLift {
   /** Arms straight up: outward and up. */
@@ -21,18 +21,21 @@ export interface ShoulderLift {
   overheadUp: number;
   /** Hands at the head: outward only. */
   headOut: number;
+  /** Arm across the face: the shoulder comes forward (for the right arm; the left is its mirror). */
+  across: Vec3;
 }
 
+/** The five performers share adult proportions (about 1.7–1.9 model units tall), so one shrug fits all. */
+const PERFORMER: ShoulderLift = Object.freeze({ overheadOut: 0.03, overheadUp: 0.05, headOut: 0.02, across: [-0.01, 0.02, 0.06] as Vec3 });
+
 export const CHARACTER_MODELS: Readonly<Record<string, ShoulderLift>> = Object.freeze({
-  basic: { overheadOut: 0.39, overheadUp: 0.316, headOut: 0.19 },
-  idol: { overheadOut: 0.425, overheadUp: 0.316, headOut: 0.105 },
-  robot: { overheadOut: 0.45, overheadUp: 0.385, headOut: 0.167 },
-  ninja: { overheadOut: 0.35, overheadUp: 0.316, headOut: 0.127 },
-  animal: { overheadOut: 0.396, overheadUp: 0.316, headOut: 0.166 },
+  basic: PERFORMER,
+  idol: PERFORMER,
+  robot: PERFORMER,
+  ninja: PERFORMER,
+  animal: PERFORMER,
 });
 
-/** Arm across the face: the shoulder comes forward (model units, for the right arm). */
-const ACROSS: Vec3 = [-0.035, 0.094, 0.409];
 
 export const hasCharacterModel = (id: string): boolean => Object.prototype.hasOwnProperty.call(CHARACTER_MODELS, id);
 
@@ -204,8 +207,8 @@ export function createRetarget(THREE: ThreeModule, scene: Three.Object3D, lift: 
     v0.copy(vec(j[`wrist${s}`])).sub(vec(j.neck)).applyQuaternion(qChestInverse);
     const across = near * smooth(0, 0.3, (-side * v0.x) / headSize);
     const outward = Math.max(lift.overheadOut * overhead, lift.headOut * near * (1 - across));
-    // ACROSS is given for the right arm (side −1); the left arm is its mirror image.
-    out.set(side * (outward - ACROSS[0] * across), lift.overheadUp * overhead + ACROSS[1] * across, ACROSS[2] * across);
+    // lift.across is given for the right arm (side −1); the left arm is its mirror image.
+    out.set(side * (outward - lift.across[0] * across), lift.overheadUp * overhead + lift.across[1] * across, lift.across[2] * across);
     return out.applyQuaternion(chestInverse);
   };
 

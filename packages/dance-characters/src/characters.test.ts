@@ -32,7 +32,7 @@ describe('character definitions [F-M13-01]', () => {
   it('offers the five characters of the work order, all valid', () => {
     expect(CHARACTER_IDS).toEqual(['basic', 'idol', 'robot', 'ninja', 'animal']);
     for (const spec of CHARACTERS) expect(validateCharacter(spec), spec.id).toEqual([]);
-    expect(getCharacter('robot')!.head).toBe('block');
+    expect(getCharacter('robot')!.sleeves).toBe('none');
     expect(getCharacter('nobody')).toBeNull();
     expect(BASIC_CHARACTER.id).toBe(BASIC_CHARACTER_ID);
     expect(validateCharacter({ ...BASIC_CHARACTER, id: 'Bad Id', colors: { ...BASIC_CHARACTER.colors, skin: 'red' }, build: { ...BASIC_CHARACTER.build, arm: 3 } })).toEqual(['id', 'build.arm', 'colors.skin']);

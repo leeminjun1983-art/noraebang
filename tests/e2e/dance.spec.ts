@@ -350,7 +350,7 @@ test.describe('dance characters [M13]', () => {
     await openDance(page);
     const select = page.getByTestId('dance-character');
     const stage = danceStage(page);
-    expect((await select.locator('option').allTextContents()).sort()).toEqual(['Basic dancer', 'Cute animal', 'Idol', 'Ninja', 'Robot']);
+    expect((await select.locator('option').allTextContents()).sort()).toEqual(['Nyra', 'Onel', 'Seya', 'Tavi', 'Veyr']);
     await expect(stage).toHaveAttribute('data-character', 'basic');
 
     // Every character is drawn by the same stage and dances the same move.

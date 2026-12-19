@@ -6,7 +6,7 @@ import { DEFAULT_PROPORTIONS, type Proportions } from '@gk/dance-coach';
  * positions of the common rig, so every character can dance every move, and a new character is
  * one more entry in this file.
  *
- * All five characters are original designs made of simple shapes. None of them shows a real
+ * All five characters are original designs. None of them shows a real
  * person (work order §15 "실제 유명인의 얼굴이나 모습을 허가 없이 복제하지 않는다").
  */
 
@@ -67,78 +67,89 @@ export interface CharacterSpec {
 
 const DEFAULT_BUILD: CharacterBuild = { arm: 0.033, leg: 0.045, torso: 0.085, depth: 0.06, neck: 0.026, hand: 0.036, foot: 0.036 };
 
-/** The basic dancer: a friendly practice figure. Also what is shown when another character cannot be used (§15). */
+/**
+ * The Vesper cast (D-092): five adult stage performers. The ids are the storage keys of the five
+ * character slots (saved choices, rooms and the operator's list keep working); the names shown
+ * are the performers' names. Each slot has a rigged 3D model (model3d.ts); these entries are the
+ * matching 2D figures, used when 3D is not available.
+ */
+const SLIM: Proportions = { ...DEFAULT_PROPORTIONS, legUpper: 0.245, legLower: 0.245, torso: 0.29, shoulderWidth: 0.28, hipWidth: 0.145, head: 0.082 };
+const BROAD: Proportions = { ...DEFAULT_PROPORTIONS, legUpper: 0.245, legLower: 0.245, torso: 0.3, shoulderWidth: 0.32, hipWidth: 0.15, head: 0.082 };
+const SLIM_BUILD: CharacterBuild = { ...DEFAULT_BUILD, arm: 0.029, leg: 0.04, torso: 0.076, hand: 0.032 };
+const BROAD_BUILD: CharacterBuild = { ...DEFAULT_BUILD, arm: 0.033, leg: 0.044, torso: 0.088, hand: 0.035 };
+
+/** Seya, centre vocal: pearl satin bolero, amethyst flares, gold trim. Also what is shown when another character cannot be used (§15). */
 const BASIC: CharacterSpec = {
   id: 'basic',
-  proportions: DEFAULT_PROPORTIONS,
-  colors: { skin: '#d7d2f4', hair: '#3b3f6b', top: '#5468ff', bottom: '#2a2f52', shoes: '#f5f6fa', accent: '#ffd24a', eye: '#23264a' },
-  build: DEFAULT_BUILD,
-  head: 'round',
-  torso: 'round',
-  sleeves: 'short',
-  trousers: 'long',
-  eyes: 'dots',
-  extras: ['headphones'],
-};
-
-/** A stage performer in a bright outfit: hair buns, a flared skirt, boots. */
-const IDOL: CharacterSpec = {
-  id: 'idol',
-  proportions: { ...DEFAULT_PROPORTIONS, legUpper: 0.245, legLower: 0.245, torso: 0.28, shoulderWidth: 0.27, hipWidth: 0.14, head: 0.09 },
-  colors: { skin: '#ffdcc8', hair: '#ff6fae', top: '#fff0b8', bottom: '#7a5cff', shoes: '#ffffff', accent: '#ffc531', eye: '#4a2d5c' },
-  build: { ...DEFAULT_BUILD, arm: 0.029, leg: 0.04, torso: 0.076, hand: 0.033 },
-  head: 'round',
-  torso: 'round',
-  sleeves: 'short',
-  trousers: 'short',
-  eyes: 'big',
-  extras: ['bangs', 'buns', 'skirt'],
-};
-
-/** A toy robot: boxes, a light bar for eyes, an antenna. */
-const ROBOT: CharacterSpec = {
-  id: 'robot',
-  proportions: { ...DEFAULT_PROPORTIONS, shoulderWidth: 0.34, hipWidth: 0.16, torso: 0.29, neck: 0.03, head: 0.088, armUpper: 0.16, armLower: 0.15 },
-  colors: { skin: '#b9c6da', hair: '#56627a', top: '#8fa1bd', bottom: '#56627a', shoes: '#3a4458', accent: '#49e3ff', eye: '#49e3ff' },
-  build: { ...DEFAULT_BUILD, arm: 0.03, leg: 0.04, torso: 0.1, depth: 0.07, neck: 0.022, hand: 0.04, foot: 0.04 },
-  head: 'block',
-  torso: 'block',
-  sleeves: 'none',
-  trousers: 'none',
-  eyes: 'none',
-  extras: ['visor', 'antenna', 'chestLight'],
-};
-
-/** A ninja in dark cloth with a red band and scarf. (Not black: the figure has to stand out on a dark stage.) */
-const NINJA: CharacterSpec = {
-  id: 'ninja',
-  proportions: { ...DEFAULT_PROPORTIONS, shoulderWidth: 0.29, head: 0.086 },
-  colors: { skin: '#f1cba7', hair: '#343a4c', top: '#454d66', bottom: '#343a4c', shoes: '#262b3a', accent: '#e5484d', eye: '#1c1f28' },
-  build: { ...DEFAULT_BUILD, arm: 0.031, leg: 0.043, torso: 0.08 },
+  proportions: SLIM,
+  colors: { skin: '#f6d9c8', hair: '#8a4fe0', top: '#f4efe6', bottom: '#7b3fd0', shoes: '#f4efe6', accent: '#e8c26a', eye: '#6a3bb0' },
+  build: SLIM_BUILD,
   head: 'round',
   torso: 'round',
   sleeves: 'long',
   trousers: 'long',
-  eyes: 'dots',
-  extras: ['mask', 'headband', 'scarf'],
+  eyes: 'big',
+  extras: ['bangs'],
 };
 
-/** A round little bear: big head, short limbs, round ears. */
-const ANIMAL: CharacterSpec = {
-  id: 'animal',
-  proportions: { ...DEFAULT_PROPORTIONS, legUpper: 0.165, legLower: 0.165, foot: 0.045, footLength: 0.1, hipWidth: 0.17, torso: 0.3, shoulderWidth: 0.3, neck: 0.012, head: 0.135, armUpper: 0.145, armLower: 0.135, hand: 0.05 },
-  colors: { skin: '#f0a04b', hair: '#f0a04b', top: '#f0a04b', bottom: '#f0a04b', shoes: '#c97a2b', accent: '#fff1d6', eye: '#3a2412' },
-  build: { arm: 0.046, leg: 0.06, torso: 0.125, depth: 0.1, neck: 0.04, hand: 0.05, foot: 0.052 },
+/** Veyr, leader: sapphire officer coat with frost-blue edges, ivory trousers. */
+const IDOL: CharacterSpec = {
+  id: 'idol',
+  proportions: BROAD,
+  colors: { skin: '#f1d3bd', hair: '#1f2f5a', top: '#2a4fb0', bottom: '#ece6da', shoes: '#1a1f33', accent: '#9fd8ff', eye: '#3a8fd0' },
+  build: BROAD_BUILD,
+  head: 'round',
+  torso: 'round',
+  sleeves: 'long',
+  trousers: 'long',
+  eyes: 'big',
+  extras: ['bangs', 'scarf'],
+};
+
+/** Tavi, street dance: sleeveless tangerine racing vest, graphite cargo trousers, copper hair. */
+const ROBOT: CharacterSpec = {
+  id: 'robot',
+  proportions: SLIM,
+  colors: { skin: '#b07a55', hair: '#c8562a', top: '#ff7a1f', bottom: '#3a3d48', shoes: '#ff7a1f', accent: '#e8c26a', eye: '#7a4a20' },
+  build: SLIM_BUILD,
   head: 'round',
   torso: 'round',
   sleeves: 'none',
-  trousers: 'none',
+  trousers: 'long',
   eyes: 'big',
-  extras: ['ears', 'snout', 'belly', 'tail'],
+  extras: ['bangs', 'headband'],
+};
+
+/** Onel, main dance: seafoam denim jacket over a white knit, indigo denim, honey curls. */
+const NINJA: CharacterSpec = {
+  id: 'ninja',
+  proportions: BROAD,
+  colors: { skin: '#f3d6bf', hair: '#e0a24a', top: '#5fe0b8', bottom: '#2f4f9a', shoes: '#f2ead8', accent: '#f5f5f0', eye: '#6a4a2a' },
+  build: BROAD_BUILD,
+  head: 'round',
+  torso: 'round',
+  sleeves: 'long',
+  trousers: 'long',
+  eyes: 'big',
+  extras: ['bangs'],
+};
+
+/** Nyra, rap: cherry patent moto jacket, black pleated skort over tights, silver bob. */
+const ANIMAL: CharacterSpec = {
+  id: 'animal',
+  proportions: SLIM,
+  colors: { skin: '#f4d5c4', hair: '#e8e6f0', top: '#d81f4a', bottom: '#1c1c24', shoes: '#7a1f33', accent: '#ff4f7a', eye: '#b03050' },
+  build: SLIM_BUILD,
+  head: 'round',
+  torso: 'round',
+  sleeves: 'long',
+  trousers: 'long',
+  eyes: 'big',
+  extras: ['bangs', 'skirt'],
 };
 
 export const BASIC_CHARACTER_ID = 'basic';
-/** In the order they are offered (work order §15: 아이돌 스타일, 로봇, 닌자, 귀여운 동물, 기본 댄서). */
+/** In the order they are offered: Seya, Veyr, Tavi, Onel, Nyra (D-092). */
 export const CHARACTERS: readonly CharacterSpec[] = Object.freeze([BASIC, IDOL, ROBOT, NINJA, ANIMAL]);
 export const CHARACTER_IDS: readonly string[] = CHARACTERS.map((character) => character.id);
 export const BASIC_CHARACTER: CharacterSpec = BASIC;

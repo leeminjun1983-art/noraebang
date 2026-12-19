@@ -42,11 +42,11 @@ interface DanceOverview {
 }
 
 const CHARACTER_NAMES: Record<string, [string, string]> = {
-  basic: ['기본 댄서', 'Basic dancer'],
-  idol: ['아이돌', 'Idol'],
-  robot: ['로봇', 'Robot'],
-  ninja: ['닌자', 'Ninja'],
-  animal: ['귀여운 동물', 'Cute animal'],
+  basic: ['세야 (기본)', 'Seya (default)'],
+  idol: ['베이르', 'Veyr'],
+  robot: ['타비', 'Tavi'],
+  ninja: ['오넬', 'Onel'],
+  animal: ['나이라', 'Nyra'],
 };
 const characterName = (id: string, tx: Tx) => (CHARACTER_NAMES[id] ? tx(CHARACTER_NAMES[id][0], CHARACTER_NAMES[id][1]) : id);
 
@@ -519,7 +519,7 @@ export function DanceSection() {
       <SettingCard settingKey="dance.config">
         {({ draft, patch }) => (
           <div className="flex flex-col gap-4">
-            <Group title={tx('캐릭터', 'Characters')} hint={tx('끈 캐릭터는 사용자에게 보이지 않습니다. 기본 댄서는 대체용이라 끌 수 없습니다.', 'A character that is off is not offered. The basic dancer is the fallback and cannot be switched off.')} testId="dance-characters">
+            <Group title={tx('캐릭터', 'Characters')} hint={tx('끈 캐릭터는 사용자에게 보이지 않습니다. 세야는 기본·대체용이라 끌 수 없습니다.', 'A character that is off is not offered. Seya is the default and fallback and cannot be switched off.')} testId="dance-characters">
               <div className="grid gap-2 sm:grid-cols-2">
                 {CHARACTERS.map((character) => (
                   <CheckboxRow
