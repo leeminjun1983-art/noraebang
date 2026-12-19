@@ -2,8 +2,8 @@
 
 > 이 문서는 자동으로 만들어집니다 (`pnpm qa`). 직접 고치지 마세요 — 다음 검수 때 덮어씁니다.
 
-- 검수 시각: 2026-12-19T05:30:50.072Z
-- 코드 버전: `626f60d7cdd0+uncommitted` (소스 지문 `4412a8eb5bcaf8d7`)
+- 검수 시각: 2026-12-19T07:27:08.898Z
+- 코드 버전: `cc9c66805279+uncommitted` (소스 지문 `551642cad3ce9b8d`)
 - 앱 버전: 0.1.0
 - **배포 판정: ✅ 배포 가능**
 
@@ -13,22 +13,22 @@
 
 | 단계 | 결과 | 소요 시간 | 비고 |
 | --- | --- | --- | --- |
-| 타입 검사 (typecheck) | ✅ 성공 | 9.1초 |  |
-| 코드 규칙 검사 (lint) | ✅ 성공 | 5.2초 |  |
-| 단위·통합 테스트 (vitest) | ✅ 성공 | 79.4초 |  |
-| 운영용 빌드 (build) | ✅ 성공 | 28.3초 |  |
-| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1333.1초 |  |
+| 타입 검사 (typecheck) | ✅ 성공 | 8.8초 |  |
+| 코드 규칙 검사 (lint) | ✅ 성공 | 4.3초 |  |
+| 단위·통합 테스트 (vitest) | ✅ 성공 | 73.5초 |  |
+| 운영용 빌드 (build) | ✅ 성공 | 27.9초 |  |
+| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1320.6초 |  |
 | 실기기 검사 기록 확인 (device sign-offs) | ✅ 성공 | 0.0초 |  |
 
 ## 2. 자동 테스트 합계
 
-전체 1227건 — 통과 1227 · 실패 0 · 건너뜀 0
+전체 1250건 — 통과 1250 · 실패 0 · 건너뜀 0
 
 ## 3. 항목별 판정 합계
 
 | 판정 | 건수 |
 | --- | --- |
-| ✅ 통과 | 182 |
+| ✅ 통과 | 185 |
 | ❌ 실패 | 0 |
 | ⬜ 미실행 | 0 |
 | 🔑 외부 서비스 설정 필요 | 7 |
@@ -38,10 +38,10 @@
 
 | 모듈 | 이름 | 개발 단계 | 기능 수 | 통과 | 실패 | 미실행 | 외부 설정 필요 | 실기기 필요 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| M01 | 국가·언어 자동 감지 | 1단계 | 6 | 6 | 0 | 0 | 0 | 1 |
+| M01 | 국가·언어 자동 감지 | 1단계 | 7 | 7 | 0 | 0 | 0 | 1 |
 | M02 | 글로벌 노래 검색 | 2단계 | 20 | 20 | 0 | 0 | 2 | 1 |
 | M03 | YouTube 영상 재생 | 2단계 | 10 | 10 | 0 | 0 | 0 | 6 |
-| M04 | 예약 대기열 | 2단계 | 10 | 10 | 0 | 0 | 0 | 1 |
+| M04 | 예약 대기열 | 2단계 | 11 | 11 | 0 | 0 | 0 | 1 |
 | M05 | 원어 가사·싱크 | 3단계 | 9 | 9 | 0 | 0 | 1 | 1 |
 | M06 | 국가별 발음 가사 | 3단계 | 13 | 13 | 0 | 0 | 0 | 1 |
 | M07 | TV 연결·QR 리모컨 | 4단계 | 8 | 8 | 0 | 0 | 0 | 5 |
@@ -49,7 +49,7 @@
 | M09 | 휴대폰 무선 마이크 (실험) | 6단계 | 5 | 5 | 0 | 0 | 1 | 2 |
 | M10 | 차량 블루투스 모드 | 6단계 | 4 | 4 | 0 | 0 | 0 | 2 |
 | M11 | 디자인 스킨 | 1단계 | 6 | 6 | 0 | 0 | 0 | 1 |
-| M12 | 댄스 코치 | 5단계 | 13 | 13 | 0 | 0 | 1 | 1 |
+| M12 | 댄스 코치 | 5단계 | 14 | 14 | 0 | 0 | 1 | 1 |
 | M13 | 댄스 캐릭터 | 5단계 | 5 | 5 | 0 | 0 | 0 | 1 |
 | M14 | 관리자 대시보드 | 1단계 | 13 | 13 | 0 | 0 | 0 | 0 |
 | M15 | 광고·수익화 | 6단계 | 4 | 4 | 0 | 0 | 1 | 0 |
@@ -82,7 +82,8 @@
 | F-M01-03 | 사용자가 언어를 직접 바꿀 수 있고 선택이 유지된다 |  | ✅ 통과 | 5건 |  |
 | F-M01-04 | 제공하는 모든 언어의 번역이 빠짐없이 존재한다 |  | ✅ 통과 | 58건 |  |
 | F-M01-05 | 오른쪽에서 왼쪽으로 쓰는 언어의 화면 방향을 지원한다 |  | ✅ 통과 | 4건 |  |
-| F-M01-06 | 첫 탭의 시작 화면이 홈(검색창·예약한 노래·같이 부르기·추천)이고, 휴대폰 뒤로 버튼은 열린 창을 닫거나 이전 화면으로 돌아가며 첫 화면에서만 앱을 나간다. 앱 안 로고는 설치 아이콘과 같은 그림이고 누르면 홈으로 간다 |  | ✅ 통과 | 3건 |  |
+| F-M01-06 | 첫 탭의 시작 화면이 홈(검색창·예약한 노래·같이 부르기·추천)이고, 휴대폰 뒤로 버튼은 열린 창을 닫거나 이전 화면으로 돌아가며 첫 화면에서만 앱을 나간다. 앱 안 로고는 설치 아이콘과 같은 그림이고 누르면 홈으로 간다 |  | ✅ 통과 | 5건 |  |
+| F-M01-07 | 휴대폰에서 재생 버튼(처음부터·재생/일시정지·다음 곡) 아래에 짧은 이름표를 보여주고, 상단에는 언어·설정만 두며 스킨은 설정에서 고른다 |  | ✅ 통과 | 2건 |  |
 
 ### M02 글로벌 노래 검색
 
@@ -138,6 +139,7 @@
 | F-M04-08 | 여러 사용자가 동시에 예약해도 서버 기준으로 순서가 정해진다 | 핵심 | ✅ 통과 | 5건 |  |
 | F-M04-10 | 바로 재생으로 밀려난 곡은 사라지지 않고 예약 목록 맨 앞으로 돌아가며 화면에 알린다. 다음 곡으로 넘긴 곡은 알림의 되돌리기로 다시 부를 수 있다 |  | ✅ 통과 | 1건 |  |
 | F-M04-09 | 다음 곡·곡 건너뛰기 | 핵심 | ✅ 통과 | 4건 |  |
+| F-M04-11 | 예약 목록에서 첫 대기 곡에 "다음 곡"을, 방에서는 내가 예약한 곡에 "내 예약"을 표시한다 |  | ✅ 통과 | 1건 |  |
 
 ### M05 원어 가사·싱크
 
@@ -224,7 +226,7 @@
 | F-M11-02 | 색상·글꼴·간격·둥근 정도·그림자·움직임을 디자인 토큰으로 정의하고 대비를 자동 검사한다 |  | ✅ 통과 | 7건 |  |
 | F-M11-03 | 스킨 선택을 브라우저에 저장하고 첫 화면부터 적용한다 |  | ✅ 통과 | 4건 |  |
 | F-M11-04 | 관리자가 스킨 사용 여부·기본 스킨·색상을 관리하며 읽기 어려운 색은 거부된다 |  | ✅ 통과 | 2건 |  |
-| F-M11-05 | 스킨이나 화면 크기를 바꿔도 화면이 잘리거나 가로로 밀리지 않는다 |  | ✅ 통과 | 105건 |  |
+| F-M11-05 | 스킨이나 화면 크기를 바꿔도 화면이 잘리거나 가로로 밀리지 않는다 |  | ✅ 통과 | 101건 |  |
 | F-M11-06 | TV 화면은 같은 디자인 토큰으로 별도 배치를 쓴다 |  | ✅ 통과 | 5건 |  |
 
 ### M12 댄스 코치
@@ -244,6 +246,7 @@
 | F-M12-11 | 관절 위치로 팔 동작 유사도·몸 방향·타이밍을 비교해 점수를 낸다 |  | ✅ 통과 | 11건 |  |
 | F-M12-12 | 분석 결과는 참고용임을 알리고 카메라 영상을 서버에 저장하지 않는다 | 보안 | ✅ 통과 | 2건 |  |
 | F-M12-13 | 카메라가 없어도 댄스 코치를 쓸 수 있다 |  | ✅ 통과 | 2건 |  |
+| F-M12-14 | 노래의 안무 영상을 두 번째 YouTube 플레이어로 띄우고, 사용자가 재생하면 노래방 영상에 맞춰 자동으로 싱크한다 |  | ✅ 통과 | 25건 |  |
 
 ### M13 댄스 캐릭터
 
@@ -291,7 +294,7 @@
 | F-M16-03 | 실패 시 오류 메시지·재현 방법·첨부·시각·코드 버전을 기록한다 |  | ✅ 통과 | 2건 |  |
 | F-M16-04 | 주요 기능 실패·보안 문제·필수 설정 누락 시 배포를 차단한다 | 핵심 | ✅ 통과 | 16건 |  |
 | F-M16-05 | 실기기 검사 항목을 따로 추적한다 |  | ✅ 통과 | 4건 |  |
-| F-M16-06 | 휴대폰·태블릿·PC·TV 화면 크기에서 화면 검사를 한다 |  | ✅ 통과 | 119건 |  |
+| F-M16-06 | 휴대폰·태블릿·PC·TV 화면 크기에서 화면 검사를 한다 |  | ✅ 통과 | 115건 |  |
 
 ### M17 사용자 설정·즐겨찾기·최근 기록
 
@@ -449,13 +452,13 @@
 | packages/dance-coach/src/song.test.ts | tempo › starts a new count after a pause | passed |
 | packages/dance-coach/src/song.test.ts | tempo › carries the position of the video on between two readings | passed |
 | packages/dance-coach/src/song.test.ts | practice › does not count waiting in a gap as practice | passed |
+| packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
 | packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › keeps a well-formed answer as it is | passed |
 | packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › readings are kept only where they can be drawn above the words | passed |
 | packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered | passed |
 | packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word | passed |
 | packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › gives the plain words and where each reading applies | passed |
 | packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
-| packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › keeps a well-formed entry | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › unknown details are replaced by neutral values | passed |
 | packages/pronunciation/src/api.test.ts | reading converted lyrics › keeps a well-formed answer | passed |
