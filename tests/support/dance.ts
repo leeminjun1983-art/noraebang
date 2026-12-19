@@ -137,6 +137,8 @@ export async function cleanDanceData(admin: AdminClient): Promise<void> {
   for (const entry of overview.blocked) await admin.delete(`/dance/blocked/${entry.videoId}`);
   const learned = await admin.get<{ learned: Array<{ danceVideoId: string }> }>('/dance/learned');
   for (const entry of learned.learned) await admin.delete(`/dance/learned/${entry.danceVideoId}`);
+  const attempts = await admin.get<{ attempts: Array<{ danceVideoId: string }> }>('/dance/learn-attempts');
+  for (const entry of attempts.attempts) await admin.delete(`/dance/learn-attempts/${entry.danceVideoId}`);
 }
 
 /** The shared fixtures plus `danceAdmin`: tests that store dance data leave none behind. */

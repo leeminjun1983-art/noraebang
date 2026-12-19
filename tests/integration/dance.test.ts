@@ -316,3 +316,89 @@ describe('M12 choreography learned from a dance video (D-100, D-101)', () => {
     expect([401, 403]).toContain(anonymous.statusCode);
   });
 });
+
+describe('M12 automatic learning: what to learn next (D-102)', () => {
+  const sung = (s: TestServer, videoId: string, plays: number, country = 'KR') =>
+    s.db.query(`INSERT INTO playback_reports (video_id, country, ok_count, updated_at) VALUES ($1, $2, $3, now())`, [videoId, country, plays]);
+  const linked = (s: TestServer, videoId: string, dances: string[]) =>
+    s.db.query(`INSERT INTO dance_video_links (video_id, candidates, found, looked_up_at) VALUES ($1, $2::jsonb, $3, now())`, [
+      videoId,
+      JSON.stringify(dances.map((id) => ({ videoId: id, title: `Dance ${id}`, channelTitle: 'Studio', durationSec: 200 }))),
+      dances.length > 0,
+    ]);
+  const doc = (source: string) => {
+    const recorder = new DanceRecorder();
+    for (let i = 0; i < 10; i += 1) recorder.add(i / LEARNED_FPS, [landmarksFromRig(solvePose(STANCE), { aspect: 16 / 9, scale: 0.5 })], 16 / 9);
+    return encodeLearned(recorder.finish(source)!);
+  };
+  type Queue = { items: Array<{ songVideoId: string; danceVideoId: string; title: string; plays: number }>; notLookedUp: string[] };
+
+  it('[F-M12-16] offers the most sung songs first, one dance video each, and passes over what was learned or tried', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    await sung(s, 'songAAAAA01', 3);
+    await sung(s, 'songAAAAA01', 4, 'JP'); // 7 in all
+    await sung(s, 'songBBBBB01', 9);
+    await sung(s, 'songCCCCC01', 5); // another channel's video of song B: the same dance video
+    await sung(s, 'songDDDDD01', 2); // never looked for its dance video
+    await sung(s, 'songEEEEE01', 8); // looked for, nothing found
+    await linked(s, 'songAAAAA01', ['danceAAAA01', 'danceAAAA02']);
+    await linked(s, 'songBBBBB01', ['danceBBBB01']);
+    await linked(s, 'songCCCCC01', ['danceBBBB01']);
+    await linked(s, 'songEEEEE01', []);
+
+    const queue = async () => (await admin({ method: 'GET', url: '/api/admin/dance/learn-queue' })).json() as Queue;
+    let q = await queue();
+    expect(q.items.map((item) => [item.songVideoId, item.danceVideoId, item.plays])).toEqual([
+      ['songBBBBB01', 'danceBBBB01', 9],
+      ['songAAAAA01', 'danceAAAA01', 7],
+    ]);
+    expect(q.items[0]!.title).toBe('Dance danceBBBB01');
+    expect(q.notLookedUp).toEqual(['songDDDDD01']);
+
+    // Learned: song B (and song C, which shares its dance video) leave the list.
+    expect((await admin({ method: 'PUT', url: '/api/admin/dance/learned/danceBBBB01', payload: { document: doc('danceBBBB01') } })).statusCode).toBe(200);
+    // Tried and not kept: the next dance video of song A is offered.
+    expect(
+      (await admin({ method: 'PUT', url: '/api/admin/dance/learn-attempts/danceAAAA01', payload: { songVideoId: 'songAAAAA01', title: 'Dance A', status: 'review', reason: 'low_coverage', coverage: 0.42 } })).statusCode,
+    ).toBe(200);
+    q = await queue();
+    expect(q.items.map((item) => item.danceVideoId)).toEqual(['danceAAAA02']);
+
+    const attempts = (await admin({ method: 'GET', url: '/api/admin/dance/learn-attempts' })).json() as { attempts: Array<{ danceVideoId: string; reason: string; coverage: number; status: string }> };
+    expect(attempts.attempts).toEqual([expect.objectContaining({ danceVideoId: 'danceAAAA01', status: 'review', reason: 'low_coverage', coverage: 0.42 })]);
+    // Learned by hand later: the attempt is cleared. Back to the list: offered again.
+    expect((await admin({ method: 'PUT', url: '/api/admin/dance/learned/danceAAAA01', payload: { document: doc('danceAAAA01') } })).statusCode).toBe(200);
+    expect(((await admin({ method: 'GET', url: '/api/admin/dance/learn-attempts' })).json() as { attempts: unknown[] }).attempts).toHaveLength(0);
+    expect((await queue()).items).toHaveLength(0);
+
+    await admin({ method: 'DELETE', url: '/api/admin/dance/learned/danceAAAA01' });
+    await admin({ method: 'PUT', url: '/api/admin/dance/learn-attempts/danceAAAA01', payload: { status: 'skipped', reason: 'operator' } });
+    expect((await queue()).items.map((item) => item.danceVideoId)).toEqual(['danceAAAA02']);
+    expect((await admin({ method: 'DELETE', url: '/api/admin/dance/learn-attempts/danceAAAA01' })).statusCode).toBe(200);
+    expect((await queue()).items.map((item) => item.danceVideoId)).toEqual(['danceAAAA01']);
+  });
+
+  it('[F-M12-16] looks up the dance videos of sung songs with the same search and daily limits as visitors', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    await sung(s, 'fxdancekar1', 3);
+    const looked = await admin({ method: 'POST', url: '/api/admin/dance/learn-queue/lookup', payload: { count: 5 } });
+    expect(looked.statusCode).toBe(200);
+    expect(looked.json()).toMatchObject({ looked: 1, found: 1, busy: false, left: 0 });
+    const q = (await admin({ method: 'GET', url: '/api/admin/dance/learn-queue' })).json() as Queue;
+    expect(q.items).toHaveLength(1);
+    expect(q.items[0]!.songVideoId).toBe('fxdancekar1');
+    expect(q.notLookedUp).toHaveLength(0);
+  });
+
+  it('[F-M12-16] only the operator sees and changes the list; a wrong outcome is refused', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    expect([401, 403]).toContain((await s.app.inject({ method: 'GET', url: '/api/admin/dance/learn-queue' })).statusCode);
+    expect([401, 403]).toContain((await s.app.inject({ method: 'PUT', url: '/api/admin/dance/learn-attempts/danceAAAA01', payload: { status: 'review', reason: 'no_dancer' } })).statusCode);
+    expect((await admin({ method: 'PUT', url: '/api/admin/dance/learn-attempts/danceAAAA01', payload: { status: 'kept', reason: 'no_dancer' } })).statusCode).toBe(400);
+    expect((await admin({ method: 'PUT', url: '/api/admin/dance/learn-attempts/danceAAAA01', payload: { status: 'review', reason: 'bored' } })).statusCode).toBe(400);
+    expect((await admin({ method: 'DELETE', url: '/api/admin/dance/learn-attempts/danceAAAA01' })).statusCode).toBe(404);
+  });
+});

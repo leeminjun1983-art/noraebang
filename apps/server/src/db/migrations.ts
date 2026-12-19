@@ -365,6 +365,23 @@ export const MIGRATIONS: readonly Migration[] = [
       DROP TABLE learned_dances;
     `,
   },
+  {
+    id: '016_learn_attempts',
+    sql: `
+      -- D-102: dance videos the automatic learning tried and did not keep (for the operator to look
+      -- at, or skipped for good), so the recommended list moves on. Learned ones are in
+      -- learned_choreography.
+      CREATE TABLE learn_attempts (
+        dance_video_id text PRIMARY KEY,
+        song_video_id text NOT NULL DEFAULT '',
+        title text NOT NULL DEFAULT '',
+        status text NOT NULL,
+        reason text NOT NULL DEFAULT '',
+        coverage real NOT NULL DEFAULT 0,
+        tried_at timestamptz NOT NULL DEFAULT now()
+      );
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

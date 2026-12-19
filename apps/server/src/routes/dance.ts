@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { ServerContext } from '../context';
 import { featureDisabled, notFound, parseInput } from '../http/helpers';
-import type { ChoreographyDetail } from '../services/dance';
+import { LEARN_ATTEMPT_REASONS, LEARN_ATTEMPT_STATUSES, type ChoreographyDetail } from '../services/dance';
 
 const VideoId = z.string().regex(VIDEO_ID_PATTERN, 'invalid video id');
 const ChoreographyId = z.string().regex(/^cho_[0-9a-f]{16}$/, 'invalid choreography id');
@@ -111,6 +111,55 @@ export function registerAdminDanceRoutes(admin: FastifyInstance, ctx: ServerCont
     const saved = await ctx.dance.saveLearned(danceVideoId, body.document, body.title ?? '');
     await ctx.settings.recordAudit(actor, 'dance.learn', danceVideoId, { after: { title: saved.title, seconds: saved.seconds, coverage: saved.coverage } });
     return saved;
+  });
+
+  // Automatic learning (D-102): what to learn next, looking up dance videos, what was not kept.
+  admin.get('/api/admin/dance/learn-queue', async (req) => {
+    const query = parseInput(z.object({ limit: z.coerce.number().int().min(1).max(50).default(20) }), req.query);
+    return ctx.dance.learnQueue(query.limit);
+  });
+
+  admin.post('/api/admin/dance/learn-queue/lookup', async (req) => {
+    const body = parseInput(z.object({ count: z.number().int().min(1).max(10).default(5) }), req.body ?? {});
+    const { notLookedUp } = await ctx.dance.learnQueue(1);
+    let looked = 0;
+    let found = 0;
+    let busy = false;
+    for (const videoId of notLookedUp.slice(0, body.count)) {
+      // The same search and limits as a visitor's dance video (D-095): at most 20 new songs a day.
+      const answer = await ctx.danceVideo.forVideo(videoId, null).catch(() => ({ candidates: [], reason: 'unavailable' as const }));
+      looked += 1;
+      if (answer.reason === 'busy') {
+        busy = true;
+        break;
+      }
+      if (answer.candidates.length > 0) found += 1;
+    }
+    return { looked, found, busy, left: Math.max(0, notLookedUp.length - looked) };
+  });
+
+  admin.get('/api/admin/dance/learn-attempts', async () => ({ attempts: await ctx.dance.learnAttempts() }));
+
+  admin.put('/api/admin/dance/learn-attempts/:danceVideoId', async (req) => {
+    const { danceVideoId } = parseInput(z.object({ danceVideoId: VideoId }), req.params);
+    const body = parseInput(
+      z.object({
+        songVideoId: z.string().regex(VIDEO_ID_PATTERN).or(z.literal('')).default(''),
+        title: z.string().max(300).default(''),
+        status: z.enum(LEARN_ATTEMPT_STATUSES),
+        reason: z.enum(LEARN_ATTEMPT_REASONS),
+        coverage: z.number().min(0).max(1).default(0),
+      }),
+      req.body,
+    );
+    await ctx.dance.recordAttempt({ danceVideoId, ...body });
+    return { ok: true };
+  });
+
+  admin.delete('/api/admin/dance/learn-attempts/:danceVideoId', async (req) => {
+    const { danceVideoId } = parseInput(z.object({ danceVideoId: VideoId }), req.params);
+    if (!(await ctx.dance.removeAttempt(danceVideoId))) throw notFound('No attempt for this video');
+    return { ok: true };
   });
 
   admin.delete('/api/admin/dance/learned/:danceVideoId', async (req) => {

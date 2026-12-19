@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { DanceRecorder, DIFFICULTIES, decodeLearned, encodeLearned, learnedCoverage, learnedPose, solvePose, type Difficulty, type Joint, type LearnedDance, type Pose } from '@gk/dance-coach';
+import { DanceRecorder, DIFFICULTIES, LEARNED_LIMITS, decodeLearned, encodeLearned, learnedCoverage, learnedPose, solvePose, type Difficulty, type Joint, type LearnedDance, type Pose } from '@gk/dance-coach';
 import { isAppError, parseYouTubeVideoId } from '@gk/shared-types';
 import { createPlayerController, type PlayerController } from '@gk/youtube-player';
 import { Badge, Button, Notice, Panel } from '@gk/ui';
@@ -27,6 +27,36 @@ interface Candidate {
 }
 
 type Phase = 'idle' | 'learning' | 'learned' | 'saved';
+
+/** Same shapes as the server's (apps/server/src/services/dance.ts, D-102). */
+interface LearnQueueItem {
+  songVideoId: string;
+  danceVideoId: string;
+  title: string;
+  plays: number;
+}
+interface LearnQueue {
+  items: LearnQueueItem[];
+  notLookedUp: string[];
+}
+type AttemptReason = 'low_coverage' | 'no_dancer' | 'unplayable' | 'too_long' | 'operator';
+interface LearnAttempt {
+  danceVideoId: string;
+  songVideoId: string;
+  title: string;
+  status: 'review' | 'skipped';
+  reason: AttemptReason;
+  coverage: number;
+  triedAt: string;
+}
+
+/** How one dance video went. */
+type LearnOutcome = { kind: 'done'; dance: LearnedDance | null } | { kind: 'unplayable' } | { kind: 'too_long' } | { kind: 'stopped' };
+
+/** Automatic learning keeps what saw the dancer at least this much of the time; the rest waits for the operator. */
+export const AUTO_KEEP_COVERAGE = 0.8;
+/** A dance video that does not start playing within this time is passed over. */
+const START_TIMEOUT_MS = 20_000;
 
 /** Lines of the stick figure drawn from the coach's own body (what the coach would dance). */
 const BONES: ReadonlyArray<readonly [Joint, Joint]> = [
@@ -81,6 +111,11 @@ export function DanceLearn() {
   const [result, setResult] = useState<LearnedDance | null>(null);
   const [difficulty, setDifficulty] = useState<Difficulty>('hard');
   const [list, setList] = useState<LearnedSummary[] | null>(null);
+  const [queue, setQueue] = useState<LearnQueue | null>(null);
+  const [attempts, setAttempts] = useState<LearnAttempt[] | null>(null);
+  const [auto, setAuto] = useState({ running: false, kept: 0, review: 0, current: '', note: '' });
+  const autoOn = useRef(false);
+  const finish = useRef<((keep: boolean) => void) | null>(null);
 
   const playerBox = useRef<HTMLDivElement | null>(null);
   const preview = useRef<HTMLCanvasElement | null>(null);
@@ -107,7 +142,9 @@ export function DanceLearn() {
 
   useEffect(() => {
     void reloadList();
+    void reloadAuto();
     return () => {
+      autoOn.current = false;
       if (timer.current) clearInterval(timer.current);
       stream.current?.getTracks().forEach((track) => track.stop());
       engine.current?.close();
@@ -151,7 +188,9 @@ export function DanceLearn() {
       crop.current = document.createElement('canvas');
       media.getVideoTracks()[0]?.addEventListener('ended', () => {
         setShared(false);
-        stopLearning(false);
+        video.current = null;
+        autoOn.current = false;
+        finish.current?.(false);
       });
       setShared(true);
     } catch {
@@ -159,78 +198,213 @@ export function DanceLearn() {
     }
   };
 
-  const stopLearning = (keep: boolean) => {
-    if (timer.current) clearInterval(timer.current);
-    timer.current = null;
-    player.current?.pause();
-    player.current?.setPlaybackRate(1);
-    if (!keep || !recorder.current || !danceId) {
-      if (phase === 'learning') setPhase('idle');
-      return;
+  /**
+   * Plays one dance video from the start and reads the centre dancer until it ends (or the
+   * operator stops). Shared by learning one song and the automatic learning.
+   */
+  const learnVideo = (danceVideoId: string): Promise<LearnOutcome> =>
+    new Promise((resolve) => {
+      const controller = ensurePlayer();
+      if (!controller) {
+        resolve({ kind: 'unplayable' });
+        return;
+      }
+      controller.load(danceVideoId, { startSeconds: 0 });
+      const rec = new DanceRecorder();
+      recorder.current = rec;
+      setProgress({ seconds: 0, frames: 0, people: 0, rate: 1 });
+      const startedAt = Date.now();
+      let played = false;
+      let lastTime = -1;
+      // The exact model can take longer than a tenth of a second per picture on a slow computer:
+      // then the video plays slower (the official player's own speed setting), so no move is missed.
+      let rate = 1;
+      let spent = 0;
+      let measured = 0;
+      const end = (outcome: LearnOutcome) => {
+        if (timer.current) clearInterval(timer.current);
+        timer.current = null;
+        finish.current = null;
+        recorder.current = null;
+        controller.pause();
+        controller.setPlaybackRate(1);
+        resolve(outcome);
+      };
+      finish.current = (keep) => end(keep ? { kind: 'done', dance: rec.finish(danceVideoId) } : { kind: 'stopped' });
+      timer.current = setInterval(() => {
+        const state = controller.getState();
+        if (state.videoId !== danceVideoId) return;
+        if (state.status === 'ended' && played) {
+          end({ kind: 'done', dance: rec.finish(danceVideoId) });
+          return;
+        }
+        if (state.status === 'error' || (!played && Date.now() - startedAt > START_TIMEOUT_MS)) {
+          end({ kind: 'unplayable' });
+          return;
+        }
+        if (state.status !== 'playing' || !video.current || !crop.current || !playerBox.current || !engine.current) return;
+        played = true;
+        const time = controller.getCurrentTime();
+        if (time > LEARNED_LIMITS.maxSeconds) {
+          end({ kind: 'too_long' });
+          return;
+        }
+        if (time === lastTime) return;
+        lastTime = time;
+        if (!cropTo(video.current, playerBox.current, crop.current)) return;
+        const began = performance.now();
+        const people = engine.current.detect(crop.current, began);
+        spent += performance.now() - began;
+        measured += 1;
+        if (measured === 10) {
+          const average = spent / measured;
+          const slower = average > 140 ? 0.25 : average > 70 ? 0.5 : 1;
+          if (slower < rate) {
+            rate = slower;
+            controller.setPlaybackRate(rate);
+          }
+          spent = 0;
+          measured = 0;
+        }
+        const pose = rec.add(time, people, crop.current.width / crop.current.height);
+        drawPose(preview.current, pose);
+        setProgress({ seconds: Math.floor(time), frames: rec.frameCount, people: people.length, rate });
+      }, 100);
+    });
+
+  const loadEngine = async (): Promise<boolean> => {
+    try {
+      engine.current ??= await loadMultiPoseEngine();
+      return true;
+    } catch {
+      setMessage({ tone: 'danger', text: tx('동작 분석 프로그램을 불러오지 못했습니다.', 'The motion analysis could not be loaded.') });
+      return false;
     }
-    const learned = recorder.current.finish(danceId);
-    recorder.current = null;
-    if (!learned) {
-      setPhase('idle');
-      setMessage({ tone: 'warning', text: tx('댄서를 한 번도 찾지 못했습니다. 플레이어가 화면에 다 보이는지 확인해 주세요.', 'No dancer was found. Check that the whole player is on screen.') });
-      return;
-    }
-    setResult(learned);
-    setPhase('learned');
   };
 
   const startLearning = async () => {
     if (!danceId || !video.current) return;
     setMessage(null);
     setResult(null);
-    try {
-      engine.current ??= await loadMultiPoseEngine();
-    } catch {
-      setMessage({ tone: 'danger', text: tx('동작 분석 프로그램을 불러오지 못했습니다.', 'The motion analysis could not be loaded.') });
+    if (!(await loadEngine())) return;
+    setPhase('learning');
+    const outcome = await learnVideo(danceId);
+    if (outcome.kind === 'done' && outcome.dance) {
+      setResult(outcome.dance);
+      setPhase('learned');
       return;
     }
-    const controller = ensurePlayer();
-    if (!controller) return;
-    controller.load(danceId, { startSeconds: 0 });
-    recorder.current = new DanceRecorder();
-    setProgress({ seconds: 0, frames: 0, people: 0, rate: 1 });
-    setPhase('learning');
-    let lastTime = -1;
-    // The exact model can take longer than a tenth of a second per picture on a slow computer:
-    // then the video plays slower (the official player's own speed setting), so no move is missed.
-    let rate = 1;
-    let spent = 0;
-    let measured = 0;
-    timer.current = setInterval(() => {
-      const state = controller.getState();
-      if (state.status === 'ended') {
-        stopLearning(true);
-        return;
-      }
-      if (state.status !== 'playing' || !video.current || !crop.current || !playerBox.current || !engine.current || !recorder.current) return;
-      const time = controller.getCurrentTime();
-      if (time === lastTime) return;
-      lastTime = time;
-      if (!cropTo(video.current, playerBox.current, crop.current)) return;
-      const began = performance.now();
-      const people = engine.current.detect(crop.current, began);
-      spent += performance.now() - began;
-      measured += 1;
-      if (measured === 10) {
-        const average = spent / measured;
-        const slower = average > 140 ? 0.25 : average > 70 ? 0.5 : 1;
-        if (slower < rate) {
-          rate = slower;
-          controller.setPlaybackRate(rate);
-        }
-        spent = 0;
-        measured = 0;
-      }
-      const pose = recorder.current.add(time, people, crop.current.width / crop.current.height);
-      drawPose(preview.current, pose);
-      setProgress({ seconds: Math.floor(time), frames: recorder.current.frameCount, people: people.length, rate });
-    }, 100);
+    setPhase('idle');
+    if (outcome.kind === 'done') setMessage({ tone: 'warning', text: tx('댄서를 한 번도 찾지 못했습니다. 플레이어가 화면에 다 보이는지 확인해 주세요.', 'No dancer was found. Check that the whole player is on screen.') });
+    if (outcome.kind === 'unplayable') setMessage({ tone: 'warning', text: tx('이 안무 영상이 재생되지 않았습니다.', 'This dance video did not play.') });
+    if (outcome.kind === 'too_long') setMessage({ tone: 'warning', text: tx('15분보다 긴 영상은 익히지 않습니다.', 'Videos longer than 15 minutes are not learned.') });
   };
+
+  // ---- Automatic learning (D-102) ----------------------------------------------------------
+
+  const reloadAuto = async () => {
+    try {
+      const [nextUp, tried] = await Promise.all([adminApi<LearnQueue>('/dance/learn-queue?limit=10'), adminApi<{ attempts: LearnAttempt[] }>('/dance/learn-attempts')]);
+      setQueue(nextUp);
+      setAttempts(tried.attempts);
+    } catch {
+      setQueue({ items: [], notLookedUp: [] });
+      setAttempts([]);
+    }
+  };
+
+  /** The next song to learn; looks up dance videos of sung songs when none is ready (search quota, at most 20 a day). */
+  const nextToLearn = async (): Promise<LearnQueueItem | 'busy' | null> => {
+    for (let round = 0; round < 20; round += 1) {
+      const nextUp = await adminApi<LearnQueue>('/dance/learn-queue?limit=1');
+      if (nextUp.items[0]) return nextUp.items[0];
+      if (nextUp.notLookedUp.length === 0) return null;
+      const looked = await adminApi<{ looked: number; found: number; busy: boolean; left: number }>('/dance/learn-queue/lookup', { method: 'POST', body: { count: 5 } });
+      if (looked.busy) return 'busy';
+      if (looked.looked === 0) return null;
+    }
+    return null;
+  };
+
+  const runAuto = async () => {
+    setMessage(null);
+    if (!video.current) await share();
+    if (!video.current || !(await loadEngine())) return;
+    autoOn.current = true;
+    setAuto({ running: true, kept: 0, review: 0, current: '', note: '' });
+    let kept = 0;
+    let review = 0;
+    let note = '';
+    while (autoOn.current) {
+      let item: LearnQueueItem | 'busy' | null;
+      try {
+        item = await nextToLearn();
+      } catch {
+        note = tx('목록을 받지 못했습니다. 잠시 뒤 다시 시작해 주세요.', 'The list could not be loaded. Start again in a while.');
+        break;
+      }
+      if (item === 'busy') {
+        note = tx('오늘 안무 영상 찾기 한도를 다 썼습니다. 내일 다시 시작하면 이어서 합니다.', "Today's dance video searches are used up. Start again tomorrow to carry on.");
+        break;
+      }
+      if (!item) {
+        note = tx('지금 익힐 곡이 더 없습니다.', 'Nothing more to learn for now.');
+        break;
+      }
+      const current = item;
+      setSongInput(current.songVideoId);
+      setDanceInput(current.danceVideoId);
+      setCandidates([]);
+      setResult(null);
+      setPhase('learning');
+      setAuto({ running: true, kept, review, current: current.title || current.danceVideoId, note: '' });
+      const outcome = await learnVideo(current.danceVideoId);
+      setPhase('idle');
+      if (outcome.kind === 'stopped' || !autoOn.current) break;
+      try {
+        const coverage = outcome.kind === 'done' && outcome.dance ? learnedCoverage(outcome.dance) : 0;
+        if (outcome.kind === 'done' && outcome.dance && coverage >= AUTO_KEEP_COVERAGE) {
+          await adminApi(`/dance/learned/${current.danceVideoId}`, { method: 'PUT', body: { document: encodeLearned(outcome.dance), title: current.title } });
+          kept += 1;
+        } else {
+          const reason: AttemptReason = outcome.kind === 'unplayable' ? 'unplayable' : outcome.kind === 'too_long' ? 'too_long' : outcome.kind === 'done' && outcome.dance ? 'low_coverage' : 'no_dancer';
+          await adminApi(`/dance/learn-attempts/${current.danceVideoId}`, {
+            method: 'PUT',
+            body: { songVideoId: current.songVideoId, title: current.title, status: 'review', reason, coverage: Math.round(coverage * 1000) / 1000 },
+          });
+          review += 1;
+        }
+      } catch {
+        note = tx('결과를 저장하지 못했습니다. 잠시 뒤 다시 시작해 주세요.', 'The result could not be saved. Start again in a while.');
+        break;
+      }
+      setAuto({ running: true, kept, review, current: '', note: '' });
+      await Promise.all([reloadList(), reloadAuto()]);
+    }
+    autoOn.current = false;
+    setAuto({ running: false, kept, review, current: '', note });
+    await Promise.all([reloadList(), reloadAuto()]);
+  };
+
+  const stopAuto = () => {
+    autoOn.current = false;
+    finish.current?.(false);
+  };
+
+  const stopLearning = (keep: boolean) => {
+    finish.current?.(keep);
+  };
+
+  const reasonText = (reason: AttemptReason): string =>
+    reason === 'low_coverage'
+      ? tx('댄서가 잘 안 보임', 'Dancer seen too little')
+      : reason === 'no_dancer'
+        ? tx('댄서를 못 찾음', 'No dancer found')
+        : reason === 'unplayable'
+          ? tx('재생 안 됨', 'Did not play')
+          : reason === 'too_long'
+            ? tx('15분보다 김', 'Longer than 15 minutes')
+            : tx('운영자가 건너뜀', 'Skipped by the operator');
 
   // Watching the result: the stick figure dances the learned moves with the video.
   useEffect(() => {
@@ -257,7 +431,7 @@ export function DanceLearn() {
           'Saved. The dance coach of every noraebang video that finds this dance video (other channels and versions of the song too) uses these moves.',
         ),
       });
-      await reloadList();
+      await Promise.all([reloadList(), reloadAuto()]);
     } catch (error) {
       setMessage({ tone: 'danger', text: `${tx('저장하지 못했습니다', 'Could not save')}: ${isAppError(error) ? error.message : String(error)}` });
     }
@@ -288,6 +462,52 @@ export function DanceLearn() {
             'Plays the dance video of a song here; with this tab shared, the moves of the dancer in the centre are read and stored. The video plays only in the official player and is not downloaded. Keep the whole player on screen.',
           )}
         </p>
+
+        <section className="flex flex-col gap-2 rounded-skin-md border border-line p-3" data-testid="learn-auto" aria-labelledby="learn-auto-title">
+          <h3 id="learn-auto-title" className="font-display text-lg font-bold">{tx('자동 익히기', 'Automatic learning')}</h3>
+          <p className="text-sm text-muted">
+            {tx(
+              `많이 부른 노래부터 안무 영상을 차례로 익힙니다. 댄서가 ${AUTO_KEEP_COVERAGE * 100}% 이상 보인 곡은 바로 저장하고, 나머지는 아래 "확인 필요"에 남깁니다. 노트북을 다시 켰다면 다시 시작을 누르면 이어서 합니다. 이 탭을 화면에 띄워 두세요.`,
+              `Learns the dance videos of the most sung songs one after another. Songs where the dancer was seen at least ${AUTO_KEEP_COVERAGE * 100}% of the time are saved at once; the rest wait under "To check" below. After restarting the laptop, press start again to carry on. Keep this tab on screen.`,
+            )}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            {auto.running ? (
+              <Button variant="secondary" onClick={stopAuto} data-testid="learn-auto-stop">
+                {tx('자동 익히기 멈추기', 'Stop automatic learning')}
+              </Button>
+            ) : (
+              <Button variant="primary" disabled={phase === 'learning'} onClick={() => void runAuto()} data-testid="learn-auto-start">
+                {tx('자동 익히기 시작', 'Start automatic learning')}
+              </Button>
+            )}
+            <span className="text-sm" role="status" data-testid="learn-auto-status" data-running={auto.running} data-kept={auto.kept} data-review={auto.review}>
+              {auto.running || auto.kept || auto.review ? tx(`저장 ${auto.kept}곡 · 확인 필요 ${auto.review}곡`, `${auto.kept} saved · ${auto.review} to check`) : null}
+              {auto.current ? tx(` · 지금: ${auto.current}`, ` · now: ${auto.current}`) : null}
+              {auto.note ? ` · ${auto.note}` : null}
+            </span>
+          </div>
+          {queue ? (
+            <div className="flex flex-col gap-1" data-testid="learn-queue">
+              <h4 className="text-sm font-bold">{tx('다음에 익힐 곡', 'Next to learn')}</h4>
+              {queue.items.length === 0 ? (
+                <p className="text-sm text-muted">
+                  {queue.notLookedUp.length > 0
+                    ? tx(`안무 영상을 아직 찾지 않은 곡 ${queue.notLookedUp.length}곡이 있습니다. 자동 익히기가 하루 20곡까지 찾습니다.`, `${queue.notLookedUp.length} sung songs have no dance video looked up yet; automatic learning looks up to 20 a day.`)
+                    : tx('지금은 없습니다. 사용자들이 노래를 부르면 채워집니다.', 'None right now. It fills up as people sing.')}
+                </p>
+              ) : (
+                <ol className="flex list-decimal flex-col gap-0.5 ps-5 text-sm">
+                  {queue.items.map((item) => (
+                    <li key={item.danceVideoId} data-testid="learn-queue-item" data-video-id={item.danceVideoId}>
+                      {item.title || item.danceVideoId} <span className="text-muted">· {tx(`${item.plays}회 재생`, `${item.plays} plays`)}</span>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          ) : null}
+        </section>
 
         <div className="grid gap-3 md:grid-cols-2">
           <div className="flex flex-col gap-2">
@@ -339,12 +559,12 @@ export function DanceLearn() {
           <Button variant={shared ? 'ghost' : 'primary'} disabled={shared} onClick={() => void share()} data-testid="learn-share">
             {shared ? tx('화면 공유 중', 'Sharing this tab') : tx('1. 이 탭 화면 공유', '1. Share this tab')}
           </Button>
-          {phase === 'learning' ? (
+          {phase === 'learning' && !auto.running ? (
             <Button variant="secondary" onClick={() => stopLearning(true)} data-testid="learn-stop">
               {tx('여기까지 익히기', 'Stop here')}
             </Button>
           ) : (
-            <Button variant="primary" disabled={!shared || !danceId} onClick={() => void startLearning()} data-testid="learn-start">
+            <Button variant="primary" disabled={!shared || !danceId || auto.running} onClick={() => void startLearning()} data-testid="learn-start">
               {tx('2. 익히기 시작', '2. Start learning')}
             </Button>
           )}
@@ -363,6 +583,62 @@ export function DanceLearn() {
             </span>
           ) : null}
         </div>
+
+        <section className="flex flex-col gap-2" data-testid="learn-review">
+          <h3 className="font-display text-lg font-bold">{tx('확인 필요', 'To check')}</h3>
+          {attempts && attempts.filter((item) => item.status === 'review').length === 0 ? <p className="text-sm text-muted">{tx('없습니다.', 'Nothing.')}</p> : null}
+          <ul className="flex flex-col gap-1">
+            {(attempts ?? [])
+              .filter((item) => item.status === 'review')
+              .map((item) => (
+                <li key={item.danceVideoId} className="flex flex-wrap items-center gap-2 text-sm" data-testid="learn-review-item" data-video-id={item.danceVideoId} data-reason={item.reason}>
+                  <span>{item.title || item.danceVideoId}</span>
+                  <Badge tone="warning">{reasonText(item.reason)}</Badge>
+                  {item.reason === 'low_coverage' ? <span className="text-muted">{Math.round(item.coverage * 100)}%</span> : null}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={auto.running}
+                    onClick={() => {
+                      setSongInput(item.songVideoId);
+                      setDanceInput(item.danceVideoId);
+                      setCandidates([]);
+                      setResult(null);
+                      setPhase('idle');
+                    }}
+                    data-testid="learn-review-manual"
+                  >
+                    {tx('직접 익히기', 'Learn it myself')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={async () => {
+                      await adminApi(`/dance/learn-attempts/${item.danceVideoId}`, { method: 'DELETE' });
+                      await reloadAuto();
+                    }}
+                    data-testid="learn-review-retry"
+                  >
+                    {tx('다시 자동으로', 'Back to the list')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={async () => {
+                      await adminApi(`/dance/learn-attempts/${item.danceVideoId}`, {
+                        method: 'PUT',
+                        body: { songVideoId: item.songVideoId, title: item.title, status: 'skipped', reason: 'operator', coverage: item.coverage },
+                      });
+                      await reloadAuto();
+                    }}
+                    data-testid="learn-review-skip"
+                  >
+                    {tx('건너뛰기', 'Skip')}
+                  </Button>
+                </li>
+              ))}
+          </ul>
+        </section>
 
         <section className="flex flex-col gap-2" data-testid="learn-list">
           <h3 className="font-display text-lg font-bold">{tx('익힌 안무 영상', 'Dance videos learned')}</h3>

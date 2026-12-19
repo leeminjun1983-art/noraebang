@@ -14,12 +14,12 @@ import { presetFakeYouTube } from '../support/fake-youtube';
 const SONG = 'LEARNsong01';
 const DANCE = 'LEARNdance1';
 
-async function installFakes(page: Page, detectMs = 0): Promise<void> {
+async function installFakes(page: Page, detectMs = 0, nobody = false): Promise<void> {
   const shift = (points: ReturnType<typeof landmarksFromRig>, dx: number) => points.map((p) => ({ ...p, x: p.x + dx }));
   const stance = landmarksFromRig(solvePose(STANCE), { aspect: 16 / 9, scale: 0.4 });
   const armsUp = landmarksFromRig(solvePose({ ...STANCE, armRaiseL: 170, armRaiseR: 170 }), { aspect: 16 / 9, scale: 0.4 });
   await page.addInitScript(
-    ({ stance, armsUp, left, right, detectMs }) => {
+    ({ stance, armsUp, left, right, detectMs, nobody }) => {
       const w = window as unknown as Record<string, unknown>;
       w.__gkLearnStats = { shares: 0, detections: 0 };
       const stats = w.__gkLearnStats as { shares: number; detections: number };
@@ -43,13 +43,14 @@ async function installFakes(page: Page, detectMs = 0): Promise<void> {
           while (performance.now() < until) {
             // a slow computer
           }
+          if (nobody) return [];
           const centre = Math.floor(performance.now() / 500) % 2 ? armsUp : stance;
           return [left, centre, right];
         },
         close: () => undefined,
       });
     },
-    { stance, armsUp, left: shift(stance, -0.3), right: shift(stance, 0.3), detectMs },
+    { stance, armsUp, left: shift(stance, -0.3), right: shift(stance, 0.3), detectMs, nobody },
   );
 }
 
@@ -126,6 +127,64 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(learn.getByTestId('learn-progress')).toContainText('playing at 0.5×');
     await learn.getByTestId('learn-stop').click();
     await expect(learn.getByTestId('learn-result')).toBeVisible();
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('automatic learning goes through the most sung songs: a video that does not play waits for the operator, the next dance video is learned and saved [F-M12-16]', async ({ page, request, server, adminSession, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    test.setTimeout(90_000);
+    // Someone sang the song (the player's report), so it is in the list; its dance video is not looked up yet.
+    const played = await request.post(`${server.url}/api/playback`, { headers: { origin: server.url }, data: { videoId: 'fxdancekar1', country: 'KR', outcome: 'ok' } });
+    expect(played.ok()).toBe(true);
+    await presetFakeYouTube(page, { defaultDuration: 4 });
+    await installFakes(page);
+    await openAdmin(page, adminSession);
+    await page.getByTestId('admin-nav-dance').click();
+    const learn = page.getByTestId('dance-learn');
+    await expect(learn.getByTestId('learn-queue')).toContainText('1 sung songs have no dance video looked up yet');
+
+    await learn.getByTestId('learn-auto-start').click();
+    const status = learn.getByTestId('learn-auto-status');
+    await expect(status).toHaveAttribute('data-running', 'true');
+    // The first dance video found does not play (the fake player refuses it): kept for the operator.
+    // The second one is learned and saved; then there is nothing more to learn.
+    await expect(status).toHaveAttribute('data-running', 'false', { timeout: 60_000 });
+    await expect(status).toHaveAttribute('data-kept', '1');
+    await expect(status).toHaveAttribute('data-review', '1');
+    await expect(status).toContainText('Nothing more to learn for now');
+    await expect(learn.locator('[data-testid="learn-item"][data-video-id="fxdancepr01"]')).toBeVisible();
+    const review = learn.locator('[data-testid="learn-review-item"][data-video-id="ERR150dance"]');
+    await expect(review).toHaveAttribute('data-reason', 'unplayable');
+    await expect(review).toContainText('Did not play');
+    // The song's noraebang video now gets what was learned.
+    const served = await request.get(`${server.url}/api/dance/learned?videoId=fxdancekar1`);
+    expect(served.status()).toBe(200);
+    expect(((await served.json()) as { sourceVideoId: string }).sourceVideoId).toBe('fxdancepr01');
+
+    // The operator skips the video that did not play: it leaves "To check".
+    await review.getByTestId('learn-review-skip').click();
+    await expect(review).toHaveCount(0);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('a dance video where no dancer is seen waits for the operator, who can learn it by hand [F-M12-16]', async ({ page, request, server, adminSession, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    test.setTimeout(90_000);
+    await request.post(`${server.url}/api/playback`, { headers: { origin: server.url }, data: { videoId: 'fxdancekar1', country: 'KR', outcome: 'ok' } });
+    await presetFakeYouTube(page, { defaultDuration: 4 });
+    await installFakes(page, 0, true);
+    await openAdmin(page, adminSession);
+    await page.getByTestId('admin-nav-dance').click();
+    const learn = page.getByTestId('dance-learn');
+    await learn.getByTestId('learn-auto-start').click();
+    const status = learn.getByTestId('learn-auto-status');
+    await expect(status).toHaveAttribute('data-running', 'false', { timeout: 60_000 });
+    await expect(status).toHaveAttribute('data-kept', '0');
+    const review = learn.locator('[data-testid="learn-review-item"][data-video-id="fxdancepr01"]');
+    await expect(review).toHaveAttribute('data-reason', 'no_dancer');
+    await review.getByTestId('learn-review-manual').click();
+    await expect(learn.getByTestId('learn-dance')).toHaveValue('fxdancepr01');
+    await expect(learn.getByTestId('learn-song')).toHaveValue('fxdancekar1');
     expect(pageErrors).toEqual([]);
   });
 });

@@ -46,6 +46,36 @@ export interface LearnedSummary {
   learnedAt: string;
 }
 
+/** A song to learn next (D-102): sung often here, with a dance video found and not yet tried. */
+export interface LearnQueueItem {
+  songVideoId: string;
+  danceVideoId: string;
+  title: string;
+  /** Times the song was played (all countries, as reported by the players). */
+  plays: number;
+}
+
+export interface LearnQueue {
+  items: LearnQueueItem[];
+  /** Songs sung here whose dance video has not been looked for yet (looking costs search quota). */
+  notLookedUp: string[];
+}
+
+export const LEARN_ATTEMPT_STATUSES = ['review', 'skipped'] as const;
+export type LearnAttemptStatus = (typeof LEARN_ATTEMPT_STATUSES)[number];
+export const LEARN_ATTEMPT_REASONS = ['low_coverage', 'no_dancer', 'unplayable', 'too_long', 'operator'] as const;
+export type LearnAttemptReason = (typeof LEARN_ATTEMPT_REASONS)[number];
+
+export interface LearnAttempt {
+  danceVideoId: string;
+  songVideoId: string;
+  title: string;
+  status: LearnAttemptStatus;
+  reason: LearnAttemptReason;
+  coverage: number;
+  triedAt: string;
+}
+
 export interface BlockedVideo {
   videoId: string;
   note: string;
@@ -191,7 +221,77 @@ export class DanceService {
        RETURNING learned_at`,
       [danceVideoId, name, json, dance.frames.length, coverage],
     );
+    await this.db.query('DELETE FROM learn_attempts WHERE dance_video_id = $1', [danceVideoId]);
     return { danceVideoId, title: name, seconds: dance.frames.length / 10, coverage: Math.round(coverage * 1000) / 1000, learnedAt: rows[0]!.learned_at.toISOString() };
+  }
+
+  /**
+   * The songs to learn next (D-102), most sung first. A song is passed over when one of its dance
+   * videos was learned, and a dance video already learned or tried is not offered again (many
+   * noraebang videos share one dance video).
+   */
+  async learnQueue(limit = 20): Promise<LearnQueue> {
+    const rows = await this.db.query<{ video_id: string; plays: string | number; candidates: unknown; found: boolean | null }>(
+      `WITH plays AS (
+         SELECT video_id, SUM(ok_count) AS plays FROM playback_reports GROUP BY video_id HAVING SUM(ok_count) > 0
+       )
+       SELECT p.video_id, p.plays, l.candidates, l.found
+       FROM plays p LEFT JOIN dance_video_links l ON l.video_id = p.video_id
+       ORDER BY p.plays DESC, p.video_id LIMIT 2000`,
+    );
+    const done = new Set(
+      (await this.db.query<{ id: string }>('SELECT dance_video_id AS id FROM learned_choreography UNION SELECT dance_video_id AS id FROM learn_attempts')).map((row) => row.id),
+    );
+    const learned = new Set((await this.db.query<{ id: string }>('SELECT dance_video_id AS id FROM learned_choreography')).map((row) => row.id));
+    const items: LearnQueueItem[] = [];
+    const notLookedUp: string[] = [];
+    const offered = new Set<string>();
+    for (const row of rows) {
+      if (row.found === null || row.found === undefined) {
+        if (notLookedUp.length < 50) notLookedUp.push(row.video_id);
+        continue;
+      }
+      if (!row.found || !Array.isArray(row.candidates) || items.length >= limit) continue;
+      const candidates = row.candidates
+        .map((item) => item as { videoId?: unknown; title?: unknown } | null)
+        .filter((item): item is { videoId: string; title?: unknown } => typeof item?.videoId === 'string' && isVideoId(item.videoId));
+      if (candidates.some((candidate) => learned.has(candidate.videoId))) continue;
+      const next = candidates.find((candidate) => !done.has(candidate.videoId) && !offered.has(candidate.videoId));
+      if (!next) continue;
+      offered.add(next.videoId);
+      items.push({ songVideoId: row.video_id, danceVideoId: next.videoId, title: typeof next.title === 'string' ? next.title.slice(0, 200) : '', plays: Number(row.plays) });
+    }
+    return { items, notLookedUp };
+  }
+
+  async learnAttempts(): Promise<LearnAttempt[]> {
+    const rows = await this.db.query<{ dance_video_id: string; song_video_id: string; title: string; status: string; reason: string; coverage: number; tried_at: Date }>(
+      'SELECT dance_video_id, song_video_id, title, status, reason, coverage, tried_at FROM learn_attempts ORDER BY tried_at DESC LIMIT 500',
+    );
+    return rows.map((row) => ({
+      danceVideoId: row.dance_video_id,
+      songVideoId: row.song_video_id,
+      title: row.title,
+      status: (LEARN_ATTEMPT_STATUSES as readonly string[]).includes(row.status) ? (row.status as LearnAttemptStatus) : 'review',
+      reason: (LEARN_ATTEMPT_REASONS as readonly string[]).includes(row.reason) ? (row.reason as LearnAttemptReason) : 'operator',
+      coverage: Math.round(row.coverage * 1000) / 1000,
+      triedAt: row.tried_at.toISOString(),
+    }));
+  }
+
+  async recordAttempt(attempt: Omit<LearnAttempt, 'triedAt'>): Promise<void> {
+    if (!isVideoId(attempt.danceVideoId)) throw invalid('VALIDATION_ERROR', 'invalid video id');
+    await this.db.query(
+      `INSERT INTO learn_attempts (dance_video_id, song_video_id, title, status, reason, coverage, tried_at) VALUES ($1, $2, $3, $4, $5, $6, now())
+       ON CONFLICT (dance_video_id) DO UPDATE SET song_video_id = EXCLUDED.song_video_id, title = EXCLUDED.title, status = EXCLUDED.status,
+         reason = EXCLUDED.reason, coverage = EXCLUDED.coverage, tried_at = now()`,
+      [attempt.danceVideoId, attempt.songVideoId, attempt.title.trim().slice(0, 200), attempt.status, attempt.reason, Math.min(1, Math.max(0, attempt.coverage))],
+    );
+  }
+
+  /** Forgets an attempt: the dance video is offered again. */
+  async removeAttempt(danceVideoId: string): Promise<boolean> {
+    return (await this.db.query('DELETE FROM learn_attempts WHERE dance_video_id = $1 RETURNING dance_video_id', [danceVideoId])).length > 0;
   }
 
   async removeLearned(danceVideoId: string): Promise<boolean> {
