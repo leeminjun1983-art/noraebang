@@ -147,12 +147,18 @@ export function registerAdminDanceRoutes(admin: FastifyInstance, ctx: ServerCont
     for (const videoId of notLookedUp.slice(0, body.count)) {
       // The same search and limits as a visitor's dance video (D-095): at most 20 new songs a day.
       const answer = await ctx.danceVideo.forVideo(videoId, null).catch(() => ({ candidates: [], reason: 'unavailable' as const }));
-      looked += 1;
       if (answer.reason === 'busy') {
         busy = true;
         break;
       }
-      if (answer.candidates.length > 0) found += 1;
+      // D-107: then one person dancing the song (covers), once per song.
+      const solo = await ctx.danceVideo.addSolo(videoId).catch(() => 'unavailable' as const);
+      if (solo === 'busy') {
+        busy = true;
+        break;
+      }
+      looked += 1;
+      if (answer.candidates.length > 0 || solo === 'added') found += 1;
     }
     return { looked, found, busy, left: Math.max(0, notLookedUp.length - looked) };
   });

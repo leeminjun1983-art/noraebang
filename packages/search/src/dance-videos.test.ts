@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DANCE_VIDEO_CANDIDATES, danceVideoQuery, pickDanceVideos } from './dance-videos';
+import { DANCE_VIDEO_CANDIDATES, danceSoloQuery, danceVideoQuery, pickDanceVideos } from './dance-videos';
 import type { RawVideo } from './types';
 
 const video = (videoId: string, title: string, extra: Partial<RawVideo> = {}): RawVideo => ({
@@ -95,5 +95,21 @@ describe('choreography video candidates [F-M12-14]', () => {
       },
     );
     expect(picked.map((v) => v.videoId)).toEqual(['playable001']);
+  });
+});
+
+describe('one person dancing the song (D-107) [F-M12-20]', () => {
+  it('asks for covers of the song, and keeps them only in that search; mirrored videos are left out', () => {
+    expect(danceSoloQuery(song)).toBe('Neon Comet Starlit Steps dance cover 안무 커버');
+    expect(danceSoloQuery({ songTitle: '', artist: 'x' })).toBeNull();
+    const found = [
+      video('practice001', 'Neon Comet - Starlit Steps Dance Practice'),
+      video('cover000001', 'Starlit Steps - Neon Comet Dance Cover by Mina'),
+      video('cover000002', '네온 코멧 Starlit Steps 안무 커버'),
+      video('mirror00001', 'Starlit Steps Dance Cover (Mirrored)'),
+      video('tutorial001', 'Starlit Steps dance cover tutorial'),
+    ];
+    expect(pickDanceVideos(found, song, context).map((v) => v.videoId)).toEqual(['practice001']);
+    expect(pickDanceVideos(found, song, { ...context, solo: true, max: 4 }).map((v) => v.videoId)).toEqual(['practice001', 'cover000001', 'cover000002']);
   });
 });

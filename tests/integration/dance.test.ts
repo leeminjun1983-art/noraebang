@@ -211,7 +211,7 @@ describe('M12 choreography video API (D-095)', () => {
     expect(units(s)).toBe(spent);
     // Nothing about the visitor is kept: only the karaoke video and what was found.
     const rows = await s.db.query<{ video_id: string }>('SELECT * FROM dance_video_links');
-    expect(rows.map((row) => Object.keys(row).sort())).toEqual([['candidates', 'found', 'looked_up_at', 'video_id']]);
+    expect(rows.map((row) => Object.keys(row).sort())).toEqual([['candidates', 'found', 'looked_up_at', 'solo_searched', 'video_id']]);
   });
 
   it('[F-M12-14] a song without a dance video says so, and a link older than 30 days is looked up again', async () => {
@@ -443,7 +443,7 @@ describe('M12 automatic learning: what to learn next (D-102)', () => {
   const sung = (s: TestServer, videoId: string, plays: number, country = 'KR') =>
     s.db.query(`INSERT INTO playback_reports (video_id, country, ok_count, updated_at) VALUES ($1, $2, $3, now())`, [videoId, country, plays]);
   const linked = (s: TestServer, videoId: string, dances: string[]) =>
-    s.db.query(`INSERT INTO dance_video_links (video_id, candidates, found, looked_up_at) VALUES ($1, $2::jsonb, $3, now())`, [
+    s.db.query(`INSERT INTO dance_video_links (video_id, candidates, found, looked_up_at, solo_searched) VALUES ($1, $2::jsonb, $3, now(), true)`, [
       videoId,
       JSON.stringify(dances.map((id) => ({ videoId: id, title: `Dance ${id}`, channelTitle: 'Studio', durationSec: 200 }))),
       dances.length > 0,
@@ -528,6 +528,53 @@ describe('M12 automatic learning: what to learn next (D-102)', () => {
   });
 });
 
+describe('M12 automatic learning: one dancer first (D-107)', () => {
+  it('[F-M12-20] before a song is learned, one person dancing it is looked for too; the queue offers every video of the song', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    await s.db.query(`INSERT INTO playback_reports (video_id, country, ok_count, updated_at) VALUES ('fxdancekar1', 'KR', 5, now())`);
+    // A visitor's dance video look-up finds the practice videos only.
+    const found = (await s.app.inject({ method: 'GET', url: '/api/dance/video?videoId=fxdancekar1' })).json() as { candidates: Array<{ videoId: string }> };
+    expect(found.candidates.map((c) => c.videoId)).toEqual(['ERR150dance', 'fxdancepr01']);
+    type Queue = { items: Array<{ songVideoId: string; danceVideoId: string; candidates: Array<{ videoId: string; solo: boolean }> }>; notLookedUp: string[] };
+    const queue = async () => (await admin({ method: 'GET', url: '/api/admin/dance/learn-queue' })).json() as Queue;
+    // Not offered yet: the search for one dancer comes first.
+    expect(await queue()).toEqual({ items: [], notLookedUp: ['fxdancekar1'] });
+
+    const units = s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id);
+    const looked = (await admin({ method: 'POST', url: '/api/admin/dance/learn-queue/lookup', payload: { count: 5 } })).json() as { looked: number; found: number; busy: boolean };
+    expect(looked).toMatchObject({ looked: 1, found: 1, busy: false });
+    expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id)).toBeGreaterThan(units);
+    const q = await queue();
+    expect(q.notLookedUp).toEqual([]);
+    // The cover is added after the practice videos; the mirrored one is left out.
+    expect(q.items).toEqual([
+      expect.objectContaining({
+        songVideoId: 'fxdancekar1',
+        danceVideoId: 'ERR150dance',
+        candidates: [
+          { videoId: 'ERR150dance', title: expect.any(String), solo: false },
+          { videoId: 'fxdancepr01', title: expect.any(String), solo: false },
+          { videoId: 'fxdancecov1', title: expect.any(String), solo: true },
+        ],
+      }),
+    ]);
+    // Visitors still see the practice videos first beside the song.
+    const served = (await s.app.inject({ method: 'GET', url: '/api/dance/video?videoId=fxdancekar1' })).json() as { candidates: Array<{ videoId: string }> };
+    expect(served.candidates.map((c) => c.videoId)).toEqual(['ERR150dance', 'fxdancepr01', 'fxdancecov1']);
+    // Searched once: a second look-up costs nothing.
+    const spent = s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id);
+    expect(await s.ctx.danceVideo.addSolo('fxdancekar1')).toBe('none');
+    expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id)).toBe(spent);
+    // What was learned from the cover is used by the song.
+    const recorder = new DanceRecorder();
+    for (let i = 0; i < 20; i += 1) recorder.add(5 + i / LEARNED_FPS, [landmarksFromRig(solvePose({ ...STANCE, armRaiseL: 40 + i * 5 }), { aspect: 16 / 9, scale: 0.5 })], 16 / 9);
+    await admin({ method: 'PUT', url: '/api/admin/dance/learned/fxdancecov1', payload: { document: encodeLearned(recorder.finish('fxdancecov1')!) } });
+    expect((await danceOf(s, 'fxdancekar1')).body.learned).toBe(true);
+    expect((await queue()).items).toEqual([]);
+  });
+});
+
 describe('M12 automatic learning: singers learned first (D-103)', () => {
   it('[F-M12-16] songs of the singers set first come first, sung or not, one look-up per song across channels', async () => {
     const s = await start();
@@ -539,7 +586,7 @@ describe('M12 automatic learning: singers learned first (D-103)', () => {
         [videoId, songKey.split('|')[0], videoId, version, songKey],
       );
     const linked = (videoId: string, dances: string[]) =>
-      s.db.query(`INSERT INTO dance_video_links (video_id, candidates, found, looked_up_at) VALUES ($1, $2::jsonb, $3, now())`, [
+      s.db.query(`INSERT INTO dance_video_links (video_id, candidates, found, looked_up_at, solo_searched) VALUES ($1, $2::jsonb, $3, now(), true)`, [
         videoId,
         JSON.stringify(dances.map((id) => ({ videoId: id, title: `Dance ${id}`, channelTitle: 'Studio', durationSec: 200 }))),
         dances.length > 0,

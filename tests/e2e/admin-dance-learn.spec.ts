@@ -45,7 +45,12 @@ async function installFakes(page: Page, detectMs = 0, nobody = false): Promise<v
           }
           if (nobody) return [];
           const centre = Math.floor(performance.now() / 500) % 2 ? armsUp : stance;
-          return [left, centre, right];
+          // D-107: the cover shows one person dancing.
+          type FakePlayer = { videoId: string; state: number; destroyed?: boolean };
+          const registry = w.__gkFakeYT as { players?: FakePlayer[]; secondary?: FakePlayer[] } | undefined;
+          const players = [...(registry?.players ?? []), ...(registry?.secondary ?? [])];
+          const cover = players.some((player) => !player.destroyed && player.state === 1 && player.videoId === 'fxdancecov1');
+          return cover ? [centre] : [left, centre, right];
         },
         close: () => undefined,
       });
@@ -150,22 +155,26 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await learn.getByTestId('learn-auto-start').click();
     const status = learn.getByTestId('learn-auto-status');
     await expect(status).toHaveAttribute('data-running', 'true');
-    // The first dance video found does not play (the fake player refuses it): kept for the operator.
-    // The second one is learned and saved; then there is nothing more to learn.
+    // D-107: one person dancing the song is looked for too, and the dancers of each video are
+    // counted. The first does not play (the fake player refuses it): kept for the operator. The
+    // practice video shows three dancers, the cover one: the cover is learned and saved.
+    await expect(status).toHaveAttribute('data-dancers', '1', { timeout: 60_000 });
+    await expect(status).toContainText('(1 dancer)');
     await expect(status).toHaveAttribute('data-running', 'false', { timeout: 60_000 });
     await expect(status).toHaveAttribute('data-kept', '1');
     await expect(status).toHaveAttribute('data-review', '1');
     await expect(status).toContainText('Nothing more to learn for now');
-    await expect(learn.locator('[data-testid="learn-item"][data-video-id="fxdancepr01"]')).toBeVisible();
+    await expect(learn.locator('[data-testid="learn-item"][data-video-id="fxdancecov1"]')).toBeVisible();
+    await expect(learn.locator('[data-testid="learn-item"][data-video-id="fxdancepr01"]')).toHaveCount(0);
     // The song that found it is not in the review catalogue here, so the visitors' list cannot show it.
-    await expect(learn.locator('[data-testid="learn-item"][data-video-id="fxdancepr01"] [data-testid="learn-listing-check"]')).toHaveAttribute('data-reason', 'not_in_catalogue');
+    await expect(learn.locator('[data-testid="learn-item"][data-video-id="fxdancecov1"] [data-testid="learn-listing-check"]')).toHaveAttribute('data-reason', 'not_in_catalogue');
     const review = learn.locator('[data-testid="learn-review-item"][data-video-id="ERR150dance"]');
     await expect(review).toHaveAttribute('data-reason', 'unplayable');
     await expect(review).toContainText('Did not play');
     // The song's noraebang video now gets what was learned.
     const served = await request.get(`${server.url}/api/dance/learned?videoId=fxdancekar1`);
     expect(served.status()).toBe(200);
-    expect(((await served.json()) as { sourceVideoId: string }).sourceVideoId).toBe('fxdancepr01');
+    expect(((await served.json()) as { sourceVideoId: string }).sourceVideoId).toBe('fxdancecov1');
 
     // The operator skips the video that did not play: it leaves "To check".
     await review.getByTestId('learn-review-skip').click();
@@ -184,8 +193,11 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     const learn = page.getByTestId('dance-learn');
     await learn.getByTestId('learn-auto-start').click();
     const status = learn.getByTestId('learn-auto-status');
+    await expect(status).toHaveAttribute('data-running', 'true');
+    // Nobody is seen in any of them (the cover is tried first, then the practice video).
     await expect(status).toHaveAttribute('data-running', 'false', { timeout: 60_000 });
     await expect(status).toHaveAttribute('data-kept', '0');
+    await expect(learn.locator('[data-testid="learn-review-item"][data-video-id="fxdancecov1"]')).toHaveAttribute('data-reason', 'no_dancer');
     const review = learn.locator('[data-testid="learn-review-item"][data-video-id="fxdancepr01"]');
     await expect(review).toHaveAttribute('data-reason', 'no_dancer');
     await review.getByTestId('learn-review-manual').click();

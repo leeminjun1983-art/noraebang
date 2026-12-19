@@ -63,6 +63,8 @@ interface LearnQueueItem {
   title: string;
   plays: number;
   priority: boolean;
+  /** D-107: every dance video of the song not tried yet, this one first. */
+  candidates?: Array<{ videoId: string; title: string; solo: boolean }>;
 }
 interface LearnQueue {
   items: LearnQueueItem[];
@@ -98,6 +100,17 @@ export function learnRate(readMs: number): number {
 
 /** A dance video that does not start playing within this time is passed over. */
 const START_TIMEOUT_MS = 20_000;
+/** D-107: where and how long each dance video is looked at to count its dancers. */
+const COUNT_FROM_SEC = 20;
+const COUNT_SAMPLES = 10;
+const MAX_COUNTED = 4;
+
+/** People seen clearly enough to count (the estimator also returns faint guesses). */
+const clearPeople = (people: ReadonlyArray<ReadonlyArray<{ visibility: number }>>): number =>
+  people.filter((points) => {
+    const body = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28].map((index) => points[index]?.visibility ?? 0);
+    return body.reduce((sum, value) => sum + value, 0) / body.length >= 0.5;
+  }).length;
 
 /** Lines of the stick figure drawn from the coach's own body (what the coach would dance). */
 const BONES: ReadonlyArray<readonly [Joint, Joint]> = [
@@ -155,7 +168,7 @@ export function DanceLearn() {
   const [listing, setListing] = useState<Record<string, ListingCheck[]> | null>(null);
   const [queue, setQueue] = useState<LearnQueue | null>(null);
   const [attempts, setAttempts] = useState<LearnAttempt[] | null>(null);
-  const [auto, setAuto] = useState({ running: false, kept: 0, review: 0, current: '', note: '' });
+  const [auto, setAuto] = useState({ running: false, kept: 0, review: 0, current: '', note: '', dancers: null as number | null });
   const autoOn = useRef(false);
   const artists = useSetting('dance.learn');
   const [artistText, setArtistText] = useState<string | null>(null);
@@ -329,6 +342,65 @@ export function DanceLearn() {
       }, 100);
     });
 
+  /**
+   * D-107: plays a dance video for a moment and counts the dancers in it (the middle count of a
+   * few pictures), or null when it does not play. The automatic learning learns the one with
+   * the fewest: one dancer is learned more surely than a group.
+   */
+  const countDancers = (danceVideoId: string): Promise<number | null | 'stopped'> =>
+    new Promise((resolve) => {
+      const controller = ensurePlayer();
+      if (!controller) {
+        resolve(null);
+        return;
+      }
+      playerBox.current?.scrollIntoView({ block: 'center' });
+      controller.load(danceVideoId, { startSeconds: COUNT_FROM_SEC });
+      const counts: number[] = [];
+      const startedAt = Date.now();
+      let played = false;
+      let lastTime = -1;
+      // A video shorter than the place counted from: counted from its start instead.
+      let fromStart = false;
+      const end = (answer: number | null | 'stopped') => {
+        if (timer.current) clearInterval(timer.current);
+        timer.current = null;
+        finish.current = null;
+        controller.pause();
+        resolve(answer);
+      };
+      finish.current = () => end('stopped');
+      timer.current = setInterval(() => {
+        const state = controller.getState();
+        if (state.videoId !== danceVideoId) return;
+        if (state.status === 'error' || (!played && Date.now() - startedAt > START_TIMEOUT_MS)) {
+          end(null);
+          return;
+        }
+        if (state.status === 'ended' && counts.length === 0 && !fromStart) {
+          fromStart = true;
+          lastTime = -1;
+          controller.load(danceVideoId, { startSeconds: 0 });
+          return;
+        }
+        if (state.status === 'ended' && played) {
+          end(counts.length ? [...counts].sort((a, b) => a - b)[counts.length >> 1]! : null);
+          return;
+        }
+        if (state.status !== 'playing' || !video.current || !crop.current || !playerBox.current || !engine.current) return;
+        played = true;
+        const time = controller.getCurrentTime();
+        if (time - lastTime < 0.3) return;
+        lastTime = time;
+        if (!cropTo(video.current, playerBox.current, crop.current)) {
+          playerBox.current.scrollIntoView({ block: 'center' });
+          return;
+        }
+        counts.push(clearPeople(engine.current.detect(crop.current, performance.now())));
+        if (counts.length >= COUNT_SAMPLES) end([...counts].sort((a, b) => a - b)[counts.length >> 1]!);
+      }, 100);
+    });
+
   const loadEngine = async (): Promise<boolean> => {
     try {
       engine.current ??= await loadMultiPoseEngine();
@@ -388,7 +460,7 @@ export function DanceLearn() {
     if (!video.current) await share();
     if (!video.current || !(await loadEngine())) return;
     autoOn.current = true;
-    setAuto({ running: true, kept: 0, review: 0, current: '', note: '' });
+    setAuto({ running: true, kept: 0, review: 0, current: '', note: '', dancers: null });
     let kept = 0;
     let review = 0;
     let note = '';
@@ -408,13 +480,48 @@ export function DanceLearn() {
         note = tx('지금 익힐 곡이 더 없습니다.', 'Nothing more to learn for now.');
         break;
       }
-      const current = item;
+      let current = item;
+      // D-107: the dance video with the fewest dancers is learned (one person first).
+      const options = (item.candidates ?? []).slice(0, MAX_COUNTED);
+      let dancers: number | null = null;
+      if (options.length > 1) {
+        let best: { option: (typeof options)[number]; count: number } | null = null;
+        let stopped = false;
+        for (const option of options) {
+          setAuto({ running: true, kept, review, current: tx(`사람 수 세는 중: ${option.title || option.videoId}`, `Counting dancers: ${option.title || option.videoId}`), note: '', dancers: null });
+          const count = await countDancers(option.videoId);
+          if (count === 'stopped' || !autoOn.current) {
+            stopped = true;
+            break;
+          }
+          if (count === null) {
+            try {
+              await adminApi(`/dance/learn-attempts/${option.videoId}`, { method: 'PUT', body: { songVideoId: item.songVideoId, title: option.title, status: 'review', reason: 'unplayable', coverage: 0 } });
+              review += 1;
+            } catch {
+              // Tried again next time.
+            }
+            continue;
+          }
+          // Nobody seen at that moment counts as many (a title card or an intro), not as one.
+          const effective = count === 0 ? 99 : count;
+          if (!best || effective < best.count || (effective === best.count && option.solo && !best.option.solo)) best = { option, count: effective };
+        }
+        if (stopped) break;
+        if (!best) {
+          setAuto({ running: true, kept, review, current: '', note: '', dancers: null });
+          await reloadAuto();
+          continue;
+        }
+        current = { ...item, danceVideoId: best.option.videoId, title: best.option.title };
+        dancers = best.count === 99 ? null : best.count;
+      }
       setSongInput(current.songVideoId);
       setDanceInput(current.danceVideoId);
       setCandidates([]);
       setResult(null);
       setPhase('learning');
-      setAuto({ running: true, kept, review, current: current.title || current.danceVideoId, note: '' });
+      setAuto({ running: true, kept, review, current: current.title || current.danceVideoId, note: '', dancers });
       const outcome = await learnVideo(current.danceVideoId);
       setPhase('idle');
       if (outcome.kind === 'stopped' || !autoOn.current) break;
@@ -436,11 +543,11 @@ export function DanceLearn() {
         note = tx('결과를 저장하지 못했습니다. 잠시 뒤 다시 시작해 주세요.', 'The result could not be saved. Start again in a while.');
         break;
       }
-      setAuto({ running: true, kept, review, current: '', note: '' });
+      setAuto({ running: true, kept, review, current: '', note: '', dancers: null });
       await Promise.all([reloadList(), reloadAuto()]);
     }
     autoOn.current = false;
-    setAuto({ running: false, kept, review, current: '', note });
+    setAuto({ running: false, kept, review, current: '', note, dancers: null });
     await Promise.all([reloadList(), reloadAuto()]);
   };
 
@@ -554,9 +661,10 @@ export function DanceLearn() {
                 {tx('자동 익히기 시작', 'Start automatic learning')}
               </Button>
             )}
-            <span className="text-sm" role="status" data-testid="learn-auto-status" data-running={auto.running} data-kept={auto.kept} data-review={auto.review}>
+            <span className="text-sm" role="status" data-testid="learn-auto-status" data-running={auto.running} data-kept={auto.kept} data-review={auto.review} data-dancers={auto.dancers ?? ''}>
               {auto.running || auto.kept || auto.review ? tx(`저장 ${auto.kept}곡 · 확인 필요 ${auto.review}곡`, `${auto.kept} saved · ${auto.review} to check`) : null}
               {auto.current ? tx(` · 지금: ${auto.current}`, ` · now: ${auto.current}`) : null}
+              {auto.dancers ? tx(` (${auto.dancers}명)`, ` (${auto.dancers} dancer${auto.dancers > 1 ? 's' : ''})`) : null}
               {auto.note ? ` · ${auto.note}` : null}
             </span>
           </div>

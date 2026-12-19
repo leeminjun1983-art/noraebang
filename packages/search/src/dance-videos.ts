@@ -15,7 +15,11 @@ const DANCE_MARKERS = /안무|댄스|dance|choreo|ダンス|振り付け|振付|
 
 /** Videos that show the dance poorly for practice or follow another arrangement of the song. */
 const UNSUITED =
-  /tutorial|강좌|배우기|튜토리얼|reaction|리액션|medley|메들리|mashup|remix|리믹스|cover\s*dance|dance\s*cover|커버\s*댄스|댄스\s*커버|kpop\s*in\s*public|random\s*play|랜덤\s*플레이|shorts|#short|slow|느리게|0\.\d+x|teaser|티저/i;
+  /tutorial|강좌|배우기|튜토리얼|reaction|리액션|medley|메들리|mashup|remix|리믹스|kpop\s*in\s*public|random\s*play|랜덤\s*플레이|shorts|#short|slow|느리게|0\.\d+x|teaser|티저/i;
+/** Covers: kept out of the official practice videos, wanted in the search for one dancer (D-107). */
+const COVER = /cover\s*dance|dance\s*cover|커버\s*댄스|댄스\s*커버|안무\s*커버|커버/i;
+/** Mirrored: left and right swapped, so not learned from (D-107). */
+const MIRRORED = /mirror|거울|左右反転|镜面|鏡面/i;
 
 export interface DanceSong {
   songTitle: string;
@@ -32,6 +36,16 @@ export function danceVideoQuery(song: Pick<DanceSong, 'songTitle' | 'artist'>): 
 }
 
 /**
+ * D-107 — the provider query for one person dancing the song (covers, fancams), searched in
+ * addition to the practice video: one dancer is learned more surely than a group.
+ */
+export function danceSoloQuery(song: Pick<DanceSong, 'songTitle' | 'artist'>): string | null {
+  const title = song.songTitle.trim();
+  if (tokenize(title).join('').length < 2) return null;
+  return [song.artist.trim(), title, 'dance cover 안무 커버'].filter(Boolean).join(' ').slice(0, 200);
+}
+
+/**
  * The provider's answers that are a dance video of this song and can be played here, in the
  * provider's order. `excluded` tells a video this app may not show (region, embedding, live);
  * `playback` is what visitors' players reported about a video.
@@ -45,6 +59,8 @@ export function pickDanceVideos(
     playback?: (video: RawVideo) => PlaybackStatus | null;
     /** How many to keep (more than are shown, when some may be blocked where a visitor is). */
     max?: number;
+    /** D-107: one dancer wanted: covers are kept and mirrored videos left out. */
+    solo?: boolean;
   },
 ): RawVideo[] {
   const max = context.max ?? DANCE_VIDEO_CANDIDATES;
@@ -62,6 +78,7 @@ export function pickDanceVideos(
     if (video.videoId === context.karaokeVideoId || seen.has(video.videoId)) continue;
     const title = video.title.normalize('NFKC');
     if (!DANCE_MARKERS.test(title) || UNSUITED.test(title)) continue;
+    if (context.solo ? MIRRORED.test(title) : COVER.test(title)) continue;
     // The song's name must be in the title: a dance video of another song does not help.
     // Whole words in order, so that "On" is not found inside "Another Song".
     const words = ` ${tokenize(title).join(' ')} `;

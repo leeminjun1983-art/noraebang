@@ -390,6 +390,13 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX IF NOT EXISTS review_videos_song_key_idx ON review_videos (song_key);
     `,
   },
+  {
+    id: '018_dance_solo_search',
+    sql: `
+      -- D-107: whether the videos of one person dancing the song were also looked for.
+      ALTER TABLE dance_video_links ADD COLUMN IF NOT EXISTS solo_searched boolean NOT NULL DEFAULT false;
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

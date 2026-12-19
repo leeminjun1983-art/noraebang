@@ -277,6 +277,9 @@ const DANCE_VIDEO_SONG: readonly FixtureVideo[] = [
   dance('ERR150dance', 'Neon Comet - Starlit Steps Dance Practice', { viewCount: 90_000 }),
   dance('fxdancepr01', 'Neon Comet - Starlit Steps Dance Practice (Fix ver.)', { viewCount: 60_000 }),
   dance('fxdancetut1', 'Starlit Steps Dance Tutorial (Slow Mirrored)', { channelId: 'UCfxdanceclas', channelTitle: 'Dance Class [sample]', durationSec: 600, viewCount: 30_000 }),
+  // D-107: one person dancing the song (found by the second search), and a mirrored one (left out).
+  dance('fxdancecov1', 'Neon Comet - Starlit Steps Dance Cover by Mina', { channelId: 'UCfxminadance', channelTitle: 'Mina Dance [sample]', durationSec: 216, viewCount: 20_000 }),
+  dance('fxdancemir1', 'Neon Comet - Starlit Steps Dance Cover (Mirrored)', { channelId: 'UCfxminadance', channelTitle: 'Mina Dance [sample]', durationSec: 216, viewCount: 25_000 }),
 ];
 
 /**

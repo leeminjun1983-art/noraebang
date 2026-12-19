@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+  danceSoloQuery,
   danceVideoQuery,
   exclusionReason,
   pickDanceVideos,
@@ -489,7 +490,7 @@ export class SearchService {
    * reports are not applied here — see `danceVideoAllowed`, applied whenever candidates are served.
    * Throws when the provider is unavailable.
    */
-  async danceVideos(request: { videoId: string; admit: (kind: 'title' | 'search') => boolean }): Promise<{ videos: RawVideo[]; reason: 'unknown_song' | 'budget' | 'limit' | null }> {
+  async danceVideos(request: { videoId: string; admit: (kind: 'title' | 'search') => boolean; solo?: boolean }): Promise<{ videos: RawVideo[]; reason: 'unknown_song' | 'budget' | 'limit' | null }> {
     const { rules } = await this.config();
     let limited = false;
     const admit = (kind: 'title' | 'search') => () => {
@@ -499,7 +500,8 @@ export class SearchService {
     // No "add by link" label fallback: a song is only looked for with the provider's own title.
     const lookup = await this.video(request.videoId, null, { admit: admit('title'), linkFallback: false });
     const song = { songTitle: lookup.video.songTitle, artist: lookup.video.artist, durationSec: lookup.video.durationSec };
-    const query = danceVideoQuery(song);
+    // D-107: `solo` looks for one person dancing it (covers), not the practice video.
+    const query = request.solo ? danceSoloQuery(song) : danceVideoQuery(song);
     // Without the provider's title the song is not known yet: "not now", not "no such song".
     if (!query) return { videos: [], reason: lookup.known ? 'unknown_song' : limited ? 'limit' : 'budget' };
     const max = 15;
@@ -510,7 +512,8 @@ export class SearchService {
       excluded: (video) => exclusionReason(video, { country: null, rules: hardRulesOnly(rules) }) !== null,
       playback: (video) => this.playbackOf(video, null, rules),
       // Kept for every country: some may be blocked where a visitor is (three are shown).
-      max: 8,
+      max: request.solo ? 4 : 8,
+      solo: request.solo === true,
     });
     return { videos, reason: null };
   }
