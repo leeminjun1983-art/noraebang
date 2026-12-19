@@ -345,6 +345,26 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    id: '015_learned_by_dance_video',
+    sql: `
+      -- D-101: what was learned belongs to the dance video, so every noraebang video that finds that
+      -- dance video (other channels, other versions of the song) uses it. What was stored per
+      -- noraebang video moves over (the latest for each dance video).
+      CREATE TABLE learned_choreography (
+        dance_video_id text PRIMARY KEY,
+        title text NOT NULL DEFAULT '',
+        data jsonb NOT NULL,
+        frames integer NOT NULL,
+        coverage real NOT NULL,
+        learned_at timestamptz NOT NULL DEFAULT now()
+      );
+      INSERT INTO learned_choreography (dance_video_id, data, frames, coverage, learned_at)
+        SELECT DISTINCT ON (source_video_id) source_video_id, data, frames, coverage, learned_at
+        FROM learned_dances ORDER BY source_video_id, learned_at DESC;
+      DROP TABLE learned_dances;
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

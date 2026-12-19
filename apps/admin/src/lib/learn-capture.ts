@@ -10,8 +10,8 @@ import { sanitizeLandmarks, type Landmark } from '@gk/dance-coach';
  */
 export const POSE_ENGINE_URL = '/pose/vision_bundle.mjs';
 export const POSE_WASM_DIR = '/pose/wasm';
-/** The fuller model: dancers in a practice video are small and move fast. */
-export const LEARN_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task';
+/** The most exact model (D-101): read on the operator's laptop, where a slower, larger model is fine. */
+export const LEARN_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_heavy/float16/latest/pose_landmarker_heavy.task';
 /** Up to this many dancers in one picture (a group's formation). */
 export const MAX_DANCERS = 8;
 

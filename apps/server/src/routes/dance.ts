@@ -28,7 +28,8 @@ export async function registerDanceRoutes(app: FastifyInstance, ctx: ServerConte
     return reply.header('Cache-Control', 'no-store').send(await ctx.dance.forVideo(query.videoId));
   });
 
-  // Choreography learned from the song's dance video (D-100): rig poses only.
+  // Choreography learned from the song's dance video (D-100, D-101): rig poses only. Asked for by
+  // the noraebang video (or the dance video itself); `sourceVideoId` says which dance video it is.
   app.get('/api/dance/learned', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req, reply) => {
     const query = parseInput(z.object({ videoId: VideoId }), req.query);
     const features = await ctx.settings.get('features');
@@ -103,18 +104,19 @@ export function registerAdminDanceRoutes(admin: FastifyInstance, ctx: ServerCont
   // Learned from a dance video on the operator's screen (D-100).
   admin.get('/api/admin/dance/learned', async () => ({ learned: await ctx.dance.learnedList() }));
 
-  admin.put('/api/admin/dance/learned/:videoId', { bodyLimit: 2 * 1024 * 1024 }, async (req) => {
-    const { videoId } = parseInput(z.object({ videoId: VideoId }), req.params);
-    const body = parseInput(z.object({ document: z.unknown() }), req.body);
-    const saved = await ctx.dance.saveLearned(videoId, body.document);
-    await ctx.settings.recordAudit(actor, 'dance.learn', videoId, { after: { sourceVideoId: saved.sourceVideoId, seconds: saved.seconds, coverage: saved.coverage } });
+  // Keyed by the dance video it was learned from (D-101).
+  admin.put('/api/admin/dance/learned/:danceVideoId', { bodyLimit: 2 * 1024 * 1024 }, async (req) => {
+    const { danceVideoId } = parseInput(z.object({ danceVideoId: VideoId }), req.params);
+    const body = parseInput(z.object({ document: z.unknown(), title: z.string().max(300).optional() }), req.body);
+    const saved = await ctx.dance.saveLearned(danceVideoId, body.document, body.title ?? '');
+    await ctx.settings.recordAudit(actor, 'dance.learn', danceVideoId, { after: { title: saved.title, seconds: saved.seconds, coverage: saved.coverage } });
     return saved;
   });
 
-  admin.delete('/api/admin/dance/learned/:videoId', async (req) => {
-    const { videoId } = parseInput(z.object({ videoId: VideoId }), req.params);
-    if (!(await ctx.dance.removeLearned(videoId))) throw notFound('Nothing learned for this video');
-    await ctx.settings.recordAudit(actor, 'dance.unlearn', videoId);
+  admin.delete('/api/admin/dance/learned/:danceVideoId', async (req) => {
+    const { danceVideoId } = parseInput(z.object({ danceVideoId: VideoId }), req.params);
+    if (!(await ctx.dance.removeLearned(danceVideoId))) throw notFound('Nothing learned for this video');
+    await ctx.settings.recordAudit(actor, 'dance.unlearn', danceVideoId);
     return { ok: true };
   });
 

@@ -12,8 +12,9 @@ import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
 
 /** Same shape as the server's learned summary (apps/server/src/services/dance.ts). */
 interface LearnedSummary {
-  videoId: string;
-  sourceVideoId: string;
+  /** The dance video it was learned from (D-101: every noraebang video that finds it uses it). */
+  danceVideoId: string;
+  title: string;
   seconds: number;
   coverage: number;
   learnedAt: string;
@@ -70,13 +71,13 @@ function drawPose(canvas: HTMLCanvasElement | null, pose: Pose | null): void {
 export function DanceLearn() {
   const tx = useTx();
   const { lang } = useAdminLang();
-  const [karaokeInput, setKaraokeInput] = useState('');
+  const [songInput, setSongInput] = useState('');
   const [danceInput, setDanceInput] = useState('');
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [message, setMessage] = useState<{ tone: 'info' | 'warning' | 'danger' | 'success'; text: string } | null>(null);
   const [shared, setShared] = useState(false);
   const [phase, setPhase] = useState<Phase>('idle');
-  const [progress, setProgress] = useState({ seconds: 0, frames: 0, people: 0 });
+  const [progress, setProgress] = useState({ seconds: 0, frames: 0, people: 0, rate: 1 });
   const [result, setResult] = useState<LearnedDance | null>(null);
   const [difficulty, setDifficulty] = useState<Difficulty>('hard');
   const [list, setList] = useState<LearnedSummary[] | null>(null);
@@ -93,7 +94,7 @@ export function DanceLearn() {
   const difficultyRef = useRef(difficulty);
   difficultyRef.current = difficulty;
 
-  const karaokeId = parseYouTubeVideoId(karaokeInput.trim());
+  const songVideoId = parseYouTubeVideoId(songInput.trim());
   const danceId = parseYouTubeVideoId(danceInput.trim());
 
   const reloadList = async () => {
@@ -122,10 +123,10 @@ export function DanceLearn() {
   };
 
   const findDanceVideo = async () => {
-    if (!karaokeId) return;
+    if (!songVideoId) return;
     setMessage(null);
     try {
-      const response = await fetch(`${API_BASE}/api/dance/video?videoId=${encodeURIComponent(karaokeId)}`, { credentials: API_BASE ? 'include' : 'same-origin', cache: 'no-store' });
+      const response = await fetch(`${API_BASE}/api/dance/video?videoId=${encodeURIComponent(songVideoId)}`, { credentials: API_BASE ? 'include' : 'same-origin', cache: 'no-store' });
       const answer = (await response.json()) as { candidates?: Candidate[]; reason?: string | null };
       const found = answer.candidates ?? [];
       setCandidates(found);
@@ -162,6 +163,7 @@ export function DanceLearn() {
     if (timer.current) clearInterval(timer.current);
     timer.current = null;
     player.current?.pause();
+    player.current?.setPlaybackRate(1);
     if (!keep || !recorder.current || !danceId) {
       if (phase === 'learning') setPhase('idle');
       return;
@@ -191,9 +193,14 @@ export function DanceLearn() {
     if (!controller) return;
     controller.load(danceId, { startSeconds: 0 });
     recorder.current = new DanceRecorder();
-    setProgress({ seconds: 0, frames: 0, people: 0 });
+    setProgress({ seconds: 0, frames: 0, people: 0, rate: 1 });
     setPhase('learning');
     let lastTime = -1;
+    // The exact model can take longer than a tenth of a second per picture on a slow computer:
+    // then the video plays slower (the official player's own speed setting), so no move is missed.
+    let rate = 1;
+    let spent = 0;
+    let measured = 0;
     timer.current = setInterval(() => {
       const state = controller.getState();
       if (state.status === 'ended') {
@@ -205,10 +212,23 @@ export function DanceLearn() {
       if (time === lastTime) return;
       lastTime = time;
       if (!cropTo(video.current, playerBox.current, crop.current)) return;
-      const people = engine.current.detect(crop.current, performance.now());
+      const began = performance.now();
+      const people = engine.current.detect(crop.current, began);
+      spent += performance.now() - began;
+      measured += 1;
+      if (measured === 10) {
+        const average = spent / measured;
+        const slower = average > 140 ? 0.25 : average > 70 ? 0.5 : 1;
+        if (slower < rate) {
+          rate = slower;
+          controller.setPlaybackRate(rate);
+        }
+        spent = 0;
+        measured = 0;
+      }
       const pose = recorder.current.add(time, people, crop.current.width / crop.current.height);
       drawPose(preview.current, pose);
-      setProgress({ seconds: Math.floor(time), frames: recorder.current.frameCount, people: people.length });
+      setProgress({ seconds: Math.floor(time), frames: recorder.current.frameCount, people: people.length, rate });
     }, 100);
   };
 
@@ -225,11 +245,18 @@ export function DanceLearn() {
   }, [phase, result]);
 
   const save = async () => {
-    if (!result || !karaokeId) return;
+    if (!result) return;
+    const title = candidates.find((candidate) => candidate.videoId === result.sourceVideoId)?.title ?? '';
     try {
-      await adminApi(`/dance/learned/${karaokeId}`, { method: 'PUT', body: { document: encodeLearned(result) } });
+      await adminApi(`/dance/learned/${result.sourceVideoId}`, { method: 'PUT', body: { document: encodeLearned(result), title } });
       setPhase('saved');
-      setMessage({ tone: 'success', text: tx('저장했습니다. 이 노래의 댄스 코치가 이 안무를 씁니다.', 'Saved. The dance coach of this song uses these moves.') });
+      setMessage({
+        tone: 'success',
+        text: tx(
+          '저장했습니다. 이 안무 영상을 찾는 노래방 영상(같은 노래의 다른 채널·버전 포함)의 댄스 코치가 이 안무를 씁니다.',
+          'Saved. The dance coach of every noraebang video that finds this dance video (other channels and versions of the song too) uses these moves.',
+        ),
+      });
       await reloadList();
     } catch (error) {
       setMessage({ tone: 'danger', text: `${tx('저장하지 못했습니다', 'Could not save')}: ${isAppError(error) ? error.message : String(error)}` });
@@ -238,10 +265,9 @@ export function DanceLearn() {
 
   const showStored = async (item: LearnedSummary) => {
     try {
-      const response = await fetch(`${API_BASE}/api/dance/learned?videoId=${encodeURIComponent(item.videoId)}`, { cache: 'no-store' });
+      const response = await fetch(`${API_BASE}/api/dance/learned?videoId=${encodeURIComponent(item.danceVideoId)}`, { cache: 'no-store' });
       const dance = decodeLearned(await response.json());
       if (!dance) return;
-      setKaraokeInput(item.videoId);
       setDanceInput(dance.sourceVideoId);
       setResult(dance);
       setPhase('saved');
@@ -265,8 +291,8 @@ export function DanceLearn() {
 
         <div className="grid gap-3 md:grid-cols-2">
           <div className="flex flex-col gap-2">
-            <TextInput label={tx('노래방 영상 ID 또는 링크', 'Noraebang video id or link')} value={karaokeInput} onChange={setKaraokeInput} mono testId="learn-karaoke" />
-            <Button variant="secondary" disabled={!karaokeId} onClick={() => void findDanceVideo()} data-testid="learn-find">
+            <TextInput label={tx('노래방 영상 ID 또는 링크', 'Noraebang video id or link')} value={songInput} onChange={setSongInput} mono testId="learn-song" />
+            <Button variant="secondary" disabled={!songVideoId} onClick={() => void findDanceVideo()} data-testid="learn-find">
               {tx('안무 영상 찾기', 'Find the dance video')}
             </Button>
           </div>
@@ -322,12 +348,13 @@ export function DanceLearn() {
               {tx('2. 익히기 시작', '2. Start learning')}
             </Button>
           )}
-          <Button variant="primary" disabled={phase !== 'learned' || !karaokeId} onClick={() => void save()} data-testid="learn-save">
+          <Button variant="primary" disabled={phase !== 'learned'} onClick={() => void save()} data-testid="learn-save">
             {tx('3. 저장', '3. Save')}
           </Button>
           {phase === 'learning' ? (
-            <span className="text-sm text-muted" role="status" data-testid="learn-progress" data-frames={progress.frames}>
+            <span className="text-sm text-muted" role="status" data-testid="learn-progress" data-frames={progress.frames} data-rate={progress.rate}>
               {tx(`${progress.seconds}초 · 읽은 장면 ${progress.frames} · 지금 보이는 댄서 ${progress.people}명`, `${progress.seconds} s · ${progress.frames} frames read · ${progress.people} dancers in view`)}
+              {progress.rate < 1 ? tx(` · 정확히 읽으려고 ${progress.rate}배 속도로 재생 중`, ` · playing at ${progress.rate}× to read every move`) : null}
             </span>
           ) : null}
           {result ? (
@@ -338,12 +365,13 @@ export function DanceLearn() {
         </div>
 
         <section className="flex flex-col gap-2" data-testid="learn-list">
-          <h3 className="font-display text-lg font-bold">{tx('익힌 노래', 'Songs learned')}</h3>
+          <h3 className="font-display text-lg font-bold">{tx('익힌 안무 영상', 'Dance videos learned')}</h3>
           {list && list.length === 0 ? <p className="text-sm text-muted">{tx('아직 없습니다.', 'None yet.')}</p> : null}
           <ul className="flex flex-col gap-1">
             {(list ?? []).map((item) => (
-              <li key={item.videoId} className="flex flex-wrap items-center gap-2 text-sm" data-testid="learn-item" data-video-id={item.videoId}>
-                <span className="font-mono">{item.videoId}</span>
+              <li key={item.danceVideoId} className="flex flex-wrap items-center gap-2 text-sm" data-testid="learn-item" data-video-id={item.danceVideoId}>
+                {item.title ? <span>{item.title}</span> : null}
+                <span className="font-mono text-muted">{item.danceVideoId}</span>
                 <Badge tone={item.coverage >= 0.8 ? 'success' : 'warning'}>{Math.round(item.coverage * 100)}%</Badge>
                 <span className="text-muted">
                   {Math.round(item.seconds)}
@@ -356,7 +384,7 @@ export function DanceLearn() {
                   label={tx('지우기', 'Remove')}
                   confirmLabel={tx('정말 지우기', 'Really remove')}
                   onConfirm={async () => {
-                    await adminApi(`/dance/learned/${item.videoId}`, { method: 'DELETE' });
+                    await adminApi(`/dance/learned/${item.danceVideoId}`, { method: 'DELETE' });
                     await reloadList();
                   }}
                   testId="learn-remove"

@@ -36,10 +36,10 @@ export interface ChoreographyDetail extends ChoreographySummary {
 }
 
 export interface LearnedSummary {
-  /** The noraebang video the coach dances to. */
-  videoId: string;
-  /** The dance video it was learned from. */
-  sourceVideoId: string;
+  /** The dance video it was learned from; every noraebang video that finds it uses it (D-101). */
+  danceVideoId: string;
+  /** Its title as the operator saw it (may be empty). */
+  title: string;
   seconds: number;
   /** Share of the frames in which the dancer was seen. */
   coverage: number;
@@ -143,40 +143,59 @@ export class DanceService {
 
   // ---- Learned from a dance video (D-100) ----------------------------------------------------
 
-  /** The learned choreography of a noraebang video, in its stored form, or null. */
+  /**
+   * The learned choreography for a video, in its stored form, or null: the video's own when it is
+   * a dance video that was learned, otherwise that of the first dance video found for it (the
+   * links the dance video search keeps, D-095) that was learned. Nothing is searched here.
+   */
   async learned(videoId: string): Promise<StoredLearnedDance | null> {
-    const rows = await this.db.query<{ data: unknown }>('SELECT data FROM learned_dances WHERE video_id = $1', [videoId]);
-    const dance = rows[0] ? decodeLearned(rows[0].data) : null;
-    return dance ? encodeLearned(dance) : null;
+    const links = await this.db.query<{ candidates: unknown }>('SELECT candidates FROM dance_video_links WHERE video_id = $1', [videoId]);
+    const order = [videoId];
+    const listed = links[0]?.candidates;
+    if (Array.isArray(listed)) {
+      for (const item of listed) {
+        const id = (item as { videoId?: unknown } | null)?.videoId;
+        if (typeof id === 'string' && isVideoId(id) && !order.includes(id)) order.push(id);
+      }
+    }
+    const rows = await this.db.query<{ dance_video_id: string; data: unknown }>('SELECT dance_video_id, data FROM learned_choreography WHERE dance_video_id = ANY($1::text[])', [order]);
+    for (const id of order) {
+      const row = rows.find((candidate) => candidate.dance_video_id === id);
+      const dance = row ? decodeLearned(row.data) : null;
+      if (dance) return encodeLearned(dance);
+    }
+    return null;
   }
 
   async learnedList(): Promise<LearnedSummary[]> {
-    const rows = await this.db.query<{ video_id: string; source_video_id: string; frames: number; coverage: number; learned_at: Date }>(
-      'SELECT video_id, source_video_id, frames, coverage, learned_at FROM learned_dances ORDER BY learned_at DESC LIMIT 500',
+    const rows = await this.db.query<{ dance_video_id: string; title: string; frames: number; coverage: number; learned_at: Date }>(
+      'SELECT dance_video_id, title, frames, coverage, learned_at FROM learned_choreography ORDER BY learned_at DESC LIMIT 500',
     );
-    return rows.map((row) => ({ videoId: row.video_id, sourceVideoId: row.source_video_id, seconds: row.frames / 10, coverage: Math.round(row.coverage * 1000) / 1000, learnedAt: row.learned_at.toISOString() }));
+    return rows.map((row) => ({ danceVideoId: row.dance_video_id, title: row.title, seconds: row.frames / 10, coverage: Math.round(row.coverage * 1000) / 1000, learnedAt: row.learned_at.toISOString() }));
   }
 
-  /** Stores (or replaces) what was learned for a noraebang video. The document is checked and clamped first. */
-  async saveLearned(videoId: string, document: unknown): Promise<LearnedSummary> {
-    if (!isVideoId(videoId)) throw invalid('VALIDATION_ERROR', 'invalid video id');
+  /** Stores (or replaces) what was learned from a dance video. The document is checked and clamped first. */
+  async saveLearned(danceVideoId: string, document: unknown, title = ''): Promise<LearnedSummary> {
+    if (!isVideoId(danceVideoId)) throw invalid('VALIDATION_ERROR', 'invalid video id');
     const dance = decodeLearned(document);
     if (!dance) throw invalid('VALIDATION_ERROR', 'The learned choreography is not well formed');
+    if (dance.sourceVideoId !== danceVideoId) throw invalid('VALIDATION_ERROR', 'The learned choreography is of another dance video');
     const stored = encodeLearned(dance);
     const json = JSON.stringify(stored);
     if (json.length > LEARNED_LIMITS.maxBytes) throw invalid('VALIDATION_ERROR', 'The learned choreography is too large', 413);
     const coverage = learnedCoverage(dance);
+    const name = title.trim().slice(0, 200);
     const rows = await this.db.query<{ learned_at: Date }>(
-      `INSERT INTO learned_dances (video_id, source_video_id, data, frames, coverage, learned_at) VALUES ($1, $2, $3::jsonb, $4, $5, now())
-       ON CONFLICT (video_id) DO UPDATE SET source_video_id = EXCLUDED.source_video_id, data = EXCLUDED.data, frames = EXCLUDED.frames, coverage = EXCLUDED.coverage, learned_at = now()
+      `INSERT INTO learned_choreography (dance_video_id, title, data, frames, coverage, learned_at) VALUES ($1, $2, $3::jsonb, $4, $5, now())
+       ON CONFLICT (dance_video_id) DO UPDATE SET title = EXCLUDED.title, data = EXCLUDED.data, frames = EXCLUDED.frames, coverage = EXCLUDED.coverage, learned_at = now()
        RETURNING learned_at`,
-      [videoId, dance.sourceVideoId, json, dance.frames.length, coverage],
+      [danceVideoId, name, json, dance.frames.length, coverage],
     );
-    return { videoId, sourceVideoId: dance.sourceVideoId, seconds: dance.frames.length / 10, coverage: Math.round(coverage * 1000) / 1000, learnedAt: rows[0]!.learned_at.toISOString() };
+    return { danceVideoId, title: name, seconds: dance.frames.length / 10, coverage: Math.round(coverage * 1000) / 1000, learnedAt: rows[0]!.learned_at.toISOString() };
   }
 
-  async removeLearned(videoId: string): Promise<boolean> {
-    return (await this.db.query('DELETE FROM learned_dances WHERE video_id = $1 RETURNING video_id', [videoId])).length > 0;
+  async removeLearned(danceVideoId: string): Promise<boolean> {
+    return (await this.db.query('DELETE FROM learned_choreography WHERE dance_video_id = $1 RETURNING dance_video_id', [danceVideoId])).length > 0;
   }
 
   async remove(id: string): Promise<boolean> {

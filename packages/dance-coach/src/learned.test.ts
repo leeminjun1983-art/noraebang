@@ -84,6 +84,35 @@ describe('M12 learning choreography from a dance video [F-M12-15]', () => {
     expect(boneAngleError(fitted, pose)).toBeLessThan(10);
   });
 
+  it('reads how the wrists bend from the knuckles of the hand [F-M12-15]', () => {
+    for (const pose of [
+      { ...STANCE, armRaiseL: 90, elbowL: 60, wristBendL: 60, armRaiseR: 150, elbowR: 20, wristBendR: -50, wristSideR: 25 },
+      { ...STANCE, armSwingL: 80, elbowL: 90, wristBendL: -40, wristSideL: -20, armRaiseR: 40, elbowR: 100, wristBendR: 70 },
+    ] as Pose[]) {
+      const fitted = fitPose(pointsOf(pose), { aspect: ASPECT })!;
+      const j = solvePose(fitted).joints;
+      const t = solvePose(pose).joints;
+      for (const side of ['L', 'R'] as const) {
+        const angle = (joints: typeof j) => Math.atan2(joints[`hand${side}`][1] - joints[`wrist${side}`][1], joints[`hand${side}`][0] - joints[`wrist${side}`][0]);
+        let d = Math.abs(angle(j) - angle(t)) * (180 / Math.PI);
+        if (d > 180) d = 360 - d;
+        expect(d).toBeLessThan(15);
+      }
+    }
+  });
+
+  it('reads choreography stored before the rig had wrists: what it does not name stays as in the stance', () => {
+    const recorder = new DanceRecorder();
+    for (let i = 0; i < 20; i += 1) recorder.add(i / LEARNED_FPS, [pointsOf(STANCE)], ASPECT);
+    const stored = encodeLearned(recorder.finish('abcdefghijk')!) as unknown as { dofs: string[]; frames: Array<number[] | null> };
+    const keep = stored.dofs.map((dof, i) => [dof, i] as const).filter(([dof]) => !dof.startsWith('wrist'));
+    const old = { ...stored, dofs: keep.map(([dof]) => dof), frames: stored.frames.map((frame) => (frame ? keep.map(([, i]) => frame[i]!) : null)) };
+    const dance = decodeLearned(old);
+    expect(dance).not.toBeNull();
+    expect(dance!.frames[0]!.wristBendL).toBe(0);
+    expect(decodeLearned({ ...stored, dofs: ['notADof', ...stored.dofs.slice(1)] })).toBeNull();
+  });
+
   it('gives nothing when the hips or the shoulders cannot be seen', () => {
     const points = pointsOf(STANCE).map((p, i) => (i === 23 ? { ...p, visibility: 0.1 } : p));
     expect(fitPose(points, { aspect: ASPECT })).toBeNull();
@@ -129,7 +158,7 @@ describe('M12 learning choreography from a dance video [F-M12-15]', () => {
     // Not well formed: refused.
     expect(decodeLearned({ ...stored, sourceVideoId: 'bad id' })).toBeNull();
     expect(decodeLearned({ ...stored, frames: [[1, 2, 3]] })).toBeNull();
-    expect(decodeLearned({ ...stored, dofs: [...stored.dofs].reverse() })).toBeNull();
+    expect(decodeLearned({ ...stored, dofs: [stored.dofs[1], ...stored.dofs.slice(1)] })).toBeNull(); // a value named twice
     // Values out of the rig's range are pulled back.
     const wild = decodeLearned({ ...stored, frames: [DOFS.map(() => 9999)] })!;
     expect(wild.frames[0]!.elbowL).toBe(150);

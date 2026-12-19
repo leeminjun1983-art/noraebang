@@ -249,27 +249,28 @@ describe('M12 choreography video API (D-095)', () => {
   });
 });
 
-describe('M12 choreography learned from a dance video (D-100)', () => {
-  const learned = (overrides: Record<string, unknown> = {}) => {
+describe('M12 choreography learned from a dance video (D-100, D-101)', () => {
+  const learned = (source = OTHER_VIDEO, overrides: Record<string, unknown> = {}) => {
     const recorder = new DanceRecorder();
     for (let i = 0; i < 20; i += 1) recorder.add(5 + i / LEARNED_FPS, [landmarksFromRig(solvePose({ ...STANCE, armRaiseL: 40 + i * 5 }), { aspect: 16 / 9, scale: 0.5 })], 16 / 9);
-    return { ...encodeLearned(recorder.finish(OTHER_VIDEO)!), ...overrides };
+    return { ...encodeLearned(recorder.finish(source)!), ...overrides };
   };
+  const learnedOf = (s: TestServer, videoId: string) => s.app.inject({ method: 'GET', url: `/api/dance/learned?videoId=${videoId}` });
 
-  it('[F-M12-15] the operator stores what was learned for a song; everyone can read it; it can be replaced and removed', async () => {
+  it('[F-M12-15] the operator stores what was learned from a dance video; everyone can read it; it can be replaced and removed', async () => {
     const s = await start();
     const admin = await s.admin();
-    const missing = await s.app.inject({ method: 'GET', url: `/api/dance/learned?videoId=${VIDEO}` });
-    expect(missing.statusCode).toBe(404);
+    expect((await learnedOf(s, OTHER_VIDEO)).statusCode).toBe(404);
 
-    const saved = await admin({ method: 'PUT', url: `/api/admin/dance/learned/${VIDEO}`, payload: { document: learned() } });
+    const saved = await admin({ method: 'PUT', url: `/api/admin/dance/learned/${OTHER_VIDEO}`, payload: { document: learned(), title: 'Song (Dance Practice)' } });
     expect(saved.statusCode).toBe(200);
-    expect(saved.json()).toMatchObject({ videoId: VIDEO, sourceVideoId: OTHER_VIDEO, seconds: 2, coverage: 1 });
+    expect(saved.json()).toMatchObject({ danceVideoId: OTHER_VIDEO, title: 'Song (Dance Practice)', seconds: 2, coverage: 1 });
 
-    const read = await s.app.inject({ method: 'GET', url: `/api/dance/learned?videoId=${VIDEO}` });
+    const read = await learnedOf(s, OTHER_VIDEO);
     expect(read.statusCode).toBe(200);
     const body = read.json() as { frames: number[][]; startSec: number; sourceVideoId: string };
     expect(body.startSec).toBe(5);
+    expect(body.sourceVideoId).toBe(OTHER_VIDEO);
     expect(body.frames).toHaveLength(20);
     expect(decodeLearned(body)).not.toBeNull();
 
@@ -277,19 +278,41 @@ describe('M12 choreography learned from a dance video (D-100)', () => {
     expect((list.json() as { learned: unknown[] }).learned).toHaveLength(1);
 
     // Learned again: replaced, not added.
-    await admin({ method: 'PUT', url: `/api/admin/dance/learned/${VIDEO}`, payload: { document: learned({ startSec: 7 }) } });
-    expect(((await s.app.inject({ method: 'GET', url: `/api/dance/learned?videoId=${VIDEO}` })).json() as { startSec: number }).startSec).toBe(7);
+    await admin({ method: 'PUT', url: `/api/admin/dance/learned/${OTHER_VIDEO}`, payload: { document: learned(OTHER_VIDEO, { startSec: 7 }) } });
+    expect(((await learnedOf(s, OTHER_VIDEO)).json() as { startSec: number }).startSec).toBe(7);
+    expect(((await admin({ method: 'GET', url: '/api/admin/dance/learned' })).json() as { learned: unknown[] }).learned).toHaveLength(1);
 
-    expect((await admin({ method: 'DELETE', url: `/api/admin/dance/learned/${VIDEO}` })).statusCode).toBe(200);
-    expect((await s.app.inject({ method: 'GET', url: `/api/dance/learned?videoId=${VIDEO}` })).statusCode).toBe(404);
+    expect((await admin({ method: 'DELETE', url: `/api/admin/dance/learned/${OTHER_VIDEO}` })).statusCode).toBe(200);
+    expect((await learnedOf(s, OTHER_VIDEO)).statusCode).toBe(404);
   });
 
-  it('[F-M12-15] a broken document, a wrong id or a visitor without the operator sign-in is refused', async () => {
+  it('[F-M12-15] every noraebang video that found the dance video uses what was learned from it, without a new search (D-101)', async () => {
     const s = await start();
     const admin = await s.admin();
-    expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/${VIDEO}`, payload: { document: learned({ frames: [[1, 2]] }) } })).statusCode).toBe(400);
+    // The song's noraebang video finds its dance videos (D-095).
+    const found = await s.app.inject({ method: 'GET', url: '/api/dance/video?videoId=fxdancekar1' });
+    const candidates = (found.json() as { candidates: Array<{ videoId: string }> }).candidates;
+    expect(candidates.length).toBeGreaterThan(0);
+    expect((await learnedOf(s, 'fxdancekar1')).statusCode).toBe(404);
+
+    const dance = candidates[0]!.videoId;
+    expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}`, payload: { document: learned(dance) } })).statusCode).toBe(200);
+    const units = s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id);
+    const read = await learnedOf(s, 'fxdancekar1');
+    expect(read.statusCode).toBe(200);
+    expect((read.json() as { sourceVideoId: string }).sourceVideoId).toBe(dance);
+    expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id)).toBe(units);
+    // A video that never looked for its dance video gets nothing (nothing is searched here).
+    expect((await learnedOf(s, VIDEO)).statusCode).toBe(404);
+  });
+
+  it('[F-M12-15] a broken document, a document of another dance video, a wrong id or a visitor without the operator sign-in is refused', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/${OTHER_VIDEO}`, payload: { document: learned(OTHER_VIDEO, { frames: [[1, 2]] }) } })).statusCode).toBe(400);
+    expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/${VIDEO}`, payload: { document: learned(OTHER_VIDEO) } })).statusCode).toBe(400);
     expect((await admin({ method: 'PUT', url: '/api/admin/dance/learned/bad%20id%21', payload: { document: learned() } })).statusCode).toBe(400);
-    const anonymous = await s.app.inject({ method: 'PUT', url: `/api/admin/dance/learned/${VIDEO}`, payload: { document: learned() } });
+    const anonymous = await s.app.inject({ method: 'PUT', url: `/api/admin/dance/learned/${OTHER_VIDEO}`, payload: { document: learned() } });
     expect([401, 403]).toContain(anonymous.statusCode);
   });
 });

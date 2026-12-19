@@ -1,4 +1,4 @@
-import { DOF_LIMITS, DOFS, STANCE, clampDof, solvePose, type Dof, type Joint, type Pose } from './rig';
+import { DOF_LIMITS, DOFS, STANCE, clampDof, isDof, solvePose, type Dof, type Joint, type Pose } from './rig';
 import { LM, type Landmark } from './scoring';
 import type { Difficulty } from './routines';
 import type { Vec3 } from './math';
@@ -38,11 +38,14 @@ type FitPoint = Joint | 'hips' | 'chest';
  * different camera), so the fit compares the direction of each bone in the picture and how much
  * of its length shows (a bone pointing at the camera looks short), not where the points are.
  */
-const BONES: ReadonlyArray<readonly [from: FitPoint, to: FitPoint, weight: number, across?: true]> = [
+const BONES: ReadonlyArray<readonly [from: FitPoint, to: FitPoint, weight: number, directionOnly?: true]> = [
   ['shoulderL', 'elbowL', 1.2],
   ['elbowL', 'wristL', 1.5],
   ['shoulderR', 'elbowR', 1.2],
   ['elbowR', 'wristR', 1.5],
+  // The hand: the estimator's points are the knuckles, not the finger tips, so only the direction counts.
+  ['wristL', 'handL', 0.6, true],
+  ['wristR', 'handR', 0.6, true],
   ['hipL', 'kneeL', 1],
   ['kneeL', 'ankleL', 1],
   ['hipR', 'kneeR', 1],
@@ -97,6 +100,12 @@ function observe(landmarks: readonly Landmark[], aspect: number): Observed | nul
     const p = at(index);
     if (p) points[joint] = scaled(p);
   }
+  // The hand: between the knuckles of the index and little fingers.
+  for (const [index, pinky, joint] of [[LM.indexL, LM.pinkyL, 'handL'], [LM.indexR, LM.pinkyR, 'handR']] as const) {
+    const a = at(index);
+    const b = at(pinky);
+    if (a && b) points[joint] = scaled(mid(a, b));
+  }
   return { points };
 }
 
@@ -117,7 +126,7 @@ function rigPoints(pose: Pose): Record<FitPoint, Vec3> {
 function fitError(pose: Pose, observed: Observed, start: Pose, bones: typeof BONES = BONES): number {
   const r = rigPoints(pose);
   let error = 0;
-  for (const [from, to, weight, across] of bones) {
+  for (const [from, to, weight, directionOnly] of bones) {
     const oa = observed.points[from];
     const ob = observed.points[to];
     if (!oa || !ob) continue;
@@ -131,7 +140,7 @@ function fitError(pose: Pose, observed: Observed, start: Pose, bones: typeof BON
     // shows short.
     const ox = ob[0] - oa[0];
     const oy = ob[1] - oa[1];
-    const oUnit = across ? Math.hypot(ox, oy) / (Math.hypot(rb[0] - ra[0], rb[1] - ra[1]) / full || 1) : Math.max(full, Math.hypot(ox, oy));
+    const oUnit = directionOnly ? Math.hypot(ox, oy) / (Math.hypot(rb[0] - ra[0], rb[1] - ra[1]) / full || 1) : Math.max(full, Math.hypot(ox, oy));
     const dx = (rb[0] - ra[0]) / full - ox / oUnit;
     const dy = (rb[1] - ra[1]) / full - oy / oUnit;
     const dz = (rb[2] - ra[2]) / full - (ob[2] - oa[2]) / oUnit;
@@ -164,6 +173,8 @@ const LIMB_GRIDS: ReadonlyArray<readonly [Dof, number, Dof, number, typeof BONES
   ['kneeL', 10, 'kneeL', 0, bonesFrom('kneeL', 'ankleL')],
   ['legLiftR', 15, 'legSpreadR', 10, bonesFrom('kneeR')],
   ['kneeR', 10, 'kneeR', 0, bonesFrom('kneeR', 'ankleR')],
+  ['wristBendL', 10, 'wristSideL', 10, bonesFrom('handL')],
+  ['wristBendR', 10, 'wristSideR', 10, bonesFrom('handR')],
 ];
 
 function gridOf(dof: Dof, step: number): number[] {
@@ -454,7 +465,10 @@ export function decodeLearned(raw: unknown): LearnedDance | null {
   if (r.version !== 1 || r.fps !== LEARNED_FPS) return null;
   if (typeof r.startSec !== 'number' || !(r.startSec >= 0) || r.startSec > LEARNED_LIMITS.maxSeconds) return null;
   if (typeof r.sourceVideoId !== 'string' || !VIDEO_ID.test(r.sourceVideoId)) return null;
-  if (!Array.isArray(r.dofs) || r.dofs.length !== DOFS.length || r.dofs.some((dof, i) => dof !== DOFS[i])) return null;
+  // The values are named, so data stored before the rig gained a value (the wrists, D-101) still
+  // reads: what it does not name stays as in the stance.
+  if (!Array.isArray(r.dofs) || r.dofs.length === 0 || r.dofs.length > DOFS.length || !r.dofs.every((dof) => isDof(dof)) || new Set(r.dofs).size !== r.dofs.length) return null;
+  const names = r.dofs as Dof[];
   if (!Array.isArray(r.frames) || r.frames.length === 0 || r.frames.length > LEARNED_LIMITS.maxSeconds * LEARNED_FPS) return null;
   const frames: Array<Pose | null> = [];
   for (const frame of r.frames) {
@@ -462,12 +476,12 @@ export function decodeLearned(raw: unknown): LearnedDance | null {
       frames.push(null);
       continue;
     }
-    if (!Array.isArray(frame) || frame.length !== DOFS.length) return null;
-    const pose = {} as Record<Dof, number>;
-    for (let i = 0; i < DOFS.length; i += 1) {
+    if (!Array.isArray(frame) || frame.length !== names.length) return null;
+    const pose = { ...STANCE } as Record<Dof, number>;
+    for (let i = 0; i < names.length; i += 1) {
       const value = frame[i];
       if (typeof value !== 'number' || !Number.isFinite(value)) return null;
-      pose[DOFS[i]!] = clampDof(DOFS[i]!, value);
+      pose[names[i]!] = clampDof(names[i]!, value);
     }
     frames.push(pose);
   }
@@ -479,6 +493,7 @@ export function decodeLearned(raw: unknown): LearnedDance | null {
 const ARM_AND_UPPER: ReadonlySet<Dof> = new Set<Dof>([
   'armRaiseL', 'armSwingL', 'armTwistL', 'elbowL',
   'armRaiseR', 'armSwingR', 'armTwistR', 'elbowR',
+  'wristBendL', 'wristSideL', 'wristBendR', 'wristSideR',
   'lean', 'bend', 'twist', 'headTurn', 'headNod', 'headTilt', 'hipSway',
 ]);
 const LEG_DOFS: ReadonlySet<Dof> = new Set<Dof>(['legLiftL', 'legSpreadL', 'kneeL', 'legLiftR', 'legSpreadR', 'kneeR']);

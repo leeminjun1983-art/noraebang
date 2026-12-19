@@ -14,12 +14,12 @@ import { presetFakeYouTube } from '../support/fake-youtube';
 const SONG = 'LEARNsong01';
 const DANCE = 'LEARNdance1';
 
-async function installFakes(page: Page): Promise<void> {
+async function installFakes(page: Page, detectMs = 0): Promise<void> {
   const shift = (points: ReturnType<typeof landmarksFromRig>, dx: number) => points.map((p) => ({ ...p, x: p.x + dx }));
   const stance = landmarksFromRig(solvePose(STANCE), { aspect: 16 / 9, scale: 0.4 });
   const armsUp = landmarksFromRig(solvePose({ ...STANCE, armRaiseL: 170, armRaiseR: 170 }), { aspect: 16 / 9, scale: 0.4 });
   await page.addInitScript(
-    ({ stance, armsUp, left, right }) => {
+    ({ stance, armsUp, left, right, detectMs }) => {
       const w = window as unknown as Record<string, unknown>;
       w.__gkLearnStats = { shares: 0, detections: 0 };
       const stats = w.__gkLearnStats as { shares: number; detections: number };
@@ -39,13 +39,17 @@ async function installFakes(page: Page): Promise<void> {
         // Three dancers; the one in the centre raises the arms every other half second.
         detect: () => {
           stats.detections += 1;
+          const until = performance.now() + detectMs;
+          while (performance.now() < until) {
+            // a slow computer
+          }
           const centre = Math.floor(performance.now() / 500) % 2 ? armsUp : stance;
           return [left, centre, right];
         },
         close: () => undefined,
       });
     },
-    { stance, armsUp, left: shift(stance, -0.3), right: shift(stance, 0.3) },
+    { stance, armsUp, left: shift(stance, -0.3), right: shift(stance, 0.3), detectMs },
   );
 }
 
@@ -59,8 +63,9 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     const learn = page.getByTestId('dance-learn');
     await expect(learn).toBeVisible();
     await expect(learn.getByTestId('learn-list')).toContainText('None yet');
+    // Saving needs the dance video only; the noraebang video is there to find it.
 
-    await learn.getByTestId('learn-karaoke').fill(SONG);
+    await learn.getByTestId('learn-song').fill(SONG);
     await learn.getByTestId('learn-dance').fill(DANCE);
     await expect(learn.getByTestId('learn-start')).toBeDisabled();
     await learn.getByTestId('learn-share').click();
@@ -84,10 +89,11 @@ test.describe('Choreography learned from a dance video [M12]', () => {
 
     await learn.getByTestId('learn-save').click();
     await expect(learn.getByTestId('learn-message')).toContainText('Saved');
-    await expect(learn.locator(`[data-testid="learn-item"][data-video-id="${SONG}"]`)).toBeVisible();
+    // Kept for the dance video, so every noraebang video that finds it uses it (D-101).
+    await expect(learn.locator(`[data-testid="learn-item"][data-video-id="${DANCE}"]`)).toBeVisible();
 
     // What every visitor's coach reads: the centre dancer's arms go up and down.
-    const served = await request.get(`${server.url}/api/dance/learned?videoId=${SONG}`);
+    const served = await request.get(`${server.url}/api/dance/learned?videoId=${DANCE}`);
     expect(served.status()).toBe(200);
     const stored = (await served.json()) as { sourceVideoId: string; fps: number; dofs: string[]; frames: number[][] };
     expect(stored.sourceVideoId).toBe(DANCE);
@@ -101,7 +107,25 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await learn.getByTestId('learn-remove').click();
     await learn.getByTestId('learn-remove-yes').click();
     await expect(learn.locator('[data-testid="learn-item"]')).toHaveCount(0);
-    expect((await request.get(`${server.url}/api/dance/learned?videoId=${SONG}`)).status()).toBe(404);
+    expect((await request.get(`${server.url}/api/dance/learned?videoId=${DANCE}`)).status()).toBe(404);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('on a slow computer the dance video plays slower, so no move is missed [F-M12-15]', async ({ page, adminSession, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    await presetFakeYouTube(page, { defaultDuration: 60, durations: { [DANCE]: 30 } });
+    await installFakes(page, 90);
+    await openAdmin(page, adminSession);
+    await page.getByTestId('admin-nav-dance').click();
+    const learn = page.getByTestId('dance-learn');
+    await learn.getByTestId('learn-song').fill(SONG);
+    await learn.getByTestId('learn-dance').fill(DANCE);
+    await learn.getByTestId('learn-share').click();
+    await learn.getByTestId('learn-start').click();
+    await expect(learn.getByTestId('learn-progress')).toHaveAttribute('data-rate', '0.5', { timeout: 10_000 });
+    await expect(learn.getByTestId('learn-progress')).toContainText('playing at 0.5×');
+    await learn.getByTestId('learn-stop').click();
+    await expect(learn.getByTestId('learn-result')).toBeVisible();
     expect(pageErrors).toEqual([]);
   });
 });

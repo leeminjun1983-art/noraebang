@@ -1,4 +1,4 @@
-import { add, apply, mirrorMat, mirrorVec, mul, mulAll, rotX, rotY, rotZ, scale, type Mat3, type Vec3 } from './math';
+import { add, apply, cross, dot, mirrorMat, mirrorVec, mul, mulAll, rotX, rotY, rotZ, scale, type Mat3, type Vec3 } from './math';
 
 /**
  * M12 / M13 — the common rig (work order §15 "공통 리깅 및 애니메이션 인터페이스").
@@ -22,6 +22,9 @@ export const DOFS = [
   // Arms: raise to the side (0 down, 90 level, 180 up), swing to the front, turn of the upper arm, elbow.
   'armRaiseL', 'armSwingL', 'armTwistL', 'elbowL',
   'armRaiseR', 'armSwingR', 'armTwistR', 'elbowR',
+  // Wrists (D-101): bend toward the side the elbow folds to (the palm side), and to the side. 0 = straight.
+  'wristBendL', 'wristSideL',
+  'wristBendR', 'wristSideR',
   // Legs: lift to the front, spread to the side, knee.
   'legLiftL', 'legSpreadL', 'kneeL',
   'legLiftR', 'legSpreadR', 'kneeR',
@@ -52,6 +55,10 @@ export const DOF_LIMITS: Readonly<Record<Dof, readonly [min: number, max: number
   armSwingR: [-60, 180],
   armTwistR: [-90, 90],
   elbowR: [0, 150],
+  wristBendL: [-70, 80],
+  wristSideL: [-35, 35],
+  wristBendR: [-70, 80],
+  wristSideR: [-35, 35],
   legLiftL: [-35, 120],
   legSpreadL: [-20, 60],
   kneeL: [0, 140],
@@ -110,6 +117,8 @@ const SIDE_PAIRS: ReadonlyArray<readonly [Dof, Dof]> = [
   ['armSwingL', 'armSwingR'],
   ['armTwistL', 'armTwistR'],
   ['elbowL', 'elbowR'],
+  ['wristBendL', 'wristBendR'],
+  ['wristSideL', 'wristSideR'],
   ['legLiftL', 'legLiftR'],
   ['legSpreadL', 'legSpreadR'],
   ['kneeL', 'kneeR'],
@@ -152,6 +161,10 @@ export const DOF_PART: Readonly<Record<Dof, BodyPart>> = {
   armSwingR: 'arms',
   armTwistR: 'arms',
   elbowR: 'arms',
+  wristBendL: 'arms',
+  wristSideL: 'arms',
+  wristBendR: 'arms',
+  wristSideR: 'arms',
   legLiftL: 'legs',
   legSpreadL: 'legs',
   kneeL: 'legs',
@@ -228,7 +241,7 @@ interface Limb {
 }
 
 /** Directions of an arm in the frame of the chest, for the LEFT arm (the right one is its mirror image). */
-function armDirections(raise: number, swing: number, twist: number, elbow: number): Limb {
+function armDirections(raise: number, swing: number, twist: number, elbow: number, wristBend = 0, wristSide = 0): Limb & { hand: Vec3 } {
   // Hanging down → swung to the front → raised to the side.
   const rotation = mul(rotZ(raise), rotX(-swing));
   const upper = apply(rotation, DOWN);
@@ -236,7 +249,18 @@ function armDirections(raise: number, swing: number, twist: number, elbow: numbe
   const twistRad = (twist * Math.PI) / 180;
   const fold = apply(rotation, [Math.sin(twistRad), 0, Math.cos(twistRad)]);
   const elbowRad = (elbow * Math.PI) / 180;
-  return { upper, lower: add(scale(upper, Math.cos(elbowRad)), scale(fold, Math.sin(elbowRad))) };
+  const lower = add(scale(upper, Math.cos(elbowRad)), scale(fold, Math.sin(elbowRad)));
+  if (!wristBend && !wristSide) return { upper, lower, hand: lower };
+  // The hand: straight on from the forearm, bent toward the palm side (the side the elbow folds
+  // to, kept square to the forearm) and to the side.
+  const palmRaw = add(fold, scale(lower, -dot(fold, lower)));
+  const palmLength = Math.hypot(palmRaw[0], palmRaw[1], palmRaw[2]) || 1;
+  const palm = scale(palmRaw, 1 / palmLength);
+  const side = cross(lower, palm);
+  const bendRad = (wristBend * Math.PI) / 180;
+  const sideRad = (wristSide * Math.PI) / 180;
+  const bent = add(scale(lower, Math.cos(bendRad)), scale(palm, Math.sin(bendRad)));
+  return { upper, lower, hand: add(scale(bent, Math.cos(sideRad)), scale(side, Math.sin(sideRad))) };
 }
 
 /** Directions of a leg in the frame of the pelvis, for the LEFT leg. The knee folds backward. */
@@ -281,17 +305,17 @@ export function solvePose(pose: Pose, p: Proportions = DEFAULT_PROPORTIONS): Rig
   const neck = add(chest, apply(chestFrame, [0, p.neck, 0]));
   const head = add(neck, apply(headFrame, [0, p.head, 0]));
 
-  const arm = (side: 1 | -1, raise: number, swing: number, twist: number, elbow: number) => {
-    const limb = armDirections(raise, swing, twist, elbow);
+  const arm = (side: 1 | -1, raise: number, swing: number, twist: number, elbow: number, wristBend: number, wristSide: number) => {
+    const limb = armDirections(raise, swing, twist, elbow, wristBend, wristSide);
     const flip = (v: Vec3): Vec3 => (side === 1 ? v : mirrorVec(v));
     const shoulder = add(chest, apply(chestFrame, [side * (p.shoulderWidth / 2), -p.torso * 0.04, 0]));
     const elbowAt = add(shoulder, scale(apply(chestFrame, flip(limb.upper)), p.armUpper));
     const lower = apply(chestFrame, flip(limb.lower));
     const wrist = add(elbowAt, scale(lower, p.armLower));
-    return { shoulder, elbow: elbowAt, wrist, hand: add(wrist, scale(lower, p.hand)) };
+    return { shoulder, elbow: elbowAt, wrist, hand: add(wrist, scale(apply(chestFrame, flip(limb.hand)), p.hand)) };
   };
-  const armL = arm(1, pose.armRaiseL, pose.armSwingL, pose.armTwistL, pose.elbowL);
-  const armR = arm(-1, pose.armRaiseR, pose.armSwingR, pose.armTwistR, pose.elbowR);
+  const armL = arm(1, pose.armRaiseL, pose.armSwingL, pose.armTwistL, pose.elbowL, pose.wristBendL ?? 0, pose.wristSideL ?? 0);
+  const armR = arm(-1, pose.armRaiseR, pose.armSwingR, pose.armTwistR, pose.elbowR, pose.wristBendR ?? 0, pose.wristSideR ?? 0);
 
   const at = (v: Vec3): Vec3 => add(pelvis, v);
   return {
