@@ -1,33 +1,33 @@
 {
- "generatedAt": "2026-12-18T00:05:21.978Z",
- "codeVersion": "c9bddfa2887a+uncommitted",
+ "generatedAt": "2026-12-19T05:30:50.072Z",
+ "codeVersion": "626f60d7cdd0+uncommitted",
  "appVersion": "0.1.0",
- "sourceFingerprint": "62858b232645c12e",
+ "sourceFingerprint": "4412a8eb5bcaf8d7",
  "steps": [
   {
    "name": "타입 검사 (typecheck)",
    "ok": true,
-   "durationMs": 8475
+   "durationMs": 9099
   },
   {
    "name": "코드 규칙 검사 (lint)",
    "ok": true,
-   "durationMs": 4766
+   "durationMs": 5169
   },
   {
    "name": "단위·통합 테스트 (vitest)",
    "ok": true,
-   "durationMs": 37133
+   "durationMs": 79381
   },
   {
    "name": "운영용 빌드 (build)",
    "ok": true,
-   "durationMs": 27777
+   "durationMs": 28334
   },
   {
    "name": "브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright)",
    "ok": true,
-   "durationMs": 1333696
+   "durationMs": 1333128
   },
   {
    "name": "실기기 검사 기록 확인 (device sign-offs)",
@@ -36,13 +36,13 @@
   }
  ],
  "totals": {
-  "tests": 1217,
-  "passed": 1217,
+  "tests": 1227,
+  "passed": 1227,
   "failed": 0,
   "skipped": 0
  },
  "counts": {
-  "pass": 181,
+  "pass": 182,
   "fail": 0,
   "not_run": 0,
   "needs_external": 7,
@@ -625,6 +625,38 @@
      "runner": "playwright",
      "file": "tests/e2e/locales.spec.ts",
      "title": "right-to-left languages [M01] › the wide layout is mirrored too and the TV screen opens right-to-left [F-M01-05]",
+     "status": "passed"
+    }
+   ]
+  },
+  {
+   "id": "F-M01-06",
+   "kind": "feature",
+   "module": "M01",
+   "title": {
+    "ko": "첫 탭의 시작 화면이 홈(검색창·예약한 노래·같이 부르기·추천)이고, 휴대폰 뒤로 버튼은 열린 창을 닫거나 이전 화면으로 돌아가며 첫 화면에서만 앱을 나간다. 앱 안 로고는 설치 아이콘과 같은 그림이고 누르면 홈으로 간다",
+    "en": "The first tab's start view is home (search box, reservations, singing together, suggestions); the phone's Back closes an open dialog or returns to the screen before and leaves the app only from the first screen; the logo is the installed icon's picture and goes home"
+   },
+   "status": "pass",
+   "critical": false,
+   "security": false,
+   "tests": [
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/navigation.spec.ts",
+     "title": "home, Back and the logo [F-M01-06] › Back closes a dialog, then returns from the results and the tabs to home, without reloading the page",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/navigation.spec.ts",
+     "title": "home, Back and the logo [F-M01-06] › a dialog closed with its own button leaves no extra Back step; the logo goes home",
+     "status": "passed"
+    },
+    {
+     "runner": "playwright",
+     "file": "tests/e2e/navigation.spec.ts",
+     "title": "home, Back and the logo [F-M01-06] › choosing a language in its dialog opens that language, and Back returns to the one before",
      "status": "passed"
     }
    ]
@@ -7590,6 +7622,24 @@
      "status": "passed"
     },
     {
+     "runner": "vitest",
+     "file": "packages/dance-coach/src/rig-motion.test.ts",
+     "title": "performance of a track [F-M12-04] › keeps a held pose alive: the body moves between two beats although the target does not",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-coach/src/rig-motion.test.ts",
+     "title": "performance of a track [F-M12-04] › lets the arm arrive a moment after the body and carry on a little past a quick move",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-coach/src/rig-motion.test.ts",
+     "title": "performance of a track [F-M12-04] › stays close to the target and inside the limits for every move of the library",
+     "status": "passed"
+    },
+    {
      "runner": "playwright",
      "file": "tests/e2e/dance.spec.ts",
      "title": "Dance Coach [M12] › dance mode shows the video, the lyrics, the character and the practice controls side by side [S15][F-M12-01][F-M12-04][F-M12-08][F-M12-13]",
@@ -7934,6 +7984,30 @@
      "status": "passed"
     },
     {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/model3d.test.ts",
+     "title": "rigged 3D models of the five characters [F-M13-01] [F-M13-02] › every character has a model, and its texture is taken out of the file (no blob: fetch)",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/model3d.test.ts",
+     "title": "rigged 3D models of the five characters [F-M13-01] [F-M13-02] › limbs of the model point where the limbs of the common rig point, feet stay on the floor",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/model3d.test.ts",
+     "title": "rigged 3D models of the five characters [F-M13-01] [F-M13-02] › standing and with bent knees, the soles of the shoes touch the floor",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/model3d.test.ts",
+     "title": "rigged 3D models of the five characters [F-M13-01] [F-M13-02] › raised arms shrug the shoulders a little and the hands go above the head",
+     "status": "passed"
+    },
+    {
      "runner": "playwright",
      "file": "tests/e2e/admin-dance.spec.ts",
      "title": "Dance Coach in the dashboard [M12][M13][M14] › characters and dance settings are managed, validated and restored to their defaults [F-M14-10][F-M14-04][F-M13-01]",
@@ -7975,6 +8049,30 @@
      "runner": "vitest",
      "file": "packages/dance-characters/src/characters.test.ts",
      "title": "appearance and motion are separate [F-M13-02] › follows the joints: moving an arm moves the arm shapes, mirroring swaps the sides",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/model3d.test.ts",
+     "title": "rigged 3D models of the five characters [F-M13-01] [F-M13-02] › every character has a model, and its texture is taken out of the file (no blob: fetch)",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/model3d.test.ts",
+     "title": "rigged 3D models of the five characters [F-M13-01] [F-M13-02] › limbs of the model point where the limbs of the common rig point, feet stay on the floor",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/model3d.test.ts",
+     "title": "rigged 3D models of the five characters [F-M13-01] [F-M13-02] › standing and with bent knees, the soles of the shoes touch the floor",
+     "status": "passed"
+    },
+    {
+     "runner": "vitest",
+     "file": "packages/dance-characters/src/model3d.test.ts",
+     "title": "rigged 3D models of the five characters [F-M13-01] [F-M13-02] › raised arms shrug the shoulders a little and the hands go above the head",
      "status": "passed"
     }
    ]
@@ -12251,6 +12349,42 @@
   },
   {
    "runner": "vitest",
+   "file": "packages/lyrics/src/api.test.ts",
+   "title": "reading the lyrics answer of the server › keeps a well-formed answer as it is",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/lyrics/src/api.test.ts",
+   "title": "reading the lyrics answer of the server › readings are kept only where they can be drawn above the words",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/lyrics/src/api.test.ts",
+   "title": "reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/lyrics/src/lyrics.test.ts",
+   "title": "readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/lyrics/src/lyrics.test.ts",
+   "title": "readings written into the lyrics › gives the plain words and where each reading applies",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
+   "file": "packages/lyrics/src/lyrics.test.ts",
+   "title": "readings written into the lyrics › leaves text without the notation alone",
+   "status": "passed"
+  },
+  {
+   "runner": "vitest",
    "file": "packages/microphone/src/microphone.test.ts",
    "title": "M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones",
    "status": "passed"
@@ -12493,42 +12627,6 @@
    "runner": "vitest",
    "file": "packages/queue/src/queue.test.ts",
    "title": "M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/lyrics/src/api.test.ts",
-   "title": "reading the lyrics answer of the server › keeps a well-formed answer as it is",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/lyrics/src/api.test.ts",
-   "title": "reading the lyrics answer of the server › readings are kept only where they can be drawn above the words",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/lyrics/src/api.test.ts",
-   "title": "reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/lyrics/src/lyrics.test.ts",
-   "title": "readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/lyrics/src/lyrics.test.ts",
-   "title": "readings written into the lyrics › gives the plain words and where each reading applies",
-   "status": "passed"
-  },
-  {
-   "runner": "vitest",
-   "file": "packages/lyrics/src/lyrics.test.ts",
-   "title": "readings written into the lyrics › leaves text without the notation alone",
    "status": "passed"
   },
   {

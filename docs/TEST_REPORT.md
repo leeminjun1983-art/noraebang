@@ -2,8 +2,8 @@
 
 > 이 문서는 자동으로 만들어집니다 (`pnpm qa`). 직접 고치지 마세요 — 다음 검수 때 덮어씁니다.
 
-- 검수 시각: 2026-12-18T00:05:21.978Z
-- 코드 버전: `c9bddfa2887a+uncommitted` (소스 지문 `62858b232645c12e`)
+- 검수 시각: 2026-12-19T05:30:50.072Z
+- 코드 버전: `626f60d7cdd0+uncommitted` (소스 지문 `4412a8eb5bcaf8d7`)
 - 앱 버전: 0.1.0
 - **배포 판정: ✅ 배포 가능**
 
@@ -13,22 +13,22 @@
 
 | 단계 | 결과 | 소요 시간 | 비고 |
 | --- | --- | --- | --- |
-| 타입 검사 (typecheck) | ✅ 성공 | 8.5초 |  |
-| 코드 규칙 검사 (lint) | ✅ 성공 | 4.8초 |  |
-| 단위·통합 테스트 (vitest) | ✅ 성공 | 37.1초 |  |
-| 운영용 빌드 (build) | ✅ 성공 | 27.8초 |  |
-| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1333.7초 |  |
+| 타입 검사 (typecheck) | ✅ 성공 | 9.1초 |  |
+| 코드 규칙 검사 (lint) | ✅ 성공 | 5.2초 |  |
+| 단위·통합 테스트 (vitest) | ✅ 성공 | 79.4초 |  |
+| 운영용 빌드 (build) | ✅ 성공 | 28.3초 |  |
+| 브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright) | ✅ 성공 | 1333.1초 |  |
 | 실기기 검사 기록 확인 (device sign-offs) | ✅ 성공 | 0.0초 |  |
 
 ## 2. 자동 테스트 합계
 
-전체 1217건 — 통과 1217 · 실패 0 · 건너뜀 0
+전체 1227건 — 통과 1227 · 실패 0 · 건너뜀 0
 
 ## 3. 항목별 판정 합계
 
 | 판정 | 건수 |
 | --- | --- |
-| ✅ 통과 | 181 |
+| ✅ 통과 | 182 |
 | ❌ 실패 | 0 |
 | ⬜ 미실행 | 0 |
 | 🔑 외부 서비스 설정 필요 | 7 |
@@ -38,7 +38,7 @@
 
 | 모듈 | 이름 | 개발 단계 | 기능 수 | 통과 | 실패 | 미실행 | 외부 설정 필요 | 실기기 필요 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| M01 | 국가·언어 자동 감지 | 1단계 | 5 | 5 | 0 | 0 | 0 | 1 |
+| M01 | 국가·언어 자동 감지 | 1단계 | 6 | 6 | 0 | 0 | 0 | 1 |
 | M02 | 글로벌 노래 검색 | 2단계 | 20 | 20 | 0 | 0 | 2 | 1 |
 | M03 | YouTube 영상 재생 | 2단계 | 10 | 10 | 0 | 0 | 0 | 6 |
 | M04 | 예약 대기열 | 2단계 | 10 | 10 | 0 | 0 | 0 | 1 |
@@ -82,6 +82,7 @@
 | F-M01-03 | 사용자가 언어를 직접 바꿀 수 있고 선택이 유지된다 |  | ✅ 통과 | 5건 |  |
 | F-M01-04 | 제공하는 모든 언어의 번역이 빠짐없이 존재한다 |  | ✅ 통과 | 58건 |  |
 | F-M01-05 | 오른쪽에서 왼쪽으로 쓰는 언어의 화면 방향을 지원한다 |  | ✅ 통과 | 4건 |  |
+| F-M01-06 | 첫 탭의 시작 화면이 홈(검색창·예약한 노래·같이 부르기·추천)이고, 휴대폰 뒤로 버튼은 열린 창을 닫거나 이전 화면으로 돌아가며 첫 화면에서만 앱을 나간다. 앱 안 로고는 설치 아이콘과 같은 그림이고 누르면 홈으로 간다 |  | ✅ 통과 | 3건 |  |
 
 ### M02 글로벌 노래 검색
 
@@ -233,7 +234,7 @@
 | F-M12-01 | 화면을 뮤직비디오·가사·댄스 캐릭터·조작 버튼 영역으로 나눈다 |  | ✅ 통과 | 2건 |  |
 | F-M12-02 | 초급·중급·고급은 속도가 아니라 동작 구성 자체가 다르다 | 핵심 | ✅ 통과 | 2건 |  |
 | F-M12-03 | 구간 반복과 시작 위치 선택 |  | ✅ 통과 | 3건 |  |
-| F-M12-04 | 동작별 안내 표시 |  | ✅ 통과 | 2건 |  |
+| F-M12-04 | 동작별 안내 표시 |  | ✅ 통과 | 5건 |  |
 | F-M12-05 | 거울 보기 |  | ✅ 통과 | 1건 |  |
 | F-M12-06 | 속도 조절 |  | ✅ 통과 | 1건 |  |
 | F-M12-07 | 연습 진행률 |  | ✅ 통과 | 2건 |  |
@@ -248,8 +249,8 @@
 
 | 번호 | 기능 | 구분 | 판정 | 연결된 테스트 | 비고 |
 | --- | --- | --- | --- | --- | --- |
-| F-M13-01 | 아이돌·로봇·닌자·귀여운 동물·기본 댄서 캐릭터를 고를 수 있다 |  | ✅ 통과 | 5건 |  |
-| F-M13-02 | 외형과 동작 데이터를 분리하고 공통 뼈대·동작 인터페이스를 쓴다 |  | ✅ 통과 | 3건 |  |
+| F-M13-01 | 아이돌·로봇·닌자·귀여운 동물·기본 댄서 캐릭터를 고를 수 있다 |  | ✅ 통과 | 9건 |  |
+| F-M13-02 | 외형과 동작 데이터를 분리하고 공통 뼈대·동작 인터페이스를 쓴다 |  | ✅ 통과 | 7건 |  |
 | F-M13-03 | 선택한 캐릭터는 곡이 바뀌어도 유지되고 설정에서 초기화할 수 있다 |  | ✅ 통과 | 3건 |  |
 | F-M13-04 | 캐릭터를 불러오지 못하면 기본 캐릭터로 대체한다 |  | ✅ 통과 | 9건 |  |
 | F-M13-05 | 3D를 쓸 수 없는 기기에서는 간단한 2D 표시로 대체한다 |  | ✅ 통과 | 11건 |  |
@@ -448,6 +449,12 @@
 | packages/dance-coach/src/song.test.ts | tempo › starts a new count after a pause | passed |
 | packages/dance-coach/src/song.test.ts | tempo › carries the position of the video on between two readings | passed |
 | packages/dance-coach/src/song.test.ts | practice › does not count waiting in a gap as practice | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › keeps a well-formed answer as it is | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › readings are kept only where they can be drawn above the words | passed |
+| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › gives the plain words and where each reading applies | passed |
+| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
 | packages/microphone/src/microphone.test.ts | M09 operator settings › keeps well-formed STUN addresses only and a sane number of microphones | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › keeps a well-formed entry | passed |
 | packages/pronunciation/src/api.test.ts | reading what a script can offer › unknown details are replaced by neutral values | passed |
@@ -489,12 +496,6 @@
 | packages/pronunciation/src/japanese.test.ts | kana → Latin letters and Hangul › つづく → tsuzuku / 츠즈쿠 | passed |
 | packages/pronunciation/src/japanese.test.ts | operator corrections and unreadable words › a word the dictionary cannot read stays as written and is reported | passed |
 | packages/queue/src/queue.test.ts | M04 revisions › every accepted change increases the revision by one; rejected or empty commands do not | passed |
-| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › keeps a well-formed answer as it is | passed |
-| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › readings are kept only where they can be drawn above the words | passed |
-| packages/lyrics/src/api.test.ts | reading the lyrics answer of the server › missing details get neutral values and unknown scripts are not offered | passed |
-| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › a reading belongs to the ideographs before it, or to the marked word | passed |
-| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › gives the plain words and where each reading applies | passed |
-| packages/lyrics/src/lyrics.test.ts | readings written into the lyrics › leaves text without the notation alone | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › searches embeddable videos, then loads their details in the same order | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › lists a channel's most viewed videos over two pages, most viewed first, without filtering by embedding | passed |
 | packages/search/src/providers.test.ts | M02 YouTube provider: requests › asks for one page only when the channel has no more videos or fewer are wanted | passed |
