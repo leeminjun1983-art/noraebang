@@ -31,6 +31,16 @@ describe('[F-M02-13] search suggestions while typing', () => {
     expect(suggestMatch('눈이 오자', '눈이 오잖아')).toBe(4);
     expect(suggestMatch('신호드', '신호등')).toBe(4);
     expect(suggestMatch('신호두', '신호등')).toBe(0);
+    // Every state a phone keyboard shows on the way to "소원을말해봐".
+    for (const typed of ['소원을ㅁ', '소원을마', '소원을말', '소원을맗', '소원을말해', '소원을말해ㅂ', '소원을말해보', '소원을말해봐']) {
+      expect(suggestMatch(typed, '소원을 말해봐'), typed).toBe(4);
+    }
+    // The part of the word after the one being typed: "이무진 눈이 오잖아" from "눈ㅇ".
+    expect(suggestMatch('눈ㅇ', '이무진 눈이 오잖아')).toBe(3);
+    // Letters that do not lead there still do not match.
+    expect(suggestMatch('소원을맬', '소원을 말해봐')).toBe(0);
+    expect(suggestMatch('소원을ㄴ', '소원을 말해봐')).toBe(0);
+    expect(suggestMatch('소원을말해부', '소원을 말해봐')).toBe(0);
   });
 
   it('orders by match quality, then weight, then length, without repeats', () => {

@@ -37,14 +37,33 @@ export function isChoseongQuery(text: string): boolean {
   return key.length > 0 && Array.from(key).every((char) => CHOSEONG_SET.has(char));
 }
 
-const JONGSEONG = ['', 'ㄱ', 'ㄲ', 'ㄳ', 'ㄴ', 'ㄵ', 'ㄶ', 'ㄷ', 'ㄹ', 'ㄺ', 'ㄻ', 'ㄼ', 'ㄽ', 'ㄾ', 'ㄿ', 'ㅀ', 'ㅁ', 'ㅂ', 'ㅄ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
+/** Vowels and final consonants as the keys typed for them: compound ones are two keys ("ㅘ" = ㅗ + ㅏ). */
+const JUNGSEONG = ['ㅏ', 'ㅐ', 'ㅑ', 'ㅒ', 'ㅓ', 'ㅔ', 'ㅕ', 'ㅖ', 'ㅗ', 'ㅗㅏ', 'ㅗㅐ', 'ㅗㅣ', 'ㅛ', 'ㅜ', 'ㅜㅓ', 'ㅜㅔ', 'ㅜㅣ', 'ㅠ', 'ㅡ', 'ㅡㅣ', 'ㅣ'];
+const JONGSEONG = ['', 'ㄱ', 'ㄲ', 'ㄱㅅ', 'ㄴ', 'ㄴㅈ', 'ㄴㅎ', 'ㄷ', 'ㄹ', 'ㄹㄱ', 'ㄹㅁ', 'ㄹㅂ', 'ㄹㅅ', 'ㄹㅌ', 'ㄹㅍ', 'ㄹㅎ', 'ㅁ', 'ㅂ', 'ㅂㅅ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ'];
 const isSyllable = (code: number) => code >= HANGUL_FIRST && code <= HANGUL_LAST;
 
+/** Hangul syllables as the keys pressed for them ("봐" → "ㅂㅗㅏ", "맗" → "ㅁㅏㄹㅎ"); other characters stay. */
+function keystrokes(text: string): string {
+  let out = '';
+  for (const char of text) {
+    const code = char.codePointAt(0)!;
+    if (!isSyllable(code)) {
+      out += char;
+      continue;
+    }
+    const index = code - HANGUL_FIRST;
+    out += CHOSEONG[Math.floor(index / 588)]! + JUNGSEONG[Math.floor((index % 588) / 28)]! + JONGSEONG[index % 28]!;
+  }
+  return out;
+}
+
 /**
- * Does `text` start with what was typed? While Korean is being typed the last syllable is often
- * unfinished, so two more cases count as a start:
- *  - "오자" → "오잖아": the last syllable gains a final consonant;
- *  - "눈" → "누나": the final consonant typed so far becomes the start of the next syllable.
+ * Does `text` start with what was typed? While Korean is being typed the last letter is often
+ * unfinished: a lone consonant ("소원을ㅁ"), a syllable still missing part of its vowel ("보" for
+ * "봐"), a final consonant that will move on to the next syllable ("눈" for "누나", "맗" for
+ * "말해") or a syllable that will gain a final consonant ("오자" for "오잖아"). So everything before
+ * the last typed letter must match exactly, and the keys of the last letter must be the start of
+ * the keys of the rest of the text.
  */
 function startsWithTyped(text: string, typed: string): boolean {
   if (text.startsWith(typed)) return true;
@@ -52,14 +71,7 @@ function startsWithTyped(text: string, typed: string): boolean {
   const b = Array.from(typed);
   if (b.length === 0 || a.length < b.length) return false;
   for (let i = 0; i < b.length - 1; i += 1) if (a[i] !== b[i]) return false;
-  const last = b.at(-1)!.codePointAt(0)!;
-  if (!isSyllable(last)) return false;
-  const actual = a[b.length - 1]!.codePointAt(0)!;
-  const final = (last - HANGUL_FIRST) % 28;
-  if (final === 0) return isSyllable(actual) && actual > last && actual < last + 28;
-  const next = a[b.length]?.codePointAt(0);
-  if (actual !== last - final || next === undefined || !isSyllable(next)) return false;
-  return CHOSEONG[Math.floor((next - HANGUL_FIRST) / 588)] === JONGSEONG[final];
+  return keystrokes(a.slice(b.length - 1).join('')).startsWith(keystrokes(b.at(-1)!));
 }
 
 /**
