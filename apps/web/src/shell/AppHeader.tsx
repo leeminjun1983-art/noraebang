@@ -9,17 +9,12 @@ import { LanguageDialog } from './LanguageDialog';
 import { SettingsDialog } from './SettingsDialog';
 import { SkinDialog } from './SkinDialog';
 
-/** Simple original mark: a microphone inside a rounded square, drawn with skin colors. */
+/**
+ * The app's mark: the same picture as the installed app icon (`public/icon.svg`), so the page and
+ * the home screen show one symbol.
+ */
 export function LogoMark({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 40 40" width="40" height="40" aria-hidden="true" className={className}>
-      <rect x="1" y="1" width="38" height="38" rx="11" fill="rgb(var(--gk-color-primary))" />
-      <g fill="none" stroke="rgb(var(--gk-color-on-primary))" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="16" y="8" width="8" height="14" rx="4" />
-        <path d="M11.500 19a8.500 8.500 0 0 0 17 0M20 27.500V32M15.500 32h9" />
-      </g>
-    </svg>
-  );
+  return <img src="/icon.svg" alt="" width={40} height={40} aria-hidden="true" decoding="async" data-testid="logo-mark" className={cn('h-10 w-10 rounded-[24%] object-cover', className)} />;
 }
 
 export interface AppHeaderProps {
@@ -38,9 +33,11 @@ export interface AppHeaderProps {
    * Default: always on top.
    */
   stickyFrom?: 'always' | 'md' | 'tall';
+  /** On the start screen the logo goes home within the page (the video keeps playing) instead of reloading it. */
+  onHome?: () => void;
 }
 
-export function AppHeader({ center, actions, settingsExtra, homeHref, stickyFrom = 'always' }: AppHeaderProps) {
+export function AppHeader({ center, actions, settingsExtra, homeHref, stickyFrom = 'always', onHome }: AppHeaderProps) {
   const t = useT();
   const locale = useLocale();
   const [dialog, setDialog] = useState<'language' | 'skin' | 'settings' | null>(null);
@@ -49,7 +46,21 @@ export function AppHeader({ center, actions, settingsExtra, homeHref, stickyFrom
   return (
     <header className={cn('gk-app-header pt-safe z-30 border-b border-line bg-canvas/95 backdrop-blur', stickyFrom === 'md' ? 'md:sticky md:top-0' : stickyFrom === 'tall' ? 'gk-app-header--tall top-0 md:sticky' : 'sticky top-0')} data-testid="app-header">
       <div className="mx-auto flex w-full max-w-[120rem] flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 md:flex-nowrap md:px-5">
-        <a href={homeHref ?? `/${locale}/`} className="gk-focusable order-1 flex shrink-0 items-center gap-2 rounded-skin-md" data-testid="app-logo">
+        <a
+          href={homeHref ?? `/${locale}/`}
+          className="gk-focusable order-1 flex shrink-0 items-center gap-2 rounded-skin-md"
+          data-testid="app-logo"
+          aria-label={onHome ? t('nav.homeOf', { app: t('app.name') }) : undefined}
+          onClick={
+            onHome
+              ? (event) => {
+                  if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+                  event.preventDefault();
+                  onHome();
+                }
+              : undefined
+          }
+        >
           <LogoMark />
           {/* Phones: the mark alone, so that the buttons and the search box need two rows, not three. */}
           <span className="font-display text-lg font-bold leading-tight tracking-tight max-[479px]:sr-only">{t('app.name')}</span>

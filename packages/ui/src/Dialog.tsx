@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from './Button';
+import { closeLayer, openLayer } from './back-stack';
 import { cn } from './cn';
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
@@ -33,6 +34,13 @@ export function Dialog({ open, onClose, title, closeLabel, children, footer, var
   const titleId = useId();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+
+  // The phone's Back button closes the dialog (instead of leaving the app).
+  useEffect(() => {
+    if (!open || !dismissible) return;
+    const layer = openLayer(() => onCloseRef.current());
+    return () => closeLayer(layer);
+  }, [open, dismissible]);
 
   useEffect(() => {
     if (!open) return;

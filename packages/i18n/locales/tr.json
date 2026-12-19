@@ -608,6 +608,12 @@
   "a11y.openMenu": "Menüyü aç",
 
   "home.welcome": "Söylemeye hazır mısın?",
+  "nav.homeOf": "{app} ana sayfa",
+  "home.together.title": "Birlikte söyle",
+  "home.together.body": "TV sahne, telefonlar kumanda. QR kodunu okutun ve şarkıları birlikte sıraya ekleyin.",
+  "home.continue.title": "Sıraya eklediklerin",
+  "home.continue.body": "{count} sırada · Sıradaki: {title}",
+  "home.continue.open": "Sırayı aç",
 
   "notFound.title": "Sayfa bulunamadı",
   "notFound.body": "Sayfa taşınmış olabilir veya bağlantı yanlış.",

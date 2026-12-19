@@ -17,6 +17,7 @@ import { RoomButton, RoomStatusBar } from '@/features/room/RoomButton';
 import { RoomRuntime } from '@/features/room/RoomRuntime';
 import { SearchBox } from '@/features/search/SearchBox';
 import { SearchPanel } from '@/features/search/SearchPanel';
+import { HomeShortcuts } from './HomeShortcuts';
 import { AppHeader } from '@/shell/AppHeader';
 import { useConfig, useFeature, useSearchCountry } from '@/state/config';
 import { syncLibraryAcrossTabs, useLibrary } from '@/state/library';
@@ -25,6 +26,7 @@ import { usePrefs } from '@/state/prefs';
 import { useRoom } from '@/state/room';
 import { useSearch } from '@/state/search';
 import { syncSessionAcrossTabs, useSession } from '@/state/session';
+import { goHome, startNavHistory } from '@/state/nav-history';
 import { useUi, type BrowseView } from '@/state/ui';
 import { LAYOUT_HEIGHTS, usePublishedHeight } from '@/shell/layout';
 import { BottomNav } from './BottomNav';
@@ -74,7 +76,7 @@ function BrowsePanel({ browse, withDance }: { browse: BrowseView; withDance: boo
       ) : null}
       <div className={cn(view !== 'search' && 'hidden')}>
         <PanelBoundary name="search">
-          <SearchPanel />
+          <SearchPanel homeShortcuts={<HomeShortcuts />} />
         </PanelBoundary>
       </div>
       {libraryOn ? (
@@ -137,6 +139,9 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
     };
   }, [variant]);
 
+  // Back goes to the screen before (results → home, a tab → the one before), not out of the app.
+  useEffect(() => startNavHistory(), []);
+
   const statusRef = useRef<HTMLDivElement>(null);
   usePublishedHeight(statusRef, LAYOUT_HEIGHTS.status);
 
@@ -169,7 +174,7 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
       <RoomRuntime kind={variant} />
       {/* Phones: with nothing playing the header (and its search box) stays on top while the page scrolls;
           with a song on screen the video is pinned there instead and the header scrolls away. */}
-      <AppHeader center={<SearchBox videoBelow={variant === 'stage' && playing} />} actions={<RoomButton kind={variant} />} stickyFrom={playing ? 'md' : 'tall'} settingsExtra={<LibraryDataButtons />} />
+      <AppHeader center={<SearchBox videoBelow={variant === 'stage' && playing} />} actions={<RoomButton kind={variant} />} stickyFrom={playing ? 'md' : 'tall'} settingsExtra={<LibraryDataButtons />} onHome={goHome} />
       {/*
         What needs attention about the connection and the microphones, in one place under the header.
         Without the server the room cannot be reached either, so that single line says it all. Its

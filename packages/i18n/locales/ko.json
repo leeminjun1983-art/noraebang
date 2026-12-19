@@ -608,6 +608,12 @@
   "a11y.openMenu": "메뉴 열기",
 
   "home.welcome": "노래할 준비 되셨나요?",
+  "nav.homeOf": "{app} 홈",
+  "home.together.title": "같이 부르기",
+  "home.together.body": "TV를 무대로, 휴대폰은 리모컨으로. QR 코드로 들어와 함께 예약하세요.",
+  "home.continue.title": "예약한 노래",
+  "home.continue.body": "{count}곡 대기 중 · 다음 곡: {title}",
+  "home.continue.open": "예약 목록 보기",
 
   "notFound.title": "페이지를 찾을 수 없습니다",
   "notFound.body": "페이지가 이동했거나 링크가 잘못되었습니다.",

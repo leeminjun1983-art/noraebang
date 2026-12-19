@@ -2,6 +2,7 @@ export * from './cn';
 export * from './Icon';
 export * from './Button';
 export * from './Dialog';
+export * from './back-stack';
 export * from './controls';
 export * from './toast';
 export * from './ErrorBoundary';

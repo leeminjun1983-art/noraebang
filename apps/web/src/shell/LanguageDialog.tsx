@@ -1,7 +1,7 @@
 'use client';
 
 import { LOCALES, type LocaleCode } from '@gk/i18n';
-import { Dialog, Icon, cn } from '@gk/ui';
+import { Dialog, Icon, cn, leavePage } from '@gk/ui';
 import { useLocale, useT } from '@/i18n/I18nProvider';
 import { usePrefs } from '@/state/prefs';
 
@@ -16,7 +16,7 @@ export function pathForLocale(next: LocaleCode, current: LocaleCode): string {
 /** Remember the choice and open the same page in the chosen language. */
 export function switchLocale(next: LocaleCode, current: LocaleCode): void {
   usePrefs.getState().update({ locale: next });
-  if (next !== current) window.location.assign(pathForLocale(next, current));
+  if (next !== current) leavePage(pathForLocale(next, current));
 }
 
 export function LanguageDialog({ open, onClose }: { open: boolean; onClose: () => void }) {

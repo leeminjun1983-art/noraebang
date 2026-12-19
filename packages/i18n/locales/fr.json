@@ -608,6 +608,12 @@
   "a11y.openMenu": "Ouvrir le menu",
 
   "home.welcome": "Prêt à chanter ?",
+  "nav.homeOf": "Accueil {app}",
+  "home.together.title": "Chanter ensemble",
+  "home.together.body": "La télé devient la scène, les téléphones les télécommandes. Scannez le QR code et réservez ensemble.",
+  "home.continue.title": "Vos réservations",
+  "home.continue.body": "{count} en attente · Suivante : {title}",
+  "home.continue.open": "Voir la file",
 
   "notFound.title": "Page introuvable",
   "notFound.body": "La page a peut-être été déplacée, ou le lien est incorrect.",

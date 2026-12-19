@@ -608,6 +608,12 @@
   "a11y.openMenu": "Menü öffnen",
 
   "home.welcome": "Bereit zum Singen?",
+  "nav.homeOf": "{app} Start",
+  "home.together.title": "Gemeinsam singen",
+  "home.together.body": "Der Fernseher ist die Bühne, Handys sind die Fernbedienung. QR-Code scannen und zusammen Lieder vormerken.",
+  "home.continue.title": "Deine Vormerkungen",
+  "home.continue.body": "{count} in der Warteschlange · Als Nächstes: {title}",
+  "home.continue.open": "Warteschlange öffnen",
 
   "notFound.title": "Seite nicht gefunden",
   "notFound.body": "Die Seite wurde vielleicht verschoben, oder der Link ist falsch.",

@@ -200,7 +200,7 @@ function AddByLink() {
 }
 
 /** Start content: quick searches, the user's recent searches and popular songs (work order §3.1 "추천 영역"). */
-function HomeContent({ onSearch }: { onSearch: (query: string) => void }) {
+function HomeContent({ onSearch, shortcuts }: { onSearch: (query: string) => void; shortcuts?: ReactNode }) {
   const t = useT();
   const searchOn = useFeature('search');
   const libraryOn = useFeature('favorites');
@@ -215,6 +215,7 @@ function HomeContent({ onSearch }: { onSearch: (query: string) => void }) {
         <p className="font-display text-2xl font-bold">{t('home.welcome')}</p>
         <p className="text-muted">{t('app.tagline')}</p>
       </div>
+      {shortcuts}
 
       {searchOn && home.quickSearches.length > 0 ? (
         <section className="flex flex-col gap-2" data-testid="quick-searches">
@@ -379,7 +380,8 @@ function SearchCountry() {
  * M02 search panel: provider status, results (or the start content), "add by link", the search
  * country and the notices of work order §4.3 / §5.2.
  */
-export function SearchPanel() {
+/** `homeShortcuts`: what the screen puts on the home view below the welcome (other features' entry points). */
+export function SearchPanel({ homeShortcuts }: { homeShortcuts?: ReactNode } = {}) {
   const t = useT();
   const locale = useLocale();
   const { country } = useSearchCountry(locale);
@@ -401,7 +403,7 @@ export function SearchPanel() {
     <div className="flex flex-col gap-4 p-3" data-testid="search-panel" data-status={status}>
       <ProviderNotice />
       <LinkResult />
-      {status === 'idle' ? <HomeContent onSearch={onSearch} /> : <Results onSearch={onSearch} />}
+      {status === 'idle' ? <HomeContent onSearch={onSearch} shortcuts={homeShortcuts} /> : <Results onSearch={onSearch} />}
       {/* M15: a space of its own below the songs — never between a song and its buttons. */}
       {status === 'idle' ? <AdSlot slot="home" /> : status === 'done' ? <AdSlot slot="search" /> : null}
       {linkOn ? <AddByLink /> : null}

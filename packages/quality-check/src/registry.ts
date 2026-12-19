@@ -68,6 +68,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M01-03', '§3.1', '사용자가 언어를 직접 바꿀 수 있고 선택이 유지된다', 'The user can change the language and the choice is remembered'),
   f('F-M01-04', '§2', '제공하는 모든 언어의 번역이 빠짐없이 존재한다', 'Every offered language has a complete translation'),
   f('F-M01-05', '§2', '오른쪽에서 왼쪽으로 쓰는 언어의 화면 방향을 지원한다', 'Right-to-left languages are laid out correctly'),
+  f('F-M01-06', '§3.1', '첫 탭의 시작 화면이 홈(검색창·예약한 노래·같이 부르기·추천)이고, 휴대폰 뒤로 버튼은 열린 창을 닫거나 이전 화면으로 돌아가며 첫 화면에서만 앱을 나간다. 앱 안 로고는 설치 아이콘과 같은 그림이고 누르면 홈으로 간다', 'The first tab\'s start view is home (search box, reservations, singing together, suggestions); the phone\'s Back closes an open dialog or returns to the screen before and leaves the app only from the first screen; the logo is the installed icon\'s picture and goes home'),
 
   // ---- M02 검색 --------------------------------------------------------------------------
   f('F-M02-01', '§4.1, §4.5', '제목·가수·조합으로 검색하고 결과에 썸네일·제목·채널·길이·재생·예약 버튼을 보여준다', 'Search by title / artist / both; results show thumbnail, title, channel, length, play and reserve', 'critical'),

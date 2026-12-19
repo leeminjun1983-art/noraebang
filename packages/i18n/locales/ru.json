@@ -608,6 +608,12 @@
   "a11y.openMenu": "Открыть меню",
 
   "home.welcome": "Готовы петь?",
+  "nav.homeOf": "Главная {app}",
+  "home.together.title": "Петь вместе",
+  "home.together.body": "Телевизор — сцена, телефоны — пульты. Отсканируйте QR-код и выбирайте песни вместе.",
+  "home.continue.title": "Ваши заказы",
+  "home.continue.body": "В очереди: {count} · Далее: {title}",
+  "home.continue.open": "Открыть очередь",
 
   "notFound.title": "Страница не найдена",
   "notFound.body": "Возможно, страница перемещена или ссылка неверна.",

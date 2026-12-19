@@ -608,6 +608,12 @@
   "a11y.openMenu": "Open menu",
 
   "home.welcome": "Ready to sing?",
+  "nav.homeOf": "{app} home",
+  "home.together.title": "Sing together",
+  "home.together.body": "The TV is the stage, phones are the remotes. Scan the QR code and reserve songs together.",
+  "home.continue.title": "Your reservations",
+  "home.continue.body": "{count} waiting · Next: {title}",
+  "home.continue.open": "Open the queue",
 
   "notFound.title": "Page not found",
   "notFound.body": "The page may have moved, or the link is wrong.",
