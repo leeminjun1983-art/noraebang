@@ -25,6 +25,7 @@ import {
   sectionStartBeat,
   solvePose,
   timelinePose,
+  performPose,
   trackPose,
   type Move,
   type Pose,
@@ -286,5 +287,42 @@ describe('practice routine', () => {
     expect(sectionStartBeat(timeline, 2, 3)).toBe(3 * 64 + 32);
     expect(sectionStartBeat(timeline, 9)).toBeNull();
     expect(locate(timeline, -1).count).toBe(3);
+  });
+});
+
+describe('performance of a track [F-M12-04]', () => {
+  const hold: Move = { id: 'h', beats: 4, level: 1, family: 'x', groove: 0.4, keyframes: [{ at: 0, pose: { armRaiseL: 20 }, ease: 'hit' }, { at: 2, pose: { armRaiseL: 120, elbowL: 10 }, ease: 'snap' }] };
+  const track = buildTrack([{ move: hold, mirrored: false, startBeat: 0 }], { beats: 4, loop: true });
+
+  it('keeps a held pose alive: the body moves between two beats although the target does not', () => {
+    expect(trackPose(track, 2.5)).toEqual(trackPose(track, 3.5));
+    const a = performPose(track, 2.5);
+    const b = performPose(track, 3.5);
+    expect(Math.abs(a.hipSway - b.hipSway)).toBeGreaterThan(3);
+  });
+
+  it('lets the arm arrive a moment after the body and carry on a little past a quick move', () => {
+    // On the beat the target is already reached; the shown arm is still on its way.
+    expect(performPose(track, 2).armRaiseL).toBeLessThan(trackPose(track, 2).armRaiseL - 5);
+    // Just after the beat it swings past the target, then settles on it.
+    const past = Math.max(...[2.1, 2.15, 2.2, 2.25, 2.3].map((at) => performPose(track, at).armRaiseL));
+    expect(past).toBeGreaterThan(120);
+    expect(past).toBeLessThan(140);
+    expect(performPose(track, 3).armRaiseL).toBeCloseTo(120 - 2 * (0.5 + 0.4), 0);
+  });
+
+  it('stays close to the target and inside the limits for every move of the library', () => {
+    for (const move of MOVES.values()) {
+      const moveTrack = buildTrack([{ move, mirrored: false, startBeat: 0 }], { beats: move.beats, loop: true });
+      for (let at = 0; at < move.beats; at += 0.125) {
+        const shown = performPose(moveTrack, at);
+        for (const dof of DOFS) {
+          expect(shown[dof], `${move.id} ${dof} @${at}`).toBeGreaterThanOrEqual(DOF_LIMITS[dof][0]);
+          expect(shown[dof], `${move.id} ${dof} @${at}`).toBeLessThanOrEqual(DOF_LIMITS[dof][1]);
+        }
+        // The body itself (where it stands and which way it faces) is the target's.
+        expect(shown.turn, move.id).toBeCloseTo(trackPose(moveTrack, at).turn, 6);
+      }
+    }
   });
 });

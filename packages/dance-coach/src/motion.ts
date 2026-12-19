@@ -176,6 +176,77 @@ export function trackPose(track: Track, beat: number): Pose {
   return withGroove(shiftTurn(pose, turned), grooveAt(track, local), beat);
 }
 
+// ---- How the coach performs a track -------------------------------------------------------------
+
+/**
+ * The joints that follow the body like a soft spring (overlapping action and follow-through): they
+ * start a moment later, swing a little past a quick move and settle. Each group answers the target
+ * with the response of a damped spring, sampled over the last beats (no state between frames).
+ *   frequency  how quickly it follows, in radians per beat     damping  below 1 swings past
+ */
+const FOLLOW: ReadonlyArray<{ dofs: readonly Dof[]; frequency: number; damping: number; window: number }> = [
+  { dofs: ['armRaiseL', 'armSwingL', 'armTwistL', 'armRaiseR', 'armSwingR', 'armTwistR'], frequency: 14, damping: 0.6, window: 0.6 },
+  { dofs: ['elbowL', 'elbowR'], frequency: 11, damping: 0.55, window: 0.75 },
+  { dofs: ['headTurn', 'headNod', 'headTilt'], frequency: 11, damping: 0.75, window: 0.6 },
+];
+const FOLLOW_SAMPLES = 16;
+
+/** Sample delays and weights of a damped spring's impulse response (the weights add up to 1). */
+const FOLLOW_KERNELS = FOLLOW.map(({ frequency, damping, window }) => {
+  const step = window / FOLLOW_SAMPLES;
+  const damped = frequency * Math.sqrt(1 - damping * damping);
+  const taps = Array.from({ length: FOLLOW_SAMPLES }, (_, index) => {
+    const delay = (index + 0.5) * step;
+    return { delay, weight: Math.exp(-damping * frequency * delay) * Math.sin(damped * delay) };
+  });
+  const total = taps.reduce((sum, tap) => sum + tap.weight, 0);
+  return taps.map((tap) => ({ delay: tap.delay, weight: tap.weight / total }));
+});
+
+/**
+ * The pose the coach shows (D-093). It is the track pose performed the way a person dances it:
+ *  - the arms, the forearms and the head follow the body like a soft spring: a moment later, a
+ *    little past a quick move, then settling, instead of every joint starting and stopping together;
+ *  - the weight shifts from foot to foot every two beats, with the hips, the chest and the head
+ *    answering each other, and the shoulders and arms give with the knees on every beat;
+ *  - a held pose keeps breathing, so the body is never frozen.
+ * Only for showing: the score compares the camera with `trackPose`, so the target does not move.
+ */
+export function performPose(track: Track, beat: number): Pose {
+  const base = trackPose(track, beat);
+  const pose = { ...base } as Record<Dof, number>;
+  FOLLOW.forEach(({ dofs }, group) => {
+    const sum = Object.fromEntries(dofs.map((dof) => [dof, 0])) as Record<Dof, number>;
+    for (const { delay, weight } of FOLLOW_KERNELS[group]!) {
+      const earlier = trackPose(track, beat - delay);
+      for (const dof of dofs) sum[dof] += weight * earlier[dof];
+    }
+    for (const dof of dofs) pose[dof] = sum[dof];
+  });
+
+  let local = beat;
+  if (track.loop && track.beats > 0) local = beat - Math.floor(beat / track.beats) * track.beats;
+  // Even a move without knee bounce keeps some life in it; a bouncy move swings more.
+  const groove = 0.5 + grooveAt(track, local);
+  const phase = beat - Math.floor(beat);
+  const dip = 0.5 + 0.5 * Math.cos(2 * Math.PI * phase);
+  const shift = Math.sin(Math.PI * beat);
+  const breath = Math.sin((Math.PI * beat) / 2);
+
+  pose.hipSway += 6 * groove * shift;
+  pose.rootX += 0.012 * groove * shift;
+  pose.twist -= 4 * groove * shift;
+  pose.headTilt -= 2.5 * groove * shift;
+  pose.bend += 3 * groove * dip;
+  pose.lean += 0.8 * breath;
+  pose.headNod += 3 * groove * (0.5 + 0.5 * Math.cos(2 * Math.PI * (phase - 0.1)));
+  pose.elbowL += 6 * groove * dip;
+  pose.elbowR += 6 * groove * dip;
+  pose.armRaiseL -= 2 * groove * dip;
+  pose.armRaiseR -= 2 * groove * dip;
+  return completePose(pose, base);
+}
+
 // ---- How demanding a piece of choreography is ---------------------------------------------------
 
 export interface Complexity {

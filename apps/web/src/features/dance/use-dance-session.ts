@@ -11,7 +11,7 @@ import {
   practiceTimeline,
   repeatSeek,
   sectionRange,
-  timelinePose,
+  timelinePerformPose,
   type DanceSupport,
   type DanceTimeline,
   type Pose,
@@ -204,7 +204,7 @@ export function useDanceSession(active: boolean): DanceSession {
         const line = timelineRef.current;
         if (!line) return { pose: STANCE, stamp: -1 };
         const songBeat = beatAt(clock.now(performance.now()), tempoRef.current);
-        return { pose: timelinePose(line, songBeat), stamp: songBeat };
+        return { pose: timelinePerformPose(line, songBeat), stamp: songBeat };
       },
       beatsPerSecond: () => (tempoRef.current.bpm / 60) * clock.speed,
       seekToSection: (sectionIndex) => {

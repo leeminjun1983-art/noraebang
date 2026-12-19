@@ -1,5 +1,5 @@
 import { sectionBeats, songBeats, type Choreography } from './choreography';
-import { buildTrack, measureComplexity, parseMoveRef, trackPose, type Complexity, type Move, type MoveLevel, type PlacedMove, type Track } from './motion';
+import { buildTrack, measureComplexity, parseMoveRef, performPose, trackPose, type Complexity, type Move, type MoveLevel, type PlacedMove, type Track } from './motion';
 import { IDLE_MOVE, MOVES } from './moves';
 import type { Pose } from './rig';
 import { PRACTICE_PARTS, type Difficulty } from './routines';
@@ -187,6 +187,11 @@ export function locate(timeline: DanceTimeline, songBeat: number): TimelinePosit
 /** The pose of the coach at a beat of the song. */
 export function timelinePose(timeline: DanceTimeline, songBeat: number): Pose {
   return trackPose(timeline.track, songBeat);
+}
+
+/** The pose the coach shows at a beat of the song: the same pose, performed naturally (`performPose`). */
+export function timelinePerformPose(timeline: DanceTimeline, songBeat: number): Pose {
+  return performPose(timeline.track, songBeat);
 }
 
 /** The move that follows the one at this position (the first one again at the end of a looping timeline). */
