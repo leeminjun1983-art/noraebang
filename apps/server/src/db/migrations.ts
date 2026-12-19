@@ -382,6 +382,14 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    id: '017_song_versions',
+    sql: `
+      -- D-105: the versions of a song in a channel are looked up together (learned choreography
+      -- found for one version is used by the others).
+      CREATE INDEX IF NOT EXISTS review_videos_song_key_idx ON review_videos (song_key);
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

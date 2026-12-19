@@ -374,7 +374,8 @@ describe('M12 choreography learned from a dance video (D-100, D-101)', () => {
     await listed('songKY00002', 'UCky|ditto|singer');
     await listed('songKY00003', 'UCky|gone|singer', 'standard', 'gone');
     await listed('songKY00004', 'UCky|other|singer'); // its dance video was not learned
-    for (const [song, dance] of [['songKY00001', 'danceHype01'], ['songTJ00001', 'danceHype01'], ['songKY00002', 'danceDitt01'], ['songKY00003', 'danceGone01'], ['songKY00004', 'danceNone01']] as const) await linked(song, dance);
+    await listed('songKY00005', 'UCky|ditto|singer', 'no_melody'); // only this version found the dance video
+    for (const [song, dance] of [['songKY00001', 'danceHype01'], ['songTJ00001', 'danceHype01'], ['songKY00005', 'danceDitt01'], ['songKY00003', 'danceGone01'], ['songKY00004', 'danceNone01']] as const) await linked(song, dance);
     const learn = (dance: string) => {
       const recorder = new DanceRecorder();
       for (let i = 0; i < 20; i += 1) recorder.add(5 + i / LEARNED_FPS, [landmarksFromRig(solvePose({ ...STANCE, armRaiseL: 40 + i * 5 }), { aspect: 16 / 9, scale: 0.5 })], 16 / 9);
@@ -388,6 +389,12 @@ describe('M12 choreography learned from a dance video (D-100, D-101)', () => {
     // Newest learned first; one entry for hypeboy; the removed video is not offered.
     expect(shown.songs.map((song) => song.videoId)).toEqual(['songKY00002', expect.stringMatching(/^song(KY|TJ)00001$/)]);
     expect(shown.songs[0]).toMatchObject({ title: '[노래방] songKY00002', channelTitle: '노래방 채널' });
+    // The ordinary backing track is offered, and the coach dances it with what its melody-removed
+    // version found; another channel's video of the song is not changed.
+    expect((await danceOf(s, 'songKY00002')).body).toEqual({ support: 'full', choreography: null, learned: true });
+    expect(((await s.app.inject({ method: 'GET', url: '/api/dance/learned?videoId=songKY00002' })).json() as { sourceVideoId: string }).sourceVideoId).toBe('danceDitt01');
+    expect((await s.app.inject({ method: 'GET', url: '/api/dance/learned-songs?ids=songKY00002,songKY00005,songKY00004' })).json()).toEqual({ ids: ['songKY00002', 'songKY00005'] });
+    expect((await danceOf(s, 'songKY00004')).body.learned).toBe(false);
     expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id)).toBe(units);
 
     // What was learned now records how steady it was (D-105).
@@ -396,7 +403,7 @@ describe('M12 choreography learned from a dance video (D-100, D-101)', () => {
 
     // A video switched off is not offered; the list goes with the dance coach.
     await admin({ method: 'PUT', url: '/api/admin/dance/blocked/songKY00002', payload: { note: 'x' } });
-    expect((await list()).songs.map((song) => song.videoId)).not.toContain('songKY00002');
+    expect((await list()).songs.map((song) => song.videoId)).toEqual(['songKY00005', expect.stringMatching(/^song(KY|TJ)00001$/)]);
     await setSetting(s, 'features', { danceCoach: false });
     expect((await list()).status).toBe(403);
   });

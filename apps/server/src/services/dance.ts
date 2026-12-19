@@ -188,11 +188,20 @@ export class DanceService {
    * links the dance video search keeps, D-095) that was learned. Nothing is searched here.
    */
   async learned(videoId: string): Promise<StoredLearnedDance | null> {
-    const links = await this.db.query<{ candidates: unknown }>('SELECT candidates FROM dance_video_links WHERE video_id = $1', [videoId]);
+    // D-105: then those found for the same song's other versions in the same channel (an ordinary
+    // backing track uses what was learned for its melody-removed video, and the other way round).
+    const links = await this.db.query<{ candidates: unknown }>(
+      `SELECT k.candidates FROM dance_video_links k WHERE k.video_id = $1
+       UNION ALL
+       (SELECT k.candidates FROM review_videos r JOIN review_videos o ON o.song_key = r.song_key AND o.video_id <> r.video_id
+          JOIN dance_video_links k ON k.video_id = o.video_id
+         WHERE r.video_id = $1 AND r.song_key <> '' ORDER BY (o.version = 'standard') DESC, o.video_id)`,
+      [videoId],
+    );
     const order = [videoId];
-    const listed = links[0]?.candidates;
-    if (Array.isArray(listed)) {
-      for (const item of listed) {
+    for (const link of links) {
+      if (!Array.isArray(link.candidates)) continue;
+      for (const item of link.candidates) {
         const id = (item as { videoId?: unknown } | null)?.videoId;
         if (typeof id === 'string' && isVideoId(id) && !order.includes(id)) order.push(id);
       }
@@ -220,7 +229,8 @@ export class DanceService {
              SELECT 1 FROM dance_video_links k
                CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(k.candidates) = 'array' THEN k.candidates ELSE '[]'::jsonb END) AS c(item)
                JOIN learned_choreography l ON l.dance_video_id = c.item->>'videoId'
-              WHERE k.video_id = v.id)`,
+              WHERE k.video_id = v.id
+                 OR k.video_id IN (SELECT o.video_id FROM review_videos r JOIN review_videos o ON o.song_key = r.song_key WHERE r.video_id = v.id AND r.song_key <> ''))`,
       [ids],
     );
     return new Set(rows.map((row) => row.id));
@@ -234,15 +244,21 @@ export class DanceService {
    */
   async learnedSongs(limit = 100): Promise<Video[]> {
     const rows = await this.db.query<{ video_id: string; title: string; channel_id: string; channel_title: string | null; duration_sec: number | null; song_key: string; version: string; rank: number; learned_at: Date }>(
-      `SELECT DISTINCT ON (r.video_id) r.video_id, r.title, r.channel_id, ch.title AS channel_title, r.duration_sec, r.song_key, r.version, r.rank, l.learned_at
-         FROM dance_video_links k
-         CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(k.candidates) = 'array' THEN k.candidates ELSE '[]'::jsonb END) AS c(item)
-         JOIN learned_choreography l ON l.dance_video_id = c.item->>'videoId'
-         JOIN review_videos r ON r.video_id = k.video_id
+      // A song is learned when any of its versions in a channel found a learned dance video; every
+      // version of it in that channel can then be offered (the coach uses the same, see learned()).
+      `WITH learned_keys AS (
+         SELECT COALESCE(NULLIF(r.song_key, ''), 'video:' || r.video_id) AS key, max(l.learned_at) AS learned_at
+           FROM dance_video_links k
+           CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(k.candidates) = 'array' THEN k.candidates ELSE '[]'::jsonb END) AS c(item)
+           JOIN learned_choreography l ON l.dance_video_id = c.item->>'videoId'
+           JOIN review_videos r ON r.video_id = k.video_id
+          GROUP BY 1)
+       SELECT r.video_id, r.title, r.channel_id, ch.title AS channel_title, r.duration_sec, r.song_key, r.version, r.rank, lk.learned_at
+         FROM learned_keys lk
+         JOIN review_videos r ON COALESCE(NULLIF(r.song_key, ''), 'video:' || r.video_id) = lk.key
          LEFT JOIN review_channels ch ON ch.channel_id = r.channel_id
         WHERE r.gone_at IS NULL AND r.embeddable IS NOT FALSE AND r.live = false
-          AND NOT EXISTS (SELECT 1 FROM dance_blocked_videos b WHERE b.video_id = r.video_id)
-        ORDER BY r.video_id, l.learned_at DESC`,
+          AND NOT EXISTS (SELECT 1 FROM dance_blocked_videos b WHERE b.video_id = r.video_id)`,
     );
     const ordered = rows.sort(
       (a, b) =>
