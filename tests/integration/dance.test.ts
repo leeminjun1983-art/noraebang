@@ -397,13 +397,33 @@ describe('M12 choreography learned from a dance video (D-100, D-101)', () => {
     expect((await danceOf(s, 'songKY00004')).body.learned).toBe(false);
     expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id)).toBe(units);
 
+    // The operator sees why the list shows a song's ordinary backing track or not.
+    await listed('songKY00006', 'UCky|ditto-typo|singer'); // the same catalogue number, grouped as another song
+    await s.db.query(`UPDATE review_videos SET catalog = 'KY.1' WHERE video_id IN ('songKY00005', 'songKY00006')`);
+    await listed('songKY00007', 'UCky|gone2|singer', 'no_melody');
+    await listed('songKY00008', 'UCky|gone2|singer', 'standard', 'gone');
+    await linked('songKY00007', 'danceGone01');
+    await linked('notListed01', 'danceGone01');
+    const listing = (await admin({ method: 'GET', url: '/api/admin/dance/learned-listing' })).json() as { listing: Record<string, Array<{ songVideoId: string; reason: string; standardVideoId: string | null }>> };
+    expect(listing.listing.danceDitt01).toEqual([{ songVideoId: 'songKY00005', version: 'no_melody', standardVideoId: 'songKY00002', reason: 'standard_shown' }]);
+    expect(listing.listing.danceGone01).toEqual([
+      { songVideoId: 'notListed01', version: null, standardVideoId: null, reason: 'not_in_catalogue' },
+      { songVideoId: 'songKY00003', version: 'standard', standardVideoId: 'songKY00003', reason: 'standard_gone' },
+      { songVideoId: 'songKY00007', version: 'no_melody', standardVideoId: 'songKY00008', reason: 'standard_gone' },
+    ]);
+    await s.db.query(`UPDATE review_videos SET song_key = 'UCky|ditto-old|singer' WHERE video_id = 'songKY00002'`);
+    await s.db.query(`UPDATE review_videos SET catalog = 'KY.1' WHERE video_id = 'songKY00002'`);
+    expect(((await admin({ method: 'GET', url: '/api/admin/dance/learned-listing' })).json() as typeof listing).listing.danceDitt01![0]!.reason).toBe('standard_other_song');
+    await s.db.query(`UPDATE review_videos SET song_key = 'UCky|ditto|singer' WHERE video_id = 'songKY00002'`);
+    expect([401, 403]).toContain((await s.app.inject({ method: 'GET', url: '/api/admin/dance/learned-listing' })).statusCode);
+
     // What was learned now records how steady it was (D-105).
     const learned = (await admin({ method: 'GET', url: '/api/admin/dance/learned' })).json() as { learned: Array<{ quality: { jitter: number; switchesPerMin: number; unclear: number } | null }> };
     expect(learned.learned[0]!.quality).toEqual({ jitter: expect.any(Number), switchesPerMin: 0, unclear: 0 });
 
     // A video switched off is not offered; the list goes with the dance coach.
     await admin({ method: 'PUT', url: '/api/admin/dance/blocked/songKY00002', payload: { note: 'x' } });
-    expect((await list()).songs.map((song) => song.videoId)).toEqual(['songKY00005', expect.stringMatching(/^song(KY|TJ)00001$/)]);
+    expect((await list()).songs.map((song) => song.videoId)).toEqual(['songKY00005', 'songKY00007', expect.stringMatching(/^song(KY|TJ)00001$/)]);
     await setSetting(s, 'features', { danceCoach: false });
     expect((await list()).status).toBe(403);
   });

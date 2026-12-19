@@ -119,6 +119,7 @@ export function registerAdminDanceRoutes(admin: FastifyInstance, ctx: ServerCont
 
   // Learned from a dance video on the operator's screen (D-100).
   admin.get('/api/admin/dance/learned', async () => ({ learned: await ctx.dance.learnedList() }));
+  admin.get('/api/admin/dance/learned-listing', async () => ({ listing: await ctx.dance.learnedListing() }));
 
   // Keyed by the dance video it was learned from (D-101).
   admin.put('/api/admin/dance/learned/:danceVideoId', { bodyLimit: 2 * 1024 * 1024 }, async (req) => {

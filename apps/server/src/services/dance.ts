@@ -36,6 +36,26 @@ export interface ChoreographyDetail extends ChoreographySummary {
   document: Choreography;
 }
 
+/** D-105 — why the visitors' list shows a learned song's ordinary backing track or not. */
+export type ListingReason =
+  | 'standard_shown'
+  | 'not_in_catalogue'
+  | 'no_standard'
+  | 'standard_other_song'
+  | 'standard_gone'
+  | 'standard_not_embeddable'
+  | 'standard_live'
+  | 'standard_blocked';
+export interface ListingCheck {
+  /** A noraebang video that found the dance video. */
+  songVideoId: string;
+  /** Its version in the review catalogue (null: not in it). */
+  version: string | null;
+  /** The ordinary backing track of the same song in the same channel, if the catalogue has one. */
+  standardVideoId: string | null;
+  reason: ListingReason;
+}
+
 export interface LearnedSummary {
   /** The dance video it was learned from; every noraebang video that finds it uses it (D-101). */
   danceVideoId: string;
@@ -277,6 +297,50 @@ export class DanceService {
       const raw: RawVideo = { videoId: row.video_id, title: row.title, channelId: row.channel_id, channelTitle: row.channel_title ?? '', durationSec: row.duration_sec, embeddable: true, blockedIn: null, allowedIn: null, viewCount: null, live: false };
       out.push(toVideo(raw, undefined, { trustedChannels: [] }));
       if (out.length >= limit) break;
+    }
+    return out;
+  }
+
+  /**
+   * D-105 — for the operator: for every learned dance video, the noraebang videos that found it
+   * and why the visitors' list shows (or does not show) the song's ordinary backing track.
+   * Read from the review catalogue only; nothing is searched.
+   */
+  async learnedListing(): Promise<Record<string, ListingCheck[]>> {
+    type Other = { videoId: string; version: string; sameKey: boolean; gone: boolean; embeddable: boolean | null; live: boolean; blocked: boolean };
+    const rows = await this.db.query<{ dance: string; video_id: string; listed: boolean; version: string | null; song_key: string | null; others: Other[] | null }>(
+      `WITH links AS (
+         SELECT DISTINCT c.item->>'videoId' AS dance, k.video_id
+           FROM dance_video_links k
+           CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(k.candidates) = 'array' THEN k.candidates ELSE '[]'::jsonb END) AS c(item)
+           JOIN learned_choreography l ON l.dance_video_id = c.item->>'videoId')
+       SELECT links.dance, links.video_id, r.video_id IS NOT NULL AS listed, r.version, r.song_key,
+              (SELECT json_agg(json_build_object('videoId', o.video_id, 'version', o.version, 'sameKey', r.song_key <> '' AND o.song_key = r.song_key,
+                        'gone', o.gone_at IS NOT NULL, 'embeddable', o.embeddable, 'live', o.live,
+                        'blocked', EXISTS (SELECT 1 FROM dance_blocked_videos b WHERE b.video_id = o.video_id)))
+                 FROM review_videos o
+                WHERE o.channel_id = r.channel_id
+                  AND ((r.song_key <> '' AND o.song_key = r.song_key) OR (r.catalog <> '' AND o.catalog = r.catalog))) AS others
+         FROM links LEFT JOIN review_videos r ON r.video_id = links.video_id
+        ORDER BY links.dance, links.video_id`,
+    );
+    const out: Record<string, ListingCheck[]> = {};
+    for (const row of rows) {
+      const versions = row.others ?? [];
+      const standards = versions.filter((o) => o.version === 'standard');
+      const usable = (o: Other) => !o.gone && o.embeddable !== false && !o.live && !o.blocked;
+      const keyed = standards.filter((o) => o.sameKey);
+      const best = keyed.find(usable) ?? keyed[0] ?? standards[0] ?? null;
+      let reason: ListingReason;
+      if (!row.listed) reason = 'not_in_catalogue';
+      else if (!best) reason = 'no_standard';
+      else if (!best.sameKey) reason = 'standard_other_song';
+      else if (best.gone) reason = 'standard_gone';
+      else if (best.embeddable === false) reason = 'standard_not_embeddable';
+      else if (best.live) reason = 'standard_live';
+      else if (best.blocked) reason = 'standard_blocked';
+      else reason = 'standard_shown';
+      (out[row.dance] ??= []).push({ songVideoId: row.video_id, version: row.version, standardVideoId: best?.videoId ?? null, reason });
     }
     return out;
   }

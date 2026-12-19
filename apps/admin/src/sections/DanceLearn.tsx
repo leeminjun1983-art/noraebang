@@ -12,6 +12,31 @@ import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
 import { useSetting } from '@/lib/useSetting';
 
 /** Same shape as the server's learned summary (apps/server/src/services/dance.ts). */
+/** D-105 — why the visitors' list shows a learned song's ordinary backing track or not. */
+interface ListingCheck {
+  songVideoId: string;
+  version: string | null;
+  standardVideoId: string | null;
+  reason: string;
+}
+const LISTING_REASONS: Record<string, [string, string]> = {
+  standard_shown: ['일반 반주가 목록에 나옴', 'Ordinary track listed'],
+  not_in_catalogue: ['이 노래방 영상이 검수 목록에 없음 (목록에 안 나옴)', 'Not in the review catalogue (not listed)'],
+  no_standard: ['검수 목록에 일반 반주가 없음', 'No ordinary track in the review catalogue'],
+  standard_other_song: ['일반 반주가 다른 곡으로 묶여 있음', 'Ordinary track grouped as another song'],
+  standard_gone: ['일반 반주가 삭제됨으로 기록됨', 'Ordinary track recorded as removed'],
+  standard_not_embeddable: ['일반 반주가 퍼가기 금지로 기록됨', 'Ordinary track recorded as not embeddable'],
+  standard_live: ['일반 반주가 라이브 영상으로 기록됨', 'Ordinary track recorded as live'],
+  standard_blocked: ['일반 반주가 댄스 코치에서 꺼져 있음', 'Ordinary track switched off for Dance Coach'],
+};
+const VERSION_NAMES: Record<string, [string, string]> = {
+  standard: ['일반 반주', 'ordinary'],
+  no_melody: ['멜로디제거', 'melody removed'],
+  male_key: ['남자키', 'male key'],
+  female_key: ['여자키', 'female key'],
+  chorus: ['코러스', 'chorus'],
+};
+
 interface LearnedSummary {
   /** The dance video it was learned from (D-101: every noraebang video that finds it uses it). */
   danceVideoId: string;
@@ -127,6 +152,7 @@ export function DanceLearn() {
   const [result, setResult] = useState<LearnedDance | null>(null);
   const [difficulty, setDifficulty] = useState<Difficulty>('hard');
   const [list, setList] = useState<LearnedSummary[] | null>(null);
+  const [listing, setListing] = useState<Record<string, ListingCheck[]> | null>(null);
   const [queue, setQueue] = useState<LearnQueue | null>(null);
   const [attempts, setAttempts] = useState<LearnAttempt[] | null>(null);
   const [auto, setAuto] = useState({ running: false, kept: 0, review: 0, current: '', note: '' });
@@ -156,6 +182,11 @@ export function DanceLearn() {
       setList((await adminApi<{ learned: LearnedSummary[] }>('/dance/learned')).learned);
     } catch {
       setList([]);
+    }
+    try {
+      setListing((await adminApi<{ listing: Record<string, ListingCheck[]> }>('/dance/learned-listing')).listing);
+    } catch {
+      setListing(null);
     }
   };
 
@@ -754,6 +785,31 @@ export function DanceLearn() {
                   }}
                   testId="learn-remove"
                 />
+                {listing ? (
+                  <ul className="w-full ps-4 text-xs text-muted" data-testid="learn-item-listing">
+                    {(listing[item.danceVideoId] ?? []).length === 0 ? (
+                      <li>{tx('이 안무 영상을 찾은 노래방 영상이 없음 (목록에 안 나옴)', 'No noraebang video found this dance video (not listed)')}</li>
+                    ) : (
+                      listing[item.danceVideoId]!.map((check) => {
+                        const reason = LISTING_REASONS[check.reason] ?? [check.reason, check.reason];
+                        const version = check.version ? (VERSION_NAMES[check.version] ?? [check.version, check.version]) : null;
+                        return (
+                          <li key={check.songVideoId} data-testid="learn-listing-check" data-video-id={check.songVideoId} data-reason={check.reason}>
+                            <span className="font-mono">{check.songVideoId}</span>
+                            {version ? ` (${tx(version[0], version[1])})` : ''} · {tx('공개 목록', 'Public list')}:{' '}
+                            <span className={check.reason === 'standard_shown' ? 'text-success' : 'font-semibold text-fg'}>{tx(reason[0], reason[1])}</span>
+                            {check.standardVideoId && check.standardVideoId !== check.songVideoId ? (
+                              <>
+                                {' '}
+                                · {tx('일반 반주', 'ordinary')} <span className="font-mono">{check.standardVideoId}</span>
+                              </>
+                            ) : null}
+                          </li>
+                        );
+                      })
+                    )}
+                  </ul>
+                ) : null}
               </li>
             ))}
           </ul>

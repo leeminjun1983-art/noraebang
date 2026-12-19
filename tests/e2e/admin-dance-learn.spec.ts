@@ -94,6 +94,8 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(learn.locator(`[data-testid="learn-item"][data-video-id="${DANCE}"]`)).toBeVisible();
     // How steady the learning was is recorded and shown (D-105): one clear dancer, no switches.
     await expect(learn.locator(`[data-testid="learn-item"][data-video-id="${DANCE}"]`).getByTestId('learn-item-quality')).toHaveAttribute('data-ok', 'true');
+    // Why the visitors' list shows the song or not (D-105): nothing found this dance video here.
+    await expect(learn.locator(`[data-testid="learn-item"][data-video-id="${DANCE}"]`).getByTestId('learn-item-listing')).toContainText('No noraebang video found this dance video');
 
     // What every visitor's coach reads: the centre dancer's arms go up and down.
     const served = await request.get(`${server.url}/api/dance/learned?videoId=${DANCE}`);
@@ -155,6 +157,8 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(status).toHaveAttribute('data-review', '1');
     await expect(status).toContainText('Nothing more to learn for now');
     await expect(learn.locator('[data-testid="learn-item"][data-video-id="fxdancepr01"]')).toBeVisible();
+    // The song that found it is not in the review catalogue here, so the visitors' list cannot show it.
+    await expect(learn.locator('[data-testid="learn-item"][data-video-id="fxdancepr01"] [data-testid="learn-listing-check"]')).toHaveAttribute('data-reason', 'not_in_catalogue');
     const review = learn.locator('[data-testid="learn-review-item"][data-video-id="ERR150dance"]');
     await expect(review).toHaveAttribute('data-reason', 'unplayable');
     await expect(review).toContainText('Did not play');
