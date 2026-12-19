@@ -1,6 +1,6 @@
 import { DEVICE_CHECKS, EXTERNAL_CHECKS, FEATURES, SCENARIOS, knownItemIds } from './registry';
 import { extractSuspiciousTags, extractTags } from './tags';
-import { QA_STATUSES, type DeviceCheckRecord, type EvaluatedItem, type FailureRecord, type GateResult, type QaReport, type QaStatus, type TestResult } from './types';
+import { QA_STATUSES, type DeviceCheckRecord, type EvaluatedItem, type FailureRecord, type GateResult, type QaReport, type QaScope, type QaStatus, type TestResult } from './types';
 
 type Mapped = EvaluatedItem['tests'];
 
@@ -9,6 +9,9 @@ function statusFromTests(tests: Mapped): 'pass' | 'fail' | 'not_run' {
   if (tests.some((t) => t.status === 'passed')) return 'pass';
   return 'not_run';
 }
+
+/** Features that only count as verified with a passing browser test (the rest: any test). */
+const BROWSER_ONLY = new Set(FEATURES.filter((feature) => feature.evidence === 'browser').map((feature) => feature.id));
 
 const BROWSER_EVIDENCE_MISSING = '로직 테스트만 통과 — 화면(브라우저) 검증 테스트가 아직 없음 / logic tests pass, but there is no passing browser test yet';
 
@@ -42,6 +45,12 @@ export interface EvaluateInput {
   configProblems?: readonly string[];
   /** When false, failures of non-critical, non-security features only produce warnings. */
   strict?: boolean;
+  /**
+   * `quick`: the pre-deploy run of CI with a few core browser scenarios (D-098). Every test that
+   * ran must pass as always; features whose tests were not part of the run are only warned about,
+   * since the full run (daily and on demand) covers them.
+   */
+  scope?: QaScope;
 }
 
 /**
@@ -133,13 +142,15 @@ export function evaluate(input: EvaluateInput): QaReport {
   };
 
   const steps = input.steps ?? [];
-  const gate = evaluateGate({ items, failures, steps, configProblems: input.configProblems ?? [], unknownTags: [...unknownTags], strict: input.strict ?? true });
+  const scope = input.scope ?? 'full';
+  const gate = evaluateGate({ items, failures, steps, configProblems: input.configProblems ?? [], unknownTags: [...unknownTags], strict: input.strict ?? true, scope });
 
   return {
     generatedAt: input.generatedAt,
     codeVersion: input.codeVersion,
     appVersion: input.appVersion,
     sourceFingerprint: input.sourceFingerprint ?? '',
+    scope,
     steps,
     totals,
     counts,
@@ -158,6 +169,11 @@ export interface GateInput {
   configProblems: readonly string[];
   unknownTags: readonly string[];
   strict: boolean;
+  /**
+   * `quick`: core and security items verified only by a browser test that was not run are
+   * warnings, not blockers (D-098). Default `full`.
+   */
+  scope?: QaScope;
 }
 
 /**
@@ -185,9 +201,17 @@ export function evaluateGate(input: GateInput): GateResult {
     else warnings.push(`핵심이 아닌 테스트 실패 / Non-core test failed: ${label}`);
   }
 
+  let skipped = 0;
   for (const item of input.items) {
     if (item.kind !== 'feature' && item.kind !== 'scenario') continue;
     if (item.status !== 'not_run') continue;
+    // Quick check: only what needs a browser test can wait for the full run. A logic-only item
+    // (any test counts) has its tests in the unit and integration run, which is always complete.
+    const browserOnly = item.kind === 'scenario' || BROWSER_ONLY.has(item.id);
+    if (input.scope === 'quick' && browserOnly && (item.security || item.critical)) {
+      skipped += 1;
+      continue;
+    }
     if (item.security) blockers.push({ reason: 'security-not-verified', detail: `${item.id} ${item.title.en}`, itemId: item.id });
     else if (item.critical) blockers.push({ reason: 'core-not-verified', detail: `${item.id} ${item.title.en}`, itemId: item.id });
   }
@@ -204,6 +228,7 @@ export function evaluateGate(input: GateInput): GateResult {
   if (external > 0) warnings.push(`외부 서비스·계약이 필요한 항목 ${external}개 / ${external} item(s) need an external service or contract`);
   const device = input.items.filter((item) => item.status === 'needs_device').length;
   if (device > 0) warnings.push(`실제 기기 확인이 남은 항목 ${device}개 / ${device} item(s) still need a real-device check`);
+  if (skipped > 0) warnings.push(`빠른 검사라 테스트를 돌리지 않은 핵심·보안 항목 ${skipped}개 (매일 전체 검사에서 확인) / ${skipped} core or security item(s) not run in the quick check (covered by the daily full run)`);
   if (input.unknownTags.length > 0) warnings.push(`등록되지 않은 번호가 테스트 제목에 있음 / Unknown ids in test titles: ${input.unknownTags.join(', ')}`);
 
   return { ok: blockers.length === 0, blockers, warnings };

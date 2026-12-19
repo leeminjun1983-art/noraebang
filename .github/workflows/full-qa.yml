@@ -1,0 +1,68 @@
+# The full QA: every browser scenario and screen check, as `pnpm qa`, then the deploy gate (D-098).
+# It runs once a day and when started by hand ("Run workflow" on the Actions page). It does not run on
+# pushes, so it never holds up a deploy; a failure shows on the Actions page and in the kept report.
+# What blocks a deploy is ci.yml (the quick QA and the container check).
+name: Full QA
+
+on:
+  schedule:
+    # Every day at 18:00 UTC (03:00 in Korea).
+    - cron: "0 18 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-qa
+  cancel-in-progress: false
+
+jobs:
+  qa:
+    name: Full QA (every browser scenario and screen check)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: gk
+          POSTGRES_PASSWORD: gk_ci_only
+          POSTGRES_DB: gk_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gk -d gk_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      # Throw-away database of this job only.
+      TEST_DATABASE_URL: postgres://gk:gk_ci_only@localhost:5432/gk_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Known vulnerabilities in runtime dependencies
+        run: pnpm audit --prod --audit-level high
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Independent QA run
+        id: qa
+        run: pnpm qa
+      - name: Deploy gate
+        run: pnpm qa:gate
+      - name: Keep the reports
+        # Only a report this run wrote: when QA never ran, the files are the committed ones.
+        if: always() && (steps.qa.outcome == 'success' || steps.qa.outcome == 'failure')
+        uses: actions/upload-artifact@v4
+        with:
+          name: full-qa-report
+          path: |
+            reports/qa
+            docs/TEST_REPORT.md
+          if-no-files-found: warn
+          retention-days: 14

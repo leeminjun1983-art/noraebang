@@ -1,4 +1,7 @@
-# Runs the same independent QA as `pnpm qa` on every push and pull request, then the deploy gate.
+# Runs the quick QA (`pnpm qa --quick`: types, lint, every unit and integration test, the build and the
+# core browser scenarios) on every push and pull request, then the deploy gate. Render deploys a commit
+# only after these checks pass (render.yaml, autoDeployTrigger: checksPass). The full QA with every
+# browser scenario and screen check runs daily and on demand in full-qa.yml (D-098).
 # No secrets are needed: search uses the built-in sample catalog and the video player is a test double.
 name: CI
 
@@ -16,9 +19,9 @@ concurrency:
 
 jobs:
   qa:
-    name: QA (types, lint, tests, build, browser scenarios, screen checks)
+    name: QA (types, lint, tests, build, core browser scenarios)
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 40
     services:
       postgres:
         image: postgres:16-alpine
@@ -47,12 +50,14 @@ jobs:
       - name: Known vulnerabilities in runtime dependencies
         run: pnpm audit --prod --audit-level high
       - run: pnpm exec playwright install --with-deps chromium
-      - name: Independent QA run
-        run: pnpm qa
+      - name: Independent QA run (quick)
+        id: qa
+        run: pnpm qa --quick
       - name: Deploy gate
         run: pnpm qa:gate
       - name: Keep the reports
-        if: always()
+        # Only a report this run wrote: when QA never ran, the files are the committed ones.
+        if: always() && (steps.qa.outcome == 'success' || steps.qa.outcome == 'failure')
         uses: actions/upload-artifact@v4
         with:
           name: qa-report

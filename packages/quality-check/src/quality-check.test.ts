@@ -325,6 +325,25 @@ describe('M16 deploy gate [F-M16-04]', () => {
     expect(config.blockers).toEqual([{ reason: 'missing-configuration', detail: 'ADMIN_PASSWORD is not set' }]);
   });
 
+  it('the quick check (D-098): a core item only a browser test verifies may wait, a logic-checked one may not, and anything that ran must pass', () => {
+    // F-M03-01 needs a browser test (left out of the quick check): a warning.
+    const results = allGreen().filter((r) => !r.title.includes('[F-M03-01]'));
+    const quick = evaluate({ ...base, results, scope: 'quick' });
+    expect(quick.scope).toBe('quick');
+    expect(quick.gate.ok).toBe(true);
+    expect(quick.gate.warnings.join('\n')).toContain('1 core or security item(s) not run in the quick check');
+    expect(evaluate({ ...base, results }).gate.ok).toBe(false);
+    // F-M18-05 (security) is verified by unit and integration tests, which the quick check always runs: still blocks.
+    const lost = evaluate({ ...base, results: allGreen().filter((r) => !r.title.includes('[F-M18-05]')), scope: 'quick' }).gate;
+    expect(lost.blockers).toEqual([{ reason: 'security-not-verified', detail: expect.stringContaining('F-M18-05'), itemId: 'F-M18-05' }]);
+    // No results at all: logic-checked core and security items block.
+    expect(evaluate({ ...base, results: [], scope: 'quick' }).gate.ok).toBe(false);
+    const failing = evaluate({ ...base, results: [...results, result('broken [F-M04-01]', 'failed')], scope: 'quick' }).gate;
+    expect(failing.blockers.map((b) => b.reason)).toEqual(['core-test-failed']);
+    const failedStep = evaluate({ ...base, results, scope: 'quick', steps: [{ name: 'build', ok: false, durationMs: 1 }] }).gate;
+    expect(failedStep.blockers.map((b) => b.reason)).toEqual(['step-failed']);
+  });
+
   it('a non-core missing test is a warning, not a blocker', () => {
     const results = allGreen().filter((r) => !r.title.includes('[F-M04-03]'));
     const gate = evaluate({ ...base, results }).gate;

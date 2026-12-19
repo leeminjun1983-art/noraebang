@@ -4,6 +4,8 @@
  *
  *   pnpm qa            type check → lint → unit + integration tests → production build →
  *                      browser tests (e2e + screen checks) → reports
+ *   pnpm qa --quick    the same, but only the core browser scenarios (QUICK_BROWSER_SPECS):
+ *                      the check CI runs before a deploy (D-098). The full run stays the daily one.
  *   pnpm qa:docs       only regenerate docs/REQUIREMENTS.md and docs/DEVICE_TESTS.md
  *
  * Output:
@@ -43,6 +45,13 @@ const VITEST_JSON = resolve(RAW_DIR, 'vitest.json');
 const PLAYWRIGHT_JSON = resolve(RAW_DIR, 'playwright.json');
 const DEVICE_RESULTS = resolve(ROOT, 'tests/device-checklists/results.json');
 const docsOnly = process.argv.includes('--docs-only');
+const quick = process.argv.includes('--quick');
+
+/**
+ * Browser scenarios of the quick check (D-098): search and play a song, the reservation queue,
+ * home and Back, and every page and API answering. Everything else runs in the full check.
+ */
+const QUICK_BROWSER_SPECS = ['tests/e2e/foundation.spec.ts', 'tests/e2e/karaoke.spec.ts', 'tests/e2e/navigation.spec.ts'];
 
 const steps: QaReport['steps'] = [];
 
@@ -146,7 +155,9 @@ function main(): number {
   ]);
   const built = runStep('운영용 빌드 (build)', [{ script: resolve(ROOT, 'scripts/build.mjs') }]);
   if (built) {
-    runStep('브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright)', [{ script: packageBin(ROOT, '@playwright/test', 'playwright'), args: ['test'] }]);
+    const playwright = packageBin(ROOT, '@playwright/test', 'playwright');
+    if (quick) runStep('브라우저 테스트 — 핵심 시나리오만 (playwright, quick)', [{ script: playwright, args: ['test', '--project=e2e', ...QUICK_BROWSER_SPECS] }]);
+    else runStep('브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright)', [{ script: playwright, args: ['test'] }]);
   } else {
     // Testing a stale build would produce results for the wrong code.
     steps.push({ name: '브라우저 테스트 — 사용자 시나리오·화면 검사 (playwright)', ok: false, durationMs: 0, detail: 'not run: the build failed' });
@@ -165,6 +176,16 @@ function main(): number {
   if (built && playwrightRaw === null) steps.push({ name: '브라우저 테스트 결과 파일', ok: false, durationMs: 0, detail: 'reports/raw/playwright.json was not produced' });
 
   const results = [...collectVitest(vitestRaw, ROOT), ...collectPlaywright(playwrightRaw, ROOT)];
+  if (quick) {
+    // The quick check may leave out browser tests on purpose, never by accident: every chosen browser
+    // file and every kind of unit and integration test must have run (skipped tests do not count).
+    const ran = (runner: TestResult['runner'], match: (file: string) => boolean) => results.some((r) => r.runner === runner && r.status !== 'skipped' && match(r.file.split('\\').join('/')));
+    const missing = [
+      ...QUICK_BROWSER_SPECS.filter((spec) => !ran('playwright', (file) => file === spec || spec.endsWith(`/${file}`))),
+      ...['tests/unit/', 'tests/integration/', 'packages/'].filter((dir) => !ran('vitest', (file) => file.startsWith(dir))),
+    ];
+    steps.push({ name: '빠른 검수 범위 확인 (quick coverage)', ok: missing.length === 0, durationMs: 0, ...(missing.length > 0 ? { detail: `no results from: ${missing.join(', ')}` } : {}) });
+  }
   keepFailureAttachments(results);
 
   const pkg = readJson(resolve(ROOT, 'package.json')) as { version?: string } | null;
@@ -176,6 +197,7 @@ function main(): number {
     results,
     deviceRecords: device.records,
     steps,
+    scope: quick ? 'quick' : 'full',
   });
 
   writeFileSync(resolve(QA_DIR, 'latest.json'), `${JSON.stringify(report, null, 1)}\n`);

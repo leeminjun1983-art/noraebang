@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { GENERATED_PATHS, fingerprintFiles } from '../../scripts/lib/fingerprint.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
-const read = (path: string) => readFileSync(resolve(ROOT, path), 'utf8');
+// Line endings as in the repository (a Windows checkout may have CRLF).
+const read = (path: string) => readFileSync(resolve(ROOT, path), 'utf8').replace(/\r\n/g, '\n');
 
 /**
  * The container and CI files are configuration, but mistakes in them are deployment failures:
@@ -79,16 +80,43 @@ describe('M19 container and CI configuration [F-M19-06]', () => {
     expect(db).not.toMatch(/^\s+ports:/m);
   });
 
-  it('CI runs the whole QA and the deploy gate with read-only permissions and no secrets', () => {
+  it('CI runs the quick QA and the deploy gate on every push, read-only and without secrets (D-098)', () => {
     expect(workflow).toMatch(/^permissions:\n\s+contents: read$/m);
+    expect(workflow).toMatch(/^\s+push:$/m);
     expect(workflow).toContain('pnpm install --frozen-lockfile');
-    expect(workflow).toMatch(/run: pnpm qa$/m);
+    expect(workflow).toContain('pnpm audit --prod');
+    expect(workflow).toMatch(/run: pnpm qa --quick$/m);
     expect(workflow).toMatch(/run: pnpm qa:gate$/m);
-    expect(workflow.indexOf('run: pnpm qa\n')).toBeLessThan(workflow.indexOf('run: pnpm qa:gate'));
+    expect(workflow.indexOf('run: pnpm qa --quick')).toBeLessThan(workflow.indexOf('run: pnpm qa:gate'));
     expect(workflow).not.toContain('secrets.');
     expect(workflow).toContain('docker build');
     expect(workflow).toContain('/api/health');
     // Tests are never skipped to get a green run.
     expect(workflow).not.toMatch(/continue-on-error:\s*true/);
+  });
+
+  it('the full QA runs daily and on demand, read-only and without secrets, and never on a push (D-098)', () => {
+    const full = read('.github/workflows/full-qa.yml');
+    expect(full).toMatch(/^\s+schedule:$/m);
+    expect(full).toMatch(/^\s+workflow_dispatch:$/m);
+    expect(full).not.toMatch(/^\s+(push|pull_request):/m);
+    expect(full).toMatch(/^permissions:\n\s+contents: read$/m);
+    expect(full).toContain('pnpm audit --prod');
+    expect(full).toMatch(/run: pnpm qa$/m);
+    expect(full).toMatch(/run: pnpm qa:gate$/m);
+    expect(full).not.toContain('secrets.');
+    expect(full).not.toMatch(/continue-on-error:\s*true/);
+  });
+
+  it('Render deploys a commit only after the GitHub checks passed, and pushes to its branch run them', () => {
+    const render = read('render.yaml');
+    expect(render).toMatch(/^\s+autoDeployTrigger: checksPass$/m);
+    const branch = /^\s+branch: (\S+)$/m.exec(render)?.[1] ?? '';
+    expect(branch).not.toBe('');
+    // The branch Render deploys must be one that ci.yml checks on every push.
+    const list = /^\s+branches: \[([^\]]+)\]$/m.exec(workflow)?.[1] ?? '';
+    const patterns = list.split(',').map((part) => part.trim().replace(/^"|"$/g, ''));
+    const glob = (pattern: string) => new RegExp(`^${pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*\*/g, '\u0000').replace(/\*/g, '[^/]*').replace(/\u0000/g, '.*')}$`);
+    expect(patterns.some((pattern) => glob(pattern).test(branch)), `${branch} in ${patterns.join(', ')}`).toBe(true);
   });
 });

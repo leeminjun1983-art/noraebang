@@ -132,6 +132,9 @@ export interface GateResult {
   warnings: string[];
 }
 
+/** How much of the browser tests a QA run covered (D-098). */
+export type QaScope = 'full' | 'quick';
+
 export interface QaReport {
   /** ISO time of the QA run; null for the placeholder shown before any run. */
   generatedAt: string | null;
@@ -142,6 +145,8 @@ export interface QaReport {
    * it with the current source / running build to tell whether the report is still valid.
    */
   sourceFingerprint: string;
+  /** What the run covered: `full` (every browser test) or `quick` (CI before a deploy, D-098). Older reports: absent = full. */
+  scope?: QaScope;
   /** Results of the non-test steps (typecheck, lint, build …). */
   steps: Array<{ name: string; ok: boolean; durationMs: number; detail?: string }>;
   totals: { tests: number; passed: number; failed: number; skipped: number };
