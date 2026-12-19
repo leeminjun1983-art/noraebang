@@ -103,7 +103,8 @@ test.describe('Promotion spaces [M15]', () => {
       await expect(page.getByTestId('ad-slot-home')).toHaveCount(0);
 
       for (const slot of ['search', 'queue']) {
-        if (phone) await page.getByTestId(slot === 'queue' ? 'nav-queue' : 'nav-search').click();
+        // The results are already on screen; the Home tab again would go back to the home view.
+        if (phone && slot === 'queue') await page.getByTestId('nav-queue').click();
         await expect(page.getByTestId(`ad-slot-${slot}`), `${label} ${slot}`).toBeVisible();
         const found = await inspectSlot(page, slot);
         if (!found) throw new Error(`${label}: no ${slot} slot`);

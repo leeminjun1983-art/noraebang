@@ -157,9 +157,6 @@ export function DanceVideo({
     >
       {/* The official player, uncovered, with its own controls (YouTube API terms). */}
       <div className="gk-dance-video" ref={host} />
-      <p className="px-3 pt-2 text-sm" data-testid="dance-video-hint" role="status">
-        {following ? t('dance.video.following') : t('dance.video.hint')}
-      </p>
       {unsteady ? (
         <Notice tone="info" quiet className="mx-3 mt-2" testId="dance-video-unsteady">
           {t('dance.video.unsteady')}
@@ -217,7 +214,6 @@ export function DanceVideo({
           </Button>
         ) : null}
       </div>
-      <p className="px-3 pt-1 text-xs text-muted">{t('dance.video.shift.desc')}</p>
     </div>
   );
 }

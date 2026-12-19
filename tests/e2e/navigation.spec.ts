@@ -77,6 +77,22 @@ test.describe('home, Back and the logo [F-M01-06]', () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test('the first tab is Home: from another tab it returns to the search as left, pressed again it shows home', async ({ page, pageErrors }) => {
+    await page.goto('/ko/');
+    await expect(page.getByTestId('nav-search')).toHaveText('홈');
+
+    await search(page, 'amazing grace');
+    await page.getByTestId('nav-queue').click();
+    await page.getByTestId('nav-search').click();
+    await expect(page.getByTestId('stage')).toHaveAttribute('data-tab', 'search');
+    await expect(page.getByTestId('search-results')).toBeVisible();
+
+    await page.getByTestId('nav-search').click();
+    await expect(page.getByTestId('search-results')).toHaveCount(0);
+    await expect(page.getByTestId('home-welcome')).toBeVisible();
+    expect(pageErrors).toEqual([]);
+  });
+
   test('choosing a language in its dialog opens that language, and Back returns to the one before', async ({ page, pageErrors }) => {
     await page.goto('/ko/');
     await page.getByTestId('open-language').click();

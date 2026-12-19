@@ -276,7 +276,8 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
         <Icon name="dance" aria-hidden="true" />
         <span className="min-w-0 [overflow-wrap:anywhere]">{t('dance.title')}</span>
       </h2>
-      {hasSong && session.status !== 'loading' ? (
+      {/* The support badge describes the character's moves: not shown over the choreography video. */}
+      {hasSong && session.status !== 'loading' && !(videoOn && videoCandidate) ? (
         <Badge tone={SUPPORT_TONE[support]}>
           <span data-testid="dance-support" data-support={support}>
             {t.raw(`dance.support.${support}`)}

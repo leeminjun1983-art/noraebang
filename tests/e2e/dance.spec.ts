@@ -371,7 +371,8 @@ test.describe('choreography video [M12 D-095]', () => {
     expect(waiting?.state).not.toBe(1);
     await page.waitForTimeout(600);
     expect((await secondaryPlayerState(page))?.state).not.toBe(1);
-    await expect(page.getByTestId('dance-video-hint')).toContainText('Press play');
+    // No explanatory text around the video: no hint lines, and no character support badge.
+    await expect(page.getByTestId('dance-support')).toHaveCount(0);
 
     // The visitor presses play on the dance video: it jumps to where the song is and follows it.
     await pressSecondary(page, 'play');

@@ -7,6 +7,7 @@ import { useFeature } from '@/state/config';
 import { LAYOUT_HEIGHTS, usePublishedHeight } from '@/shell/layout';
 import { useLyrics } from '@/state/lyrics';
 import { useSession } from '@/state/session';
+import { goHome } from '@/state/nav-history';
 import { SEARCH_INPUT_ID, useUi, type StageTab } from '@/state/ui';
 
 /**
@@ -34,7 +35,7 @@ export function BottomNav({ tab, withDance = false }: { tab: StageTab; withDance
   usePublishedHeight(navRef, LAYOUT_HEIGHTS.bottomNav);
 
   const items: Array<{ id: StageTab; icon: IconName; label: string; badge?: number; dot?: string }> = [
-    { id: 'search', icon: 'search', label: t('nav.search') },
+    { id: 'search', icon: 'home', label: t('nav.home') },
     { id: 'queue', icon: 'queue', label: t('nav.queue'), badge: waiting },
     ...(lyricsOn ? [{ id: 'lyrics' as const, icon: 'lyrics' as const, label: t('nav.lyrics'), dot: lyricsReady && tab !== 'lyrics' ? t('nav.lyrics.available') : undefined }] : []),
     ...(withDance ? [{ id: 'dance' as const, icon: 'dance' as const, label: t('nav.dance.short') }] : []),
@@ -53,9 +54,11 @@ export function BottomNav({ tab, withDance = false }: { tab: StageTab; withDance
                 aria-current={active ? 'page' : undefined}
                 data-testid={`nav-${item.id}`}
                 onClick={() => {
-                  // "Search" again while already searching: back to the search box, ready to type.
+                  // "Home" again while already on it: the home view (results cleared), search box ready to type.
+                  // From another tab it comes back to the search as it was left.
                   const again = item.id === 'search' && active;
-                  useUi.getState().show(item.id);
+                  if (again) goHome();
+                  else useUi.getState().show(item.id);
                   // Each tab starts at its top; the video (when there is one) stays on screen.
                   window.scrollTo({ top: 0 });
                   if (again) document.getElementById(SEARCH_INPUT_ID)?.focus({ preventScroll: true });
