@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { solvePose, type Pose } from '@gk/dance-coach';
-import { CharacterStage, createCanvas2dRenderer, createThreeRenderer, supportsWebGl, type CharacterSpec, type StageEnvironment, type StageNotice } from '@gk/dance-characters';
+import { CHARACTER_MODEL_VERSION, CharacterStage, createCanvas2dRenderer, createThreeRenderer, supportsWebGl, type CharacterSpec, type StageEnvironment, type StageNotice } from '@gk/dance-characters';
 import { cn } from '@gk/ui';
 
 export interface DanceStageProps {
@@ -48,7 +48,7 @@ export function DanceStage({ spec, mirror, prefer3d, frame, skinId, onNotice, la
         return canvas;
       },
       supports3d: supportsWebGl,
-      create3d: (canvas, hooks) => createThreeRenderer(canvas, { ...hooks, modelUrl: (id) => `/dance/models/${id}.glb` }),
+      create3d: (canvas, hooks) => createThreeRenderer(canvas, { ...hooks, modelUrl: (id) => `/dance/models/${id}.glb?v=${CHARACTER_MODEL_VERSION}` }),
       create2d: createCanvas2dRenderer,
     };
     const fit = (created: CharacterStage) => {

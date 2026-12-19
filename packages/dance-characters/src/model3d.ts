@@ -28,6 +28,9 @@ export interface ShoulderLift {
 /** The five performers share adult proportions (about 1.7–1.9 model units tall), so one shrug fits all. */
 const PERFORMER: ShoulderLift = Object.freeze({ overheadOut: 0.03, overheadUp: 0.05, headOut: 0.02, across: [-0.01, 0.02, 0.06] as Vec3 });
 
+/** Changes whenever the model files change, so browsers do not pair a cached old model with new parameters. Add it to the model URL. */
+export const CHARACTER_MODEL_VERSION = 'vesper-2';
+
 export const CHARACTER_MODELS: Readonly<Record<string, ShoulderLift>> = Object.freeze({
   basic: PERFORMER,
   idol: PERFORMER,
