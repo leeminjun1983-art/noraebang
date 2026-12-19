@@ -1,0 +1,34 @@
+import { z } from 'zod';
+
+/**
+ * M12 — automatic learning of choreography on the operator's laptop (D-102, D-103): singers whose
+ * songs are learned first. Names are matched in the titles of noraebang videos, so a singer
+ * usually needs both spellings (Korean and Latin letters).
+ */
+export const DEFAULT_PRIORITY_ARTISTS: readonly string[] = [
+  '뉴진스', 'NewJeans',
+  '아이브', 'IVE',
+  '르세라핌', 'LE SSERAFIM',
+  '에스파', 'aespa',
+  '아이들', '여자아이들', '(G)I-DLE', 'i-dle',
+  '있지', 'ITZY',
+  '엔믹스', 'NMIXX',
+  '베이비몬스터', 'BABYMONSTER',
+  '아일릿', 'ILLIT',
+  '키스오브라이프', 'KISS OF LIFE',
+  '트와이스', 'TWICE',
+  '블랙핑크', 'BLACKPINK',
+  '스테이씨', 'STAYC',
+  '트리플에스', 'tripleS',
+  '프로미스나인', 'fromis_9',
+];
+
+export const DanceLearnConfigSchema = z.object({
+  priorityArtists: z
+    .array(z.string().trim().min(2, 'a name needs at least 2 letters').max(60))
+    .max(200)
+    .default([...DEFAULT_PRIORITY_ARTISTS])
+    .transform((list) => [...new Set(list)]),
+});
+
+export type DanceLearnConfig = z.output<typeof DanceLearnConfigSchema>;

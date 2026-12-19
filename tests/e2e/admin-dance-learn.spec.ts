@@ -115,7 +115,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
   test('on a slow computer the dance video plays slower, so no move is missed [F-M12-15]', async ({ page, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     await presetFakeYouTube(page, { defaultDuration: 60, durations: { [DANCE]: 30 } });
-    await installFakes(page, 90);
+    await installFakes(page, 150);
     await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-dance').click();
     const learn = page.getByTestId('dance-learn');

@@ -116,12 +116,14 @@ export function registerAdminDanceRoutes(admin: FastifyInstance, ctx: ServerCont
   // Automatic learning (D-102): what to learn next, looking up dance videos, what was not kept.
   admin.get('/api/admin/dance/learn-queue', async (req) => {
     const query = parseInput(z.object({ limit: z.coerce.number().int().min(1).max(50).default(20) }), req.query);
-    return ctx.dance.learnQueue(query.limit);
+    const learn = await ctx.settings.get('dance.learn');
+    return ctx.dance.learnQueue(query.limit, learn.priorityArtists);
   });
 
   admin.post('/api/admin/dance/learn-queue/lookup', async (req) => {
     const body = parseInput(z.object({ count: z.number().int().min(1).max(10).default(5) }), req.body ?? {});
-    const { notLookedUp } = await ctx.dance.learnQueue(1);
+    const learn = await ctx.settings.get('dance.learn');
+    const { notLookedUp } = await ctx.dance.learnQueue(1, learn.priorityArtists);
     let looked = 0;
     let found = 0;
     let busy = false;

@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { coverageOf, coveredShare, DANCE_ERRORS, decodeLearned, encodeLearned, learnedCoverage, LEARNED_LIMITS, parseChoreography, resolveSupport, type Choreography, type ChoreographyCoverage, type DanceInfo, type StoredLearnedDance } from '@gk/dance-coach';
-import { AppError, isVideoId } from '@gk/shared-types';
+import { AppError, isVideoId, squashText } from '@gk/shared-types';
 import type { Db, Queryable } from '../db';
 import type { SettingsService } from './settings';
 
@@ -53,6 +53,8 @@ export interface LearnQueueItem {
   title: string;
   /** Times the song was played (all countries, as reported by the players). */
   plays: number;
+  /** By one of the singers learned first (D-103). */
+  priority: boolean;
 }
 
 export interface LearnQueue {
@@ -230,15 +232,36 @@ export class DanceService {
    * videos was learned, and a dance video already learned or tried is not offered again (many
    * noraebang videos share one dance video).
    */
-  async learnQueue(limit = 20): Promise<LearnQueue> {
-    const rows = await this.db.query<{ video_id: string; plays: string | number; candidates: unknown; found: boolean | null }>(
+  async learnQueue(limit = 20, priorityArtists: readonly string[] = []): Promise<LearnQueue> {
+    type Row = { video_id: string; plays: number; song_key: string; candidates: unknown; found: boolean | null };
+    // Songs sung here, most sung first; the singer comes from the title as the review engine read it.
+    const sungRows = await this.db.query<{ video_id: string; plays: string | number; song_key: string | null; candidates: unknown; found: boolean | null }>(
       `WITH plays AS (
          SELECT video_id, SUM(ok_count) AS plays FROM playback_reports GROUP BY video_id HAVING SUM(ok_count) > 0
        )
-       SELECT p.video_id, p.plays, l.candidates, l.found
-       FROM plays p LEFT JOIN dance_video_links l ON l.video_id = p.video_id
+       SELECT p.video_id, p.plays, r.song_key, l.candidates, l.found
+       FROM plays p LEFT JOIN dance_video_links l ON l.video_id = p.video_id LEFT JOIN review_videos r ON r.video_id = p.video_id
        ORDER BY p.plays DESC, p.video_id LIMIT 2000`,
     );
+    const sung: Row[] = sungRows.map((row) => ({ ...row, plays: Number(row.plays), song_key: row.song_key ?? '' }));
+    // D-103: the songs of the singers learned first come first: sung ones, then the rest of their
+    // songs in the registered noraebang channels (ordinary backing tracks, still online).
+    const names = priorityArtists.map((name) => squashText(name)).filter((name) => name.length >= 2);
+    const byPriority = (songKey: string): boolean => {
+      const artist = songKey.split('|')[2] ?? '';
+      return artist !== '' && names.some((name) => artist === name || (name.length >= 4 && artist.includes(name)));
+    };
+    let catalogue: Row[] = [];
+    if (names.length > 0) {
+      const rows = await this.db.query<{ video_id: string; song_key: string; candidates: unknown; found: boolean | null }>(
+        `SELECT r.video_id, r.song_key, l.candidates, l.found FROM review_videos r LEFT JOIN dance_video_links l ON l.video_id = r.video_id
+         WHERE r.gone_at IS NULL AND r.version = 'standard' AND r.song_key <> '' AND r.blocked_in = ''
+         ORDER BY r.rank, r.video_id LIMIT 20000`,
+      );
+      catalogue = rows.filter((row) => byPriority(row.song_key)).map((row) => ({ ...row, plays: 0 }));
+    }
+    const ordered = [...sung.filter((row) => byPriority(row.song_key)), ...catalogue, ...sung.filter((row) => !byPriority(row.song_key))];
+
     const done = new Set(
       (await this.db.query<{ id: string }>('SELECT dance_video_id AS id FROM learned_choreography UNION SELECT dance_video_id AS id FROM learn_attempts')).map((row) => row.id),
     );
@@ -246,20 +269,38 @@ export class DanceService {
     const items: LearnQueueItem[] = [];
     const notLookedUp: string[] = [];
     const offered = new Set<string>();
-    for (const row of rows) {
+    const seenVideos = new Set<string>();
+    // A song is the same whatever channel sang it: title and singer, without the channel.
+    const songOf = (row: Row): string => (row.song_key ? row.song_key.split('|').slice(1).join('|') : `video:${row.video_id}`);
+    // A song whose video in another channel already found its dance videos needs no look-up.
+    const handledSongs = new Set<string>(ordered.filter((row) => row.found === true && Array.isArray(row.candidates) && row.candidates.length > 0).map(songOf));
+    for (const row of ordered) {
+      if (seenVideos.has(row.video_id)) continue;
+      seenVideos.add(row.video_id);
+      const song = songOf(row);
       if (row.found === null || row.found === undefined) {
-        if (notLookedUp.length < 50) notLookedUp.push(row.video_id);
+        if (!handledSongs.has(song) && notLookedUp.length < 50) {
+          handledSongs.add(song);
+          notLookedUp.push(row.video_id);
+        }
         continue;
       }
-      if (!row.found || !Array.isArray(row.candidates) || items.length >= limit) continue;
+      if (!row.found || !Array.isArray(row.candidates)) continue;
       const candidates = row.candidates
         .map((item) => item as { videoId?: unknown; title?: unknown } | null)
         .filter((item): item is { videoId: string; title?: unknown } => typeof item?.videoId === 'string' && isVideoId(item.videoId));
-      if (candidates.some((candidate) => learned.has(candidate.videoId))) continue;
+      if (candidates.length === 0) continue;
+      if (items.length >= limit || candidates.some((candidate) => learned.has(candidate.videoId))) continue;
       const next = candidates.find((candidate) => !done.has(candidate.videoId) && !offered.has(candidate.videoId));
       if (!next) continue;
       offered.add(next.videoId);
-      items.push({ songVideoId: row.video_id, danceVideoId: next.videoId, title: typeof next.title === 'string' ? next.title.slice(0, 200) : '', plays: Number(row.plays) });
+      items.push({
+        songVideoId: row.video_id,
+        danceVideoId: next.videoId,
+        title: typeof next.title === 'string' ? next.title.slice(0, 200) : '',
+        plays: row.plays,
+        priority: byPriority(row.song_key),
+      });
     }
     return { items, notLookedUp };
   }

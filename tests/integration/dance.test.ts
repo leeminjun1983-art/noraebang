@@ -402,3 +402,50 @@ describe('M12 automatic learning: what to learn next (D-102)', () => {
     expect((await admin({ method: 'DELETE', url: '/api/admin/dance/learn-attempts/danceAAAA01' })).statusCode).toBe(404);
   });
 });
+
+describe('M12 automatic learning: singers learned first (D-103)', () => {
+  it('[F-M12-16] songs of the singers set first come first, sung or not, one look-up per song across channels', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    expect((await admin({ method: 'PUT', url: '/api/admin/settings/dance.learn', payload: { value: { priorityArtists: ['테스트걸즈', 'TESTGIRLS'] } } })).statusCode).toBe(200);
+    const listed = (videoId: string, songKey: string, version = 'standard') =>
+      s.db.query(
+        `INSERT INTO review_videos (video_id, channel_id, title, added_at, checked_at, version, song_key) VALUES ($1, $2, $3, now(), now(), $4, $5)`,
+        [videoId, songKey.split('|')[0], videoId, version, songKey],
+      );
+    const linked = (videoId: string, dances: string[]) =>
+      s.db.query(`INSERT INTO dance_video_links (video_id, candidates, found, looked_up_at) VALUES ($1, $2::jsonb, $3, now())`, [
+        videoId,
+        JSON.stringify(dances.map((id) => ({ videoId: id, title: `Dance ${id}`, channelTitle: 'Studio', durationSec: 200 }))),
+        dances.length > 0,
+      ]);
+    await s.db.query(`INSERT INTO playback_reports (video_id, country, ok_count, updated_at) VALUES ('songOther01', 'KR', 50, now())`);
+    await linked('songOther01', ['danceOther1']);
+    await listed('girlKY00001', 'UCky|hypeboy|테스트걸즈');
+    await linked('girlKY00001', ['danceGirl01']);
+    await listed('girlTJ00001', 'UCtj|hypeboy|testgirls'); // another channel, another spelling: the same singer
+    await listed('girlTJ00002', 'UCtj|hypeboy|테스트걸즈'); // the same song in another channel: no look-up of its own
+    await listed('girlKY00002', 'UCky|ditto|테스트걸즈');
+    await listed('girlKY00003', 'UCky|ditto|테스트걸즈', 'no_melody'); // not the ordinary backing track
+    await listed('boyKY000001', 'UCky|song|testboys'); // another singer, never sung: not offered
+
+    const q = (await admin({ method: 'GET', url: '/api/admin/dance/learn-queue' })).json() as {
+      items: Array<{ songVideoId: string; danceVideoId: string; priority: boolean }>;
+      notLookedUp: string[];
+    };
+    expect(q.items).toEqual([
+      expect.objectContaining({ songVideoId: 'girlKY00001', danceVideoId: 'danceGirl01', priority: true }),
+      expect.objectContaining({ songVideoId: 'songOther01', danceVideoId: 'danceOther1', priority: false }),
+    ]);
+    expect([...q.notLookedUp].sort()).toEqual(['girlKY00002', 'girlTJ00001']);
+  });
+
+  it('[F-M12-16] the singers list is checked and has the defaults', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    const current = (await admin({ method: 'GET', url: '/api/admin/settings/dance.learn' })).json() as { value: { priorityArtists: string[] } };
+    expect(current.value.priorityArtists).toContain('뉴진스');
+    expect(current.value.priorityArtists).toContain('IVE');
+    expect((await admin({ method: 'PUT', url: '/api/admin/settings/dance.learn', payload: { value: { priorityArtists: ['A'] } } })).statusCode).toBe(400);
+  });
+});

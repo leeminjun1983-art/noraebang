@@ -9,6 +9,7 @@ import { AdsConfigSchema } from './schemas/ads';
 import { MicrophoneConfigSchema } from './schemas/microphone';
 import { DanceConfigSchema } from './schemas/dance';
 import { ReviewConfigSchema } from './schemas/review';
+import { DanceLearnConfigSchema } from './schemas/dance-learn';
 
 export * from './registry';
 export * from './schemas/features';
@@ -19,6 +20,7 @@ export * from './schemas/ads';
 export * from './schemas/microphone';
 export * from './schemas/dance';
 export * from './schemas/review';
+export * from './schemas/dance-learn';
 export * from './public';
 
 /**
@@ -97,6 +99,15 @@ export const SETTINGS = {
     description: 'Characters on offer and the default character, practice moves for songs without registered choreography, the default tempo, the 3D view, and where the pose model for camera analysis is loaded from.',
     descriptionKo: '제공할 캐릭터와 기본 캐릭터, 안무가 등록되지 않은 곡의 기본 연습 동작 제공 여부, 기본 템포, 3D 화면 사용 여부, 카메라 분석용 자세 인식 모델을 불러올 위치를 정합니다.',
     schema: DanceConfigSchema,
+  }),
+  'dance.learn': defineSetting({
+    key: 'dance.learn',
+    module: 'M12',
+    title: 'Choreography learning: singers first',
+    titleKo: '안무 익히기: 먼저 익힐 가수',
+    description: 'Singers whose songs automatic learning takes first (matched in the titles of noraebang videos; give the Korean and the Latin spelling).',
+    descriptionKo: '자동 익히기가 먼저 익힐 가수입니다. 노래방 영상 제목에서 찾으므로 한글과 영문 표기를 모두 적어 주세요.',
+    schema: DanceLearnConfigSchema,
   }),
   'ads.config': defineSetting({
     key: 'ads.config',

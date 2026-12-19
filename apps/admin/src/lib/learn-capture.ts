@@ -16,6 +16,8 @@ export const LEARN_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/
 export const MAX_DANCERS = 8;
 
 export interface MultiPoseEngine {
+  /** Where it runs: the graphics card is much faster than the processor. */
+  delegate?: 'GPU' | 'CPU';
   detect(source: HTMLCanvasElement, timestampMs: number): Landmark[][];
   close(): void;
 }
@@ -44,8 +46,13 @@ export async function loadMultiPoseEngine(modelUrl: string = LEARN_MODEL_URL): P
   const create = (delegate: 'CPU' | 'GPU') =>
     vision.PoseLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: modelUrl, delegate }, runningMode: 'VIDEO', numPoses: MAX_DANCERS, minPoseDetectionConfidence: 0.4 });
   // The graphics card is much faster on a laptop; the processor works everywhere.
-  const landmarker = await create('GPU').catch(() => create('CPU'));
+  let delegate: 'GPU' | 'CPU' = 'GPU';
+  const landmarker = await create('GPU').catch(() => {
+    delegate = 'CPU';
+    return create('CPU');
+  });
   return {
+    delegate,
     detect: (source, timestampMs) => (landmarker.detectForVideo(source, timestampMs).landmarks ?? []).map((raw) => sanitizeLandmarks(raw)).filter((p): p is Landmark[] => p !== null),
     close: () => landmarker.close(),
   };
@@ -68,6 +75,8 @@ export function cropTo(video: HTMLVideoElement, element: HTMLElement, canvas: HT
   if (!video.videoWidth || !video.videoHeight) return false;
   const box = element.getBoundingClientRect();
   if (box.width < 50 || box.height < 50) return false;
+  // Only a player wholly on screen is read (a part of it would cut dancers off).
+  if (box.top < 0 || box.left < 0 || box.bottom > window.innerHeight + 1 || box.right > window.innerWidth + 1) return false;
   const kx = video.videoWidth / window.innerWidth;
   const ky = video.videoHeight / window.innerHeight;
   const sx = Math.max(0, box.left * kx);

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { DanceRecorder, DIFFICULTIES, LEARNED_LIMITS, decodeLearned, encodeLearned, learnedCoverage, learnedPose, solvePose, type Difficulty, type Joint, type LearnedDance, type Pose } from '@gk/dance-coach';
+import { DanceRecorder, DIFFICULTIES, LEARNED_FPS, LEARNED_LIMITS, decodeLearned, encodeLearned, learnedCoverage, learnedPose, solvePose, type Difficulty, type Joint, type LearnedDance, type Pose } from '@gk/dance-coach';
 import { isAppError, parseYouTubeVideoId } from '@gk/shared-types';
 import { createPlayerController, type PlayerController } from '@gk/youtube-player';
 import { Badge, Button, Notice, Panel } from '@gk/ui';
@@ -9,6 +9,7 @@ import { ConfirmButton, TextInput } from '@/components/fields';
 import { API_BASE, adminApi } from '@/lib/api';
 import { cropTo, loadMultiPoseEngine, shareThisTab, type MultiPoseEngine } from '@/lib/learn-capture';
 import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
+import { useSetting } from '@/lib/useSetting';
 
 /** Same shape as the server's learned summary (apps/server/src/services/dance.ts). */
 interface LearnedSummary {
@@ -34,6 +35,7 @@ interface LearnQueueItem {
   danceVideoId: string;
   title: string;
   plays: number;
+  priority: boolean;
 }
 interface LearnQueue {
   items: LearnQueueItem[];
@@ -55,6 +57,18 @@ type LearnOutcome = { kind: 'done'; dance: LearnedDance | null } | { kind: 'unpl
 
 /** Automatic learning keeps what saw the dancer at least this much of the time; the rest waits for the operator. */
 export const AUTO_KEEP_COVERAGE = 0.8;
+/** Speeds the official player offers that learning may use, fastest first. */
+const LEARN_RATES = [1, 0.75, 0.5, 0.25] as const;
+
+/**
+ * The fastest speed at which every tenth of a second of the video can still be read, given how
+ * long one reading takes (with a tenth to spare).
+ */
+export function learnRate(readMs: number): number {
+  const allowed = 1000 / LEARNED_FPS / (readMs * 1.1);
+  return LEARN_RATES.find((rate) => rate <= allowed) ?? LEARN_RATES[LEARN_RATES.length - 1]!;
+}
+
 /** A dance video that does not start playing within this time is passed over. */
 const START_TIMEOUT_MS = 20_000;
 
@@ -107,7 +121,7 @@ export function DanceLearn() {
   const [message, setMessage] = useState<{ tone: 'info' | 'warning' | 'danger' | 'success'; text: string } | null>(null);
   const [shared, setShared] = useState(false);
   const [phase, setPhase] = useState<Phase>('idle');
-  const [progress, setProgress] = useState({ seconds: 0, frames: 0, people: 0, rate: 1 });
+  const [progress, setProgress] = useState({ seconds: 0, frames: 0, people: 0, rate: 1, hidden: false });
   const [result, setResult] = useState<LearnedDance | null>(null);
   const [difficulty, setDifficulty] = useState<Difficulty>('hard');
   const [list, setList] = useState<LearnedSummary[] | null>(null);
@@ -115,6 +129,9 @@ export function DanceLearn() {
   const [attempts, setAttempts] = useState<LearnAttempt[] | null>(null);
   const [auto, setAuto] = useState({ running: false, kept: 0, review: 0, current: '', note: '' });
   const autoOn = useRef(false);
+  const artists = useSetting('dance.learn');
+  const [artistText, setArtistText] = useState<string | null>(null);
+  const artistDraft = artistText ?? (artists.meta?.value.priorityArtists ?? []).join(', ');
   const finish = useRef<((keep: boolean) => void) | null>(null);
 
   const playerBox = useRef<HTMLDivElement | null>(null);
@@ -209,15 +226,18 @@ export function DanceLearn() {
         resolve({ kind: 'unplayable' });
         return;
       }
+      // The shared picture is the visible part of this tab: the player has to be in it.
+      playerBox.current?.scrollIntoView({ block: 'center' });
       controller.load(danceVideoId, { startSeconds: 0 });
       const rec = new DanceRecorder();
       recorder.current = rec;
-      setProgress({ seconds: 0, frames: 0, people: 0, rate: 1 });
+      setProgress({ seconds: 0, frames: 0, people: 0, rate: 1, hidden: false });
       const startedAt = Date.now();
       let played = false;
-      let lastTime = -1;
+      let lastSlot = -1;
       // The exact model can take longer than a tenth of a second per picture on a slow computer:
-      // then the video plays slower (the official player's own speed setting), so no move is missed.
+      // then the video plays slower (the official player's own speed setting), so no move is
+      // missed. Only one picture per tenth of a second of the video is read.
       let rate = 1;
       let spent = 0;
       let measured = 0;
@@ -249,26 +269,30 @@ export function DanceLearn() {
           end({ kind: 'too_long' });
           return;
         }
-        if (time === lastTime) return;
-        lastTime = time;
-        if (!cropTo(video.current, playerBox.current, crop.current)) return;
+        const slot = Math.round(time * LEARNED_FPS);
+        if (slot === lastSlot) return;
+        lastSlot = slot;
+        if (!cropTo(video.current, playerBox.current, crop.current)) {
+          playerBox.current.scrollIntoView({ block: 'center' });
+          setProgress((current) => ({ ...current, hidden: true }));
+          return;
+        }
         const began = performance.now();
         const people = engine.current.detect(crop.current, began);
+        const pose = rec.add(time, people, crop.current.width / crop.current.height);
+        drawPose(preview.current, pose);
         spent += performance.now() - began;
         measured += 1;
         if (measured === 10) {
-          const average = spent / measured;
-          const slower = average > 140 ? 0.25 : average > 70 ? 0.5 : 1;
-          if (slower < rate) {
-            rate = slower;
+          const next = learnRate(spent / measured);
+          if (next !== rate) {
+            rate = next;
             controller.setPlaybackRate(rate);
           }
           spent = 0;
           measured = 0;
         }
-        const pose = rec.add(time, people, crop.current.width / crop.current.height);
-        drawPose(preview.current, pose);
-        setProgress({ seconds: Math.floor(time), frames: rec.frameCount, people: people.length, rate });
+        setProgress({ seconds: Math.floor(time), frames: rec.frameCount, people: people.length, rate, hidden: false });
       }, 100);
     });
 
@@ -487,6 +511,44 @@ export function DanceLearn() {
               {auto.note ? ` · ${auto.note}` : null}
             </span>
           </div>
+          <div className="flex flex-col gap-2" data-testid="learn-artists">
+            <TextInput
+              label={tx('먼저 익힐 가수 (쉼표로 구분, 한글·영문 표기 모두)', 'Singers learned first (comma separated, Korean and Latin spelling)')}
+              value={artistDraft}
+              onChange={setArtistText}
+              multiline
+              rows={3}
+              testId="learn-artists-input"
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={artistText === null || artists.saving}
+                onClick={async () => {
+                  const list = artistDraft
+                    .split(/[,\n]/)
+                    .map((name) => name.trim())
+                    .filter(Boolean);
+                  artists.setDraft({ priorityArtists: list });
+                  const ok = await adminApi('/settings/dance.learn', { method: 'PUT', body: { value: { priorityArtists: list } } }).then(
+                    () => true,
+                    () => false,
+                  );
+                  if (ok) {
+                    setArtistText(null);
+                    await artists.reload();
+                    await reloadAuto();
+                  } else {
+                    setMessage({ tone: 'danger', text: tx('가수 목록을 저장하지 못했습니다. 이름은 2글자 이상이어야 합니다.', 'The singers could not be saved. Each name needs at least 2 letters.') });
+                  }
+                }}
+                data-testid="learn-artists-save"
+              >
+                {tx('가수 목록 저장', 'Save the singers')}
+              </Button>
+            </div>
+          </div>
           {queue ? (
             <div className="flex flex-col gap-1" data-testid="learn-queue">
               <h4 className="text-sm font-bold">{tx('다음에 익힐 곡', 'Next to learn')}</h4>
@@ -499,7 +561,10 @@ export function DanceLearn() {
               ) : (
                 <ol className="flex list-decimal flex-col gap-0.5 ps-5 text-sm">
                   {queue.items.map((item) => (
-                    <li key={item.danceVideoId} data-testid="learn-queue-item" data-video-id={item.danceVideoId}>
+                    <li key={item.danceVideoId} data-testid="learn-queue-item" data-video-id={item.danceVideoId} data-priority={item.priority}>
+                      {item.priority ? (
+                        <Badge tone="success">{tx('우선 가수', 'Singer first')}</Badge>
+                      ) : null}{' '}
                       {item.title || item.danceVideoId} <span className="text-muted">· {tx(`${item.plays}회 재생`, `${item.plays} plays`)}</span>
                     </li>
                   ))}
@@ -574,7 +639,13 @@ export function DanceLearn() {
           {phase === 'learning' ? (
             <span className="text-sm text-muted" role="status" data-testid="learn-progress" data-frames={progress.frames} data-rate={progress.rate}>
               {tx(`${progress.seconds}초 · 읽은 장면 ${progress.frames} · 지금 보이는 댄서 ${progress.people}명`, `${progress.seconds} s · ${progress.frames} frames read · ${progress.people} dancers in view`)}
+              {progress.hidden ? tx(' · 플레이어가 화면에 다 보이지 않습니다. 창을 크게 하거나 화면을 움직이지 마세요', ' · the player is not fully on screen; make the window larger and do not scroll') : null}
               {progress.rate < 1 ? tx(` · 정확히 읽으려고 ${progress.rate}배 속도로 재생 중`, ` · playing at ${progress.rate}× to read every move`) : null}
+              {engine.current?.delegate === 'CPU'
+                ? tx(' · 그래픽카드를 쓰지 못해 처리장치(CPU)로 읽는 중(느림)', ' · reading on the processor, the graphics card could not be used (slow)')
+                : engine.current?.delegate === 'GPU'
+                  ? tx(' · 그래픽카드 사용', ' · on the graphics card')
+                  : null}
             </span>
           ) : null}
           {result ? (
