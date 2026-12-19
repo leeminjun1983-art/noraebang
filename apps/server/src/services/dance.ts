@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { coverageOf, coveredShare, DANCE_ERRORS, parseChoreography, resolveSupport, type Choreography, type ChoreographyCoverage, type DanceInfo } from '@gk/dance-coach';
+import { coverageOf, coveredShare, DANCE_ERRORS, decodeLearned, encodeLearned, learnedCoverage, LEARNED_LIMITS, parseChoreography, resolveSupport, type Choreography, type ChoreographyCoverage, type DanceInfo, type StoredLearnedDance } from '@gk/dance-coach';
 import { AppError, isVideoId } from '@gk/shared-types';
 import type { Db, Queryable } from '../db';
 import type { SettingsService } from './settings';
@@ -33,6 +33,17 @@ export interface ChoreographySummary {
 
 export interface ChoreographyDetail extends ChoreographySummary {
   document: Choreography;
+}
+
+export interface LearnedSummary {
+  /** The noraebang video the coach dances to. */
+  videoId: string;
+  /** The dance video it was learned from. */
+  sourceVideoId: string;
+  seconds: number;
+  /** Share of the frames in which the dancer was seen. */
+  coverage: number;
+  learnedAt: string;
 }
 
 export interface BlockedVideo {
@@ -128,6 +139,44 @@ export class DanceService {
       return true;
     });
     return updated ? this.detail(id) : null;
+  }
+
+  // ---- Learned from a dance video (D-100) ----------------------------------------------------
+
+  /** The learned choreography of a noraebang video, in its stored form, or null. */
+  async learned(videoId: string): Promise<StoredLearnedDance | null> {
+    const rows = await this.db.query<{ data: unknown }>('SELECT data FROM learned_dances WHERE video_id = $1', [videoId]);
+    const dance = rows[0] ? decodeLearned(rows[0].data) : null;
+    return dance ? encodeLearned(dance) : null;
+  }
+
+  async learnedList(): Promise<LearnedSummary[]> {
+    const rows = await this.db.query<{ video_id: string; source_video_id: string; frames: number; coverage: number; learned_at: Date }>(
+      'SELECT video_id, source_video_id, frames, coverage, learned_at FROM learned_dances ORDER BY learned_at DESC LIMIT 500',
+    );
+    return rows.map((row) => ({ videoId: row.video_id, sourceVideoId: row.source_video_id, seconds: row.frames / 10, coverage: Math.round(row.coverage * 1000) / 1000, learnedAt: row.learned_at.toISOString() }));
+  }
+
+  /** Stores (or replaces) what was learned for a noraebang video. The document is checked and clamped first. */
+  async saveLearned(videoId: string, document: unknown): Promise<LearnedSummary> {
+    if (!isVideoId(videoId)) throw invalid('VALIDATION_ERROR', 'invalid video id');
+    const dance = decodeLearned(document);
+    if (!dance) throw invalid('VALIDATION_ERROR', 'The learned choreography is not well formed');
+    const stored = encodeLearned(dance);
+    const json = JSON.stringify(stored);
+    if (json.length > LEARNED_LIMITS.maxBytes) throw invalid('VALIDATION_ERROR', 'The learned choreography is too large', 413);
+    const coverage = learnedCoverage(dance);
+    const rows = await this.db.query<{ learned_at: Date }>(
+      `INSERT INTO learned_dances (video_id, source_video_id, data, frames, coverage, learned_at) VALUES ($1, $2, $3::jsonb, $4, $5, now())
+       ON CONFLICT (video_id) DO UPDATE SET source_video_id = EXCLUDED.source_video_id, data = EXCLUDED.data, frames = EXCLUDED.frames, coverage = EXCLUDED.coverage, learned_at = now()
+       RETURNING learned_at`,
+      [videoId, dance.sourceVideoId, json, dance.frames.length, coverage],
+    );
+    return { videoId, sourceVideoId: dance.sourceVideoId, seconds: dance.frames.length / 10, coverage: Math.round(coverage * 1000) / 1000, learnedAt: rows[0]!.learned_at.toISOString() };
+  }
+
+  async removeLearned(videoId: string): Promise<boolean> {
+    return (await this.db.query('DELETE FROM learned_dances WHERE video_id = $1 RETURNING video_id', [videoId])).length > 0;
   }
 
   async remove(id: string): Promise<boolean> {

@@ -9,6 +9,7 @@ import { CheckboxRow, ConfirmButton, NumberInput, SelectInput, TextInput, VideoI
 import { Facts, Group, Loadable, SectionHeader, useAdminData } from '@/components/Loadable';
 import { SettingCard } from '@/components/SettingCard';
 import { adminApi } from '@/lib/api';
+import { DanceLearn } from './DanceLearn';
 import { formatDateTime, useAdminLang, useTx, type Tx } from '@/lib/tx';
 
 /** Same shapes as the server's dance service (apps/server/src/services/dance.ts). */
@@ -496,8 +497,8 @@ export function DanceSection() {
       <SectionHeader
         title={tx('댄스 코치', 'Dance Coach')}
         description={tx(
-          '곡별 안무 데이터와 캐릭터를 관리합니다. 안무는 사용 권리가 확인된 것만 등록할 수 있고, 영상에서 동작을 추출하지 않습니다.',
-          'Choreography per song and the characters. Only choreography you may use can be registered; nothing is extracted from videos.',
+          '곡별 안무 데이터와 캐릭터를 관리합니다. 안무 익히기(시험)는 이 화면에서 재생한 안무 영상의 동작을 화면 공유로 읽어 저장합니다(D-100).',
+          'Choreography per song and the characters. Learn choreography (trial) reads the moves of a dance video played on this screen through screen sharing and stores them (D-100).',
         )}
       />
       <Loadable state={state}>
@@ -512,6 +513,7 @@ export function DanceSection() {
             />
             <Choreographies items={overview.choreographies} reload={state.reload} />
             <BlockedVideos blocked={overview.blocked} reload={state.reload} />
+            <DanceLearn />
           </>
         )}
       </Loadable>

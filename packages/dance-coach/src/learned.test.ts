@@ -1,0 +1,155 @@
+import { describe, expect, it } from 'vitest';
+import { DOFS, STANCE, solvePose, type Pose } from './rig';
+import { landmarksFromRig, type Landmark } from './scoring';
+import { CentreTracker, DanceRecorder, LEARNED_FPS, decodeLearned, dancersOf, encodeLearned, fitPose, learnedCoverage, learnedPose } from './learned';
+import { getMove } from './moves';
+import { trackPose, buildTrack } from './motion';
+
+const ASPECT = 16 / 9;
+const pointsOf = (pose: Pose, shiftX = 0): Landmark[] =>
+  landmarksFromRig(solvePose(pose), { aspect: ASPECT, scale: 0.5 }).map((p) => ({ ...p, x: p.x + shiftX }));
+
+/** Largest distance, in the picture (across and up), between the hands, elbows, knees and feet of two poses, relative to the hips. */
+const jointError = (a: Pose, b: Pose): number => {
+  const ja = solvePose(a).joints;
+  const jb = solvePose(b).joints;
+  const keys = ['elbowL', 'wristL', 'elbowR', 'wristR', 'kneeL', 'ankleL', 'kneeR', 'ankleR'] as const;
+  const hip = (j: typeof ja): readonly [number, number] => [(j.hipL[0] + j.hipR[0]) / 2, (j.hipL[1] + j.hipR[1]) / 2];
+  const ha = hip(ja);
+  const hb = hip(jb);
+  return Math.max(...keys.map((k) => Math.hypot(ja[k][0] - ha[0] - (jb[k][0] - hb[0]), ja[k][1] - ha[1] - (jb[k][1] - hb[1]))));
+};
+
+/** Largest angle, in degrees, between the same bone of two poses as it shows in the picture. */
+const boneAngleError = (a: Pose, b: Pose): number => {
+  const ja = solvePose(a).joints;
+  const jb = solvePose(b).joints;
+  const bones = [['shoulderL', 'elbowL'], ['elbowL', 'wristL'], ['shoulderR', 'elbowR'], ['elbowR', 'wristR'], ['hipL', 'kneeL'], ['kneeL', 'ankleL'], ['hipR', 'kneeR'], ['kneeR', 'ankleR']] as const;
+  return Math.max(...bones.map(([f, t]) => {
+    const da = Math.atan2(ja[t][1] - ja[f][1], ja[t][0] - ja[f][0]);
+    const db = Math.atan2(jb[t][1] - jb[f][1], jb[t][0] - jb[f][0]);
+    let d = Math.abs(da - db) * (180 / Math.PI);
+    if (d > 180) d = 360 - d;
+    return d;
+  }));
+};
+
+/** Poses of the coach's own moves: real dance shapes with arms up, steps and knee bends. */
+function samplePoses(): Pose[] {
+  const out: Pose[] = [];
+  for (const id of ['arms-up-down', 'jump-reach', 'side-point', 'diagonal-point', 'wave-hands', 'push-front', 'knee-punch', 'kick-step', 'heart-sway']) {
+    const move = getMove(id);
+    if (!move) continue;
+    const track = buildTrack([{ move, startBeat: 0, mirrored: false }], { beats: move.beats, loop: false });
+    for (let beat = 0; beat < move.beats; beat += 0.5) out.push(trackPose(track, beat));
+  }
+  return out;
+}
+
+describe('M12 learning choreography from a dance video [F-M12-15]', () => {
+  it('finds the pose whose joints match the points of a dancer, in the picture', () => {
+    const poses = samplePoses();
+    expect(poses.length).toBeGreaterThan(10);
+    let previous: Pose = STANCE;
+    for (const pose of poses) {
+      const fitted = fitPose(pointsOf(pose), { start: previous, aspect: ASPECT });
+      expect(fitted).not.toBeNull();
+      // Hands, elbows, knees and feet within 4% of the body height of where they are in the video.
+      expect(jointError(fitted!, pose)).toBeLessThan(0.04);
+      previous = fitted!;
+    }
+  });
+
+  it('starts from the stance when there is no previous frame and still lands near the pose', () => {
+    const pose: Pose = { ...STANCE, armRaiseL: 160, elbowL: 30, armRaiseR: 90, armSwingR: 40, kneeL: 40, legLiftL: 30 };
+    expect(jointError(fitPose(pointsOf(pose), { aspect: ASPECT })!, pose)).toBeLessThan(0.05);
+  });
+
+  it('matches a dancer built differently from the coach (longer legs) by the direction of each bone', () => {
+    const pose: Pose = { ...STANCE, armRaiseL: 120, elbowL: 50, armRaiseR: 60, armSwingR: 20, legSpreadL: 25, kneeR: 35, legLiftR: 25 };
+    const points = pointsOf(pose);
+    // Knees and feet 25% further from the hips than the coach's (a taller, longer-legged dancer).
+    const stretch = (index: number, from: number) => {
+      const p = points[index]!;
+      const o = points[from]!;
+      points[index] = { ...p, x: o.x + (p.x - o.x) * 1.25, y: o.y + (p.y - o.y) * 1.25 };
+    };
+    stretch(27, 25); // the left foot moves out with the knee below
+    stretch(25, 23);
+    points[27] = { ...points[27]!, x: points[27]!.x + (points[25]!.x - pointsOf(pose)[25]!.x), y: points[27]!.y + (points[25]!.y - pointsOf(pose)[25]!.y) };
+    stretch(28, 26);
+    stretch(26, 24);
+    points[28] = { ...points[28]!, x: points[28]!.x + (points[26]!.x - pointsOf(pose)[26]!.x), y: points[28]!.y + (points[26]!.y - pointsOf(pose)[26]!.y) };
+    const fitted = fitPose(points, { aspect: ASPECT })!;
+    expect(boneAngleError(fitted, pose)).toBeLessThan(10);
+  });
+
+  it('gives nothing when the hips or the shoulders cannot be seen', () => {
+    const points = pointsOf(STANCE).map((p, i) => (i === 23 ? { ...p, visibility: 0.1 } : p));
+    expect(fitPose(points, { aspect: ASPECT })).toBeNull();
+  });
+
+  it('follows the dancer in the centre of the formation, and keeps following the centre when the formation changes', () => {
+    const tracker = new CentreTracker();
+    const at = (x: number) => pointsOf(STANCE, x - 0.5);
+    expect(tracker.pick(dancersOf([at(0.2), at(0.52), at(0.8)]))).toBe(1);
+    // The formation changes: someone else is now in the centre.
+    let pick = -1;
+    for (let i = 0; i < 5; i += 1) pick = tracker.pick(dancersOf([at(0.48), at(0.25), at(0.75)]));
+    expect(pick).toBe(0);
+    // Two dancers side by side near the centre: no switching back and forth between them.
+    const picks = new Set<number>();
+    for (let i = 0; i < 10; i += 1) picks.add(tracker.pick(dancersOf([at(0.49 + (i % 2) * 0.004), at(0.53)])));
+    expect(picks.size).toBe(1);
+  });
+
+  it('passes over a centre who rests while the others dance', () => {
+    const tracker = new CentreTracker();
+    const moving = (x: number, i: number) => pointsOf({ ...STANCE, armRaiseL: i % 2 ? 150 : 20, armRaiseR: i % 2 ? 20 : 150 }, x - 0.5);
+    let pick = -1;
+    for (let i = 0; i < 20; i += 1) pick = tracker.pick(dancersOf([moving(0.3, i), pointsOf(STANCE), moving(0.7, i)]));
+    expect(pick).not.toBe(1);
+  });
+
+  it('records a video into frames at a fixed rate, fills a short gap, and is stored and read back', () => {
+    const recorder = new DanceRecorder();
+    const pose: Pose = { ...STANCE, armRaiseL: 120 };
+    for (let i = 0; i <= 30; i += 1) {
+      if (i >= 10 && i < 14) continue; // the dancer is hidden for 0.4 s
+      recorder.add(2 + i / LEARNED_FPS, [pointsOf(pose)], ASPECT);
+    }
+    const dance = recorder.finish('abcdefghijk')!;
+    expect(dance.startSec).toBe(2);
+    expect(dance.frames).toHaveLength(31);
+    expect(learnedCoverage(dance)).toBe(1);
+    const stored = JSON.parse(JSON.stringify(encodeLearned(dance)));
+    const read = decodeLearned(stored)!;
+    expect(read.frames).toHaveLength(31);
+    expect(read.frames[12]!.armRaiseL).toBeCloseTo(dance.frames[12]!.armRaiseL, 0);
+    // Not well formed: refused.
+    expect(decodeLearned({ ...stored, sourceVideoId: 'bad id' })).toBeNull();
+    expect(decodeLearned({ ...stored, frames: [[1, 2, 3]] })).toBeNull();
+    expect(decodeLearned({ ...stored, dofs: [...stored.dofs].reverse() })).toBeNull();
+    // Values out of the rig's range are pulled back.
+    const wild = decodeLearned({ ...stored, frames: [DOFS.map(() => 9999)] })!;
+    expect(wild.frames[0]!.elbowL).toBe(150);
+  });
+
+  it('three difficulties from the same learned moves: easy keeps the arms and stands still, hard is the original', () => {
+    const recorder = new DanceRecorder();
+    for (let i = 0; i < 20; i += 1) recorder.add(i / LEARNED_FPS, [pointsOf({ ...STANCE, armRaiseL: 150, kneeL: 60, legLiftL: 40 })], ASPECT);
+    const dance = recorder.finish('abcdefghijk')!;
+    const hard = learnedPose(dance, 1, 'hard')!;
+    const medium = learnedPose(dance, 1, 'medium')!;
+    const easy = learnedPose(dance, 1, 'easy')!;
+    expect(hard.armRaiseL).toBeGreaterThan(130);
+    expect(easy.armRaiseL).toBeGreaterThan(130);
+    expect(Math.abs(hard.kneeL - 60)).toBeLessThan(15);
+    expect(easy.kneeL).toBe(STANCE.kneeL);
+    expect(easy.legLiftL).toBe(STANCE.legLiftL);
+    expect(medium.kneeL).toBeGreaterThan(easy.kneeL);
+    expect(medium.kneeL).toBeLessThan(hard.kneeL);
+    // Outside the learned part: nothing to show.
+    expect(learnedPose(dance, 10, 'hard')).toBeNull();
+  });
+});

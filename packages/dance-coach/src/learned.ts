@@ -1,0 +1,543 @@
+import { DOF_LIMITS, DOFS, STANCE, clampDof, solvePose, type Dof, type Joint, type Pose } from './rig';
+import { LM, type Landmark } from './scoring';
+import type { Difficulty } from './routines';
+import type { Vec3 } from './math';
+
+/**
+ * M12 — choreography learned from a dance video (the operator's own screen share of the official
+ * player, D-100). Each frame of the video gives the joint points of every dancer; the dancer in
+ * the centre of the formation is followed, and the rig pose that best explains those points is
+ * found by fitting the coach's own body to them. The result is a list of poses at a fixed rate,
+ * from which the three difficulties are derived (easy: arms and upper body; medium: the legs
+ * softened; hard: everything).
+ */
+
+// ---- Fitting one frame ----------------------------------------------------------------------------
+
+/** The points that are read from the picture, with the rig joint each one stands for. */
+const FIT_POINTS: ReadonlyArray<readonly [index: number, joint: Joint]> = [
+  [LM.shoulderL, 'shoulderL'],
+  [LM.shoulderR, 'shoulderR'],
+  [LM.elbowL, 'elbowL'],
+  [LM.elbowR, 'elbowR'],
+  [LM.wristL, 'wristL'],
+  [LM.wristR, 'wristR'],
+  [LM.hipL, 'hipL'],
+  [LM.hipR, 'hipR'],
+  [LM.kneeL, 'kneeL'],
+  [LM.kneeR, 'kneeR'],
+  [LM.ankleL, 'ankleL'],
+  [LM.ankleR, 'ankleR'],
+  [LM.nose, 'head'],
+];
+
+type FitPoint = Joint | 'hips' | 'chest';
+
+/**
+ * The bones that are compared. A dancer in a video is not built like the coach (longer legs, a
+ * different camera), so the fit compares the direction of each bone in the picture and how much
+ * of its length shows (a bone pointing at the camera looks short), not where the points are.
+ */
+const BONES: ReadonlyArray<readonly [from: FitPoint, to: FitPoint, weight: number, across?: true]> = [
+  ['shoulderL', 'elbowL', 1.2],
+  ['elbowL', 'wristL', 1.5],
+  ['shoulderR', 'elbowR', 1.2],
+  ['elbowR', 'wristR', 1.5],
+  ['hipL', 'kneeL', 1],
+  ['kneeL', 'ankleL', 1],
+  ['hipR', 'kneeR', 1],
+  ['kneeR', 'ankleR', 1],
+  // Across the body: how wide hips and shoulders look depends on the build and on how the
+  // points are placed, so only their direction counts (and depth says which way the body turns).
+  ['hipR', 'hipL', 1, true],
+  ['shoulderR', 'shoulderL', 1.2, true],
+  ['hips', 'chest', 1.5],
+  ['chest', 'head', 0.5],
+];
+
+/** Body parts moved by the fit; the position of the whole body is measured separately. */
+const FIT_DOFS: readonly Dof[] = DOFS.filter((dof) => dof !== 'rootX' && dof !== 'rootY' && dof !== 'rootZ');
+/**
+ * Depth from a single picture is a guess: it only says which way a shortened bone points (toward
+ * the camera or away), so it counts for little.
+ */
+const DEPTH_WEIGHT = 0.15;
+/** A pull toward the starting pose (the previous frame), so an unclear picture keeps the motion. */
+const STAY_WEIGHT = 0.05;
+const VISIBLE = 0.5;
+
+const mid = (a: Vec3, b: Vec3): Vec3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+const dist = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+
+/** The observed points in the space of the rig (y up, the dancer's left at +x, toward the camera at +z), scaled to the rig's torso. */
+interface Observed {
+  points: Partial<Record<FitPoint, Vec3>>;
+}
+
+function observe(landmarks: readonly Landmark[], aspect: number): Observed | null {
+  const at = (index: number): Vec3 | null => {
+    const p = landmarks[index];
+    if (!p || p.visibility < VISIBLE) return null;
+    return [(p.x - 0.5) * aspect, -p.y, -p.z * aspect];
+  };
+  const hipL = at(LM.hipL);
+  const hipR = at(LM.hipR);
+  const shoulderL = at(LM.shoulderL);
+  const shoulderR = at(LM.shoulderR);
+  if (!hipL || !hipR || !shoulderL || !shoulderR) return null;
+  const hips = mid(hipL, hipR);
+  const chest = mid(shoulderL, shoulderR);
+  // The torso as it shows in the picture (depth left out: it is the least sure).
+  const torso = Math.hypot(chest[0] - hips[0], chest[1] - hips[1]);
+  if (!(torso > 1e-3)) return null;
+  const k = rigTorsoLength() / torso;
+  const scaled = (p: Vec3): Vec3 => [(p[0] - hips[0]) * k, (p[1] - hips[1]) * k, (p[2] - hips[2]) * k];
+  const points: Partial<Record<FitPoint, Vec3>> = { hips: [0, 0, 0], chest: scaled(chest) };
+  for (const [index, joint] of FIT_POINTS) {
+    const p = at(index);
+    if (p) points[joint] = scaled(p);
+  }
+  return { points };
+}
+
+let rigTorsoCache = 0;
+function rigTorsoLength(): number {
+  if (!rigTorsoCache) {
+    const j = solvePose(STANCE).joints;
+    rigTorsoCache = dist(mid(j.hipL, j.hipR), mid(j.shoulderL, j.shoulderR));
+  }
+  return rigTorsoCache;
+}
+
+function rigPoints(pose: Pose): Record<FitPoint, Vec3> {
+  const j = solvePose(pose).joints;
+  return { ...j, hips: mid(j.hipL, j.hipR), chest: mid(j.shoulderL, j.shoulderR) };
+}
+
+function fitError(pose: Pose, observed: Observed, start: Pose, bones: typeof BONES = BONES): number {
+  const r = rigPoints(pose);
+  let error = 0;
+  for (const [from, to, weight, across] of bones) {
+    const oa = observed.points[from];
+    const ob = observed.points[to];
+    if (!oa || !ob) continue;
+    const ra = r[from];
+    const rb = r[to];
+    const full = dist(ra, rb);
+    if (!(full > 1e-6)) continue;
+    // Each bone as it shows in the picture, measured in its own length. The observed bone is
+    // measured in the coach's bone length, or its own when it shows longer (a dancer with longer
+    // legs), so a different build changes nothing while a bone pointing at the camera still
+    // shows short.
+    const ox = ob[0] - oa[0];
+    const oy = ob[1] - oa[1];
+    const oUnit = across ? Math.hypot(ox, oy) / (Math.hypot(rb[0] - ra[0], rb[1] - ra[1]) / full || 1) : Math.max(full, Math.hypot(ox, oy));
+    const dx = (rb[0] - ra[0]) / full - ox / oUnit;
+    const dy = (rb[1] - ra[1]) / full - oy / oUnit;
+    const dz = (rb[2] - ra[2]) / full - (ob[2] - oa[2]) / oUnit;
+    error += weight * (dx * dx + dy * dy + DEPTH_WEIGHT * dz * dz);
+  }
+  let stay = 0;
+  for (const dof of FIT_DOFS) {
+    const d = ((pose[dof] ?? 0) - (start[dof] ?? 0)) / 180;
+    stay += d * d;
+  }
+  return error + STAY_WEIGHT * stay;
+}
+
+const STEPS = [12, 6, 3, 1.5, 0.75];
+
+const bonesFrom = (...ends: FitPoint[]): typeof BONES => BONES.filter(([, to]) => ends.includes(to));
+
+/**
+ * The main angles of each limb, searched two at a time before the fine steps: first the angles
+ * that place the upper bone, judged on that bone alone (a forearm still pointing the wrong way
+ * must not pull the upper arm off), then those that place the lower one (the turn of the upper
+ * arm decides where a bent forearm points).
+ */
+const LIMB_GRIDS: ReadonlyArray<readonly [Dof, number, Dof, number, typeof BONES]> = [
+  ['armRaiseL', 15, 'armSwingL', 15, bonesFrom('elbowL')],
+  ['armTwistL', 15, 'elbowL', 15, bonesFrom('elbowL', 'wristL')],
+  ['armRaiseR', 15, 'armSwingR', 15, bonesFrom('elbowR')],
+  ['armTwistR', 15, 'elbowR', 15, bonesFrom('elbowR', 'wristR')],
+  ['legLiftL', 15, 'legSpreadL', 10, bonesFrom('kneeL')],
+  ['kneeL', 10, 'kneeL', 0, bonesFrom('kneeL', 'ankleL')],
+  ['legLiftR', 15, 'legSpreadR', 10, bonesFrom('kneeR')],
+  ['kneeR', 10, 'kneeR', 0, bonesFrom('kneeR', 'ankleR')],
+];
+
+function gridOf(dof: Dof, step: number): number[] {
+  const [min, max] = DOF_LIMITS[dof];
+  const out: number[] = [];
+  for (let v = min; v <= max; v += step) out.push(v);
+  if (out[out.length - 1] !== max) out.push(max);
+  return out;
+}
+
+/**
+ * The rig pose whose bones best match the observed ones (coordinate descent from `start`,
+ * usually the pose of the previous frame, so the motion stays continuous).
+ */
+export function fitPose(landmarks: readonly Landmark[], options: { start?: Pose; aspect?: number } = {}): Pose | null {
+  const observed = observe(landmarks, options.aspect ?? 16 / 9);
+  if (!observed) return null;
+  const start: Record<Dof, number> = { ...(options.start ?? STANCE), rootX: 0, rootY: 0, rootZ: 0 };
+  const pose: Record<Dof, number> = { ...start };
+  let best = fitError(pose, observed, start);
+  // First a coarse search for each arm and leg on its own, so a limb that moved far since the
+  // previous frame is not stuck on the wrong side; then fine steps for every joint together.
+  for (const [a, stepA, b, stepB, bones] of LIMB_GRIDS) {
+    let bestPair = [pose[a], pose[b]] as const;
+    let bestPart = fitError(pose, observed, start, bones);
+    for (const va of gridOf(a, stepA)) {
+      pose[a] = va;
+      for (const vb of a === b ? [va] : gridOf(b, stepB)) {
+        pose[b] = vb;
+        const error = fitError(pose, observed, start, bones);
+        if (error < bestPart) {
+          bestPart = error;
+          bestPair = [va, vb];
+        }
+      }
+    }
+    [pose[a], pose[b]] = bestPair;
+  }
+  best = fitError(pose, observed, start);
+  for (const step of STEPS) {
+    for (let pass = 0; pass < 3; pass += 1) {
+      let improved = false;
+      for (const dof of FIT_DOFS) {
+        const scaleBy = dof === 'turn' ? 2 : 1;
+        for (const direction of [1, -1]) {
+          const before = pose[dof];
+          const next = clampDof(dof, before + direction * step * scaleBy);
+          if (next === before) continue;
+          pose[dof] = next;
+          const error = fitError(pose, observed, start);
+          if (error < best - 1e-9) {
+            best = error;
+            improved = true;
+            break;
+          }
+          pose[dof] = before;
+        }
+      }
+      if (!improved) break;
+    }
+  }
+  return pose;
+}
+
+// ---- Following the centre of the formation ------------------------------------------------------
+
+export interface Dancer {
+  landmarks: Landmark[];
+  /** Middle of the hips in the picture. */
+  hip: readonly [number, number];
+}
+
+export function dancersOf(people: ReadonlyArray<readonly Landmark[]>): Dancer[] {
+  const out: Dancer[] = [];
+  for (const landmarks of people) {
+    const a = landmarks[LM.hipL];
+    const b = landmarks[LM.hipR];
+    if (!a || !b) continue;
+    out.push({ landmarks: [...landmarks], hip: [(a.x + b.x) / 2, (a.y + b.y) / 2] });
+  }
+  return out;
+}
+
+/**
+ * Which dancer to follow: the one at the centre of the formation, not one person — the centre
+ * changes when the formation does. Someone else takes over only when clearly nearer to the centre
+ * (no flicker between two dancers side by side). A centre who stands still while the others dance
+ * (a rest in a part for several members) is passed over for the busiest dancer near the centre.
+ */
+export class CentreTracker {
+  private current: readonly [number, number] | null = null;
+  private readonly activity = new Map<number, number>();
+  private previous: Dancer[] = [];
+
+  /** Pass the dancers of one frame; returns the index of the one to follow, or -1 when nobody is seen. */
+  pick(dancers: readonly Dancer[]): number {
+    if (dancers.length === 0) {
+      this.previous = [];
+      return -1;
+    }
+    // How much each dancer moved since the previous frame (matched to the nearest previous dancer).
+    const motion = dancers.map((dancer) => {
+      const before = nearest(this.previous, dancer.hip);
+      return before ? movement(before.landmarks, dancer.landmarks) : 0;
+    });
+    const activity = dancers.map((dancer, i) => {
+      const key = Math.round(dancer.hip[0] * 20);
+      const value = 0.8 * (this.activity.get(key) ?? motion[i]!) + 0.2 * motion[i]!;
+      this.activity.set(key, value);
+      return value;
+    });
+    this.previous = [...dancers];
+    const busiest = Math.max(...activity);
+    const score = (i: number): number => {
+      const centreDistance = Math.abs(dancers[i]!.hip[0] - 0.5);
+      // Resting while others dance: a large penalty, so an active dancer near the centre is chosen.
+      const resting = busiest > 0.004 && activity[i]! < busiest * 0.25 ? 0.3 : 0;
+      return centreDistance + resting;
+    };
+    let pick = 0;
+    for (let i = 1; i < dancers.length; i += 1) if (score(i) < score(pick)) pick = i;
+    if (this.current) {
+      const kept = dancers.findIndex((dancer) => Math.abs(dancer.hip[0] - this.current![0]) < 0.04 && Math.abs(dancer.hip[1] - this.current![1]) < 0.08);
+      if (kept >= 0 && score(kept) < score(pick) + 0.05) pick = kept;
+    }
+    this.current = dancers[pick]!.hip;
+    return pick;
+  }
+}
+
+function nearest(dancers: readonly Dancer[], hip: readonly [number, number]): Dancer | null {
+  let best: Dancer | null = null;
+  let bestDistance = 0.08;
+  for (const dancer of dancers) {
+    const d = Math.hypot(dancer.hip[0] - hip[0], dancer.hip[1] - hip[1]);
+    if (d < bestDistance) {
+      best = dancer;
+      bestDistance = d;
+    }
+  }
+  return best;
+}
+
+/** How much the limbs moved relative to the hips (walking to a new place in the formation is not dancing). */
+function movement(a: readonly Landmark[], b: readonly Landmark[]): number {
+  const hipA = [(a[LM.hipL]!.x + a[LM.hipR]!.x) / 2, (a[LM.hipL]!.y + a[LM.hipR]!.y) / 2];
+  const hipB = [(b[LM.hipL]!.x + b[LM.hipR]!.x) / 2, (b[LM.hipL]!.y + b[LM.hipR]!.y) / 2];
+  let sum = 0;
+  let n = 0;
+  for (const index of [LM.wristL, LM.wristR, LM.elbowL, LM.elbowR, LM.ankleL, LM.ankleR]) {
+    const p = a[index];
+    const q = b[index];
+    if (!p || !q) continue;
+    sum += Math.hypot(p.x - hipA[0]! - (q.x - hipB[0]!), p.y - hipA[1]! - (q.y - hipB[1]!));
+    n += 1;
+  }
+  return n ? sum / n : 0;
+}
+
+// ---- Recording a whole video ----------------------------------------------------------------------
+
+/** Frames per second of learned choreography. */
+export const LEARNED_FPS = 10;
+export const LEARNED_LIMITS = { maxSeconds: 15 * 60, maxBytes: 1_500_000 } as const;
+
+export interface LearnedDance {
+  version: 1;
+  fps: number;
+  /** Video time of the first frame. */
+  startSec: number;
+  /** One pose per frame; null where nobody was seen. Joint values rounded to whole degrees (root: thousandths). */
+  frames: Array<Pose | null>;
+  /** The video the moves were learned from. */
+  sourceVideoId: string;
+}
+
+/**
+ * Collects fitted poses at the video time they were seen. Frames arrive whenever the screen
+ * capture delivers them; they are put on the fixed grid of LEARNED_FPS.
+ */
+export class DanceRecorder {
+  private readonly tracker = new CentreTracker();
+  private readonly frames = new Map<number, Pose>();
+  private last: Pose | null = null;
+  private hipStart: number | null = null;
+  private seen = 0;
+
+  /** One analysed frame: every person found in it, at a time of the video. Returns the pose used (for a live preview). */
+  add(videoSec: number, people: ReadonlyArray<readonly Landmark[]>, aspect: number): Pose | null {
+    if (!(videoSec >= 0) || videoSec > LEARNED_LIMITS.maxSeconds) return null;
+    const dancers = dancersOf(people);
+    const index = this.tracker.pick(dancers);
+    if (index < 0) return null;
+    const dancer = dancers[index]!;
+    const fitted = fitPose(dancer.landmarks, { start: this.last ?? undefined, aspect });
+    if (!fitted) return null;
+    // Moving across the stage: measured from the hips' place in the picture, in body heights.
+    const torso = Math.hypot(
+      (dancer.landmarks[LM.shoulderL]!.x + dancer.landmarks[LM.shoulderR]!.x) / 2 - dancer.hip[0],
+      (dancer.landmarks[LM.shoulderL]!.y + dancer.landmarks[LM.shoulderR]!.y) / 2 - dancer.hip[1],
+    );
+    if (this.hipStart === null) this.hipStart = dancer.hip[0];
+    const heights = torso > 1e-3 ? ((dancer.hip[0] - this.hipStart) * aspect * rigTorsoLength()) / (torso * aspect) : 0;
+    const pose: Pose = { ...fitted, rootX: clampDof('rootX', heights) };
+    this.last = pose;
+    this.frames.set(Math.round(videoSec * LEARNED_FPS), pose);
+    this.seen += 1;
+    return pose;
+  }
+
+  get frameCount(): number {
+    return this.seen;
+  }
+
+  finish(sourceVideoId: string): LearnedDance | null {
+    if (this.frames.size === 0) return null;
+    const keys = [...this.frames.keys()].sort((a, b) => a - b);
+    const first = keys[0]!;
+    const lastKey = keys[keys.length - 1]!;
+    const frames: Array<Pose | null> = [];
+    for (let k = first; k <= lastKey; k += 1) frames.push(this.frames.get(k) ?? null);
+    return { version: 1, fps: LEARNED_FPS, startSec: first / LEARNED_FPS, frames: fillGaps(frames).map((pose) => (pose ? roundPose(pose) : null)), sourceVideoId };
+  }
+}
+
+/** Short gaps (a dancer hidden for under a second) are filled by blending the poses on both sides. */
+function fillGaps(frames: Array<Pose | null>): Array<Pose | null> {
+  const out = [...frames];
+  let i = 0;
+  while (i < out.length) {
+    if (out[i]) {
+      i += 1;
+      continue;
+    }
+    let j = i;
+    while (j < out.length && !out[j]) j += 1;
+    const before = out[i - 1];
+    const after = out[j];
+    if (before && after && j - i <= LEARNED_FPS) {
+      for (let k = i; k < j; k += 1) out[k] = blend(before, after, (k - i + 1) / (j - i + 1));
+    }
+    i = j;
+  }
+  return out;
+}
+
+function blend(a: Pose, b: Pose, t: number): Pose {
+  const out = {} as Record<Dof, number>;
+  for (const dof of DOFS) out[dof] = a[dof] + (b[dof] - a[dof]) * t;
+  return out;
+}
+
+function roundPose(pose: Pose): Pose {
+  const out = {} as Record<Dof, number>;
+  for (const dof of DOFS) out[dof] = dof.startsWith('root') ? Math.round(pose[dof] * 1000) / 1000 : Math.round(pose[dof]);
+  return out;
+}
+
+// ---- Storing and reading ---------------------------------------------------------------------
+
+/** Compact form for storage: each frame is the joint values in the order of DOFS (null = nobody seen). */
+export interface StoredLearnedDance {
+  version: 1;
+  fps: number;
+  startSec: number;
+  sourceVideoId: string;
+  dofs: readonly string[];
+  frames: Array<number[] | null>;
+}
+
+export function encodeLearned(dance: LearnedDance): StoredLearnedDance {
+  return {
+    version: 1,
+    fps: dance.fps,
+    startSec: dance.startSec,
+    sourceVideoId: dance.sourceVideoId,
+    dofs: DOFS,
+    frames: dance.frames.map((pose) => (pose ? DOFS.map((dof) => pose[dof]) : null)),
+  };
+}
+
+const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+
+/** Reads stored (or uploaded) learned choreography; null when it is not well formed. Values are clamped to the rig's limits. */
+export function decodeLearned(raw: unknown): LearnedDance | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Partial<StoredLearnedDance>;
+  if (r.version !== 1 || r.fps !== LEARNED_FPS) return null;
+  if (typeof r.startSec !== 'number' || !(r.startSec >= 0) || r.startSec > LEARNED_LIMITS.maxSeconds) return null;
+  if (typeof r.sourceVideoId !== 'string' || !VIDEO_ID.test(r.sourceVideoId)) return null;
+  if (!Array.isArray(r.dofs) || r.dofs.length !== DOFS.length || r.dofs.some((dof, i) => dof !== DOFS[i])) return null;
+  if (!Array.isArray(r.frames) || r.frames.length === 0 || r.frames.length > LEARNED_LIMITS.maxSeconds * LEARNED_FPS) return null;
+  const frames: Array<Pose | null> = [];
+  for (const frame of r.frames) {
+    if (frame === null) {
+      frames.push(null);
+      continue;
+    }
+    if (!Array.isArray(frame) || frame.length !== DOFS.length) return null;
+    const pose = {} as Record<Dof, number>;
+    for (let i = 0; i < DOFS.length; i += 1) {
+      const value = frame[i];
+      if (typeof value !== 'number' || !Number.isFinite(value)) return null;
+      pose[DOFS[i]!] = clampDof(DOFS[i]!, value);
+    }
+    frames.push(pose);
+  }
+  return { version: 1, fps: LEARNED_FPS, startSec: r.startSec, sourceVideoId: r.sourceVideoId, frames };
+}
+
+// ---- Playing it back at three difficulties ----------------------------------------------------
+
+const ARM_AND_UPPER: ReadonlySet<Dof> = new Set<Dof>([
+  'armRaiseL', 'armSwingL', 'armTwistL', 'elbowL',
+  'armRaiseR', 'armSwingR', 'armTwistR', 'elbowR',
+  'lean', 'bend', 'twist', 'headTurn', 'headNod', 'headTilt', 'hipSway',
+]);
+const LEG_DOFS: ReadonlySet<Dof> = new Set<Dof>(['legLiftL', 'legSpreadL', 'kneeL', 'legLiftR', 'legSpreadR', 'kneeR']);
+
+/** Moving average over a window of frames (seconds), skipping frames where nobody was seen. */
+function smoothAt(dance: LearnedDance, index: number, dof: Dof, windowSec: number): number | null {
+  const half = Math.round((windowSec * dance.fps) / 2);
+  let sum = 0;
+  let n = 0;
+  for (let k = Math.max(0, index - half); k <= Math.min(dance.frames.length - 1, index + half); k += 1) {
+    const pose = dance.frames[k];
+    if (!pose) continue;
+    sum += pose[dof];
+    n += 1;
+  }
+  return n ? sum / n : null;
+}
+
+/**
+ * The coach's pose at a time of the video, for a difficulty (work order §14.2, D-052: the
+ * difficulties differ in what moves, not in speed). Hard: the learned moves as they are. Medium:
+ * the same, with the legs and the travel across the stage toned down and the motion a little
+ * smoothed. Easy: the arms and the upper body of the original, the legs standing in the dance
+ * stance, no turning or travelling. Null before the first and after the last learned frame, and
+ * where nobody was seen.
+ */
+export function learnedPose(dance: LearnedDance, videoSec: number, difficulty: Difficulty): Pose | null {
+  const at = (videoSec - dance.startSec) * dance.fps;
+  if (!(at >= 0) || at > dance.frames.length - 1) return null;
+  const i = Math.floor(at);
+  const t = at - i;
+  const a = dance.frames[i];
+  const b = dance.frames[Math.min(dance.frames.length - 1, i + 1)] ?? a;
+  if (!a || !b) return null;
+  const pose = {} as Record<Dof, number>;
+  for (const dof of DOFS) {
+    const exact = a[dof] + (b[dof] - a[dof]) * t;
+    if (difficulty === 'hard') {
+      pose[dof] = exact;
+      continue;
+    }
+    if (difficulty === 'medium') {
+      const smooth = smoothAt(dance, i, dof, 0.3) ?? exact;
+      if (LEG_DOFS.has(dof)) pose[dof] = STANCE[dof] + (smooth - STANCE[dof]) * 0.5;
+      else if (dof === 'rootX') pose[dof] = smooth * 0.5;
+      else if (dof === 'rootY' || dof === 'rootZ') pose[dof] = 0;
+      else pose[dof] = smooth;
+      continue;
+    }
+    // Easy.
+    if (ARM_AND_UPPER.has(dof)) pose[dof] = smoothAt(dance, i, dof, 0.5) ?? exact;
+    else pose[dof] = STANCE[dof];
+  }
+  for (const dof of DOFS) pose[dof] = Math.min(DOF_LIMITS[dof][1], Math.max(DOF_LIMITS[dof][0], pose[dof]));
+  return pose;
+}
+
+/** Share of frames in which the dancer was seen (for the operator: how good the learning went). */
+export function learnedCoverage(dance: LearnedDance): number {
+  if (dance.frames.length === 0) return 0;
+  return dance.frames.filter(Boolean).length / dance.frames.length;
+}

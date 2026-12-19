@@ -330,6 +330,21 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX dance_video_links_looked_up_at ON dance_video_links (looked_up_at);
     `,
   },
+  {
+    id: '014_learned_dances',
+    sql: `
+      -- Choreography learned from a dance video on the operator's screen (M12, D-100): the rig poses
+      -- of the centre dancer, keyed by the karaoke video the coach dances to. No picture, no sound.
+      CREATE TABLE learned_dances (
+        video_id text PRIMARY KEY,
+        source_video_id text NOT NULL,
+        data jsonb NOT NULL,
+        frames integer NOT NULL,
+        coverage real NOT NULL,
+        learned_at timestamptz NOT NULL DEFAULT now()
+      );
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {
