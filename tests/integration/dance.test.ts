@@ -1,4 +1,4 @@
-import { DanceRecorder, LEARNED_FPS, STANCE, decodeLearned, encodeLearned, landmarksFromRig, solvePose } from '@gk/dance-coach';
+import { DanceRecorder, LEARNED_FPS, STANCE, decodeLearned, encodeLearned, landmarksFromRig, mirrorPose, solvePose, type Pose } from '@gk/dance-coach';
 import type { DanceInfo } from '@gk/dance-coach';
 import { sanitizeDanceInfo } from '@gk/dance-coach';
 import type { PublicConfig } from '@gk/settings';
@@ -703,6 +703,65 @@ describe('M12 publishing needs a scan score of 95 (D-115)', () => {
     // Only the good one is served for the song; the start of the others can still be set.
     expect(((await s.app.inject({ method: 'GET', url: '/api/dance/learned?videoId=SCOREsong01' })).json() as { sourceVideoId: string }).sourceVideoId).toBe('SCOREgood01');
     expect((await admin({ method: 'PUT', url: '/api/admin/dance/learned/SCOREshaky1/songs/SCOREsong01', payload: { offsetSec: 1 } })).statusCode).toBe(200);
+  });
+});
+
+describe('M12 the same song learned from more dance videos (D-116)', () => {
+  const poseAt = (t: number, noise = 0): Pose => ({
+    ...STANCE,
+    armRaiseL: 60 + 50 * Math.sin(t * 1.3) + 20 * Math.sin(t * 0.37) + noise,
+    armRaiseR: 60 + 50 * Math.cos(t * 0.9) + 15 * Math.sin(t * 0.21) - noise,
+    elbowL: 40 + 30 * Math.sin(t * 2.1) + noise,
+    kneeR: 20 + 15 * Math.sin(t * 0.7) - noise,
+    armSwingL: 20 + 25 * Math.sin(t * 0.53),
+  });
+  const clean = { jitter: 2, switchesPerMin: 0, unclear: 0, dropped: 0, grouped: 0, cutsPerMin: 0 };
+  const doc = (id: string, make: (t: number, i: number) => Pose | null, seconds = 60) =>
+    encodeLearned({ version: 1, fps: LEARNED_FPS, startSec: 0, sourceVideoId: id, quality: clean, frames: Array.from({ length: seconds * LEARNED_FPS }, (_, i) => make(i / LEARNED_FPS, i)) });
+  type Summary = { danceVideoId: string; verifiedWith: string[]; sameChannel: number; otherChannels: number; mergedInto: string; compare: { agree: boolean; withVideoId: string } | null; seconds: number };
+
+  it('[F-M12-30] another video of the song that agrees is merged into the published dance and counted by channel; a different dance is kept apart', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    // The channels as the inbox knows them: A and C are one person's, B another person's.
+    await s.db.query(
+      `INSERT INTO dance_inbox (dance_video_id, source, channel_id, status) VALUES ('UPGbase0001', 'link', 'UCpersonOne', 'ready'), ('UPGother001', 'link', 'UCpersonTwo', 'ready'), ('UPGsame0001', 'link', 'UCpersonOne', 'ready')`,
+    );
+    const save = async (id: string, document: unknown) => {
+      const answer = await admin({ method: 'PUT', url: `/api/admin/dance/learned/${id}`, payload: { document, songVideoIds: ['UPGsong0001'] } });
+      expect(answer.statusCode, answer.body).toBe(200);
+      return (answer.json() as { upgrade: { status: string; baseVideoId: string } }).upgrade;
+    };
+    const list = async () => new Map(((await admin({ method: 'GET', url: '/api/admin/dance/learned' })).json() as { learned: Summary[] }).learned.map((item) => [item.danceVideoId, item]));
+
+    expect(await save('UPGbase0001', doc('UPGbase0001', (t) => poseAt(t)))).toMatchObject({ status: 'alone', baseVideoId: 'UPGbase0001' });
+    expect((await admin({ method: 'PUT', url: '/api/admin/dance/learned/UPGbase0001/songs/UPGsong0001', payload: { timingConfirmed: true } })).statusCode).toBe(200);
+    // Another person, starting 3 s later in the video, a little noisy, the first 5 s not seen.
+    expect(await save('UPGother001', doc('UPGother001', (t, i) => (t < 5 ? null : poseAt(t - 3, (i % 5) - 2)), 63))).toEqual(expect.objectContaining({ status: 'merged', baseVideoId: 'UPGbase0001' }));
+    // The same person again, mirrored.
+    expect((await save('UPGsame0001', doc('UPGsame0001', (t) => mirrorPose(poseAt(t))))).status).toBe('merged');
+    // Another dance to the same song.
+    const different = await save('UPGdiff0001', doc('UPGdiff0001', (t) => poseAt(t * 1.7 + 11)));
+    expect(different).toMatchObject({ status: 'different', baseVideoId: 'UPGdiff0001' });
+
+    let items = await list();
+    expect(items.get('UPGbase0001')).toMatchObject({ mergedInto: '', sameChannel: 2, otherChannels: 1 });
+    expect(items.get('UPGbase0001')!.verifiedWith.sort()).toEqual(['UPGother001', 'UPGsame0001']);
+    expect(items.get('UPGother001')).toMatchObject({ mergedInto: 'UPGbase0001', compare: { agree: true, withVideoId: 'UPGbase0001' } });
+    expect(items.get('UPGsame0001')).toMatchObject({ mergedInto: 'UPGbase0001' });
+    expect(items.get('UPGdiff0001')).toMatchObject({ mergedInto: '', sameChannel: 1, otherChannels: 0, compare: { agree: false, withVideoId: 'UPGbase0001' } });
+    // The other video's noraebang links are kept with the published dance, which visitors still get.
+    expect(((await s.app.inject({ method: 'GET', url: '/api/dance/learned?videoId=UPGsong0001' })).json() as { sourceVideoId: string }).sourceVideoId).toBe('UPGbase0001');
+
+    // Scanned again, a merged video stands on its own until compared: it agrees and is merged again.
+    expect((await save('UPGother001', doc('UPGother001', (t) => poseAt(t - 3), 63))).status).toBe('merged');
+    expect((await list()).get('UPGbase0001')).toMatchObject({ sameChannel: 2, otherChannels: 1 });
+
+    // Removing the published dance frees what was merged into it.
+    expect((await admin({ method: 'DELETE', url: '/api/admin/dance/learned/UPGbase0001' })).statusCode).toBe(200);
+    items = await list();
+    expect(items.get('UPGother001')).toMatchObject({ mergedInto: '' });
+    expect(items.get('UPGsame0001')).toMatchObject({ mergedInto: '' });
   });
 });
 

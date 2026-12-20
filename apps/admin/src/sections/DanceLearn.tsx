@@ -9,12 +9,12 @@ import { API_BASE, adminApi } from '@/lib/api';
 import { runAutoLearning, type AutoStatus } from '@/lib/learn/auto';
 import { drawPose } from '@/lib/learn/draw';
 import { LearnSession } from '@/lib/learn/session';
-import type { Candidate, DanceChannel, InboxIntake, InboxItem, LearnAttempt, LearnedSummary, LearnProgress, LearnQueue, ListingCheck, SongLinkView, SongMatch } from '@/lib/learn/types';
+import type { Candidate, DanceChannel, InboxIntake, InboxItem, LearnAttempt, LearnedSummary, LearnedUpgradeView, LearnProgress, LearnQueue, ListingCheck, SongLinkView, SongMatch } from '@/lib/learn/types';
 import { useAdminLang, useTx } from '@/lib/tx';
 import { InboxAdd } from './dance/InboxAdd';
 import { InboxNoSong } from './dance/InboxNoSong';
 import { LearnedList, isPublished } from './dance/LearnedList';
-import { qualityText, reasonText, scoreText } from './dance/texts';
+import { qualityText, reasonText, scoreText, upgradeText } from './dance/texts';
 
 /** The tabs of the dance coach screen: add videos, pending review, done, settings. */
 export type DanceTab = 'add' | 'pending' | 'done' | 'settings';
@@ -356,8 +356,9 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
     // D-110: the song the operator confirmed (one video per channel) and the noraebang video entered.
     const songVideoIds = [...new Set([...(run.song ? run.song.videos.map((video) => video.videoId) : []), ...(run.songVideoId && run.songVideoId !== result.sourceVideoId ? [run.songVideoId] : [])])].slice(0, 10);
     try {
-      await adminApi(`/dance/learned/${result.sourceVideoId}`, { method: 'PUT', body: { document: encodeLearned(result), title, songVideoIds } });
+      const answer = await adminApi<{ upgrade?: LearnedUpgradeView }>(`/dance/learned/${result.sourceVideoId}`, { method: 'PUT', body: { document: encodeLearned(result), title, songVideoIds } });
       setPhase('saved');
+      const upgrade = answer?.upgrade ? upgradeText(tx, answer.upgrade) : '';
       const song = run.song ? `${run.song.songTitle} - ${run.song.artist}` : '';
       const head = updated
         ? tx(`자동 저장: '${title || result.sourceVideoId}'의 이전 스캔을 새 스캔으로 업데이트했습니다. `, `Saved automatically: the earlier scan of '${title || result.sourceVideoId}' was updated with the new one. `)
@@ -366,7 +367,10 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
         tone: 'success',
         text:
           head +
-          (songVideoIds.length > 0
+          upgrade +
+          (answer?.upgrade?.status === 'merged'
+            ? ''
+            : songVideoIds.length > 0
             ? tx(
                 `${song ? `'${song}' ` : ''}노래방 영상 ${songVideoIds.length}개(같은 곡의 다른 버전 포함)와 연결했습니다. 검수 대기의 "시간 맞춤 필요"에서 시작 시간을 확인하면 손님에게 공개됩니다.`,
                 `Linked to ${songVideoIds.length} noraebang video(s)${song ? ` of '${song}'` : ''} (other versions of the song too). Check its start under "Start to check" in Pending review and it is shown to visitors.`,
@@ -435,8 +439,10 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
   const reviewItems = (attempts ?? []).filter((item) => item.status === 'review');
   const inboxReady = (inbox?.items ?? []).filter((item) => item.status === 'ready');
   const inboxNoSong = (inbox?.items ?? []).filter((item) => item.status === 'no_song');
-  const published = (list ?? []).filter((item) => isPublished(links[item.danceVideoId]));
-  const timingCount = (list?.length ?? 0) - published.length;
+  // D-116: a video merged into another learned dance is not listed on its own.
+  const listed = (list ?? []).filter((item) => !item.mergedInto);
+  const published = listed.filter((item) => isPublished(links[item.danceVideoId]));
+  const timingCount = listed.length - published.length;
   // D-113: waiting to be learned, to have its song picked, to be checked after a failed try, or its start checked.
   const pendingCount = inboxReady.length + inboxNoSong.length + reviewItems.length + timingCount;
   // The player must stay on screen while it is read (D-103), whatever tab is open.

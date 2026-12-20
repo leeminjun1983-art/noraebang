@@ -1,0 +1,211 @@
+import { DOFS, mirrorPose, type Dof, type Pose } from './rig';
+import type { LearnedDance } from './learned';
+
+/**
+ * D-116 — the same song's choreography learned from two dance videos (another dancer, another
+ * channel): are they the same dance, and the moves of both together. Two readings that agree make
+ * the dance surer ("검증됨"); where one video did not see the dancer, the other fills in.
+ *
+ * The two videos start at different moments of the song and may be mirrored (a dancer facing the
+ * viewer, or a "mirrored" practice video): the offset (up to ±20 s) and the mirroring are found
+ * first; then each frame may shift a little (±0.4 s, dancers are not exactly on time).
+ * The limits are first values, to be tuned on real videos (step 5).
+ */
+
+export const COMPARE_LIMITS = {
+  /** How far apart in time the two videos may start, in seconds. */
+  maxOffsetSec: 20,
+  /** How far one frame may shift against the other after that, in seconds. */
+  localSec: 0.4,
+  /** Share of the frames of the base in which both saw the dancer. */
+  overlap: 0.85,
+  /** Middle and 90th percentile, over the frames, of the difference of the limb that differs most, in degrees. */
+  median: 15,
+  p90: 30,
+  /** Two readings this close are averaged when merging; further apart the base is kept. */
+  mergeDegrees: 30,
+} as const;
+
+/** The angles compared: arms and legs (what a dancer follows). */
+const COMPARED: readonly Dof[] = DOFS.filter((dof) => /^(armRaise|armSwing|elbow|legLift|legSpread|knee)/.test(dof));
+/** The values averaged when merging (not the place, the jump or the facing: each video has its own). */
+const AVERAGED: readonly Dof[] = DOFS.filter((dof) => !/^(root|turn)/.test(dof));
+
+export interface LearnedComparison {
+  /** The two are the same dance (every limit kept). */
+  agree: boolean;
+  /** The other video's time minus the base's at the same moment of the dance, in seconds. */
+  offsetSec: number;
+  /** The other video shows the dance mirrored. */
+  mirrored: boolean;
+  overlap: number;
+  median: number;
+  p90: number;
+}
+
+/** The limbs, each judged on its own: a whole arm doing something else must show, not be averaged away by the rest. */
+const LIMBS: ReadonlyArray<readonly Dof[]> = ['L', 'R'].flatMap((side) => [
+  COMPARED.filter((dof) => dof.startsWith('arm') || dof.startsWith('elbow')).filter((dof) => dof.endsWith(side)),
+  COMPARED.filter((dof) => dof.startsWith('leg') || dof.startsWith('knee')).filter((dof) => dof.endsWith(side)),
+]);
+
+/** How far apart two poses are: the average difference of the angles of the limb that differs most, in degrees. */
+const difference = (a: Pose, b: Pose): number => {
+  let worst = 0;
+  for (const limb of LIMBS) {
+    let sum = 0;
+    for (const dof of limb) sum += Math.abs(a[dof] - b[dof]);
+    worst = Math.max(worst, sum / limb.length);
+  }
+  return worst;
+};
+
+const quantile = (sorted: readonly number[], q: number): number => {
+  if (sorted.length === 0) return Number.POSITIVE_INFINITY;
+  const at = (sorted.length - 1) * q;
+  const low = Math.floor(at);
+  const high = Math.ceil(at);
+  return sorted[low]! + (sorted[high]! - sorted[low]!) * (at - low);
+};
+
+/** For each frame of the base: the frame of the other at the same moment (null where either saw nobody). */
+function matchFrames(base: LearnedDance, other: Array<Pose | null>, otherStart: number, fps: number, offsetFrames: number, local: number): Array<number | null> {
+  const shift = Math.round((base.startSec - otherStart) * fps) + offsetFrames;
+  return base.frames.map((pose, i) => {
+    if (!pose) return null;
+    let best: number | null = null;
+    let bestDiff = Number.POSITIVE_INFINITY;
+    for (let d = -local; d <= local; d += 1) {
+      const j = i + shift + d;
+      const candidate = other[j];
+      if (!candidate) continue;
+      // Ties go to the frame closest to the offset found.
+      const diff = difference(pose, candidate) + Math.abs(d) * 1e-6;
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        best = j;
+      }
+    }
+    return best;
+  });
+}
+
+/** How well one offset fits: the average difference over the frames both saw, a little more for fewer of them (null with too few in common). */
+function meanAt(base: LearnedDance, other: Array<Pose | null>, otherStart: number, fps: number, offsetFrames: number, step: number): number | null {
+  const shift = Math.round((base.startSec - otherStart) * fps) + offsetFrames;
+  let sum = 0;
+  let n = 0;
+  let seen = 0;
+  for (let i = 0; i < base.frames.length; i += step) {
+    const pose = base.frames[i];
+    if (!pose) continue;
+    seen += 1;
+    const candidate = other[i + shift];
+    if (!candidate) continue;
+    sum += difference(pose, candidate);
+    n += 1;
+  }
+  // At least half of what the base saw must be compared, or a short overlap could look perfect.
+  if (n === 0 || n < seen * 0.5) return null;
+  // A dance repeats its moves: of offsets that fit about as well, the one comparing the most frames
+  // wins (up to 3° for comparing none), then the one nearest no offset.
+  return sum / n + 3 * (1 - n / seen) + Math.abs(offsetFrames) * 1e-4;
+}
+
+interface Alignment {
+  offsetFrames: number;
+  mirrored: boolean;
+  frames: Array<Pose | null>;
+}
+
+function align(base: LearnedDance, other: LearnedDance): Alignment | null {
+  const fps = base.fps;
+  const max = Math.round(COMPARE_LIMITS.maxOffsetSec * fps);
+  let best: (Alignment & { mean: number }) | null = null;
+  for (const mirrored of [false, true]) {
+    const frames = mirrored ? other.frames.map((pose) => (pose ? mirrorPose(pose) : null)) : other.frames;
+    // Coarse: every other offset over every other frame; then the offsets around the best one.
+    let coarse: { offset: number; mean: number } | null = null;
+    for (let offset = -max; offset <= max; offset += 2) {
+      const mean = meanAt(base, frames, other.startSec, fps, offset, 2);
+      if (mean !== null && (!coarse || mean < coarse.mean)) coarse = { offset, mean };
+    }
+    if (!coarse) continue;
+    for (let offset = coarse.offset - 2; offset <= coarse.offset + 2; offset += 1) {
+      const mean = meanAt(base, frames, other.startSec, fps, offset, 1);
+      if (mean !== null && (!best || mean < best.mean)) best = { offsetFrames: offset, mirrored, frames, mean };
+    }
+  }
+  return best;
+}
+
+/** Compares the moves learned from another video of the song with those of the base. */
+export function compareLearned(base: LearnedDance, other: LearnedDance): LearnedComparison {
+  const failed: LearnedComparison = { agree: false, offsetSec: 0, mirrored: false, overlap: 0, median: 180, p90: 180 };
+  if (base.fps !== other.fps) return failed;
+  const alignment = align(base, other);
+  if (!alignment) return failed;
+  const local = Math.round(COMPARE_LIMITS.localSec * base.fps);
+  const matched = matchFrames(base, alignment.frames, other.startSec, base.fps, alignment.offsetFrames, local);
+  const seen = base.frames.filter(Boolean).length;
+  const diffs: number[] = [];
+  matched.forEach((j, i) => {
+    if (j !== null) diffs.push(difference(base.frames[i]!, alignment.frames[j]!));
+  });
+  diffs.sort((a, b) => a - b);
+  const overlap = seen ? diffs.length / seen : 0;
+  const median = quantile(diffs, 0.5);
+  const p90 = quantile(diffs, 0.9);
+  const round = (value: number, places: number) => (Number.isFinite(value) ? Math.round(value * 10 ** places) / 10 ** places : 180);
+  return {
+    agree: overlap >= COMPARE_LIMITS.overlap && median <= COMPARE_LIMITS.median && p90 <= COMPARE_LIMITS.p90,
+    offsetSec: round(alignment.offsetFrames / base.fps, 1),
+    mirrored: alignment.mirrored,
+    overlap: round(overlap, 3),
+    median: round(median, 1),
+    p90: round(p90, 1),
+  };
+}
+
+/**
+ * The base's moves made surer with another video's: on the base's own time (its start against the
+ * song stays checked). Where both saw the dancer and agree, the two are averaged; where they do not,
+ * the base is kept; where only the other saw the dancer, its frame is used. Null when they do not agree.
+ */
+export function mergeLearned(base: LearnedDance, other: LearnedDance, comparison: LearnedComparison = compareLearned(base, other)): { dance: LearnedDance; averaged: number; filled: number } | null {
+  if (!comparison.agree) return null;
+  const fps = base.fps;
+  const frames = comparison.mirrored ? other.frames.map((pose) => (pose ? mirrorPose(pose) : null)) : other.frames;
+  const offsetFrames = Math.round(comparison.offsetSec * fps);
+  const local = Math.round(COMPARE_LIMITS.localSec * fps);
+  const matched = matchFrames(base, frames, other.startSec, fps, offsetFrames, local);
+  const shift = Math.round((base.startSec - other.startSec) * fps) + offsetFrames;
+  let averaged = 0;
+  let filled = 0;
+  // The place and the facing go on from the base's last frame (each video has its own).
+  let last: Pose | null = null;
+  const merged = base.frames.map((pose, i) => {
+    if (!pose) {
+      // Not seen in the base: the other's frame at the same moment, if it saw the dancer.
+      const fill = frames[i + shift];
+      if (!fill) return null;
+      filled += 1;
+      return { ...fill, rootX: last?.rootX ?? 0, rootY: 0, rootZ: last?.rootZ ?? 0, turn: last?.turn ?? 0 };
+    }
+    last = pose;
+    const j = matched[i];
+    if (j === null || j === undefined) return pose;
+    const second = frames[j]!;
+    const out = { ...pose } as Record<Dof, number>;
+    let changed = false;
+    for (const dof of AVERAGED) {
+      if (Math.abs(pose[dof] - second[dof]) <= COMPARE_LIMITS.mergeDegrees) {
+        out[dof] = Math.round((pose[dof] + second[dof]) / 2);
+        changed = true;
+      }
+    }
+    if (changed) averaged += 1;
+    return out as Pose;
+  });
+  return { dance: { ...base, frames: merged }, averaged, filled };
+}

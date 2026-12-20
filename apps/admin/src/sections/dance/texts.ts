@@ -1,5 +1,5 @@
 import { LEARNED_QUALITY_LIMITS, PUBLISH_SCORE, type LearnedQuality } from '@gk/dance-coach';
-import type { AttemptReason } from '@/lib/learn/types';
+import type { AttemptReason, LearnedUpgradeView } from '@/lib/learn/types';
 import type { Tx } from '@/lib/tx';
 
 /** D-105 — why the visitors' list shows a learned song's ordinary backing track or not. */
@@ -72,3 +72,26 @@ export const qualityText = (tx: Tx, quality: LearnedQuality): string =>
         ` · 카메라 앵글 바뀜 분당 ${quality.cutsPerMin}회(기준 ${LEARNED_QUALITY_LIMITS.cutsPerMin}회 이하)`,
         ` · camera cuts ${quality.cutsPerMin}×/min (limit ${LEARNED_QUALITY_LIMITS.cutsPerMin})`,
       ));
+
+/** D-116 — what saving did to the song's other learned dances (ends with a space when not empty). */
+export function upgradeText(tx: Tx, upgrade: LearnedUpgradeView): string {
+  const c = upgrade.compare;
+  switch (upgrade.status) {
+    case 'merged':
+      return tx(
+        `같은 곡의 기존 안무(${upgrade.baseVideoId})와 동작이 일치해 합쳤습니다. 기존 안무가 더 정확해졌고, 이 영상은 따로 목록에 나오지 않습니다. `,
+        `The moves agree with the song's learned dance (${upgrade.baseVideoId}), so they were merged into it: it is surer now, and this video is not listed on its own. `,
+      );
+    case 'base':
+      return tx('같은 곡의 다른 안무를 이 영상에 합쳐 더 정확하게 만들었습니다. ', "The song's other learned dance was merged into this one to make it surer. ");
+    case 'different':
+      return c
+        ? tx(
+            `같은 곡의 다른 안무(${c.withVideoId})와 동작이 달라 합치지 않았습니다 (차이 중앙값 ${c.median}°). `,
+            `Not merged: the moves differ from the song's other learned dance (${c.withVideoId}) (median ${c.median}°). `,
+          )
+        : '';
+    default:
+      return '';
+  }
+}

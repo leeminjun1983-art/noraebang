@@ -474,6 +474,18 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    // D-116: the same song learned from another dance video is compared with what is kept; when the
+    // two agree they are merged into one ("검증됨") and the other is kept only as a source.
+    id: '022_learned_verified',
+    sql: `
+      ALTER TABLE learned_choreography ADD COLUMN IF NOT EXISTS verified_with text[] NOT NULL DEFAULT '{}';
+      ALTER TABLE learned_choreography ADD COLUMN IF NOT EXISTS merged_into text NOT NULL DEFAULT '';
+      ALTER TABLE learned_choreography ADD COLUMN IF NOT EXISTS compare jsonb;
+      -- The channel the dance video is from: one person's videos are counted apart from other people's.
+      ALTER TABLE learned_choreography ADD COLUMN IF NOT EXISTS channel_id text NOT NULL DEFAULT '';
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

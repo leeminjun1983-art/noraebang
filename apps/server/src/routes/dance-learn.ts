@@ -26,11 +26,16 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
       z.object({ document: z.unknown(), title: z.string().max(300).optional(), songVideoIds: z.array(VideoId).max(SONG_LINKS_MAX).optional(), autoLinked: z.boolean().optional() }),
       req.body,
     );
-    const saved = await ctx.learned.saveLearned(danceVideoId, body.document, body.title ?? '');
+    // D-116: the channel, so that one person's videos are counted apart from other people's.
+    let channelId = await ctx.learned.knownChannel(danceVideoId);
+    if (!channelId) channelId = await ctx.search.video(danceVideoId, null).then((lookup) => lookup.video.channelId ?? '', () => '');
+    const saved = await ctx.learned.saveLearned(danceVideoId, body.document, body.title ?? '', channelId);
     // D-110: the noraebang songs the operator confirmed for this dance video.
     const linked = await ctx.learned.linkSongs(danceVideoId, body.songVideoIds ?? [], body.autoLinked === true);
-    await ctx.settings.recordAudit(actor, 'dance.learn', danceVideoId, { after: { title: saved.title, seconds: saved.seconds, coverage: saved.coverage, songVideoIds: body.songVideoIds ?? [] } });
-    return { ...saved, linked };
+    // D-116: compared with the song's other learned dances; merged when they agree.
+    const upgrade = await ctx.learned.upgradeWith(danceVideoId);
+    await ctx.settings.recordAudit(actor, 'dance.learn', danceVideoId, { after: { title: saved.title, seconds: saved.seconds, coverage: saved.coverage, songVideoIds: body.songVideoIds ?? [], upgrade: upgrade.status, base: upgrade.baseVideoId } });
+    return { ...saved, linked, upgrade };
   });
 
   // The links kept between learned dance videos and noraebang videos, and cutting a wrong one.
