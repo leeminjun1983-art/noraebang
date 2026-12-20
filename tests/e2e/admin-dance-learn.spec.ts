@@ -72,7 +72,7 @@ async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs
 }
 
 test.describe('Choreography learned from a dance video [M12]', () => {
-  test('the operator shares this tab, the centre dancer is read while the video plays, and the stored moves are served for the song [F-M12-15]', async ({ page, request, server, adminSession, danceAdmin, pageErrors }) => {
+  test('the operator shares this tab, the centre dancer is read while the video plays, and the stored moves are served for the song [F-M12-15][F-M12-33]', async ({ page, request, server, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin; // what this test stores is removed afterwards
     await presetFakeYouTube(page, { defaultDuration: 60, durations: { [DANCE]: 4 } });
     await installFakes(page);
@@ -99,6 +99,9 @@ test.describe('Choreography learned from a dance video [M12]', () => {
 
     // Read while the video plays, then finished when it ends.
     await expect(learn.getByTestId('learn-progress')).toContainText('3 dancers in view');
+    // D-119: the preview marks the heels and toes, and says what the dots mean.
+    await expect(learn.getByTestId('learn-feet-hint')).toContainText('heel and toe');
+    await expect(learn.getByTestId('learn-preview')).toHaveAttribute('data-feet', /^(L?R?)$/);
     await expect(learn.getByTestId('learn-result')).toBeVisible({ timeout: 15_000 });
     expect(Number(await learn.getByTestId('learn-result').getAttribute('data-coverage'))).toBeGreaterThanOrEqual(60);
     expect(await page.evaluate(() => (window as unknown as { __gkLearnStats: { shares: number } }).__gkLearnStats.shares)).toBe(1);

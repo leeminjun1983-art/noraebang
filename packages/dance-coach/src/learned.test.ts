@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DOFS, STANCE, solvePose, type Pose } from './rig';
-import { landmarksFromRig, type Landmark } from './scoring';
-import { CentreTracker, DanceRecorder, agreeingDancers, LEARNED_FPS, cleanLearned, decodeLearned, dancersOf, encodeLearned, fitPose, jitterOf, learnedCoverage, learnedPose, learnedQualityOk, type LearnedDance } from './learned';
+import { LM, landmarksFromRig, type Landmark } from './scoring';
+import { CentreTracker, DanceRecorder, agreeingDancers, LEARNED_FPS, cleanLearned, decodeLearned, dancersOf, encodeLearned, feetSeen, fitPose, heelOf, jitterOf, learnedCoverage, learnedPose, learnedQualityOk, type LearnedDance } from './learned';
 import { getMove } from './moves';
 import { CUT_SHARE, CUT_THRESHOLD, CutDetector, contentChange, hsvOf, oneEuroBoth } from './scene';
 import { trackPose, buildTrack } from './motion';
@@ -119,6 +119,31 @@ describe('M12 learning choreography from a dance video [F-M12-15]', () => {
         if (shown(t) > 0.03) expect(d).toBeLessThan(15);
       }
     }
+  });
+
+  it('reads a flat foot as flat along the sole, heel to toe; without the heels the slope from the ankle reads it as pointed (D-119) [F-M12-33]', () => {
+    // A real foot: the toe and the heel on the floor, the ankle above them (the rig's flat foot has
+    // its toe at ankle height, so the picture is made from the rig and the foot put on the floor).
+    const pose: Pose = { ...STANCE, footTurnL: 60, footTurnR: 60 };
+    const j = solvePose(pose).joints;
+    const picture = (withHeels: boolean): Landmark[] => {
+      const points = pointsOf(pose);
+      const place = (p: readonly [number, number, number]) => ({ x: 0.5 + (p[0] * 0.5) / ASPECT, y: 0.95, z: (-p[2] * 0.5) / ASPECT, visibility: 1 });
+      for (const [side, toe, heel] of [['L', LM.footL, LM.heelL], ['R', LM.footR, LM.heelR]] as const) {
+        const ankle = j[`ankle${side}`];
+        const tip = j[`toe${side}`];
+        points[toe] = place([ankle[0] + (tip[0] - ankle[0]) * 1.2, 0, ankle[2] + (tip[2] - ankle[2]) * 1.2]);
+        points[heel] = withHeels ? place(heelOf([ankle[0], 0, ankle[2]], [tip[0], 0, tip[2]])) : { x: 0.5, y: 0.5, z: 0, visibility: 0 };
+      }
+      return points;
+    };
+    const withHeels = fitPose(picture(true), { aspect: ASPECT })!;
+    expect(Math.abs(withHeels.footPointL!)).toBeLessThan(12);
+    expect(Math.abs(withHeels.footPointR!)).toBeLessThan(12);
+    const without = fitPose(picture(false), { aspect: ASPECT })!;
+    expect(without.footPointL!).toBeGreaterThan(withHeels.footPointL! + 10);
+    expect(feetSeen(picture(true))).toEqual({ left: true, right: true });
+    expect(feetSeen(picture(false))).toEqual({ left: false, right: false });
   });
 
   it('a pointed foot stands on its toes; with the feet at 0 the body stands as before', () => {

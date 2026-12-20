@@ -1,6 +1,6 @@
 'use client';
 
-import { PUBLISH_SCORE, combineReadings, encodeLearned, type LearnedDance, type Pose } from '@gk/dance-coach';
+import { PUBLISH_SCORE, combineReadings, encodeLearned, type FeetSeen, type LearnedDance, type Pose } from '@gk/dance-coach';
 import { adminApi } from '../api';
 import { autoKeeps, outcomeCoverage, outcomeScore, reviewReason } from './choose';
 import type { LearnSession } from './session';
@@ -34,7 +34,7 @@ export interface AutoHooks {
   learning: (item: LearnQueueItem) => void;
   learned: () => void;
   progress: (progress: LearnProgress) => void;
-  pose: (pose: Pose | null) => void;
+  pose: (pose: Pose | null, feet?: FeetSeen | null) => void;
   /** Reloads the to-do list and review box (`all`: the learned list as well). */
   reload: (all: boolean) => Promise<void>;
   tx: (ko: string, en: string) => string;
