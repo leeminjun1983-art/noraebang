@@ -234,4 +234,24 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(review).toContainText('Camera angle changes too often');
     expect(pageErrors).toEqual([]);
   });
+
+  test('searching for a dance video keeps one the operator entered; found ones are offered below [F-M12-16]', async ({ page, adminSession, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    await presetFakeYouTube(page, { defaultDuration: 4 });
+    await installFakes(page);
+    await openAdmin(page, adminSession);
+    await page.getByTestId('admin-nav-dance').click();
+    const learn = page.getByTestId('dance-learn');
+    await learn.getByTestId('learn-song').fill('fxdancekar1');
+    await learn.getByTestId('learn-dance').fill('https://youtu.be/OWNdance001');
+    await learn.getByTestId('learn-find').click();
+    await expect(learn.getByTestId('learn-candidates')).toBeVisible();
+    await expect(learn.getByTestId('learn-dance')).toHaveValue('https://youtu.be/OWNdance001');
+    await expect(learn.getByTestId('learn-message')).toContainText('The dance video you entered is kept');
+    // With nothing entered, the first one found is put in.
+    await learn.getByTestId('learn-dance').fill('');
+    await learn.getByTestId('learn-find').click();
+    await expect(learn.getByTestId('learn-dance')).not.toHaveValue('');
+    expect(pageErrors).toEqual([]);
+  });
 });

@@ -264,7 +264,9 @@ export function DanceLearn() {
       const answer = (await response.json()) as { candidates?: Candidate[]; reason?: string | null };
       const found = answer.candidates ?? [];
       setCandidates(found);
-      if (found[0]) setDanceInput(found[0].videoId);
+      // A dance video the operator entered is kept: what was found is offered in the list below it.
+      if (found[0] && !danceId) setDanceInput(found[0].videoId);
+      else if (found[0]) setMessage({ tone: 'info', text: tx('넣어 둔 안무 영상은 그대로 두었습니다. 찾은 영상으로 바꾸려면 아래 목록에서 고르세요.', 'The dance video you entered is kept. Pick one from the list below to use a found one instead.') });
       else setMessage({ tone: 'warning', text: tx('이 노래의 안무 영상을 찾지 못했습니다. 안무 영상 ID를 직접 넣을 수 있습니다.', 'No dance video was found for this song. You can enter a dance video id yourself.') });
     } catch {
       setMessage({ tone: 'danger', text: tx('안무 영상 찾기에 실패했습니다.', 'Looking for the dance video failed.') });
@@ -795,7 +797,7 @@ export function DanceLearn() {
           <div className="flex flex-col gap-2">
             <TextInput label={tx('노래방 영상 ID 또는 링크', 'Noraebang video id or link')} value={songInput} onChange={setSongInput} mono testId="learn-song" />
             <Button variant="secondary" disabled={!songVideoId} onClick={() => void findDanceVideo()} data-testid="learn-find">
-              {tx('안무 영상 찾기', 'Find the dance video')}
+              {tx('안무 영상 자동 검색', 'Search for a dance video')}
             </Button>
           </div>
           <div className="flex flex-col gap-2">
