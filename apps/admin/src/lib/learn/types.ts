@@ -22,6 +22,31 @@ export interface LearnedSummary {
   learnedAt: string;
   /** D-105: how steady the learning was (null: learned before it was measured). */
   quality: LearnedQuality | null;
+  /** D-116: videos learned into this dance from its own channel (itself included) and from other channels. */
+  sameChannel?: number;
+  otherChannels?: number;
+  /** D-116: merged into this learned dance video ('' when not): kept only as a source, not listed. */
+  mergedInto?: string;
+  /** D-116: the last comparison with another learned dance of the song. */
+  compare?: LearnedCompareView | null;
+}
+
+/** D-116 — a comparison with another learned dance of the same song. */
+export interface LearnedCompareView {
+  withVideoId: string;
+  agree: boolean;
+  offsetSec: number;
+  mirrored: boolean;
+  overlap: number;
+  median: number;
+  p90: number;
+}
+
+/** D-116 — what saving a dance video did to the song's learned dances (PUT /api/admin/dance/learned/:id). */
+export interface LearnedUpgradeView {
+  status: 'alone' | 'merged' | 'base' | 'different';
+  baseVideoId: string;
+  compare: LearnedCompareView | null;
 }
 
 /** A noraebang video linked to a learned dance video (D-110, D-111). */

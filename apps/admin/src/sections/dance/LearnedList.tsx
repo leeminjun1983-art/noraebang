@@ -48,7 +48,10 @@ export function LearnedList({ list, links, listing, onShow, onShowWithSong, onCh
   const [open, setOpen] = useState<string | null>(null);
 
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const inMode = (list ?? []).filter((item) => isPublished(links[item.danceVideoId]) === (mode === 'done'));
+  // D-116: a video merged into another learned dance is only its source: not listed on its own.
+  const inMode = (list ?? []).filter((item) => !item.mergedInto && isPublished(links[item.danceVideoId]) === (mode === 'done'));
+  const sameTotal = inMode.reduce((sum, item) => sum + (item.sameChannel ?? 1), 0);
+  const otherTotal = inMode.reduce((sum, item) => sum + (item.otherChannels ?? 0), 0);
   const found = inMode.filter((item) => matches(item, links[item.danceVideoId] ?? [], words));
   const { shown, current, pages, first } = pageOf(found, page);
   const heading = mode === 'done' ? tx('검수 완료', 'Done') : tx('시간 맞춤 필요', 'Start to check');
@@ -59,6 +62,10 @@ export function LearnedList({ list, links, listing, onShow, onShowWithSong, onCh
         <h3 id={`learn-list-title-${mode}`} className="font-display text-lg font-bold">
           {heading} <span className="text-base font-normal text-muted">{tx(`${inMode.length}개`, `${inMode.length}`)}</span>
         </h3>
+        {/* D-116: videos learned, one person's (the same channel) apart from other people's (other channels). */}
+        <p className="text-sm text-muted" data-testid={`learn-totals-${mode}`} data-same={sameTotal} data-other={otherTotal}>
+          {tx(`학습: 같은 채널 영상 ${sameTotal}번 · 다른 채널 영상 ${otherTotal}번`, `Learned: ${sameTotal} from the same channels · ${otherTotal} from other channels`)}
+        </p>
         <label className="flex min-w-[16rem] flex-1 items-center gap-2 sm:max-w-md">
           <span className="sr-only">{tx('곡명, 가수, 영상 ID로 찾기', 'Find by song, singer or video id')}</span>
           <input
@@ -112,6 +119,16 @@ export function LearnedList({ list, links, listing, onShow, onShowWithSong, onCh
                     {score === null ? tx('품질 측정 전', 'Not measured') : score >= PUBLISH_SCORE ? tx(`${score}점 · 영상 1개`, `${score} · one video`) : tx(`${score}점 · 공개 불가`, `${score} · not publishable`)}
                   </Badge>
                 </span>
+                {/* D-116: how many videos this dance was learned from: its own channel, other channels. */}
+                <span data-testid="learn-item-learned" data-same={item.sameChannel ?? 1} data-other={item.otherChannels ?? 0} className="flex flex-wrap gap-1">
+                  <Badge tone="neutral">{tx(`같은 채널 ${item.sameChannel ?? 1}번`, `same channel ×${item.sameChannel ?? 1}`)}</Badge>
+                  <Badge tone={(item.otherChannels ?? 0) > 0 ? 'success' : 'neutral'}>{tx(`다른 채널 ${item.otherChannels ?? 0}번`, `other channels ×${item.otherChannels ?? 0}`)}</Badge>
+                  {(item.otherChannels ?? 0) > 0 ? (
+                    <span data-testid="learn-item-verified">
+                      <Badge tone="success">{tx('검증됨', 'Verified')}</Badge>
+                    </span>
+                  ) : null}
+                </span>
                 <span className="text-sm text-muted">{tx(`연결 ${itemLinks.length}곡`, `${itemLinks.length} linked`)}</span>
                 <span className="text-sm text-muted">{formatDateTime(item.learnedAt, lang)}</span>
               </button>
@@ -122,6 +139,14 @@ export function LearnedList({ list, links, listing, onShow, onShowWithSong, onCh
                     {tx('초', ' s')} · {item.quality ? qualityText(tx, item.quality) : tx('품질 측정 전(D-105 이전)', 'Quality not measured (before D-105)')}
                   </p>
                   <p data-testid="learn-item-score">{scoreText(tx, score)}</p>
+                  {item.compare && !item.compare.agree ? (
+                    <p className="text-warning" data-testid="learn-item-different" data-with={item.compare.withVideoId}>
+                      {tx(
+                        `같은 곡의 다른 안무(${item.compare.withVideoId})와 동작이 달라 합치지 않았습니다 (차이 중앙값 ${item.compare.median}°, 90% ${item.compare.p90}°, 함께 보인 구간 ${Math.round(item.compare.overlap * 100)}%).`,
+                        `Not merged: the moves differ from the song's other learned dance (${item.compare.withVideoId}) (median ${item.compare.median}°, 90% ${item.compare.p90}°, seen together ${Math.round(item.compare.overlap * 100)}%).`,
+                      )}
+                    </p>
+                  ) : null}
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="secondary" onClick={() => onShow(item)} data-testid="learn-show">
                       {tx('영상과 함께 보기', 'Watch with the video')}

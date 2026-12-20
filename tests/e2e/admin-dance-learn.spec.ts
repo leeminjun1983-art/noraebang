@@ -490,6 +490,28 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test('another channel\'s video of the same song that agrees is merged into the dance, counted apart from the same channel and marked verified (D-116) [F-M12-30]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    await admin.put('/dance/learned/fxdancepr01', { document: learnedDocument('fxdancepr01'), title: 'Starlit Steps practice', songVideoIds: ['fxdancekar1'] });
+    await publishLearned(admin, 'fxdancepr01', 'fxdancekar1');
+    const saved = await admin.put<{ upgrade: { status: string; baseVideoId: string } }>('/dance/learned/fxdancecov1', { document: learnedDocument('fxdancecov1'), title: 'Starlit Steps cover', songVideoIds: ['fxdancekar1'] });
+    expect(saved.upgrade).toMatchObject({ status: 'merged', baseVideoId: 'fxdancepr01' });
+    await presetFakeYouTube(page, { defaultDuration: 4 });
+    await openAdmin(page, adminSession);
+    await page.getByTestId('admin-nav-dance').click();
+    const learn = page.getByTestId('dance-learn');
+    await learn.getByTestId('dance-tab-done').click();
+    // The merged video is only a source: one row, learned once in its own channel and once in another.
+    await expect(learn.getByTestId('learn-item')).toHaveCount(1);
+    const row = learn.locator('[data-testid="learn-item"][data-video-id="fxdancepr01"]');
+    await expect(row.getByTestId('learn-item-learned')).toHaveAttribute('data-same', '1');
+    await expect(row.getByTestId('learn-item-learned')).toHaveAttribute('data-other', '1');
+    await expect(row.getByTestId('learn-item-learned')).toContainText('other channels ×1');
+    await expect(row.getByTestId('learn-item-verified')).toBeVisible();
+    await expect(learn.getByTestId('learn-totals-done')).toHaveAttribute('data-other', '1');
+    expect(pageErrors).toEqual([]);
+  });
+
   test('dance video links are pasted many at once and whole dance channels registered; a video without its song gets one picked [F-M12-26][F-M12-27]', async ({ page, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     await presetFakeYouTube(page, { defaultDuration: 4 });
