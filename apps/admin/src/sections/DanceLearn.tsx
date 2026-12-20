@@ -211,6 +211,7 @@ export function DanceLearn() {
   const [difficulty, setDifficulty] = useState<Difficulty>('hard');
   const [list, setList] = useState<LearnedSummary[] | null>(null);
   const [listing, setListing] = useState<Record<string, ListingCheck[]> | null>(null);
+  const [links, setLinks] = useState<Record<string, Array<{ songVideoId: string; auto: boolean; title: string; offsetSec?: number }>>>({});
   const [queue, setQueue] = useState<LearnQueue | null>(null);
   const [attempts, setAttempts] = useState<LearnAttempt[] | null>(null);
   const [auto, setAuto] = useState({ running: false, kept: 0, review: 0, current: '', note: '', dancers: null as number | null });
@@ -218,6 +219,9 @@ export function DanceLearn() {
   const artists = useSetting('dance.learn');
   const [artistText, setArtistText] = useState<string | null>(null);
   const artistDraft = artistText ?? (artists.meta?.value.priorityArtists ?? []).join(', ');
+  // Names written in more than one script, one group a line ("빅뱅 = BIGBANG"): a dance video titled in Latin letters finds a Hangul noraebang song.
+  const [aliasText, setAliasText] = useState<string | null>(null);
+  const aliasDraft = aliasText ?? (artists.meta?.value.nameAliases ?? []).join('\n');
   const finish = useRef<((keep: boolean) => void) | null>(null);
 
   const playerBox = useRef<HTMLDivElement | null>(null);
@@ -245,6 +249,11 @@ export function DanceLearn() {
       setListing((await adminApi<{ listing: Record<string, ListingCheck[]> }>('/dance/learned-listing')).listing);
     } catch {
       setListing(null);
+    }
+    try {
+      setLinks((await adminApi<{ links: Record<string, Array<{ songVideoId: string; auto: boolean; title: string }>> }>('/dance/learned-links')).links);
+    } catch {
+      setLinks({});
     }
   };
 
@@ -608,7 +617,7 @@ export function DanceLearn() {
         const coverage = outcome.kind === 'done' && outcome.dance ? learnedCoverage(outcome.dance) : 0;
         // D-105: kept only when the dancer was seen enough and the motion was steady.
         if (outcome.kind === 'done' && outcome.dance && coverage >= AUTO_KEEP_COVERAGE && learnedQualityOk(outcome.dance.quality)) {
-          await adminApi(`/dance/learned/${current.danceVideoId}`, { method: 'PUT', body: { document: encodeLearned(outcome.dance), title: current.title } });
+          await adminApi(`/dance/learned/${current.danceVideoId}`, { method: 'PUT', body: { document: encodeLearned(outcome.dance), title: current.title, songVideoIds: current.songVideoId ? [current.songVideoId] : [], autoLinked: true } });
           kept += 1;
         } else {
           const cutsPerMin = outcome.kind === 'done' ? (outcome.dance?.quality?.cutsPerMin ?? 0) : 0;
@@ -786,23 +795,37 @@ export function DanceLearn() {
               rows={3}
               testId="learn-artists-input"
             />
+            <TextInput
+              label={tx('같은 이름의 다른 표기 (한 줄에 한 묶음, = 로 구분. 예: 빅뱅 = BIGBANG)', 'The same name in other spellings (one group a line, separated by =; e.g. 빅뱅 = BIGBANG)')}
+              hint={tx('영문 제목의 안무 영상이 한글 노래방 곡을 찾게 합니다. 가수와 곡 모두 쓸 수 있어요.', 'Lets a dance video titled in Latin letters find a Hangul noraebang song. Singers and songs both work.')}
+              value={aliasDraft}
+              onChange={setAliasText}
+              multiline
+              rows={4}
+              testId="learn-aliases-input"
+            />
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
                 variant="secondary"
-                disabled={artistText === null || artists.saving}
+                disabled={(artistText === null && aliasText === null) || artists.saving}
                 onClick={async () => {
                   const list = artistDraft
                     .split(/[,\n]/)
                     .map((name) => name.trim())
                     .filter(Boolean);
-                  artists.setDraft({ priorityArtists: list });
-                  const ok = await adminApi('/settings/dance.learn', { method: 'PUT', body: { value: { priorityArtists: list } } }).then(
+                  const aliases = aliasDraft
+                    .split('\n')
+                    .map((line) => line.trim())
+                    .filter(Boolean);
+                  artists.setDraft({ priorityArtists: list, nameAliases: aliases });
+                  const ok = await adminApi('/settings/dance.learn', { method: 'PUT', body: { value: { priorityArtists: list, nameAliases: aliases } } }).then(
                     () => true,
                     () => false,
                   );
                   if (ok) {
                     setArtistText(null);
+                    setAliasText(null);
                     await artists.reload();
                     await reloadAuto();
                   } else {
@@ -1041,6 +1064,28 @@ export function DanceLearn() {
                   }}
                   testId="learn-remove"
                 />
+                {(links[item.danceVideoId] ?? []).length > 0 ? (
+                  <ul className="w-full ps-4 text-xs text-muted" data-testid="learn-item-links">
+                    {links[item.danceVideoId]!.map((link) => (
+                      <li key={link.songVideoId} className="flex flex-wrap items-center gap-2" data-testid="learn-link" data-video-id={link.songVideoId}>
+                        <span>
+                          {tx('연결된 노래방 영상', 'Linked noraebang video')}: <span className="font-mono">{link.songVideoId}</span>
+                          {link.title ? ` · ${link.title}` : ''} · {link.auto ? tx('자동 익히기', 'automatic') : tx('운영자 확인', 'confirmed')}
+                        </span>
+                        <ConfirmButton
+                          label={tx('연결 끊기', 'Unlink')}
+                          confirmLabel={tx('정말 끊기', 'Really unlink')}
+                          onConfirm={async () => {
+                            await adminApi(`/dance/learned/${item.danceVideoId}/songs/${link.songVideoId}`, { method: 'DELETE' });
+                            await reloadList();
+                          }}
+                          testId="learn-unlink"
+                        />
+                        <LinkOffset danceVideoId={item.danceVideoId} link={link} onSaved={reloadList} />
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
                 {listing ? (
                   <ul className="w-full ps-4 text-xs text-muted" data-testid="learn-item-listing">
                     {(listing[item.danceVideoId] ?? []).length === 0 ? (
@@ -1072,5 +1117,48 @@ export function DanceLearn() {
         </section>
       </div>
     </Panel>
+  );
+}
+
+
+/**
+ * Where the learned moves start against one linked noraebang video, in seconds: the dance video
+ * and the noraebang video usually differ at the start (an intro). Set once here; a visitor's own
+ * ±shift on the phone is added to it.
+ */
+function LinkOffset({ danceVideoId, link, onSaved }: { danceVideoId: string; link: { songVideoId: string; offsetSec?: number }; onSaved: () => Promise<void> }) {
+  const tx = useTx();
+  const saved = link.offsetSec ?? 0;
+  const [text, setText] = useState(String(saved));
+  const value = Number(text);
+  const valid = text.trim() !== '' && Number.isFinite(value) && Math.abs(value) <= 120;
+  return (
+    <span className="flex items-center gap-1">
+      <label className="flex items-center gap-1">
+        {tx('시간 맞춤(초)', 'Start shift (s)')}
+        <input
+          type="number"
+          step={0.1}
+          min={-120}
+          max={120}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          className="w-20 rounded border border-border bg-surface px-1 text-fg"
+          data-testid="learn-offset"
+        />
+      </label>
+      <Button
+        size="sm"
+        variant="ghost"
+        disabled={!valid || value === saved}
+        onClick={async () => {
+          await adminApi(`/dance/learned/${danceVideoId}/songs/${link.songVideoId}`, { method: 'PUT', body: { offsetSec: value } });
+          await onSaved();
+        }}
+        data-testid="learn-offset-save"
+      >
+        {tx('저장', 'Save')}
+      </Button>
+    </span>
   );
 }

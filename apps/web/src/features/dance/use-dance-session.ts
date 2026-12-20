@@ -115,7 +115,9 @@ export function useDanceSession(active: boolean): DanceSession {
   const learned = useDance((state) => (current && state.info.learned ? state.learned : null));
   // Until the server answered: what a song gets without anything registered or learned.
   const support: DanceSupport = current ? info.support : learnedOnly ? 'none' : 'basic';
-  const shiftSec = useDanceVideo((state) => (videoId && learned ? (state.offsets[pairOf(videoId, learned.sourceVideoId)] ?? 0) : 0));
+  const ownShiftSec = useDanceVideo((state) => (videoId && learned ? (state.offsets[pairOf(videoId, learned.sourceVideoId)] ?? 0) : 0));
+  // The operator's start for this song plus the visitor's own shift on this device.
+  const shiftSec = Math.round((ownShiftSec + (learned ? (info.learnedOffsetSec ?? 0) : 0)) * 100) / 100;
   const timeline = useMemo<DanceTimeline | null>(() => {
     if (!videoId || support === 'none' || learned) return null;
     return choreography ? choreographyTimeline(choreography, difficulty) : practiceTimeline(difficulty);

@@ -18,14 +18,45 @@ const DANCE_WORDS = new Set([
   '안무', '커버', '댄스', '연습', '거울', '모드', '거울모드', '반전', '1인', '풀버전', '버전', '직캠', '고정캠', '원테이크', '튜토리얼', '배우기', '챌린지',
 ]);
 
+/**
+ * Names of one thing written in several ways ("빅뱅", "BIGBANG"; "뱅뱅뱅", "BANG BANG BANG"): a
+ * singer or song written in one script in the dance video's title and in another in the
+ * noraebang video's. Each group is the same name.
+ */
+export type NameAliases = ReadonlyArray<readonly string[]>;
+
+const squashed = (text: string) => tokenize(text).join('');
+
+/** The other spellings of a name, as written in the alias groups ("빅뱅" → "BIGBANG"). */
+function aliasesOf(name: string, aliases: NameAliases): string[] {
+  const key = squashed(name);
+  if (key.length < 2) return [];
+  return aliases.filter((group) => group.some((member) => squashed(member) === key)).flatMap((group) => group.filter((member) => squashed(member) !== key));
+}
+
+/** The aliases written as text ("빅뱅 = BIGBANG"): empty and one-name lines are dropped. */
+export function parseAliasLines(lines: readonly string[]): NameAliases {
+  return lines.map((line) => line.split('=').map((part) => part.trim()).filter((part) => squashed(part).length >= 2)).filter((group) => group.length >= 2);
+}
+
 /** Search words for the catalogue, taken from a dance video's title (at most 8, two letters or more). */
-export function danceTitleWords(title: string): string[] {
+export function danceTitleWords(title: string, aliases: NameAliases = []): string[] {
   const words = tokenize(title).filter((word) => word.length >= 2 && !DANCE_WORDS.has(word) && !/^\d+$/.test(word));
-  return [...new Set(words)].sort((a, b) => b.length - a.length).slice(0, 8);
+  // A name written in the title also names the noraebang video in its other spelling.
+  const titleWords = tokenize(title);
+  const whole = titleWords.join('');
+  const extra = aliases
+    .filter((group) => group.some((member) => found(tokenize(member), titleWords, whole) > 0))
+    .flatMap((group) => group.flatMap((member) => tokenize(member)))
+    .filter((word) => word.length >= 2 && !DANCE_WORDS.has(word));
+  // The title's own words keep their eight places; the other spellings come after (at most four more).
+  const own = [...new Set(words)].sort((a, b) => b.length - a.length).slice(0, 8);
+  const other = [...new Set(extra)].filter((word) => !own.includes(word)).sort((a, b) => b.length - a.length).slice(0, 4);
+  return [...own, ...other];
 }
 
 /** The ways a song or singer may be written: "빅뱅(BIGBANG)" → "빅뱅", "bigbang", the whole. */
-export function nameVariants(name: string): string[][] {
+export function nameVariants(name: string, aliases: NameAliases = []): string[][] {
   const out: string[][] = [];
   const add = (text: string) => {
     const tokens = tokenize(text);
@@ -41,6 +72,8 @@ export function nameVariants(name: string): string[][] {
   // A name written "A / B" or "A, B" (several singers): each one.
   for (const part of outer.split(/[,/&×]| x /i)) add(part);
   if (inner.length === 0) add(name);
+  // The same name in another spelling (D-110 review: 빅뱅 / BIGBANG).
+  for (const known of [...out]) for (const other of aliasesOf(known.join(' '), aliases)) add(other);
   return out;
 }
 
@@ -78,15 +111,15 @@ export interface SongMatchScore {
  * How well a catalogue song matches a dance video's title, or null when it does not. The song's
  * name must appear; a short name (under five letters, such as "OMG") also needs its singer.
  */
-export function scoreSongMatch(danceTitle: string, song: SongMatchInput): SongMatchScore | null {
+export function scoreSongMatch(danceTitle: string, song: SongMatchInput, aliases: NameAliases = []): SongMatchScore | null {
   const words = tokenize(danceTitle);
-  const squashed = normalizeText(danceTitle).replace(/\s+/g, '');
+  const joinedTitle = normalizeText(danceTitle).replace(/\s+/g, '');
   // A name made only of dance words ("Dance", "Cover") is in every title: it alone proves nothing.
-  const hits = nameVariants(song.songTitle).map((variant) => ({ length: found(variant, words, squashed), common: variant.every((token) => DANCE_WORDS.has(token)) }));
+  const hits = nameVariants(song.songTitle, aliases).map((variant) => ({ length: found(variant, words, joinedTitle), common: variant.every((token) => DANCE_WORDS.has(token)) }));
   const title = Math.max(0, ...hits.map((hit) => hit.length));
   if (title === 0) return null;
   const common = hits.every((hit) => hit.length === 0 || hit.common);
-  const artist = nameVariants(song.artist).some((variant) => found(variant, words, squashed) > 0);
+  const artist = nameVariants(song.artist, aliases).some((variant) => found(variant, words, joinedTitle) > 0);
   if (!artist && (title < 5 || common)) return null;
   return { title, artist, score: title + (artist ? 10 : 0) };
 }

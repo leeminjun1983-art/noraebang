@@ -1,10 +1,11 @@
 import { coverageOf, coveredShare, parseChoreography } from '@gk/dance-coach';
+import { parseAliasLines } from '@gk/search';
 import { VIDEO_ID_PATTERN } from '@gk/shared-types';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { ServerContext } from '../context';
 import { featureDisabled, notFound, parseInput } from '../http/helpers';
-import { LEARN_ATTEMPT_REASONS, LEARN_ATTEMPT_STATUSES, SONG_LINKS_MAX, type ChoreographyDetail } from '../services/dance';
+import { LEARN_ATTEMPT_REASONS, LINK_OFFSET_MAX, LEARN_ATTEMPT_STATUSES, SONG_LINKS_MAX, type ChoreographyDetail } from '../services/dance';
 
 const VideoId = z.string().regex(VIDEO_ID_PATTERN, 'invalid video id');
 const ChoreographyId = z.string().regex(/^cho_[0-9a-f]{16}$/, 'invalid choreography id');
@@ -125,14 +126,31 @@ export function registerAdminDanceRoutes(admin: FastifyInstance, ctx: ServerCont
   admin.put('/api/admin/dance/learned/:danceVideoId', { bodyLimit: 2 * 1024 * 1024 }, async (req) => {
     const { danceVideoId } = parseInput(z.object({ danceVideoId: VideoId }), req.params);
     const body = parseInput(
-      z.object({ document: z.unknown(), title: z.string().max(300).optional(), songVideoIds: z.array(VideoId).max(SONG_LINKS_MAX).optional() }),
+      z.object({ document: z.unknown(), title: z.string().max(300).optional(), songVideoIds: z.array(VideoId).max(SONG_LINKS_MAX).optional(), autoLinked: z.boolean().optional() }),
       req.body,
     );
     const saved = await ctx.dance.saveLearned(danceVideoId, body.document, body.title ?? '');
     // D-110: the noraebang songs the operator confirmed for this dance video.
-    const linked = await ctx.dance.linkSongs(danceVideoId, body.songVideoIds ?? []);
+    const linked = await ctx.dance.linkSongs(danceVideoId, body.songVideoIds ?? [], body.autoLinked === true);
     await ctx.settings.recordAudit(actor, 'dance.learn', danceVideoId, { after: { title: saved.title, seconds: saved.seconds, coverage: saved.coverage, songVideoIds: body.songVideoIds ?? [] } });
     return { ...saved, linked };
+  });
+
+  // The links kept between learned dance videos and noraebang videos, and cutting a wrong one.
+  admin.get('/api/admin/dance/learned-links', async () => ({ links: await ctx.dance.songLinks() }));
+  admin.delete('/api/admin/dance/learned/:danceVideoId/songs/:songVideoId', async (req) => {
+    const { danceVideoId, songVideoId } = parseInput(z.object({ danceVideoId: VideoId, songVideoId: VideoId }), req.params);
+    if (!(await ctx.dance.unlinkSong(danceVideoId, songVideoId))) throw notFound('No such link');
+    await ctx.settings.recordAudit(actor, 'dance.unlink', danceVideoId, { note: songVideoId });
+    return { ok: true };
+  });
+
+  admin.put('/api/admin/dance/learned/:danceVideoId/songs/:songVideoId', async (req) => {
+    const { danceVideoId, songVideoId } = parseInput(z.object({ danceVideoId: VideoId, songVideoId: VideoId }), req.params);
+    const body = parseInput(z.object({ offsetSec: z.number().min(-LINK_OFFSET_MAX).max(LINK_OFFSET_MAX) }), req.body);
+    if (!(await ctx.dance.setLinkOffset(danceVideoId, songVideoId, body.offsetSec))) throw notFound('No such link');
+    await ctx.settings.recordAudit(actor, 'dance.offset', danceVideoId, { after: { songVideoId, offsetSec: body.offsetSec } });
+    return { ok: true };
   });
 
   // D-110: which noraebang song a dance video dances, read from its title (one provider call).
@@ -140,7 +158,8 @@ export function registerAdminDanceRoutes(admin: FastifyInstance, ctx: ServerCont
     const { danceVideoId } = parseInput(z.object({ danceVideoId: VideoId }), req.query);
     const lookup = await ctx.search.video(danceVideoId, null);
     const title = lookup.video.title;
-    return { danceVideoId, title, known: lookup.known, songs: title ? await ctx.dance.songsForDance(title) : [] };
+    const learn = await ctx.settings.get('dance.learn');
+    return { danceVideoId, title, known: lookup.known, songs: title ? await ctx.dance.songsForDance(title, 5, parseAliasLines(learn.nameAliases)) : [] };
   });
 
   // Automatic learning (D-102): what to learn next, looking up dance videos, what was not kept.

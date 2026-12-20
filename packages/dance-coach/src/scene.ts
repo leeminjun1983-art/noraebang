@@ -60,7 +60,10 @@ export function contentChange(a: Uint8Array, b: Uint8Array, width: number): { av
   const counts = new Float64Array(GRID_X * GRID_Y);
   let total = 0;
   for (let p = 0; p < pixels; p += 1) {
-    const change = (Math.abs(a[p * 3]! - b[p * 3]!) + Math.abs(a[p * 3 + 1]! - b[p * 3 + 1]!) + Math.abs(a[p * 3 + 2]! - b[p * 3 + 2]!)) / 3;
+    // Hue goes round (179 and 0 are neighbours), and counts little where the colour is nearly grey or nearly black.
+    const hueGap = Math.abs(a[p * 3]! - b[p * 3]!);
+    const hue = Math.min(hueGap, 180 - hueGap) * Math.min(1, Math.min(a[p * 3 + 1]!, b[p * 3 + 1]!) / 32) * Math.min(1, Math.min(a[p * 3 + 2]!, b[p * 3 + 2]!) / 32);
+    const change = (hue + Math.abs(a[p * 3 + 1]! - b[p * 3 + 1]!) + Math.abs(a[p * 3 + 2]! - b[p * 3 + 2]!)) / 3;
     total += change;
     const cx = Math.min(GRID_X - 1, Math.floor(((p % width) / width) * GRID_X));
     const cy = Math.min(GRID_Y - 1, Math.floor((Math.floor(p / width) / Math.max(1, height)) * GRID_Y));

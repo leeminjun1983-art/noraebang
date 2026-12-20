@@ -286,6 +286,8 @@ const BACKUP_PLACES: readonly CSSProperties[] = [
 ] as unknown as CSSProperties[];
 
 const ignoreNotice = () => undefined;
+/** How many characters beside the coach are drawn in 3D (the rest in 2D): at most three WebGL views in all. */
+const MAX_BACKUP_3D = 2;
 
 export function DancePanel({ compact = false, className }: { compact?: boolean; className?: string }) {
   const t = useT();
@@ -423,7 +425,8 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
                   backup
                   spec={spec}
                   mirror={prefs.mirror}
-                  prefer3d={danceConfig.prefer3d}
+                  // Each 3D view is a WebGL context of its own: only the coach and the first pair are 3D.
+                  prefer3d={danceConfig.prefer3d && index < MAX_BACKUP_3D}
                   frame={session.frame}
                   skinId={skinId}
                   onNotice={ignoreNotice}
