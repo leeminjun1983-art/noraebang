@@ -52,7 +52,7 @@ export interface InboxIntake {
 
 /** At most this many links in one paste, and videos read from a channel when it is registered. */
 export const INBOX_PASTE_MAX = 50;
-export const CHANNEL_FIRST_READ = 200;
+export const CHANNEL_FIRST_READ = 500;
 /** A registered channel is read again after this long (its newest videos only). */
 const CHANNEL_RECHECK_MS = 20 * 3_600_000;
 const CHANNEL_DAILY_READ = 50;

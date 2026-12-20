@@ -44,6 +44,9 @@ export const LM = {
   pinkyR: 18,
   indexL: 19,
   indexR: 20,
+  // The feet (D-114): the tip of the foot (the big toe).
+  footL: 31,
+  footR: 32,
 } as const;
 
 const RIG_LANDMARKS: ReadonlyArray<readonly [index: number, joint: Joint]> = [
@@ -64,6 +67,8 @@ const RIG_LANDMARKS: ReadonlyArray<readonly [index: number, joint: Joint]> = [
   [LM.indexL, 'handL'],
   [LM.pinkyR, 'handR'],
   [LM.indexR, 'handR'],
+  [LM.footL, 'toeL'],
+  [LM.footR, 'toeR'],
 ];
 
 /** Read what an estimator returned: a full set of finite points, or null. */

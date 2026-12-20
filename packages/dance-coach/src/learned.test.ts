@@ -102,6 +102,33 @@ describe('M12 learning choreography from a dance video [F-M12-15]', () => {
     }
   });
 
+  it('reads which way the feet point: turned out, pointed down, pulled up [F-M12-28]', () => {
+    for (const pose of [
+      { ...STANCE, footTurnL: 45, footPointL: 0, footTurnR: 30, footPointR: 50, legLiftR: 30, kneeR: 20 },
+      { ...STANCE, legSpreadL: 25, footPointL: 45, footTurnR: -20, footPointR: -20 },
+    ] as Pose[]) {
+      const fitted = fitPose(pointsOf(pose), { aspect: ASPECT })!;
+      const j = solvePose(fitted).joints;
+      const t = solvePose(pose).joints;
+      for (const side of ['L', 'R'] as const) {
+        const angle = (joints: typeof j) => Math.atan2(joints[`toe${side}`][1] - joints[`ankle${side}`][1], joints[`toe${side}`][0] - joints[`ankle${side}`][0]);
+        const shown = (joints: typeof j) => Math.hypot(joints[`toe${side}`][0] - joints[`ankle${side}`][0], joints[`toe${side}`][1] - joints[`ankle${side}`][1]);
+        let d = Math.abs(angle(j) - angle(t)) * (180 / Math.PI);
+        if (d > 180) d = 360 - d;
+        // A foot pointing at the camera shows short and its direction says little: only a foot that shows is compared.
+        if (shown(t) > 0.03) expect(d).toBeLessThan(15);
+      }
+    }
+  });
+
+  it('a pointed foot stands on its toes; with the feet at 0 the body stands as before', () => {
+    const flat = solvePose(STANCE).joints;
+    expect(Math.min(flat.toeL[1], flat.toeR[1])).toBeGreaterThan(0.03);
+    const toes = solvePose({ ...STANCE, footPointL: 70, footPointR: 70 }).joints;
+    expect(Math.min(toes.toeL[1], toes.toeR[1])).toBeCloseTo(0, 5);
+    expect(toes.ankleL[1]).toBeGreaterThan(flat.ankleL[1] + 0.05);
+  });
+
   it('reads choreography stored before the rig had wrists: what it does not name stays as in the stance', () => {
     const recorder = new DanceRecorder();
     for (let i = 0; i < 20; i += 1) recorder.add(i / LEARNED_FPS, [pointsOf(STANCE)], ASPECT);

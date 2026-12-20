@@ -25,7 +25,10 @@ export function smallPicture(source: HTMLCanvasElement): Uint8ClampedArray | nul
 const BONES: ReadonlyArray<readonly [Joint, Joint]> = [
   ['pelvis', 'chest'], ['chest', 'neck'], ['neck', 'head'],
   ['shoulderL', 'shoulderR'], ['shoulderL', 'elbowL'], ['elbowL', 'wristL'], ['shoulderR', 'elbowR'], ['elbowR', 'wristR'],
+  // D-114: the hands and the feet, so the operator sees that they are read too.
+  ['wristL', 'handL'], ['wristR', 'handR'],
   ['hipL', 'hipR'], ['hipL', 'kneeL'], ['kneeL', 'ankleL'], ['hipR', 'kneeR'], ['kneeR', 'ankleR'],
+  ['ankleL', 'toeL'], ['ankleR', 'toeR'],
 ];
 
 export function drawPose(canvas: HTMLCanvasElement | null, pose: Pose | null): void {
@@ -36,8 +39,9 @@ export function drawPose(canvas: HTMLCanvasElement | null, pose: Pose | null): v
   if (!pose) return;
   const joints = solvePose(pose).joints;
   const scale = canvas.height * 0.85;
-  // Seen from the front: the coach's left is on the viewer's right.
-  const at = (joint: Joint): [number, number] => [canvas.width / 2 + joints[joint][0] * scale, canvas.height * 0.95 - joints[joint][1] * scale];
+  // Seen from the front and a little from above (D-114: so feet pointing at the viewer still show):
+  // the coach's left is on the viewer's right.
+  const at = (joint: Joint): [number, number] => [canvas.width / 2 + joints[joint][0] * scale, canvas.height * 0.95 - (joints[joint][1] - joints[joint][2] * 0.3) * scale];
   context.strokeStyle = style.color;
   context.lineWidth = 4;
   context.lineCap = 'round';

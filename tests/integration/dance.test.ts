@@ -682,6 +682,27 @@ describe('M12 automatic learning: what to learn next (D-102)', () => {
   });
 });
 
+describe('M12 scanning a song\'s dance videos one after another (D-114)', () => {
+  it('[F-M12-28] the operator gets every dance video of a song, one person dancing first; asked again nothing more is searched', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    const first = await admin({ method: 'GET', url: '/api/admin/dance/song-videos?videoId=fxdancekar1' });
+    expect(first.statusCode, first.body).toBe(200);
+    const answer = first.json() as { candidates: Array<{ videoId: string; solo: boolean }>; busy: boolean };
+    expect(answer.busy).toBe(false);
+    expect(answer.candidates.map((c) => [c.videoId, c.solo])).toEqual([
+      ['fxdancecov1', true],
+      ['ERR150dance', false],
+      ['fxdancepr01', false],
+    ]);
+    const spent = s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id);
+    const again = (await admin({ method: 'GET', url: '/api/admin/dance/song-videos?videoId=fxdancekar1' })).json() as { candidates: unknown[] };
+    expect(again.candidates).toHaveLength(3);
+    expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id)).toBe(spent);
+    expect((await admin({ method: 'GET', url: '/api/admin/dance/song-videos?videoId=bad' })).statusCode).toBe(400);
+  });
+});
+
 describe('M12 automatic learning: one dancer first (D-107)', () => {
   it('[F-M12-20] before a song is learned, one person dancing it is looked for too; the queue offers every video of the song', async () => {
     const s = await start();
