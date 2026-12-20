@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DANCE_VIDEO_CANDIDATES, cameraRank, danceInboxSkip, danceSoloQuery, danceVideoQuery, pickDanceVideos } from './dance-videos';
+import { DANCE_VIDEO_CANDIDATES, cameraRank, danceInboxSkip, danceTitle, groupTitle, danceSoloQuery, danceVideoQuery, pickDanceVideos } from './dance-videos';
 import type { RawVideo } from './types';
 
 const video = (videoId: string, title: string, extra: Partial<RawVideo> = {}): RawVideo => ({
@@ -160,5 +160,21 @@ describe('D-113 pasted or channel dance videos', () => {
     expect(danceInboxSkip(video('a', 'Starlit Steps', { durationSec: null }))).toBeNull();
     expect(danceInboxSkip(video('a', 'Starlit Steps', { live: true }))).toBe('live');
     expect(danceInboxSkip(video('a', 'Starlit Steps', { embeddable: false }))).toBe('not_embeddable');
+  });
+
+  it('[F-M12-31] D-117: groups, stages and music videos are left out before anything is played; one person is kept', () => {
+    for (const title of ['Starlit Steps dance cover by team MAD', '5인 커버 Starlit Steps', 'Starlit Steps 4명 안무 커버', 'Starlit Steps cover | crew X', '단체 커버 Starlit Steps', 'Starlit Steps (2 people)']) {
+      expect(groupTitle(title), title).toBe(true);
+      expect(danceInboxSkip(video('a', title)), title).toBe('group');
+    }
+    for (const title of ['Starlit Steps 1인 안무 커버', 'Starlit Steps dance cover by Mina', 'Starlit Steps 2023 dance cover', 'Starlit Steps | 1인 커버', 'Starlit Steps 4K dance']) {
+      expect(groupTitle(title), title).toBe(false);
+      expect(danceInboxSkip(video('a', title)), title).toBeNull();
+    }
+    expect(danceInboxSkip(video('a', 'Starlit Steps 교차편집 stage mix'))).toBe('moving_camera');
+    expect(danceInboxSkip(video('a', 'Starlit Steps @인기가요'))).toBe('moving_camera');
+    expect(danceInboxSkip(video('a', 'Starlit Steps', { durationSec: 11 * 60 }))).toBe('too_long');
+    expect(danceTitle('Starlit Steps | Mina')).toBe(false);
+    expect(danceTitle('Starlit Steps 커버')).toBe(true);
   });
 });

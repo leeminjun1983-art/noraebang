@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { STANCE, mirrorPose, type Pose } from './rig';
 import { LEARNED_FPS, type LearnedDance } from './learned';
-import { COMPARE_LIMITS, compareLearned, mergeLearned } from './compare';
+import { COMPARE_LIMITS, combineReadings, compareLearned, mergeLearned } from './compare';
+import { jitterOf } from './learned';
+import { learnedScore } from './quality';
 
 /** A dance of `seconds`: arms and a knee moving in a pattern that does not repeat (so only one offset fits). */
 const poseAt = (t: number, noise = 0, leftOnly = false): Pose => ({
@@ -71,5 +73,36 @@ describe('D-116 the same dance learned from two videos [F-M12-30]', () => {
     expect(kept.dance.frames[50]!.headTurn).toBe(0);
     // Different dances are not merged.
     expect(mergeLearned(base, dance('DIFFdance02', 2, 60, (t) => poseAt(t * 1.7 + 11)))).toBeNull();
+  });
+});
+
+describe('D-117 the same video scanned again, slower, made into one reading [F-M12-31]', () => {
+  /** Readings of one video with their own misreadings: a deterministic wobble and a different stretch missed. */
+  const reading = (seed: number) => {
+    const frames = Array.from({ length: 60 * LEARNED_FPS }, (_, i) => {
+      if (i % 10 === seed) return null;
+      const wobble = 20 * Math.sin(i * (1.7 + seed * 0.37) + seed);
+      return { ...poseAt(i / LEARNED_FPS), armRaiseL: poseAt(i / LEARNED_FPS).armRaiseL + wobble, kneeR: poseAt(i / LEARNED_FPS).kneeR - wobble };
+    });
+    return { version: 1 as const, fps: LEARNED_FPS, startSec: 0, sourceVideoId: 'SAMEvideo01', frames, quality: { jitter: Math.round(jitterOf(frames) * 10) / 10, switchesPerMin: 0, unclear: 0.1, grouped: 0, dropped: 0.05, cutsPerMin: seed === 2 ? 1 : 0 } };
+  };
+
+  it('scores higher than every reading on its own: less jitter, frames filled; cuts the fewest counted', () => {
+    const readings = [reading(0), reading(1), reading(2)];
+    const scores = readings.map((r) => learnedScore(r)!.score);
+    const combined = combineReadings(readings)!;
+    expect(combined.used).toBe(3);
+    expect(combined.dance.sourceVideoId).toBe('SAMEvideo01');
+    expect(combined.dance.quality!.jitter).toBeLessThan(Math.min(...readings.map((r) => r.quality.jitter)));
+    expect(combined.dance.quality!.cutsPerMin).toBe(0);
+    expect(combined.dance.quality!.unclear).toBe(0.1);
+    expect(combined.dance.frames.filter(Boolean).length).toBeGreaterThan(readings[0]!.frames.filter(Boolean).length);
+    expect(learnedScore(combined.dance)!.score).toBeGreaterThan(Math.max(...scores));
+  });
+
+  it('a reading of another dance is not merged in; nothing usable gives null', () => {
+    const other = { ...reading(1), frames: reading(1).frames.map((pose, i) => (pose ? poseAt(i / LEARNED_FPS * 1.7 + 11) : null)) };
+    expect(combineReadings([reading(0), other])!.used).toBe(1);
+    expect(combineReadings([{ ...reading(0), frames: [null, null] }])).toBeNull();
   });
 });

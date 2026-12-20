@@ -486,6 +486,23 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE learned_choreography ADD COLUMN IF NOT EXISTS channel_id text NOT NULL DEFAULT '';
     `,
   },
+  {
+    // D-117: the automatic learning looks only for one person dancing a song (one search); the
+    // practice video that visitors see beside the song is then still to be looked for.
+    id: '023_dance_solo_first',
+    sql: `
+      ALTER TABLE dance_video_links ADD COLUMN IF NOT EXISTS practice_searched boolean NOT NULL DEFAULT true;
+      -- Songs the automatic learning looked for, per quota day (kept across restarts: the server sleeps).
+      CREATE TABLE IF NOT EXISTS dance_auto_usage (
+        day text PRIMARY KEY,
+        songs integer NOT NULL DEFAULT 0
+      );
+      -- D-117: finding one person dancing the sung songs is on by default now (the operator asked
+      -- for it); a value saved while it was off by default is switched on once.
+      UPDATE settings SET value = jsonb_set(value, '{searchSungSongs}', 'true'::jsonb), updated_at = now(), updated_by = 'migration'
+       WHERE key = 'dance.learn' AND jsonb_typeof(value) = 'object';
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

@@ -95,3 +95,21 @@ export function upgradeText(tx: Tx, upgrade: LearnedUpgradeView): string {
       return '';
   }
 }
+
+/** D-113, D-117 — why a pasted or channel dance video was left out. */
+export const inboxSkipText = (tx: Tx, reason: string): string => {
+  const texts: Record<string, [string, string]> = {
+    unsuited: ['튜토리얼·느리게·리액션·쇼츠 등', 'Tutorial, slowed, reaction, short ...'],
+    mirrored: ['거울모드(좌우 반전)', 'Mirrored'],
+    too_short: ['1분보다 짧음', 'Shorter than a minute'],
+    too_long: ['10분보다 김', 'Longer than 10 minutes'],
+    live: ['라이브 방송', 'Live stream'],
+    not_embeddable: ['다른 사이트에서 재생 금지', 'Not playable outside YouTube'],
+    group: ['여러 명(팀·단체 커버)', 'Several dancers (team, group cover)'],
+    moving_camera: ['무대·뮤직비디오·교차편집', 'Stage, music video or stage mix'],
+    not_dance: ['안무 영상이 아님(채널의 다른 영상)', "Not a dance video (the channel's other uploads)"],
+    operator: ['운영자가 뺌', 'Left out by the operator'],
+  };
+  const text = texts[reason];
+  return text ? tx(text[0], text[1]) : reason;
+};

@@ -153,20 +153,19 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     let found = 0;
     let busy = false;
     for (const videoId of notLookedUp.slice(0, body.count)) {
-      // The same search and limits as a visitor's dance video (D-095): at most 20 new songs a day.
-      const answer = await ctx.danceVideo.forVideo(videoId, null).catch(() => ({ candidates: [], reason: 'unavailable' as const }));
-      if (answer.reason === 'busy') {
+      // D-117: one person dancing the song is the only search (100 units a song), within the
+      // operator's number of songs a day.
+      if (!(await ctx.danceVideo.admitAutoSong(learn.autoFindSongsPerDay))) {
         busy = true;
         break;
       }
-      // D-107: then one person dancing the song (covers), once per song.
-      const solo = await ctx.danceVideo.addSolo(videoId).catch(() => 'unavailable' as const);
+      const solo = await ctx.danceVideo.findSolo(videoId).catch(() => 'unavailable' as const);
       if (solo === 'busy') {
         busy = true;
         break;
       }
       looked += 1;
-      if (answer.candidates.length > 0 || solo === 'added') found += 1;
+      if (solo === 'added') found += 1;
     }
     return { looked, found, busy, left: Math.max(0, notLookedUp.length - looked) };
   });

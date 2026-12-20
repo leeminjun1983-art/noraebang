@@ -1,5 +1,6 @@
 import { DOFS, mirrorPose, type Dof, type Pose } from './rig';
-import type { LearnedDance } from './learned';
+import { jitterOf, type LearnedDance, type LearnedQuality } from './learned';
+import { learnedScore } from './quality';
 
 /**
  * D-116 — the same song's choreography learned from two dance videos (another dancer, another
@@ -172,12 +173,18 @@ export function compareLearned(base: LearnedDance, other: LearnedDance): Learned
  * song stays checked). Where both saw the dancer and agree, the two are averaged; where they do not,
  * the base is kept; where only the other saw the dancer, its frame is used. Null when they do not agree.
  */
-export function mergeLearned(base: LearnedDance, other: LearnedDance, comparison: LearnedComparison = compareLearned(base, other)): { dance: LearnedDance; averaged: number; filled: number } | null {
+export function mergeLearned(
+  base: LearnedDance,
+  other: LearnedDance,
+  comparison: LearnedComparison = compareLearned(base, other),
+  /** D-117: how far a frame may shift, in seconds (0 for two scans of the same video). */
+  localSec: number = COMPARE_LIMITS.localSec,
+): { dance: LearnedDance; averaged: number; filled: number } | null {
   if (!comparison.agree) return null;
   const fps = base.fps;
   const frames = comparison.mirrored ? other.frames.map((pose) => (pose ? mirrorPose(pose) : null)) : other.frames;
   const offsetFrames = Math.round(comparison.offsetSec * fps);
-  const local = Math.round(COMPARE_LIMITS.localSec * fps);
+  const local = Math.round(localSec * fps);
   const matched = matchFrames(base, frames, other.startSec, fps, offsetFrames, local);
   const shift = Math.round((base.startSec - other.startSec) * fps) + offsetFrames;
   let averaged = 0;
@@ -208,4 +215,53 @@ export function mergeLearned(base: LearnedDance, other: LearnedDance, comparison
     return out as Pose;
   });
   return { dance: { ...base, frames: merged }, averaged, filled };
+}
+
+/** D-117: readings of the same video this far apart in time are not the same playing (seconds). */
+const SAME_VIDEO_OFFSET_SEC = 0.5;
+
+/**
+ * D-117 — several scans of the same dance video (scanned again, slower, when the first scored under
+ * 95) made into one: the best-scoring reading is the base and every other one that agrees with it
+ * (same time, not mirrored) is merged in (mergeLearned: averaged where close, filling what the base
+ * missed). The quality figures of the result: the jitter is measured again on the merged moves;
+ * misreadings (unclear, dropped, other dancer, read from several) are the average of the readings
+ * used; camera cuts, a property of the video, the fewest any reading counted.
+ * `used`: how many readings went into it.
+ */
+export function combineReadings(readings: readonly LearnedDance[]): { dance: LearnedDance; used: number } | null {
+  const scored = readings
+    .filter((reading) => reading.frames.some((pose) => pose !== null))
+    .map((reading) => ({ reading, score: learnedScore(reading)?.score ?? -1 }))
+    .sort((a, b) => b.score - a.score);
+  if (scored.length === 0) return null;
+  let base = scored[0]!.reading;
+  const used: LearnedDance[] = [base];
+  for (const { reading } of scored.slice(1)) {
+    const comparison = compareLearned(base, reading);
+    if (!comparison.agree || comparison.mirrored || Math.abs(comparison.offsetSec) > SAME_VIDEO_OFFSET_SEC) continue;
+    // The same video played again: a frame is the same moment in both, nothing to shift.
+    const merged = mergeLearned(base, reading, comparison, 0);
+    if (!merged) continue;
+    base = merged.dance;
+    used.push(reading);
+  }
+  if (used.length === 1) return { dance: base, used: 1 };
+  const qualities = used.map((reading) => reading.quality).filter((quality): quality is LearnedQuality => quality !== undefined);
+  if (qualities.length === 0) return { dance: base, used: used.length };
+  const mean = (pick: (quality: LearnedQuality) => number | undefined): number | undefined => {
+    const values = qualities.map(pick).filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
+    return values.length > 0 ? values.reduce((sum, value) => sum + value, 0) / values.length : undefined;
+  };
+  const round = (value: number, places: number) => Math.round(value * 10 ** places) / 10 ** places;
+  const cuts = qualities.map((quality) => quality.cutsPerMin).filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
+  const quality: LearnedQuality = {
+    jitter: Math.round(jitterOf(base.frames) * 10) / 10,
+    switchesPerMin: round(mean((q) => q.switchesPerMin) ?? 0, 1),
+    unclear: round(mean((q) => q.unclear) ?? 0, 3),
+    grouped: mean((q) => q.grouped) === undefined ? undefined : round(mean((q) => q.grouped)!, 3),
+    dropped: mean((q) => q.dropped) === undefined ? undefined : round(mean((q) => q.dropped)!, 3),
+    cutsPerMin: cuts.length > 0 ? Math.min(...cuts) : undefined,
+  };
+  return { dance: { ...base, quality }, used: used.length };
 }
