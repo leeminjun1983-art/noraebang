@@ -52,6 +52,12 @@ const setSetting = async (s: TestServer, key: string, value: unknown) => {
   const admin = await s.admin();
   return admin({ method: 'PUT', url: `/api/admin/settings/${key}`, payload: { value } });
 };
+/** D-113: the operator links a noraebang video to what was learned and checks its start: only then do visitors see it. */
+const publish = async (s: TestServer, dance: string, song: string) => {
+  const admin = await s.admin();
+  expect((await admin({ method: 'POST', url: `/api/admin/dance/learned/${dance}/songs`, payload: { songVideoId: song } })).statusCode).toBe(200);
+  expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}/songs/${song}`, payload: { timingConfirmed: true } })).statusCode).toBe(200);
+};
 
 describe('M12 dance coach API', () => {
   it('[F-M12-08] every song gets the practice routine until choreography is registered for it (when not "learned only")', async () => {
@@ -288,7 +294,7 @@ describe('M12 choreography learned from a dance video (D-100, D-101)', () => {
     expect((await learnedOf(s, OTHER_VIDEO)).statusCode).toBe(404);
   });
 
-  it('[F-M12-15] every noraebang video that found the dance video uses what was learned from it, without a new search (D-101)', async () => {
+  it('[F-M12-15] a noraebang video uses what was learned from its dance video once the operator checked its start, without a new search (D-101, D-113)', async () => {
     const s = await start();
     const admin = await s.admin();
     // The song's noraebang video finds its dance videos (D-095).
@@ -299,6 +305,9 @@ describe('M12 choreography learned from a dance video (D-100, D-101)', () => {
 
     const dance = candidates[0]!.videoId;
     expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}`, payload: { document: learned(dance) } })).statusCode).toBe(200);
+    // D-113: found by the search, but nobody checked where the moves start: not shown yet.
+    expect((await learnedOf(s, 'fxdancekar1')).statusCode).toBe(404);
+    await publish(s, dance, 'fxdancekar1');
     const units = s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id);
     const read = await learnedOf(s, 'fxdancekar1');
     expect(read.statusCode).toBe(200);
@@ -322,6 +331,8 @@ describe('M12 choreography learned from a dance video (D-100, D-101)', () => {
     const dance = (found.json() as { candidates: Array<{ videoId: string }> }).candidates[0]!.videoId;
     expect((await songs(`fxdancekar1,${VIDEO},${dance}`)).json()).toEqual({ ids: [] });
     expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}`, payload: { document: learned(dance) } })).statusCode).toBe(200);
+    expect((await songs('fxdancekar1')).json()).toEqual({ ids: [] });
+    await publish(s, dance, 'fxdancekar1');
     const units = s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id);
     const info = await danceOf(s, 'fxdancekar1');
     expect(info.body).toEqual({ support: 'full', choreography: null, learned: true, learnedOffsetSec: 0 });
@@ -382,6 +393,9 @@ describe('M12 choreography learned from a dance video (D-100, D-101)', () => {
       return admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}`, payload: { document: encodeLearned(recorder.finish(dance)!) } });
     };
     for (const dance of ['danceHype01', 'danceGone01', 'danceDitt01']) expect((await learn(dance)).statusCode).toBe(200);
+    // D-113: shown to visitors once the operator checked the start of each found pair.
+    expect((await list()).songs).toEqual([]);
+    for (const [song, dance] of [['songKY00001', 'danceHype01'], ['songTJ00001', 'danceHype01'], ['songKY00005', 'danceDitt01'], ['songKY00003', 'danceGone01']] as const) await publish(s, dance, song);
 
     const units = s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id);
     const shown = await list();
@@ -404,6 +418,7 @@ describe('M12 choreography learned from a dance video (D-100, D-101)', () => {
     await listed('songKY00008', 'UCky|gone2|singer', 'standard', 'gone');
     await linked('songKY00007', 'danceGone01');
     await linked('notListed01', 'danceGone01');
+    await publish(s, 'danceGone01', 'songKY00007');
     const listing = (await admin({ method: 'GET', url: '/api/admin/dance/learned-listing' })).json() as { listing: Record<string, Array<{ songVideoId: string; reason: string; standardVideoId: string | null }>> };
     expect(listing.listing.danceDitt01).toEqual([{ songVideoId: 'songKY00005', version: 'no_melody', standardVideoId: 'songKY00002', reason: 'standard_shown' }]);
     expect(listing.listing.danceGone01).toEqual([
@@ -465,6 +480,9 @@ describe('M12 choreography learned from a dance video (D-100, D-101)', () => {
     const saved = await admin({ method: 'PUT', url: '/api/admin/dance/learned/fxdancecov1', payload: { document: learned('fxdancecov1'), title: body.title, songVideoIds: ['songKY00001', 'songTJ00001'] } });
     expect(saved.statusCode).toBe(200);
     expect(saved.json()).toMatchObject({ linked: 2 });
+    // D-113: shown once the operator checked the start against each linked video.
+    expect((await learnedOf(s, 'songKY00001')).statusCode).toBe(404);
+    for (const song of ['songKY00001', 'songTJ00001']) await admin({ method: 'PUT', url: `/api/admin/dance/learned/fxdancecov1/songs/${song}`, payload: { timingConfirmed: true } });
     for (const id of ['songKY00001', 'songKY00002', 'songTJ00001']) expect(((await learnedOf(s, id)).json() as { sourceVideoId: string }).sourceVideoId).toBe('fxdancecov1');
     expect((await learnedOf(s, 'songKY00003')).statusCode).toBe(404);
     expect((await s.app.inject({ method: 'GET', url: '/api/dance/learned-songs?ids=songKY00002,songKY00003' })).json()).toEqual({ ids: ['songKY00002'] });
@@ -504,6 +522,7 @@ describe('M12 learned links outlive the search results; unlinking; the start of 
     const dance = (await candidatesOf(s, 'fxdancekar1'))[0]!.videoId;
     // What the automatic learning saves: the noraebang video that found the dance video, as an automatic link.
     expect((await dancePut(admin, dance, { songVideoIds: ['fxdancekar1'], autoLinked: true })).json()).toMatchObject({ linked: 1 });
+    await admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}/songs/fxdancekar1`, payload: { timingConfirmed: true } });
     await s.db.query("UPDATE dance_video_links SET looked_up_at = now() - interval '30 days'");
     expect(await s.ctx.danceVideo.prune()).toBe(1);
     expect(((await s.app.inject({ method: 'GET', url: '/api/dance?videoId=fxdancekar1' })).json() as { learned: boolean }).learned).toBe(true);
@@ -536,6 +555,7 @@ describe('M12 learned links outlive the search results; unlinking; the start of 
     const admin = await s.admin();
     const dance = 'fxdancecov1';
     await dancePut(admin, dance, { songVideoIds: ['songKY00001', 'songTJ00001'] });
+    for (const song of ['songKY00001', 'songTJ00001']) await admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}/songs/${song}`, payload: { timingConfirmed: true } });
     expect((await s.app.inject({ method: 'GET', url: '/api/dance/learned?videoId=songKY00001' })).statusCode).toBe(200);
     expect((await admin({ method: 'DELETE', url: `/api/admin/dance/learned/${dance}/songs/songKY00001` })).statusCode).toBe(200);
     expect((await s.app.inject({ method: 'GET', url: '/api/dance/learned?videoId=songKY00001' })).statusCode).toBe(404);
@@ -551,9 +571,16 @@ describe('M12 learned links outlive the search results; unlinking; the start of 
     const dance = 'fxdancecov1';
     await dancePut(admin, dance, { songVideoIds: ['songKY00001'] });
     const offset = (id: string) => s.app.inject({ method: 'GET', url: `/api/dance?videoId=${id}` }).then((r) => (r.json() as { learnedOffsetSec?: number }).learnedOffsetSec);
-    expect(await offset('songKY00001')).toBe(0);
+    // D-113: not shown until the operator checked the start.
+    expect(await offset('songKY00001')).toBeUndefined();
     expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}/songs/songKY00001`, payload: { offsetSec: -3.46 } })).statusCode).toBe(200);
+    expect(await offset('songKY00001')).toBeUndefined();
+    const links = async () => ((await admin({ method: 'GET', url: '/api/admin/dance/learned-links' })).json() as { links: Record<string, Array<{ offsetSec: number; timingConfirmed: boolean }>> }).links[dance]![0];
+    expect(await links()).toMatchObject({ offsetSec: -3.5, timingConfirmed: false });
+    expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}/songs/songKY00001`, payload: { timingConfirmed: true } })).statusCode).toBe(200);
+    expect(await links()).toMatchObject({ offsetSec: -3.5, timingConfirmed: true });
     expect(await offset('songKY00001')).toBe(-3.5);
+    expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}/songs/songKY00001`, payload: {} })).statusCode).toBe(400);
     // The dance video itself and other songs have no shift.
     expect(await offset(dance)).toBe(0);
     for (const bad of [500, 'x', null]) expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}/songs/songKY00001`, payload: { offsetSec: bad } })).statusCode).toBe(400);
@@ -588,6 +615,8 @@ describe('M12 automatic learning: what to learn next (D-102)', () => {
     await sung(s, 'songBBBBB01', 9);
     await sung(s, 'songCCCCC01', 5); // another channel's video of song B: the same dance video
     await sung(s, 'songDDDDD01', 2); // never looked for its dance video
+    // D-113: searching for the dance videos of sung songs is chosen in the settings (off by default).
+    expect((await setSetting(s, 'dance.learn', { searchSungSongs: true })).statusCode).toBe(200);
     await sung(s, 'songEEEEE01', 8); // looked for, nothing found
     await linked(s, 'songAAAAA01', ['danceAAAA01', 'danceAAAA02']);
     await linked(s, 'songBBBBB01', ['danceBBBB01']);
@@ -663,6 +692,9 @@ describe('M12 automatic learning: one dancer first (D-107)', () => {
     expect(found.candidates.map((c) => c.videoId)).toEqual(['ERR150dance', 'fxdancepr01']);
     type Queue = { items: Array<{ songVideoId: string; danceVideoId: string; candidates: Array<{ videoId: string; solo: boolean }> }>; notLookedUp: string[] };
     const queue = async () => (await admin({ method: 'GET', url: '/api/admin/dance/learn-queue' })).json() as Queue;
+    // D-113: off by default, nothing would be searched.
+    expect((await queue()).notLookedUp).toEqual([]);
+    expect((await setSetting(s, 'dance.learn', { searchSungSongs: true })).statusCode).toBe(200);
     // Not offered yet: the search for one dancer comes first.
     expect(await queue()).toEqual({ items: [], notLookedUp: ['fxdancekar1'] });
 
@@ -695,6 +727,7 @@ describe('M12 automatic learning: one dancer first (D-107)', () => {
     const recorder = new DanceRecorder();
     for (let i = 0; i < 20; i += 1) recorder.add(5 + i / LEARNED_FPS, [landmarksFromRig(solvePose({ ...STANCE, armRaiseL: 40 + i * 5 }), { aspect: 16 / 9, scale: 0.5 })], 16 / 9);
     await admin({ method: 'PUT', url: '/api/admin/dance/learned/fxdancecov1', payload: { document: encodeLearned(recorder.finish('fxdancecov1')!) } });
+    await publish(s, 'fxdancecov1', 'fxdancekar1');
     expect((await danceOf(s, 'fxdancekar1')).body.learned).toBe(true);
     expect((await queue()).items).toEqual([]);
   });
@@ -704,7 +737,7 @@ describe('M12 automatic learning: singers learned first (D-103)', () => {
   it('[F-M12-16] songs of the singers set first come first, sung or not, one look-up per song across channels', async () => {
     const s = await start();
     const admin = await s.admin();
-    expect((await admin({ method: 'PUT', url: '/api/admin/settings/dance.learn', payload: { value: { priorityArtists: ['테스트걸즈', 'TESTGIRLS'] } } })).statusCode).toBe(200);
+    expect((await admin({ method: 'PUT', url: '/api/admin/settings/dance.learn', payload: { value: { priorityArtists: ['테스트걸즈', 'TESTGIRLS'], searchSungSongs: true } } })).statusCode).toBe(200);
     const listed = (videoId: string, songKey: string, version = 'standard') =>
       s.db.query(
         `INSERT INTO review_videos (video_id, channel_id, title, added_at, checked_at, version, song_key) VALUES ($1, $2, $3, now(), now(), $4, $5)`,
@@ -744,5 +777,145 @@ describe('M12 automatic learning: singers learned first (D-103)', () => {
     expect(current.value.priorityArtists).toContain('뉴진스');
     expect(current.value.priorityArtists).toContain('IVE');
     expect((await admin({ method: 'PUT', url: '/api/admin/settings/dance.learn', payload: { value: { priorityArtists: ['A'] } } })).statusCode).toBe(400);
+  });
+});
+
+describe('M12 video first: pasted dance videos and dance channels (D-113)', () => {
+  type Intake = { added: number; ready: number; noSong: number; skipped: number; known: number; missing: number };
+  type Inbox = {
+    items: Array<{ danceVideoId: string; source: string; songVideoId: string; songTitle: string; status: string; reason: string }>;
+    channels: Array<{ channelId: string; title: string; counts: Record<string, number> }>;
+  };
+  const catalogue = async (s: TestServer) => {
+    await s.db.query(`INSERT INTO review_channels (channel_id, title, country, added_at) VALUES ('UCky', 'KY 노래방', 'KR', now()), ('UCtj', 'TJ 노래방', 'KR', now())`);
+    const listed = (videoId: string, channel: string, title: string, songKey: string) =>
+      s.db.query(`INSERT INTO review_videos (video_id, channel_id, title, added_at, checked_at, version, song_key) VALUES ($1, $2, $3, now(), now(), 'standard', $4)`, [videoId, channel, title, songKey]);
+    await listed('songKY00001', 'UCky', 'Starlit Steps - Neon Comet (KY.12345) / KY 노래방', 'UCky|starlitsteps|neoncomet');
+    await listed('songTJ00001', 'UCtj', '[TJ노래방] Starlit Steps - Neon Comet / TJ 노래방', 'UCtj|starlitsteps|neoncomet');
+  };
+  const doc = (source: string) => {
+    const recorder = new DanceRecorder();
+    for (let i = 0; i < 20; i += 1) recorder.add(5 + i / LEARNED_FPS, [landmarksFromRig(solvePose({ ...STANCE, armRaiseL: 40 + i * 5 }), { aspect: 16 / 9, scale: 0.5 })], 16 / 9);
+    return encodeLearned(recorder.finish(source)!);
+  };
+
+  it('[F-M12-26] pasted links are matched to their songs, unsuited videos are left out, and they are learned first', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    await catalogue(s);
+    const units = s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id);
+    const text = [
+      'https://www.youtube.com/watch?v=fxdancecov1',
+      'https://youtu.be/fxdancemir1', // mirrored
+      'fxdancetut1', // a slowed, mirrored tutorial
+      'https://www.youtube.com/shorts/fxminaoth01', // a song no noraebang channel has
+      'https://youtu.be/fxdancecov1', // the same again
+      'zzzzzzzzzz1', // not a video
+    ].join('\n');
+    const added = await admin({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text } });
+    expect(added.statusCode, added.body).toBe(200);
+    expect((added.json() as { intake: Intake }).intake).toEqual({ added: 4, ready: 1, noSong: 1, skipped: 2, known: 0, missing: 1 });
+    // One call for the details of all of them.
+    expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id) - units).toBe(1);
+
+    const inbox = async () => (await admin({ method: 'GET', url: '/api/admin/dance/inbox' })).json() as Inbox;
+    const byId = (list: Inbox) => Object.fromEntries(list.items.map((item) => [item.danceVideoId, item]));
+    let items = byId(await inbox());
+    expect(items.fxdancecov1).toMatchObject({ source: 'link', status: 'ready', songVideoId: expect.stringMatching(/^song(KY|TJ)00001$/), songTitle: expect.stringContaining('Starlit Steps') });
+    expect(items.fxdancemir1).toMatchObject({ status: 'skipped', reason: 'mirrored' });
+    expect(items.fxdancetut1).toMatchObject({ status: 'skipped', reason: 'mirrored' });
+    expect(items.fxminaoth01).toMatchObject({ status: 'no_song', songVideoId: '' });
+
+    // Pasted again: nothing new, nothing spent.
+    const again = await admin({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text: 'fxdancecov1 fxdancemir1' } });
+    expect((again.json() as { intake: Intake }).intake).toMatchObject({ added: 0, known: 2 });
+
+    // Learned first, before anything the sung songs found; the song-first search is off by default.
+    const queue = (await admin({ method: 'GET', url: '/api/admin/dance/learn-queue' })).json() as { items: Array<{ danceVideoId: string; songVideoId: string; inbox?: boolean }>; notLookedUp: string[] };
+    expect(queue.items).toEqual([expect.objectContaining({ danceVideoId: 'fxdancecov1', songVideoId: items.fxdancecov1!.songVideoId, inbox: true })]);
+    expect(queue.notLookedUp).toEqual([]);
+
+    // The operator names the song of the unmatched one, or leaves a video out.
+    expect((await admin({ method: 'PUT', url: '/api/admin/dance/inbox/fxminaoth01', payload: { songVideoId: 'songKY00001' } })).statusCode).toBe(200);
+    expect((await admin({ method: 'PUT', url: '/api/admin/dance/inbox/fxminaoth01', payload: { songVideoId: 'bad' } })).statusCode).toBe(400);
+    items = byId(await inbox());
+    expect(items.fxminaoth01).toMatchObject({ status: 'ready', songVideoId: 'songKY00001' });
+    expect((await admin({ method: 'PUT', url: '/api/admin/dance/inbox/fxminaoth01', payload: { skip: true } })).statusCode).toBe(200);
+    expect(byId(await inbox()).fxminaoth01).toMatchObject({ status: 'skipped', reason: 'operator' });
+    expect((await admin({ method: 'PUT', url: '/api/admin/dance/inbox/notInInbox1', payload: { skip: true } })).statusCode).toBe(404);
+
+    // Learned (as the automatic learning saves it): it leaves the inbox and waits for its start to be checked.
+    const song = items.fxdancecov1!.songVideoId;
+    await admin({ method: 'PUT', url: '/api/admin/dance/learned/fxdancecov1', payload: { document: doc('fxdancecov1'), title: 'Cover', songVideoIds: [song], autoLinked: true } });
+    expect(byId(await inbox()).fxdancecov1).toBeUndefined();
+    expect((await s.app.inject({ method: 'GET', url: `/api/dance/learned?videoId=${song}` })).statusCode).toBe(404);
+    expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/fxdancecov1/songs/${song}`, payload: { timingConfirmed: true } })).statusCode).toBe(200);
+    expect((await s.app.inject({ method: 'GET', url: `/api/dance/learned?videoId=${song}` })).statusCode).toBe(200);
+
+    // Bad input; only the operator.
+    expect((await admin({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text: 'no links here' } })).statusCode).toBe(400);
+    const many = Array.from({ length: 51 }, (_, i) => `vid${String(i).padStart(8, '0')}`).join('\n');
+    expect((await admin({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text: many } })).statusCode).toBe(400);
+    expect([401, 403]).toContain((await s.app.inject({ method: 'GET', url: '/api/admin/dance/inbox' })).statusCode);
+    expect([401, 403]).toContain((await s.app.inject({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text: 'fxdancecov1' } })).statusCode);
+  });
+
+  it('[F-M12-26] a whole dance channel is registered by its handle, read once a day, and removed with its videos', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    await catalogue(s);
+    const added = await admin({ method: 'POST', url: '/api/admin/dance/channels', payload: { channel: 'https://www.youtube.com/@MinaDance' } });
+    expect(added.statusCode, added.body).toBe(200);
+    const body = added.json() as { channel: { channelId: string; title: string }; intake: Intake };
+    expect(body.channel).toMatchObject({ channelId: 'UCfxminadance', title: 'Mina Dance [sample]' });
+    // The cover (song found), the mirrored one and the short (left out), a song not in any channel.
+    expect(body.intake).toEqual({ added: 4, ready: 1, noSong: 1, skipped: 2, known: 0, missing: 0 });
+    const inbox = (await admin({ method: 'GET', url: '/api/admin/dance/inbox' })).json() as Inbox;
+    expect(inbox.channels).toEqual([expect.objectContaining({ channelId: 'UCfxminadance', counts: { ready: 1, no_song: 1, skipped: 2 } })]);
+    expect(inbox.items.every((item) => item.source === 'channel')).toBe(true);
+
+    // Registered by a video link of the channel too (the same channel: nothing new).
+    const again = await admin({ method: 'POST', url: '/api/admin/dance/channels', payload: { channel: 'https://youtu.be/fxdancecov1' } });
+    expect((again.json() as { intake: Intake }).intake).toMatchObject({ added: 0, known: 4 });
+    // Read again only when due (once a day): nothing is spent now.
+    const units = s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id);
+    await s.ctx.danceInbox.daily();
+    expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id)).toBe(units);
+    await s.db.query("UPDATE dance_channels SET checked_at = now() - interval '1 day'");
+    await s.ctx.danceInbox.daily();
+    expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id)).toBeGreaterThan(units);
+    // Titles (YouTube data) are not kept past 29 days.
+    await s.db.query("UPDATE dance_inbox SET read_at = now() - interval '30 days'");
+    expect(await s.ctx.danceInbox.clearOldTitles()).toBe(4);
+    expect((await s.db.query("SELECT 1 FROM dance_inbox WHERE title <> ''")).length).toBe(0);
+
+    expect((await admin({ method: 'POST', url: '/api/admin/dance/channels', payload: { channel: '@nobodyhere' } })).statusCode).toBe(404);
+    expect((await admin({ method: 'DELETE', url: '/api/admin/dance/channels/UCfxminadance' })).statusCode).toBe(200);
+    expect(((await admin({ method: 'GET', url: '/api/admin/dance/inbox' })).json() as Inbox).items).toEqual([]);
+    expect((await admin({ method: 'DELETE', url: '/api/admin/dance/channels/UCfxminadance' })).statusCode).toBe(404);
+    expect([401, 403]).toContain((await s.app.inject({ method: 'POST', url: '/api/admin/dance/channels', payload: { channel: '@MinaDance' } })).statusCode);
+  });
+
+  it('[F-M12-27] only links whose start the operator checked are shown to visitors; a learned video without a song can be linked', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    await catalogue(s);
+    await admin({ method: 'PUT', url: '/api/admin/dance/learned/fxdancecov1', payload: { document: doc('fxdancecov1') } });
+    const visible = async () => ((await s.app.inject({ method: 'GET', url: '/api/dance/learned-songs?ids=songKY00001,songTJ00001' })).json() as { ids: string[] }).ids;
+    expect((await admin({ method: 'POST', url: '/api/admin/dance/learned/fxdancecov1/songs', payload: { songVideoId: 'songKY00001' } })).statusCode).toBe(200);
+    expect(await visible()).toEqual([]);
+    expect((await s.app.inject({ method: 'GET', url: '/api/dance/songs' })).json()).toEqual({ songs: [] });
+    await admin({ method: 'PUT', url: '/api/admin/dance/learned/fxdancecov1/songs/songKY00001', payload: { offsetSec: 2, timingConfirmed: true } });
+    expect(await visible()).toEqual(['songKY00001']);
+    expect(((await s.app.inject({ method: 'GET', url: '/api/dance?videoId=songKY00001' })).json() as { learnedOffsetSec: number }).learnedOffsetSec).toBe(2);
+    // A changed start is not checked any more until it is checked again.
+    await admin({ method: 'PUT', url: '/api/admin/dance/learned/fxdancecov1/songs/songKY00001', payload: { offsetSec: 3 } });
+    expect(await visible()).toEqual([]);
+    await admin({ method: 'PUT', url: '/api/admin/dance/learned/fxdancecov1/songs/songKY00001', payload: { offsetSec: 3, timingConfirmed: true } });
+    expect(await visible()).toEqual(['songKY00001']);
+    // Undone: hidden again.
+    await admin({ method: 'PUT', url: '/api/admin/dance/learned/fxdancecov1/songs/songKY00001', payload: { timingConfirmed: false } });
+    expect(await visible()).toEqual([]);
+    expect((await admin({ method: 'POST', url: '/api/admin/dance/learned/notLearned1/songs', payload: { songVideoId: 'songKY00001' } })).statusCode).toBe(404);
   });
 });

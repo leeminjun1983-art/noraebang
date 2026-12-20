@@ -2,15 +2,17 @@
 
 import { useState } from 'react';
 import { learnedQualityOk } from '@gk/dance-coach';
+import { parseYouTubeVideoId } from '@gk/shared-types';
 import { Badge, Button } from '@gk/ui';
 import { ConfirmButton } from '@/components/fields';
 import { adminApi } from '@/lib/api';
 import type { LearnedSummary, ListingCheck, SongLinkView } from '@/lib/learn/types';
 import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
+import { Pager, pageOf } from './Pager';
 import { LISTING_REASONS, VERSION_NAMES, qualityText } from './texts';
 
-/** Learned dance videos shown at once; the rest is on further pages (no endless scrolling). */
-export const LEARNED_PAGE_SIZE = 20;
+/** D-113: shown to visitors once one of its noraebang songs has its start checked. */
+export const isPublished = (links: readonly SongLinkView[] | undefined): boolean => (links ?? []).some((link) => link.timingConfirmed === true);
 
 interface Props {
   list: LearnedSummary[] | null;
@@ -18,7 +20,14 @@ interface Props {
   listing: Record<string, ListingCheck[]> | null;
   /** Plays the learned moves with their dance video in the player above. */
   onShow: (item: LearnedSummary) => void;
+  /** D-113: plays the noraebang video with the learned moves shifted by `offsetSec`, to check the start. */
+  onShowWithSong: (item: LearnedSummary, songVideoId: string, offsetSec: number) => void;
   onChanged: () => Promise<void>;
+  /**
+   * D-113 — 'done' (검수 완료): shown to visitors (a song's start checked). 'timing' (in pending
+   * review): learned, but no song's start checked yet.
+   */
+  mode: 'done' | 'timing';
 }
 
 const matches = (item: LearnedSummary, links: SongLinkView[], words: string[]): boolean => {
@@ -27,11 +36,11 @@ const matches = (item: LearnedSummary, links: SongLinkView[], words: string[]): 
 };
 
 /**
- * The learned choreography (검수 완료): found with a search box, a page of 20 at a time; a row
- * opens to show its quality, its linked noraebang videos with their start shift, and why the
- * visitors' list shows it or not.
+ * The learned choreography (검수 완료, or waiting for its start to be checked): found with a search
+ * box, a page of 20 at a time; a row opens to show its quality, its linked noraebang videos with
+ * their start shift, and why the visitors' list shows it or not.
  */
-export function LearnedList({ list, links, listing, onShow, onChanged }: Props) {
+export function LearnedList({ list, links, listing, onShow, onShowWithSong, onChanged, mode }: Props) {
   const tx = useTx();
   const { lang } = useAdminLang();
   const [query, setQuery] = useState('');
@@ -39,17 +48,16 @@ export function LearnedList({ list, links, listing, onShow, onChanged }: Props) 
   const [open, setOpen] = useState<string | null>(null);
 
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const found = (list ?? []).filter((item) => matches(item, links[item.danceVideoId] ?? [], words));
-  const pages = Math.max(1, Math.ceil(found.length / LEARNED_PAGE_SIZE));
-  const current = Math.min(page, pages - 1);
-  const shown = found.slice(current * LEARNED_PAGE_SIZE, (current + 1) * LEARNED_PAGE_SIZE);
-  const first = found.length === 0 ? 0 : current * LEARNED_PAGE_SIZE + 1;
+  const inMode = (list ?? []).filter((item) => isPublished(links[item.danceVideoId]) === (mode === 'done'));
+  const found = inMode.filter((item) => matches(item, links[item.danceVideoId] ?? [], words));
+  const { shown, current, pages, first } = pageOf(found, page);
+  const heading = mode === 'done' ? tx('검수 완료', 'Done') : tx('시간 맞춤 필요', 'Start to check');
 
   return (
-    <section className="flex flex-col gap-3" data-testid="learn-list" aria-labelledby="learn-list-title">
+    <section className="flex flex-col gap-3" data-testid={mode === 'done' ? 'learn-list' : 'learn-timing'} aria-labelledby={`learn-list-title-${mode}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="learn-list-title" className="font-display text-lg font-bold">
-          {tx('검수 완료', 'Done')} <span className="text-base font-normal text-muted">{tx(`${list?.length ?? 0}개`, `${list?.length ?? 0}`)}</span>
+        <h3 id={`learn-list-title-${mode}`} className="font-display text-lg font-bold">
+          {heading} <span className="text-base font-normal text-muted">{tx(`${inMode.length}개`, `${inMode.length}`)}</span>
         </h3>
         <label className="flex min-w-[16rem] flex-1 items-center gap-2 sm:max-w-md">
           <span className="sr-only">{tx('곡명, 가수, 영상 ID로 찾기', 'Find by song, singer or video id')}</span>
@@ -66,9 +74,17 @@ export function LearnedList({ list, links, listing, onShow, onChanged }: Props) 
           />
         </label>
       </div>
+      {mode === 'timing' ? (
+        <p className="text-sm text-muted">
+          {tx(
+            '익히기는 끝났지만 노래방 영상과 시작 시간을 아직 확인하지 않은 안무입니다. 곡을 펼쳐 "노래방 영상으로 맞춰 보기"로 확인하고, 맞으면 "시간 확인"을 누르세요. 그때 손님에게 공개되고 검수 완료로 옮겨집니다.',
+            'Learned, but the start against the noraebang video is not checked yet. Open a song, check it with "Check with the noraebang video" and press "Start is right": it is then shown to visitors and moves to Done.',
+          )}
+        </p>
+      ) : null}
 
-      {list && list.length === 0 ? <p className="text-sm text-muted">{tx('아직 없습니다.', 'None yet.')}</p> : null}
-      {list && list.length > 0 && found.length === 0 ? <p className="text-sm text-muted">{tx('찾는 곡이 없습니다.', 'Nothing matches.')}</p> : null}
+      {list && inMode.length === 0 ? <p className="text-sm text-muted">{mode === 'done' ? tx('아직 없습니다.', 'None yet.') : tx('없습니다.', 'Nothing.')}</p> : null}
+      {inMode.length > 0 && found.length === 0 ? <p className="text-sm text-muted">{tx('찾는 곡이 없습니다.', 'Nothing matches.')}</p> : null}
 
       <ul className="flex flex-col divide-y divide-line rounded-skin-md border border-line">
         {shown.map((item) => {
@@ -120,7 +136,10 @@ export function LearnedList({ list, links, listing, onShow, onChanged }: Props) 
                   <div className="flex flex-col gap-1">
                     <h4 className="font-bold">{tx('연결된 노래방 곡', 'Linked noraebang songs')}</h4>
                     {itemLinks.length === 0 ? (
-                      <p className="text-muted">{tx('연결된 곡이 없습니다.', 'No song is linked.')}</p>
+                      <>
+                        <p className="text-muted">{tx('연결된 곡이 없습니다. 노래방 영상 링크를 넣어 연결하세요.', 'No song is linked. Enter a noraebang video link to link it.')}</p>
+                        <AddLink danceVideoId={item.danceVideoId} onSaved={onChanged} />
+                      </>
                     ) : (
                       <ul className="flex flex-col gap-1" data-testid="learn-item-links">
                         {itemLinks.map((link) => (
@@ -129,7 +148,7 @@ export function LearnedList({ list, links, listing, onShow, onChanged }: Props) 
                               <span translate="no">{link.title || link.songVideoId}</span> <span className="font-mono text-muted">{link.songVideoId}</span> ·{' '}
                               <span className="text-muted">{link.auto ? tx('자동 익히기', 'automatic') : tx('운영자 확인', 'confirmed')}</span>
                             </span>
-                            <LinkOffset danceVideoId={item.danceVideoId} link={link} onSaved={onChanged} />
+                            <LinkOffset danceVideoId={item.danceVideoId} link={link} onSaved={onChanged} onCheck={(offsetSec) => onShowWithSong(item, link.songVideoId, offsetSec)} />
                             <ConfirmButton
                               label={tx('연결 끊기', 'Unlink')}
                               confirmLabel={tx('정말 끊기', 'Really unlink')}
@@ -179,26 +198,7 @@ export function LearnedList({ list, links, listing, onShow, onChanged }: Props) 
         })}
       </ul>
 
-      {found.length > 0 ? (
-        <nav className="flex flex-wrap items-center justify-between gap-2" aria-label={tx('페이지', 'Pages')} data-testid="learn-list-pages">
-          <span className="text-sm text-muted" data-testid="learn-list-range">
-            {tx(`${found.length}개 중 ${first}-${first + shown.length - 1}`, `${first}-${first + shown.length - 1} of ${found.length}`)}
-          </span>
-          <div className="flex flex-wrap gap-1">
-            <Button size="sm" variant="ghost" disabled={current === 0} onClick={() => setPage(current - 1)} data-testid="learn-list-prev">
-              {tx('이전', 'Previous')}
-            </Button>
-            {Array.from({ length: pages }, (_, index) => (
-              <Button key={index} size="sm" variant={index === current ? 'primary' : 'ghost'} aria-current={index === current ? 'page' : undefined} onClick={() => setPage(index)} data-testid="learn-list-page">
-                {index + 1}
-              </Button>
-            ))}
-            <Button size="sm" variant="ghost" disabled={current >= pages - 1} onClick={() => setPage(current + 1)} data-testid="learn-list-next">
-              {tx('다음', 'Next')}
-            </Button>
-          </div>
-        </nav>
-      ) : null}
+      <Pager total={found.length} shown={shown.length} first={first} current={current} pages={pages} onPage={setPage} testId="learn-list" />
     </section>
   );
 }
@@ -208,7 +208,17 @@ export function LearnedList({ list, links, listing, onShow, onChanged }: Props) 
  * and the noraebang video usually differ at the start (an intro). Set once here; a visitor's own
  * ±shift on the phone is added to it.
  */
-function LinkOffset({ danceVideoId, link, onSaved }: { danceVideoId: string; link: { songVideoId: string; offsetSec?: number }; onSaved: () => Promise<void> }) {
+function LinkOffset({
+  danceVideoId,
+  link,
+  onSaved,
+  onCheck,
+}: {
+  danceVideoId: string;
+  link: { songVideoId: string; offsetSec?: number; timingConfirmed?: boolean };
+  onSaved: () => Promise<void>;
+  onCheck: (offsetSec: number) => void;
+}) {
   const tx = useTx();
   const saved = link.offsetSec ?? 0;
   const [text, setText] = useState(String(saved));
@@ -240,6 +250,59 @@ function LinkOffset({ danceVideoId, link, onSaved }: { danceVideoId: string; lin
         data-testid="learn-offset-save"
       >
         {tx('저장', 'Save')}
+      </Button>
+      <Button size="sm" variant="secondary" disabled={!valid} onClick={() => onCheck(value)} data-testid="learn-offset-check">
+        {tx('노래방 영상으로 맞춰 보기', 'Check with the noraebang video')}
+      </Button>
+      {/* D-113: only a checked start is shown to visitors; a changed number is saved with it. */}
+      <Button
+        size="sm"
+        variant={link.timingConfirmed ? 'ghost' : 'primary'}
+        aria-pressed={link.timingConfirmed === true}
+        disabled={!valid}
+        onClick={async () => {
+          const confirmed = !link.timingConfirmed;
+          await adminApi(`/dance/learned/${danceVideoId}/songs/${link.songVideoId}`, { method: 'PUT', body: confirmed ? { offsetSec: value, timingConfirmed: true } : { timingConfirmed: false } });
+          await onSaved();
+        }}
+        data-testid="learn-timing-confirm"
+        data-confirmed={link.timingConfirmed === true}
+      >
+        {link.timingConfirmed ? tx('시간 확인됨 (취소)', 'Start checked (undo)') : tx('시간 확인', 'Start is right')}
+      </Button>
+    </span>
+  );
+}
+
+/** D-113: links a noraebang video to a learned dance video that has none (then its start is checked). */
+function AddLink({ danceVideoId, onSaved }: { danceVideoId: string; onSaved: () => Promise<void> }) {
+  const tx = useTx();
+  const [text, setText] = useState('');
+  const songVideoId = parseYouTubeVideoId(text.trim());
+  return (
+    <span className="flex flex-wrap items-center gap-2">
+      <label className="flex min-w-[14rem] flex-1 items-center gap-2">
+        <span className="shrink-0">{tx('노래방 영상 링크', 'Noraebang video link')}</span>
+        <input
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          className="gk-focusable min-h-11 w-full rounded-skin-md border border-line bg-surface px-2 font-mono text-fg"
+          data-testid="learn-link-input"
+        />
+      </label>
+      <Button
+        size="sm"
+        variant="secondary"
+        disabled={!songVideoId || songVideoId === danceVideoId}
+        onClick={async () => {
+          if (!songVideoId) return;
+          await adminApi(`/dance/learned/${danceVideoId}/songs`, { method: 'POST', body: { songVideoId } });
+          setText('');
+          await onSaved();
+        }}
+        data-testid="learn-link-add"
+      >
+        {tx('연결', 'Link')}
       </Button>
     </span>
   );

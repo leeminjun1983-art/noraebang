@@ -42,6 +42,8 @@ export interface SongLink {
   offsetSec: number;
   /** Found by the automatic learning (not confirmed by the operator). */
   auto: boolean;
+  /** D-113: the operator checked where the moves start; only such links are shown to visitors. */
+  timingConfirmed: boolean;
   title: string;
 }
 
@@ -58,6 +60,12 @@ export interface LearnedSummary {
   quality: LearnedQuality | null;
 }
 
+/**
+ * D-113 — the links shown to visitors: a noraebang video and a learned dance video whose start the
+ * operator checked. Search results and unchecked links are only for the operator.
+ */
+const PUBLISHED_LINKS = '(SELECT song_video_id AS video_id, dance_video_id, linked_at FROM learned_song_links WHERE timing_confirmed)';
+
 const invalid = (code: string, message: string, status = 400, details?: unknown) => new AppError(code, message, { status, module: 'M12', details });
 
 /**
@@ -69,8 +77,8 @@ export class LearnedLibrary {
 
   /**
    * The learned choreography for a video, in its stored form, or null: the video's own when it is
-   * a dance video that was learned, otherwise that of the first dance video found for it (the
-   * links the dance video search keeps, D-095) that was learned. Nothing is searched here.
+   * a dance video that was learned, otherwise that of the first learned dance video linked to it
+   * with its start checked (D-113). Nothing is searched here.
    */
   async learned(videoId: string): Promise<StoredLearnedDance | null> {
     const order = await this.learnedOrder(videoId);
@@ -85,18 +93,18 @@ export class LearnedLibrary {
 
   /** The dance videos whose learned moves this video may use, first choice first (itself, then the links). */
   private async learnedOrder(videoId: string): Promise<string[]> {
-    // D-105: then those found for the same song's other versions in the same channel (an ordinary
+    // D-105: then those linked to the same song's other versions in the same channel (an ordinary
     // backing track uses what was learned for its melody-removed video, and the other way round).
-    // D-110: the songs the operator confirmed come first, then those the search found (in order).
+    // D-113: only links whose start the operator checked; search results are not shown to visitors.
     const links = await this.db.query<{ dance_video_id: string | null }>(
       `SELECT dance_video_id FROM (
-         SELECT d.dance_video_id, d.confirmed, 0 AS sibling, true AS standard, '' AS other, d.n FROM dance_links d WHERE d.video_id = $1
+         SELECT d.dance_video_id, 0 AS sibling, true AS standard, '' AS other, d.linked_at FROM ${PUBLISHED_LINKS} d WHERE d.video_id = $1
          UNION ALL
-         SELECT d.dance_video_id, d.confirmed, 1, o.version = 'standard', o.video_id, d.n
+         SELECT d.dance_video_id, 1, o.version = 'standard', o.video_id, d.linked_at
            FROM review_videos r JOIN review_videos o ON o.song_key = r.song_key AND o.video_id <> r.video_id
-           JOIN dance_links d ON d.video_id = o.video_id
+           JOIN ${PUBLISHED_LINKS} d ON d.video_id = o.video_id
           WHERE r.video_id = $1 AND r.song_key <> '') AS l
-       ORDER BY confirmed DESC, sibling, standard DESC, other, n`,
+       ORDER BY sibling, standard DESC, other, linked_at`,
       [videoId],
     );
     const order = [videoId];
@@ -119,7 +127,7 @@ export class LearnedLibrary {
     if (!source) return 0;
     const rows = await this.db.query<{ offset_sec: number }>(
       `SELECT s.offset_sec FROM learned_song_links s
-        WHERE s.dance_video_id = $2
+        WHERE s.dance_video_id = $2 AND s.timing_confirmed
           AND (s.song_video_id = $1 OR s.song_video_id IN (SELECT o.video_id FROM review_videos r JOIN review_videos o ON o.song_key = r.song_key WHERE r.video_id = $1 AND r.song_key <> ''))
         ORDER BY (s.song_video_id = $1) DESC, (s.offset_sec <> 0) DESC, s.auto, s.linked_at LIMIT 1`,
       [videoId, source],
@@ -127,16 +135,27 @@ export class LearnedLibrary {
     return rows[0] ? Math.round(rows[0].offset_sec * 10) / 10 : 0;
   }
 
-  /** Sets where the learned moves start against one linked noraebang video (seconds, at most ±120). */
-  async setLinkOffset(danceVideoId: string, songVideoId: string, offsetSec: number): Promise<boolean> {
-    const value = Math.round(Math.max(-LINK_OFFSET_MAX, Math.min(LINK_OFFSET_MAX, offsetSec)) * 10) / 10;
-    const rows = await this.db.query('UPDATE learned_song_links SET offset_sec = $3 WHERE dance_video_id = $1 AND song_video_id = $2 RETURNING song_video_id', [danceVideoId, songVideoId, value]);
+  /**
+   * Sets where the learned moves start against one linked noraebang video (seconds, at most ±120)
+   * and/or whether the operator checked it (D-113: only checked links are shown to visitors).
+   */
+  async setLink(danceVideoId: string, songVideoId: string, change: { offsetSec?: number; timingConfirmed?: boolean }): Promise<boolean> {
+    const value = change.offsetSec === undefined ? null : Math.round(Math.max(-LINK_OFFSET_MAX, Math.min(LINK_OFFSET_MAX, change.offsetSec)) * 10) / 10;
+    const rows = await this.db.query(
+      // A changed start that was not checked with it is no longer checked (it was not seen yet).
+      `UPDATE learned_song_links SET offset_sec = COALESCE($3::real, offset_sec),
+              timing_confirmed = CASE WHEN $4::boolean IS NOT NULL THEN $4::boolean
+                                      WHEN $3::real IS NOT NULL AND $3::real <> offset_sec THEN false
+                                      ELSE timing_confirmed END
+        WHERE dance_video_id = $1 AND song_video_id = $2 RETURNING song_video_id`,
+      [danceVideoId, songVideoId, value, change.timingConfirmed ?? null],
+    );
     return rows.length > 0;
   }
 
   /**
    * Which of these videos have learned choreography (D-104: the "dance" mark on songs): their own,
-   * or that of a dance video found for them. Nothing is searched here.
+   * or that of a learned dance video linked to them with its start checked (D-113). Nothing is searched here.
    */
   async learnedAmong(videoIds: readonly string[]): Promise<Set<string>> {
     const ids = [...new Set(videoIds.filter((id) => isVideoId(id)))];
@@ -145,7 +164,7 @@ export class LearnedLibrary {
       `SELECT v.id FROM unnest($1::text[]) AS v(id)
         WHERE EXISTS (SELECT 1 FROM learned_choreography l WHERE l.dance_video_id = v.id)
            OR EXISTS (
-             SELECT 1 FROM dance_links k
+             SELECT 1 FROM ${PUBLISHED_LINKS} k
                JOIN learned_choreography l ON l.dance_video_id = k.dance_video_id
               WHERE k.video_id = v.id
                  OR k.video_id IN (SELECT o.video_id FROM review_videos r JOIN review_videos o ON o.song_key = r.song_key WHERE r.video_id = v.id AND r.song_key <> ''))`,
@@ -162,11 +181,12 @@ export class LearnedLibrary {
    */
   async learnedSongs(limit = 100): Promise<Video[]> {
     const rows = await this.db.query<{ video_id: string; title: string; channel_id: string; channel_title: string | null; duration_sec: number | null; song_key: string; version: string; rank: number; learned_at: Date }>(
-      // A song is learned when any of its versions in a channel found a learned dance video; every
-      // version of it in that channel can then be offered (the coach uses the same, see learned()).
+      // A song is learned when any of its versions in a channel is linked to a learned dance video
+      // with its start checked (D-113); every version of it in that channel can then be offered
+      // (the coach uses the same, see learned()).
       `WITH learned_keys AS (
          SELECT COALESCE(NULLIF(r.song_key, ''), 'video:' || r.video_id) AS key, max(l.learned_at) AS learned_at
-           FROM dance_links k
+           FROM ${PUBLISHED_LINKS} k
            JOIN learned_choreography l ON l.dance_video_id = k.dance_video_id
            JOIN review_videos r ON r.video_id = k.video_id
           GROUP BY 1)
@@ -328,13 +348,19 @@ export class LearnedLibrary {
 
   /** The links kept for every learned dance video, with the title the review catalogue has of the noraebang video. */
   async songLinks(): Promise<Record<string, SongLink[]>> {
-    const rows = await this.db.query<{ dance_video_id: string; song_video_id: string; auto: boolean; offset_sec: number; title: string | null }>(
-      `SELECT s.dance_video_id, s.song_video_id, s.auto, s.offset_sec, r.title
+    const rows = await this.db.query<{ dance_video_id: string; song_video_id: string; auto: boolean; offset_sec: number; timing_confirmed: boolean; title: string | null }>(
+      `SELECT s.dance_video_id, s.song_video_id, s.auto, s.offset_sec, s.timing_confirmed, r.title
          FROM learned_song_links s LEFT JOIN review_videos r ON r.video_id = s.song_video_id
         ORDER BY s.dance_video_id, s.auto, s.linked_at, s.song_video_id`,
     );
     const out: Record<string, SongLink[]> = {};
-    for (const row of rows) (out[row.dance_video_id] ??= []).push({ songVideoId: row.song_video_id, auto: row.auto, offsetSec: Math.round(row.offset_sec * 10) / 10, title: row.title ?? '' });
+    for (const row of rows) (out[row.dance_video_id] ??= []).push({
+        songVideoId: row.song_video_id,
+        auto: row.auto,
+        offsetSec: Math.round(row.offset_sec * 10) / 10,
+        timingConfirmed: row.timing_confirmed,
+        title: row.title ?? '',
+      });
     return out;
   }
 

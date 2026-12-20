@@ -114,5 +114,14 @@ export function createFixtureProvider(options: FixtureProviderOptions = {}): Sea
       const skip = Math.max(0, Math.floor(from) || 0);
       return { videos: list.slice(skip, want).map(strip), units: 3 * YOUTUBE_UNIT_COST.videosList, channelTitle: list[0]!.channelTitle, end: list.length <= want };
     },
+
+    async channelForHandle(handle: string): Promise<{ channelId: string; units: number }> {
+      // A sample channel's handle is its title without spaces and brackets ("@MinaDance").
+      const name = handle.trim().replace(/^@/, '').toLowerCase();
+      const squash = (title: string) => title.replace(/\[[^\]]*\]/g, '').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+      report('channels.list', YOUTUBE_UNIT_COST.videosList, true);
+      const found = catalog.find((video) => squash(video.channelTitle) === name);
+      return { channelId: found?.channelId ?? '', units: YOUTUBE_UNIT_COST.videosList };
+    },
   };
 }

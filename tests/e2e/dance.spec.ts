@@ -15,6 +15,7 @@ import {
   openDance,
   panelNumber,
   learnedDocument,
+  publishLearned,
   test,
   useLegacyDance,
 } from '../support/dance';
@@ -819,6 +820,8 @@ test.describe('songs the coach can dance [M12 D-105]', () => {
       const found = await request.get(`${server.url}/api/dance/video?videoId=fxdancekar1`);
       const dance = ((await found.json()) as { candidates: Array<{ videoId: string }> }).candidates[0]!.videoId;
       await admin.put(`/dance/learned/${dance}`, { document: learnedDocument(dance) });
+      // D-113: shown once the operator checked where the moves start against the song.
+      await publishLearned(admin, dance, 'fxdancekar1');
 
       await page.setViewportSize({ width: 390, height: 844 });
       await presetFakeYouTube(page, { defaultDuration: SONG_SECONDS });

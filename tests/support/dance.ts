@@ -139,6 +139,16 @@ export async function cleanDanceData(admin: AdminClient): Promise<void> {
   for (const entry of learned.learned) await admin.delete(`/dance/learned/${entry.danceVideoId}`);
   const attempts = await admin.get<{ attempts: Array<{ danceVideoId: string }> }>('/dance/learn-attempts');
   for (const entry of attempts.attempts) await admin.delete(`/dance/learn-attempts/${entry.danceVideoId}`);
+  // D-113: pasted dance videos and registered dance channels.
+  const inbox = await admin.get<{ items: Array<{ danceVideoId: string }>; channels: Array<{ channelId: string }> }>('/dance/inbox');
+  for (const entry of inbox.channels) await admin.delete(`/dance/channels/${entry.channelId}`);
+  for (const entry of inbox.items) await admin.delete(`/dance/inbox/${entry.danceVideoId}`).catch(() => undefined);
+}
+
+/** D-113: links a noraebang video to what was learned and checks its start, so visitors see it. */
+export async function publishLearned(admin: AdminClient, danceVideoId: string, songVideoId: string): Promise<void> {
+  await admin.post(`/dance/learned/${danceVideoId}/songs`, { songVideoId });
+  await admin.put(`/dance/learned/${danceVideoId}/songs/${songVideoId}`, { timingConfirmed: true });
 }
 
 /**

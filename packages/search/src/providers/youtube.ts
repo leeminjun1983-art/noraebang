@@ -327,5 +327,14 @@ export function createYouTubeProvider(options: YouTubeProviderOptions): SearchPr
       const details = await fetchDetails(ids.slice(skip, want), signal);
       return { videos: details.videos, units: units + details.units, channelTitle, end };
     },
+
+    async channelForHandle(handle: string, signal?: AbortSignal): Promise<{ channelId: string; units: number }> {
+      const name = handle.trim().replace(/^@?/, '@');
+      const found = await call('channels', 'channels.list', YOUTUBE_UNIT_COST.videosList, { part: 'id', forHandle: name, fields: 'items(id)' }, signal);
+      if ('failed' in found) return { channelId: '', units: found.units };
+      const item = Array.isArray(found.body.items) ? found.body.items[0] : null;
+      const id = isObject(item) && typeof item.id === 'string' ? item.id : '';
+      return { channelId: /^UC[A-Za-z0-9_-]{6,30}$/.test(id) ? id : '', units: found.units };
+    },
   };
 }

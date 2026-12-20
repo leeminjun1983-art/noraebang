@@ -16,6 +16,8 @@ export interface LearnQueueItem {
    * search for one person dancing it.
    */
   candidates: Array<{ videoId: string; title: string; solo: boolean }>;
+  /** D-113: pasted by the operator or uploaded by a registered dance channel (learned first). */
+  inbox?: boolean;
 }
 
 export interface LearnQueue {
@@ -99,6 +101,27 @@ export class LearnQueueService {
     const items: LearnQueueItem[] = [];
     const notLookedUp: string[] = [];
     const offered = new Set<string>();
+    // D-113: the dance videos of the inbox whose song is known come first, oldest first.
+    const inbox = await this.db.query<{ dance_video_id: string; song_video_id: string; title: string }>(
+      `SELECT i.dance_video_id, i.song_video_id, i.title FROM dance_inbox i
+        WHERE i.status = 'ready' AND i.song_video_id <> ''
+          AND NOT EXISTS (SELECT 1 FROM learned_choreography l WHERE l.dance_video_id = i.dance_video_id)
+          AND NOT EXISTS (SELECT 1 FROM learn_attempts a WHERE a.dance_video_id = i.dance_video_id)
+        ORDER BY i.added_at, i.dance_video_id LIMIT $1`,
+      [limit],
+    );
+    for (const row of inbox) {
+      offered.add(row.dance_video_id);
+      items.push({
+        songVideoId: row.song_video_id,
+        danceVideoId: row.dance_video_id,
+        title: row.title.slice(0, 200),
+        plays: 0,
+        priority: false,
+        candidates: [{ videoId: row.dance_video_id, title: row.title.slice(0, 200), solo: true }],
+        inbox: true,
+      });
+    }
     const seenVideos = new Set<string>();
     const soloPending = new Set<string>();
     // A song is the same whatever channel sang it: title and singer, without the channel.
