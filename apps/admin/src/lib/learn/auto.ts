@@ -2,12 +2,12 @@
 
 import { encodeLearned, type Pose } from '@gk/dance-coach';
 import { adminApi } from '../api';
-import { autoKeeps, better, outcomeCoverage, reviewReason } from './choose';
+import { autoKeeps, outcomeCoverage, reviewReason } from './choose';
 import type { LearnSession } from './session';
 import type { LearnProgress, LearnQueue, LearnQueueItem } from './types';
 
-/** D-107: at most this many dance videos of a song are counted before one is learned. */
-const MAX_COUNTED = 4;
+/** D-115: at most this many dance videos of a song are looked at before one is scanned. */
+const MAX_PROBED = 4;
 
 export interface AutoStatus {
   running: boolean;
@@ -73,41 +73,43 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks): 
       break;
     }
     let current = item;
-    // D-107: the dance video with the fewest dancers is learned (one person first).
-    const options = (item.candidates ?? []).slice(0, MAX_COUNTED);
-    let dancers: number | null = null;
-    if (options.length > 1) {
-      let best: { option: (typeof options)[number]; count: number } | null = null;
-      let stopped = false;
-      for (const option of options) {
-        hooks.status({ running: true, kept, review, current: tx(`사람 수 세는 중: ${option.title || option.videoId}`, `Counting dancers: ${option.title || option.videoId}`), note: '', dancers: null });
-        const count = await session.countDancers(option.videoId);
-        if (count === 'stopped' || !hooks.isOn()) {
-          stopped = true;
-          break;
-        }
-        if (count === null) {
-          try {
-            await adminApi(`/dance/learn-attempts/${option.videoId}`, { method: 'PUT', body: { songVideoId: item.songVideoId, title: option.title, status: 'review', reason: 'unplayable', coverage: 0 } });
-            review += 1;
-          } catch {
-            // Tried again next time.
-          }
-          continue;
-        }
-        // Nobody seen at that moment counts as many (a title card or an intro), not as one.
-        const effective = count === 0 ? 99 : count;
-        if (!best || better(option, effective, best.option, best.count)) best = { option, count: effective };
+    // D-115: each dance video of the song is looked at first (one person, the whole body, a good
+    // size, no cuts); the first that passes is scanned, one person dancing first. What fails waits
+    // for the operator with the reason.
+    const options = [...(item.candidates ?? [{ videoId: item.danceVideoId, title: item.title, solo: true }])]
+      .sort((a, b) => Number(b.solo) - Number(a.solo))
+      .slice(0, MAX_PROBED);
+    let chosen: (typeof options)[number] | null = null;
+    let stopped = false;
+    for (const option of options) {
+      hooks.status({ running: true, kept, review, current: tx(`1인 영상인지 미리 보는 중: ${option.title || option.videoId}`, `Checking for one dancer: ${option.title || option.videoId}`), note: '', dancers: null });
+      const probe = await session.probeVideo(option.videoId);
+      if (probe === 'stopped' || !hooks.isOn()) {
+        stopped = true;
+        break;
       }
-      if (stopped) break;
-      if (!best) {
-        hooks.status({ running: true, kept, review, current: '', note: '', dancers: null });
-        await hooks.reload(false);
-        continue;
+      if (probe?.ok) {
+        chosen = option;
+        break;
       }
-      current = { ...item, danceVideoId: best.option.videoId, title: best.option.title };
-      dancers = best.count === 99 ? null : best.count;
+      try {
+        await adminApi(`/dance/learn-attempts/${option.videoId}`, {
+          method: 'PUT',
+          body: { songVideoId: item.songVideoId, title: option.title, status: 'review', reason: probe ? probe.reason : 'unplayable', coverage: 0 },
+        });
+        review += 1;
+      } catch {
+        // Tried again next time.
+      }
     }
+    if (stopped) break;
+    if (!chosen) {
+      hooks.status({ running: true, kept, review, current: '', note: '', dancers: null });
+      await hooks.reload(false);
+      continue;
+    }
+    current = { ...item, danceVideoId: chosen.videoId, title: chosen.title };
+    const dancers = 1;
     hooks.learning(current);
     hooks.status({ running: true, kept, review, current: current.title || current.danceVideoId, note: '', dancers });
     const outcome = await session.learnVideo(current.danceVideoId, { progress: hooks.progress, pose: hooks.pose });

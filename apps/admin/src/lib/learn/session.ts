@@ -1,17 +1,17 @@
 'use client';
 
-import { CutDetector, DanceRecorder, LEARNED_FPS, LEARNED_LIMITS, type Pose } from '@gk/dance-coach';
+import { CutDetector, DanceRecorder, LEARNED_FPS, LEARNED_LIMITS, PROBE_FPS, PROBE_LIMITS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, type Landmark, type Pose, type ProbeResult, type ProbeSample } from '@gk/dance-coach';
 import { createPlayerController, type PlayerController } from '@gk/youtube-player';
 import { cropTo, loadMultiPoseEngine, shareThisTab, type MultiPoseEngine } from '../learn-capture';
-import { clearPeople, learnRate } from './choose';
+import { isClear, learnRate } from './choose';
 import { CUT_PICTURE, smallPicture } from './draw';
 import type { LearnOutcome, LearnProgress } from './types';
 
 /** A dance video that does not start playing within this time is passed over. */
 const START_TIMEOUT_MS = 20_000;
-/** D-107: where and how long each dance video is looked at to count its dancers. */
-const COUNT_FROM_SEC = 20;
-const COUNT_SAMPLES = 10;
+/** D-115: the look before a scan ends after this long whatever happens, and a seek that has not arrived after this is passed over. */
+const PROBE_TIMEOUT_MS = 60_000;
+const SEEK_TIMEOUT_MS = 5_000;
 
 export interface LearnSessionOptions {
   /** The element the official player is put in; it must be wholly on screen to be read. */
@@ -199,11 +199,11 @@ export class LearnSession {
   }
 
   /**
-   * D-107: plays a dance video for a moment and counts the dancers in it (the middle count of a
-   * few pictures), or null when it does not play. The automatic learning learns the one with
-   * the fewest: one dancer is learned more surely than a group.
+   * D-115: looks at six short stretches of a dance video (PROBE_WINDOWS) before the whole of it is
+   * scanned: one person, the whole body, a good size, no camera cuts. Null when it does not play.
+   * Stops early once the video cannot pass any more.
    */
-  countDancers(danceVideoId: string): Promise<number | null | 'stopped'> {
+  probeVideo(danceVideoId: string): Promise<ProbeResult | null | 'stopped'> {
     return new Promise((resolve) => {
       const controller = this.player();
       if (!controller) {
@@ -211,52 +211,120 @@ export class LearnSession {
         return;
       }
       this.options.box()?.scrollIntoView({ block: 'center' });
-      controller.load(danceVideoId, { startSeconds: COUNT_FROM_SEC });
-      const counts: number[] = [];
+      controller.load(danceVideoId, { startSeconds: 0 });
+      const samples: ProbeSample[] = [];
+      const cuts = new CutDetector(CUT_PICTURE.width);
       const startedAt = Date.now();
-      let played = false;
+      let duration = 0;
+      let window = -1;
+      let windowFrom = 0;
       let lastTime = -1;
-      // A video shorter than the place counted from: counted from its start instead.
-      let fromStart = false;
-      const middle = () => [...counts].sort((a, b) => a - b)[counts.length >> 1]!;
-      const end = (answer: number | null | 'stopped') => {
+      const total = PROBE_WINDOWS.length * PROBE_WINDOW_SEC * PROBE_FPS;
+      // Pictures allowed to break a rule before the video cannot pass any more.
+      const allowed = (limit: number) => Math.floor(total * (1 - limit));
+      const hopeless = () => {
+        const bad = (test: (sample: ProbeSample) => boolean) => samples.filter(test).length;
+        return (
+          samples.some((sample) => sample.cut) ||
+          bad((sample) => sample.people !== 1) > allowed(PROBE_LIMITS.solo) ||
+          bad((sample) => probeVerdict([sample]).body < 1) > allowed(PROBE_LIMITS.body) ||
+          bad((sample) => probeVerdict([sample]).sized < 1) > allowed(PROBE_LIMITS.sized) ||
+          bad((sample) => probeVerdict([sample]).wrists < 1) > allowed(PROBE_LIMITS.wrists)
+        );
+      };
+      const end = (answer: ProbeResult | null | 'stopped') => {
         if (this.timer) clearInterval(this.timer);
         this.timer = null;
         this.finish = null;
         controller.pause();
         resolve(answer);
       };
+      // The player has reached the stretch (a seek takes a moment; until then the old time is read).
+      let arrived = false;
+      let seekAt = 0;
+      const nextWindow = () => {
+        window += 1;
+        if (window >= PROBE_WINDOWS.length) return false;
+        windowFrom = PROBE_WINDOWS[window]! * duration;
+        lastTime = -1;
+        arrived = false;
+        seekAt = Date.now();
+        // A jump in the video is no camera cut.
+        cuts.reset();
+        controller.seekTo(windowFrom);
+        controller.play();
+        return true;
+      };
       this.finish = () => end('stopped');
       this.timer = setInterval(() => {
+        try {
+          probeStep();
+        } catch {
+          // A reading that failed (the estimator, the picture): the video is not passed.
+          end(null);
+        }
+      }, 100);
+      const probeStep = () => {
         const state = controller.getState();
-        if (state.videoId !== danceVideoId) return;
-        if (state.status === 'error' || (!played && Date.now() - startedAt > START_TIMEOUT_MS)) {
+        if (duration === 0 && Date.now() - startedAt > START_TIMEOUT_MS) {
           end(null);
           return;
         }
-        if (state.status === 'ended' && counts.length === 0 && !fromStart) {
-          fromStart = true;
-          lastTime = -1;
-          controller.load(danceVideoId, { startSeconds: 0 });
+        // However the player behaves (stuck buffering), the look ends.
+        if (Date.now() - startedAt > PROBE_TIMEOUT_MS) {
+          end(samples.length > 0 ? probeVerdict(samples) : null);
           return;
         }
-        if (state.status === 'ended' && played) {
-          end(counts.length ? middle() : null);
+        if (state.videoId !== danceVideoId) return;
+        if (state.status === 'error') {
+          end(null);
+          return;
+        }
+        if (duration === 0) {
+          if (state.status !== 'playing') return;
+          duration = controller.getDuration();
+          if (!(duration > 0)) {
+            duration = 0;
+            return;
+          }
+          nextWindow();
+          return;
+        }
+        const time = controller.getCurrentTime();
+        if (!arrived) {
+          arrived = state.status === 'playing' && time >= windowFrom - 0.5 && time < windowFrom + PROBE_WINDOW_SEC;
+          // A seek that does not arrive (the end of a short video): the stretch is passed over.
+          if (!arrived && Date.now() - seekAt < SEEK_TIMEOUT_MS) return;
+        }
+        const windowOver = !arrived || state.status === 'ended' || time >= windowFrom + PROBE_WINDOW_SEC;
+        if (windowOver) {
+          if (hopeless() || !nextWindow()) end(probeVerdict(samples));
           return;
         }
         const read = this.readable();
         if (state.status !== 'playing' || !read) return;
-        played = true;
-        const time = controller.getCurrentTime();
-        if (time - lastTime < 0.3) return;
-        lastTime = time;
+        // The first moment after a jump may still show the picture from before it.
+        if (time < windowFrom - 0.5 || time - windowFrom < 0.2) return;
+        // A little under a third of a second: readings come every tenth, so three a second are read.
+        if (lastTime >= 0 && time - lastTime < 0.9 / PROBE_FPS) return;
         if (!cropTo(read.video, read.box, read.crop)) {
           read.box.scrollIntoView({ block: 'center' });
+          cuts.reset();
           return;
         }
-        counts.push(clearPeople(read.engine.detect(read.crop, performance.now())));
-        if (counts.length >= COUNT_SAMPLES) end(middle());
-      }, 100);
+        lastTime = time;
+        const people = read.engine.detect(read.crop, performance.now());
+        const clear = people.filter((points) => isClear(points));
+        const small = smallPicture(read.crop);
+        const cut = small ? cuts.feed(small, time) : false;
+        // The largest person clearly seen is the dancer.
+        const largest = clear.reduce<{ points: readonly Landmark[]; height: number } | null>((best, points) => {
+          const height = dancerHeight(points) ?? 0;
+          return !best || height > best.height ? { points, height } : best;
+        }, null);
+        samples.push({ people: clear.length, landmarks: largest?.points ?? null, cut });
+        if (hopeless()) end(probeVerdict(samples));
+      };
     });
   }
 }

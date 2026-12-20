@@ -170,7 +170,9 @@ export function learnedDocument(sourceVideoId: string, options: { startSec?: num
     const phase = (i % (2 * LEARNED_FPS)) / (2 * LEARNED_FPS);
     return { ...STANCE, armRaiseL: Math.round(20 + 140 * (phase < 0.5 ? phase * 2 : 2 - phase * 2)) };
   });
-  return encodeLearned({ version: 1, fps: LEARNED_FPS, startSec: options.startSec ?? 0, frames, sourceVideoId });
+  // D-115: a clean scan (score 100), so it may be published.
+  const quality = { jitter: 2, switchesPerMin: 0, unclear: 0, dropped: 0, grouped: 0, cutsPerMin: 0 };
+  return encodeLearned({ version: 1, fps: LEARNED_FPS, startSec: options.startSec ?? 0, frames, sourceVideoId, quality });
 }
 
 /** The shared fixtures plus `danceAdmin`: tests that store dance data leave none behind. */

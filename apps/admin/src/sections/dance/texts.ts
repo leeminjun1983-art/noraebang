@@ -1,4 +1,4 @@
-import { LEARNED_QUALITY_LIMITS, type LearnedQuality } from '@gk/dance-coach';
+import { LEARNED_QUALITY_LIMITS, PUBLISH_SCORE, type LearnedQuality } from '@gk/dance-coach';
 import type { AttemptReason } from '@/lib/learn/types';
 import type { Tx } from '@/lib/tx';
 
@@ -36,7 +36,23 @@ export const reasonText = (tx: Tx, reason: AttemptReason): string =>
             ? tx('재생 안 됨', 'Did not play')
             : reason === 'too_long'
               ? tx('15분보다 김', 'Longer than 15 minutes')
-              : tx('운영자가 건너뜀', 'Skipped by the operator');
+              : reason === 'not_solo'
+                ? tx('1인 영상이 아님', 'Not one person dancing')
+                : reason === 'body_hidden'
+                  ? tx('몸이 다 보이지 않음(손·발 포함)', 'Whole body not in view (hands and feet too)')
+                  : reason === 'dancer_size'
+                    ? tx('댄서가 너무 작거나 큼', 'Dancer too small or too large')
+                    : reason === 'low_score'
+                      ? tx('품질 95점 미만', 'Score under 95')
+                      : tx('운영자가 건너뜀', 'Skipped by the operator');
+
+/** D-115: the scan's score (0–100), and whether one video is enough to publish it. */
+export const scoreText = (tx: Tx, score: number | null): string =>
+  score === null
+    ? tx('품질 점수 없음(측정 전 스캔)', 'No score (scanned before it was measured)')
+    : score >= PUBLISH_SCORE
+      ? tx(`품질 ${score}점 · 영상 1개로 공개 가능`, `Score ${score} · may be published on one video`)
+      : tx(`품질 ${score}점 · ${PUBLISH_SCORE}점 미만이라 공개 안 됨(다른 영상으로 다시 스캔)`, `Score ${score} · under ${PUBLISH_SCORE}, not published (scan another video)`);
 
 /** D-105 — the quality figures, with their limits for automatic learning. */
 export const qualityText = (tx: Tx, quality: LearnedQuality): string =>

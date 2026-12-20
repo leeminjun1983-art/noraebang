@@ -18,9 +18,13 @@ const DANCE = 'LEARNdance1';
 async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs = 0): Promise<void> {
   const shift = (points: ReturnType<typeof landmarksFromRig>, dx: number) => points.map((p) => ({ ...p, x: p.x + dx }));
   const stance = landmarksFromRig(solvePose(STANCE), { aspect: 16 / 9, scale: 0.4 });
-  const armsUp = landmarksFromRig(solvePose({ ...STANCE, armRaiseL: 170, armRaiseR: 170 }), { aspect: 16 / 9, scale: 0.4 });
+  // D-115: the centre raises and lowers the arms smoothly, once every two seconds (a clean scan scores 95 or more).
+  const cycle = Array.from({ length: 20 }, (_, i) => {
+    const raise = Math.round(20 + 70 * (1 - Math.cos((2 * Math.PI * i) / 20)));
+    return landmarksFromRig(solvePose({ ...STANCE, armRaiseL: raise, armRaiseR: raise }), { aspect: 16 / 9, scale: 0.4 });
+  });
   await page.addInitScript(
-    ({ stance, armsUp, left, right, detectMs, nobody, cutEveryMs }) => {
+    ({ cycle, left, right, detectMs, nobody, cutEveryMs }) => {
       const w = window as unknown as Record<string, unknown>;
       w.__gkLearnStats = { shares: 0, detections: 0 };
       const stats = w.__gkLearnStats as { shares: number; detections: number };
@@ -44,7 +48,7 @@ async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs
         return canvas.captureStream(15);
       };
       w.__gkLearnEngine = async () => ({
-        // Three dancers; the one in the centre raises the arms every other half second.
+        // Three dancers; the one in the centre raises and lowers the arms smoothly.
         detect: () => {
           stats.detections += 1;
           const until = performance.now() + detectMs;
@@ -52,7 +56,7 @@ async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs
             // a slow computer
           }
           if (nobody) return [];
-          const centre = Math.floor(performance.now() / 500) % 2 ? armsUp : stance;
+          const centre = cycle[Math.floor(performance.now() / 100) % cycle.length]!;
           // D-107: the cover shows one person dancing.
           type FakePlayer = { videoId: string; state: number; destroyed?: boolean };
           const registry = w.__gkFakeYT as { players?: FakePlayer[]; secondary?: FakePlayer[] } | undefined;
@@ -63,7 +67,7 @@ async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs
         close: () => undefined,
       });
     },
-    { stance, armsUp, left: shift(stance, -0.3), right: shift(stance, 0.3), detectMs, nobody, cutEveryMs },
+    { cycle, left: shift(stance, -0.3), right: shift(stance, 0.3), detectMs, nobody, cutEveryMs },
   );
 }
 
@@ -205,14 +209,15 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await learn.getByTestId('learn-auto-start').click();
     const status = learn.getByTestId('learn-auto-status');
     await expect(status).toHaveAttribute('data-running', 'true');
-    // D-107: one person dancing the song is looked for too, and the dancers of each video are
-    // counted. The first does not play (the fake player refuses it): kept for the operator. The
-    // practice video shows three dancers, the cover one: the cover is learned and saved.
+    // D-107, D-115: one person dancing the song is looked for too and looked at first: the cover
+    // shows one person in full view, so it is scanned (the practice video of three is not needed),
+    // scores 95 or more and is saved.
+    await expect(status).toContainText('Checking for one dancer', { timeout: 30_000 });
     await expect(status).toHaveAttribute('data-dancers', '1', { timeout: 60_000 });
     await expect(status).toContainText('(1 dancer)');
     await expect(status).toHaveAttribute('data-running', 'false', { timeout: 60_000 });
     await expect(status).toHaveAttribute('data-kept', '1');
-    await expect(status).toHaveAttribute('data-review', '1');
+    await expect(status).toHaveAttribute('data-review', '0');
     await expect(status).toContainText('Nothing more to learn for now');
     // D-113: what was saved waits for its start to be checked; what was not kept waits under "To check".
     const saved = learn.getByTestId('learn-timing').locator('[data-testid="learn-item"][data-video-id="fxdancecov1"]');
@@ -221,9 +226,8 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     // The song that found it is not in the review catalogue here, so the visitors' list cannot show it.
     await saved.getByTestId('learn-item-toggle').click();
     await expect(saved.locator('[data-testid="learn-listing-check"]')).toHaveAttribute('data-reason', 'not_in_catalogue');
-    const review = learn.locator('[data-testid="learn-review-item"][data-video-id="ERR150dance"]');
-    await expect(review).toHaveAttribute('data-reason', 'unplayable');
-    await expect(review).toContainText('Did not play');
+    await expect(saved.getByTestId('learn-item-quality')).toHaveAttribute('data-ok', 'true');
+    await expect(saved.getByTestId('learn-item-score')).toContainText('may be published on one video');
     // Checked: the song's noraebang video now gets what was learned.
     expect((await request.get(`${server.url}/api/dance/learned?videoId=fxdancekar1`)).status()).toBe(404);
     await saved.locator('[data-testid="learn-link"][data-video-id="fxdancekar1"]').getByTestId('learn-timing-confirm').click();
@@ -231,10 +235,6 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     const served = await request.get(`${server.url}/api/dance/learned?videoId=fxdancekar1`);
     expect(served.status()).toBe(200);
     expect(((await served.json()) as { sourceVideoId: string }).sourceVideoId).toBe('fxdancecov1');
-
-    // The operator skips the video that did not play: it leaves "To check".
-    await review.getByTestId('learn-review-skip').click();
-    await expect(review).toHaveCount(0);
     expect(pageErrors).toEqual([]);
   });
 
@@ -278,10 +278,14 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(status).toHaveAttribute('data-running', 'true');
     await expect(status).toHaveAttribute('data-running', 'false', { timeout: 60_000 });
     await expect(status).toHaveAttribute('data-kept', '0');
-    // The one-dancer cover is learned first (D-107), and it cuts between shots every 0.7 s.
+    // The one-dancer cover is looked at first (D-107, D-115), and it cuts between shots every 0.7 s.
     const review = learn.locator('[data-testid="learn-review-item"][data-video-id="fxdancecov1"]');
     await expect(review).toHaveAttribute('data-reason', 'camera_cuts');
     await expect(review).toContainText('Camera angle changes too often');
+    // The practice video shows three dancers: not scanned either (D-115).
+    const group = learn.locator('[data-testid="learn-review-item"][data-video-id="fxdancepr01"]');
+    await expect(group).toHaveAttribute('data-reason', 'not_solo');
+    await expect(group).toContainText('Not one person dancing');
     expect(pageErrors).toEqual([]);
   });
 
