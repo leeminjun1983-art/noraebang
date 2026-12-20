@@ -17,3 +17,4 @@ export * from './suggest';
 export * from './versions';
 export * from './aliases';
 export * from './dance-videos';
+export * from './song-match';

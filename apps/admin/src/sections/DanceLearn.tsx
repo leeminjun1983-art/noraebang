@@ -49,6 +49,15 @@ interface LearnedSummary {
   quality: LearnedQuality | null;
 }
 
+/** D-110 — a noraebang song the dance video's title names (GET /api/admin/dance/song-match). */
+interface SongMatch {
+  songTitle: string;
+  artist: string;
+  score: number;
+  artistFound: boolean;
+  videos: Array<{ videoId: string; title: string; channelTitle: string }>;
+}
+
 interface Candidate {
   videoId: string;
   title: string;
@@ -192,6 +201,8 @@ export function DanceLearn() {
   const [songInput, setSongInput] = useState('');
   const [danceInput, setDanceInput] = useState('');
   const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [songMatch, setSongMatch] = useState<{ danceVideoId: string; state: 'loading' | 'done' | 'failed'; title: string; songs: SongMatch[] } | null>(null);
+  const [chosenSong, setChosenSong] = useState<SongMatch | null>(null);
   const [message, setMessage] = useState<{ tone: 'info' | 'warning' | 'danger' | 'success'; text: string } | null>(null);
   const [shared, setShared] = useState(false);
   const [phase, setPhase] = useState<Phase>('idle');
@@ -254,6 +265,32 @@ export function DanceLearn() {
     if (!playerBox.current) return null;
     player.current = createPlayerController({ container: playerBox.current, locale: lang, muted: true, autoplay: true });
     return player.current;
+  };
+
+  // D-110: the dance video names its song: its title is read and matched with the noraebang catalogue.
+  useEffect(() => {
+    setChosenSong(null);
+    if (!danceId) {
+      setSongMatch(null);
+      return;
+    }
+    let live = true;
+    setSongMatch({ danceVideoId: danceId, state: 'loading', title: '', songs: [] });
+    adminApi<{ title: string; songs: SongMatch[] }>(`/dance/song-match?danceVideoId=${encodeURIComponent(danceId)}`)
+      .then((answer) => {
+        if (live) setSongMatch({ danceVideoId: danceId, state: 'done', title: answer.title, songs: answer.songs });
+      })
+      .catch(() => {
+        if (live) setSongMatch({ danceVideoId: danceId, state: 'failed', title: '', songs: [] });
+      });
+    return () => {
+      live = false;
+    };
+  }, [danceId]);
+
+  const chooseSong = (song: SongMatch) => {
+    setChosenSong(song);
+    if (song.videos[0]) setSongInput(song.videos[0].videoId);
   };
 
   const findDanceVideo = async () => {
@@ -643,16 +680,26 @@ export function DanceLearn() {
 
   const save = async () => {
     if (!result) return;
-    const title = candidates.find((candidate) => candidate.videoId === result.sourceVideoId)?.title ?? '';
+    const matched = songMatch?.danceVideoId === result.sourceVideoId ? songMatch : null;
+    const title = candidates.find((candidate) => candidate.videoId === result.sourceVideoId)?.title || matched?.title || '';
+    // D-110: the song the operator confirmed (one video per channel) and the noraebang video entered.
+    const songVideoIds = [...new Set([...(matched && chosenSong ? chosenSong.videos.map((video) => video.videoId) : []), ...(songVideoId && songVideoId !== result.sourceVideoId ? [songVideoId] : [])])].slice(0, 10);
     try {
-      await adminApi(`/dance/learned/${result.sourceVideoId}`, { method: 'PUT', body: { document: encodeLearned(result), title } });
+      await adminApi(`/dance/learned/${result.sourceVideoId}`, { method: 'PUT', body: { document: encodeLearned(result), title, songVideoIds } });
       setPhase('saved');
+      const song = matched && chosenSong ? `${chosenSong.songTitle} - ${chosenSong.artist}` : '';
       setMessage({
         tone: 'success',
-        text: tx(
-          '저장했습니다. 이 안무 영상을 찾는 노래방 영상(같은 노래의 다른 채널·버전 포함)의 댄스 코치가 이 안무를 씁니다.',
-          'Saved. The dance coach of every noraebang video that finds this dance video (other channels and versions of the song too) uses these moves.',
-        ),
+        text:
+          songVideoIds.length > 0
+            ? tx(
+                `저장했습니다. ${song ? `'${song}' ` : ''}노래방 영상 ${songVideoIds.length}개(같은 곡의 다른 버전 포함)와 연결했습니다. 이 곡의 댄스 코치가 이 안무를 씁니다.`,
+                `Saved and linked to ${songVideoIds.length} noraebang video(s)${song ? ` of '${song}'` : ''} (other versions of the song too). The dance coach of this song uses these moves.`,
+              )
+            : tx(
+                '저장했습니다. 연결한 노래방 곡이 없어, 이 안무 영상을 자동 검색으로 찾은 노래방 영상만 이 안무를 씁니다. 곡을 고르거나 노래방 영상 링크를 넣고 다시 저장하면 연결됩니다.',
+                'Saved. No noraebang song is linked, so only noraebang videos whose search found this dance video use it. Pick the song or enter a noraebang link and save again to link it.',
+              ),
       });
       await Promise.all([reloadList(), reloadAuto()]);
     } catch (error) {
@@ -795,13 +842,40 @@ export function DanceLearn() {
 
         <div className="grid gap-3 md:grid-cols-2">
           <div className="flex flex-col gap-2">
-            <TextInput label={tx('노래방 영상 ID 또는 링크', 'Noraebang video id or link')} value={songInput} onChange={setSongInput} mono testId="learn-song" />
-            <Button variant="secondary" disabled={!songVideoId} onClick={() => void findDanceVideo()} data-testid="learn-find">
-              {tx('안무 영상 자동 검색', 'Search for a dance video')}
-            </Button>
-          </div>
-          <div className="flex flex-col gap-2">
             <TextInput label={tx('안무 영상 ID 또는 링크', 'Dance video id or link')} value={danceInput} onChange={setDanceInput} mono testId="learn-dance" />
+            {songMatch ? (
+              <div className="flex flex-col gap-1 text-sm" data-testid="learn-song-match" data-state={songMatch.state}>
+                {songMatch.state === 'loading' ? (
+                  <span className="text-muted" role="status">{tx('안무 영상 제목으로 곡을 찾는 중…', 'Finding the song from the dance video title…')}</span>
+                ) : songMatch.state === 'failed' ? (
+                  <span className="text-muted">{tx('곡을 찾지 못했습니다. 노래방 영상 링크를 직접 넣어 주세요.', 'Could not find the song. Enter the noraebang video link yourself.')}</span>
+                ) : songMatch.songs.length === 0 ? (
+                  <span className="text-muted">
+                    {songMatch.title ? `${songMatch.title} — ` : ''}
+                    {tx('노래방 목록에서 이 곡을 찾지 못했습니다. 노래방 영상 링크를 직접 넣어 주세요.', 'This song was not found in the noraebang catalogue. Enter the noraebang video link yourself.')}
+                  </span>
+                ) : (
+                  <>
+                    <span>
+                      <span className="text-muted">{songMatch.title}</span> — {tx('이 곡이 맞나요?', 'Is it this song?')}
+                    </span>
+                    <ul className="flex flex-col gap-1" role="radiogroup" aria-label={tx('이 안무의 곡', 'Song of this dance')}>
+                      {songMatch.songs.map((song) => {
+                        const chosen = chosenSong === song;
+                        return (
+                          <li key={`${song.songTitle}|${song.artist}`}>
+                            <Button size="sm" variant={chosen ? 'primary' : 'ghost'} role="radio" aria-checked={chosen} onClick={() => chooseSong(song)} data-testid="learn-song-option">
+                              {song.songTitle} - {song.artist}
+                              <span className={chosen ? '' : 'text-muted'}> · {tx(`노래방 ${song.videos.length}곳`, `${song.videos.length} channel(s)`)}{song.artistFound ? '' : ` · ${tx('가수 이름은 제목에 없음', 'singer not in the title')}`}</span>
+                            </Button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </>
+                )}
+              </div>
+            ) : null}
             {candidates.length > 0 ? (
               <ul className="flex flex-col gap-1 text-sm" data-testid="learn-candidates">
                 {candidates.map((candidate) => (
@@ -813,6 +887,12 @@ export function DanceLearn() {
                 ))}
               </ul>
             ) : null}
+          </div>
+          <div className="flex flex-col gap-2">
+            <TextInput label={tx('노래방 영상 ID 또는 링크', 'Noraebang video id or link')} value={songInput} onChange={setSongInput} mono testId="learn-song" />
+            <Button variant="secondary" disabled={!songVideoId} onClick={() => void findDanceVideo()} data-testid="learn-find">
+              {tx('안무 영상 자동 검색', 'Search for a dance video')}
+            </Button>
           </div>
         </div>
 

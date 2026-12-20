@@ -107,8 +107,10 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(learn.locator(`[data-testid="learn-item"][data-video-id="${DANCE}"]`)).toBeVisible();
     // How steady the learning was is recorded and shown (D-105): one clear dancer, no switches.
     await expect(learn.locator(`[data-testid="learn-item"][data-video-id="${DANCE}"]`).getByTestId('learn-item-quality')).toHaveAttribute('data-ok', 'true');
-    // Why the visitors' list shows the song or not (D-105): nothing found this dance video here.
-    await expect(learn.locator(`[data-testid="learn-item"][data-video-id="${DANCE}"]`).getByTestId('learn-item-listing')).toContainText('No noraebang video found this dance video');
+    // Why the visitors' list shows the song or not (D-105): the noraebang video entered is linked
+    // to it (D-110), and that video is not in the review catalogue here.
+    await expect(learn.locator(`[data-testid="learn-item"][data-video-id="${DANCE}"]`).getByTestId('learn-item-listing')).toContainText('Not in the review catalogue');
+    expect(((await (await request.get(`${server.url}/api/dance/learned?videoId=${SONG}`)).json()) as { sourceVideoId: string }).sourceVideoId).toBe(DANCE);
 
     // What every visitor's coach reads: the centre dancer's arms go up and down.
     const served = await request.get(`${server.url}/api/dance/learned?videoId=${DANCE}`);
@@ -252,6 +254,60 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await learn.getByTestId('learn-dance').fill('');
     await learn.getByTestId('learn-find').click();
     await expect(learn.getByTestId('learn-dance')).not.toHaveValue('');
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('a pasted dance video names its song: the operator confirms it and saving links the song (D-110) [F-M12-22]', async ({ page, request, server, adminSession, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    await presetFakeYouTube(page, { defaultDuration: 60, durations: { [DANCE]: 4 } });
+    await installFakes(page);
+    // The catalogue of this test server is empty: the server's matching is checked in tests/integration.
+    const asked: string[] = [];
+    await page.route('**/api/admin/dance/song-match?*', async (route) => {
+      asked.push(new URL(route.request().url()).searchParams.get('danceVideoId') ?? '');
+      await route.fulfill({
+        json: {
+          danceVideoId: DANCE,
+          title: 'Neon Comet - Starlit Steps Dance Cover',
+          known: true,
+          songs: [
+            { songTitle: 'Starlit Steps', artist: 'Neon Comet', score: 22, artistFound: true, videos: [{ videoId: 'LINKsongKY1', title: 'Starlit Steps - Neon Comet', channelTitle: 'KY' }, { videoId: 'LINKsongTJ1', title: 'Starlit Steps - Neon Comet', channelTitle: 'TJ' }] },
+            { songTitle: 'Starlit', artist: 'Someone', score: 7, artistFound: false, videos: [{ videoId: 'LINKother01', title: 'Starlit - Someone', channelTitle: 'KY' }] },
+          ],
+        },
+      });
+    });
+    let sent: { songVideoIds?: string[] } | null = null;
+    await page.route(`**/api/admin/dance/learned/${DANCE}`, async (route) => {
+      if (route.request().method() === 'PUT') sent = route.request().postDataJSON() as { songVideoIds?: string[] };
+      await route.continue();
+    });
+    await openAdmin(page, adminSession);
+    await page.getByTestId('admin-nav-dance').click();
+    const learn = page.getByTestId('dance-learn');
+    // Only the dance video is pasted.
+    await learn.getByTestId('learn-dance').fill(`https://www.youtube.com/watch?v=${DANCE}`);
+    await expect(learn.getByTestId('learn-song-match')).toHaveAttribute('data-state', 'done');
+    expect(asked).toEqual([DANCE]);
+    await expect(learn.getByTestId('learn-song-match')).toContainText('Is it this song?');
+    const options = learn.getByTestId('learn-song-option');
+    await expect(options).toHaveCount(2);
+    await expect(options.nth(1)).toContainText('singer not in the title');
+    await options.first().click();
+    await expect(options.first()).toHaveAttribute('aria-checked', 'true');
+    await expect(learn.getByTestId('learn-song')).toHaveValue('LINKsongKY1');
+
+    await learn.getByTestId('learn-share').click();
+    await learn.getByTestId('learn-start').click();
+    await expect(learn.getByTestId('learn-result')).toBeVisible({ timeout: 15_000 });
+    await learn.getByTestId('learn-save').click();
+    await expect(learn.getByTestId('learn-message')).toContainText("linked to 2 noraebang video(s) of 'Starlit Steps - Neon Comet'");
+    expect(sent).toEqual(expect.objectContaining({ songVideoIds: ['LINKsongKY1', 'LINKsongTJ1'] }));
+    // Both channels' videos of the song now dance it.
+    for (const id of ['LINKsongKY1', 'LINKsongTJ1']) {
+      expect(((await (await request.get(`${server.url}/api/dance/learned?videoId=${id}`)).json()) as { sourceVideoId: string }).sourceVideoId).toBe(DANCE);
+    }
+    expect((await request.get(`${server.url}/api/dance/learned?videoId=LINKother01`)).status()).toBe(404);
     expect(pageErrors).toEqual([]);
   });
 });

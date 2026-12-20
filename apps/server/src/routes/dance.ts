@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { ServerContext } from '../context';
 import { featureDisabled, notFound, parseInput } from '../http/helpers';
-import { LEARN_ATTEMPT_REASONS, LEARN_ATTEMPT_STATUSES, type ChoreographyDetail } from '../services/dance';
+import { LEARN_ATTEMPT_REASONS, LEARN_ATTEMPT_STATUSES, SONG_LINKS_MAX, type ChoreographyDetail } from '../services/dance';
 
 const VideoId = z.string().regex(VIDEO_ID_PATTERN, 'invalid video id');
 const ChoreographyId = z.string().regex(/^cho_[0-9a-f]{16}$/, 'invalid choreography id');
@@ -124,10 +124,23 @@ export function registerAdminDanceRoutes(admin: FastifyInstance, ctx: ServerCont
   // Keyed by the dance video it was learned from (D-101).
   admin.put('/api/admin/dance/learned/:danceVideoId', { bodyLimit: 2 * 1024 * 1024 }, async (req) => {
     const { danceVideoId } = parseInput(z.object({ danceVideoId: VideoId }), req.params);
-    const body = parseInput(z.object({ document: z.unknown(), title: z.string().max(300).optional() }), req.body);
+    const body = parseInput(
+      z.object({ document: z.unknown(), title: z.string().max(300).optional(), songVideoIds: z.array(VideoId).max(SONG_LINKS_MAX).optional() }),
+      req.body,
+    );
     const saved = await ctx.dance.saveLearned(danceVideoId, body.document, body.title ?? '');
-    await ctx.settings.recordAudit(actor, 'dance.learn', danceVideoId, { after: { title: saved.title, seconds: saved.seconds, coverage: saved.coverage } });
-    return saved;
+    // D-110: the noraebang songs the operator confirmed for this dance video.
+    const linked = await ctx.dance.linkSongs(danceVideoId, body.songVideoIds ?? []);
+    await ctx.settings.recordAudit(actor, 'dance.learn', danceVideoId, { after: { title: saved.title, seconds: saved.seconds, coverage: saved.coverage, songVideoIds: body.songVideoIds ?? [] } });
+    return { ...saved, linked };
+  });
+
+  // D-110: which noraebang song a dance video dances, read from its title (one provider call).
+  admin.get('/api/admin/dance/song-match', async (req) => {
+    const { danceVideoId } = parseInput(z.object({ danceVideoId: VideoId }), req.query);
+    const lookup = await ctx.search.video(danceVideoId, null);
+    const title = lookup.video.title;
+    return { danceVideoId, title, known: lookup.known, songs: title ? await ctx.dance.songsForDance(title) : [] };
   });
 
   // Automatic learning (D-102): what to learn next, looking up dance videos, what was not kept.

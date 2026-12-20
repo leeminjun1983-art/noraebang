@@ -397,6 +397,28 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE dance_video_links ADD COLUMN IF NOT EXISTS solo_searched boolean NOT NULL DEFAULT false;
     `,
   },
+  {
+    id: '019_learned_song_links',
+    sql: `
+      -- D-110: the noraebang songs the operator confirmed for a learned dance video. Video ids
+      -- only (nothing else from YouTube), so they are kept as long as what was learned.
+      CREATE TABLE IF NOT EXISTS learned_song_links (
+        dance_video_id text NOT NULL REFERENCES learned_choreography (dance_video_id) ON DELETE CASCADE,
+        song_video_id text NOT NULL,
+        linked_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (dance_video_id, song_video_id)
+      );
+      CREATE INDEX IF NOT EXISTS learned_song_links_song_idx ON learned_song_links (song_video_id);
+      -- Every noraebang video → dance video link: those the dance video search found (D-095) and
+      -- those the operator confirmed.
+      CREATE OR REPLACE VIEW dance_links AS
+        SELECT k.video_id, c.item->>'videoId' AS dance_video_id, false AS confirmed, c.n
+          FROM dance_video_links k
+          CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(k.candidates) = 'array' THEN k.candidates ELSE '[]'::jsonb END) WITH ORDINALITY AS c(item, n)
+        UNION ALL
+        SELECT s.song_video_id, s.dance_video_id, true, 0 FROM learned_song_links s;
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

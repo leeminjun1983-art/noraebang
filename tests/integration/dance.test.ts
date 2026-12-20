@@ -437,6 +437,55 @@ describe('M12 choreography learned from a dance video (D-100, D-101)', () => {
     const anonymous = await s.app.inject({ method: 'PUT', url: `/api/admin/dance/learned/${OTHER_VIDEO}`, payload: { document: learned() } });
     expect([401, 403]).toContain(anonymous.statusCode);
   });
+
+  it('[F-M12-22] a dance video names its song: the operator confirms it and every version of the song uses what was learned (D-110)', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    await s.db.query(`INSERT INTO review_channels (channel_id, title, country, added_at) VALUES ('UCky', 'KY 노래방', 'KR', now()), ('UCtj', 'TJ 노래방', 'KR', now())`);
+    const listed = (videoId: string, channel: string, title: string, songKey: string, version = 'standard') =>
+      s.db.query(`INSERT INTO review_videos (video_id, channel_id, title, added_at, checked_at, version, song_key) VALUES ($1, $2, $3, now(), now(), $4, $5)`, [videoId, channel, title, version, songKey]);
+    await listed('songKY00001', 'UCky', 'Starlit Steps - Neon Comet (KY.12345) / KY 노래방', 'UCky|starlitsteps|neoncomet');
+    await listed('songKY00002', 'UCky', 'Starlit Steps - Neon Comet (KY.12346) [멜로디제거] / KY 노래방', 'UCky|starlitsteps|neoncomet', 'no_melody');
+    await listed('songTJ00001', 'UCtj', '[TJ노래방] Starlit Steps - Neon Comet / TJ 노래방', 'UCtj|starlitsteps|neoncomet');
+    await listed('songKY00003', 'UCky', 'Starlit Love - Someone Else (KY.12347) / KY 노래방', 'UCky|starlitlove|someoneelse');
+    await listed('songKY00004', 'UCky', 'Comet - Neon (KY.12348) / KY 노래방', 'UCky|comet|neon');
+
+    // The provider's title of the dance video: "Neon Comet - Starlit Steps Dance Cover by Mina".
+    const match = await admin({ method: 'GET', url: '/api/admin/dance/song-match?danceVideoId=fxdancecov1' });
+    expect(match.statusCode).toBe(200);
+    const body = match.json() as { title: string; songs: Array<{ songTitle: string; artist: string; artistFound: boolean; videos: Array<{ videoId: string }> }> };
+    expect(body.title).toContain('Starlit Steps');
+    expect(body.songs[0]).toMatchObject({ songTitle: 'Starlit Steps', artist: 'Neon Comet', artistFound: true });
+    // One video per channel, the ordinary backing track first; the other song is not offered first.
+    expect(body.songs[0]!.videos.map((video) => video.videoId).sort()).toEqual(['songKY00001', 'songTJ00001']);
+    expect(body.songs.map((song) => song.songTitle)).not.toContain('Starlit Love');
+
+    // Saved with the song confirmed: the song's videos (and their other versions) use it, without a search.
+    const units = s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id);
+    const saved = await admin({ method: 'PUT', url: '/api/admin/dance/learned/fxdancecov1', payload: { document: learned('fxdancecov1'), title: body.title, songVideoIds: ['songKY00001', 'songTJ00001'] } });
+    expect(saved.statusCode).toBe(200);
+    expect(saved.json()).toMatchObject({ linked: 2 });
+    for (const id of ['songKY00001', 'songKY00002', 'songTJ00001']) expect(((await learnedOf(s, id)).json() as { sourceVideoId: string }).sourceVideoId).toBe('fxdancecov1');
+    expect((await learnedOf(s, 'songKY00003')).statusCode).toBe(404);
+    expect((await s.app.inject({ method: 'GET', url: '/api/dance/learned-songs?ids=songKY00002,songKY00003' })).json()).toEqual({ ids: ['songKY00002'] });
+    const songs = (await s.app.inject({ method: 'GET', url: '/api/dance/songs' })).json() as { songs: Array<{ videoId: string }> };
+    expect(songs.songs).toHaveLength(1);
+    const listing = (await admin({ method: 'GET', url: '/api/admin/dance/learned-listing' })).json() as { listing: Record<string, Array<{ songVideoId: string }>> };
+    expect(listing.listing.fxdancecov1!.map((item) => item.songVideoId)).toEqual(['songKY00001', 'songTJ00001']);
+    expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id)).toBe(units);
+
+    // Learned again without naming the song: the links stay; removed with what was learned.
+    await admin({ method: 'PUT', url: '/api/admin/dance/learned/fxdancecov1', payload: { document: learned('fxdancecov1') } });
+    expect((await learnedOf(s, 'songKY00002')).statusCode).toBe(200);
+    await admin({ method: 'DELETE', url: '/api/admin/dance/learned/fxdancecov1' });
+    expect((await learnedOf(s, 'songKY00001')).statusCode).toBe(404);
+    expect((await s.db.query('SELECT 1 FROM learned_song_links')).length).toBe(0);
+
+    // Only the operator; a wrong id is refused.
+    expect([401, 403]).toContain((await s.app.inject({ method: 'GET', url: '/api/admin/dance/song-match?danceVideoId=fxdancecov1' })).statusCode);
+    expect((await admin({ method: 'GET', url: '/api/admin/dance/song-match?danceVideoId=bad' })).statusCode).toBe(400);
+    expect((await admin({ method: 'PUT', url: '/api/admin/dance/learned/fxdancecov1', payload: { document: learned('fxdancecov1'), songVideoIds: ['bad id'] } })).statusCode).toBe(400);
+  });
 });
 
 describe('M12 automatic learning: what to learn next (D-102)', () => {

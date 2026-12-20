@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { coverageOf, coveredShare, DANCE_ERRORS, decodeLearned, encodeLearned, learnedCoverage, LEARNED_LIMITS, parseChoreography, readLearnedQuality, resolveSupport, type LearnedQuality, type Choreography, type ChoreographyCoverage, type DanceInfo, type StoredLearnedDance } from '@gk/dance-coach';
-import { toVideo, type RawVideo } from '@gk/search';
+import { danceTitleWords, parseSongInfo, scoreSongMatch, toVideo, type RawVideo } from '@gk/search';
 import { AppError, isVideoId, squashText, type Video } from '@gk/shared-types';
 import type { Db, Queryable } from '../db';
 import type { SettingsService } from './settings';
@@ -55,6 +55,19 @@ export interface ListingCheck {
   standardVideoId: string | null;
   reason: ListingReason;
 }
+
+/** D-110 — a noraebang song that a dance video's title names, with its videos to link. */
+export interface SongMatch {
+  songTitle: string;
+  artist: string;
+  /** Higher is surer: the letters of the song's name found, plus 10 when the singer was found too. */
+  score: number;
+  artistFound: boolean;
+  /** One noraebang video of the song per channel (the ordinary backing track first). */
+  videos: Array<{ videoId: string; title: string; channelTitle: string }>;
+}
+
+export const SONG_LINKS_MAX = 10;
 
 export interface LearnedSummary {
   /** The dance video it was learned from; every noraebang video that finds it uses it (D-101). */
@@ -217,21 +230,22 @@ export class DanceService {
   async learned(videoId: string): Promise<StoredLearnedDance | null> {
     // D-105: then those found for the same song's other versions in the same channel (an ordinary
     // backing track uses what was learned for its melody-removed video, and the other way round).
-    const links = await this.db.query<{ candidates: unknown }>(
-      `SELECT k.candidates FROM dance_video_links k WHERE k.video_id = $1
-       UNION ALL
-       (SELECT k.candidates FROM review_videos r JOIN review_videos o ON o.song_key = r.song_key AND o.video_id <> r.video_id
-          JOIN dance_video_links k ON k.video_id = o.video_id
-         WHERE r.video_id = $1 AND r.song_key <> '' ORDER BY (o.version = 'standard') DESC, o.video_id)`,
+    // D-110: the songs the operator confirmed come first, then those the search found (in order).
+    const links = await this.db.query<{ dance_video_id: string | null }>(
+      `SELECT dance_video_id FROM (
+         SELECT d.dance_video_id, d.confirmed, 0 AS sibling, true AS standard, '' AS other, d.n FROM dance_links d WHERE d.video_id = $1
+         UNION ALL
+         SELECT d.dance_video_id, d.confirmed, 1, o.version = 'standard', o.video_id, d.n
+           FROM review_videos r JOIN review_videos o ON o.song_key = r.song_key AND o.video_id <> r.video_id
+           JOIN dance_links d ON d.video_id = o.video_id
+          WHERE r.video_id = $1 AND r.song_key <> '') AS l
+       ORDER BY confirmed DESC, sibling, standard DESC, other, n`,
       [videoId],
     );
     const order = [videoId];
     for (const link of links) {
-      if (!Array.isArray(link.candidates)) continue;
-      for (const item of link.candidates) {
-        const id = (item as { videoId?: unknown } | null)?.videoId;
-        if (typeof id === 'string' && isVideoId(id) && !order.includes(id)) order.push(id);
-      }
+      const id = link.dance_video_id;
+      if (typeof id === 'string' && isVideoId(id) && !order.includes(id)) order.push(id);
     }
     const rows = await this.db.query<{ dance_video_id: string; data: unknown }>('SELECT dance_video_id, data FROM learned_choreography WHERE dance_video_id = ANY($1::text[])', [order]);
     for (const id of order) {
@@ -253,9 +267,8 @@ export class DanceService {
       `SELECT v.id FROM unnest($1::text[]) AS v(id)
         WHERE EXISTS (SELECT 1 FROM learned_choreography l WHERE l.dance_video_id = v.id)
            OR EXISTS (
-             SELECT 1 FROM dance_video_links k
-               CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(k.candidates) = 'array' THEN k.candidates ELSE '[]'::jsonb END) AS c(item)
-               JOIN learned_choreography l ON l.dance_video_id = c.item->>'videoId'
+             SELECT 1 FROM dance_links k
+               JOIN learned_choreography l ON l.dance_video_id = k.dance_video_id
               WHERE k.video_id = v.id
                  OR k.video_id IN (SELECT o.video_id FROM review_videos r JOIN review_videos o ON o.song_key = r.song_key WHERE r.video_id = v.id AND r.song_key <> ''))`,
       [ids],
@@ -275,9 +288,8 @@ export class DanceService {
       // version of it in that channel can then be offered (the coach uses the same, see learned()).
       `WITH learned_keys AS (
          SELECT COALESCE(NULLIF(r.song_key, ''), 'video:' || r.video_id) AS key, max(l.learned_at) AS learned_at
-           FROM dance_video_links k
-           CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(k.candidates) = 'array' THEN k.candidates ELSE '[]'::jsonb END) AS c(item)
-           JOIN learned_choreography l ON l.dance_video_id = c.item->>'videoId'
+           FROM dance_links k
+           JOIN learned_choreography l ON l.dance_video_id = k.dance_video_id
            JOIN review_videos r ON r.video_id = k.video_id
           GROUP BY 1)
        SELECT r.video_id, r.title, r.channel_id, ch.title AS channel_title, r.duration_sec, r.song_key, r.version, r.rank, lk.learned_at
@@ -317,10 +329,9 @@ export class DanceService {
     type Other = { videoId: string; version: string; sameKey: boolean; gone: boolean; embeddable: boolean | null; live: boolean; blocked: boolean };
     const rows = await this.db.query<{ dance: string; video_id: string; listed: boolean; version: string | null; song_key: string | null; others: Other[] | null }>(
       `WITH links AS (
-         SELECT DISTINCT c.item->>'videoId' AS dance, k.video_id
-           FROM dance_video_links k
-           CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(k.candidates) = 'array' THEN k.candidates ELSE '[]'::jsonb END) AS c(item)
-           JOIN learned_choreography l ON l.dance_video_id = c.item->>'videoId')
+         SELECT DISTINCT k.dance_video_id AS dance, k.video_id
+           FROM dance_links k
+           JOIN learned_choreography l ON l.dance_video_id = k.dance_video_id)
        SELECT links.dance, links.video_id, r.video_id IS NOT NULL AS listed, r.version, r.song_key,
               (SELECT json_agg(json_build_object('videoId', o.video_id, 'version', o.version, 'sameKey', r.song_key <> '' AND o.song_key = r.song_key,
                         'gone', o.gone_at IS NOT NULL, 'embeddable', o.embeddable, 'live', o.live,
@@ -364,6 +375,72 @@ export class DanceService {
       learnedAt: row.learned_at.toISOString(),
       quality: readLearnedQuality(row.quality) ?? null,
     }));
+  }
+
+  /**
+   * D-110 — the songs of the review catalogue that a dance video's title names, surest first (at
+   * most `limit`). Read from the catalogue only; the title is the provider's, read by the caller.
+   */
+  async songsForDance(danceTitle: string, limit = 5): Promise<SongMatch[]> {
+    const words = danceTitleWords(danceTitle);
+    if (words.length === 0) return [];
+    const patterns = words.map((word) => `%${word.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+    const rows = await this.db.query<{ video_id: string; title: string; channel_id: string; channel_title: string | null; song_key: string; version: string; rank: number }>(
+      `SELECT r.video_id, r.title, r.channel_id, ch.title AS channel_title, r.song_key, r.version, r.rank
+         FROM review_videos r LEFT JOIN review_channels ch ON ch.channel_id = r.channel_id
+        WHERE r.gone_at IS NULL AND r.embeddable IS NOT FALSE AND r.live = false AND r.song_key <> ''
+          AND r.title ILIKE ANY($1::text[])
+          AND NOT EXISTS (SELECT 1 FROM dance_blocked_videos b WHERE b.video_id = r.video_id)
+        ORDER BY (SELECT count(*) FROM unnest($1::text[]) AS p(pattern) WHERE r.title ILIKE p.pattern) DESC, r.rank, r.video_id
+        LIMIT 5000`,
+      [patterns],
+    );
+    type Group = SongMatch & { picks: Map<string, { videoId: string; title: string; channelTitle: string; standard: boolean; rank: number }> };
+    const groups = new Map<string, Group>();
+    const rejected = new Set<string>();
+    for (const row of rows) {
+      const song = row.song_key.split('|').slice(1).join('|');
+      if (rejected.has(song)) continue;
+      let group = groups.get(song);
+      if (!group) {
+        const info = parseSongInfo(row.title, row.channel_title ?? '');
+        const score = scoreSongMatch(danceTitle, info);
+        if (!score) {
+          rejected.add(song);
+          continue;
+        }
+        group = { songTitle: info.songTitle, artist: info.artist, score: score.score, artistFound: score.artist, videos: [], picks: new Map() };
+        groups.set(song, group);
+      }
+      const pick = group.picks.get(row.channel_id);
+      const standard = row.version === 'standard';
+      if (!pick || (standard && !pick.standard) || (standard === pick.standard && row.rank < pick.rank)) {
+        group.picks.set(row.channel_id, { videoId: row.video_id, title: row.title, channelTitle: row.channel_title ?? '', standard, rank: row.rank });
+      }
+    }
+    return [...groups.values()]
+      .sort((a, b) => b.score - a.score || b.picks.size - a.picks.size || a.songTitle.localeCompare(b.songTitle))
+      .slice(0, limit)
+      .map(({ picks, ...match }) => ({
+        ...match,
+        videos: [...picks.values()]
+          .sort((a, b) => Number(b.standard) - Number(a.standard) || a.rank - b.rank)
+          .slice(0, SONG_LINKS_MAX)
+          .map(({ videoId, title, channelTitle }) => ({ videoId, title, channelTitle })),
+      }));
+  }
+
+  /** D-110 — the noraebang videos the operator confirmed for a learned dance video (added to those kept). */
+  async linkSongs(danceVideoId: string, songVideoIds: readonly string[]): Promise<number> {
+    const ids = [...new Set(songVideoIds.filter((id) => isVideoId(id) && id !== danceVideoId))].slice(0, SONG_LINKS_MAX);
+    if (ids.length === 0) return 0;
+    const rows = await this.db.query<{ song_video_id: string }>(
+      `INSERT INTO learned_song_links (dance_video_id, song_video_id)
+       SELECT $1, id FROM unnest($2::text[]) AS v(id) WHERE EXISTS (SELECT 1 FROM learned_choreography l WHERE l.dance_video_id = $1)
+       ON CONFLICT DO NOTHING RETURNING song_video_id`,
+      [danceVideoId, ids],
+    );
+    return rows.length;
   }
 
   /** Stores (or replaces) what was learned from a dance video. The document is checked and clamped first. */
@@ -426,6 +503,14 @@ export class DanceService {
       (await this.db.query<{ id: string }>('SELECT dance_video_id AS id FROM learned_choreography UNION SELECT dance_video_id AS id FROM learn_attempts')).map((row) => row.id),
     );
     const learned = new Set((await this.db.query<{ id: string }>('SELECT dance_video_id AS id FROM learned_choreography')).map((row) => row.id));
+    // D-110: a song the operator linked to a learned dance video is learned, whatever was found for it.
+    const linked = new Set(
+      (
+        await this.db.query<{ video_id: string; song_key: string | null }>(
+          'SELECT s.song_video_id AS video_id, r.song_key FROM learned_song_links s LEFT JOIN review_videos r ON r.video_id = s.song_video_id',
+        )
+      ).flatMap((row) => [row.video_id, ...(row.song_key ? [row.song_key.split('|').slice(1).join('|')] : [])]),
+    );
     const items: LearnQueueItem[] = [];
     const notLookedUp: string[] = [];
     const offered = new Set<string>();
@@ -439,6 +524,7 @@ export class DanceService {
       if (seenVideos.has(row.video_id)) continue;
       seenVideos.add(row.video_id);
       const song = songOf(row);
+      if (linked.has(row.video_id) || linked.has(song)) continue;
       if (row.found === null || row.found === undefined) {
         if (!handledSongs.has(song) && notLookedUp.length < 50) {
           handledSongs.add(song);
