@@ -1,0 +1,87 @@
+import type { LearnedDance, LearnedQuality } from '@gk/dance-coach';
+
+/**
+ * Shapes of the operator API for learned choreography (apps/server/src/services/dance-learned.ts
+ * and dance-learn-queue.ts), as the admin screen reads them.
+ */
+
+/** D-105 — why the visitors' list shows a learned song's ordinary backing track or not. */
+export interface ListingCheck {
+  songVideoId: string;
+  version: string | null;
+  standardVideoId: string | null;
+  reason: string;
+}
+
+export interface LearnedSummary {
+  /** The dance video it was learned from (D-101: every noraebang video that finds it uses it). */
+  danceVideoId: string;
+  title: string;
+  seconds: number;
+  coverage: number;
+  learnedAt: string;
+  /** D-105: how steady the learning was (null: learned before it was measured). */
+  quality: LearnedQuality | null;
+}
+
+/** A noraebang video linked to a learned dance video (D-110, D-111). */
+export interface SongLinkView {
+  songVideoId: string;
+  auto: boolean;
+  title: string;
+  offsetSec?: number;
+}
+
+/** D-110 — a noraebang song the dance video's title names (GET /api/admin/dance/song-match). */
+export interface SongMatch {
+  songTitle: string;
+  artist: string;
+  score: number;
+  artistFound: boolean;
+  videos: Array<{ videoId: string; title: string; channelTitle: string }>;
+}
+
+/** A dance video found for a song (GET /api/dance/video, D-095). */
+export interface Candidate {
+  videoId: string;
+  title: string;
+  channelTitle: string;
+}
+
+/** D-102 — a song to learn next. */
+export interface LearnQueueItem {
+  songVideoId: string;
+  danceVideoId: string;
+  title: string;
+  plays: number;
+  priority: boolean;
+  /** D-107: every dance video of the song not tried yet, this one first. */
+  candidates?: Array<{ videoId: string; title: string; solo: boolean }>;
+}
+export interface LearnQueue {
+  items: LearnQueueItem[];
+  notLookedUp: string[];
+}
+
+export type AttemptReason = 'low_coverage' | 'unsteady' | 'camera_cuts' | 'no_dancer' | 'unplayable' | 'too_long' | 'operator';
+export interface LearnAttempt {
+  danceVideoId: string;
+  songVideoId: string;
+  title: string;
+  status: 'review' | 'skipped';
+  reason: AttemptReason;
+  coverage: number;
+  triedAt: string;
+}
+
+/** How one dance video went. */
+export type LearnOutcome = { kind: 'done'; dance: LearnedDance | null } | { kind: 'unplayable' } | { kind: 'too_long' } | { kind: 'stopped' };
+
+/** What learning shows while it reads a video. */
+export interface LearnProgress {
+  seconds: number;
+  frames: number;
+  people: number;
+  rate: number;
+  hidden: boolean;
+}

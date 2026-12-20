@@ -1,25 +1,20 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { CutDetector, DanceRecorder, DIFFICULTIES, LEARNED_FPS, LEARNED_LIMITS, LEARNED_QUALITY_LIMITS, cleanLearned, decodeLearned, encodeLearned, learnedCoverage, learnedPose, learnedQualityOk, solvePose, type Difficulty, type Joint, type LearnedDance, type LearnedQuality, type Pose } from '@gk/dance-coach';
+import { DIFFICULTIES, LEARNED_QUALITY_LIMITS, cleanLearned, decodeLearned, encodeLearned, learnedCoverage, learnedPose, learnedQualityOk, type Difficulty, type LearnedDance, type LearnedQuality } from '@gk/dance-coach';
 import { isAppError, parseYouTubeVideoId } from '@gk/shared-types';
-import { createPlayerController, type PlayerController } from '@gk/youtube-player';
 import { Badge, Button, Notice, Panel } from '@gk/ui';
 import { ConfirmButton, TextInput } from '@/components/fields';
 import { API_BASE, adminApi } from '@/lib/api';
-import { cameraRank } from '@gk/search';
-import { cropTo, loadMultiPoseEngine, shareThisTab, type MultiPoseEngine } from '@/lib/learn-capture';
+import { runAutoLearning, type AutoStatus } from '@/lib/learn/auto';
+import { AUTO_KEEP_COVERAGE } from '@/lib/learn/choose';
+import { drawPose } from '@/lib/learn/draw';
+import { LearnSession } from '@/lib/learn/session';
+import type { AttemptReason, Candidate, LearnAttempt, LearnedSummary, LearnProgress, LearnQueue, ListingCheck, SongLinkView, SongMatch } from '@/lib/learn/types';
 import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
 import { useSetting } from '@/lib/useSetting';
 
-/** Same shape as the server's learned summary (apps/server/src/services/dance.ts). */
 /** D-105 — why the visitors' list shows a learned song's ordinary backing track or not. */
-interface ListingCheck {
-  songVideoId: string;
-  version: string | null;
-  standardVideoId: string | null;
-  reason: string;
-}
 const LISTING_REASONS: Record<string, [string, string]> = {
   standard_shown: ['일반 반주가 목록에 나옴', 'Ordinary track listed'],
   not_in_catalogue: ['이 노래방 영상이 검수 목록에 없음 (목록에 안 나옴)', 'Not in the review catalogue (not listed)'],
@@ -38,157 +33,7 @@ const VERSION_NAMES: Record<string, [string, string]> = {
   chorus: ['코러스', 'chorus'],
 };
 
-interface LearnedSummary {
-  /** The dance video it was learned from (D-101: every noraebang video that finds it uses it). */
-  danceVideoId: string;
-  title: string;
-  seconds: number;
-  coverage: number;
-  learnedAt: string;
-  /** D-105: how steady the learning was (null: learned before it was measured). */
-  quality: LearnedQuality | null;
-}
-
-/** D-110 — a noraebang song the dance video's title names (GET /api/admin/dance/song-match). */
-interface SongMatch {
-  songTitle: string;
-  artist: string;
-  score: number;
-  artistFound: boolean;
-  videos: Array<{ videoId: string; title: string; channelTitle: string }>;
-}
-
-interface Candidate {
-  videoId: string;
-  title: string;
-  channelTitle: string;
-}
-
 type Phase = 'idle' | 'learning' | 'learned' | 'saved';
-
-/** Same shapes as the server's (apps/server/src/services/dance.ts, D-102). */
-interface LearnQueueItem {
-  songVideoId: string;
-  danceVideoId: string;
-  title: string;
-  plays: number;
-  priority: boolean;
-  /** D-107: every dance video of the song not tried yet, this one first. */
-  candidates?: Array<{ videoId: string; title: string; solo: boolean }>;
-}
-interface LearnQueue {
-  items: LearnQueueItem[];
-  notLookedUp: string[];
-}
-type AttemptReason = 'low_coverage' | 'unsteady' | 'camera_cuts' | 'no_dancer' | 'unplayable' | 'too_long' | 'operator';
-interface LearnAttempt {
-  danceVideoId: string;
-  songVideoId: string;
-  title: string;
-  status: 'review' | 'skipped';
-  reason: AttemptReason;
-  coverage: number;
-  triedAt: string;
-}
-
-/** How one dance video went. */
-type LearnOutcome = { kind: 'done'; dance: LearnedDance | null } | { kind: 'unplayable' } | { kind: 'too_long' } | { kind: 'stopped' };
-
-/** Automatic learning keeps what saw the dancer at least this much of the time; the rest waits for the operator. */
-export const AUTO_KEEP_COVERAGE = 0.8;
-/** Speeds the official player offers that learning may use, fastest first. */
-const LEARN_RATES = [1, 0.75, 0.5, 0.25] as const;
-
-/**
- * The fastest speed at which every tenth of a second of the video can still be read, given how
- * long one reading takes (with a tenth to spare).
- */
-export function learnRate(readMs: number): number {
-  const allowed = 1000 / LEARNED_FPS / (readMs * 1.1);
-  return LEARN_RATES.find((rate) => rate <= allowed) ?? LEARN_RATES[LEARN_RATES.length - 1]!;
-}
-
-/** A dance video that does not start playing within this time is passed over. */
-const START_TIMEOUT_MS = 20_000;
-/** D-107: where and how long each dance video is looked at to count its dancers. */
-const COUNT_FROM_SEC = 20;
-const COUNT_SAMPLES = 10;
-const MAX_COUNTED = 4;
-
-/** People seen clearly enough to count (the estimator also returns faint guesses). */
-/**
- * D-107, D-109: which dance video to learn. A camera that cuts between angles (a music video, a
- * stage) only when nothing else plays; then the fewest dancers; then a fixed camera (a practice
- * video); then one person dancing.
- */
-function better(a: { title: string; solo: boolean }, aCount: number, b: { title: string; solo: boolean }, bCount: number): boolean {
-  const moving = (option: { title: string }) => cameraRank(option.title) === 2;
-  if (moving(a) !== moving(b)) return !moving(a);
-  if (aCount !== bCount) return aCount < bCount;
-  const rank = cameraRank(a.title) - cameraRank(b.title);
-  if (rank !== 0) return rank < 0;
-  return a.solo && !b.solo;
-}
-
-/** D-109: the size of the copy of each picture compared for camera cuts. */
-const CUT_PICTURE = { width: 64, height: 36 } as const;
-let cutCanvas: HTMLCanvasElement | null = null;
-
-/** A small copy of a picture (RGBA), or null where the browser does not give one. */
-function smallPicture(source: HTMLCanvasElement): Uint8ClampedArray | null {
-  cutCanvas ??= document.createElement('canvas');
-  cutCanvas.width = CUT_PICTURE.width;
-  cutCanvas.height = CUT_PICTURE.height;
-  const context = cutCanvas.getContext('2d', { willReadFrequently: true });
-  if (!context) return null;
-  context.drawImage(source, 0, 0, CUT_PICTURE.width, CUT_PICTURE.height);
-  try {
-    return context.getImageData(0, 0, CUT_PICTURE.width, CUT_PICTURE.height).data;
-  } catch {
-    return null;
-  }
-}
-
-const clearPeople = (people: ReadonlyArray<ReadonlyArray<{ visibility: number }>>): number =>
-  people.filter((points) => {
-    const body = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28].map((index) => points[index]?.visibility ?? 0);
-    return body.reduce((sum, value) => sum + value, 0) / body.length >= 0.5;
-  }).length;
-
-/** Lines of the stick figure drawn from the coach's own body (what the coach would dance). */
-const BONES: ReadonlyArray<readonly [Joint, Joint]> = [
-  ['pelvis', 'chest'], ['chest', 'neck'], ['neck', 'head'],
-  ['shoulderL', 'shoulderR'], ['shoulderL', 'elbowL'], ['elbowL', 'wristL'], ['shoulderR', 'elbowR'], ['elbowR', 'wristR'],
-  ['hipL', 'hipR'], ['hipL', 'kneeL'], ['kneeL', 'ankleL'], ['hipR', 'kneeR'], ['kneeR', 'ankleR'],
-];
-
-function drawPose(canvas: HTMLCanvasElement | null, pose: Pose | null): void {
-  const context = canvas?.getContext('2d');
-  if (!canvas || !context) return;
-  const style = getComputedStyle(canvas);
-  context.clearRect(0, 0, canvas.width, canvas.height);
-  if (!pose) return;
-  const joints = solvePose(pose).joints;
-  const scale = canvas.height * 0.85;
-  // Seen from the front: the coach's left is on the viewer's right.
-  const at = (joint: Joint): [number, number] => [canvas.width / 2 + joints[joint][0] * scale, canvas.height * 0.95 - joints[joint][1] * scale];
-  context.strokeStyle = style.color;
-  context.lineWidth = 4;
-  context.lineCap = 'round';
-  for (const [a, b] of BONES) {
-    const [x1, y1] = at(a);
-    const [x2, y2] = at(b);
-    context.beginPath();
-    context.moveTo(x1, y1);
-    context.lineTo(x2, y2);
-    context.stroke();
-  }
-  const [hx, hy] = at('head');
-  context.beginPath();
-  context.arc(hx, hy, scale * 0.05, 0, Math.PI * 2);
-  context.stroke();
-}
-
 /**
  * D-100 (trial) — the coach learns a song's choreography from its dance video on this screen:
  * the video plays in the official player, this tab is shared with the operator's permission and
@@ -206,15 +51,15 @@ export function DanceLearn() {
   const [message, setMessage] = useState<{ tone: 'info' | 'warning' | 'danger' | 'success'; text: string } | null>(null);
   const [shared, setShared] = useState(false);
   const [phase, setPhase] = useState<Phase>('idle');
-  const [progress, setProgress] = useState({ seconds: 0, frames: 0, people: 0, rate: 1, hidden: false });
+  const [progress, setProgress] = useState<LearnProgress>({ seconds: 0, frames: 0, people: 0, rate: 1, hidden: false });
   const [result, setResult] = useState<LearnedDance | null>(null);
   const [difficulty, setDifficulty] = useState<Difficulty>('hard');
   const [list, setList] = useState<LearnedSummary[] | null>(null);
   const [listing, setListing] = useState<Record<string, ListingCheck[]> | null>(null);
-  const [links, setLinks] = useState<Record<string, Array<{ songVideoId: string; auto: boolean; title: string; offsetSec?: number }>>>({});
+  const [links, setLinks] = useState<Record<string, SongLinkView[]>>({});
   const [queue, setQueue] = useState<LearnQueue | null>(null);
   const [attempts, setAttempts] = useState<LearnAttempt[] | null>(null);
-  const [auto, setAuto] = useState({ running: false, kept: 0, review: 0, current: '', note: '', dancers: null as number | null });
+  const [auto, setAuto] = useState<AutoStatus>({ running: false, kept: 0, review: 0, current: '', note: '', dancers: null });
   const autoOn = useRef(false);
   const artists = useSetting('dance.learn');
   const [artistText, setArtistText] = useState<string | null>(null);
@@ -222,17 +67,20 @@ export function DanceLearn() {
   // Names written in more than one script, one group a line ("빅뱅 = BIGBANG"): a dance video titled in Latin letters finds a Hangul noraebang song.
   const [aliasText, setAliasText] = useState<string | null>(null);
   const aliasDraft = aliasText ?? (artists.meta?.value.nameAliases ?? []).join('\n');
-  const finish = useRef<((keep: boolean) => void) | null>(null);
 
   const playerBox = useRef<HTMLDivElement | null>(null);
   const preview = useRef<HTMLCanvasElement | null>(null);
-  const player = useRef<PlayerController | null>(null);
-  const stream = useRef<MediaStream | null>(null);
-  const video = useRef<HTMLVideoElement | null>(null);
-  const crop = useRef<HTMLCanvasElement | null>(null);
-  const engine = useRef<MultiPoseEngine | null>(null);
-  const recorder = useRef<DanceRecorder | null>(null);
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  // The player, the shared tab and the pose estimator (lib/learn/session.ts).
+  const session = useRef<LearnSession | null>(null);
+  session.current ??= new LearnSession({
+    box: () => playerBox.current,
+    locale: lang,
+    onShareEnded: () => {
+      setShared(false);
+      autoOn.current = false;
+    },
+  });
+  const learning = session.current;
   const difficultyRef = useRef(difficulty);
   difficultyRef.current = difficulty;
 
@@ -251,7 +99,7 @@ export function DanceLearn() {
       setListing(null);
     }
     try {
-      setLinks((await adminApi<{ links: Record<string, Array<{ songVideoId: string; auto: boolean; title: string }>> }>('/dance/learned-links')).links);
+      setLinks((await adminApi<{ links: Record<string, SongLinkView[]> }>('/dance/learned-links')).links);
     } catch {
       setLinks({});
     }
@@ -262,19 +110,11 @@ export function DanceLearn() {
     void reloadAuto();
     return () => {
       autoOn.current = false;
-      if (timer.current) clearInterval(timer.current);
-      stream.current?.getTracks().forEach((track) => track.stop());
-      engine.current?.close();
-      player.current?.destroy();
+      session.current?.dispose();
     };
   }, []);
 
-  const ensurePlayer = (): PlayerController | null => {
-    if (player.current) return player.current;
-    if (!playerBox.current) return null;
-    player.current = createPlayerController({ container: playerBox.current, locale: lang, muted: true, autoplay: true });
-    return player.current;
-  };
+  const ensurePlayer = () => learning.player();
 
   // D-110: the dance video names its song: its title is read and matched with the noraebang catalogue.
   useEffect(() => {
@@ -321,191 +161,25 @@ export function DanceLearn() {
 
   const share = async () => {
     setMessage(null);
-    try {
-      const media = await shareThisTab();
-      stream.current = media;
-      const element = document.createElement('video');
-      element.muted = true;
-      element.playsInline = true;
-      element.srcObject = media;
-      await element.play();
-      video.current = element;
-      crop.current = document.createElement('canvas');
-      media.getVideoTracks()[0]?.addEventListener('ended', () => {
-        setShared(false);
-        video.current = null;
-        autoOn.current = false;
-        finish.current?.(false);
-      });
-      setShared(true);
-    } catch {
-      setMessage({ tone: 'warning', text: tx('화면 공유가 허락되지 않았습니다. 공유 창에서 "이 탭"을 골라 주세요.', 'Screen sharing was not allowed. Pick "this tab" in the sharing window.') });
-    }
+    if (await learning.share()) setShared(true);
+    else setMessage({ tone: 'warning', text: tx('화면 공유가 허락되지 않았습니다. 공유 창에서 "이 탭"을 골라 주세요.', 'Screen sharing was not allowed. Pick "this tab" in the sharing window.') });
   };
-
-  /**
-   * Plays one dance video from the start and reads the centre dancer until it ends (or the
-   * operator stops). Shared by learning one song and the automatic learning.
-   */
-  const learnVideo = (danceVideoId: string): Promise<LearnOutcome> =>
-    new Promise((resolve) => {
-      const controller = ensurePlayer();
-      if (!controller) {
-        resolve({ kind: 'unplayable' });
-        return;
-      }
-      // The shared picture is the visible part of this tab: the player has to be in it.
-      playerBox.current?.scrollIntoView({ block: 'center' });
-      controller.load(danceVideoId, { startSeconds: 0 });
-      const rec = new DanceRecorder();
-      recorder.current = rec;
-      // D-109: camera cuts, told from a small copy of each picture read.
-      const cuts = new CutDetector(CUT_PICTURE.width);
-      setProgress({ seconds: 0, frames: 0, people: 0, rate: 1, hidden: false });
-      const startedAt = Date.now();
-      let played = false;
-      let lastSlot = -1;
-      // The exact model can take longer than a tenth of a second per picture on a slow computer:
-      // then the video plays slower (the official player's own speed setting), so no move is
-      // missed. Only one picture per tenth of a second of the video is read.
-      let rate = 1;
-      let spent = 0;
-      let measured = 0;
-      const end = (outcome: LearnOutcome) => {
-        if (timer.current) clearInterval(timer.current);
-        timer.current = null;
-        finish.current = null;
-        recorder.current = null;
-        controller.pause();
-        controller.setPlaybackRate(1);
-        resolve(outcome);
-      };
-      finish.current = (keep) => end(keep ? { kind: 'done', dance: rec.finish(danceVideoId) } : { kind: 'stopped' });
-      timer.current = setInterval(() => {
-        const state = controller.getState();
-        if (state.videoId !== danceVideoId) return;
-        if (state.status === 'ended' && played) {
-          end({ kind: 'done', dance: rec.finish(danceVideoId) });
-          return;
-        }
-        if (state.status === 'error' || (!played && Date.now() - startedAt > START_TIMEOUT_MS)) {
-          end({ kind: 'unplayable' });
-          return;
-        }
-        if (state.status !== 'playing' || !video.current || !crop.current || !playerBox.current || !engine.current) return;
-        played = true;
-        const time = controller.getCurrentTime();
-        if (time > LEARNED_LIMITS.maxSeconds) {
-          end({ kind: 'too_long' });
-          return;
-        }
-        const slot = Math.round(time * LEARNED_FPS);
-        if (slot === lastSlot) return;
-        lastSlot = slot;
-        if (!cropTo(video.current, playerBox.current, crop.current)) {
-          playerBox.current.scrollIntoView({ block: 'center' });
-          setProgress((current) => ({ ...current, hidden: true }));
-          // Unseen for a while: the next picture is not compared with an old one.
-          cuts.reset();
-          return;
-        }
-        const began = performance.now();
-        const people = engine.current.detect(crop.current, began);
-        const small = smallPicture(crop.current);
-        const cut = small ? cuts.feed(small, time) : false;
-        const pose = rec.add(time, people, crop.current.width / crop.current.height, cut);
-        drawPose(preview.current, pose);
-        spent += performance.now() - began;
-        measured += 1;
-        if (measured === 10) {
-          const next = learnRate(spent / measured);
-          if (next !== rate) {
-            rate = next;
-            controller.setPlaybackRate(rate);
-          }
-          spent = 0;
-          measured = 0;
-        }
-        setProgress({ seconds: Math.floor(time), frames: rec.frameCount, people: people.length, rate, hidden: false });
-      }, 100);
-    });
-
-  /**
-   * D-107: plays a dance video for a moment and counts the dancers in it (the middle count of a
-   * few pictures), or null when it does not play. The automatic learning learns the one with
-   * the fewest: one dancer is learned more surely than a group.
-   */
-  const countDancers = (danceVideoId: string): Promise<number | null | 'stopped'> =>
-    new Promise((resolve) => {
-      const controller = ensurePlayer();
-      if (!controller) {
-        resolve(null);
-        return;
-      }
-      playerBox.current?.scrollIntoView({ block: 'center' });
-      controller.load(danceVideoId, { startSeconds: COUNT_FROM_SEC });
-      const counts: number[] = [];
-      const startedAt = Date.now();
-      let played = false;
-      let lastTime = -1;
-      // A video shorter than the place counted from: counted from its start instead.
-      let fromStart = false;
-      const end = (answer: number | null | 'stopped') => {
-        if (timer.current) clearInterval(timer.current);
-        timer.current = null;
-        finish.current = null;
-        controller.pause();
-        resolve(answer);
-      };
-      finish.current = () => end('stopped');
-      timer.current = setInterval(() => {
-        const state = controller.getState();
-        if (state.videoId !== danceVideoId) return;
-        if (state.status === 'error' || (!played && Date.now() - startedAt > START_TIMEOUT_MS)) {
-          end(null);
-          return;
-        }
-        if (state.status === 'ended' && counts.length === 0 && !fromStart) {
-          fromStart = true;
-          lastTime = -1;
-          controller.load(danceVideoId, { startSeconds: 0 });
-          return;
-        }
-        if (state.status === 'ended' && played) {
-          end(counts.length ? [...counts].sort((a, b) => a - b)[counts.length >> 1]! : null);
-          return;
-        }
-        if (state.status !== 'playing' || !video.current || !crop.current || !playerBox.current || !engine.current) return;
-        played = true;
-        const time = controller.getCurrentTime();
-        if (time - lastTime < 0.3) return;
-        lastTime = time;
-        if (!cropTo(video.current, playerBox.current, crop.current)) {
-          playerBox.current.scrollIntoView({ block: 'center' });
-          return;
-        }
-        counts.push(clearPeople(engine.current.detect(crop.current, performance.now())));
-        if (counts.length >= COUNT_SAMPLES) end([...counts].sort((a, b) => a - b)[counts.length >> 1]!);
-      }, 100);
-    });
 
   const loadEngine = async (): Promise<boolean> => {
-    try {
-      engine.current ??= await loadMultiPoseEngine();
-      return true;
-    } catch {
-      setMessage({ tone: 'danger', text: tx('동작 분석 프로그램을 불러오지 못했습니다.', 'The motion analysis could not be loaded.') });
-      return false;
-    }
+    if (await learning.loadEngine()) return true;
+    setMessage({ tone: 'danger', text: tx('동작 분석 프로그램을 불러오지 못했습니다.', 'The motion analysis could not be loaded.') });
+    return false;
   };
 
+  const report = { progress: setProgress, pose: (pose: Parameters<typeof drawPose>[1]) => drawPose(preview.current, pose) };
+
   const startLearning = async () => {
-    if (!danceId || !video.current) return;
+    if (!danceId || !learning.shared) return;
     setMessage(null);
     setResult(null);
     if (!(await loadEngine())) return;
     setPhase('learning');
-    const outcome = await learnVideo(danceId);
+    const outcome = await learning.learnVideo(danceId, report);
     if (outcome.kind === 'done' && outcome.dance) {
       setResult(outcome.dance);
       setPhase('learned');
@@ -530,134 +204,38 @@ export function DanceLearn() {
     }
   };
 
-  /** The next song to learn; looks up dance videos of sung songs when none is ready (search quota, at most 20 a day). */
-  const nextToLearn = async (): Promise<LearnQueueItem | 'busy' | null> => {
-    for (let round = 0; round < 20; round += 1) {
-      const nextUp = await adminApi<LearnQueue>('/dance/learn-queue?limit=1');
-      if (nextUp.items[0]) return nextUp.items[0];
-      if (nextUp.notLookedUp.length === 0) return null;
-      const looked = await adminApi<{ looked: number; found: number; busy: boolean; left: number }>('/dance/learn-queue/lookup', { method: 'POST', body: { count: 5 } });
-      if (looked.busy) return 'busy';
-      if (looked.looked === 0) return null;
-    }
-    return null;
-  };
-
   const runAuto = async () => {
     setMessage(null);
-    if (!video.current) await share();
-    if (!video.current || !(await loadEngine())) return;
+    if (!learning.shared) await share();
+    if (!learning.shared || !(await loadEngine())) return;
     autoOn.current = true;
-    setAuto({ running: true, kept: 0, review: 0, current: '', note: '', dancers: null });
-    let kept = 0;
-    let review = 0;
-    let note = '';
-    while (autoOn.current) {
-      let item: LearnQueueItem | 'busy' | null;
-      try {
-        item = await nextToLearn();
-      } catch {
-        note = tx('목록을 받지 못했습니다. 잠시 뒤 다시 시작해 주세요.', 'The list could not be loaded. Start again in a while.');
-        break;
-      }
-      if (item === 'busy') {
-        note = tx('오늘 안무 영상 찾기 한도를 다 썼습니다. 내일 다시 시작하면 이어서 합니다.', "Today's dance video searches are used up. Start again tomorrow to carry on.");
-        break;
-      }
-      if (!item) {
-        note = tx('지금 익힐 곡이 더 없습니다.', 'Nothing more to learn for now.');
-        break;
-      }
-      let current = item;
-      // D-107: the dance video with the fewest dancers is learned (one person first).
-      const options = (item.candidates ?? []).slice(0, MAX_COUNTED);
-      let dancers: number | null = null;
-      if (options.length > 1) {
-        let best: { option: (typeof options)[number]; count: number } | null = null;
-        let stopped = false;
-        for (const option of options) {
-          setAuto({ running: true, kept, review, current: tx(`사람 수 세는 중: ${option.title || option.videoId}`, `Counting dancers: ${option.title || option.videoId}`), note: '', dancers: null });
-          const count = await countDancers(option.videoId);
-          if (count === 'stopped' || !autoOn.current) {
-            stopped = true;
-            break;
-          }
-          if (count === null) {
-            try {
-              await adminApi(`/dance/learn-attempts/${option.videoId}`, { method: 'PUT', body: { songVideoId: item.songVideoId, title: option.title, status: 'review', reason: 'unplayable', coverage: 0 } });
-              review += 1;
-            } catch {
-              // Tried again next time.
-            }
-            continue;
-          }
-          // Nobody seen at that moment counts as many (a title card or an intro), not as one.
-          const effective = count === 0 ? 99 : count;
-          if (!best || better(option, effective, best.option, best.count)) best = { option, count: effective };
-        }
-        if (stopped) break;
-        if (!best) {
-          setAuto({ running: true, kept, review, current: '', note: '', dancers: null });
-          await reloadAuto();
-          continue;
-        }
-        current = { ...item, danceVideoId: best.option.videoId, title: best.option.title };
-        dancers = best.count === 99 ? null : best.count;
-      }
-      setSongInput(current.songVideoId);
-      setDanceInput(current.danceVideoId);
-      setCandidates([]);
-      setResult(null);
-      setPhase('learning');
-      setAuto({ running: true, kept, review, current: current.title || current.danceVideoId, note: '', dancers });
-      const outcome = await learnVideo(current.danceVideoId);
-      setPhase('idle');
-      if (outcome.kind === 'stopped' || !autoOn.current) break;
-      try {
-        const coverage = outcome.kind === 'done' && outcome.dance ? learnedCoverage(outcome.dance) : 0;
-        // D-105: kept only when the dancer was seen enough and the motion was steady.
-        if (outcome.kind === 'done' && outcome.dance && coverage >= AUTO_KEEP_COVERAGE && learnedQualityOk(outcome.dance.quality)) {
-          await adminApi(`/dance/learned/${current.danceVideoId}`, { method: 'PUT', body: { document: encodeLearned(outcome.dance), title: current.title, songVideoIds: current.songVideoId ? [current.songVideoId] : [], autoLinked: true } });
-          kept += 1;
-        } else {
-          const cutsPerMin = outcome.kind === 'done' ? (outcome.dance?.quality?.cutsPerMin ?? 0) : 0;
-          const reason: AttemptReason =
-            outcome.kind === 'unplayable'
-              ? 'unplayable'
-              : outcome.kind === 'too_long'
-                ? 'too_long'
-                : outcome.kind === 'done' && outcome.dance
-                  ? cutsPerMin > LEARNED_QUALITY_LIMITS.cutsPerMin
-                    ? 'camera_cuts'
-                    : coverage >= AUTO_KEEP_COVERAGE
-                      ? 'unsteady'
-                      : 'low_coverage'
-                  : 'no_dancer';
-          await adminApi(`/dance/learn-attempts/${current.danceVideoId}`, {
-            method: 'PUT',
-            body: { songVideoId: current.songVideoId, title: current.title, status: 'review', reason, coverage: Math.round(coverage * 1000) / 1000 },
-          });
-          review += 1;
-        }
-      } catch {
-        note = tx('결과를 저장하지 못했습니다. 잠시 뒤 다시 시작해 주세요.', 'The result could not be saved. Start again in a while.');
-        break;
-      }
-      setAuto({ running: true, kept, review, current: '', note: '', dancers: null });
-      await Promise.all([reloadList(), reloadAuto()]);
-    }
+    await runAutoLearning(learning, {
+      isOn: () => autoOn.current,
+      status: setAuto,
+      learning: (current) => {
+        setSongInput(current.songVideoId);
+        setDanceInput(current.danceVideoId);
+        setCandidates([]);
+        setResult(null);
+        setPhase('learning');
+      },
+      learned: () => setPhase('idle'),
+      ...report,
+      reload: async (all) => {
+        await Promise.all(all ? [reloadList(), reloadAuto()] : [reloadAuto()]);
+      },
+      tx,
+    });
     autoOn.current = false;
-    setAuto({ running: false, kept, review, current: '', note, dancers: null });
-    await Promise.all([reloadList(), reloadAuto()]);
   };
 
   const stopAuto = () => {
     autoOn.current = false;
-    finish.current?.(false);
+    learning.stop(false);
   };
 
   const stopLearning = (keep: boolean) => {
-    finish.current?.(keep);
+    learning.stop(keep);
   };
 
   const reasonText = (reason: AttemptReason): string =>
@@ -681,7 +259,7 @@ export function DanceLearn() {
     const dance = result;
     if (!dance) return;
     const id = setInterval(() => {
-      const time = player.current?.getCurrentTime() ?? 0;
+      const time = session.current?.player()?.getCurrentTime() ?? 0;
       drawPose(preview.current, learnedPose(dance, time, difficultyRef.current));
     }, 50);
     return () => clearInterval(id);
@@ -963,9 +541,9 @@ export function DanceLearn() {
               {tx(`${progress.seconds}초 · 읽은 장면 ${progress.frames} · 지금 보이는 댄서 ${progress.people}명`, `${progress.seconds} s · ${progress.frames} frames read · ${progress.people} dancers in view`)}
               {progress.hidden ? tx(' · 플레이어가 화면에 다 보이지 않습니다. 창을 크게 하거나 화면을 움직이지 마세요', ' · the player is not fully on screen; make the window larger and do not scroll') : null}
               {progress.rate < 1 ? tx(` · 정확히 읽으려고 ${progress.rate}배 속도로 재생 중`, ` · playing at ${progress.rate}× to read every move`) : null}
-              {engine.current?.delegate === 'CPU'
+              {learning.delegate === 'CPU'
                 ? tx(' · 그래픽카드를 쓰지 못해 처리장치(CPU)로 읽는 중(느림)', ' · reading on the processor, the graphics card could not be used (slow)')
-                : engine.current?.delegate === 'GPU'
+                : learning.delegate === 'GPU'
                   ? tx(' · 그래픽카드 사용', ' · on the graphics card')
                   : null}
             </span>
