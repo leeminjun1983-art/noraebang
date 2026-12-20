@@ -2,6 +2,7 @@
 
 import { PUBLISH_SCORE, combineReadings, encodeLearned, type FeetSeen, type LearnedDance, type Pose } from '@gk/dance-coach';
 import { adminApi } from '../api';
+import { findTiming, type TimingOutcome } from './align';
 import { autoKeeps, outcomeCoverage, outcomeScore, reviewReason } from './choose';
 import type { LearnSession } from './session';
 import type { LearnOutcome, LearnProgress, LearnQueue, LearnQueueItem } from './types';
@@ -21,6 +22,8 @@ export interface AutoStatus {
   review: number;
   /** D-117: dance videos left out automatically after a look (not one person, body hidden ...). */
   filtered?: number;
+  /** D-120: of the saved, those timed from the sound and published at once. */
+  timed?: number;
   current: string;
   note: string;
   dancers: number | null;
@@ -70,10 +73,11 @@ async function nextToLearn(focus?: LearnFocus): Promise<LearnQueueItem | 'busy' 
  */
 export async function runAutoLearning(session: LearnSession, hooks: AutoHooks, focus?: LearnFocus): Promise<void> {
   const { tx } = hooks;
-  hooks.status({ running: true, kept: 0, review: 0, filtered: 0, current: '', note: '', dancers: null });
+  hooks.status({ running: true, kept: 0, review: 0, filtered: 0, timed: 0, current: '', note: '', dancers: null });
   let kept = 0;
   let review = 0;
   let filtered = 0;
+  let timed = 0;
   let note = '';
   while (hooks.isOn()) {
     let item: LearnQueueItem | 'busy' | null;
@@ -103,7 +107,7 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks, f
     let chosen: (typeof options)[number] | null = null;
     let stopped = false;
     for (const option of options) {
-      hooks.status({ running: true, kept, review, filtered, current: tx(`1인 영상인지 미리 보는 중: ${option.title || option.videoId}`, `Checking for one dancer: ${option.title || option.videoId}`), note: '', dancers: null });
+      hooks.status({ running: true, kept, review, filtered, timed, current: tx(`1인 영상인지 미리 보는 중: ${option.title || option.videoId}`, `Checking for one dancer: ${option.title || option.videoId}`), note: '', dancers: null });
       const probe = await session.probeVideo(option.videoId);
       if (probe === 'stopped' || !hooks.isOn()) {
         stopped = true;
@@ -126,14 +130,14 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks, f
     }
     if (stopped) break;
     if (!chosen) {
-      hooks.status({ running: true, kept, review, filtered, current: '', note: '', dancers: null });
+      hooks.status({ running: true, kept, review, filtered, timed, current: '', note: '', dancers: null });
       await hooks.reload(false);
       continue;
     }
     current = { ...item, danceVideoId: chosen.videoId, title: chosen.title };
     const dancers = 1;
     hooks.learning(current);
-    hooks.status({ running: true, kept, review, filtered, current: current.title || current.danceVideoId, note: '', dancers });
+    hooks.status({ running: true, kept, review, filtered, timed, current: current.title || current.danceVideoId, note: '', dancers });
     let outcome = await session.learnVideo(current.danceVideoId, { progress: hooks.progress, pose: hooks.pose });
     if (outcome.kind === 'stopped' || !hooks.isOn()) {
       hooks.learned();
@@ -150,6 +154,7 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks, f
         kept,
         review,
         filtered,
+        timed,
         current: tx(`${PUBLISH_SCORE}점이 안 돼 ${maxRate}배 속도로 다시 스캔 (${index + 2}번째): ${current.title || current.danceVideoId}`, `Under ${PUBLISH_SCORE}: scanning again at ${maxRate}× (pass ${index + 2}): ${current.title || current.danceVideoId}`),
         note: '',
         dancers,
@@ -173,11 +178,39 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks, f
     if (operatorStopped) break;
     try {
       if (autoKeeps(outcome) && outcome.kind === 'done' && outcome.dance) {
-        await adminApi(`/dance/learned/${current.danceVideoId}`, {
+        const saved = await adminApi<{ upgrade?: { status: string; baseVideoId: string } }>(`/dance/learned/${current.danceVideoId}`, {
           method: 'PUT',
           body: { document: encodeLearned(outcome.dance), title: current.title, songVideoIds: current.songVideoId ? [current.songVideoId] : [], autoLinked: true },
         });
         kept += 1;
+        // D-120: the start in the noraebang video, from the sound of the two (not when the moves
+        // were merged into another dance of the song: that one keeps its own start).
+        if (current.songVideoId && saved.upgrade?.status !== 'merged' && session.hasSound && hooks.isOn()) {
+          const danceVideoId = saved.upgrade?.baseVideoId || current.danceVideoId;
+          const title = current.title || current.danceVideoId;
+          const timing = await findTiming(
+            session,
+            { danceVideoId, songVideoId: current.songVideoId, danceSeconds: outcome.dance.startSec + outcome.dance.frames.length / outcome.dance.fps, score: outcomeScore(outcome) },
+            (stage) =>
+              hooks.status({
+                running: true,
+                kept,
+                review,
+                filtered,
+                timed,
+                current:
+                  stage === 'dance'
+                    ? tx(`시간 맞추기: 안무 영상 소리 듣는 중 (${title})`, `Timing: listening to the dance video (${title})`)
+                    : stage === 'rough'
+                      ? tx(`시간 맞추기: 노래방 영상 소리 빠르게 듣는 중`, `Timing: listening to the noraebang video, fast`)
+                      : tx(`시간 맞추기: 보통 속도로 한 번 더 확인 중`, `Timing: checking once more at normal speed`),
+                note: '',
+                dancers: null,
+              }),
+          ).catch((): TimingOutcome => ({ kind: 'unclear' }));
+          if (timing.kind === 'found' && timing.published) timed += 1;
+          if (timing.kind === 'stopped' || !hooks.isOn()) break;
+        }
       } else {
         // Only now, after scanning again, does it wait for the operator (one entry for the video).
         const coverage = outcomeCoverage(outcome);
@@ -191,9 +224,9 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks, f
       note = tx('결과를 저장하지 못했습니다. 잠시 뒤 다시 시작해 주세요.', 'The result could not be saved. Start again in a while.');
       break;
     }
-    hooks.status({ running: true, kept, review, filtered, current: '', note: '', dancers: null });
+    hooks.status({ running: true, kept, review, filtered, timed, current: '', note: '', dancers: null });
     await hooks.reload(true);
   }
-  hooks.status({ running: false, kept, review, filtered, current: '', note, dancers: null });
+  hooks.status({ running: false, kept, review, filtered, timed, current: '', note, dancers: null });
   await hooks.reload(true);
 }

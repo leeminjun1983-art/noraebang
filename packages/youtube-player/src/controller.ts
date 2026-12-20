@@ -57,6 +57,11 @@ export interface PlayerController {
   getCurrentTime(): number;
   getDuration(): number;
   setPlaybackRate(rate: number): void;
+  /**
+   * D-120: lets a player made `muted` be heard for a while (the operator's timing check from the
+   * sound) and silent again. Players that are never muted do not offer it.
+   */
+  setSound?(on: boolean): void;
   getPlaybackRate(): number;
   getAvailablePlaybackRates(): number[];
   /** Title and channel as the player reports them (used to fill in songs added by link). */
@@ -197,8 +202,9 @@ export function createPlayerController(options: PlayerControllerOptions): Player
     );
   };
 
+  let soundOn = false;
   const mute = () => {
-    if (!options.muted) return;
+    if (!options.muted || soundOn) return;
     safely(undefined, (p) => {
       if (!p.isMuted?.()) p.mute?.();
     });
@@ -231,6 +237,11 @@ export function createPlayerController(options: PlayerControllerOptions): Player
     getCurrentTime: () => safely(0, (p) => Number(p.getCurrentTime()) || 0),
     getDuration: () => safely(0, (p) => Number(p.getDuration()) || 0),
     setPlaybackRate: (rate) => safely(undefined, (p) => p.setPlaybackRate(rate)),
+    setSound: (on) => {
+      soundOn = on;
+      if (on) safely(undefined, (p) => p.unMute?.());
+      else mute();
+    },
     getPlaybackRate: () => safely(1, (p) => Number(p.getPlaybackRate()) || 1),
     getAvailablePlaybackRates: () => safely([1], (p) => p.getAvailablePlaybackRates()),
     getVideoData: () =>
