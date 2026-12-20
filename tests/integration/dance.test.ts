@@ -683,7 +683,7 @@ describe('M12 automatic learning: what to learn next (D-102)', () => {
 });
 
 describe('M12 publishing needs a scan score of 95 (D-115)', () => {
-  it('[F-M12-29] a start is checked only for a scan scoring 95 or more; a scan without a score is not published', async () => {
+  it('[F-M12-29] a start is checked only for a scan scoring 90 or more (D-118); a scan without a score is not published', async () => {
     const s = await start();
     const admin = await s.admin();
     const frames = Array.from({ length: 100 }, (_, i) => ({ ...STANCE, armRaiseL: 20 + i }));
@@ -697,7 +697,7 @@ describe('M12 publishing needs a scan score of 95 (D-115)', () => {
     const confirm = (id: string) => admin({ method: 'PUT', url: `/api/admin/dance/learned/${id}/songs/SCOREsong01`, payload: { timingConfirmed: true } });
     const shaky = await confirm('SCOREshaky1');
     expect(shaky.statusCode).toBe(409);
-    expect(shaky.json()).toMatchObject({ error: { code: 'DANCE_SCORE_TOO_LOW', details: { needed: 95 } } });
+    expect(shaky.json()).toMatchObject({ error: { code: 'DANCE_SCORE_TOO_LOW', details: { needed: 90 } } });
     expect((await confirm('SCOREnone01')).statusCode).toBe(409);
     expect((await confirm('SCOREgood01')).statusCode).toBe(200);
     // Only the good one is served for the song; the start of the others can still be set.
@@ -997,6 +997,44 @@ describe('M12 video first: pasted dance videos and dance channels (D-113)', () =
     expect((await admin({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text: many } })).statusCode).toBe(400);
     expect([401, 403]).toContain((await s.app.inject({ method: 'GET', url: '/api/admin/dance/inbox' })).statusCode);
     expect([401, 403]).toContain((await s.app.inject({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text: 'fxdancecov1' } })).statusCode);
+  });
+
+  it('[F-M12-32] what the operator puts in is learned at once, alone: the pasted video first, then its channel; a video whose song is not known waits (D-118)', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    await catalogue(s);
+    type Queue = { items: Array<{ danceVideoId: string; inbox?: boolean }>; notLookedUp: string[] };
+    // Waiting from before: another channel's video, and one of the same channel as the pasted one.
+    await s.db.query(
+      `INSERT INTO dance_inbox (dance_video_id, source, channel_id, title, song_video_id, status, reason, added_at, read_at) VALUES
+        ('oldotherch1', 'link', 'UCsomeoneelse', 'Old one', 'songKY00001', 'ready', '', now() - interval '2 days', now()),
+        ('samechanel1', 'channel', 'UCfxminadance', 'Same channel', 'songKY00001', 'ready', '', now() - interval '1 day', now())`,
+    );
+    const added = await admin({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text: 'fxdancecov1\nfxminaoth01' } });
+    expect(added.statusCode, added.body).toBe(200);
+    expect((added.json() as { videoIds: string[] }).videoIds).toEqual(['fxdancecov1', 'fxminaoth01']);
+
+    const focused = async (query: string) => (await admin({ method: 'GET', url: `/api/admin/dance/learn-queue?${query}` })).json() as Queue;
+    // Only what was pasted (first) and its channel's other videos; not the older one; the one with no song waits.
+    expect((await focused('videos=fxdancecov1,fxminaoth01')).items.map((item) => item.danceVideoId)).toEqual(['fxdancecov1', 'samechanel1']);
+    expect((await focused('videos=fxdancecov1,fxminaoth01')).notLookedUp).toEqual([]);
+    // A channel just registered: its videos only.
+    expect((await focused('channels=UCfxminadance')).items.map((item) => item.danceVideoId).sort()).toEqual(['fxdancecov1', 'samechanel1']);
+    expect((await focused('videos=notpasted01')).items).toEqual([]);
+    // Without a focus the whole queue is offered, as before.
+    expect((await focused('')).items.map((item) => item.danceVideoId)).toEqual(expect.arrayContaining(['oldotherch1', 'fxdancecov1']));
+
+    // A scan that failed, or a video the operator skipped, is tried again when pasted again.
+    await s.ctx.learnQueue.recordAttempt({ danceVideoId: 'fxdancecov1', songVideoId: 'songKY00001', title: 'Cover', status: 'review', reason: 'low_score', coverage: 0.5 });
+    expect((await focused('videos=fxdancecov1')).items.map((item) => item.danceVideoId)).toEqual(['samechanel1']);
+    expect((await admin({ method: 'PUT', url: '/api/admin/dance/inbox/samechanel1', payload: { skip: true } })).statusCode).toBe(200);
+    await admin({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text: 'fxdancecov1 samechanel1' } });
+    expect((await focused('videos=fxdancecov1,samechanel1')).items.map((item) => item.danceVideoId)).toEqual(['fxdancecov1', 'samechanel1']);
+    // What the title rules left out stays out.
+    await admin({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text: 'fxdancemir1' } });
+    await admin({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text: 'fxdancemir1' } });
+    expect((await focused('videos=fxdancemir1')).items.map((item) => item.danceVideoId)).not.toContain('fxdancemir1');
+    expect((await admin({ method: 'GET', url: '/api/admin/dance/learn-queue?videos=' + 'a'.repeat(1400) })).statusCode).toBe(400);
   });
 
   it('[F-M12-26] a whole dance channel is registered by its handle, read once a day, and removed with its videos', async () => {

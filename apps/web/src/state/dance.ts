@@ -8,6 +8,7 @@ import {
   changeBpm,
   cleanLearned,
   decodeLearned,
+  learnedScore,
   emptyProgress,
   markBeat,
   nudgeTempo,
@@ -43,6 +44,8 @@ interface DanceState {
   info: DanceInfo;
   /** D-104: the choreography learned from the song's dance video, when `info.learned`. */
   learned: LearnedDance | null;
+  /** D-118: how accurately it was learned (0-100), shown to the dancer; null when not measured. */
+  skillScore: number | null;
   /** Tempos the dancer set, per video (this browser only). */
   tempos: Record<string, Tempo>;
   taps: Tap[];
@@ -71,6 +74,7 @@ export const useDance = create<DanceState>((set, get) => ({
   status: 'idle',
   info: BASIC_DANCE_INFO,
   learned: null,
+  skillScore: null,
   tempos: {},
   taps: [],
   repeat: null,
@@ -79,12 +83,12 @@ export const useDance = create<DanceState>((set, get) => ({
 
   load: async (videoId, options = {}) => {
     if (!videoId) {
-      if (get().videoId !== null) set({ videoId: null, status: 'idle', info: BASIC_DANCE_INFO, learned: null, repeat: null, taps: [] });
+      if (get().videoId !== null) set({ videoId: null, status: 'idle', info: BASIC_DANCE_INFO, learned: null, skillScore: null, repeat: null, taps: [] });
       return;
     }
     const current = get();
     if (current.videoId === videoId && !options.force && current.status !== 'offline') return;
-    set({ videoId, status: 'loading', info: BASIC_DANCE_INFO, learned: null, repeat: null, taps: [] });
+    set({ videoId, status: 'loading', info: BASIC_DANCE_INFO, learned: null, skillScore: null, repeat: null, taps: [] });
     // Without an answer the practice routine still works: it needs nothing from the server. When
     // only learned choreography is danced (D-104) there is nothing to dance without one.
     const unanswered = () => (useConfig.getState().config.dance.learnedOnly ? NO_DANCE_INFO : BASIC_DANCE_INFO);
@@ -106,7 +110,8 @@ export const useDance = create<DanceState>((set, get) => ({
       const learned = decodeLearned(await api<unknown>(`/api/dance/learned?videoId=${encodeURIComponent(videoId)}`));
       if (get().videoId !== videoId) return;
       // D-105: cleaned again here, so what was learned before the clean-up was added dances steadily too.
-      if (learned) set({ status: 'ready', info, learned: cleanLearned(learned) });
+      // D-118: the score is that of the moves as stored (the same number the operator sees).
+      if (learned) set({ status: 'ready', info, learned: cleanLearned(learned), skillScore: learnedScore(learned)?.score ?? null });
       else set({ status: 'ready', info: NO_DANCE_INFO });
     } catch {
       if (get().videoId === videoId) set({ status: 'offline', info: unanswered() });

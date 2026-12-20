@@ -458,6 +458,8 @@
   "dance.support.basicNote": "Licensed choreography for this song isn't available. These are general practice moves, not the original choreography.",
   "dance.support.noneNote": "Dance Coach isn't available for this song. Noraebang works as usual.",
   "dance.support.learned": "Original choreography",
+  "dance.skillScore": "Dance coach skill {score}",
+  "dance.skillScoreHint": "How accurately the moves were learned (out of 100)",
   "dance.support.notLearned": "No learned choreography yet",
   "dance.support.notLearnedNote": "Dance Coach only dances songs whose original choreography it has learned. Look for songs marked “Dance”. Noraebang works as usual.",
   "dance.learned.guide": "Follow the character: it dances the song's original choreography.",

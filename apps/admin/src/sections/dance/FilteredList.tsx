@@ -34,7 +34,7 @@ export function FilteredList({ attempts, inbox, busy, onManual, onChanged }: { a
   return (
     <details className="rounded-skin-md border border-line p-3" data-testid="learn-filtered" data-count={rows.length}>
       <summary className="gk-focusable min-h-11 cursor-pointer py-2 font-display text-lg font-bold">
-        {tx('자동으로 거른 영상', 'Left out automatically')} <span className="text-base font-normal text-muted">{tx(`${rows.length}개`, `${rows.length}`)}</span>
+        {tx('④ 자동으로 거른 영상', '④ Left out automatically')} <span className="text-base font-normal text-muted">{tx(`${rows.length}개`, `${rows.length}`)}</span>
       </summary>
       <p className="text-sm text-muted">
         {tx(

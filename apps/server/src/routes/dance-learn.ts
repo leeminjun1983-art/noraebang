@@ -81,9 +81,15 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
 
   // Automatic learning (D-102): what to learn next, looking up dance videos, what was not kept.
   admin.get('/api/admin/dance/learn-queue', async (req) => {
-    const query = parseInput(z.object({ limit: z.coerce.number().int().min(1).max(50).default(20) }), req.query);
+    const ids = (value: string | undefined) => (value ? value.split(',').filter(Boolean) : []);
+    const query = parseInput(
+      z.object({ limit: z.coerce.number().int().min(1).max(50).default(20), videos: z.string().max(1300).optional(), channels: z.string().max(700).optional() }),
+      req.query,
+    );
     const learn = await ctx.settings.get('dance.learn');
-    const queue = await ctx.learnQueue.learnQueue(query.limit, learn.priorityArtists);
+    // D-118: what the operator just put in (videos, channels) is learned on its own, first.
+    const focus = query.videos !== undefined || query.channels !== undefined ? { videos: ids(query.videos), channels: ids(query.channels) } : undefined;
+    const queue = await ctx.learnQueue.learnQueue(query.limit, learn.priorityArtists, focus);
     // D-113: searching for the dance videos of sung songs costs search quota; off unless chosen.
     return learn.searchSungSongs ? queue : { ...queue, notLookedUp: [] };
   });
@@ -107,7 +113,8 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     const intake = await ctx.danceInbox.addVideos(ids);
     if (typeof intake === 'string') throw quotaRefusal(intake);
     await ctx.settings.recordAudit(actor, 'dance.inbox_add', '', { after: intake });
-    return { intake };
+    // D-118: the videos pasted, in order: they are learned at once.
+    return { intake, videoIds: [...new Set(ids)] };
   });
 
   admin.put('/api/admin/dance/inbox/:danceVideoId', async (req) => {

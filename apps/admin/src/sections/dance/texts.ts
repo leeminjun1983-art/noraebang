@@ -43,7 +43,7 @@ export const reasonText = (tx: Tx, reason: AttemptReason): string =>
                   : reason === 'dancer_size'
                     ? tx('댄서가 너무 작거나 큼', 'Dancer too small or too large')
                     : reason === 'low_score'
-                      ? tx('품질 95점 미만', 'Score under 95')
+                      ? tx(`품질 ${PUBLISH_SCORE}점 미만`, `Score under ${PUBLISH_SCORE}`)
                       : tx('운영자가 건너뜀', 'Skipped by the operator');
 
 /** D-115: the scan's score (0–100), and whether one video is enough to publish it. */

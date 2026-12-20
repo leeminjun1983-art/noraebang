@@ -445,6 +445,8 @@
   "dance.support.basicNote": "Bài này không có vũ đạo được cấp phép. Đây là các động tác luyện tập chung, không phải vũ đạo gốc.",
   "dance.support.noneNote": "HLV Nhảy không dùng được với bài này. Noraebang vẫn hoạt động bình thường.",
   "dance.support.learned": "Vũ đạo gốc",
+  "dance.skillScore": "Độ chính xác của huấn luyện viên {score}",
+  "dance.skillScoreHint": "Độ chính xác khi học các động tác (trên 100)",
   "dance.support.notLearned": "Chưa có vũ đạo đã học",
   "dance.support.notLearnedNote": "HLV Nhảy chỉ nhảy những bài đã học vũ đạo gốc. Hãy chọn bài có nhãn “Nhảy”. Noraebang vẫn hoạt động bình thường.",
   "dance.learned.guide": "Hãy nhảy theo nhân vật: đây là vũ đạo gốc của bài hát.",

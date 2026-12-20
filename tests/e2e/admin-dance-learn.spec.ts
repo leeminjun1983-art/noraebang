@@ -418,7 +418,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('pasting dance videos starts the scan of what waits to be learned (D-114) [F-M12-28]', async ({ page, adminSession, danceAdmin, pageErrors }) => {
+  test('pasting dance videos starts learning them at once, alone: the pasted ones, then their channel (D-114, D-118) [F-M12-28][F-M12-32]', async ({ page, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     test.setTimeout(60_000);
     await presetFakeYouTube(page, { defaultDuration: 4 });
@@ -441,7 +441,10 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     // The next paste starts the scan on its own: the tab is shared on the press, then the list is learned.
     await learn.getByTestId('dance-tab-add').click();
     await add.getByTestId('inbox-links').fill('https://youtu.be/fxdancemir1');
+    // D-118: only what was pasted (and its channel) is asked for, not the whole list.
+    const asked = page.waitForRequest((req) => req.url().includes('/api/admin/dance/learn-queue?') && req.url().includes('videos=fxdancemir1'));
     await add.getByTestId('inbox-links-add').click();
+    await asked;
     const status = learn.getByTestId('learn-auto-status');
     await expect(status).toHaveAttribute('data-running', 'true', { timeout: 20_000 });
     await expect(status).toHaveAttribute('data-kept', '1', { timeout: 40_000 });

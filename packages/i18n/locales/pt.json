@@ -458,6 +458,8 @@
   "dance.support.basicNote": "Não há coreografia licenciada para esta música. Estes são passos gerais de treino, não a coreografia original.",
   "dance.support.noneNote": "O Coach de dança não está disponível para esta música. O noraebang funciona normalmente.",
   "dance.support.learned": "Coreografia original",
+  "dance.skillScore": "Precisão do coach {score}",
+  "dance.skillScoreHint": "Quão bem os passos foram aprendidos (de 100)",
   "dance.support.notLearned": "Ainda não há coreografia aprendida",
   "dance.support.notLearnedNote": "O coach de dança só dança músicas cuja coreografia original ele aprendeu. Procure as músicas marcadas com “Dança”. O Noraebang funciona normalmente.",
   "dance.learned.guide": "Siga o personagem: ele dança a coreografia original da música.",

@@ -743,7 +743,7 @@ test.describe('camera motion analysis [M12 §16]', () => {
 });
 
 test.describe('learned choreography [M12 D-104]', () => {
-  test('only songs with learned choreography are danced; they are marked in lists and the coach follows the video time [F-M12-17]', async ({ page, admin, danceAdmin, pageErrors }) => {
+  test('only songs with learned choreography are danced; they are marked in lists, the coach follows the video time and shows its skill score [F-M12-17][F-M12-32]', async ({ page, admin, danceAdmin, pageErrors }) => {
     void danceAdmin; // what this test learns is removed afterwards
     await installFakeCamera(page);
     await installFakePoseEngine(page);
@@ -778,6 +778,9 @@ test.describe('learned choreography [M12 D-104]', () => {
     await expect(page.getByTestId('dance-support')).toHaveAttribute('data-learned', 'true');
     await expect(page.getByTestId('dance-support')).toHaveText('Original choreography');
     await expect(page.getByTestId('dance-move-name')).toHaveText('Original choreography');
+    // D-118: how accurately the coach learned it, out of 100 (this clean scan scores 100).
+    await expect(page.getByTestId('dance-skill-score')).toHaveAttribute('data-score', '100');
+    await expect(page.getByTestId('dance-skill-score')).toHaveText('Dance coach skill 100');
     await expect(danceStage(page)).toBeVisible();
     // No made-up parts, moves or tempo for learned choreography.
     await expect(page.getByTestId('dance-sections')).toHaveCount(0);

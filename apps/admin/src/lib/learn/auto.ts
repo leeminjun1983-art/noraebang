@@ -1,6 +1,6 @@
 'use client';
 
-import { combineReadings, encodeLearned, type LearnedDance, type Pose } from '@gk/dance-coach';
+import { PUBLISH_SCORE, combineReadings, encodeLearned, type LearnedDance, type Pose } from '@gk/dance-coach';
 import { adminApi } from '../api';
 import { autoKeeps, outcomeCoverage, outcomeScore, reviewReason } from './choose';
 import type { LearnSession } from './session';
@@ -9,7 +9,7 @@ import type { LearnOutcome, LearnProgress, LearnQueue, LearnQueueItem } from './
 /** D-115: at most this many dance videos of a song are looked at before one is scanned. */
 const MAX_PROBED = 4;
 
-/** D-117: a scan under 95 is scanned again at these speeds (the official player's), and the readings combined. */
+/** D-117: a scan under the publishing score (D-118: 90) is scanned again at these speeds (the official player's), and the readings combined. */
 export const RESCAN_RATES = [0.75, 0.5] as const;
 
 /** D-117: scanning again can help only when the dancer was misread or missed, not a cut, a refusal or nobody. */
@@ -40,12 +40,22 @@ export interface AutoHooks {
   tx: (ko: string, en: string) => string;
 }
 
-/** The next song to learn; looks up dance videos of sung songs when none is ready (search quota, at most 20 a day). */
-async function nextToLearn(): Promise<LearnQueueItem | 'busy' | null> {
+/** D-118 — what the operator just put in: these dance videos first, then their channels' other videos. */
+export interface LearnFocus {
+  videos: string[];
+  channels: string[];
+}
+
+/**
+ * The next song to learn; looks up dance videos of sung songs when none is ready (search quota,
+ * the operator's songs a day). With a focus, only what the operator just put in (nothing searched).
+ */
+async function nextToLearn(focus?: LearnFocus): Promise<LearnQueueItem | 'busy' | null> {
+  const asked = focus ? `&videos=${encodeURIComponent(focus.videos.join(','))}&channels=${encodeURIComponent(focus.channels.join(','))}` : '';
   for (let round = 0; round < 20; round += 1) {
-    const nextUp = await adminApi<LearnQueue>('/dance/learn-queue?limit=1');
+    const nextUp = await adminApi<LearnQueue>(`/dance/learn-queue?limit=1${asked}`);
     if (nextUp.items[0]) return nextUp.items[0];
-    if (nextUp.notLookedUp.length === 0) return null;
+    if (focus || nextUp.notLookedUp.length === 0) return null;
     const looked = await adminApi<{ looked: number; found: number; busy: boolean; left: number }>('/dance/learn-queue/lookup', { method: 'POST', body: { count: 5 } });
     if (looked.busy) return 'busy';
     if (looked.looked === 0) return null;
@@ -58,7 +68,7 @@ async function nextToLearn(): Promise<LearnQueueItem | 'busy' | null> {
  * learned (D-107) and kept when good enough (D-105), or left in the review box with the reason.
  * Runs until there is nothing more, the search limit is reached or the operator stops.
  */
-export async function runAutoLearning(session: LearnSession, hooks: AutoHooks): Promise<void> {
+export async function runAutoLearning(session: LearnSession, hooks: AutoHooks, focus?: LearnFocus): Promise<void> {
   const { tx } = hooks;
   hooks.status({ running: true, kept: 0, review: 0, filtered: 0, current: '', note: '', dancers: null });
   let kept = 0;
@@ -68,7 +78,7 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks): 
   while (hooks.isOn()) {
     let item: LearnQueueItem | 'busy' | null;
     try {
-      item = await nextToLearn();
+      item = await nextToLearn(focus);
     } catch {
       note = tx('목록을 받지 못했습니다. 잠시 뒤 다시 시작해 주세요.', 'The list could not be loaded. Start again in a while.');
       break;
@@ -78,7 +88,9 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks): 
       break;
     }
     if (!item) {
-      note = tx('지금 익힐 곡이 더 없습니다.', 'Nothing more to learn for now.');
+      note = focus
+        ? tx('넣은 영상과 그 채널에서 곡을 찾은 영상을 다 익혔습니다. 곡을 못 찾은 영상은 검수 대기의 "곡 확인 필요"에 있습니다.', 'The videos put in and those of their channels with their song found are all learned. Those without their song wait under "Song to pick".')
+        : tx('지금 익힐 곡이 더 없습니다.', 'Nothing more to learn for now.');
       break;
     }
     let current = item;
@@ -127,8 +139,8 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks): 
       hooks.learned();
       break;
     }
-    // D-117: under 95 because the dancer was misread or missed: scanned again, slower, and the
-    // readings made into one, until it reaches 95 or the speeds are used up.
+    // D-117: under the publishing score because the dancer was misread or missed: scanned again,
+    // slower, and the readings made into one, until it reaches it or the speeds are used up.
     const readings: LearnedDance[] = outcome.kind === 'done' && outcome.dance ? [outcome.dance] : [];
     let operatorStopped = false;
     for (const [index, maxRate] of RESCAN_RATES.entries()) {
@@ -138,7 +150,7 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks): 
         kept,
         review,
         filtered,
-        current: tx(`95점이 안 돼 ${maxRate}배 속도로 다시 스캔 (${index + 2}번째): ${current.title || current.danceVideoId}`, `Under 95: scanning again at ${maxRate}× (pass ${index + 2}): ${current.title || current.danceVideoId}`),
+        current: tx(`${PUBLISH_SCORE}점이 안 돼 ${maxRate}배 속도로 다시 스캔 (${index + 2}번째): ${current.title || current.danceVideoId}`, `Under ${PUBLISH_SCORE}: scanning again at ${maxRate}× (pass ${index + 2}): ${current.title || current.danceVideoId}`),
         note: '',
         dancers,
       });

@@ -6,7 +6,7 @@ import { isAppError, parseYouTubeVideoId } from '@gk/shared-types';
 import { Badge, Button, Notice, cn } from '@gk/ui';
 import { TextInput } from '@/components/fields';
 import { API_BASE, adminApi } from '@/lib/api';
-import { runAutoLearning, type AutoStatus } from '@/lib/learn/auto';
+import { runAutoLearning, type AutoStatus, type LearnFocus } from '@/lib/learn/auto';
 import { groupBySong } from '@/lib/learn/choose';
 import { drawPose } from '@/lib/learn/draw';
 import { LearnSession } from '@/lib/learn/session';
@@ -234,8 +234,10 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
   /** D-114: registers the channel of a dance video (all its videos are read and matched to songs) and scans them. */
   const scanChannelOf = async (danceVideoId: string) => {
     const before = messageRef.current?.text ?? '';
+    let followFocus: LearnFocus | null = null;
     try {
       const added = await adminApi<{ channel: DanceChannel; intake: InboxIntake }>('/dance/channels', { method: 'POST', body: { channel: `https://www.youtube.com/watch?v=${danceVideoId}` } });
+      followFocus = { videos: [], channels: [added.channel.channelId] };
       const name = added.channel.title || added.channel.channelId;
       setMessage({
         tone: 'success',
@@ -254,7 +256,8 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
     if (operatorStopped.current || !followChannelRef.current || !learning.shared) return;
     await reloadAuto();
     if (operatorStopped.current || !followChannelRef.current || !learning.shared) return;
-    await runAuto(true);
+    // D-118: that channel's videos only, not the rest of what waits.
+    await runAuto(true, followFocus ?? undefined);
   };
 
   // ---- Automatic learning (D-102) ----------------------------------------------------------
@@ -277,7 +280,8 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
   };
 
   /** `keepMessage`: what was said before (a channel just read) stays on screen. */
-  const runAuto = async (keepMessage = false) => {
+  /** `focus` (D-118): only what the operator just put in, then the other videos of its channels. */
+  const runAuto = async (keepMessage = false, focus?: LearnFocus) => {
     if (autoOn.current) return;
     if (!keepMessage) setMessage(null);
     if (!learning.shared) await share();
@@ -301,7 +305,7 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
         await Promise.all(all ? [reloadList(), reloadAuto()] : [reloadAuto()]);
       },
       tx,
-    });
+    }, focus);
     } finally {
       autoOn.current = false;
       setWide(false);
@@ -315,13 +319,14 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
     if (learning.shared || autoOn.current) return;
     sharing.current = share();
   };
-  const scanAdded = (ready: number) => {
+  // D-118: what was put in is learned at once, then the other videos of its channels; nothing else.
+  const scanAdded = (focus: LearnFocus) => {
     const waiting = sharing.current;
     sharing.current = null;
     if (autoOn.current || phase === 'learning') return;
-    if (ready === 0 && (queue?.items.length ?? 0) === 0) return;
+    if (focus.videos.length === 0 && focus.channels.length === 0) return;
     void (waiting ?? Promise.resolve()).then(() => {
-      if (learning.shared && !autoOn.current) void runAuto();
+      if (learning.shared && !autoOn.current) void runAuto(true, focus);
     });
   };
 
@@ -580,8 +585,8 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
             <h3 id="learn-auto-title" className="font-display text-lg font-bold">{tx('자동 익히기', 'Automatic learning')}</h3>
             <p className="text-sm text-muted">
               {tx(
-                `넣기 탭에서 붙여 넣은 영상과 등록한 채널의 영상을 차례로 익힙니다. 먼저 몇 군데를 미리 보고 1인 영상(몸 전체가 보이고, 크기가 알맞고, 화면 전환 없음)만 스캔합니다. 품질 ${PUBLISH_SCORE}점 이상이면 저장해 아래 "시간 맞춤 필요"로 보내고, 나머지는 이유와 함께 "확인 필요"에 남깁니다. 노트북을 다시 켰다면 다시 시작을 누르면 이어서 합니다. 이 탭을 화면에 띄워 두세요.`,
-                `Learns the pasted videos and those of the registered channels one after another. A few stretches are looked at first and only one person dancing (whole body in view, a good size, no cuts) is scanned. Scans scoring ${PUBLISH_SCORE} or more are saved and wait under "Start to check" below; the rest wait under "To check" with the reason. After restarting the laptop, press start again to carry on. Keep this tab on screen.`,
+                `넣기 탭에서 붙여 넣은 영상과 등록한 채널의 영상을 차례로 익힙니다. 먼저 몇 군데를 미리 보고 1인 영상(몸 전체가 보이고, 크기가 알맞고, 화면 전환 없음)만 스캔합니다. 품질 ${PUBLISH_SCORE}점 이상이면 저장해 아래 "시간 맞춤 필요"로 보내고, 곡을 모르는 영상은 "곡 확인 필요"로, 다시 스캔해도 점수가 모자란 영상은 "다시 봐야 할 영상"으로 보냅니다. 노트북을 다시 켰다면 다시 시작을 누르면 이어서 합니다. 이 탭을 화면에 띄워 두세요.`,
+                `Learns the pasted videos and those of the registered channels one after another. A few stretches are looked at first and only one person dancing (whole body in view, a good size, no cuts) is scanned. Scans scoring ${PUBLISH_SCORE} or more are saved and wait under "Start to check" below; videos with no known song wait under "Song to pick", and those still under the bar after a rescan under "To look at again". After restarting the laptop, press start again to carry on. Keep this tab on screen.`,
               )}
             </p>
             <div className="flex flex-wrap items-center gap-2">
@@ -601,7 +606,7 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
                 {queue.items.length === 0 ? (
                   <p className="text-sm text-muted">
                     {queue.notLookedUp.length > 0
-                      ? tx(`안무 영상을 아직 찾지 않은 곡 ${queue.notLookedUp.length}곡이 있습니다. 자동 익히기가 하루 20곡까지 찾습니다.`, `${queue.notLookedUp.length} sung songs have no dance video looked up yet; automatic learning looks up to 20 a day.`)
+                      ? tx(`안무 영상을 아직 찾지 않은 곡 ${queue.notLookedUp.length}곡이 있습니다. 자동 익히기가 설정의 하루 곡 수만큼 찾습니다.`, `${queue.notLookedUp.length} sung songs have no dance video looked up yet; automatic learning looks up as many a day as set in the settings.`)
                       : tx('지금은 없습니다. 넣기 탭에서 안무 영상 링크를 붙여 넣거나 채널을 등록하세요.', 'None right now. Paste dance video links or register a channel in the Add tab.')}
                   </p>
                 ) : (
@@ -631,7 +636,7 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
           <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm" role="status" data-testid="learn-auto-status" data-running={auto.running} data-kept={auto.kept} data-review={auto.review} data-filtered={auto.filtered ?? 0} data-dancers={auto.dancers ?? ''}>
             {auto.running || auto.kept || auto.review || auto.filtered
-              ? tx(`자동 익히기: 저장 ${auto.kept}곡 · 확인 필요 ${auto.review}곡 · 자동으로 거름 ${auto.filtered ?? 0}개`, `Automatic learning: ${auto.kept} saved · ${auto.review} to check · ${auto.filtered ?? 0} left out`)
+              ? tx(`자동 익히기: 저장 ${auto.kept}곡 · 다시 봐야 할 영상 ${auto.review}곡 · 자동으로 거름 ${auto.filtered ?? 0}개`, `Automatic learning: ${auto.kept} saved · ${auto.review} to check · ${auto.filtered ?? 0} left out`)
               : null}
             {auto.current ? tx(` · 지금: ${auto.current}`, ` · now: ${auto.current}`) : null}
             {auto.dancers ? tx(` (${auto.dancers}명)`, ` (${auto.dancers} dancer${auto.dancers > 1 ? 's' : ''})`) : null}
@@ -718,18 +723,6 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
         </div>
 
         {tab === 'pending' ? (
-          <ReviewList
-            items={reviewItems}
-            loaded={attempts !== null}
-            busy={auto.running}
-            onManual={manualFrom}
-            onChanged={reloadAuto}
-          />
-        ) : null}
-
-        {tab === 'pending' ? <InboxNoSong items={inboxNoSong} onChanged={reloadAuto} /> : null}
-
-        {tab === 'pending' ? (
           <LearnedList
             mode="timing"
             list={list}
@@ -738,6 +731,18 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
             onShow={(item) => void showStored(item)}
             onShowWithSong={(item, song, offset) => void showWithSong(item, song, offset)}
             onChanged={reloadList}
+          />
+        ) : null}
+
+        {tab === 'pending' ? <InboxNoSong items={inboxNoSong} onChanged={reloadAuto} /> : null}
+
+        {tab === 'pending' ? (
+          <ReviewList
+            items={reviewItems}
+            loaded={attempts !== null}
+            busy={auto.running}
+            onManual={manualFrom}
+            onChanged={reloadAuto}
           />
         ) : null}
 
