@@ -72,7 +72,7 @@ async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs
 }
 
 test.describe('Choreography learned from a dance video [M12]', () => {
-  test('the operator shares this tab, the centre dancer is read while the video plays, and the stored moves are served for the song [F-M12-15][F-M12-33]', async ({ page, request, server, adminSession, danceAdmin, pageErrors }) => {
+  test('the operator shares this tab, the centre dancer is read while the video plays, and the stored moves are served for the song [F-M12-15][F-M12-33][F-M12-34]', async ({ page, request, server, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin; // what this test stores is removed afterwards
     await presetFakeYouTube(page, { defaultDuration: 60, durations: { [DANCE]: 4 } });
     await installFakes(page);
@@ -128,6 +128,10 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     const waiting = learn.getByTestId('learn-timing').locator(`[data-testid="learn-item"][data-video-id="${DANCE}"]`);
     await waiting.getByTestId('learn-item-toggle').click();
     const link = waiting.locator(`[data-testid="learn-link"][data-video-id="${SONG}"]`);
+    // D-120: the start can be found from the sound; a shared tab without its sound says how to share it.
+    await expect(learn.getByTestId('learn-timing-auto-all')).toHaveAttribute('data-count', '1');
+    await link.getByTestId('learn-timing-auto').click();
+    await expect(learn.getByTestId('learn-message')).toContainText('Also share tab audio');
     // The noraebang video plays and the figure dances the moves shifted as visitors' coaches would.
     await link.getByTestId('learn-offset').fill('1.5');
     await link.getByTestId('learn-offset-check').click();

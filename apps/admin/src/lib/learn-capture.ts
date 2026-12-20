@@ -64,7 +64,8 @@ export async function loadMultiPoseEngine(modelUrl: string = LEARN_MODEL_URL): P
  * the picture read for each tenth of a second of the video is at most 1/30 s old.
  */
 export async function shareThisTab(): Promise<MediaStream> {
-  const options = { video: { frameRate: 30 }, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include' } as DisplayMediaStreamOptions;
+  // D-120: the tab's sound too (Chrome ticks "also share tab audio" for a tab), for the timing from the sound.
+  const options = { video: { frameRate: 30 }, audio: { suppressLocalAudioPlayback: false }, preferCurrentTab: true, selfBrowserSurface: 'include' } as DisplayMediaStreamOptions;
   return navigator.mediaDevices.getDisplayMedia(options);
 }
 

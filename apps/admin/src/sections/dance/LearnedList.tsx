@@ -23,6 +23,10 @@ interface Props {
   /** D-113: plays the noraebang video with the learned moves shifted by `offsetSec`, to check the start. */
   onShowWithSong: (item: LearnedSummary, songVideoId: string, offsetSec: number) => void;
   onChanged: () => Promise<void>;
+  /** D-120: finds the start of these links from the sound of the two videos (timing list only). */
+  onAutoTiming?: (targets: Array<{ item: LearnedSummary; songVideoId: string }>) => void;
+  /** D-120: a timing (or a scan) is running: the sound buttons wait. */
+  busy?: boolean;
   /**
    * D-113 — 'done' (검수 완료): shown to visitors (a song's start checked). 'timing' (in pending
    * review): learned, but no song's start checked yet.
@@ -40,7 +44,7 @@ const matches = (item: LearnedSummary, links: SongLinkView[], words: string[]): 
  * box, a page of 20 at a time; a row opens to show its quality, its linked noraebang videos with
  * their start shift, and why the visitors' list shows it or not.
  */
-export function LearnedList({ list, links, listing, onShow, onShowWithSong, onChanged, mode }: Props) {
+export function LearnedList({ list, links, listing, onShow, onShowWithSong, onChanged, onAutoTiming, busy = false, mode }: Props) {
   const tx = useTx();
   const { lang } = useAdminLang();
   const [query, setQuery] = useState('');
@@ -54,6 +58,7 @@ export function LearnedList({ list, links, listing, onShow, onShowWithSong, onCh
   const otherTotal = inMode.reduce((sum, item) => sum + (item.otherChannels ?? 0), 0);
   const found = inMode.filter((item) => matches(item, links[item.danceVideoId] ?? [], words));
   const { shown, current, pages, first } = pageOf(found, page);
+  const timingTargets = mode === 'timing' ? inMode.flatMap((item) => (links[item.danceVideoId] ?? []).filter((link) => !link.timingConfirmed).map((link) => ({ item, songVideoId: link.songVideoId }))) : [];
   const heading = mode === 'done' ? tx('검수 완료', 'Done') : tx('① 시간 맞춤 필요', '① Start to check');
 
   return (
@@ -88,6 +93,17 @@ export function LearnedList({ list, links, listing, onShow, onShowWithSong, onCh
             'Do this first: learned, only the start against the noraebang video is left to check. Open a song, check it with "Check with the noraebang video" and press "Start is right": it is then shown to visitors and moves to Done.',
           )}
         </p>
+      ) : null}
+      {/* D-120: the start found from the sound of the two videos, for every song waiting here. */}
+      {mode === 'timing' && onAutoTiming && timingTargets.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="primary" disabled={busy} onClick={() => onAutoTiming(timingTargets)} data-testid="learn-timing-auto-all" data-count={timingTargets.length}>
+            {tx(`모두 소리로 시간 맞추기 (${timingTargets.length}곡)`, `Time all from the sound (${timingTargets.length})`)}
+          </Button>
+          <span className="text-sm text-muted">
+            {tx('두 영상을 차례로 소리 내어 틀고 시간을 찾습니다. 곡마다 1분쯤 걸리고, 확실한 곡은 바로 공개됩니다.', 'Plays both videos aloud in turn to find the start: about a minute a song; sure ones are shown to visitors at once.')}
+          </span>
+        </div>
       ) : null}
 
       {list && inMode.length === 0 ? <p className="text-sm text-muted">{mode === 'done' ? tx('아직 없습니다.', 'None yet.') : tx('없습니다.', 'Nothing.')}</p> : null}
@@ -176,7 +192,12 @@ export function LearnedList({ list, links, listing, onShow, onShowWithSong, onCh
                               <span translate="no">{link.title || link.songVideoId}</span> <span className="font-mono text-muted">{link.songVideoId}</span> ·{' '}
                               <span className="text-muted">{link.auto ? tx('자동 익히기', 'automatic') : tx('운영자 확인', 'confirmed')}</span>
                             </span>
-                            <LinkOffset danceVideoId={item.danceVideoId} link={link} publishable={score !== null && score >= PUBLISH_SCORE} onSaved={onChanged} onCheck={(offsetSec) => onShowWithSong(item, link.songVideoId, offsetSec)} />
+                            <LinkOffset key={`${link.songVideoId}:${link.offsetSec ?? 0}`} danceVideoId={item.danceVideoId} link={link} publishable={score !== null && score >= PUBLISH_SCORE} onSaved={onChanged} onCheck={(offsetSec) => onShowWithSong(item, link.songVideoId, offsetSec)} />
+                            {mode === 'timing' && onAutoTiming && !link.timingConfirmed ? (
+                              <Button size="sm" variant="secondary" disabled={busy} onClick={() => onAutoTiming([{ item, songVideoId: link.songVideoId }])} data-testid="learn-timing-auto">
+                                {tx('소리로 시간 맞추기', 'Time from the sound')}
+                              </Button>
+                            ) : null}
                             <ConfirmButton
                               label={tx('연결 끊기', 'Unlink')}
                               confirmLabel={tx('정말 끊기', 'Really unlink')}

@@ -1,11 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { DIFFICULTIES, PUBLISH_SCORE, cleanLearned, learnedScore, decodeLearned, encodeLearned, learnedCoverage, learnedPose, type Difficulty, type LearnedDance } from '@gk/dance-coach';
+import { DIFFICULTIES, PUBLISH_SCORE, cleanLearned, learnedScore, scoreOf, decodeLearned, encodeLearned, learnedCoverage, learnedPose, type Difficulty, type LearnedDance } from '@gk/dance-coach';
 import { isAppError, parseYouTubeVideoId } from '@gk/shared-types';
 import { Badge, Button, Notice, cn } from '@gk/ui';
 import { TextInput } from '@/components/fields';
 import { API_BASE, adminApi } from '@/lib/api';
+import { findTiming, timingText, type TimingOutcome } from '@/lib/learn/align';
 import { runAutoLearning, type AutoStatus, type LearnFocus } from '@/lib/learn/auto';
 import { groupBySong } from '@/lib/learn/choose';
 import { drawPose } from '@/lib/learn/draw';
@@ -330,6 +331,38 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
     });
   };
 
+  // D-120: the start of learned dances found from the sound of the two videos (the timing list).
+  const autoTiming = async (targets: Array<{ item: LearnedSummary; songVideoId: string }>) => {
+    if (autoOn.current || targets.length === 0) return;
+    setMessage(null);
+    if (!learning.shared) await share();
+    if (!learning.shared || autoOn.current) return;
+    autoOn.current = true;
+    let timed = 0;
+    let found = 0;
+    let last: TimingOutcome | null = null;
+    try {
+      for (const [index, target] of targets.entries()) {
+        if (!autoOn.current) break;
+        const title = target.item.title || target.item.danceVideoId;
+        setAuto({ running: true, kept: 0, review: 0, filtered: 0, timed, current: tx(`소리로 시간 맞추는 중 (${index + 1}/${targets.length}): ${title}`, `Timing from the sound (${index + 1}/${targets.length}): ${title}`), note: '', dancers: null });
+        const score = scoreOf(target.item.coverage, target.item.quality)?.score ?? null;
+        last = await findTiming(learning, { danceVideoId: target.item.danceVideoId, songVideoId: target.songVideoId, danceSeconds: target.item.seconds, score }, () => undefined).catch((): TimingOutcome => ({ kind: 'unclear' }));
+        if (last.kind === 'found') found += 1;
+        if (last.kind === 'found' && last.published) timed += 1;
+        if (last.kind === 'no_sound' || last.kind === 'stopped') break;
+      }
+    } finally {
+      autoOn.current = false;
+      setAuto({ running: false, kept: 0, review: 0, filtered: 0, timed, current: '', note: '', dancers: null });
+      await reloadList();
+    }
+    if (!last) return;
+    const tone = last.kind === 'found' ? 'success' : 'warning';
+    if (targets.length === 1 || last.kind === 'no_sound') setMessage({ tone, text: timingText(tx, last) });
+    else setMessage({ tone: timed > 0 ? 'success' : 'info', text: tx(`${targets.length}곡 중 ${timed}곡은 소리로 시간을 맞춰 바로 공개했고, ${found - timed}곡은 찾은 시간을 넣어 두었습니다. 나머지는 직접 맞춰 주세요.`, `Of ${targets.length} songs, ${timed} were timed from the sound and shown to visitors, ${found - timed} have the start filled in to check; set the rest by hand.`) });
+  };
+
   const stopAuto = () => {
     autoOn.current = false;
     learning.stop(false);
@@ -634,9 +667,9 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
           data-wide={wide && showPlayer}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-sm" role="status" data-testid="learn-auto-status" data-running={auto.running} data-kept={auto.kept} data-review={auto.review} data-filtered={auto.filtered ?? 0} data-dancers={auto.dancers ?? ''}>
+          <span className="text-sm" role="status" data-testid="learn-auto-status" data-running={auto.running} data-kept={auto.kept} data-review={auto.review} data-filtered={auto.filtered ?? 0} data-timed={auto.timed ?? 0} data-dancers={auto.dancers ?? ''}>
             {auto.running || auto.kept || auto.review || auto.filtered
-              ? tx(`자동 익히기: 저장 ${auto.kept}곡 · 다시 봐야 할 영상 ${auto.review}곡 · 자동으로 거름 ${auto.filtered ?? 0}개`, `Automatic learning: ${auto.kept} saved · ${auto.review} to check · ${auto.filtered ?? 0} left out`)
+              ? tx(`자동 익히기: 저장 ${auto.kept}곡 · 다시 봐야 할 영상 ${auto.review}곡 · 자동으로 거름 ${auto.filtered ?? 0}개 · 소리로 시간 맞춰 공개 ${auto.timed ?? 0}곡`, `Automatic learning: ${auto.kept} saved · ${auto.review} to check · ${auto.filtered ?? 0} left out · ${auto.timed ?? 0} timed from the sound and shown`)
               : null}
             {auto.current ? tx(` · 지금: ${auto.current}`, ` · now: ${auto.current}`) : null}
             {auto.dancers ? tx(` (${auto.dancers}명)`, ` (${auto.dancers} dancer${auto.dancers > 1 ? 's' : ''})`) : null}
@@ -730,6 +763,8 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
         {tab === 'pending' ? (
           <LearnedList
             mode="timing"
+            onAutoTiming={(targets) => void autoTiming(targets)}
+            busy={auto.running || phase === 'learning'}
             list={list}
             links={links}
             listing={listing}

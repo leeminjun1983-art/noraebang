@@ -10,31 +10,32 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@gk/advertising": "workspace:*",
+    "@gk/dance-characters": "workspace:*",
+    "@gk/dance-coach": "workspace:*",
+    "@gk/i18n": "workspace:*",
+    "@gk/lyrics": "workspace:*",
+    "@gk/microphone": "workspace:*",
+    "@gk/pronunciation": "workspace:*",
+    "@gk/quality-check": "workspace:*",
+    "@gk/rooms": "workspace:*",
+    "@gk/search": "workspace:*",
+    "@gk/settings": "workspace:*",
+    "@gk/shared-types": "workspace:*",
+    "@gk/themes": "workspace:*",
+    "@gk/ui": "workspace:*",
+    "@gk/youtube-player": "workspace:*",
+    "meyda": "5.6.3",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "zod": "^4.6.7",
-    "@gk/shared-types": "workspace:*",
-    "@gk/settings": "workspace:*",
-    "@gk/themes": "workspace:*",
-    "@gk/i18n": "workspace:*",
-    "@gk/ui": "workspace:*",
-    "@gk/search": "workspace:*",
-    "@gk/lyrics": "workspace:*",
-    "@gk/pronunciation": "workspace:*",
-    "@gk/rooms": "workspace:*",
-    "@gk/dance-coach": "workspace:*",
-    "@gk/dance-characters": "workspace:*",
-    "@gk/advertising": "workspace:*",
-    "@gk/quality-check": "workspace:*",
-    "@gk/microphone": "workspace:*",
-    "@gk/youtube-player": "workspace:*"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "tailwindcss": "^3.4.19",
-    "postcss": "^8.5.35",
-    "autoprefixer": "^10.7.1",
     "@types/react": "^19.3.3",
-    "@types/react-dom": "^19.2.0"
+    "@types/react-dom": "^19.2.0",
+    "autoprefixer": "^10.7.1",
+    "postcss": "^8.5.35",
+    "tailwindcss": "^3.4.19"
   }
 }

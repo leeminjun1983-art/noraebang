@@ -1,8 +1,9 @@
 'use client';
 
-import { CutDetector, DanceRecorder, LEARNED_FPS, LEARNED_LIMITS, PROBE_FPS, PROBE_LIMITS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, type FeetSeen, type Landmark, type Pose, type ProbeResult, type ProbeSample } from '@gk/dance-coach';
+import { CutDetector, DanceRecorder, LEARNED_FPS, LEARNED_LIMITS, PROBE_FPS, PROBE_LIMITS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, type AudioSample, type FeetSeen, type Landmark, type Pose, type ProbeResult, type ProbeSample } from '@gk/dance-coach';
 import { createPlayerController, type PlayerController } from '@gk/youtube-player';
 import { cropTo, loadMultiPoseEngine, shareThisTab, type MultiPoseEngine } from '../learn-capture';
+import { AudioFeatureReader, videoClock, type AudioReading } from './audio-features';
 import { isClear, learnRate } from './choose';
 import { CUT_PICTURE, smallPicture } from './draw';
 import type { LearnOutcome, LearnProgress } from './types';
@@ -35,7 +36,15 @@ export class LearnSession {
   private timer: ReturnType<typeof setInterval> | null = null;
   private finish: ((keep: boolean) => void) | null = null;
 
+  /** D-120: the shared tab's sound, read on this computer only while a timing is looked for. */
+  private audio: { context: AudioContext; node: AudioWorkletNode; listener: ((start: number, samples: Float32Array) => void) | null } | null = null;
+
   constructor(private readonly options: LearnSessionOptions) {}
+
+  /** D-120: the shared tab's sound comes too (the operator left "share tab audio" ticked). */
+  get hasSound(): boolean {
+    return (this.stream?.getAudioTracks().length ?? 0) > 0;
+  }
 
   /** This tab is being shared (learning can read the player). */
   get shared(): boolean {
@@ -68,6 +77,9 @@ export class LearnSession {
       await element.play();
       this.video = element;
       this.crop = document.createElement('canvas');
+      // D-120: the sound graph is made now, on the operator's press (a sound context made later,
+      // without a press, may be held silent by the browser).
+      await this.soundGraph();
       media.getVideoTracks()[0]?.addEventListener('ended', () => {
         this.video = null;
         this.options.onShareEnded();
@@ -96,9 +108,112 @@ export class LearnSession {
 
   dispose(): void {
     if (this.timer) clearInterval(this.timer);
+    void this.audio?.context.close();
+    this.audio = null;
     this.stream?.getTracks().forEach((track) => track.stop());
     this.engine?.close();
     this.controller?.destroy();
+  }
+
+  /** D-120: the sound graph, made on first use (the worklet passes blocks of the tab's sound). */
+  private async soundGraph(): Promise<NonNullable<LearnSession['audio']> | null> {
+    if (this.audio) return this.audio;
+    const track = this.stream?.getAudioTracks()[0];
+    if (!track) return null;
+    try {
+      const context = new AudioContext();
+      await context.audioWorklet.addModule(new URL('/admin/audio/capture-worklet.js', window.location.origin).href);
+      const source = context.createMediaStreamSource(new MediaStream([track]));
+      const node = new AudioWorkletNode(context, 'gk-capture', { numberOfOutputs: 0 });
+      const graph: NonNullable<LearnSession['audio']> = { context, node, listener: null };
+      node.port.onmessage = (event: MessageEvent<{ start: number; samples: Float32Array }>) => graph.listener?.(event.data.start, event.data.samples);
+      source.connect(node);
+      if (context.state === 'suspended') await context.resume();
+      this.audio = graph;
+      return graph;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * D-120 — plays [fromSec, fromSec + seconds) of a video aloud at `rate` (the official player's
+   * speed) and returns what was heard as features on the video's own time. The sound is turned
+   * into features block by block and dropped; nothing of it is kept.
+   */
+  listen(videoId: string, fromSec: number, seconds: number, rate: number): Promise<AudioSample[] | 'no_sound' | 'unplayable' | 'stopped'> {
+    return new Promise((resolve) => {
+      void (async () => {
+        const controller = this.player();
+        const graph = await this.soundGraph();
+        if (!controller) {
+          resolve('unplayable');
+          return;
+        }
+        if (!graph) {
+          resolve('no_sound');
+          return;
+        }
+        const reader = new AudioFeatureReader(graph.context.sampleRate);
+        const readings: AudioReading[] = [];
+        const pairs: Array<{ audioSec: number; videoSec: number }> = [];
+        let playing = false;
+        // Readings count only while the video plays at the speed asked (not while it loads more).
+        let live = false;
+        let rateSet = false;
+        const startedAt = Date.now();
+        const end = (answer: AudioSample[] | 'no_sound' | 'unplayable' | 'stopped') => {
+          if (this.timer) clearInterval(this.timer);
+          this.timer = null;
+          this.finish = null;
+          graph.listener = null;
+          controller.pause();
+          controller.setSound?.(false);
+          controller.setPlaybackRate(1);
+          resolve(answer);
+        };
+        graph.listener = (start, samples) => {
+          if (live) readings.push(...reader.push(samples, start));
+        };
+        this.finish = () => end('stopped');
+        this.options.box()?.scrollIntoView({ block: 'center' });
+        controller.load(videoId, { startSeconds: fromSec });
+        controller.setSound?.(true);
+        this.timer = setInterval(() => {
+          const state = controller.getState();
+          if (state.status === 'error' || (!playing && Date.now() - startedAt > START_TIMEOUT_MS)) {
+            end('unplayable');
+            return;
+          }
+          if (state.videoId !== videoId) return;
+          const time = controller.getCurrentTime();
+          const done = () => {
+            const clock = videoClock(pairs, rate);
+            if (!clock) {
+              end('unplayable');
+              return;
+            }
+            const first = pairs[0]!.audioSec;
+            end(readings.filter((r) => r.audioSec >= first).map((r) => ({ videoSec: clock(r.audioSec), chroma: r.chroma, onset: r.onset })));
+          };
+          if (state.status === 'ended' && playing) {
+            done();
+            return;
+          }
+          if (state.status === 'playing' && !rateSet) {
+            controller.setPlaybackRate(rate);
+            rateSet = true;
+            return;
+          }
+          // Read only once it plays at the speed asked, near where it was asked to start.
+          live = state.status === 'playing' && controller.getPlaybackRate() === rate && time >= fromSec - 1;
+          if (!live) return;
+          playing = true;
+          pairs.push({ audioSec: graph.context.currentTime, videoSec: time });
+          if (time >= fromSec + seconds) done();
+        }, 100);
+      })();
+    });
   }
 
   /** The picture of the player in the shared tab, or null when it cannot be read now. */

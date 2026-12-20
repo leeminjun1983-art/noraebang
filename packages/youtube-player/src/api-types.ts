@@ -39,6 +39,7 @@ export interface YTPlayer {
   getPlaybackRate(): number;
   getAvailablePlaybackRates(): number[];
   mute?(): void;
+  unMute?(): void;
   isMuted?(): boolean;
   getIframe?(): HTMLElement;
   destroy(): void;

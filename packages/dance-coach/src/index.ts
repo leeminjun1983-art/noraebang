@@ -29,3 +29,4 @@ export * from './scene';
 export * from './quality';
 export * from './compare';
 export * from './errors';
+export * from './audio-align';
