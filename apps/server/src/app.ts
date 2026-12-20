@@ -28,6 +28,8 @@ import { AliasService } from './services/aliases';
 import { ApiUsageService } from './services/api-usage';
 import { ErrorLogService } from './services/error-log';
 import { DanceService } from './services/dance';
+import { LearnQueueService } from './services/dance-learn-queue';
+import { LearnedLibrary } from './services/dance-learned';
 import { DanceVideoService } from './services/dance-video';
 import { LyricsService } from './services/lyrics';
 import { PlaybackService } from './services/playback';
@@ -146,6 +148,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
 
   review = new ReviewService({ db, now, search, playback, config: () => settings.get('review.config') });
 
+  const learned = new LearnedLibrary(db);
   const ctx: ServerContext = {
     env,
     build,
@@ -183,7 +186,9 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
         void errorLog.record({ source: 'server', level: 'warn', module: 'M08', code: problem.code, message: problem.message, context: problem.detail });
       },
     }),
-    dance: new DanceService(db, settings),
+    dance: new DanceService(db, settings, learned),
+    learned,
+    learnQueue: new LearnQueueService(db),
     danceVideo: new DanceVideoService(db, search),
   };
   await ctx.apiUsage.warmUp();

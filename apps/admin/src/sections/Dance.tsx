@@ -10,6 +10,7 @@ import { Facts, Group, Loadable, SectionHeader, useAdminData } from '@/component
 import { SettingCard } from '@/components/SettingCard';
 import { adminApi } from '@/lib/api';
 import { DanceLearn } from './DanceLearn';
+import { LearnSettings } from './dance/LearnSettings';
 import { formatDateTime, useAdminLang, useTx, type Tx } from '@/lib/tx';
 
 /** Same shapes as the server's dance service (apps/server/src/services/dance.ts). */
@@ -492,15 +493,9 @@ export function DanceSection() {
   const tx = useTx();
   const state = useAdminData<DanceOverview>('/dance');
 
-  return (
-    <div className="flex flex-col gap-4" data-testid="section-dance">
-      <SectionHeader
-        title={tx('댄스 코치', 'Dance Coach')}
-        description={tx(
-          '곡별 안무 데이터와 캐릭터를 관리합니다. 안무 익히기(시험)는 이 화면에서 재생한 안무 영상의 동작을 화면 공유로 읽어 저장합니다(D-100).',
-          'Choreography per song and the characters. Learn choreography (trial) reads the moves of a dance video played on this screen through screen sharing and stores them (D-100).',
-        )}
-      />
+  const settings = (
+    <div className="flex flex-col gap-4" data-testid="dance-settings">
+      <LearnSettings />
       <Loadable state={state}>
         {(overview) => (
           <>
@@ -511,9 +506,9 @@ export function DanceSection() {
                 { label: tx('댄스 코치를 끈 영상', 'Videos switched off'), value: overview.blocked.length, testId: 'dance-blocked-count' },
               ]}
             />
+            {/* Kept for the difficulty levels (상·중·하) the operator will use later. */}
             <Choreographies items={overview.choreographies} reload={state.reload} />
             <BlockedVideos blocked={overview.blocked} reload={state.reload} />
-            <DanceLearn />
           </>
         )}
       </Loadable>
@@ -594,6 +589,19 @@ export function DanceSection() {
           </div>
         )}
       </SettingCard>
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col gap-4" data-testid="section-dance">
+      <SectionHeader
+        title={tx('댄스 코치', 'Dance Coach')}
+        description={tx(
+          '안무 영상을 넣고, 자동으로 익힌 결과를 검수 대기와 검수 완료로 나눠 관리합니다. 영상은 이 화면에서 공식 플레이어로 재생하고 화면 공유로 동작만 읽습니다(D-100).',
+          'Add dance videos and manage what was learned, pending review and done. Videos play on this screen in the official player and only the moves are read through screen sharing (D-100).',
+        )}
+      />
+      <DanceLearn settings={settings} />
     </div>
   );
 }

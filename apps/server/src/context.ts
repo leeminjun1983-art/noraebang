@@ -4,6 +4,8 @@ import type { Env } from './env';
 import type { AdminAuthService } from './services/admin-auth';
 import type { ApiUsageService } from './services/api-usage';
 import type { DanceService } from './services/dance';
+import type { LearnQueueService } from './services/dance-learn-queue';
+import type { LearnedLibrary } from './services/dance-learned';
 import type { DanceVideoService } from './services/dance-video';
 import type { ErrorLogService } from './services/error-log';
 import type { LyricsService } from './services/lyrics';
@@ -43,7 +45,12 @@ export interface ServerContext {
   lyrics: LyricsService;
   pronunciation: PronunciationService;
   rooms: RoomService;
+  /** What the dance coach offers for a video; choreography the operator wrote (kept for difficulty levels); videos switched off. */
   dance: DanceService;
+  /** Choreography learned from dance videos and its links to noraebang videos (D-100 – D-111). */
+  learned: LearnedLibrary;
+  /** The automatic learning's to-do list and review box (D-102). */
+  learnQueue: LearnQueueService;
   /** Choreography videos found for a song (D-095). */
   danceVideo: DanceVideoService;
 }
