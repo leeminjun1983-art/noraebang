@@ -7,14 +7,17 @@ import { Badge, Button, Notice, cn } from '@gk/ui';
 import { TextInput } from '@/components/fields';
 import { API_BASE, adminApi } from '@/lib/api';
 import { runAutoLearning, type AutoStatus } from '@/lib/learn/auto';
+import { groupBySong } from '@/lib/learn/choose';
 import { drawPose } from '@/lib/learn/draw';
 import { LearnSession } from '@/lib/learn/session';
 import type { Candidate, DanceChannel, InboxIntake, InboxItem, LearnAttempt, LearnedSummary, LearnedUpgradeView, LearnProgress, LearnQueue, ListingCheck, SongLinkView, SongMatch } from '@/lib/learn/types';
 import { useAdminLang, useTx } from '@/lib/tx';
 import { InboxAdd } from './dance/InboxAdd';
+import { FilteredList } from './dance/FilteredList';
 import { InboxNoSong } from './dance/InboxNoSong';
+import { ReviewList } from './dance/ReviewList';
 import { LearnedList, isPublished } from './dance/LearnedList';
-import { qualityText, reasonText, scoreText, upgradeText } from './dance/texts';
+import { qualityText, scoreText, upgradeText } from './dance/texts';
 
 /** The tabs of the dance coach screen: add videos, pending review, done, settings. */
 export type DanceTab = 'add' | 'pending' | 'done' | 'settings';
@@ -437,6 +440,18 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
   }, [tab]);
 
   const reviewItems = (attempts ?? []).filter((item) => item.status === 'review');
+  // D-117: left out automatically (by title or after a short look); the operator's own skips are not listed.
+  const filteredAttempts = (attempts ?? []).filter((item) => item.status === 'skipped' && item.reason !== 'operator');
+  const inboxSkipped = (inbox?.items ?? []).filter((item) => item.status === 'skipped' && item.reason !== 'operator');
+  /** "직접 익히기": the video and its song go to the add tab. */
+  const manualFrom = (item: LearnAttempt) => {
+    setSongInput(item.songVideoId);
+    setDanceInput(item.danceVideoId);
+    setCandidates([]);
+    setResult(null);
+    setPhase('idle');
+    setTab('add');
+  };
   const inboxReady = (inbox?.items ?? []).filter((item) => item.status === 'ready');
   const inboxNoSong = (inbox?.items ?? []).filter((item) => item.status === 'no_song');
   // D-116: a video merged into another learned dance is not listed on its own.
@@ -444,7 +459,7 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
   const published = listed.filter((item) => isPublished(links[item.danceVideoId]));
   const timingCount = listed.length - published.length;
   // D-113: waiting to be learned, to have its song picked, to be checked after a failed try, or its start checked.
-  const pendingCount = inboxReady.length + inboxNoSong.length + reviewItems.length + timingCount;
+  const pendingCount = inboxReady.length + inboxNoSong.length + groupBySong(reviewItems).length + timingCount;
   // The player must stay on screen while it is read (D-103), whatever tab is open.
   const showPlayer = tab === 'add' || tab === 'pending' || auto.running || phase === 'learning' || (tab === 'done' && (phase === 'learned' || phase === 'saved'));
 
@@ -614,8 +629,10 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
           data-wide={wide && showPlayer}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-sm" role="status" data-testid="learn-auto-status" data-running={auto.running} data-kept={auto.kept} data-review={auto.review} data-dancers={auto.dancers ?? ''}>
-            {auto.running || auto.kept || auto.review ? tx(`자동 익히기: 저장 ${auto.kept}곡 · 확인 필요 ${auto.review}곡`, `Automatic learning: ${auto.kept} saved · ${auto.review} to check`) : null}
+          <span className="text-sm" role="status" data-testid="learn-auto-status" data-running={auto.running} data-kept={auto.kept} data-review={auto.review} data-filtered={auto.filtered ?? 0} data-dancers={auto.dancers ?? ''}>
+            {auto.running || auto.kept || auto.review || auto.filtered
+              ? tx(`자동 익히기: 저장 ${auto.kept}곡 · 확인 필요 ${auto.review}곡 · 자동으로 거름 ${auto.filtered ?? 0}개`, `Automatic learning: ${auto.kept} saved · ${auto.review} to check · ${auto.filtered ?? 0} left out`)
+              : null}
             {auto.current ? tx(` · 지금: ${auto.current}`, ` · now: ${auto.current}`) : null}
             {auto.dancers ? tx(` (${auto.dancers}명)`, ` (${auto.dancers} dancer${auto.dancers > 1 ? 's' : ''})`) : null}
             {auto.note ? ` · ${auto.note}` : null}
@@ -701,60 +718,13 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
         </div>
 
         {tab === 'pending' ? (
-          <section className="flex flex-col gap-2" data-testid="learn-review">
-            <h3 className="font-display text-lg font-bold">{tx('확인 필요', 'To check')}</h3>
-            {attempts && reviewItems.length === 0 ? <p className="text-sm text-muted">{tx('없습니다.', 'Nothing.')}</p> : null}
-            <ul className="flex flex-col gap-1">
-              {reviewItems.map((item) => (
-                <li key={item.danceVideoId} className="flex flex-wrap items-center gap-2 text-sm" data-testid="learn-review-item" data-video-id={item.danceVideoId} data-reason={item.reason}>
-                  <span>{item.title || item.danceVideoId}</span>
-                  <Badge tone="warning">{reasonText(tx, item.reason)}</Badge>
-                  {item.reason === 'low_coverage' ? <span className="text-muted">{Math.round(item.coverage * 100)}%</span> : null}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={auto.running}
-                    onClick={() => {
-                      setSongInput(item.songVideoId);
-                      setDanceInput(item.danceVideoId);
-                      setCandidates([]);
-                      setResult(null);
-                      setPhase('idle');
-                      setTab('add');
-                    }}
-                    data-testid="learn-review-manual"
-                  >
-                    {tx('직접 익히기', 'Learn it myself')}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={async () => {
-                      await adminApi(`/dance/learn-attempts/${item.danceVideoId}`, { method: 'DELETE' });
-                      await reloadAuto();
-                    }}
-                    data-testid="learn-review-retry"
-                  >
-                    {tx('다시 자동으로', 'Back to the list')}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={async () => {
-                      await adminApi(`/dance/learn-attempts/${item.danceVideoId}`, {
-                        method: 'PUT',
-                        body: { songVideoId: item.songVideoId, title: item.title, status: 'skipped', reason: 'operator', coverage: item.coverage },
-                      });
-                      await reloadAuto();
-                    }}
-                    data-testid="learn-review-skip"
-                  >
-                    {tx('건너뛰기', 'Skip')}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </section>
+          <ReviewList
+            items={reviewItems}
+            loaded={attempts !== null}
+            busy={auto.running}
+            onManual={manualFrom}
+            onChanged={reloadAuto}
+          />
         ) : null}
 
         {tab === 'pending' ? <InboxNoSong items={inboxNoSong} onChanged={reloadAuto} /> : null}
@@ -770,6 +740,8 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
             onChanged={reloadList}
           />
         ) : null}
+
+        {tab === 'pending' ? <FilteredList attempts={filteredAttempts} inbox={inboxSkipped} busy={auto.running} onManual={manualFrom} onChanged={reloadAuto} /> : null}
 
         {tab === 'done' ? (
           <LearnedList

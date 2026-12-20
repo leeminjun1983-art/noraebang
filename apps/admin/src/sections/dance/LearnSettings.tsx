@@ -17,6 +17,7 @@ export function LearnSettings() {
   const [aliasText, setAliasText] = useState<string | null>(null);
   const aliasDraft = aliasText ?? (artists.meta?.value.nameAliases ?? []).join('\n');
   const [failed, setFailed] = useState(false);
+  const [songsText, setSongsText] = useState<string | null>(null);
 
   return (
     <section className="flex flex-col gap-2 rounded-skin-md border border-line p-3" data-testid="learn-artists" aria-labelledby="learn-artists-title">
@@ -41,12 +42,12 @@ export function LearnSettings() {
         testId="learn-aliases-input"
       />
       <Switch
-        checked={artists.meta?.value.searchSungSongs ?? false}
+        checked={artists.meta?.value.searchSungSongs ?? true}
         disabled={!artists.meta || artists.saving}
-        label={tx('많이 부른 곡의 안무 영상도 검색하기', 'Also search dance videos of the most sung songs')}
+        label={tx('1인 안무 영상 자동으로 찾기', 'Find one person dancing by itself')}
         description={tx(
-          '켜면 자동 익히기가 붙여 넣은 영상과 등록한 채널 영상 다음에, 많이 부른 곡의 안무 영상을 검색해 익힙니다 (하루 20곡, 검색 한도 사용). 꺼 두면 검색 한도를 쓰지 않습니다.',
-          'When on, after the pasted videos and those of the registered channels, automatic learning searches dance videos of the most sung songs (20 songs a day, uses the search quota). Off: no search quota is used.',
+          '켜면 자동 익히기가 붙여 넣은 영상과 등록한 채널 영상 다음에, 많이 부른 곡과 먼저 익힐 가수 곡의 1인 안무 영상을 검색해 익힙니다 (곡마다 검색 1번, 100포인트). 꺼 두면 검색 한도를 쓰지 않습니다.',
+          'When on, after the pasted videos and those of the registered channels, automatic learning searches one person dancing the most sung songs and the priority singers\' songs (one search, 100 units, a song). Off: no search quota is used.',
         )}
         onChange={async (on) => {
           const value = artists.meta?.value;
@@ -60,9 +61,46 @@ export function LearnSettings() {
         }}
         testId="learn-search-sung"
       />
+      {/* D-117: how many songs a day are looked for (the default daily budget is 10,000 units). */}
+      <label className="flex flex-wrap items-center gap-2 text-sm">
+        <span>{tx('하루에 찾을 곡 수', 'Songs looked for a day')}</span>
+        <input
+          type="number"
+          min={1}
+          max={200}
+          className="gk-focusable min-h-11 w-24 rounded-skin-md border border-line bg-surface px-2 text-fg"
+          value={songsText ?? String(artists.meta?.value.autoFindSongsPerDay ?? 50)}
+          onChange={(event) => setSongsText(event.target.value)}
+          onBlur={async () => {
+            const value = artists.meta?.value;
+            const songs = Number(songsText);
+            if (!value || songsText === null) return;
+            if (!Number.isInteger(songs) || songs < 1 || songs > 200) {
+              setFailed(true);
+              return;
+            }
+            const ok = await adminApi('/settings/dance.learn', { method: 'PUT', body: { value: { ...value, autoFindSongsPerDay: songs } } }).then(
+              () => true,
+              () => false,
+            );
+            setFailed(!ok);
+            if (ok) {
+              setSongsText(null);
+              await artists.reload();
+            }
+          }}
+          data-testid="learn-songs-per-day"
+        />
+        <span className="text-muted">
+          {tx(
+            `곡마다 100포인트 · ${Number(songsText ?? artists.meta?.value.autoFindSongsPerDay ?? 50) * 100}포인트/일 (기본 하루 한도 10,000, 노래 검색과 함께 씀)`,
+            `100 units a song · ${Number(songsText ?? artists.meta?.value.autoFindSongsPerDay ?? 50) * 100} units a day (default daily budget 10,000, shared with song search)`,
+          )}
+        </span>
+      </label>
       {failed ? (
         <Notice tone="danger" testId="learn-artists-error">
-          {tx('가수 목록을 저장하지 못했습니다. 이름은 2글자 이상이어야 합니다.', 'The singers could not be saved. Each name needs at least 2 letters.')}
+          {tx('설정을 저장하지 못했습니다. 이름은 2글자 이상, 하루 곡 수는 1~200이어야 합니다.', 'The settings could not be saved. Each name needs at least 2 letters, songs a day 1-200.')}
         </Notice>
       ) : null}
       <div className="flex flex-wrap items-center gap-2">
@@ -79,9 +117,10 @@ export function LearnSettings() {
               .split('\n')
               .map((line) => line.trim())
               .filter(Boolean);
-            const searchSungSongs = artists.meta?.value.searchSungSongs ?? false;
-            artists.setDraft({ priorityArtists: list, nameAliases: aliases, searchSungSongs });
-            const ok = await adminApi('/settings/dance.learn', { method: 'PUT', body: { value: { priorityArtists: list, nameAliases: aliases, searchSungSongs } } }).then(
+            const searchSungSongs = artists.meta?.value.searchSungSongs ?? true;
+            const autoFindSongsPerDay = artists.meta?.value.autoFindSongsPerDay ?? 50;
+            artists.setDraft({ priorityArtists: list, nameAliases: aliases, searchSungSongs, autoFindSongsPerDay });
+            const ok = await adminApi('/settings/dance.learn', { method: 'PUT', body: { value: { priorityArtists: list, nameAliases: aliases, searchSungSongs, autoFindSongsPerDay } } }).then(
               () => true,
               () => false,
             );

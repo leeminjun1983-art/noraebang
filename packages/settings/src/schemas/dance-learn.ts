@@ -61,11 +61,16 @@ export const DanceLearnConfigSchema = z.object({
     .default([...DEFAULT_NAME_ALIASES])
     .transform((list) => [...new Set(list)]),
   /**
-   * D-113: the automatic learning also searches dance videos for the most sung songs (100 quota
-   * units a search, at most 20 songs a day). Off: only the videos pasted or uploaded by the
-   * registered dance channels are learned (video first).
+   * D-113: the automatic learning also searches dance videos for the most sung songs. Off: only the
+   * videos pasted or uploaded by the registered dance channels are learned (video first).
+   * D-117: on by default (the operator asked for one person dancing to be found by itself).
    */
-  searchSungSongs: z.boolean().default(false),
+  searchSungSongs: z.boolean().default(true),
+  /**
+   * D-117: songs the automatic learning looks for one person dancing each day (one search, 100
+   * quota units, a song: 50 songs use half of the default daily budget of 10,000 units).
+   */
+  autoFindSongsPerDay: z.number().int().min(1).max(200).default(50),
 });
 
 export type DanceLearnConfig = z.output<typeof DanceLearnConfigSchema>;

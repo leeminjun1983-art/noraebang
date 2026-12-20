@@ -1,5 +1,5 @@
 import { LEARNED_FPS, LEARNED_QUALITY_LIMITS, PUBLISH_SCORE, learnedCoverage, learnedScore } from '@gk/dance-coach';
-import type { AttemptReason, LearnOutcome } from './types';
+import type { AttemptReason, LearnAttempt, LearnOutcome } from './types';
 
 /** Automatic learning keeps what saw the dancer at least this much of the time; the rest waits for the operator. */
 export const AUTO_KEEP_COVERAGE = 0.8;
@@ -44,3 +44,23 @@ export function reviewReason(outcome: LearnOutcome): AttemptReason {
   }
   return 'no_dancer';
 }
+
+/** D-117 — the videos of one song waiting for the operator, newest first. */
+export interface SongGroup {
+  key: string;
+  first: LearnAttempt;
+  others: LearnAttempt[];
+}
+
+/** One row per song: the same song is not listed once per dance video (D-117). */
+export function groupBySong(items: readonly LearnAttempt[]): SongGroup[] {
+  const groups = new Map<string, SongGroup>();
+  for (const item of items) {
+    const key = item.songVideoId || `video:${item.danceVideoId}`;
+    const group = groups.get(key);
+    if (group) group.others.push(item);
+    else groups.set(key, { key, first: item, others: [] });
+  }
+  return [...groups.values()];
+}
+

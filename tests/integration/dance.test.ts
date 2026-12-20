@@ -217,7 +217,7 @@ describe('M12 choreography video API (D-095)', () => {
     expect(units(s)).toBe(spent);
     // Nothing about the visitor is kept: only the karaoke video and what was found.
     const rows = await s.db.query<{ video_id: string }>('SELECT * FROM dance_video_links');
-    expect(rows.map((row) => Object.keys(row).sort())).toEqual([['candidates', 'found', 'looked_up_at', 'solo_searched', 'video_id']]);
+    expect(rows.map((row) => Object.keys(row).sort())).toEqual([['candidates', 'found', 'looked_up_at', 'practice_searched', 'solo_searched', 'video_id']]);
   });
 
   it('[F-M12-14] a song without a dance video says so, and a link older than 30 days is looked up again', async () => {
@@ -796,11 +796,11 @@ describe('M12 automatic learning: one dancer first (D-107)', () => {
     expect(found.candidates.map((c) => c.videoId)).toEqual(['ERR150dance', 'fxdancepr01']);
     type Queue = { items: Array<{ songVideoId: string; danceVideoId: string; candidates: Array<{ videoId: string; solo: boolean }> }>; notLookedUp: string[] };
     const queue = async () => (await admin({ method: 'GET', url: '/api/admin/dance/learn-queue' })).json() as Queue;
-    // D-113: off by default, nothing would be searched.
+    // D-117: on by default. Not offered yet: the search for one dancer comes first.
+    expect(await queue()).toEqual({ items: [], notLookedUp: ['fxdancekar1'] });
+    expect((await setSetting(s, 'dance.learn', { searchSungSongs: false })).statusCode).toBe(200);
     expect((await queue()).notLookedUp).toEqual([]);
     expect((await setSetting(s, 'dance.learn', { searchSungSongs: true })).statusCode).toBe(200);
-    // Not offered yet: the search for one dancer comes first.
-    expect(await queue()).toEqual({ items: [], notLookedUp: ['fxdancekar1'] });
 
     const units = s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id);
     const looked = (await admin({ method: 'POST', url: '/api/admin/dance/learn-queue/lookup', payload: { count: 5 } })).json() as { looked: number; found: number; busy: boolean };
@@ -834,6 +834,41 @@ describe('M12 automatic learning: one dancer first (D-107)', () => {
     await publish(s, 'fxdancecov1', 'fxdancekar1');
     expect((await danceOf(s, 'fxdancekar1')).body.learned).toBe(true);
     expect((await queue()).items).toEqual([]);
+  });
+});
+
+describe('M12 automatic learning finds one person dancing by itself (D-117)', () => {
+  it('[F-M12-31] a song not looked up yet costs one search for one dancer, within the songs a day; visitors still get the practice videos and the cover stays', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    await s.db.query(`INSERT INTO playback_reports (video_id, country, ok_count, updated_at) VALUES ('fxdancekar1', 'KR', 5, now())`);
+    expect((await setSetting(s, 'dance.learn', { autoFindSongsPerDay: 1 })).statusCode).toBe(200);
+    const searches = () => s.ctx.apiUsage.list(1).then((rows) => rows.filter((row) => row.endpoint === 'search.list').reduce((sum, row) => sum + row.calls, 0));
+    const before = await searches();
+    const looked = (await admin({ method: 'POST', url: '/api/admin/dance/learn-queue/lookup', payload: { count: 5 } })).json() as { looked: number; found: number; busy: boolean };
+    expect(looked).toMatchObject({ looked: 1, found: 1, busy: false });
+    expect((await searches()) - before).toBe(1);
+    const row = (await s.db.query<{ candidates: Array<{ videoId: string; solo?: boolean }>; solo_searched: boolean; practice_searched: boolean }>("SELECT candidates, solo_searched, practice_searched FROM dance_video_links WHERE video_id = 'fxdancekar1'"))[0]!;
+    expect(row).toMatchObject({ solo_searched: true, practice_searched: false });
+    // Found by the search for one dancer (the short look then tells who dances alone).
+    expect(row.candidates.every((c) => c.solo === true)).toBe(true);
+    expect(row.candidates.map((c) => c.videoId)).toContain('fxdancecov1');
+    type Queue = { items: Array<{ danceVideoId: string; candidates: Array<{ videoId: string; solo: boolean }> }>; notLookedUp: string[] };
+    const queue = (await admin({ method: 'GET', url: '/api/admin/dance/learn-queue' })).json() as Queue;
+    expect(queue.items.map((item) => item.candidates.map((c) => c.videoId))[0]).toContain('fxdancecov1');
+    // The songs a day are used up: nothing more is searched today.
+    await s.db.query(`INSERT INTO playback_reports (video_id, country, ok_count, updated_at) VALUES ('fxlanternk1', 'KR', 3, now())`);
+    const more = (await admin({ method: 'POST', url: '/api/admin/dance/learn-queue/lookup', payload: { count: 5 } })).json() as { looked: number; busy: boolean };
+    expect(more).toMatchObject({ looked: 0, busy: true });
+    // A visitor's look-up searches the practice videos; the cover found before stays with them.
+    const served = (await s.app.inject({ method: 'GET', url: '/api/dance/video?videoId=fxdancekar1' })).json() as { candidates: Array<{ videoId: string }> };
+    expect(served.candidates.map((c) => c.videoId)).toEqual(['ERR150dance', 'fxdancepr01']);
+    const again = (await s.app.inject({ method: 'GET', url: '/api/dance/video?videoId=fxdancekar1' })).json() as { candidates: Array<{ videoId: string }> };
+    expect(again.candidates.map((c) => c.videoId)).toEqual(['ERR150dance', 'fxdancepr01', 'fxdancecov1']);
+    const after = (await s.db.query<{ candidates: Array<{ videoId: string; solo?: boolean }>; solo_searched: boolean; practice_searched: boolean }>("SELECT candidates, solo_searched, practice_searched FROM dance_video_links WHERE video_id = 'fxdancekar1'"))[0]!;
+    expect(after).toMatchObject({ solo_searched: true, practice_searched: true });
+    expect(after.candidates.filter((c) => c.solo).map((c) => c.videoId)).toEqual(['fxdancecov1']);
+    expect(after.candidates.filter((c) => !c.solo).map((c) => c.videoId)).toEqual(['ERR150dance', 'fxdancepr01']);
   });
 });
 

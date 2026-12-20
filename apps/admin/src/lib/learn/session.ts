@@ -112,7 +112,13 @@ export class LearnSession {
    * Plays one dance video from the start and reads the centre dancer until it ends (or the
    * operator stops). Shared by learning one song and the automatic learning.
    */
-  learnVideo(danceVideoId: string, report: { progress: (progress: LearnProgress) => void; pose: (pose: Pose | null) => void }): Promise<LearnOutcome> {
+  learnVideo(
+    danceVideoId: string,
+    report: { progress: (progress: LearnProgress) => void; pose: (pose: Pose | null) => void },
+    /** D-117: at most this speed (a scan again plays slower, so no moment is missed). */
+    options: { maxRate?: number } = {},
+  ): Promise<LearnOutcome> {
+    const maxRate = options.maxRate ?? 1;
     return new Promise((resolve) => {
       const controller = this.player();
       if (!controller) {
@@ -125,7 +131,7 @@ export class LearnSession {
       const rec = new DanceRecorder();
       // D-109: camera cuts, told from a small copy of each picture read.
       const cuts = new CutDetector(CUT_PICTURE.width);
-      report.progress({ seconds: 0, frames: 0, people: 0, rate: 1, hidden: false });
+      report.progress({ seconds: 0, frames: 0, people: 0, rate: maxRate, hidden: false });
       const startedAt = Date.now();
       let played = false;
       let lastSlot = -1;
@@ -135,7 +141,7 @@ export class LearnSession {
       let rate = 1;
       let spent = 0;
       let measured = 0;
-      let last: LearnProgress = { seconds: 0, frames: 0, people: 0, rate: 1, hidden: false };
+      let last: LearnProgress = { seconds: 0, frames: 0, people: 0, rate: maxRate, hidden: false };
       const end = (outcome: LearnOutcome) => {
         if (this.timer) clearInterval(this.timer);
         this.timer = null;
@@ -158,6 +164,11 @@ export class LearnSession {
         }
         const read = this.readable();
         if (state.status !== 'playing' || !read) return;
+        if (!played && maxRate < rate) {
+          // The official player's own speed setting, once it plays.
+          rate = maxRate;
+          controller.setPlaybackRate(rate);
+        }
         played = true;
         const time = controller.getCurrentTime();
         if (time > LEARNED_LIMITS.maxSeconds) {
@@ -184,7 +195,7 @@ export class LearnSession {
         spent += performance.now() - began;
         measured += 1;
         if (measured === 10) {
-          const next = learnRate(spent / measured);
+          const next = Math.min(maxRate, learnRate(spent / measured));
           if (next !== rate) {
             rate = next;
             controller.setPlaybackRate(rate);

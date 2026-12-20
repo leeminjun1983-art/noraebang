@@ -147,12 +147,18 @@ export class DanceVideoService {
   }
 
   private async stored(videoId: string): Promise<StoredCandidate[] | DanceVideoReason | null> {
-    const rows = await this.db.query<LinkRow>('SELECT candidates, found, looked_up_at FROM dance_video_links WHERE video_id = $1', [videoId]);
+    const rows = await this.db.query<LinkRow>('SELECT candidates, found, looked_up_at, practice_searched FROM dance_video_links WHERE video_id = $1', [videoId]);
     const row = rows[0];
     if (!row) return null;
     const age = this.now() - new Date(row.looked_up_at).getTime();
     if (age > (row.found ? FOUND_TTL_MS : NONE_TTL_MS)) return null;
-    const candidates = Array.isArray(row.candidates) ? row.candidates.flatMap((item) => readCandidate(item) ?? []) : [];
+    let candidates = Array.isArray(row.candidates) ? row.candidates.flatMap((item) => readCandidate(item) ?? []) : [];
+    // D-117: only one person dancing it was looked for (automatic learning): the practice video
+    // visitors see is looked for now; the covers found stay with it.
+    if (row.practice_searched === false) {
+      candidates = candidates.filter((candidate) => !candidate.solo);
+      if (candidates.length === 0) return null;
+    }
     return candidates.length > 0 ? candidates : 'no_match';
   }
 
@@ -196,18 +202,75 @@ export class DanceVideoService {
    * surely than a group. Within the same daily limits as every other dance video search.
    */
   async addSolo(videoId: string): Promise<'added' | 'none' | 'busy' | 'unavailable'> {
-    const turn = this.queue.then(() => this.searchSolo(videoId));
+    const turn = this.queue.then(() => this.searchSolo(videoId, this.admit));
     this.queue = turn.catch(() => undefined);
     return turn;
   }
 
-  private async searchSolo(videoId: string): Promise<'added' | 'none' | 'busy' | 'unavailable'> {
+  /**
+   * D-117 — one more song for the automatic learning today, within the operator's daily number
+   * (each song costs one search, 100 units, and the look-up of its title).
+   */
+  async admitAutoSong(limit: number): Promise<boolean> {
+    // In the database, so that a server woken from sleep (a new process) does not start counting again.
+    const rows = await this.db.query(
+      `INSERT INTO dance_auto_usage (day, songs) VALUES ($1, 1)
+       ON CONFLICT (day) DO UPDATE SET songs = dance_auto_usage.songs + 1 WHERE dance_auto_usage.songs < $2
+       RETURNING songs`,
+      [quotaDay(this.now()), limit],
+    );
+    return rows.length > 0 && limit >= 1;
+  }
+
+  /**
+   * D-117 — for the automatic learning: one person dancing the song is the only thing looked for
+   * (one search). Counted by admitAutoSong, not against the visitors' daily limits; the whole
+   * day's budget of the provider still applies.
+   */
+  async findSolo(videoId: string): Promise<'added' | 'none' | 'busy' | 'unavailable'> {
+    const turn = this.queue.then(async () => {
+      const exists = await this.db.query('SELECT 1 FROM dance_video_links WHERE video_id = $1', [videoId]);
+      if (exists.length > 0) return this.searchSolo(videoId, () => true);
+      let found: Awaited<ReturnType<SearchService['danceVideos']>>;
+      try {
+        found = await this.search.danceVideos({ videoId, admit: () => true, solo: true });
+      } catch (error) {
+        if (!(error instanceof AppError && error.status === 404)) return 'unavailable';
+        found = { videos: [], reason: 'unknown_song' };
+      }
+      if (found.reason === 'budget' || found.reason === 'limit') return 'busy';
+      const candidates: StoredCandidate[] = found.videos.map((video) => ({ ...this.toStored(video), solo: true }));
+      await this.db.query(
+        `INSERT INTO dance_video_links (video_id, candidates, found, looked_up_at, solo_searched, practice_searched) VALUES ($1, $2::jsonb, $3, $4, true, false)
+         ON CONFLICT (video_id) DO NOTHING`,
+        [videoId, JSON.stringify(candidates), candidates.length > 0, new Date(this.now()).toISOString()],
+      );
+      return candidates.length > 0 ? 'added' : 'none';
+    });
+    this.queue = turn.catch(() => undefined);
+    return turn;
+  }
+
+  private toStored(video: RawVideo): StoredCandidate {
+    return {
+      videoId: video.videoId,
+      title: video.title.slice(0, 200),
+      channelTitle: video.channelTitle.slice(0, 200),
+      durationSec: video.durationSec,
+      embeddable: video.embeddable,
+      blockedIn: video.blockedIn,
+      allowedIn: video.allowedIn,
+      channelId: video.channelId,
+    };
+  }
+
+  private async searchSolo(videoId: string, admit: (kind: 'title' | 'search') => boolean): Promise<'added' | 'none' | 'busy' | 'unavailable'> {
     const rows = await this.db.query<{ candidates: unknown; solo_searched: boolean }>('SELECT candidates, solo_searched FROM dance_video_links WHERE video_id = $1', [videoId]);
     const row = rows[0];
     if (!row || row.solo_searched) return 'none';
     let found: Awaited<ReturnType<SearchService['danceVideos']>>;
     try {
-      found = await this.search.danceVideos({ videoId, admit: this.admit, solo: true });
+      found = await this.search.danceVideos({ videoId, admit, solo: true });
     } catch (error) {
       if (!(error instanceof AppError && error.status === 404)) return 'unavailable';
       found = { videos: [], reason: 'unknown_song' };
@@ -236,9 +299,17 @@ export class DanceVideoService {
 
   private async remember(videoId: string, candidates: StoredCandidate[]): Promise<void> {
     const at = new Date(this.now()).toISOString();
+    // D-117: covers found by the automatic learning before the practice video was looked for stay.
     await this.db.query(
-      `INSERT INTO dance_video_links (video_id, candidates, found, looked_up_at, solo_searched) VALUES ($1, $2::jsonb, $3, $4, false)
-       ON CONFLICT (video_id) DO UPDATE SET candidates = EXCLUDED.candidates, found = EXCLUDED.found, looked_up_at = EXCLUDED.looked_up_at, solo_searched = false`,
+      `INSERT INTO dance_video_links AS d (video_id, candidates, found, looked_up_at, solo_searched) VALUES ($1, $2::jsonb, $3, $4, false)
+       ON CONFLICT (video_id) DO UPDATE SET
+         candidates = EXCLUDED.candidates || CASE WHEN d.practice_searched THEN '[]'::jsonb ELSE COALESCE(
+           (SELECT jsonb_agg(c) FROM jsonb_array_elements(d.candidates) AS c
+             WHERE c->>'solo' = 'true' AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(EXCLUDED.candidates) AS e WHERE e->>'videoId' = c->>'videoId')), '[]'::jsonb) END,
+         found = EXCLUDED.found OR NOT d.practice_searched AND jsonb_array_length(d.candidates) > 0,
+         looked_up_at = EXCLUDED.looked_up_at,
+         solo_searched = NOT d.practice_searched AND d.solo_searched,
+         practice_searched = true`,
       [videoId, JSON.stringify(candidates), candidates.length > 0, at],
     );
   }

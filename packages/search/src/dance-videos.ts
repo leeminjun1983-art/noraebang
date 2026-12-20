@@ -37,6 +37,17 @@ export function cameraRank(title: string): 0 | 1 | 2 {
 /** Mirrored: left and right swapped, so not learned from (D-107). */
 const MIRRORED = /mirror|거울|左右反転|镜面|鏡面/i;
 
+/**
+ * D-117 — more than one person dancing: a team, crew or group cover, "N명/N인" with N of 2 or more.
+ * One person is learned far more surely (D-107), so these are left out before anything is played.
+ */
+const GROUP = /\b(?:team|crew|group|members?|duo|trio)\b|단체|팀\s*커버|크루|멤버\s*전원|듀오|트리오|(?:^|[^\d])(?:[2-9]|1\d)\s*(?:인|명|people|persons?)(?![가-힣a-z])/i;
+
+/** D-117: true when a title tells more than one person dances. */
+export function groupTitle(title: string): boolean {
+  return GROUP.test(title.normalize('NFKC'));
+}
+
 export interface DanceSong {
   songTitle: string;
   artist: string;
@@ -94,6 +105,8 @@ export function pickDanceVideos(
     const title = video.title.normalize('NFKC');
     if (!DANCE_MARKERS.test(title) || UNSUITED.test(title)) continue;
     if (context.solo ? MIRRORED.test(title) : COVER.test(title)) continue;
+    // D-117: one person dancing in front of a fixed camera is wanted for learning.
+    if (context.solo && (GROUP.test(title) || cameraRank(title) === 2)) continue;
     // The song's name must be in the title: a dance video of another song does not help.
     // Whole words in order, so that "On" is not found inside "Another Song".
     const words = ` ${tokenize(title).join(' ')} `;
@@ -123,7 +136,10 @@ function lengthFits(dance: number | null, karaoke: number | null): boolean {
 }
 
 /** D-113 — why a pasted or channel dance video is not learned (null: it may be). */
-export type DanceInboxSkip = 'unsuited' | 'mirrored' | 'too_short' | 'too_long' | 'live' | 'not_embeddable';
+export type DanceInboxSkip = 'unsuited' | 'mirrored' | 'too_short' | 'too_long' | 'live' | 'not_embeddable' | 'group' | 'moving_camera' | 'not_dance';
+
+/** D-117: longer than a song's dance (a cover is a few minutes). */
+export const DANCE_MAX_SECONDS = 10 * 60;
 
 /**
  * D-113 — a dance video the operator pasted or a registered dance channel uploaded: tutorials,
@@ -136,7 +152,16 @@ export function danceInboxSkip(video: Pick<RawVideo, 'title' | 'durationSec' | '
   if (video.embeddable === false) return 'not_embeddable';
   if (MIRRORED.test(title)) return 'mirrored';
   if (UNSUITED.test(title)) return 'unsuited';
+  // D-117: a group, a stage or a music video is not tried at all (one person, one fixed camera).
+  if (GROUP.test(title)) return 'group';
+  if (cameraRank(title) === 2) return 'moving_camera';
   if (video.durationSec !== null && video.durationSec < 60) return 'too_short';
-  if (video.durationSec !== null && video.durationSec > 15 * 60) return 'too_long';
+  if (video.durationSec !== null && video.durationSec > DANCE_MAX_SECONDS) return 'too_long';
   return null;
+}
+
+/** D-117: the title says it is a dance video (a dance word or a cover). */
+export function danceTitle(title: string): boolean {
+  const text = title.normalize('NFKC');
+  return DANCE_MARKERS.test(text) || COVER.test(text);
 }

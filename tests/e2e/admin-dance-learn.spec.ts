@@ -238,7 +238,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('a dance video where no dancer is seen waits for the operator, who can learn it by hand [F-M12-16]', async ({ page, request, server, admin, adminSession, danceAdmin, pageErrors }) => {
+  test('a dance video where no dancer is seen is left out automatically; the operator can still learn it by hand [F-M12-16][F-M12-31]', async ({ page, request, server, admin, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     test.setTimeout(90_000);
     await admin.setSetting('dance.learn', { searchSungSongs: true });
@@ -254,16 +254,21 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     // Nobody is seen in any of them (the cover is tried first, then the practice video).
     await expect(status).toHaveAttribute('data-running', 'false', { timeout: 60_000 });
     await expect(status).toHaveAttribute('data-kept', '0');
-    await expect(learn.locator('[data-testid="learn-review-item"][data-video-id="fxdancecov1"]')).toHaveAttribute('data-reason', 'no_dancer');
-    const review = learn.locator('[data-testid="learn-review-item"][data-video-id="fxdancepr01"]');
+    // D-117: failing the short look, they wait for nobody: folded away under "Left out automatically".
+    await expect(status).toHaveAttribute('data-review', '0');
+    await expect(learn.getByTestId('learn-review-item')).toHaveCount(0);
+    const filtered = learn.getByTestId('learn-filtered');
+    await filtered.locator('summary').click();
+    await expect(filtered.locator('[data-testid="learn-filtered-item"][data-video-id="fxdancecov1"]')).toHaveAttribute('data-reason', 'no_dancer');
+    const review = filtered.locator('[data-testid="learn-filtered-item"][data-video-id="fxdancepr01"]');
     await expect(review).toHaveAttribute('data-reason', 'no_dancer');
-    await review.getByTestId('learn-review-manual').click();
+    await review.getByTestId('learn-filtered-manual').click();
     await expect(learn.getByTestId('learn-dance')).toHaveValue('fxdancepr01');
     await expect(learn.getByTestId('learn-song')).toHaveValue('fxdancekar1');
     expect(pageErrors).toEqual([]);
   });
 
-  test('a video that cuts between camera angles too often waits for the operator, with that reason [F-M12-21]', async ({ page, request, server, admin, adminSession, danceAdmin, pageErrors }) => {
+  test('a video that cuts between camera angles too often is left out automatically, with that reason [F-M12-21][F-M12-31]', async ({ page, request, server, admin, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     test.setTimeout(90_000);
     await admin.setSetting('dance.learn', { searchSungSongs: true });
@@ -278,12 +283,14 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(status).toHaveAttribute('data-running', 'true');
     await expect(status).toHaveAttribute('data-running', 'false', { timeout: 60_000 });
     await expect(status).toHaveAttribute('data-kept', '0');
-    // The one-dancer cover is looked at first (D-107, D-115), and it cuts between shots every 0.7 s.
-    const review = learn.locator('[data-testid="learn-review-item"][data-video-id="fxdancecov1"]');
+    // The one-dancer cover is looked at (D-107, D-115), and it cuts between shots every 0.7 s.
+    const filtered = learn.getByTestId('learn-filtered');
+    await filtered.locator('summary').click();
+    const review = filtered.locator('[data-testid="learn-filtered-item"][data-video-id="fxdancecov1"]');
     await expect(review).toHaveAttribute('data-reason', 'camera_cuts');
     await expect(review).toContainText('Camera angle changes too often');
     // The practice video shows three dancers: not scanned either (D-115).
-    const group = learn.locator('[data-testid="learn-review-item"][data-video-id="fxdancepr01"]');
+    const group = filtered.locator('[data-testid="learn-filtered-item"][data-video-id="fxdancepr01"]');
     await expect(group).toHaveAttribute('data-reason', 'not_solo');
     await expect(group).toContainText('Not one person dancing');
     expect(pageErrors).toEqual([]);

@@ -1,4 +1,4 @@
-import { danceInboxSkip, type NameAliases, type RawVideo } from '@gk/search';
+import { danceInboxSkip, danceTitle, type NameAliases, type RawVideo } from '@gk/search';
 import { AppError, isVideoId } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { LearnedLibrary, SongMatch } from './dance-learned';
@@ -8,7 +8,8 @@ import type { SearchService } from './search';
  * D-113 — what became of a dance video put in the inbox:
  *  - 'ready': its noraebang song is known; the automatic learning learns it.
  *  - 'no_song': no noraebang song was found from its title; the operator picks one.
- *  - 'skipped': left out (a tutorial, mirrored, a short, not playable here, or by the operator).
+ *  - 'skipped': left out (a tutorial, mirrored, a short, not playable here, by the operator, or
+ *    D-117: a group, a stage or music video, or a channel's upload that is not a dance).
  * Once learned it is in learned_choreography, and when learning failed in learn_attempts.
  */
 export const INBOX_STATUSES = ['ready', 'no_song', 'skipped'] as const;
@@ -309,8 +310,11 @@ export class DanceInboxService {
     const aliases = await this.aliases();
     const at = new Date(this.now()).toISOString();
     for (const video of videos) {
-      const skip = danceInboxSkip(video);
+      let skip: string | null = danceInboxSkip(video);
       const song = skip ? null : surestSong(await this.learned.songsForDance(video.title, 3, aliases));
+      // D-117: a registered channel also uploads other things (vlogs, notices): without its song and
+      // without a word of dancing it is not put before the operator.
+      if (!skip && !song && source === 'channel' && !danceTitle(video.title)) skip = 'not_dance';
       const status: InboxStatus = skip ? 'skipped' : song ? 'ready' : 'no_song';
       const rows = await this.db.query(
         `INSERT INTO dance_inbox (dance_video_id, source, channel_id, title, song_video_id, status, reason, added_at, read_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
