@@ -47,6 +47,9 @@ export const LM = {
   // The feet (D-114): the tip of the foot (the big toe).
   footL: 31,
   footR: 32,
+  // D-119: the heels, so the foot's own line (heel to toe) is read, not the slope from the ankle.
+  heelL: 29,
+  heelR: 30,
 } as const;
 
 const RIG_LANDMARKS: ReadonlyArray<readonly [index: number, joint: Joint]> = [

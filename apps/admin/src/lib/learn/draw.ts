@@ -1,6 +1,6 @@
 'use client';
 
-import { solvePose, type Joint, type Pose } from '@gk/dance-coach';
+import { heelOf, solvePose, type FeetSeen, type Joint, type Pose } from '@gk/dance-coach';
 
 /** D-109: the size of the copy of each picture compared for camera cuts. */
 export const CUT_PICTURE = { width: 64, height: 36 } as const;
@@ -31,7 +31,11 @@ const BONES: ReadonlyArray<readonly [Joint, Joint]> = [
   ['ankleL', 'toeL'], ['ankleR', 'toeR'],
 ];
 
-export function drawPose(canvas: HTMLCanvasElement | null, pose: Pose | null): void {
+/**
+ * The coach's stick figure. D-119: with `feet` (a scan in progress) each heel and toe is marked
+ * with a large dot, filled when the dancer's foot was seen in this picture, an empty ring when not.
+ */
+export function drawPose(canvas: HTMLCanvasElement | null, pose: Pose | null, feet?: FeetSeen | null): void {
   const context = canvas?.getContext('2d');
   if (!canvas || !context) return;
   const style = getComputedStyle(canvas);
@@ -43,6 +47,7 @@ export function drawPose(canvas: HTMLCanvasElement | null, pose: Pose | null): v
   // the coach's left is on the viewer's right.
   const at = (joint: Joint): [number, number] => [canvas.width / 2 + joints[joint][0] * scale, canvas.height * 0.95 - (joints[joint][1] - joints[joint][2] * 0.3) * scale];
   context.strokeStyle = style.color;
+  context.fillStyle = style.color;
   context.lineWidth = 4;
   context.lineCap = 'round';
   for (const [a, b] of BONES) {
@@ -57,4 +62,17 @@ export function drawPose(canvas: HTMLCanvasElement | null, pose: Pose | null): v
   context.beginPath();
   context.arc(hx, hy, scale * 0.05, 0, Math.PI * 2);
   context.stroke();
+  if (feet === undefined) return;
+  canvas.dataset.feet = `${feet?.left ? 'L' : ''}${feet?.right ? 'R' : ''}`;
+  const point = (p: readonly [number, number, number]): [number, number] => [canvas.width / 2 + p[0] * scale, canvas.height * 0.95 - (p[1] - p[2] * 0.3) * scale];
+  for (const [ankle, toe, seen] of [['ankleL', 'toeL', feet?.left === true], ['ankleR', 'toeR', feet?.right === true]] as const) {
+    const heel = heelOf(joints[ankle], joints[toe]);
+    for (const [x, y] of [point(heel), at(toe)]) {
+      context.beginPath();
+      context.arc(x, y, 7, 0, Math.PI * 2);
+      if (seen) context.fill();
+      context.lineWidth = 3;
+      context.stroke();
+    }
+  }
 }

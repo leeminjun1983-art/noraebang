@@ -34,14 +34,42 @@ const FIT_POINTS: ReadonlyArray<readonly [index: number, joint: Joint]> = [
   [LM.nose, 'head'],
 ];
 
-type FitPoint = Joint | 'hips' | 'chest';
+type FitPoint = Joint | 'hips' | 'chest' | 'heelL' | 'heelR';
+
+/** D-119: the heels, read from the picture; the rig has none, so they are placed on the foot's line (heelOf). */
+const HEEL_POINTS: ReadonlyArray<readonly [index: number, point: 'heelL' | 'heelR']> = [
+  [LM.heelL, 'heelL'],
+  [LM.heelR, 'heelR'],
+];
+
+/** D-119: which feet show clearly (heel and toe), as the live preview marks them. */
+export interface FeetSeen {
+  left: boolean;
+  right: boolean;
+}
+
+export function feetSeen(landmarks: readonly Landmark[]): FeetSeen {
+  const clear = (index: number) => (landmarks[index]?.visibility ?? 0) >= VISIBLE;
+  return { left: clear(LM.heelL) && clear(LM.footL), right: clear(LM.heelR) && clear(LM.footR) };
+}
+
+/** How far behind the ankle the heel sits, as a share of the ankle-to-toe length. */
+const HEEL_BACK = 0.3;
+
+/**
+ * D-119 — where the heel of a rig foot is: behind the ankle on the line of the foot, so the line
+ * from heel to toe points where the rig's foot points (flat on the floor when not pointed).
+ */
+export function heelOf(ankle: Vec3, toe: Vec3): Vec3 {
+  return [ankle[0] - (toe[0] - ankle[0]) * HEEL_BACK, ankle[1] - (toe[1] - ankle[1]) * HEEL_BACK, ankle[2] - (toe[2] - ankle[2]) * HEEL_BACK];
+}
 
 /**
  * The bones that are compared. A dancer in a video is not built like the coach (longer legs, a
  * different camera), so the fit compares the direction of each bone in the picture and how much
  * of its length shows (a bone pointing at the camera looks short), not where the points are.
  */
-const BONES: ReadonlyArray<readonly [from: FitPoint, to: FitPoint, weight: number, directionOnly?: true]> = [
+const BONES: ReadonlyArray<readonly [from: FitPoint, to: FitPoint, weight: number, directionOnly?: true, unless?: FitPoint]> = [
   ['shoulderL', 'elbowL', 1.2],
   ['elbowL', 'wristL', 1.5],
   ['shoulderR', 'elbowR', 1.2],
@@ -55,8 +83,13 @@ const BONES: ReadonlyArray<readonly [from: FitPoint, to: FitPoint, weight: numbe
   ['kneeR', 'ankleR', 1],
   // The foot (D-114): which way the toes point. Seen from the front a foot points at the camera and
   // shows short, so how much of it shows counts as well (its direction alone would be a guess).
-  ['ankleL', 'toeL', 0.5],
-  ['ankleR', 'toeR', 0.5],
+  // D-119: read along the sole, heel to toe, when the heel is seen: the ankle sits above the floor,
+  // so the line from the ankle to the toe slopes down even on a flat foot and read as a pointed one.
+  // Only without the heel is the ankle used (as before D-119).
+  ['heelL', 'toeL', 1],
+  ['heelR', 'toeR', 1],
+  ['ankleL', 'toeL', 0.5, undefined, 'heelL'],
+  ['ankleR', 'toeR', 0.5, undefined, 'heelR'],
   // Across the body: how wide hips and shoulders look depends on the build and on how the
   // points are placed, so only their direction counts (and depth says which way the body turns).
   ['hipR', 'hipL', 1, true],
@@ -116,6 +149,10 @@ function observe(landmarks: readonly Landmark[], aspect: number): Observed | nul
     const p = at(index);
     if (p) points[joint] = scaled(p);
   }
+  for (const [index, point] of HEEL_POINTS) {
+    const p = at(index);
+    if (p) points[point] = scaled(p);
+  }
   // The hand: between the knuckles of the index and little fingers.
   for (const [index, pinky, joint] of [[LM.indexL, LM.pinkyL, 'handL'], [LM.indexR, LM.pinkyR, 'handR']] as const) {
     const a = at(index);
@@ -136,7 +173,7 @@ function rigTorsoLength(): number {
 
 function rigPoints(pose: Pose): Record<FitPoint, Vec3> {
   const j = solvePose(pose).joints;
-  return { ...j, hips: mid(j.hipL, j.hipR), chest: mid(j.shoulderL, j.shoulderR) };
+  return { ...j, hips: mid(j.hipL, j.hipR), chest: mid(j.shoulderL, j.shoulderR), heelL: heelOf(j.ankleL, j.toeL), heelR: heelOf(j.ankleR, j.toeR) };
 }
 
 /** An angle in (-180, 180]. */
@@ -154,10 +191,10 @@ const SINGLE_FRAME: FitWeights = { stay: STAY_WEIGHT, front: 0 };
 function errorOf(pose: Pose, observed: Observed, start: Pose, bones: typeof BONES = BONES, weights: FitWeights = SINGLE_FRAME): number {
   const r = rigPoints(pose);
   let error = 0;
-  for (const [from, to, weight, directionOnly] of bones) {
+  for (const [from, to, weight, directionOnly, unless] of bones) {
     const oa = observed.points[from];
     const ob = observed.points[to];
-    if (!oa || !ob) continue;
+    if (!oa || !ob || (unless && observed.points[unless])) continue;
     const ra = r[from];
     const rb = r[to];
     const full = dist(ra, rb);
@@ -538,6 +575,11 @@ function agreedLandmarks(dancers: readonly Dancer[], members: readonly number[],
  */
 export class DanceRecorder {
   private readonly tracker = new CentreTracker();
+  /**
+   * D-119 — whether each foot of the followed dancer was seen in the last frame (heel and toe both
+   * clear), for the live preview: the operator sees at once whether the feet are read. Null: nobody.
+   */
+  feet: FeetSeen | null = null;
   private readonly frames = new Map<number, Pose>();
   private last: Pose | null = null;
   private hipStart: number | null = null;
@@ -574,15 +616,20 @@ export class DanceRecorder {
       this.hipStart = null;
       this.rootBase = this.last?.rootX ?? 0;
     }
-    if (videoSec < this.settleUntil) return null;
+    if (videoSec < this.settleUntil) {
+      this.feet = null;
+      return null;
+    }
     const dancers = dancersOf(people);
     const switches = this.tracker.switches;
     const index = this.tracker.pick(dancers);
     if (index < 0) {
       this.depth = null;
+      this.feet = null;
       return null;
     }
     const dancer = dancers[index]!;
+    this.feet = feetSeen(dancer.landmarks);
     // A new dancer: their depth starts afresh, and their first pose is not held against the last one.
     if (this.tracker.switches !== switches) {
       this.depth = null;

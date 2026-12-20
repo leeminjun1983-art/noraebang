@@ -1,6 +1,6 @@
 'use client';
 
-import { CutDetector, DanceRecorder, LEARNED_FPS, LEARNED_LIMITS, PROBE_FPS, PROBE_LIMITS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, type Landmark, type Pose, type ProbeResult, type ProbeSample } from '@gk/dance-coach';
+import { CutDetector, DanceRecorder, LEARNED_FPS, LEARNED_LIMITS, PROBE_FPS, PROBE_LIMITS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, type FeetSeen, type Landmark, type Pose, type ProbeResult, type ProbeSample } from '@gk/dance-coach';
 import { createPlayerController, type PlayerController } from '@gk/youtube-player';
 import { cropTo, loadMultiPoseEngine, shareThisTab, type MultiPoseEngine } from '../learn-capture';
 import { isClear, learnRate } from './choose';
@@ -114,7 +114,7 @@ export class LearnSession {
    */
   learnVideo(
     danceVideoId: string,
-    report: { progress: (progress: LearnProgress) => void; pose: (pose: Pose | null) => void },
+    report: { progress: (progress: LearnProgress) => void; pose: (pose: Pose | null, feet?: FeetSeen | null) => void },
     /** D-117: at most this speed (a scan again plays slower, so no moment is missed). */
     options: { maxRate?: number } = {},
   ): Promise<LearnOutcome> {
@@ -191,7 +191,7 @@ export class LearnSession {
         const small = smallPicture(read.crop);
         const cut = small ? cuts.feed(small, time) : false;
         const pose = rec.add(time, people, read.crop.width / read.crop.height, cut);
-        report.pose(pose);
+        report.pose(pose, rec.feet);
         spent += performance.now() - began;
         measured += 1;
         if (measured === 10) {

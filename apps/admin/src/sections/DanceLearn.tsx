@@ -180,7 +180,7 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
     return false;
   };
 
-  const report = { progress: setProgress, pose: (pose: Parameters<typeof drawPose>[1]) => drawPose(preview.current, pose) };
+  const report = { progress: setProgress, pose: (pose: Parameters<typeof drawPose>[1], feet?: Parameters<typeof drawPose>[2]) => drawPose(preview.current, pose, feet) };
 
   // D-114: what was scanned is saved at once. Then, when asked, the channel of that video is read
   // (a channel of one person dancing has many more song choreographies) and the automatic learning
@@ -656,6 +656,11 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
             />
             <div className="flex flex-1 flex-col items-center gap-2">
               <canvas ref={preview} width={300} height={400} className="w-full max-w-[300px] rounded-skin-md border border-line bg-surface-alt text-primary-text" data-testid="learn-preview" aria-label={tx('코치가 익힌 동작', 'Moves the coach learned')} />
+              {phase === 'learning' ? (
+                <p className="text-center text-sm text-muted" data-testid="learn-feet-hint">
+                  {tx('발의 큰 점: 채워진 점은 뒤꿈치·발끝이 읽힌 것, 빈 원은 못 읽은 것입니다.', 'Big dots on the feet: filled when the heel and toe are read, an empty ring when not.')}
+                </p>
+              ) : null}
               {phase === 'learned' || phase === 'saved' ? (
                 <div className="flex flex-wrap justify-center gap-1" role="radiogroup" aria-label={tx('난이도', 'Difficulty')}>
                   {DIFFICULTIES.map((level) => (

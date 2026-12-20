@@ -60,10 +60,11 @@ export async function loadMultiPoseEngine(modelUrl: string = LEARN_MODEL_URL): P
 
 /**
  * Asks the browser to share this tab. Chrome offers "this tab" first; the operator must pick it
- * (another tab or window would not show the player).
+ * (another tab or window would not show the player). D-119: 30 pictures a second (was 15), so
+ * the picture read for each tenth of a second of the video is at most 1/30 s old.
  */
 export async function shareThisTab(): Promise<MediaStream> {
-  const options = { video: { frameRate: 15 }, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include' } as DisplayMediaStreamOptions;
+  const options = { video: { frameRate: 30 }, audio: false, preferCurrentTab: true, selfBrowserSurface: 'include' } as DisplayMediaStreamOptions;
   return navigator.mediaDevices.getDisplayMedia(options);
 }
 
