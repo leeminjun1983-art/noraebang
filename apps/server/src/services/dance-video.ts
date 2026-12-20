@@ -131,6 +131,21 @@ export class DanceVideoService {
     return { candidates, reason: candidates.length > 0 ? null : 'no_match' };
   }
 
+  /**
+   * D-114: every dance video stored for a song, one person dancing first (the operator scans
+   * them one after another). Nothing is searched here: forVideo and addSolo do that.
+   */
+  async allFor(videoId: string): Promise<Array<DanceVideoCandidate & { solo: boolean }>> {
+    const rows = await this.db.query<{ candidates: unknown }>('SELECT candidates FROM dance_video_links WHERE video_id = $1', [videoId]);
+    const stored = Array.isArray(rows[0]?.candidates) ? rows[0].candidates.flatMap((item) => readCandidate(item) ?? []) : [];
+    const out: Array<DanceVideoCandidate & { solo: boolean }> = [];
+    for (const candidate of stored) {
+      if (!(await this.search.danceVideoAllowed(asRaw(candidate), null))) continue;
+      out.push({ videoId: candidate.videoId, title: candidate.title, channelTitle: candidate.channelTitle, durationSec: candidate.durationSec, solo: candidate.solo === true });
+    }
+    return out.sort((a, b) => Number(b.solo) - Number(a.solo));
+  }
+
   private async stored(videoId: string): Promise<StoredCandidate[] | DanceVideoReason | null> {
     const rows = await this.db.query<LinkRow>('SELECT candidates, found, looked_up_at FROM dance_video_links WHERE video_id = $1', [videoId]);
     const row = rows[0];

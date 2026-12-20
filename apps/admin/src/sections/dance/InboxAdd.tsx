@@ -34,7 +34,19 @@ const failure = (tx: (ko: string, en: string) => string, error: unknown): string
  * dancing songs. Each video is matched to its noraebang song from its title and waits in
  * "Pending review" for the automatic learning.
  */
-export function InboxAdd({ channels, onChanged }: { channels: DanceChannel[] | null; onChanged: () => Promise<void> }) {
+export function InboxAdd({
+  channels,
+  onChanged,
+  beforeAdd,
+  onAdded,
+}: {
+  channels: DanceChannel[] | null;
+  onChanged: () => Promise<void>;
+  /** D-114: called on the press itself (asking to share the tab needs the operator's press). */
+  beforeAdd?: () => void;
+  /** D-114: videos were added with their song found: the scan starts. */
+  onAdded?: (ready: number) => void;
+}) {
   const tx = useTx();
   const { lang } = useAdminLang();
   const [links, setLinks] = useState('');
@@ -43,6 +55,7 @@ export function InboxAdd({ channels, onChanged }: { channels: DanceChannel[] | n
   const [message, setMessage] = useState<{ tone: Tone; text: string } | null>(null);
 
   const addLinks = async () => {
+    beforeAdd?.();
     setBusy('links');
     setMessage(null);
     try {
@@ -50,6 +63,7 @@ export function InboxAdd({ channels, onChanged }: { channels: DanceChannel[] | n
       setMessage({ tone: intake.added > 0 ? 'success' : 'info', text: intakeText(tx, intake) });
       setLinks('');
       await onChanged();
+      onAdded?.(intake.ready);
     } catch (error) {
       setMessage({ tone: 'danger', text: failure(tx, error) });
     } finally {
@@ -58,6 +72,7 @@ export function InboxAdd({ channels, onChanged }: { channels: DanceChannel[] | n
   };
 
   const addChannel = async () => {
+    beforeAdd?.();
     setBusy('channel');
     setMessage(null);
     try {
@@ -65,6 +80,7 @@ export function InboxAdd({ channels, onChanged }: { channels: DanceChannel[] | n
       setMessage({ tone: 'success', text: `${added.channel.title || added.channel.channelId}: ${intakeText(tx, added.intake)}` });
       setChannel('');
       await onChanged();
+      onAdded?.(added.intake.ready);
     } catch (error) {
       setMessage({ tone: 'danger', text: failure(tx, error) });
     } finally {
@@ -77,8 +93,8 @@ export function InboxAdd({ channels, onChanged }: { channels: DanceChannel[] | n
       <h3 id="inbox-add-title" className="font-display text-lg font-bold">{tx('안무 영상 넣기', 'Add dance videos')}</h3>
       <p className="text-sm text-muted">
         {tx(
-          '1인 안무 영상 링크를 여러 개 붙여 넣거나, 1인 안무 채널을 통째로 등록하세요. 영상 제목으로 노래방 곡을 찾아 "검수 대기"에 넣고, 자동 익히기가 차례로 익힙니다. 튜토리얼·느리게·거울 모드·쇼츠는 넣을 때 빠집니다.',
-          'Paste many links of one person dancing, or register a whole channel of them. The noraebang song is found from each title, the video goes to "Pending review" and automatic learning learns them in turn. Tutorials, slowed, mirrored videos and shorts are left out.',
+          '1인 안무 영상 링크를 여러 개 붙여 넣거나, 1인 안무 채널을 통째로 등록하세요. 채널은 올린 영상을 최근 것부터 500개까지 모두 조회하고, 영상 제목으로 노래방 곡을 찾아 "검수 대기"에 넣은 뒤 바로 스캔을 시작합니다(처음엔 "이 탭" 화면 공유를 허락해 주세요). 튜토리얼·느리게·거울 모드·쇼츠는 넣을 때 빠집니다.',
+          'Paste many links of one person dancing, or register a whole channel of them. Every upload of a channel is read (the newest 500), each title is matched to its noraebang song, the video goes to "Pending review" and the scan starts at once (allow sharing "this tab" the first time). Tutorials, slowed, mirrored videos and shorts are left out.',
         )}
       </p>
       <div className="grid gap-3 md:grid-cols-2">

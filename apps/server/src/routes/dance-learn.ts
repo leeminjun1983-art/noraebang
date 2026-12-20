@@ -166,6 +166,15 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     return { looked, found, busy, left: Math.max(0, notLookedUp.length - looked) };
   });
 
+  // D-114: every dance video of a song for the operator to scan one after another: the practice
+  // videos visitors see, then one person dancing it (one search each, within the daily limits).
+  admin.get('/api/admin/dance/song-videos', async (req) => {
+    const { videoId } = parseInput(z.object({ videoId: VideoId }), req.query);
+    const answer = await ctx.danceVideo.forVideo(videoId, null).catch(() => ({ candidates: [], reason: 'unavailable' as const }));
+    const solo = answer.reason === 'busy' ? 'busy' : await ctx.danceVideo.addSolo(videoId).catch(() => 'unavailable' as const);
+    return { candidates: await ctx.danceVideo.allFor(videoId), busy: answer.reason === 'busy' || solo === 'busy' };
+  });
+
   admin.get('/api/admin/dance/learn-attempts', async () => ({ attempts: await ctx.learnQueue.learnAttempts() }));
 
   admin.put('/api/admin/dance/learn-attempts/:danceVideoId', async (req) => {

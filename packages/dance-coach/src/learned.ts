@@ -29,6 +29,8 @@ const FIT_POINTS: ReadonlyArray<readonly [index: number, joint: Joint]> = [
   [LM.kneeR, 'kneeR'],
   [LM.ankleL, 'ankleL'],
   [LM.ankleR, 'ankleR'],
+  [LM.footL, 'toeL'],
+  [LM.footR, 'toeR'],
   [LM.nose, 'head'],
 ];
 
@@ -51,6 +53,10 @@ const BONES: ReadonlyArray<readonly [from: FitPoint, to: FitPoint, weight: numbe
   ['kneeL', 'ankleL', 1],
   ['hipR', 'kneeR', 1],
   ['kneeR', 'ankleR', 1],
+  // The foot (D-114): which way the toes point. Seen from the front a foot points at the camera and
+  // shows short, so how much of it shows counts as well (its direction alone would be a guess).
+  ['ankleL', 'toeL', 0.5],
+  ['ankleR', 'toeR', 0.5],
   // Across the body: how wide hips and shoulders look depends on the build and on how the
   // points are placed, so only their direction counts (and depth says which way the body turns).
   ['hipR', 'hipL', 1, true],
@@ -199,6 +205,8 @@ const LIMB_GRIDS: ReadonlyArray<readonly [Dof, number, Dof, number, typeof BONES
   ['kneeR', 10, 'kneeR', 0, bonesFrom('kneeR', 'ankleR')],
   ['wristBendL', 10, 'wristSideL', 10, bonesFrom('handL')],
   ['wristBendR', 10, 'wristSideR', 10, bonesFrom('handR')],
+  ['footTurnL', 10, 'footPointL', 10, bonesFrom('toeL')],
+  ['footTurnR', 10, 'footPointR', 10, bonesFrom('toeR')],
 ];
 
 function gridOf(dof: Dof, step: number): number[] {
@@ -906,7 +914,7 @@ const ARM_AND_UPPER: ReadonlySet<Dof> = new Set<Dof>([
   'wristBendL', 'wristSideL', 'wristBendR', 'wristSideR',
   'lean', 'bend', 'twist', 'headTurn', 'headNod', 'headTilt', 'hipSway',
 ]);
-const LEG_DOFS: ReadonlySet<Dof> = new Set<Dof>(['legLiftL', 'legSpreadL', 'kneeL', 'legLiftR', 'legSpreadR', 'kneeR']);
+const LEG_DOFS: ReadonlySet<Dof> = new Set<Dof>(['legLiftL', 'legSpreadL', 'kneeL', 'legLiftR', 'legSpreadR', 'kneeR', 'footTurnL', 'footPointL', 'footTurnR', 'footPointR']);
 
 /** Moving average over a window of frames (seconds), skipping frames where nobody was seen. */
 function smoothAt(dance: LearnedDance, index: number, dof: Dof, windowSec: number): number | null {

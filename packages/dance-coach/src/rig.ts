@@ -28,6 +28,9 @@ export const DOFS = [
   // Legs: lift to the front, spread to the side, knee.
   'legLiftL', 'legSpreadL', 'kneeL',
   'legLiftR', 'legSpreadR', 'kneeR',
+  // Feet (D-114): turn of the toes outward (+) or inward, toes pointed down (+) or pulled up. 0 = straight ahead, flat.
+  'footTurnL', 'footPointL',
+  'footTurnR', 'footPointR',
 ] as const;
 
 export type Dof = (typeof DOFS)[number];
@@ -65,6 +68,10 @@ export const DOF_LIMITS: Readonly<Record<Dof, readonly [min: number, max: number
   legLiftR: [-35, 120],
   legSpreadR: [-20, 60],
   kneeR: [0, 140],
+  footTurnL: [-30, 60],
+  footPointL: [-30, 70],
+  footTurnR: [-30, 60],
+  footPointR: [-30, 70],
 };
 
 /** Standing still with the arms hanging down. */
@@ -122,6 +129,8 @@ const SIDE_PAIRS: ReadonlyArray<readonly [Dof, Dof]> = [
   ['legLiftL', 'legLiftR'],
   ['legSpreadL', 'legSpreadR'],
   ['kneeL', 'kneeR'],
+  ['footTurnL', 'footTurnR'],
+  ['footPointL', 'footPointR'],
 ];
 /** Values whose sign says "to the left" or "to the right". */
 const LATERAL: readonly Dof[] = ['rootX', 'turn', 'hipSway', 'lean', 'twist', 'headTurn', 'headTilt'];
@@ -171,6 +180,10 @@ export const DOF_PART: Readonly<Record<Dof, BodyPart>> = {
   legLiftR: 'legs',
   legSpreadR: 'legs',
   kneeR: 'legs',
+  footTurnL: 'legs',
+  footPointL: 'legs',
+  footTurnR: 'legs',
+  footPointR: 'legs',
 };
 
 // ---- Body --------------------------------------------------------------------------------------
@@ -283,21 +296,24 @@ export function solvePose(pose: Pose, p: Proportions = DEFAULT_PROPORTIONS): Rig
   const chestFrame = mulAll(pelvisFrame, rotY(pose.twist), rotZ(-pose.lean), rotX(pose.bend));
   const headFrame = mulAll(chestFrame, rotY(pose.headTurn), rotX(pose.headNod), rotZ(-pose.headTilt));
 
-  const leg = (side: 1 | -1, lift: number, spread: number, knee: number) => {
+  const leg = (side: 1 | -1, lift: number, spread: number, knee: number, footTurn: number, footPoint: number) => {
     const limb = legDirections(lift, spread, knee);
     const flip = (v: Vec3): Vec3 => (side === 1 ? v : mirrorVec(v));
     const hip = apply(pelvisFrame, [side * (p.hipWidth / 2), 0, 0]);
     const kneeAt = add(hip, scale(apply(pelvisFrame, flip(limb.upper)), p.legUpper));
     const ankle = add(kneeAt, scale(apply(pelvisFrame, flip(limb.lower)), p.legLower));
-    // Feet stay flat and point where the pelvis points.
-    const toe = add(ankle, scale(apply(rotY(pose.turn), FORWARD), p.footLength));
-    return { hip, knee: kneeAt, ankle, toe: [toe[0], ankle[1], toe[2]] as Vec3 };
+    // Feet point where the pelvis points, turned outward and pointed down as the pose says (D-114);
+    // with both at 0 the foot is flat on the floor as before.
+    const foot = flip(apply(mul(rotY(footTurn), rotX(footPoint)), FORWARD));
+    const toe = add(ankle, scale(apply(rotY(pose.turn), foot), p.footLength));
+    return { hip, knee: kneeAt, ankle, toe };
   };
-  const left = leg(1, pose.legLiftL, pose.legSpreadL, pose.kneeL);
-  const right = leg(-1, pose.legLiftR, pose.legSpreadR, pose.kneeR);
+  const left = leg(1, pose.legLiftL, pose.legSpreadL, pose.kneeL, pose.footTurnL ?? 0, pose.footPointL ?? 0);
+  const right = leg(-1, pose.legLiftR, pose.legSpreadR, pose.kneeR, pose.footTurnR ?? 0, pose.footPointR ?? 0);
 
-  // Height of the pelvis: the lower ankle rests at foot height.
-  const pelvisY = p.foot - Math.min(left.ankle[1], right.ankle[1]) + pose.rootY;
+  // Height of the pelvis: the lower ankle rests at foot height, and no toe goes below the floor
+  // (a pointed foot stands on its toes).
+  const pelvisY = Math.max(p.foot - Math.min(left.ankle[1], right.ankle[1]), -Math.min(left.toe[1], right.toe[1])) + pose.rootY;
   const pelvis: Vec3 = [pose.rootX, pelvisY, pose.rootZ];
 
   const spine = add(pelvis, apply(spineFrame, [0, p.torso / 2, 0]));
