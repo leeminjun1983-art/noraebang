@@ -3,6 +3,7 @@ import { DOFS, STANCE, solvePose, type Pose } from './rig';
 import { landmarksFromRig, type Landmark } from './scoring';
 import { CentreTracker, DanceRecorder, agreeingDancers, LEARNED_FPS, cleanLearned, decodeLearned, dancersOf, encodeLearned, fitPose, jitterOf, learnedCoverage, learnedPose, learnedQualityOk, type LearnedDance } from './learned';
 import { getMove } from './moves';
+import { CUT_SHARE, CUT_THRESHOLD, CutDetector, contentChange, hsvOf, oneEuroBoth } from './scene';
 import { trackPose, buildTrack } from './motion';
 
 const ASPECT = 16 / 9;
@@ -288,5 +289,99 @@ describe('M12 learning from several dancers doing the same move (D-106) [F-M12-1
     const frames = learn(40, (i) => SHIFTS.map((shift, k) => pointsOf(k === 2 && i >= 10 ? solo(i) : move(i), shift)));
     // A jump at the start of the part (dropped for a moment), then the centre's own move.
     expect(frames[30]!.armRaiseL).toBeGreaterThan(130);
+  });
+});
+
+describe('learning across camera cuts, smoothed (D-109) [F-M12-21]', () => {
+  it('a new camera angle is not a turn or a step of the dancer: the facing and the place go on from before', () => {
+    const truth = Array.from({ length: 60 }, (_, i): Pose => ({ ...STANCE, armRaiseL: 60 + 40 * Math.sin(i / 4), turn: 0 }));
+    const learn = (markCut: boolean) => {
+      const recorder = new DanceRecorder();
+      truth.forEach((pose, i) => {
+        // From frame 30 on the camera films from 40° to the side, and the dancer is elsewhere in the picture.
+        const after = i >= 30;
+        const seen = pointsOf(after ? { ...pose, turn: 40 } : pose, after ? 0.2 : 0);
+        recorder.add(i / LEARNED_FPS, [seen], ASPECT, markCut && i === 30);
+      });
+      return recorder.finish('abcdefghijk')!;
+    };
+    const marked = learn(true);
+    for (const pose of marked.frames.slice(35)) expect(Math.abs(pose!.turn)).toBeLessThan(8);
+    for (const pose of marked.frames) expect(Math.abs(pose!.rootX)).toBeLessThan(0.05);
+    // The pictures blending the two shots are not read; the gap is filled in.
+    expect(marked.frames).toHaveLength(60);
+    // One cut in six seconds (counted over at least ten seconds): 6 a minute.
+    expect(marked.quality).toMatchObject({ switchesPerMin: 0, cutsPerMin: 6 });
+    // Without knowing about the cut the coach would turn and step away.
+    const unmarked = learn(false);
+    expect(Math.abs(unmarked.frames[45]!.turn)).toBeGreaterThan(25);
+  });
+
+  it('a video cutting between angles too often is not kept automatically; the figure is stored and read back', () => {
+    expect(learnedQualityOk({ jitter: 6, switchesPerMin: 1, unclear: 0.1, cutsPerMin: 2 })).toBe(true);
+    expect(learnedQualityOk({ jitter: 6, switchesPerMin: 1, unclear: 0.1, cutsPerMin: 8 })).toBe(false);
+    const two: LearnedDance = { version: 1, fps: LEARNED_FPS, startSec: 0, sourceVideoId: 'abcdefghijk', frames: [STANCE, STANCE] };
+    const stored = { ...encodeLearned(two), quality: { jitter: 1, switchesPerMin: 0, unclear: 0, cutsPerMin: 4.5 } };
+    expect(decodeLearned(stored)!.quality).toMatchObject({ cutsPerMin: 4.5 });
+  });
+
+  it('smoothing takes the shaking out of slow moves without dulling a fast one or making it late', () => {
+    let seed = 11;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const fps = LEARNED_FPS;
+    const slow = Array.from({ length: 100 }, (_, i) => 60 + 20 * Math.sin(i / fps));
+    const noisy = slow.map((value) => value + (random() - 0.5) * 12);
+    const smooth = oneEuroBoth(noisy, fps);
+    const error = (values: number[]) => values.reduce((sum, value, i) => sum + Math.abs(value - slow[i]!), 0) / values.length;
+    expect(error(smooth)).toBeLessThan(error(noisy) * 0.6);
+    // A fast move: an arm up and down within half a second.
+    const fast = Array.from({ length: 40 }, (_, i) => (i >= 15 && i <= 20 ? 30 + 120 * Math.sin(((i - 15) / 5) * Math.PI) : 30));
+    const kept = oneEuroBoth(fast, fps);
+    expect(Math.max(...kept)).toBeGreaterThan(30 + 120 * 0.75);
+    expect(kept.indexOf(Math.max(...kept))).toBeGreaterThanOrEqual(17);
+    expect(kept.indexOf(Math.max(...kept))).toBeLessThanOrEqual(18);
+  });
+});
+
+describe('camera cuts in the picture (D-109) [F-M12-21]', () => {
+  const picture = (paint: (x: number, y: number) => [number, number, number]) => {
+    const data = new Uint8ClampedArray(64 * 36 * 4);
+    for (let y = 0; y < 36; y += 1)
+      for (let x = 0; x < 64; x += 1) {
+        const [r, g, b] = paint(x, y);
+        data.set([r, g, b, 255], (y * 64 + x) * 4);
+      }
+    return data;
+  };
+  // A grey room with a dancer (a red block) at a place across the picture.
+  const room = (dancerX: number) => picture((x, y) => (x >= dancerX && x < dancerX + 8 && y >= 6 ? [200, 40, 60] : [120 + (y % 5), 120, 125]));
+  const otherShot = picture((x, y) => [30 + x, 80 + y * 2, 200 - x]);
+
+  it('a dancer moving changes a part of the picture, even a lot; another shot changes nearly all of it', () => {
+    const moved = contentChange(hsvOf(room(20)), hsvOf(room(26)), 64);
+    expect(moved.share).toBeLessThan(CUT_SHARE);
+    const cut = contentChange(hsvOf(room(20)), hsvOf(otherShot), 64);
+    expect(cut.average).toBeGreaterThan(CUT_THRESHOLD);
+    expect(cut.share).toBeGreaterThan(CUT_SHARE);
+    // A dancer as tall as the picture and a third of its width, stepping far in 0.1 s, is still not a cut.
+    const big = (x0: number) => picture((x, y) => (x >= x0 && x < x0 + 20 && y >= 2 ? [200, 40, 60] : [120, 120, 125]));
+    const cuts = new CutDetector(64);
+    cuts.feed(big(10), 0);
+    expect(cuts.feed(big(20), 0.1)).toBe(false);
+  });
+
+  it('counts each cut once, also when it spans a few pictures', () => {
+    const cuts = new CutDetector(64);
+    const found: number[] = [];
+    const shots = [room(20), room(22), room(24), otherShot, otherShot, room(30), room(31), room(32)];
+    shots.forEach((rgba, i) => {
+      if (cuts.feed(rgba, i * 0.1)) found.push(i);
+    });
+    // The cut back to the room 0.2 s later belongs to the same change.
+    expect(found).toEqual([3]);
+    expect(cuts.cuts).toBe(1);
+    const later = new CutDetector(64);
+    [room(20), otherShot, otherShot, otherShot, otherShot, otherShot, otherShot, room(20)].forEach((rgba, i) => later.feed(rgba, i * 0.1));
+    expect(later.cuts).toBe(2);
   });
 });

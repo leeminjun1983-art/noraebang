@@ -14,12 +14,13 @@ import { presetFakeYouTube } from '../support/fake-youtube';
 const SONG = 'LEARNsong01';
 const DANCE = 'LEARNdance1';
 
-async function installFakes(page: Page, detectMs = 0, nobody = false): Promise<void> {
+/** `cutEveryMs`: the shared picture cuts between two very different shots this often (D-109). */
+async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs = 0): Promise<void> {
   const shift = (points: ReturnType<typeof landmarksFromRig>, dx: number) => points.map((p) => ({ ...p, x: p.x + dx }));
   const stance = landmarksFromRig(solvePose(STANCE), { aspect: 16 / 9, scale: 0.4 });
   const armsUp = landmarksFromRig(solvePose({ ...STANCE, armRaiseL: 170, armRaiseR: 170 }), { aspect: 16 / 9, scale: 0.4 });
   await page.addInitScript(
-    ({ stance, armsUp, left, right, detectMs, nobody }) => {
+    ({ stance, armsUp, left, right, detectMs, nobody, cutEveryMs }) => {
       const w = window as unknown as Record<string, unknown>;
       w.__gkLearnStats = { shares: 0, detections: 0 };
       const stats = w.__gkLearnStats as { shares: number; detections: number };
@@ -30,8 +31,15 @@ async function installFakes(page: Page, detectMs = 0, nobody = false): Promise<v
         canvas.height = 720;
         const context = canvas.getContext('2d')!;
         setInterval(() => {
-          context.fillStyle = `hsl(${Date.now() % 360} 40% 30%)`;
+          // A picture that changes slowly, as a dance practice room does (D-109: a fast change is a camera cut) ...
+          const shot = cutEveryMs > 0 ? Math.floor(Date.now() / cutEveryMs) % 2 : 0;
+          context.fillStyle = shot ? 'hsl(200 80% 70%)' : `hsl(${Math.floor(Date.now() / 1000) % 360} 40% 30%)`;
           context.fillRect(0, 0, canvas.width, canvas.height);
+          // ... or another shot every so often.
+          if (shot) {
+            context.fillStyle = 'hsl(30 90% 50%)';
+            context.fillRect(0, canvas.height / 2, canvas.width, canvas.height / 2);
+          }
         }, 50);
         return canvas.captureStream(15);
       };
@@ -55,7 +63,7 @@ async function installFakes(page: Page, detectMs = 0, nobody = false): Promise<v
         close: () => undefined,
       });
     },
-    { stance, armsUp, left: shift(stance, -0.3), right: shift(stance, 0.3), detectMs, nobody },
+    { stance, armsUp, left: shift(stance, -0.3), right: shift(stance, 0.3), detectMs, nobody, cutEveryMs },
   );
 }
 
@@ -203,6 +211,27 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await review.getByTestId('learn-review-manual').click();
     await expect(learn.getByTestId('learn-dance')).toHaveValue('fxdancepr01');
     await expect(learn.getByTestId('learn-song')).toHaveValue('fxdancekar1');
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('a video that cuts between camera angles too often waits for the operator, with that reason [F-M12-21]', async ({ page, request, server, adminSession, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    test.setTimeout(90_000);
+    await request.post(`${server.url}/api/playback`, { headers: { origin: server.url }, data: { videoId: 'fxdancekar1', country: 'KR', outcome: 'ok' } });
+    await presetFakeYouTube(page, { defaultDuration: 4 });
+    await installFakes(page, 0, false, 700);
+    await openAdmin(page, adminSession);
+    await page.getByTestId('admin-nav-dance').click();
+    const learn = page.getByTestId('dance-learn');
+    await learn.getByTestId('learn-auto-start').click();
+    const status = learn.getByTestId('learn-auto-status');
+    await expect(status).toHaveAttribute('data-running', 'true');
+    await expect(status).toHaveAttribute('data-running', 'false', { timeout: 60_000 });
+    await expect(status).toHaveAttribute('data-kept', '0');
+    // The one-dancer cover is learned first (D-107), and it cuts between shots every 0.7 s.
+    const review = learn.locator('[data-testid="learn-review-item"][data-video-id="fxdancecov1"]');
+    await expect(review).toHaveAttribute('data-reason', 'camera_cuts');
+    await expect(review).toContainText('Camera angle changes too often');
     expect(pageErrors).toEqual([]);
   });
 });

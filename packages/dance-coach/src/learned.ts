@@ -2,6 +2,7 @@ import { DOF_LIMITS, DOFS, STANCE, clampDof, isDof, solvePose, type Dof, type Jo
 import { LM, type Landmark } from './scoring';
 import type { Difficulty } from './routines';
 import type { Vec3 } from './math';
+import { oneEuroBoth } from './scene';
 
 /**
  * M12 — choreography learned from a dance video (the operator's own screen share of the official
@@ -298,6 +299,16 @@ export class CentreTracker {
   private readonly activity = new Map<number, number>();
   private previous: Dancer[] = [];
 
+  /**
+   * D-109: the camera cut to another angle: places in the picture mean something else now, so the
+   * dancer in the middle is taken again without counting it as a change of dancer.
+   */
+  cut(): void {
+    this.current = null;
+    this.previous = [];
+    this.activity.clear();
+  }
+
   /** Pass the dancers of one frame; returns the index of the one to follow, or -1 when nobody is seen. */
   pick(dancers: readonly Dancer[]): number {
     if (dancers.length === 0) {
@@ -386,14 +397,21 @@ export interface LearnedQuality {
   grouped?: number | undefined;
   /** D-106: share of the frames dropped as misreadings and filled in from their neighbours. */
   dropped?: number | undefined;
+  /** D-109: camera cuts to another angle per minute (absent before D-109). */
+  cutsPerMin?: number | undefined;
 }
 
 /** Above these, automatic learning does not keep the result but leaves it for the operator (first values, to be tuned on real videos). */
-export const LEARNED_QUALITY_LIMITS: LearnedQuality = { jitter: 12, switchesPerMin: 6, unclear: 0.4 };
+export const LEARNED_QUALITY_LIMITS = { jitter: 12, switchesPerMin: 6, unclear: 0.4, cutsPerMin: 3 } as const satisfies LearnedQuality;
 
 export function learnedQualityOk(quality: LearnedQuality | null | undefined): boolean {
   if (!quality) return true;
-  return quality.jitter <= LEARNED_QUALITY_LIMITS.jitter && quality.switchesPerMin <= LEARNED_QUALITY_LIMITS.switchesPerMin && quality.unclear <= LEARNED_QUALITY_LIMITS.unclear;
+  return (
+    quality.jitter <= LEARNED_QUALITY_LIMITS.jitter &&
+    quality.switchesPerMin <= LEARNED_QUALITY_LIMITS.switchesPerMin &&
+    quality.unclear <= LEARNED_QUALITY_LIMITS.unclear &&
+    (quality.cutsPerMin ?? 0) <= LEARNED_QUALITY_LIMITS.cutsPerMin
+  );
 }
 
 export interface LearnedDance {
@@ -524,10 +542,31 @@ export class DanceRecorder {
   private dropped = 0;
   private rejectedInARow = 0;
   private grouped = 0;
+  /** D-109: camera cuts; pictures until this video time are not read (the cut may blend two shots); the facing and the place go on from before the cut. */
+  private cuts = 0;
+  private settleUntil = Number.NEGATIVE_INFINITY;
+  private rebase = false;
+  private turnOffset = 0;
+  private rootBase = 0;
 
-  /** One analysed frame: every person found in it, at a time of the video. Returns the pose used (for a live preview). */
-  add(videoSec: number, people: ReadonlyArray<readonly Landmark[]>, aspect: number): Pose | null {
+  /**
+   * One analysed frame: every person found in it, at a time of the video. `cut`: the camera cut
+   * to another angle at this frame (D-109, see CutDetector). Returns the pose used (for a live preview).
+   */
+  add(videoSec: number, people: ReadonlyArray<readonly Landmark[]>, aspect: number, cut = false): Pose | null {
     if (!(videoSec >= 0) || videoSec > LEARNED_LIMITS.maxSeconds) return null;
+    if (cut) {
+      this.cuts += 1;
+      this.tracker.cut();
+      this.depth = null;
+      this.lastSec = null;
+      this.settleUntil = videoSec + CUT_SETTLE_SEC;
+      // The dancer did not turn or move because the camera did: what follows continues from before.
+      this.rebase = this.last !== null;
+      this.hipStart = null;
+      this.rootBase = this.last?.rootX ?? 0;
+    }
+    if (videoSec < this.settleUntil) return null;
     const dancers = dancersOf(people);
     const switches = this.tracker.switches;
     const index = this.tracker.pick(dancers);
@@ -581,12 +620,19 @@ export class DanceRecorder {
     // The depth of a point is the least sure reading: smoothed over time.
     const before = this.depth;
     const depth = landmarks.map((point, k) => (before && before[k] !== undefined ? before[k]! * (1 - DEPTH_SMOOTHING) + point.z * DEPTH_SMOOTHING : point.z));
-    const fitted = fitPose(
+    // The fit works in the camera's view; the facing kept is the dancer's own (D-109: across cuts).
+    const start = this.last ? { ...this.last, turn: wrapAngle(this.last.turn - this.turnOffset) } : undefined;
+    const raw = fitPose(
       landmarks.map((point, k) => ({ ...point, z: depth[k]! })),
-      { start: this.last ?? undefined, aspect, continuous: true },
+      { start, aspect, continuous: true },
     );
-    if (!fitted) return null;
+    if (!raw) return null;
     this.depth = depth;
+    if (this.rebase && this.last) {
+      this.turnOffset = wrapAngle(this.last.turn - raw.turn);
+      this.rebase = false;
+    }
+    const fitted = { ...raw, turn: wrapAngle(raw.turn + this.turnOffset) };
     // Moving across the stage: measured from the hips' place in the picture, in body heights.
     const torso = Math.hypot(
       (dancer.landmarks[LM.shoulderL]!.x + dancer.landmarks[LM.shoulderR]!.x) / 2 - dancer.hip[0],
@@ -594,7 +640,7 @@ export class DanceRecorder {
     );
     if (this.hipStart === null) this.hipStart = dancer.hip[0];
     const heights = torso > 1e-3 ? ((dancer.hip[0] - this.hipStart) * aspect * rigTorsoLength()) / (torso * aspect) : 0;
-    return { ...fitted, rootX: clampDof('rootX', heights) };
+    return { ...fitted, rootX: clampDof('rootX', this.rootBase + heights) };
   }
 
   /** D-106: false for a pose that jumps further than a dancer can move since the last frame kept. */
@@ -624,9 +670,10 @@ export class DanceRecorder {
       unclear: Math.round((this.unclear / Math.max(1, this.seen)) * 1000) / 1000,
       grouped: Math.round((this.grouped / Math.max(1, this.seen)) * 1000) / 1000,
       dropped: Math.round((this.dropped / Math.max(1, this.seen + this.dropped)) * 1000) / 1000,
+      cutsPerMin: Math.round((this.cuts / minutes) * 10) / 10,
     };
     const raw: LearnedDance = { version: 1, fps: LEARNED_FPS, startSec: first / LEARNED_FPS, frames: fillGaps(frames), sourceVideoId, quality };
-    const clean = cleanLearned(raw);
+    const clean = smoothLearned(cleanLearned(raw));
     return { ...clean, frames: clean.frames.map((pose) => (pose ? roundPose(pose) : null)) };
   }
 }
@@ -656,6 +703,43 @@ export function jitterOf(frames: ReadonlyArray<Pose | null>): number {
     n += 1;
   }
   return n ? sum / n : 0;
+}
+
+/** D-109: after a camera cut, pictures are not read for this long (a dissolve or a blur may mix the two shots). */
+const CUT_SETTLE_SEC = 0.2;
+
+/**
+ * D-109 — the shaking left after cleaning is smoothed with the One Euro filter (forwards and
+ * backwards, so without delay), within each stretch where the dancer was seen. Done once, when
+ * the moves are stored: what was learned before D-109 is not smoothed again.
+ */
+export function smoothLearned(dance: LearnedDance): LearnedDance {
+  const frames = [...dance.frames];
+  let i = 0;
+  while (i < frames.length) {
+    if (!frames[i]) {
+      i += 1;
+      continue;
+    }
+    let end = i;
+    while (end + 1 < frames.length && frames[end + 1]) end += 1;
+    const stretch = frames.slice(i, end + 1) as Pose[];
+    const smoothed = stretch.map(() => ({}) as Record<Dof, number>);
+    for (const dof of DOFS) {
+      let values = stretch.map((pose) => pose[dof]);
+      // The facing goes on round (no jump from 179° to -179°) while it is smoothed.
+      if (dof === 'turn') values = values.reduce<number[]>((out, value) => [...out, out.length ? out[out.length - 1]! + wrapAngle(value - out[out.length - 1]!) : value], []);
+      const filtered = oneEuroBoth(values, dance.fps);
+      filtered.forEach((value, k) => {
+        smoothed[k]![dof] = dof === 'turn' ? wrapAngle(value) : clampDof(dof, value);
+      });
+    }
+    smoothed.forEach((pose, k) => {
+      frames[i + k] = pose as Pose;
+    });
+    i = end + 1;
+  }
+  return { ...dance, frames };
 }
 
 /** Frames of the clean-up window: 0.5 s, about the shortest real move of a dance. */
@@ -770,7 +854,15 @@ export function readLearnedQuality(raw: unknown): LearnedQuality | undefined {
   if (jitter === null || switchesPerMin === null || unclear === null) return undefined;
   const grouped = number(q.grouped, 1);
   const dropped = number(q.dropped, 1);
-  return { jitter, switchesPerMin, unclear, ...(grouped === null ? {} : { grouped }), ...(dropped === null ? {} : { dropped }) };
+  const cutsPerMin = number(q.cutsPerMin, 600);
+  return {
+    jitter,
+    switchesPerMin,
+    unclear,
+    ...(grouped === null ? {} : { grouped }),
+    ...(dropped === null ? {} : { dropped }),
+    ...(cutsPerMin === null ? {} : { cutsPerMin }),
+  };
 }
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;

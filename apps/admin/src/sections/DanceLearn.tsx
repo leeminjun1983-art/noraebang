@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { DanceRecorder, DIFFICULTIES, LEARNED_FPS, LEARNED_LIMITS, LEARNED_QUALITY_LIMITS, cleanLearned, decodeLearned, encodeLearned, learnedCoverage, learnedPose, learnedQualityOk, solvePose, type Difficulty, type Joint, type LearnedDance, type LearnedQuality, type Pose } from '@gk/dance-coach';
+import { CutDetector, DanceRecorder, DIFFICULTIES, LEARNED_FPS, LEARNED_LIMITS, LEARNED_QUALITY_LIMITS, cleanLearned, decodeLearned, encodeLearned, learnedCoverage, learnedPose, learnedQualityOk, solvePose, type Difficulty, type Joint, type LearnedDance, type LearnedQuality, type Pose } from '@gk/dance-coach';
 import { isAppError, parseYouTubeVideoId } from '@gk/shared-types';
 import { createPlayerController, type PlayerController } from '@gk/youtube-player';
 import { Badge, Button, Notice, Panel } from '@gk/ui';
 import { ConfirmButton, TextInput } from '@/components/fields';
 import { API_BASE, adminApi } from '@/lib/api';
+import { cameraRank } from '@gk/search';
 import { cropTo, loadMultiPoseEngine, shareThisTab, type MultiPoseEngine } from '@/lib/learn-capture';
 import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
 import { useSetting } from '@/lib/useSetting';
@@ -70,7 +71,7 @@ interface LearnQueue {
   items: LearnQueueItem[];
   notLookedUp: string[];
 }
-type AttemptReason = 'low_coverage' | 'unsteady' | 'no_dancer' | 'unplayable' | 'too_long' | 'operator';
+type AttemptReason = 'low_coverage' | 'unsteady' | 'camera_cuts' | 'no_dancer' | 'unplayable' | 'too_long' | 'operator';
 interface LearnAttempt {
   danceVideoId: string;
   songVideoId: string;
@@ -106,6 +107,39 @@ const COUNT_SAMPLES = 10;
 const MAX_COUNTED = 4;
 
 /** People seen clearly enough to count (the estimator also returns faint guesses). */
+/**
+ * D-107, D-109: which dance video to learn. A camera that cuts between angles (a music video, a
+ * stage) only when nothing else plays; then the fewest dancers; then a fixed camera (a practice
+ * video); then one person dancing.
+ */
+function better(a: { title: string; solo: boolean }, aCount: number, b: { title: string; solo: boolean }, bCount: number): boolean {
+  const moving = (option: { title: string }) => cameraRank(option.title) === 2;
+  if (moving(a) !== moving(b)) return !moving(a);
+  if (aCount !== bCount) return aCount < bCount;
+  const rank = cameraRank(a.title) - cameraRank(b.title);
+  if (rank !== 0) return rank < 0;
+  return a.solo && !b.solo;
+}
+
+/** D-109: the size of the copy of each picture compared for camera cuts. */
+const CUT_PICTURE = { width: 64, height: 36 } as const;
+let cutCanvas: HTMLCanvasElement | null = null;
+
+/** A small copy of a picture (RGBA), or null where the browser does not give one. */
+function smallPicture(source: HTMLCanvasElement): Uint8ClampedArray | null {
+  cutCanvas ??= document.createElement('canvas');
+  cutCanvas.width = CUT_PICTURE.width;
+  cutCanvas.height = CUT_PICTURE.height;
+  const context = cutCanvas.getContext('2d', { willReadFrequently: true });
+  if (!context) return null;
+  context.drawImage(source, 0, 0, CUT_PICTURE.width, CUT_PICTURE.height);
+  try {
+    return context.getImageData(0, 0, CUT_PICTURE.width, CUT_PICTURE.height).data;
+  } catch {
+    return null;
+  }
+}
+
 const clearPeople = (people: ReadonlyArray<ReadonlyArray<{ visibility: number }>>): number =>
   people.filter((points) => {
     const body = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28].map((index) => points[index]?.visibility ?? 0);
@@ -277,6 +311,8 @@ export function DanceLearn() {
       controller.load(danceVideoId, { startSeconds: 0 });
       const rec = new DanceRecorder();
       recorder.current = rec;
+      // D-109: camera cuts, told from a small copy of each picture read.
+      const cuts = new CutDetector(CUT_PICTURE.width);
       setProgress({ seconds: 0, frames: 0, people: 0, rate: 1, hidden: false });
       const startedAt = Date.now();
       let played = false;
@@ -321,11 +357,15 @@ export function DanceLearn() {
         if (!cropTo(video.current, playerBox.current, crop.current)) {
           playerBox.current.scrollIntoView({ block: 'center' });
           setProgress((current) => ({ ...current, hidden: true }));
+          // Unseen for a while: the next picture is not compared with an old one.
+          cuts.reset();
           return;
         }
         const began = performance.now();
         const people = engine.current.detect(crop.current, began);
-        const pose = rec.add(time, people, crop.current.width / crop.current.height);
+        const small = smallPicture(crop.current);
+        const cut = small ? cuts.feed(small, time) : false;
+        const pose = rec.add(time, people, crop.current.width / crop.current.height, cut);
         drawPose(preview.current, pose);
         spent += performance.now() - began;
         measured += 1;
@@ -505,7 +545,7 @@ export function DanceLearn() {
           }
           // Nobody seen at that moment counts as many (a title card or an intro), not as one.
           const effective = count === 0 ? 99 : count;
-          if (!best || effective < best.count || (effective === best.count && option.solo && !best.option.solo)) best = { option, count: effective };
+          if (!best || better(option, effective, best.option, best.count)) best = { option, count: effective };
         }
         if (stopped) break;
         if (!best) {
@@ -532,7 +572,19 @@ export function DanceLearn() {
           await adminApi(`/dance/learned/${current.danceVideoId}`, { method: 'PUT', body: { document: encodeLearned(outcome.dance), title: current.title } });
           kept += 1;
         } else {
-          const reason: AttemptReason = outcome.kind === 'unplayable' ? 'unplayable' : outcome.kind === 'too_long' ? 'too_long' : outcome.kind === 'done' && outcome.dance ? (coverage >= AUTO_KEEP_COVERAGE ? 'unsteady' : 'low_coverage') : 'no_dancer';
+          const cutsPerMin = outcome.kind === 'done' ? (outcome.dance?.quality?.cutsPerMin ?? 0) : 0;
+          const reason: AttemptReason =
+            outcome.kind === 'unplayable'
+              ? 'unplayable'
+              : outcome.kind === 'too_long'
+                ? 'too_long'
+                : outcome.kind === 'done' && outcome.dance
+                  ? cutsPerMin > LEARNED_QUALITY_LIMITS.cutsPerMin
+                    ? 'camera_cuts'
+                    : coverage >= AUTO_KEEP_COVERAGE
+                      ? 'unsteady'
+                      : 'low_coverage'
+                  : 'no_dancer';
           await adminApi(`/dance/learn-attempts/${current.danceVideoId}`, {
             method: 'PUT',
             body: { songVideoId: current.songVideoId, title: current.title, status: 'review', reason, coverage: Math.round(coverage * 1000) / 1000 },
@@ -565,6 +617,8 @@ export function DanceLearn() {
       ? tx('댄서가 잘 안 보임', 'Dancer seen too little')
       : reason === 'unsteady'
         ? tx('동작이 불안정함', 'Motion unsteady')
+      : reason === 'camera_cuts'
+        ? tx('카메라 앵글이 자주 바뀜', 'Camera angle changes too often')
       : reason === 'no_dancer'
         ? tx('댄서를 못 찾음', 'No dancer found')
         : reason === 'unplayable'
@@ -631,6 +685,12 @@ export function DanceLearn() {
       : tx(
           ` · 여러 명으로 맞춤 ${Math.round(quality.grouped * 100)}% · 잘못 잡혀 버림 ${Math.round((quality.dropped ?? 0) * 100)}%`,
           ` · read from several dancers ${Math.round(quality.grouped * 100)}% · dropped as misread ${Math.round((quality.dropped ?? 0) * 100)}%`,
+        )) +
+    (quality.cutsPerMin === undefined
+      ? ''
+      : tx(
+          ` · 카메라 앵글 바뀜 분당 ${quality.cutsPerMin}회(기준 ${LEARNED_QUALITY_LIMITS.cutsPerMin}회 이하)`,
+          ` · camera cuts ${quality.cutsPerMin}×/min (limit ${LEARNED_QUALITY_LIMITS.cutsPerMin})`,
         ));
 
   return (

@@ -18,6 +18,22 @@ const UNSUITED =
   /tutorial|강좌|배우기|튜토리얼|reaction|리액션|medley|메들리|mashup|remix|리믹스|kpop\s*in\s*public|random\s*play|랜덤\s*플레이|shorts|#short|slow|느리게|0\.\d+x|teaser|티저/i;
 /** Covers: kept out of the official practice videos, wanted in the search for one dancer (D-107). */
 const COVER = /cover\s*dance|dance\s*cover|커버\s*댄스|댄스\s*커버|안무\s*커버|커버/i;
+/**
+ * D-109 — how the camera films the dance. A fixed camera (practice videos, "fix cam") shows the
+ * whole body from one place all through, which is what can be learned; music videos, stage
+ * performances and "moving" versions cut between angles and close-ups. These come last.
+ */
+const FIXED_CAMERA = /practice|연습|fix(?:ed)?\s*(?:cam|ver)|고정\s*캠|full\s*body|풀\s*캠|choreography\s*video|안무\s*영상/i;
+const MOVING_CAMERA =
+  /m\/v|\bmv\b|music\s*video|뮤직\s*비디오|뮤비|moving\s*ver|무빙|stage|무대|live|라이브|inkigayo|인기가요|music\s*bank|뮤직뱅크|m\s*countdown|엠카|show\s*champion|쇼챔|show!\s*music\s*core|음악중심|the\s*show|더쇼|comeback\s*show|컴백\s*쇼|performance\s*video|교차\s*편집|stage\s*mix/i;
+
+/** D-109: 0 a fixed camera, 1 not said, 2 a camera that moves (see FIXED_CAMERA). */
+export function cameraRank(title: string): 0 | 1 | 2 {
+  const text = title.normalize('NFKC');
+  if (MOVING_CAMERA.test(text)) return 2;
+  return FIXED_CAMERA.test(text) ? 0 : 1;
+}
+
 /** Mirrored: left and right swapped, so not learned from (D-107). */
 const MIRRORED = /mirror|거울|左右反転|镜面|鏡面/i;
 
@@ -46,8 +62,8 @@ export function danceSoloQuery(song: Pick<DanceSong, 'songTitle' | 'artist'>): s
 }
 
 /**
- * The provider's answers that are a dance video of this song and can be played here, in the
- * provider's order. `excluded` tells a video this app may not show (region, embedding, live);
+ * The provider's answers that are a dance video of this song and can be played here: filmed by a
+ * fixed camera first, by a moving one last, otherwise in the provider's order (D-109). `excluded` tells a video this app may not show (region, embedding, live);
  * `playback` is what visitors' players reported about a video.
  */
 export function pickDanceVideos(
@@ -74,7 +90,6 @@ export function pickDanceVideos(
   const picked: RawVideo[] = [];
   const seen = new Set<string>();
   for (const video of videos) {
-    if (picked.length >= max) break;
     if (video.videoId === context.karaokeVideoId || seen.has(video.videoId)) continue;
     const title = video.title.normalize('NFKC');
     if (!DANCE_MARKERS.test(title) || UNSUITED.test(title)) continue;
@@ -91,7 +106,12 @@ export function pickDanceVideos(
     seen.add(video.videoId);
     picked.push(video);
   }
-  return picked;
+  // D-109: fixed-camera videos first, moving cameras last; the provider's order within each.
+  return picked
+    .map((video, index) => ({ video, index, rank: cameraRank(video.title) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .slice(0, max)
+    .map(({ video }) => video);
 }
 
 /** Shorts and medleys do not follow the song; a long intro or ending still does. */

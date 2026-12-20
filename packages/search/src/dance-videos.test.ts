@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DANCE_VIDEO_CANDIDATES, danceSoloQuery, danceVideoQuery, pickDanceVideos } from './dance-videos';
+import { DANCE_VIDEO_CANDIDATES, cameraRank, danceSoloQuery, danceVideoQuery, pickDanceVideos } from './dance-videos';
 import type { RawVideo } from './types';
 
 const video = (videoId: string, title: string, extra: Partial<RawVideo> = {}): RawVideo => ({
@@ -111,5 +111,36 @@ describe('one person dancing the song (D-107) [F-M12-20]', () => {
     ];
     expect(pickDanceVideos(found, song, context).map((v) => v.videoId)).toEqual(['practice001']);
     expect(pickDanceVideos(found, song, { ...context, solo: true, max: 4 }).map((v) => v.videoId)).toEqual(['practice001', 'cover000001', 'cover000002']);
+  });
+});
+
+describe('a fixed camera first (D-109) [F-M12-21]', () => {
+  it('tells fixed cameras, moving cameras and titles that say neither apart', () => {
+    expect(cameraRank('Neon Comet - Starlit Steps Dance Practice')).toBe(0);
+    expect(cameraRank('[안무 연습] 네온 코멧 Starlit Steps')).toBe(0);
+    expect(cameraRank('Starlit Steps dance (Fix ver.)')).toBe(0);
+    expect(cameraRank('Starlit Steps 안무 고정캠')).toBe(0);
+    expect(cameraRank('Starlit Steps Dance Practice (Moving Ver.)')).toBe(2);
+    expect(cameraRank('Neon Comet - Starlit Steps M/V dance')).toBe(2);
+    expect(cameraRank('Starlit Steps 무대 안무 @인기가요')).toBe(2);
+    expect(cameraRank('Starlit Steps dance stage mix 교차편집')).toBe(2);
+    expect(cameraRank('STARLIT STEPS dance ver.')).toBe(1);
+  });
+
+  it('offers fixed-camera videos first and moving cameras last, keeping the provider order within each', () => {
+    const picked = pickDanceVideos(
+      [
+        video('stage000001', 'Neon Comet - Starlit Steps 무대 안무 @인기가요'),
+        video('plain000001', 'STARLIT STEPS dance ver.'),
+        video('moving00001', 'Starlit Steps Dance Practice (Moving Ver.)'),
+        video('fixed000001', 'Neon Comet - Starlit Steps Dance Practice'),
+        video('fixed000002', 'Starlit Steps 안무 고정캠'),
+      ],
+      song,
+      { ...context, max: 5 },
+    );
+    expect(picked.map((v) => v.videoId)).toEqual(['fixed000001', 'fixed000002', 'plain000001', 'stage000001', 'moving00001']);
+    // With room for three, the moving cameras are the ones left out.
+    expect(pickDanceVideos(picked, song, context).map((v) => v.videoId)).toEqual(['fixed000001', 'fixed000002', 'plain000001']);
   });
 });
