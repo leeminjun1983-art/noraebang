@@ -458,6 +458,8 @@
   "dance.support.basicNote": "Aucune chorégraphie sous licence n'est disponible pour cette chanson. Il s'agit de mouvements d'entraînement généraux, pas de la chorégraphie originale.",
   "dance.support.noneNote": "Le Coach de danse n'est pas disponible pour cette chanson. Le noraebang fonctionne comme d'habitude.",
   "dance.support.learned": "Chorégraphie originale",
+  "dance.skillScore": "Précision du coach {score}",
+  "dance.skillScoreHint": "Précision avec laquelle les pas ont été appris (sur 100)",
   "dance.support.notLearned": "Pas encore de chorégraphie apprise",
   "dance.support.notLearnedNote": "Le coach de danse ne danse que les chansons dont il a appris la chorégraphie originale. Cherchez les chansons marquées « Danse ». Noraebang fonctionne comme d'habitude.",
   "dance.learned.guide": "Suivez le personnage : il danse la chorégraphie originale de la chanson.",

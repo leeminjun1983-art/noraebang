@@ -20,6 +20,12 @@ export interface LearnQueueItem {
   inbox?: boolean;
 }
 
+/** D-118 — what the operator just put in: these dance videos, then their channels' other videos. */
+export interface LearnFocus {
+  videos: readonly string[];
+  channels: readonly string[];
+}
+
 export interface LearnQueue {
   items: LearnQueueItem[];
   /** Songs sung here whose dance video has not been looked for yet (looking costs search quota). */
@@ -56,7 +62,10 @@ export class LearnQueueService {
    * videos was learned, and a dance video already learned or tried is not offered again (many
    * noraebang videos share one dance video).
    */
-  async learnQueue(limit = 20, priorityArtists: readonly string[] = []): Promise<LearnQueue> {
+  async learnQueue(limit = 20, priorityArtists: readonly string[] = [], focus?: LearnFocus): Promise<LearnQueue> {
+    // D-118: the operator just put these videos (or channels) in: only they are learned, the
+    // videos named first, then the other videos of their channels. Nothing else, nothing searched.
+    if (focus) return { items: await this.focused(limit, focus), notLookedUp: [] };
     type Row = { video_id: string; plays: number; song_key: string; candidates: unknown; found: boolean | null; solo_searched: boolean | null };
     // Songs sung here, most sung first; the singer comes from the title as the review engine read it.
     const sungRows = await this.db.query<{ video_id: string; plays: string | number; song_key: string | null; candidates: unknown; found: boolean | null; solo_searched: boolean | null }>(
@@ -167,6 +176,31 @@ export class LearnQueueService {
       });
     }
     return { items, notLookedUp };
+  }
+
+  private async focused(limit: number, focus: LearnFocus): Promise<LearnQueueItem[]> {
+    const videos = focus.videos.filter((id) => isVideoId(id)).slice(0, 100);
+    const channels = focus.channels.filter((id) => /^UC[A-Za-z0-9_-]{6,30}$/.test(id)).slice(0, 20);
+    if (videos.length === 0 && channels.length === 0) return [];
+    const rows = await this.db.query<{ dance_video_id: string; song_video_id: string; title: string }>(
+      `SELECT i.dance_video_id, i.song_video_id, i.title FROM dance_inbox i
+        WHERE i.status = 'ready' AND i.song_video_id <> ''
+          AND (i.dance_video_id = ANY($1::text[]) OR i.channel_id = ANY($2::text[])
+               OR (i.channel_id <> '' AND i.channel_id IN (SELECT f.channel_id FROM dance_inbox f WHERE f.dance_video_id = ANY($1::text[]))))
+          AND NOT EXISTS (SELECT 1 FROM learned_choreography l WHERE l.dance_video_id = i.dance_video_id)
+          AND NOT EXISTS (SELECT 1 FROM learn_attempts a WHERE a.dance_video_id = i.dance_video_id)
+        ORDER BY COALESCE(array_position($1::text[], i.dance_video_id), 1000000), i.added_at, i.dance_video_id LIMIT $3`,
+      [videos, channels, limit],
+    );
+    return rows.map((row) => ({
+      songVideoId: row.song_video_id,
+      danceVideoId: row.dance_video_id,
+      title: row.title.slice(0, 200),
+      plays: 0,
+      priority: false,
+      candidates: [{ videoId: row.dance_video_id, title: row.title.slice(0, 200), solo: true }],
+      inbox: true,
+    }));
   }
 
   async learnAttempts(): Promise<LearnAttempt[]> {

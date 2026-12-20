@@ -445,6 +445,8 @@
   "dance.support.basicNote": "この曲のライセンスされた振り付けは利用できません。表示されるのは一般的な練習用の動きで、オリジナルの振り付けではありません。",
   "dance.support.noneNote": "この曲ではダンスコーチを利用できません。ノレバンは通常どおり使えます。",
   "dance.support.learned": "オリジナル振付",
+  "dance.skillScore": "ダンスコーチ精度 {score}点",
+  "dance.skillScoreHint": "振付を覚えた正確さ（100点満点）",
   "dance.support.notLearned": "まだ覚えた振付がありません",
   "dance.support.notLearnedNote": "ダンスコーチは、オリジナルの振付を覚えた曲だけを踊ります。「ダンス」の表示がある曲を選んでください。ノレバン機能はそのまま使えます。",
   "dance.learned.guide": "キャラクターに合わせて踊りましょう。この曲のオリジナル振付です。",

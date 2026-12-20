@@ -54,7 +54,7 @@ export function LearnedList({ list, links, listing, onShow, onShowWithSong, onCh
   const otherTotal = inMode.reduce((sum, item) => sum + (item.otherChannels ?? 0), 0);
   const found = inMode.filter((item) => matches(item, links[item.danceVideoId] ?? [], words));
   const { shown, current, pages, first } = pageOf(found, page);
-  const heading = mode === 'done' ? tx('검수 완료', 'Done') : tx('시간 맞춤 필요', 'Start to check');
+  const heading = mode === 'done' ? tx('검수 완료', 'Done') : tx('① 시간 맞춤 필요', '① Start to check');
 
   return (
     <section className="flex flex-col gap-3" data-testid={mode === 'done' ? 'learn-list' : 'learn-timing'} aria-labelledby={`learn-list-title-${mode}`}>
@@ -84,8 +84,8 @@ export function LearnedList({ list, links, listing, onShow, onShowWithSong, onCh
       {mode === 'timing' ? (
         <p className="text-sm text-muted">
           {tx(
-            '익히기는 끝났지만 노래방 영상과 시작 시간을 아직 확인하지 않은 안무입니다. 곡을 펼쳐 "노래방 영상으로 맞춰 보기"로 확인하고, 맞으면 "시간 확인"을 누르세요. 그때 손님에게 공개되고 검수 완료로 옮겨집니다.',
-            'Learned, but the start against the noraebang video is not checked yet. Open a song, check it with "Check with the noraebang video" and press "Start is right": it is then shown to visitors and moves to Done.',
+            '가장 먼저 할 일: 익히기는 끝났고 노래방 영상과 시작 시간만 확인하면 되는 안무입니다. 곡을 펼쳐 "노래방 영상으로 맞춰 보기"로 확인하고, 맞으면 "시간 확인"을 누르세요. 그때 손님에게 공개되고 검수 완료로 옮겨집니다.',
+            'Do this first: learned, only the start against the noraebang video is left to check. Open a song, check it with "Check with the noraebang video" and press "Start is right": it is then shown to visitors and moves to Done.',
           )}
         </p>
       ) : null}
@@ -113,7 +113,7 @@ export function LearnedList({ list, links, listing, onShow, onShowWithSong, onCh
                   {item.title || item.danceVideoId}
                 </span>
                 <Badge tone={item.coverage >= 0.8 ? 'success' : 'warning'}>{tx(`보임 ${Math.round(item.coverage * 100)}%`, `seen ${Math.round(item.coverage * 100)}%`)}</Badge>
-                {/* D-115: the scan's score; 95 or more is published on one video ("영상 1개"). */}
+                {/* D-115, D-118: the scan's score; PUBLISH_SCORE (90) or more is published on one video ("영상 1개"). */}
                 <span data-testid="learn-item-quality" data-score={score ?? ''} data-ok={score === null ? '' : score >= PUBLISH_SCORE}>
                   <Badge tone={score === null ? 'neutral' : score >= PUBLISH_SCORE ? 'success' : 'warning'}>
                     {score === null ? tx('품질 측정 전', 'Not measured') : score >= PUBLISH_SCORE ? tx(`${score}점 · 영상 1개`, `${score} · one video`) : tx(`${score}점 · 공개 불가`, `${score} · not publishable`)}
@@ -245,7 +245,7 @@ function LinkOffset({
 }: {
   danceVideoId: string;
   link: { songVideoId: string; offsetSec?: number; timingConfirmed?: boolean };
-  /** D-115: the scan scored 95 or more (a checked start of a lower one is refused). */
+  /** D-115: the scan scored PUBLISH_SCORE (D-118: 90) or more (a checked start of a lower one is refused). */
   publishable: boolean;
   onSaved: () => Promise<void>;
   onCheck: (offsetSec: number) => void;

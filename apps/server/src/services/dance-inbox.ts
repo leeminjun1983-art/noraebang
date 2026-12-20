@@ -102,6 +102,10 @@ export class DanceInboxService {
   /** Puts pasted dance videos in the inbox (their details: 1 unit per 50). */
   async addVideos(ids: readonly string[]): Promise<InboxIntake | 'budget' | 'not_configured' | 'paused'> {
     const wanted = [...new Set(ids.filter((id) => isVideoId(id)))].slice(0, INBOX_PASTE_MAX);
+    // D-118: pasted again by the operator: a scan that failed, or a video the operator skipped,
+    // is tried again. What the title rules left out (a group, mirrored ...) stays left out.
+    await this.db.query('DELETE FROM learn_attempts WHERE dance_video_id = ANY($1::text[])', [wanted]);
+    await this.db.query("UPDATE dance_inbox SET status = CASE WHEN song_video_id <> '' THEN 'ready' ELSE 'no_song' END, reason = '' WHERE dance_video_id = ANY($1::text[]) AND status = 'skipped' AND reason = 'operator'", [wanted]);
     const known = await this.knownIds(wanted);
     const fresh = wanted.filter((id) => !known.has(id));
     const intake: InboxIntake = { added: 0, ready: 0, noSong: 0, skipped: 0, known: wanted.length - fresh.length, missing: 0 };

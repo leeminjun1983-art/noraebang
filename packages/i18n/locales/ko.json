@@ -458,6 +458,8 @@
   "dance.support.basicNote": "이 노래는 사용 권리가 확보된 안무가 없습니다. 원곡 안무가 아닌 일반 연습 동작을 보여 줍니다.",
   "dance.support.noneNote": "이 노래는 댄스 코치를 지원하지 않습니다. 노래방 기능은 정상적으로 동작합니다.",
   "dance.support.learned": "원곡 안무",
+  "dance.skillScore": "댄스코치 스킬 {score}점",
+  "dance.skillScoreHint": "안무를 익힌 정확도(100점 만점)",
   "dance.support.notLearned": "아직 익힌 안무가 없어요",
   "dance.support.notLearnedNote": "댄스 코치는 원곡 안무를 익힌 노래만 춥니다. ‘댄스’ 표시가 있는 노래를 골라 보세요. 노래방 기능은 그대로 쓸 수 있어요.",
   "dance.learned.guide": "캐릭터를 따라 추세요. 이 노래의 원곡 안무입니다.",

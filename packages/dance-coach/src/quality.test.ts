@@ -60,7 +60,7 @@ describe('D-115 scan score 0–100, published from 95 [F-M12-29]', () => {
     expect(scoreOf(0.98, { ...clean, jitter: 4 })!.score).toBeGreaterThanOrEqual(PUBLISH_SCORE);
     expect(scoreOf(0.9, clean)!.score).toBeLessThan(PUBLISH_SCORE);
     expect(scoreOf(1, { ...clean, jitter: 8 })!.score).toBeLessThan(PUBLISH_SCORE);
-    expect(scoreOf(1, { ...clean, cutsPerMin: 3 })!.score).toBeLessThan(PUBLISH_SCORE);
+    expect(scoreOf(1, { ...clean, cutsPerMin: 3, switchesPerMin: 6 })!.score).toBeLessThan(PUBLISH_SCORE);
     expect(scoreOf(1, { ...clean, unclear: 0.4, dropped: 0.2 })!.score).toBe(75);
   });
 

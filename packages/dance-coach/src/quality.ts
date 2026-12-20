@@ -98,8 +98,8 @@ export function probeVerdict(samples: readonly ProbeSample[]): ProbeResult {
 
 // ---- The score ----------------------------------------------------------------------------------
 
-/** A scan with at least this score is published after one video ("영상 1개"). */
-export const PUBLISH_SCORE = 95;
+/** A scan with at least this score is published after one video ("영상 1개"); D-118: 90 (was 95). */
+export const PUBLISH_SCORE = 90;
 
 /** 0 at `bad`, 1 at `good` (either way round), straight in between. */
 const ramp = (value: number, bad: number, good: number): number => Math.min(1, Math.max(0, (value - bad) / (good - bad)));

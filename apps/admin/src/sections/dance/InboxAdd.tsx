@@ -44,8 +44,8 @@ export function InboxAdd({
   onChanged: () => Promise<void>;
   /** D-114: called on the press itself (asking to share the tab needs the operator's press). */
   beforeAdd?: () => void;
-  /** D-114: videos were added with their song found: the scan starts. */
-  onAdded?: (ready: number) => void;
+  /** D-114, D-118: videos were put in: the scan starts with them (then the other videos of their channels). */
+  onAdded?: (focus: { videos: string[]; channels: string[] }) => void;
 }) {
   const tx = useTx();
   const { lang } = useAdminLang();
@@ -59,11 +59,11 @@ export function InboxAdd({
     setBusy('links');
     setMessage(null);
     try {
-      const { intake } = await adminApi<{ intake: InboxIntake }>('/dance/inbox', { method: 'POST', body: { text: links } });
+      const { intake, videoIds } = await adminApi<{ intake: InboxIntake; videoIds?: string[] }>('/dance/inbox', { method: 'POST', body: { text: links } });
       setMessage({ tone: intake.added > 0 ? 'success' : 'info', text: intakeText(tx, intake) });
       setLinks('');
       await onChanged();
-      onAdded?.(intake.ready);
+      onAdded?.({ videos: videoIds ?? [], channels: [] });
     } catch (error) {
       setMessage({ tone: 'danger', text: failure(tx, error) });
     } finally {
@@ -80,7 +80,7 @@ export function InboxAdd({
       setMessage({ tone: 'success', text: `${added.channel.title || added.channel.channelId}: ${intakeText(tx, added.intake)}` });
       setChannel('');
       await onChanged();
-      onAdded?.(added.intake.ready);
+      onAdded?.({ videos: [], channels: [added.channel.channelId] });
     } catch (error) {
       setMessage({ tone: 'danger', text: failure(tx, error) });
     } finally {

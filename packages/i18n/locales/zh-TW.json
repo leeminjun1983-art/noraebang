@@ -445,6 +445,8 @@
   "dance.support.basicNote": "這首歌沒有已取得授權的編舞。這些是一般的練習動作，並非原版編舞。",
   "dance.support.noneNote": "這首歌無法使用舞蹈教練。Noraebang照常可用。",
   "dance.support.learned": "原版編舞",
+  "dance.skillScore": "舞蹈教練精度 {score}分",
+  "dance.skillScoreHint": "學習編舞的準確度（滿分100）",
   "dance.support.notLearned": "還沒有學會的編舞",
   "dance.support.notLearnedNote": "舞蹈教練只跳已學會原版編舞的歌曲。請選擇帶有「舞蹈」標記的歌曲。Noraebang 功能照常可用。",
   "dance.learned.guide": "跟著角色跳吧，這是這首歌的原版編舞。",

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { PUBLISH_SCORE } from '@gk/dance-coach';
 import { Badge, Button } from '@gk/ui';
 import { adminApi } from '@/lib/api';
 import { groupBySong } from '@/lib/learn/choose';
@@ -10,7 +11,7 @@ import { Pager, pageOf } from './Pager';
 import { reasonText } from './texts';
 
 /**
- * "확인 필요" — what the automatic learning scanned (again, slower, D-117) and still could not keep:
+ * "다시 봐야 할 영상" (was "확인 필요") — what the automatic learning scanned (again, slower, D-117) and still could not keep:
  * one row per song, 20 at a time. The operator learns it by hand, sends it back or skips it.
  */
 export function ReviewList({ items, loaded, busy, onManual, onChanged }: { items: LearnAttempt[]; loaded: boolean; busy: boolean; onManual: (item: LearnAttempt) => void; onChanged: () => Promise<void> }) {
@@ -44,8 +45,14 @@ export function ReviewList({ items, loaded, busy, onManual, onChanged }: { items
   return (
     <section className="flex flex-col gap-2" data-testid="learn-review" aria-labelledby="learn-review-title">
       <h3 id="learn-review-title" className="font-display text-lg font-bold">
-        {tx('확인 필요', 'To check')} <span className="text-base font-normal text-muted">{tx(`${groups.length}곡`, `${groups.length} songs`)}</span>
+        {tx('③ 다시 봐야 할 영상', '③ To look at again')} <span className="text-base font-normal text-muted">{tx(`${groups.length}곡`, `${groups.length} songs`)}</span>
       </h3>
+      <p className="text-sm text-muted">
+        {tx(
+          `곡은 알지만 천천히 다시 스캔해도 ${PUBLISH_SCORE}점이 안 된 영상입니다. 이유를 보고 "직접 익히기"로 해 보거나, 같은 곡의 다른 영상이 있으면 "건너뛰기"를 누르세요.`,
+          `The song is known, but even a slower rescan stayed under ${PUBLISH_SCORE}. Read the reason, then "Learn it myself", or "Skip" when the song has other videos.`,
+        )}
+      </p>
       {loaded && groups.length === 0 ? <p className="text-sm text-muted">{tx('없습니다.', 'Nothing.')}</p> : null}
       <ul className="flex flex-col gap-1">
         {shown.map(({ key, first: item, others }) => (

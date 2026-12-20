@@ -222,7 +222,7 @@ const SAME_VIDEO_OFFSET_SEC = 0.5;
 
 /**
  * D-117 — several scans of the same dance video (scanned again, slower, when the first scored under
- * 95) made into one: the best-scoring reading is the base and every other one that agrees with it
+ * the publishing score) made into one: the best-scoring reading is the base and every other one that agrees with it
  * (same time, not mirrored) is merged in (mergeLearned: averaged where close, filling what the base
  * missed). The quality figures of the result: the jitter is measured again on the merged moves;
  * misreadings (unclear, dropped, other dancer, read from several) are the average of the readings

@@ -445,6 +445,8 @@
   "dance.support.basicNote": "Koreografi berlisensi untuk lagu ini tidak tersedia. Ini gerakan latihan umum, bukan koreografi aslinya.",
   "dance.support.noneNote": "Pelatih Dance tidak tersedia untuk lagu ini. Noraebang berjalan seperti biasa.",
   "dance.support.learned": "Koreografi asli",
+  "dance.skillScore": "Akurasi pelatih {score}",
+  "dance.skillScoreHint": "Seberapa akurat gerakan dipelajari (dari 100)",
   "dance.support.notLearned": "Belum ada koreografi yang dipelajari",
   "dance.support.notLearnedNote": "Pelatih Dance hanya menari lagu yang koreografi aslinya sudah dipelajari. Cari lagu bertanda “Dansa”. Noraebang tetap berfungsi seperti biasa.",
   "dance.learned.guide": "Ikuti karakternya: ia menarikan koreografi asli lagu ini.",

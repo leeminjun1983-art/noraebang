@@ -314,6 +314,7 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
 
   const resolved = useMemo(() => resolveCharacter(prefs.characterId, danceConfig.characters), [prefs.characterId, danceConfig.characters]);
   const { timeline, live, support, learned } = session;
+  const skillScore = useDance((state) => (state.learned ? state.skillScore : null));
   const current = learned ? { name: t('dance.support.learned'), guide: t('dance.learned.guide') } : moveText(t, live.move);
   const upcoming = moveText(t, live.next);
   const speed = session.speeds.includes(prefs.speed) ? prefs.speed : 1;
@@ -334,6 +335,14 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
         <Badge tone={learned ? 'success' : SUPPORT_TONE[support]}>
           <span data-testid="dance-support" data-support={support} data-learned={learned !== null}>
             {learned ? t('dance.support.learned') : t.raw(`dance.support.${support}`)}
+          </span>
+        </Badge>
+      ) : null}
+      {/* D-118: how accurately the coach learned this song's moves, out of 100. */}
+      {hasSong && learned && skillScore !== null ? (
+        <Badge tone={skillScore >= 95 ? 'success' : 'primary'}>
+          <span data-testid="dance-skill-score" data-score={skillScore} title={t('dance.skillScoreHint')}>
+            {t('dance.skillScore', { score: skillScore })}
           </span>
         </Badge>
       ) : null}

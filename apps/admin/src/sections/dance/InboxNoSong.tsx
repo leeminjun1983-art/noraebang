@@ -23,7 +23,7 @@ export function InboxNoSong({ items, onChanged }: { items: InboxItem[]; onChange
     <section className="flex flex-col gap-2" data-testid="inbox-no-song" aria-labelledby="inbox-no-song-title">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id="inbox-no-song-title" className="font-display text-lg font-bold">
-          {tx('곡 확인 필요', 'Song to pick')} <span className="text-base font-normal text-muted">{tx(`${items.length}개`, `${items.length}`)}</span>
+          {tx('② 곡 확인 필요', '② Song to pick')} <span className="text-base font-normal text-muted">{tx(`${items.length}개`, `${items.length}`)}</span>
         </h3>
         <Button
           size="sm"
@@ -39,7 +39,7 @@ export function InboxNoSong({ items, onChanged }: { items: InboxItem[]; onChange
         </Button>
       </div>
       <p className="text-sm text-muted">
-        {tx('제목만으로는 노래방 곡을 확실히 못 찾은 영상입니다. 곡을 고르면 자동 익히기 목록에 들어갑니다. 설정의 "다른 표기"를 넣고 다시 맞춰 볼 수도 있어요.', 'The noraebang song could not be told surely from these titles. Pick the song and the video joins the automatic learning. You can also add other spellings in the settings and match again.')}
+        {tx('제목만으로는 노래방 곡을 확실히 못 찾은 영상입니다. 곡을 모르면 익히지 않고 여기서 기다립니다. 곡을 고르면 바로 자동 익히기 목록에 들어갑니다. 설정의 "다른 표기"를 넣고 다시 맞춰 볼 수도 있어요.', 'The noraebang song could not be told surely from these titles. Pick the song and the video joins the automatic learning. You can also add other spellings in the settings and match again.')}
       </p>
       {items.length === 0 ? <p className="text-sm text-muted">{tx('없습니다.', 'Nothing.')}</p> : null}
       <ul className="flex flex-col divide-y divide-line rounded-skin-md border border-line">

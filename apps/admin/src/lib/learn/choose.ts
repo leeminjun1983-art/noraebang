@@ -30,7 +30,7 @@ export const outcomeCoverage = (outcome: LearnOutcome): number => (outcome.kind 
 /** D-115: the score of what was learned (null when nothing was). */
 export const outcomeScore = (outcome: LearnOutcome): number | null => (outcome.kind === 'done' && outcome.dance ? (learnedScore(outcome.dance)?.score ?? null) : null);
 
-/** D-115: the automatic learning keeps a video only when its scan scores enough to be published (95). */
+/** D-115: the automatic learning keeps a video only when its scan scores enough to be published (PUBLISH_SCORE, D-118: 90). */
 export const autoKeeps = (outcome: LearnOutcome): boolean => (outcomeScore(outcome) ?? 0) >= PUBLISH_SCORE;
 
 /** Why the automatic learning did not keep a video (for the operator's review box). */
