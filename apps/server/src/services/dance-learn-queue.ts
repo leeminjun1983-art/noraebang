@@ -1,0 +1,178 @@
+import { AppError, isVideoId, squashText } from '@gk/shared-types';
+import type { Db } from '../db';
+
+/** A song to learn next (D-102): sung often here, with a dance video found and not yet tried. */
+export interface LearnQueueItem {
+  songVideoId: string;
+  danceVideoId: string;
+  title: string;
+  /** Times the song was played (all countries, as reported by the players). */
+  plays: number;
+  /** By one of the singers learned first (D-103). */
+  priority: boolean;
+  /**
+   * D-107: every dance video of the song not tried yet, `danceVideoId` first; the automatic
+   * learning counts the dancers in each and learns the one with the fewest. `solo`: found by the
+   * search for one person dancing it.
+   */
+  candidates: Array<{ videoId: string; title: string; solo: boolean }>;
+}
+
+export interface LearnQueue {
+  items: LearnQueueItem[];
+  /** Songs sung here whose dance video has not been looked for yet (looking costs search quota). */
+  notLookedUp: string[];
+}
+
+export const LEARN_ATTEMPT_STATUSES = ['review', 'skipped'] as const;
+export type LearnAttemptStatus = (typeof LEARN_ATTEMPT_STATUSES)[number];
+// D-109: 'camera_cuts' — the video cut between camera angles too often to be learned.
+export const LEARN_ATTEMPT_REASONS = ['low_coverage', 'unsteady', 'camera_cuts', 'no_dancer', 'unplayable', 'too_long', 'operator'] as const;
+export type LearnAttemptReason = (typeof LEARN_ATTEMPT_REASONS)[number];
+
+export interface LearnAttempt {
+  danceVideoId: string;
+  songVideoId: string;
+  title: string;
+  status: LearnAttemptStatus;
+  reason: LearnAttemptReason;
+  coverage: number;
+  triedAt: string;
+}
+
+const invalid = (code: string, message: string, status = 400, details?: unknown) => new AppError(code, message, { status, module: 'M12', details });
+
+/**
+ * The automatic learning's to-do list (D-102, D-103, D-107) and what it could not keep (the
+ * operator's review box).
+ */
+export class LearnQueueService {
+  constructor(private readonly db: Db) {}
+
+  /**
+   * The songs to learn next (D-102), most sung first. A song is passed over when one of its dance
+   * videos was learned, and a dance video already learned or tried is not offered again (many
+   * noraebang videos share one dance video).
+   */
+  async learnQueue(limit = 20, priorityArtists: readonly string[] = []): Promise<LearnQueue> {
+    type Row = { video_id: string; plays: number; song_key: string; candidates: unknown; found: boolean | null; solo_searched: boolean | null };
+    // Songs sung here, most sung first; the singer comes from the title as the review engine read it.
+    const sungRows = await this.db.query<{ video_id: string; plays: string | number; song_key: string | null; candidates: unknown; found: boolean | null; solo_searched: boolean | null }>(
+      `WITH plays AS (
+         SELECT video_id, SUM(ok_count) AS plays FROM playback_reports GROUP BY video_id HAVING SUM(ok_count) > 0
+       )
+       SELECT p.video_id, p.plays, r.song_key, l.candidates, l.found, l.solo_searched
+       FROM plays p LEFT JOIN dance_video_links l ON l.video_id = p.video_id LEFT JOIN review_videos r ON r.video_id = p.video_id
+       ORDER BY p.plays DESC, p.video_id LIMIT 2000`,
+    );
+    const sung: Row[] = sungRows.map((row) => ({ ...row, plays: Number(row.plays), song_key: row.song_key ?? '' }));
+    // D-103: the songs of the singers learned first come first: sung ones, then the rest of their
+    // songs in the registered noraebang channels (ordinary backing tracks, still online).
+    const names = priorityArtists.map((name) => squashText(name)).filter((name) => name.length >= 2);
+    const byPriority = (songKey: string): boolean => {
+      const artist = songKey.split('|')[2] ?? '';
+      return artist !== '' && names.some((name) => artist === name || (name.length >= 4 && artist.includes(name)));
+    };
+    let catalogue: Row[] = [];
+    if (names.length > 0) {
+      const rows = await this.db.query<{ video_id: string; song_key: string; candidates: unknown; found: boolean | null; solo_searched: boolean | null }>(
+        `SELECT r.video_id, r.song_key, l.candidates, l.found, l.solo_searched FROM review_videos r LEFT JOIN dance_video_links l ON l.video_id = r.video_id
+         WHERE r.gone_at IS NULL AND r.version = 'standard' AND r.song_key <> '' AND r.blocked_in = ''
+         ORDER BY r.rank, r.video_id LIMIT 20000`,
+      );
+      catalogue = rows.filter((row) => byPriority(row.song_key)).map((row) => ({ ...row, plays: 0 }));
+    }
+    const ordered = [...sung.filter((row) => byPriority(row.song_key)), ...catalogue, ...sung.filter((row) => !byPriority(row.song_key))];
+
+    const done = new Set(
+      (await this.db.query<{ id: string }>('SELECT dance_video_id AS id FROM learned_choreography UNION SELECT dance_video_id AS id FROM learn_attempts')).map((row) => row.id),
+    );
+    const learned = new Set((await this.db.query<{ id: string }>('SELECT dance_video_id AS id FROM learned_choreography')).map((row) => row.id));
+    // D-110: a song the operator linked to a learned dance video is learned, whatever was found for it.
+    const linked = new Set(
+      (
+        await this.db.query<{ video_id: string; song_key: string | null }>(
+          'SELECT s.song_video_id AS video_id, r.song_key FROM learned_song_links s LEFT JOIN review_videos r ON r.video_id = s.song_video_id',
+        )
+      ).flatMap((row) => [row.video_id, ...(row.song_key ? [row.song_key.split('|').slice(1).join('|')] : [])]),
+    );
+    const items: LearnQueueItem[] = [];
+    const notLookedUp: string[] = [];
+    const offered = new Set<string>();
+    const seenVideos = new Set<string>();
+    const soloPending = new Set<string>();
+    // A song is the same whatever channel sang it: title and singer, without the channel.
+    const songOf = (row: Row): string => (row.song_key ? row.song_key.split('|').slice(1).join('|') : `video:${row.video_id}`);
+    // A song whose video in another channel already found its dance videos needs no look-up.
+    const handledSongs = new Set<string>(ordered.filter((row) => row.found === true && Array.isArray(row.candidates) && row.candidates.length > 0).map(songOf));
+    for (const row of ordered) {
+      if (seenVideos.has(row.video_id)) continue;
+      seenVideos.add(row.video_id);
+      const song = songOf(row);
+      if (linked.has(row.video_id) || linked.has(song)) continue;
+      if (row.found === null || row.found === undefined) {
+        if (!handledSongs.has(song) && notLookedUp.length < 50) {
+          handledSongs.add(song);
+          notLookedUp.push(row.video_id);
+        }
+        continue;
+      }
+      const candidates = (Array.isArray(row.candidates) ? row.candidates : [])
+        .map((item) => item as { videoId?: unknown; title?: unknown; solo?: unknown } | null)
+        .filter((item): item is { videoId: string; title?: unknown; solo?: unknown } => typeof item?.videoId === 'string' && isVideoId(item.videoId));
+      if (candidates.some((candidate) => learned.has(candidate.videoId))) continue;
+      // D-107: one person dancing the song is looked for before anything of it is learned.
+      if (!row.solo_searched) {
+        if (notLookedUp.length < 50 && !soloPending.has(song)) {
+          soloPending.add(song);
+          notLookedUp.push(row.video_id);
+        }
+        continue;
+      }
+      if (!row.found || candidates.length === 0 || items.length >= limit) continue;
+      const open = candidates.filter((candidate) => !done.has(candidate.videoId) && !offered.has(candidate.videoId));
+      if (open.length === 0) continue;
+      for (const candidate of open) offered.add(candidate.videoId);
+      const title = (candidate: { title?: unknown }) => (typeof candidate.title === 'string' ? candidate.title.slice(0, 200) : '');
+      items.push({
+        songVideoId: row.video_id,
+        danceVideoId: open[0]!.videoId,
+        title: title(open[0]!),
+        plays: row.plays,
+        priority: byPriority(row.song_key),
+        candidates: open.map((candidate) => ({ videoId: candidate.videoId, title: title(candidate), solo: candidate.solo === true })),
+      });
+    }
+    return { items, notLookedUp };
+  }
+
+  async learnAttempts(): Promise<LearnAttempt[]> {
+    const rows = await this.db.query<{ dance_video_id: string; song_video_id: string; title: string; status: string; reason: string; coverage: number; tried_at: Date }>(
+      'SELECT dance_video_id, song_video_id, title, status, reason, coverage, tried_at FROM learn_attempts ORDER BY tried_at DESC LIMIT 500',
+    );
+    return rows.map((row) => ({
+      danceVideoId: row.dance_video_id,
+      songVideoId: row.song_video_id,
+      title: row.title,
+      status: (LEARN_ATTEMPT_STATUSES as readonly string[]).includes(row.status) ? (row.status as LearnAttemptStatus) : 'review',
+      reason: (LEARN_ATTEMPT_REASONS as readonly string[]).includes(row.reason) ? (row.reason as LearnAttemptReason) : 'operator',
+      coverage: Math.round(row.coverage * 1000) / 1000,
+      triedAt: row.tried_at.toISOString(),
+    }));
+  }
+
+  async recordAttempt(attempt: Omit<LearnAttempt, 'triedAt'>): Promise<void> {
+    if (!isVideoId(attempt.danceVideoId)) throw invalid('VALIDATION_ERROR', 'invalid video id');
+    await this.db.query(
+      `INSERT INTO learn_attempts (dance_video_id, song_video_id, title, status, reason, coverage, tried_at) VALUES ($1, $2, $3, $4, $5, $6, now())
+       ON CONFLICT (dance_video_id) DO UPDATE SET song_video_id = EXCLUDED.song_video_id, title = EXCLUDED.title, status = EXCLUDED.status,
+         reason = EXCLUDED.reason, coverage = EXCLUDED.coverage, tried_at = now()`,
+      [attempt.danceVideoId, attempt.songVideoId, attempt.title.trim().slice(0, 200), attempt.status, attempt.reason, Math.min(1, Math.max(0, attempt.coverage))],
+    );
+  }
+
+  /** Forgets an attempt: the dance video is offered again. */
+  async removeAttempt(danceVideoId: string): Promise<boolean> {
+    return (await this.db.query('DELETE FROM learn_attempts WHERE dance_video_id = $1 RETURNING dance_video_id', [danceVideoId])).length > 0;
+  }
+}

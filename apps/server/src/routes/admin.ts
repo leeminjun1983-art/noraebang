@@ -8,6 +8,7 @@ import { isAllowedOrigin } from '../http/security';
 import { ADMIN_ERRORS } from '../services/admin-auth';
 import { registerAdminLyricsRoutes } from './admin-lyrics';
 import { registerAdminDanceRoutes } from './dance';
+import { registerAdminDanceLearnRoutes } from './dance-learn';
 import { registerAdminRoomRoutes } from './rooms';
 
 export const ADMIN_COOKIE = 'gk_admin';
@@ -310,6 +311,7 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
 
     // M12 — choreography and videos without dance coach.
     registerAdminDanceRoutes(admin, ctx, ACTOR);
+    registerAdminDanceLearnRoutes(admin, ctx, ACTOR);
 
     // M07 / M08 — rooms.
     registerAdminRoomRoutes(admin, ctx, ACTOR);
