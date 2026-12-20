@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, Notice } from '@gk/ui';
+import { Button, Notice, Switch } from '@gk/ui';
 import { TextInput } from '@/components/fields';
 import { adminApi } from '@/lib/api';
 import { useTx } from '@/lib/tx';
@@ -40,6 +40,26 @@ export function LearnSettings() {
         rows={4}
         testId="learn-aliases-input"
       />
+      <Switch
+        checked={artists.meta?.value.searchSungSongs ?? false}
+        disabled={!artists.meta || artists.saving}
+        label={tx('많이 부른 곡의 안무 영상도 검색하기', 'Also search dance videos of the most sung songs')}
+        description={tx(
+          '켜면 자동 익히기가 붙여 넣은 영상과 등록한 채널 영상 다음에, 많이 부른 곡의 안무 영상을 검색해 익힙니다 (하루 20곡, 검색 한도 사용). 꺼 두면 검색 한도를 쓰지 않습니다.',
+          'When on, after the pasted videos and those of the registered channels, automatic learning searches dance videos of the most sung songs (20 songs a day, uses the search quota). Off: no search quota is used.',
+        )}
+        onChange={async (on) => {
+          const value = artists.meta?.value;
+          if (!value) return;
+          const ok = await adminApi('/settings/dance.learn', { method: 'PUT', body: { value: { ...value, searchSungSongs: on } } }).then(
+            () => true,
+            () => false,
+          );
+          setFailed(!ok);
+          await artists.reload();
+        }}
+        testId="learn-search-sung"
+      />
       {failed ? (
         <Notice tone="danger" testId="learn-artists-error">
           {tx('가수 목록을 저장하지 못했습니다. 이름은 2글자 이상이어야 합니다.', 'The singers could not be saved. Each name needs at least 2 letters.')}
@@ -59,8 +79,9 @@ export function LearnSettings() {
               .split('\n')
               .map((line) => line.trim())
               .filter(Boolean);
-            artists.setDraft({ priorityArtists: list, nameAliases: aliases });
-            const ok = await adminApi('/settings/dance.learn', { method: 'PUT', body: { value: { priorityArtists: list, nameAliases: aliases } } }).then(
+            const searchSungSongs = artists.meta?.value.searchSungSongs ?? false;
+            artists.setDraft({ priorityArtists: list, nameAliases: aliases, searchSungSongs });
+            const ok = await adminApi('/settings/dance.learn', { method: 'PUT', body: { value: { priorityArtists: list, nameAliases: aliases, searchSungSongs } } }).then(
               () => true,
               () => false,
             );

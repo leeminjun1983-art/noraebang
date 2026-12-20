@@ -444,6 +444,36 @@ export const MIGRATIONS: readonly Migration[] = [
         SELECT s.song_video_id, s.dance_video_id, NOT s.auto, 0 FROM learned_song_links s;
     `,
   },
+  {
+    id: '021_dance_inbox',
+    sql: `
+      -- D-113: the operator checked where the learned moves start against this noraebang video
+      -- (0 s can be right, so the number alone does not tell). Only checked links are shown to visitors.
+      ALTER TABLE learned_song_links ADD COLUMN IF NOT EXISTS timing_confirmed boolean NOT NULL DEFAULT false;
+      -- D-113: dance videos the operator pasted or that a registered dance channel uploaded, matched
+      -- to a noraebang song before they are learned. The title (YouTube data) is cleared after 29 days.
+      CREATE TABLE IF NOT EXISTS dance_inbox (
+        dance_video_id text PRIMARY KEY,
+        source text NOT NULL,
+        channel_id text NOT NULL DEFAULT '',
+        title text NOT NULL DEFAULT '',
+        song_video_id text NOT NULL DEFAULT '',
+        status text NOT NULL,
+        reason text NOT NULL DEFAULT '',
+        added_at timestamptz NOT NULL DEFAULT now(),
+        read_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE INDEX IF NOT EXISTS dance_inbox_status_idx ON dance_inbox (status, added_at);
+      -- D-113: channels of one person dancing songs; their new uploads are read once a day.
+      CREATE TABLE IF NOT EXISTS dance_channels (
+        channel_id text PRIMARY KEY,
+        title text NOT NULL DEFAULT '',
+        added_at timestamptz NOT NULL DEFAULT now(),
+        checked_at timestamptz,
+        last_error text NOT NULL DEFAULT ''
+      );
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

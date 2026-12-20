@@ -121,3 +121,22 @@ function lengthFits(dance: number | null, karaoke: number | null): boolean {
   if (karaoke === null || karaoke <= 0) return dance <= 15 * 60;
   return dance >= karaoke * 0.6 && dance <= karaoke * 1.6 + 60;
 }
+
+/** D-113 — why a pasted or channel dance video is not learned (null: it may be). */
+export type DanceInboxSkip = 'unsuited' | 'mirrored' | 'too_short' | 'too_long' | 'live' | 'not_embeddable';
+
+/**
+ * D-113 — a dance video the operator pasted or a registered dance channel uploaded: tutorials,
+ * slowed, mirrored, shorts and medleys are left out at once, and so is what cannot be played in a
+ * player here. The operator chose these videos, so the title need not say "dance".
+ */
+export function danceInboxSkip(video: Pick<RawVideo, 'title' | 'durationSec' | 'live' | 'embeddable'>): DanceInboxSkip | null {
+  const title = video.title.normalize('NFKC');
+  if (video.live) return 'live';
+  if (video.embeddable === false) return 'not_embeddable';
+  if (MIRRORED.test(title)) return 'mirrored';
+  if (UNSUITED.test(title)) return 'unsuited';
+  if (video.durationSec !== null && video.durationSec < 60) return 'too_short';
+  if (video.durationSec !== null && video.durationSec > 15 * 60) return 'too_long';
+  return null;
+}

@@ -58,6 +58,8 @@ export interface SearchProvider {
    * channel has no more videos after the last one returned.
    */
   channelUploads(channelId: string, maxResults: number, signal?: AbortSignal, from?: number): Promise<ProviderResult & { channelTitle: string; end?: boolean }>;
+  /** D-113: the channel id of a handle ("@name"); '' when no channel has it. */
+  channelForHandle?(handle: string, signal?: AbortSignal): Promise<{ channelId: string; units: number }>;
 }
 
 /**

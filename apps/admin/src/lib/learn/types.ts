@@ -30,6 +30,8 @@ export interface SongLinkView {
   auto: boolean;
   title: string;
   offsetSec?: number;
+  /** D-113: the operator checked where the moves start; only then is it shown to visitors. */
+  timingConfirmed?: boolean;
 }
 
 /** D-110 — a noraebang song the dance video's title names (GET /api/admin/dance/song-match). */
@@ -57,6 +59,8 @@ export interface LearnQueueItem {
   priority: boolean;
   /** D-107: every dance video of the song not tried yet, this one first. */
   candidates?: Array<{ videoId: string; title: string; solo: boolean }>;
+  /** D-113: pasted by the operator or uploaded by a registered dance channel. */
+  inbox?: boolean;
 }
 export interface LearnQueue {
   items: LearnQueueItem[];
@@ -84,4 +88,37 @@ export interface LearnProgress {
   people: number;
   rate: number;
   hidden: boolean;
+}
+
+/** D-113 — a dance video pasted or uploaded by a registered dance channel (GET /api/admin/dance/inbox). */
+export interface InboxItem {
+  danceVideoId: string;
+  source: 'link' | 'channel';
+  channelId: string;
+  title: string;
+  songVideoId: string;
+  songTitle: string;
+  status: 'ready' | 'no_song' | 'skipped';
+  reason: string;
+  addedAt: string;
+}
+
+/** D-113 — a registered channel of one person dancing songs. */
+export interface DanceChannel {
+  channelId: string;
+  title: string;
+  addedAt: string;
+  checkedAt: string | null;
+  lastError: string;
+  counts: Record<InboxItem['status'], number>;
+}
+
+/** D-113 — what became of pasted links or a channel's videos. */
+export interface InboxIntake {
+  added: number;
+  ready: number;
+  noSong: number;
+  skipped: number;
+  known: number;
+  missing: number;
 }

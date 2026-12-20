@@ -6,7 +6,7 @@ import { YOUTUBE_REGION_CODES } from '@gk/i18n';
 import type { LicensedLyricsProvider } from '@gk/lyrics';
 import type { PronunciationResources } from '@gk/pronunciation/engine';
 import { createNodeResources } from '@gk/pronunciation/server';
-import type { RawVideo, SearchProvider } from '@gk/search';
+import { parseAliasLines, type RawVideo, type SearchProvider } from '@gk/search';
 import { createFixtureProvider, createYouTubeProvider, fetchOEmbed, type ProviderUsageListener } from '@gk/search/server';
 import { isAppError } from '@gk/shared-types';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
@@ -28,6 +28,7 @@ import { AliasService } from './services/aliases';
 import { ApiUsageService } from './services/api-usage';
 import { ErrorLogService } from './services/error-log';
 import { DanceService } from './services/dance';
+import { DanceInboxService } from './services/dance-inbox';
 import { LearnQueueService } from './services/dance-learn-queue';
 import { LearnedLibrary } from './services/dance-learned';
 import { DanceVideoService } from './services/dance-video';
@@ -189,6 +190,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     dance: new DanceService(db, settings, learned),
     learned,
     learnQueue: new LearnQueueService(db),
+    danceInbox: new DanceInboxService(db, search, learned, async () => parseAliasLines((await settings.get('dance.learn')).nameAliases), now),
     danceVideo: new DanceVideoService(db, search),
   };
   await ctx.apiUsage.warmUp();
@@ -202,6 +204,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   const stopPlaybackMaintenance = ctx.playback.startMaintenance((error) => app.log.warn({ err: error }, 'playback report clean-up failed'));
   const stopSuggestMaintenance = ctx.suggest.startMaintenance((error) => app.log.warn({ err: error }, 'search suggestion clean-up failed'));
   const stopDanceVideoMaintenance = ctx.danceVideo.startMaintenance((error) => app.log.warn({ err: error }, 'dance video clean-up failed'));
+  const stopDanceInboxMaintenance = ctx.danceInbox.startMaintenance((error) => app.log.warn({ err: error }, 'dance channel reading failed'));
   // The review engine reads its channels at start (a sleeping server wakes up as a new process) and hourly.
   await ctx.review.load().catch((error: unknown) => app.log.warn({ err: error }, 'review data could not be read at start'));
   await ctx.aliases.load().catch((error: unknown) => app.log.warn({ err: error }, 'artist aliases could not be read at start'));
@@ -211,6 +214,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     stopPlaybackMaintenance();
     stopSuggestMaintenance();
     stopDanceVideoMaintenance();
+    stopDanceInboxMaintenance();
   });
 
   // ---- Security middleware --------------------------------------------------------------

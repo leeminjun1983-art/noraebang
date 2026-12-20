@@ -280,6 +280,9 @@ const DANCE_VIDEO_SONG: readonly FixtureVideo[] = [
   // D-107: one person dancing the song (found by the second search), and a mirrored one (left out).
   dance('fxdancecov1', 'Neon Comet - Starlit Steps Dance Cover by Mina', { channelId: 'UCfxminadance', channelTitle: 'Mina Dance [sample]', durationSec: 216, viewCount: 20_000 }),
   dance('fxdancemir1', 'Neon Comet - Starlit Steps Dance Cover (Mirrored)', { channelId: 'UCfxminadance', channelTitle: 'Mina Dance [sample]', durationSec: 216, viewCount: 25_000 }),
+  // D-113: more of the one-dancer channel: a song not in any noraebang channel, and a short.
+  dance('fxminaoth01', 'Quiet Harbor - Paper Lantern Dance Cover by Mina', { channelId: 'UCfxminadance', channelTitle: 'Mina Dance [sample]', durationSec: 201, viewCount: 8000, searchText: 'paper lantern quiet harbor' }),
+  dance('fxminashrt1', 'Starlit Steps challenge #shorts', { channelId: 'UCfxminadance', channelTitle: 'Mina Dance [sample]', durationSec: 30, viewCount: 50_000, searchText: 'starlit steps challenge' }),
 ];
 
 /**

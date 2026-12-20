@@ -1,9 +1,10 @@
 import { parseAliasLines } from '@gk/search';
-import { VIDEO_ID_PATTERN } from '@gk/shared-types';
+import { AppError, VIDEO_ID_PATTERN } from '@gk/shared-types';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { ServerContext } from '../context';
 import { notFound, parseInput } from '../http/helpers';
+import { DanceInboxService, INBOX_PASTE_MAX } from '../services/dance-inbox';
 import { LEARN_ATTEMPT_REASONS, LEARN_ATTEMPT_STATUSES } from '../services/dance-learn-queue';
 import { LINK_OFFSET_MAX, SONG_LINKS_MAX } from '../services/dance-learned';
 
@@ -41,11 +42,26 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     return { ok: true };
   });
 
+  // D-113: a noraebang video linked to what was learned, by the operator (its start is checked after).
+  admin.post('/api/admin/dance/learned/:danceVideoId/songs', async (req) => {
+    const { danceVideoId } = parseInput(z.object({ danceVideoId: VideoId }), req.params);
+    const body = parseInput(z.object({ songVideoId: VideoId }), req.body);
+    if ((await ctx.learned.linkSongs(danceVideoId, [body.songVideoId])) === 0) throw notFound('Nothing learned for this video');
+    await ctx.settings.recordAudit(actor, 'dance.link', danceVideoId, { note: body.songVideoId });
+    return { ok: true };
+  });
+
   admin.put('/api/admin/dance/learned/:danceVideoId/songs/:songVideoId', async (req) => {
     const { danceVideoId, songVideoId } = parseInput(z.object({ danceVideoId: VideoId, songVideoId: VideoId }), req.params);
-    const body = parseInput(z.object({ offsetSec: z.number().min(-LINK_OFFSET_MAX).max(LINK_OFFSET_MAX) }), req.body);
-    if (!(await ctx.learned.setLinkOffset(danceVideoId, songVideoId, body.offsetSec))) throw notFound('No such link');
-    await ctx.settings.recordAudit(actor, 'dance.offset', danceVideoId, { after: { songVideoId, offsetSec: body.offsetSec } });
+    // D-113: `timingConfirmed` — the operator checked where the moves start (only then shown to visitors).
+    const body = parseInput(
+      z
+        .object({ offsetSec: z.number().min(-LINK_OFFSET_MAX).max(LINK_OFFSET_MAX).optional(), timingConfirmed: z.boolean().optional() })
+        .refine((value) => value.offsetSec !== undefined || value.timingConfirmed !== undefined, { message: 'Give offsetSec or timingConfirmed' }),
+      req.body,
+    );
+    if (!(await ctx.learned.setLink(danceVideoId, songVideoId, body))) throw notFound('No such link');
+    await ctx.settings.recordAudit(actor, 'dance.offset', danceVideoId, { after: { songVideoId, ...body } });
     return { ok: true };
   });
 
@@ -62,7 +78,66 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
   admin.get('/api/admin/dance/learn-queue', async (req) => {
     const query = parseInput(z.object({ limit: z.coerce.number().int().min(1).max(50).default(20) }), req.query);
     const learn = await ctx.settings.get('dance.learn');
-    return ctx.learnQueue.learnQueue(query.limit, learn.priorityArtists);
+    const queue = await ctx.learnQueue.learnQueue(query.limit, learn.priorityArtists);
+    // D-113: searching for the dance videos of sung songs costs search quota; off unless chosen.
+    return learn.searchSungSongs ? queue : { ...queue, notLookedUp: [] };
+  });
+
+  // D-113 — video first: pasted dance video links and registered channels of one person dancing.
+  const quotaRefusal = (reason: 'budget' | 'not_configured' | 'paused') =>
+    new AppError(reason === 'budget' ? 'DANCE_QUOTA_EXCEEDED' : 'DANCE_PROVIDER_UNAVAILABLE', reason === 'budget' ? "Today's API budget is used up" : 'The search provider is not available', {
+      status: 503,
+      module: 'M12',
+      retryable: true,
+      details: { reason },
+    });
+
+  admin.get('/api/admin/dance/inbox', async () => ({ items: await ctx.danceInbox.list(), channels: await ctx.danceInbox.channels() }));
+
+  admin.post('/api/admin/dance/inbox', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+    const body = parseInput(z.object({ text: z.string().max(20_000) }), req.body);
+    const ids = DanceInboxService.videoIds(body.text);
+    if (ids.length === 0) throw new AppError('VALIDATION_ERROR', 'No video link was found', { status: 400, module: 'M12' });
+    if (ids.length > INBOX_PASTE_MAX) throw new AppError('VALIDATION_ERROR', `At most ${INBOX_PASTE_MAX} links at once`, { status: 400, module: 'M12', details: { max: INBOX_PASTE_MAX } });
+    const intake = await ctx.danceInbox.addVideos(ids);
+    if (typeof intake === 'string') throw quotaRefusal(intake);
+    await ctx.settings.recordAudit(actor, 'dance.inbox_add', '', { after: intake });
+    return { intake };
+  });
+
+  admin.put('/api/admin/dance/inbox/:danceVideoId', async (req) => {
+    const { danceVideoId } = parseInput(z.object({ danceVideoId: VideoId }), req.params);
+    const body = parseInput(z.union([z.object({ songVideoId: VideoId }), z.object({ skip: z.literal(true) })]), req.body);
+    const done = 'songVideoId' in body ? await ctx.danceInbox.setSong(danceVideoId, body.songVideoId) : await ctx.danceInbox.skip(danceVideoId);
+    if (!done) throw notFound('This video is not in the inbox');
+    return { ok: true };
+  });
+
+  admin.delete('/api/admin/dance/inbox/:danceVideoId', async (req) => {
+    const { danceVideoId } = parseInput(z.object({ danceVideoId: VideoId }), req.params);
+    if (!(await ctx.danceInbox.remove(danceVideoId))) throw notFound('This video is not in the inbox');
+    return { ok: true };
+  });
+
+  admin.post('/api/admin/dance/inbox/rematch', async () => ({ matched: await ctx.danceInbox.rematch() }));
+
+  admin.post('/api/admin/dance/channels', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    const body = parseInput(z.object({ channel: z.string().trim().min(3).max(500) }), req.body);
+    const channelId = await ctx.danceInbox.resolveChannel(body.channel);
+    if (channelId === 'budget' || channelId === 'not_configured' || channelId === 'paused') throw quotaRefusal(channelId);
+    if (!channelId) throw notFound('No channel was found for this link');
+    const added = await ctx.danceInbox.addChannel(channelId);
+    if (added === 'not_found') throw notFound('This channel does not exist or has no videos');
+    if (typeof added === 'string') throw quotaRefusal(added);
+    await ctx.settings.recordAudit(actor, 'dance.channel_add', channelId, { note: added.channel.title.slice(0, 200), after: added.intake });
+    return added;
+  });
+
+  admin.delete('/api/admin/dance/channels/:channelId', async (req) => {
+    const { channelId } = parseInput(z.object({ channelId: z.string().regex(/^UC[A-Za-z0-9_-]{6,30}$/) }), req.params);
+    if (!(await ctx.danceInbox.removeChannel(channelId))) throw notFound('This channel is not registered');
+    await ctx.settings.recordAudit(actor, 'dance.channel_remove', channelId);
+    return { ok: true };
   });
 
   admin.post('/api/admin/dance/learn-queue/lookup', async (req) => {

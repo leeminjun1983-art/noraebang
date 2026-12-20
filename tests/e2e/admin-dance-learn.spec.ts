@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { STANCE, landmarksFromRig, solvePose } from '@gk/dance-coach';
 import { openAdmin } from '../support/e2e';
-import { expect, learnedDocument, test } from '../support/dance';
+import { expect, learnedDocument, publishLearned, test } from '../support/dance';
 import { presetFakeYouTube } from '../support/fake-youtube';
 
 /**
@@ -106,7 +106,27 @@ test.describe('Choreography learned from a dance video [M12]', () => {
 
     await learn.getByTestId('learn-save').click();
     await expect(learn.getByTestId('learn-message')).toContainText('Saved');
-    // Kept for the dance video, so every noraebang video that finds it uses it (D-101).
+    // D-113: it waits in pending review until the operator checked where it starts against the song.
+    expect((await request.get(`${server.url}/api/dance/learned?videoId=${SONG}`)).status()).toBe(404);
+    await learn.getByTestId('dance-tab-pending').click();
+    const waiting = learn.getByTestId('learn-timing').locator(`[data-testid="learn-item"][data-video-id="${DANCE}"]`);
+    await waiting.getByTestId('learn-item-toggle').click();
+    const link = waiting.locator(`[data-testid="learn-link"][data-video-id="${SONG}"]`);
+    // The noraebang video plays and the figure dances the moves shifted as visitors' coaches would.
+    await link.getByTestId('learn-offset').fill('1.5');
+    await link.getByTestId('learn-offset-check').click();
+    await expect(learn.getByTestId('learn-message')).toContainText('start shift 1.5 s');
+    // (The learning player is the page's second player: the fake keeps it apart from the main one.)
+    const loaded = () =>
+      page.evaluate(() => {
+        const registry = (window as unknown as { __gkFakeYT?: { players?: Array<{ videoId: string; destroyed?: boolean }>; secondary?: Array<{ videoId: string; destroyed?: boolean }> } }).__gkFakeYT;
+        return [...(registry?.players ?? []), ...(registry?.secondary ?? [])].filter((player) => !player.destroyed).map((player) => player.videoId);
+      });
+    await expect.poll(loaded).toContain(SONG);
+    await link.getByTestId('learn-timing-confirm').click();
+    await expect(waiting).toHaveCount(0);
+    // Then shown to visitors with that start, and listed as done.
+    expect(((await (await request.get(`${server.url}/api/dance?videoId=${SONG}`)).json()) as { learnedOffsetSec?: number }).learnedOffsetSec).toBe(1.5);
     await learn.getByTestId('dance-tab-done').click();
     await expect(learn.getByTestId('dance-tab-done')).toContainText('1');
     await expect(learn.locator(`[data-testid="learn-item"][data-video-id="${DANCE}"]`)).toBeVisible();
@@ -157,9 +177,11 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('automatic learning goes through the most sung songs: a video that does not play waits for the operator, the next dance video is learned and saved [F-M12-16]', async ({ page, request, server, adminSession, danceAdmin, pageErrors }) => {
+  test('automatic learning goes through the most sung songs: a video that does not play waits for the operator, the next dance video is learned and saved [F-M12-16]', async ({ page, request, server, admin, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     test.setTimeout(90_000);
+    // D-113: searching dance videos for sung songs is chosen in the settings.
+    await admin.setSetting('dance.learn', { searchSungSongs: true });
     // Someone sang the song (the player's report), so it is in the list; its dance video is not looked up yet.
     const played = await request.post(`${server.url}/api/playback`, { headers: { origin: server.url }, data: { videoId: 'fxdancekar1', country: 'KR', outcome: 'ok' } });
     expect(played.ok()).toBe(true);
@@ -182,18 +204,20 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(status).toHaveAttribute('data-kept', '1');
     await expect(status).toHaveAttribute('data-review', '1');
     await expect(status).toContainText('Nothing more to learn for now');
-    // What was saved is under "done"; what was not stays under "pending review".
-    await learn.getByTestId('dance-tab-done').click();
-    await expect(learn.locator('[data-testid="learn-item"][data-video-id="fxdancecov1"]')).toBeVisible();
+    // D-113: what was saved waits for its start to be checked; what was not kept waits under "To check".
+    const saved = learn.getByTestId('learn-timing').locator('[data-testid="learn-item"][data-video-id="fxdancecov1"]');
+    await expect(saved).toBeVisible();
     await expect(learn.locator('[data-testid="learn-item"][data-video-id="fxdancepr01"]')).toHaveCount(0);
     // The song that found it is not in the review catalogue here, so the visitors' list cannot show it.
-    await learn.locator('[data-testid="learn-item"][data-video-id="fxdancecov1"]').getByTestId('learn-item-toggle').click();
-    await expect(learn.locator('[data-testid="learn-item"][data-video-id="fxdancecov1"] [data-testid="learn-listing-check"]')).toHaveAttribute('data-reason', 'not_in_catalogue');
-    await learn.getByTestId('dance-tab-pending').click();
+    await saved.getByTestId('learn-item-toggle').click();
+    await expect(saved.locator('[data-testid="learn-listing-check"]')).toHaveAttribute('data-reason', 'not_in_catalogue');
     const review = learn.locator('[data-testid="learn-review-item"][data-video-id="ERR150dance"]');
     await expect(review).toHaveAttribute('data-reason', 'unplayable');
     await expect(review).toContainText('Did not play');
-    // The song's noraebang video now gets what was learned.
+    // Checked: the song's noraebang video now gets what was learned.
+    expect((await request.get(`${server.url}/api/dance/learned?videoId=fxdancekar1`)).status()).toBe(404);
+    await saved.locator('[data-testid="learn-link"][data-video-id="fxdancekar1"]').getByTestId('learn-timing-confirm').click();
+    await expect(saved).toHaveCount(0);
     const served = await request.get(`${server.url}/api/dance/learned?videoId=fxdancekar1`);
     expect(served.status()).toBe(200);
     expect(((await served.json()) as { sourceVideoId: string }).sourceVideoId).toBe('fxdancecov1');
@@ -204,9 +228,10 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('a dance video where no dancer is seen waits for the operator, who can learn it by hand [F-M12-16]', async ({ page, request, server, adminSession, danceAdmin, pageErrors }) => {
+  test('a dance video where no dancer is seen waits for the operator, who can learn it by hand [F-M12-16]', async ({ page, request, server, admin, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     test.setTimeout(90_000);
+    await admin.setSetting('dance.learn', { searchSungSongs: true });
     await request.post(`${server.url}/api/playback`, { headers: { origin: server.url }, data: { videoId: 'fxdancekar1', country: 'KR', outcome: 'ok' } });
     await presetFakeYouTube(page, { defaultDuration: 4 });
     await installFakes(page, 0, true);
@@ -228,9 +253,10 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('a video that cuts between camera angles too often waits for the operator, with that reason [F-M12-21]', async ({ page, request, server, adminSession, danceAdmin, pageErrors }) => {
+  test('a video that cuts between camera angles too often waits for the operator, with that reason [F-M12-21]', async ({ page, request, server, admin, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     test.setTimeout(90_000);
+    await admin.setSetting('dance.learn', { searchSungSongs: true });
     await request.post(`${server.url}/api/playback`, { headers: { origin: server.url }, data: { videoId: 'fxdancekar1', country: 'KR', outcome: 'ok' } });
     await presetFakeYouTube(page, { defaultDuration: 4 });
     await installFakes(page, 0, false, 700);
@@ -270,7 +296,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('a pasted dance video names its song: the operator confirms it and saving links the song (D-110) [F-M12-22]', async ({ page, request, server, adminSession, danceAdmin, pageErrors }) => {
+  test('a pasted dance video names its song: the operator confirms it and saving links the song (D-110) [F-M12-22]', async ({ page, request, server, admin, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     await presetFakeYouTube(page, { defaultDuration: 60, durations: { [DANCE]: 4 } });
     await installFakes(page);
@@ -317,7 +343,8 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await learn.getByTestId('learn-save').click();
     await expect(learn.getByTestId('learn-message')).toContainText("linked to 2 noraebang video(s) of 'Starlit Steps - Neon Comet'");
     expect(sent).toEqual(expect.objectContaining({ songVideoIds: ['LINKsongKY1', 'LINKsongTJ1'] }));
-    // Both channels' videos of the song now dance it.
+    // Both channels' videos of the song now dance it, once their start is checked (D-113).
+    for (const id of ['LINKsongKY1', 'LINKsongTJ1']) await admin.put(`/dance/learned/${DANCE}/songs/${id}`, { timingConfirmed: true });
     for (const id of ['LINKsongKY1', 'LINKsongTJ1']) {
       expect(((await (await request.get(`${server.url}/api/dance/learned?videoId=${id}`)).json()) as { sourceVideoId: string }).sourceVideoId).toBe(DANCE);
     }
@@ -329,7 +356,11 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     void danceAdmin;
     // 22 learned dance videos: two pages.
     const ids = Array.from({ length: 22 }, (_, i) => `PAGEdance${String(i).padStart(2, '0')}`);
-    for (const [i, id] of ids.entries()) await admin.put(`/dance/learned/${id}`, { document: learnedDocument(id, { seconds: 2 }), title: i === 7 ? 'Starlit Steps cover' : `Dance ${i}` });
+    for (const [i, id] of ids.entries()) {
+      await admin.put(`/dance/learned/${id}`, { document: learnedDocument(id, { seconds: 2 }), title: i === 7 ? 'Starlit Steps cover' : `Dance ${i}` });
+      // D-113: done once a song's start is checked; one is left waiting for that.
+      if (i < 21) await publishLearned(admin, id, `PAGEsongs${String(i).padStart(2, '0')}`);
+    }
     await presetFakeYouTube(page, { defaultDuration: 4 });
     await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-dance').click();
@@ -338,15 +369,18 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(learn.getByTestId('dance-tab-pending')).toHaveAttribute('aria-selected', 'true');
     await expect(learn.getByTestId('learn-auto')).toBeVisible();
     await expect(learn.getByTestId('learn-list')).toHaveCount(0);
-    await expect(learn.getByTestId('dance-tab-done')).toContainText('22');
+    await expect(learn.getByTestId('dance-tab-done')).toContainText('21');
+    // The one not checked yet waits in pending review.
+    await expect(learn.getByTestId('learn-timing').getByTestId('learn-item')).toHaveCount(1);
+    await expect(learn.getByTestId('dance-tab-pending')).toContainText('1');
 
     await learn.getByTestId('dance-tab-done').click();
     await expect(learn.getByTestId('learn-auto')).toHaveCount(0);
     await expect(learn.getByTestId('learn-item')).toHaveCount(20);
-    await expect(learn.getByTestId('learn-list-range')).toContainText('1-20 of 22');
+    await expect(learn.getByTestId('learn-list-range')).toContainText('1-20 of 21');
     await learn.getByTestId('learn-list-next').click();
-    await expect(learn.getByTestId('learn-item')).toHaveCount(2);
-    await expect(learn.getByTestId('learn-list-range')).toContainText('21-22 of 22');
+    await expect(learn.getByTestId('learn-item')).toHaveCount(1);
+    await expect(learn.getByTestId('learn-list-range')).toContainText('21-21 of 21');
 
     // The search finds by title (and by video id), from the first page.
     await learn.getByTestId('learn-list-search').fill('starlit');
@@ -357,12 +391,62 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(row).toHaveAttribute('data-open', 'true');
     await expect(row.getByTestId('learn-show')).toBeVisible();
     await learn.getByTestId('learn-list-search').fill('PAGEdance2');
-    await expect(learn.getByTestId('learn-item')).toHaveCount(2);
+    await expect(learn.getByTestId('learn-item')).toHaveCount(1);
 
     // The settings tab has the learning settings and the registered choreography.
     await learn.getByTestId('dance-tab-settings').click();
     await expect(learn.getByTestId('learn-artists')).toBeVisible();
     await expect(page.getByTestId('dance-list')).toBeVisible();
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('dance video links are pasted many at once and whole dance channels registered; a video without its song gets one picked [F-M12-26][F-M12-27]', async ({ page, adminSession, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    await presetFakeYouTube(page, { defaultDuration: 4 });
+    await openAdmin(page, adminSession);
+    await page.getByTestId('admin-nav-dance').click();
+    const learn = page.getByTestId('dance-learn');
+    await learn.getByTestId('dance-tab-add').click();
+    const add = learn.getByTestId('inbox-add');
+    // The noraebang catalogue of this test server is empty: no song is found from the titles.
+    await add.getByTestId('inbox-links').fill('https://www.youtube.com/watch?v=fxdancecov1\nhttps://youtu.be/fxdancemir1');
+    await add.getByTestId('inbox-links-add').click();
+    await expect(add.getByTestId('inbox-message')).toContainText('2 added · song found 0 · song to pick 1 · left out 1');
+    await expect(add.getByTestId('inbox-links')).toHaveValue('');
+
+    // A whole channel by its handle: its videos come in; already pasted ones are not added again.
+    await add.getByTestId('inbox-channel').fill('@MinaDance');
+    await add.getByTestId('inbox-channel-add').click();
+    await expect(add.getByTestId('inbox-message')).toContainText('Mina Dance [sample]');
+    await expect(add.getByTestId('inbox-message')).toContainText('already there 2');
+    const channel = add.locator('[data-testid="inbox-channel-item"][data-channel-id="UCfxminadance"]');
+    // Its videos: the two pasted ones and the two it brought (a song not found, and a short left out).
+    await expect(channel).toContainText('song to pick 2');
+
+    // Pending review: the videos whose song was not found, 20 at a time; the operator picks it.
+    await learn.getByTestId('dance-tab-pending').click();
+    const noSong = learn.getByTestId('inbox-no-song');
+    await expect(noSong.getByTestId('inbox-no-song-item')).toHaveCount(2);
+    await expect(noSong.getByTestId('inbox-no-song-range')).toContainText('1-2 of 2');
+    const row = noSong.locator('[data-testid="inbox-no-song-item"][data-video-id="fxdancecov1"]');
+    await row.getByTestId('inbox-no-song-toggle').click();
+    await expect(row).toContainText('No similar song');
+    await row.getByTestId('inbox-song-link').fill('https://youtu.be/LINKsongKY1');
+    await row.getByTestId('inbox-song-link-save').click();
+    await expect(row).toHaveCount(0);
+    // Now first in the automatic learning's list.
+    await expect(learn.locator('[data-testid="learn-queue-item"][data-video-id="fxdancecov1"]')).toHaveAttribute('data-inbox', 'true');
+    // The other is left out.
+    const other = noSong.locator('[data-testid="inbox-no-song-item"][data-video-id="fxminaoth01"]');
+    await other.getByTestId('inbox-no-song-toggle').click();
+    await other.getByTestId('inbox-skip').click();
+    await expect(noSong.getByTestId('inbox-no-song-item')).toHaveCount(0);
+
+    // The channel is removed with the videos it brought.
+    await learn.getByTestId('dance-tab-add').click();
+    await channel.getByTestId('inbox-channel-remove').click();
+    await channel.getByTestId('inbox-channel-remove-yes').click();
+    await expect(add.getByTestId('inbox-channel-item')).toHaveCount(0);
     expect(pageErrors).toEqual([]);
   });
 });

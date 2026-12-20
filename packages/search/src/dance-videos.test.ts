@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DANCE_VIDEO_CANDIDATES, cameraRank, danceSoloQuery, danceVideoQuery, pickDanceVideos } from './dance-videos';
+import { DANCE_VIDEO_CANDIDATES, cameraRank, danceInboxSkip, danceSoloQuery, danceVideoQuery, pickDanceVideos } from './dance-videos';
 import type { RawVideo } from './types';
 
 const video = (videoId: string, title: string, extra: Partial<RawVideo> = {}): RawVideo => ({
@@ -142,5 +142,23 @@ describe('a fixed camera first (D-109) [F-M12-21]', () => {
     expect(picked.map((v) => v.videoId)).toEqual(['fixed000001', 'fixed000002', 'plain000001', 'stage000001', 'moving00001']);
     // With room for three, the moving cameras are the ones left out.
     expect(pickDanceVideos(picked, song, context).map((v) => v.videoId)).toEqual(['fixed000001', 'fixed000002', 'plain000001']);
+  });
+});
+
+describe('D-113 pasted or channel dance videos', () => {
+  it('[F-M12-26] leaves out tutorials, slowed, mirrored, shorts, long videos and what cannot be played here', () => {
+    expect(danceInboxSkip(video('a', 'Neon Comet - Starlit Steps Dance Cover by Mina'))).toBeNull();
+    // The operator chose it: the title need not say "dance".
+    expect(danceInboxSkip(video('a', 'Starlit Steps | Mina'))).toBeNull();
+    expect(danceInboxSkip(video('a', 'Starlit Steps Dance Cover (Mirrored)'))).toBe('mirrored');
+    expect(danceInboxSkip(video('a', 'Starlit Steps 거울모드'))).toBe('mirrored');
+    expect(danceInboxSkip(video('a', 'Starlit Steps Dance Tutorial'))).toBe('unsuited');
+    expect(danceInboxSkip(video('a', 'Starlit Steps 0.5x slow'))).toBe('unsuited');
+    expect(danceInboxSkip(video('a', 'Starlit Steps challenge #shorts'))).toBe('unsuited');
+    expect(danceInboxSkip(video('a', 'Starlit Steps', { durationSec: 40 }))).toBe('too_short');
+    expect(danceInboxSkip(video('a', 'Starlit Steps', { durationSec: 20 * 60 }))).toBe('too_long');
+    expect(danceInboxSkip(video('a', 'Starlit Steps', { durationSec: null }))).toBeNull();
+    expect(danceInboxSkip(video('a', 'Starlit Steps', { live: true }))).toBe('live');
+    expect(danceInboxSkip(video('a', 'Starlit Steps', { embeddable: false }))).toBe('not_embeddable');
   });
 });
