@@ -283,6 +283,13 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
       shadow.geometry.dispose();
       (shadow.material as Three.Material).dispose();
       renderer.dispose();
+      // A page keeps only a few WebGL contexts: give this one back now, not when the garbage
+      // collector gets to the canvas (the stage is made anew when the crew or the coach changes).
+      try {
+        renderer.forceContextLoss();
+      } catch {
+        // Already lost.
+      }
     },
   };
 }

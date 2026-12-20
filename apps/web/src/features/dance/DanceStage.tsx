@@ -84,10 +84,14 @@ export function DanceStage({ spec, mirror, prefer3d, frame, skinId, onNotice, la
         observer.observe(element);
       }
       let lastStamp = Number.NaN;
+      let frameCount = 0;
       let lastTime = 0;
       const loop = (time: number) => {
         raf = requestAnimationFrame(loop);
         if (document.hidden) return;
+        // A character beside the coach is drawn every other frame (it is small and behind).
+        frameCount += 1;
+        if (backup && frameCount % 2 === 0 && !dirty.current) return;
         const next = live.current.frame();
         if (!dirty.current && next.stamp === lastStamp) return;
         created.draw(solvePose(next.pose, live.current.spec.proportions), live.current.mirror);
@@ -107,7 +111,7 @@ export function DanceStage({ spec, mirror, prefer3d, frame, skinId, onNotice, la
       stage.current = null;
       element.querySelector('canvas')?.remove();
     };
-  }, [prefer3d, skinId]);
+  }, [prefer3d, skinId, backup]);
 
   useEffect(() => {
     stage.current?.setCharacter(spec);

@@ -419,6 +419,31 @@ export const MIGRATIONS: readonly Migration[] = [
         SELECT s.song_video_id, s.dance_video_id, true, 0 FROM learned_song_links s;
     `,
   },
+  {
+    id: '020_learned_links_permanent',
+    sql: `
+      -- Review fix: what the dance video search found is deleted after 29 days (YouTube policy), and
+      -- with it the only link of a song learned automatically. Links keep video ids only, so those
+      -- of automatic learning are kept as long as what was learned; 'auto' tells them from those
+      -- the operator confirmed (they rank like search results, not above them).
+      ALTER TABLE learned_song_links ADD COLUMN IF NOT EXISTS auto boolean NOT NULL DEFAULT false;
+      -- Where the learned moves start against this noraebang video, in seconds (the operator sets it
+      -- once per song; a visitor's own shift is added to it).
+      ALTER TABLE learned_song_links ADD COLUMN IF NOT EXISTS offset_sec real NOT NULL DEFAULT 0;
+      INSERT INTO learned_song_links (dance_video_id, song_video_id, auto)
+        SELECT DISTINCT c.item->>'videoId', k.video_id, true
+          FROM dance_video_links k
+          CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(k.candidates) = 'array' THEN k.candidates ELSE '[]'::jsonb END) AS c(item)
+          JOIN learned_choreography l ON l.dance_video_id = c.item->>'videoId'
+        ON CONFLICT DO NOTHING;
+      CREATE OR REPLACE VIEW dance_links AS
+        SELECT k.video_id, c.item->>'videoId' AS dance_video_id, false AS confirmed, c.n
+          FROM dance_video_links k
+          CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(k.candidates) = 'array' THEN k.candidates ELSE '[]'::jsonb END) WITH ORDINALITY AS c(item, n)
+        UNION ALL
+        SELECT s.song_video_id, s.dance_video_id, NOT s.auto, 0 FROM learned_song_links s;
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

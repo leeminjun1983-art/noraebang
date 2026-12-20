@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { coverageOf, coveredShare, DANCE_ERRORS, decodeLearned, encodeLearned, learnedCoverage, LEARNED_LIMITS, parseChoreography, readLearnedQuality, resolveSupport, type LearnedQuality, type Choreography, type ChoreographyCoverage, type DanceInfo, type StoredLearnedDance } from '@gk/dance-coach';
-import { danceTitleWords, parseSongInfo, scoreSongMatch, toVideo, type RawVideo } from '@gk/search';
+import { danceTitleWords, parseSongInfo, scoreSongMatch, toVideo, type NameAliases, type RawVideo } from '@gk/search';
 import { AppError, isVideoId, squashText, type Video } from '@gk/shared-types';
 import type { Db, Queryable } from '../db';
 import type { SettingsService } from './settings';
@@ -68,6 +68,15 @@ export interface SongMatch {
 }
 
 export const SONG_LINKS_MAX = 10;
+export const LINK_OFFSET_MAX = 120;
+
+export interface SongLink {
+  songVideoId: string;
+  offsetSec: number;
+  /** Found by the automatic learning (not confirmed by the operator). */
+  auto: boolean;
+  title: string;
+}
 
 export interface LearnedSummary {
   /** The dance video it was learned from; every noraebang video that finds it uses it (D-101). */
@@ -162,7 +171,7 @@ export class DanceService {
     ]);
     if (blocked.length > 0) return { support: 'none', choreography: null, learned: false };
     // D-104: learned choreography comes first; with "learned only" (the default) it is the only thing danced.
-    if ((await this.learnedAmong([videoId])).has(videoId)) return { support: 'full', choreography: null, learned: true };
+    if ((await this.learnedAmong([videoId])).has(videoId)) return { support: 'full', choreography: null, learned: true, learnedOffsetSec: await this.learnedOffset(videoId) };
     if (config.learnedOnly) return { support: 'none', choreography: null, learned: false };
     const row = rows[0];
     // A stored document was valid when it was saved; one that no longer is (the move library changed) is not sent.
@@ -228,6 +237,18 @@ export class DanceService {
    * links the dance video search keeps, D-095) that was learned. Nothing is searched here.
    */
   async learned(videoId: string): Promise<StoredLearnedDance | null> {
+    const order = await this.learnedOrder(videoId);
+    const rows = await this.db.query<{ dance_video_id: string; data: unknown }>('SELECT dance_video_id, data FROM learned_choreography WHERE dance_video_id = ANY($1::text[])', [order]);
+    for (const id of order) {
+      const row = rows.find((candidate) => candidate.dance_video_id === id);
+      const dance = row ? decodeLearned(row.data) : null;
+      if (dance) return encodeLearned(dance);
+    }
+    return null;
+  }
+
+  /** The dance videos whose learned moves this video may use, first choice first (itself, then the links). */
+  private async learnedOrder(videoId: string): Promise<string[]> {
     // D-105: then those found for the same song's other versions in the same channel (an ordinary
     // backing track uses what was learned for its melody-removed video, and the other way round).
     // D-110: the songs the operator confirmed come first, then those the search found (in order).
@@ -247,13 +268,34 @@ export class DanceService {
       const id = link.dance_video_id;
       if (typeof id === 'string' && isVideoId(id) && !order.includes(id)) order.push(id);
     }
-    const rows = await this.db.query<{ dance_video_id: string; data: unknown }>('SELECT dance_video_id, data FROM learned_choreography WHERE dance_video_id = ANY($1::text[])', [order]);
-    for (const id of order) {
-      const row = rows.find((candidate) => candidate.dance_video_id === id);
-      const dance = row ? decodeLearned(row.data) : null;
-      if (dance) return encodeLearned(dance);
-    }
-    return null;
+    return order;
+  }
+
+  /**
+   * Where the learned moves start against this noraebang video, in seconds: the value the operator
+   * set for the pair (this video, or else another version of the same song in the same channel);
+   * 0 when none was set. A visitor's own shift is added to it.
+   */
+  async learnedOffset(videoId: string): Promise<number> {
+    const order = await this.learnedOrder(videoId);
+    const learned = await this.db.query<{ dance_video_id: string }>('SELECT dance_video_id FROM learned_choreography WHERE dance_video_id = ANY($1::text[])', [order]);
+    const source = order.find((id) => learned.some((row) => row.dance_video_id === id));
+    if (!source) return 0;
+    const rows = await this.db.query<{ offset_sec: number }>(
+      `SELECT s.offset_sec FROM learned_song_links s
+        WHERE s.dance_video_id = $2
+          AND (s.song_video_id = $1 OR s.song_video_id IN (SELECT o.video_id FROM review_videos r JOIN review_videos o ON o.song_key = r.song_key WHERE r.video_id = $1 AND r.song_key <> ''))
+        ORDER BY (s.song_video_id = $1) DESC, (s.offset_sec <> 0) DESC, s.auto, s.linked_at LIMIT 1`,
+      [videoId, source],
+    );
+    return rows[0] ? Math.round(rows[0].offset_sec * 10) / 10 : 0;
+  }
+
+  /** Sets where the learned moves start against one linked noraebang video (seconds, at most ±120). */
+  async setLinkOffset(danceVideoId: string, songVideoId: string, offsetSec: number): Promise<boolean> {
+    const value = Math.round(Math.max(-LINK_OFFSET_MAX, Math.min(LINK_OFFSET_MAX, offsetSec)) * 10) / 10;
+    const rows = await this.db.query('UPDATE learned_song_links SET offset_sec = $3 WHERE dance_video_id = $1 AND song_video_id = $2 RETURNING song_video_id', [danceVideoId, songVideoId, value]);
+    return rows.length > 0;
   }
 
   /**
@@ -381,8 +423,8 @@ export class DanceService {
    * D-110 — the songs of the review catalogue that a dance video's title names, surest first (at
    * most `limit`). Read from the catalogue only; the title is the provider's, read by the caller.
    */
-  async songsForDance(danceTitle: string, limit = 5): Promise<SongMatch[]> {
-    const words = danceTitleWords(danceTitle);
+  async songsForDance(danceTitle: string, limit = 5, aliases: NameAliases = []): Promise<SongMatch[]> {
+    const words = danceTitleWords(danceTitle, aliases);
     if (words.length === 0) return [];
     const patterns = words.map((word) => `%${word.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
     const rows = await this.db.query<{ video_id: string; title: string; channel_id: string; channel_title: string | null; song_key: string; version: string; rank: number }>(
@@ -404,7 +446,7 @@ export class DanceService {
       let group = groups.get(song);
       if (!group) {
         const info = parseSongInfo(row.title, row.channel_title ?? '');
-        const score = scoreSongMatch(danceTitle, info);
+        const score = scoreSongMatch(danceTitle, info, aliases);
         if (!score) {
           rejected.add(song);
           continue;
@@ -430,17 +472,40 @@ export class DanceService {
       }));
   }
 
-  /** D-110 — the noraebang videos the operator confirmed for a learned dance video (added to those kept). */
-  async linkSongs(danceVideoId: string, songVideoIds: readonly string[]): Promise<number> {
+  /**
+   * D-110 — the noraebang videos linked to a learned dance video (added to those kept). `auto`: found
+   * by the automatic learning, not confirmed by the operator (kept all the same: the search results
+   * they came from are deleted after 29 days, D-095).
+   */
+  async linkSongs(danceVideoId: string, songVideoIds: readonly string[], auto = false): Promise<number> {
     const ids = [...new Set(songVideoIds.filter((id) => isVideoId(id) && id !== danceVideoId))].slice(0, SONG_LINKS_MAX);
     if (ids.length === 0) return 0;
     const rows = await this.db.query<{ song_video_id: string }>(
-      `INSERT INTO learned_song_links (dance_video_id, song_video_id)
-       SELECT $1, id FROM unnest($2::text[]) AS v(id) WHERE EXISTS (SELECT 1 FROM learned_choreography l WHERE l.dance_video_id = $1)
-       ON CONFLICT DO NOTHING RETURNING song_video_id`,
-      [danceVideoId, ids],
+      `INSERT INTO learned_song_links (dance_video_id, song_video_id, auto)
+       SELECT $1, id, $3 FROM unnest($2::text[]) AS v(id) WHERE EXISTS (SELECT 1 FROM learned_choreography l WHERE l.dance_video_id = $1)
+       ON CONFLICT (dance_video_id, song_video_id) DO UPDATE SET auto = learned_song_links.auto AND EXCLUDED.auto
+       RETURNING song_video_id`,
+      [danceVideoId, ids, auto],
     );
     return rows.length;
+  }
+
+  /** The links kept for every learned dance video, with the title the review catalogue has of the noraebang video. */
+  async songLinks(): Promise<Record<string, SongLink[]>> {
+    const rows = await this.db.query<{ dance_video_id: string; song_video_id: string; auto: boolean; offset_sec: number; title: string | null }>(
+      `SELECT s.dance_video_id, s.song_video_id, s.auto, s.offset_sec, r.title
+         FROM learned_song_links s LEFT JOIN review_videos r ON r.video_id = s.song_video_id
+        ORDER BY s.dance_video_id, s.auto, s.linked_at, s.song_video_id`,
+    );
+    const out: Record<string, SongLink[]> = {};
+    for (const row of rows) (out[row.dance_video_id] ??= []).push({ songVideoId: row.song_video_id, auto: row.auto, offsetSec: Math.round(row.offset_sec * 10) / 10, title: row.title ?? '' });
+    return out;
+  }
+
+  /** Cuts one link (a wrong song): what was learned stays. Search results of the song may still find it until they expire. */
+  async unlinkSong(danceVideoId: string, songVideoId: string): Promise<boolean> {
+    const rows = await this.db.query('DELETE FROM learned_song_links WHERE dance_video_id = $1 AND song_video_id = $2 RETURNING song_video_id', [danceVideoId, songVideoId]);
+    return rows.length > 0;
   }
 
   /** Stores (or replaces) what was learned from a dance video. The document is checked and clamped first. */

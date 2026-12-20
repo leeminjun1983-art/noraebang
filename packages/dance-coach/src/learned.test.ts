@@ -384,4 +384,19 @@ describe('camera cuts in the picture (D-109) [F-M12-21]', () => {
     [room(20), otherShot, otherShot, otherShot, otherShot, otherShot, otherShot, room(20)].forEach((rgba, i) => later.feed(rgba, i * 0.1));
     expect(later.cuts).toBe(2);
   });
+
+  it('a hue that goes round (179 → 0) is no cut, and a grey room changing its tint hardly changes', () => {
+    // Every pixel is the same red whose hue is 179 in one picture and 0 in the next.
+    const red = (hue: number) => picture(() => (hue === 0 ? [255, 0, 0] : [255, 0, 9]));
+    expect(contentChange(hsvOf(red(0)), hsvOf(red(179)), 64).average).toBeLessThan(CUT_THRESHOLD);
+    const cuts = new CutDetector(64);
+    cuts.feed(red(0), 0);
+    expect(cuts.feed(red(179), 0.1)).toBe(false);
+    // Colour noise in a nearly black picture is no cut either.
+    const dark = (kind: number) => picture(() => (kind === 0 ? [1, 0, 0] : [0, 1, 1]));
+    expect(contentChange(hsvOf(dark(0)), hsvOf(dark(1)), 64).average).toBeLessThan(CUT_THRESHOLD);
+    // Nearly grey pixels have an unsteady hue: it counts for little (hue 60 against 120 here).
+    const tint = (kind: number) => picture(() => (kind === 0 ? [120, 121, 120] : [120, 120, 121]));
+    expect(contentChange(hsvOf(tint(0)), hsvOf(tint(1)), 64).average).toBeLessThan(2);
+  });
 });
