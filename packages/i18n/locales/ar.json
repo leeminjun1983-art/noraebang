@@ -417,6 +417,8 @@
   "dance.difficulty.mediumDesc": "الحركات المميزة مع انتقالات أبسط",
   "dance.difficulty.hardDesc": "رقصة للجسم كله بالإيقاع الحقيقي",
   "dance.character": "الشخصية",
+  "dance.crew": "الشخصيات الراقصة",
+  "dance.crew.count": "{count}",
   "dance.character.idol": "فير",
   "dance.character.robot": "تافي",
   "dance.character.ninja": "أونيل",

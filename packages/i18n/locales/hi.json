@@ -417,6 +417,8 @@
   "dance.difficulty.mediumDesc": "खास मूव, आसान ट्रांज़िशन के साथ",
   "dance.difficulty.hardDesc": "असली टेम्पो पर पूरे शरीर का रूटीन",
   "dance.character": "कैरेक्टर",
+  "dance.crew": "साथ नाचने वाले कैरेक्टर",
+  "dance.crew.count": "{count}",
   "dance.character.idol": "वेयर",
   "dance.character.robot": "तावी",
   "dance.character.ninja": "ओनेल",

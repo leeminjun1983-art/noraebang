@@ -498,6 +498,66 @@ test.describe('dance characters [M13]', () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test('other characters dance the same moves beside and behind the coach; 1, 3 or 5, kept on this device [F-M13-06]', async ({ page, pageErrors }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openDance(page);
+    const crew = page.getByTestId('dance-crew');
+    const backups = page.getByTestId('dance-stage-backup');
+    const stage = danceStage(page);
+
+    // A computer starts with three: two others, smaller, behind the coach and out of the screen reader's way.
+    await expect(crew).toHaveAttribute('data-crew', '3');
+    await expect(backups).toHaveCount(2);
+    await expect(option(page, 'dance-crew-count', '3')).toHaveAttribute('aria-checked', 'true');
+    const coachId = await stage.getAttribute('data-character');
+    for (const backup of await backups.all()) {
+      await expect(backup).toHaveAttribute('aria-hidden', 'true');
+      await expect(backup).toHaveAttribute('data-renderer', '3d');
+      expect(await backup.getAttribute('data-character')).not.toBe(coachId);
+      const box = await boxOf(backup);
+      const coach = await boxOf(stage);
+      expect(box.height).toBeLessThan(coach.height);
+      expect(box.x + box.width / 2).not.toBeCloseTo(coach.x + coach.width / 2, 0);
+    }
+    expect(await stage.evaluate((element) => Number(getComputedStyle(element).zIndex))).toBeGreaterThan(await backups.first().evaluate((element) => Number(getComputedStyle(element).zIndex)));
+
+    // They dance with the coach: the picture moves while the song plays.
+    const before = (await backups.first().screenshot()).toString('base64');
+    await page.waitForTimeout(600);
+    expect((await backups.first().screenshot()).toString('base64')).not.toBe(before);
+
+    // Five: four others, all different from the coach; one: the coach alone. The choice is kept.
+    await option(page, 'dance-crew-count', '5').click();
+    await expect(backups).toHaveCount(4);
+    expect(new Set(await backups.evaluateAll((elements) => elements.map((element) => element.getAttribute('data-character')))).size).toBe(4);
+    await option(page, 'dance-crew-count', '1').click();
+    await expect(backups).toHaveCount(0);
+    await expect(stage).toBeVisible();
+    await page.reload();
+    await page.getByTestId('dance-toggle').click();
+    await expect(crew).toHaveAttribute('data-crew', '1');
+    await expect(backups).toHaveCount(0);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('a phone starts with the coach alone and can add the others [F-M13-06]', async ({ page, pageErrors }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openDance(page);
+    await expect(page.getByTestId('dance-crew')).toHaveAttribute('data-crew', '1');
+    await expect(page.getByTestId('dance-stage-backup')).toHaveCount(0);
+    await option(page, 'dance-crew-count', '3').click();
+    await expect(page.getByTestId('dance-stage-backup')).toHaveCount(2);
+    // The others stay inside the coach's stage.
+    const stage = await boxOf(danceStage(page));
+    for (const backup of await page.getByTestId('dance-stage-backup').all()) {
+      const box = await boxOf(backup);
+      expect(box.x).toBeGreaterThanOrEqual(stage.x - 1);
+      expect(box.x + box.width).toBeLessThanOrEqual(stage.x + stage.width + 1);
+    }
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    expect(pageErrors).toEqual([]);
+  });
+
   test('a character that is no longer offered is replaced by the basic dancer, with a notice [F-M13-04]', async ({ page, admin, pageErrors }) => {
     await openDance(page);
     await page.getByTestId('dance-character').selectOption('ninja');

@@ -430,6 +430,8 @@
   "dance.difficulty.mediumDesc": "Daha basit geçişlerle imza hareketler",
   "dance.difficulty.hardDesc": "Gerçek tempoda tüm vücut koreografisi",
   "dance.character": "Karakter",
+  "dance.crew": "Dans eden karakterler",
+  "dance.crew.count": "{count}",
   "dance.character.idol": "Veyr",
   "dance.character.robot": "Tavi",
   "dance.character.ninja": "Onel",

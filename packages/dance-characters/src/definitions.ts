@@ -214,3 +214,13 @@ export function validateCharacter(spec: CharacterSpec): string[] {
   for (const extra of spec.extras) if (!(CHARACTER_EXTRAS as readonly string[]).includes(extra)) problems.push(`extras.${extra}`);
   return problems;
 }
+
+/**
+ * D-108 — the characters dancing beside the coach: the other offered characters in catalog order
+ * (repeated when there are too few), `count` in all with the coach, so `count - 1` of them.
+ */
+export function crewCharacters(coachId: string, catalog: CharacterCatalog, count: number): CharacterSpec[] {
+  const others = catalog.enabled.filter((id) => id !== coachId).map(getCharacter).filter((spec): spec is CharacterSpec => spec !== null);
+  const pool = others.length > 0 ? others : [getCharacter(coachId) ?? BASIC_CHARACTER];
+  return Array.from({ length: Math.max(0, count - 1) }, (_, index) => pool[index % pool.length]!);
+}

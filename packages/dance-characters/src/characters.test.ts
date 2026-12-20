@@ -16,6 +16,7 @@ import {
   getCharacter,
   paintFigure,
   resolveCharacter,
+  crewCharacters,
   sanitizeCharacterCatalog,
   shade,
   validateCharacter,
@@ -302,5 +303,20 @@ describe('stage fallbacks [F-M13-04] [F-M13-05]', () => {
     stage.resize(10, 10, 1);
     stage.dispose();
     expect(t.log.length).toBe(before);
+  });
+});
+
+describe('characters dancing beside the coach [F-M13-06]', () => {
+  it('fills the crew with the other offered characters, repeating them when there are too few', () => {
+    const all = defaultCharacterCatalog();
+    expect(crewCharacters('basic', all, 1)).toEqual([]);
+    const three = crewCharacters('robot', all, 3).map((spec) => spec.id);
+    expect(three).toHaveLength(2);
+    expect(three).not.toContain('robot');
+    const five = crewCharacters('idol', all, 5).map((spec) => spec.id);
+    expect(new Set(five).size).toBe(4);
+    expect(five).not.toContain('idol');
+    expect(crewCharacters('robot', { enabled: ['basic', 'robot'], defaultId: 'basic' }, 5).map((spec) => spec.id)).toEqual(['basic', 'basic', 'basic', 'basic']);
+    expect(crewCharacters('basic', { enabled: ['basic'], defaultId: 'basic' }, 3).map((spec) => spec.id)).toEqual(['basic', 'basic']);
   });
 });

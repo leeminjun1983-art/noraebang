@@ -1,21 +1,23 @@
 'use client';
 
 import './dance.css';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { DIFFICULTIES, MOVES, TAPS_NEEDED, summarizeProgress, type Difficulty, type TimelineMove, type TimelineSection } from '@gk/dance-coach';
-import { resolveCharacter, type StageNotice } from '@gk/dance-characters';
+import { crewCharacters, resolveCharacter, type StageNotice } from '@gk/dance-characters';
 import type { MessageKey } from '@gk/i18n';
 import { Badge, Button, EmptyState, Icon, Notice, Segmented, SelectField, Spinner, Switch, cn } from '@gk/ui';
 import { useLocale, useT } from '@/i18n/I18nProvider';
 import { useActiveLine } from '@/lib/use-active-line';
 import { useConfig, useFeature, useSearchCountry, useSkins } from '@/state/config';
 import { useDance } from '@/state/dance';
+import { DANCE_CREWS, type DanceCrew } from '@gk/user-prefs';
 import { useDanceVideo, type DanceVideoStatus } from '@/state/dance-video';
 import { useLyrics } from '@/state/lyrics';
 import { usePlayer } from '@/state/player';
 import { usePrefs } from '@/state/prefs';
 import { playingEntry, useSession } from '@/state/session';
 import { useUi } from '@/state/ui';
+import { useLayout } from '@/shell/layout';
 import { CameraCoach } from './CameraCoach';
 import { DanceSongs } from './DanceSongs';
 import { DanceStage } from './DanceStage';
@@ -275,6 +277,16 @@ function Sections({ session }: { session: DanceSession }) {
  *
  * `compact` is the TV version: the character and the essentials; a phone remote sets the rest.
  */
+/** Where the characters beside the coach stand: the middle (--x) and the size (--s, 1 = the coach). */
+const BACKUP_PLACES: readonly CSSProperties[] = [
+  { '--x': '24%', '--s': 0.8 },
+  { '--x': '76%', '--s': 0.8 },
+  { '--x': '8%', '--s': 0.64 },
+  { '--x': '92%', '--s': 0.64 },
+] as unknown as CSSProperties[];
+
+const ignoreNotice = () => undefined;
+
 export function DancePanel({ compact = false, className }: { compact?: boolean; className?: string }) {
   const t = useT();
   const session = useDanceSession(true);
@@ -303,6 +315,10 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
   const current = learned ? { name: t('dance.support.learned'), guide: t('dance.learned.guide') } : moveText(t, live.move);
   const upcoming = moveText(t, live.next);
   const speed = session.speeds.includes(prefs.speed) ? prefs.speed : 1;
+  // D-108: phones keep one character (speed); computers and the TV get three unless chosen.
+  const roomy = useLayout('tablet-up');
+  const crew: DanceCrew = prefs.crew ?? (compact || roomy ? 3 : 1);
+  const backups = useMemo(() => crewCharacters(resolved.spec.id, danceConfig.characters, crew), [resolved.spec.id, danceConfig.characters, crew]);
   const notice: StageNotice | 'unavailable' | null = stageNotice ?? (resolved.fallback ? 'unavailable' : null);
 
   const header = (
@@ -366,6 +382,16 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
         onChange={(next) => updateDance({ difficulty: next })}
       />
     );
+    const crewChoice = (
+      <Segmented
+        label={t('dance.crew')}
+        size="sm"
+        value={String(crew)}
+        testId="dance-crew-count"
+        options={DANCE_CREWS.map((value) => ({ value: String(value), label: t('dance.crew.count', { count: value }) }))}
+        onChange={(next) => updateDance({ crew: Number(next) as DanceCrew })}
+      />
+    );
     const character = (
       <SelectField
         label={t('dance.character')}
@@ -389,15 +415,32 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
               danceVideoId={videoCandidate.videoId}
             />
           ) : (
-            <DanceStage
-              spec={resolved.spec}
-              mirror={prefs.mirror}
-              prefer3d={danceConfig.prefer3d}
-              frame={session.frame}
-              skinId={skinId}
-              onNotice={setStageNotice}
-              label={t('dance.stage.label', { character: t.raw(`dance.character.${resolved.spec.id}`, undefined, resolved.spec.id), move: current.name || t('dance.move.idle') })}
-            />
+            <div className="gk-dance-crew" data-testid="dance-crew" data-crew={crew}>
+              {backups.map((spec, index) => (
+                // Pairs from the middle out: each pair a little further back and smaller.
+                <DanceStage
+                  key={`${index}:${spec.id}`}
+                  backup
+                  spec={spec}
+                  mirror={prefs.mirror}
+                  prefer3d={danceConfig.prefer3d}
+                  frame={session.frame}
+                  skinId={skinId}
+                  onNotice={ignoreNotice}
+                  label=""
+                  style={BACKUP_PLACES[index]}
+                />
+              ))}
+              <DanceStage
+                spec={resolved.spec}
+                mirror={prefs.mirror}
+                prefer3d={danceConfig.prefer3d}
+                frame={session.frame}
+                skinId={skinId}
+                onNotice={setStageNotice}
+                label={t('dance.stage.label', { character: t.raw(`dance.character.${resolved.spec.id}`, undefined, resolved.spec.id), move: current.name || t('dance.move.idle') })}
+              />
+            </div>
           )}
           {videoOn && videoCandidate ? null : (
             <div className="flex flex-col gap-1 px-3 py-2" data-testid="dance-guide" aria-live="off">
@@ -473,6 +516,12 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
                 <Switch checked={prefs.video} onChange={(video) => updateDance({ video })} label={t('dance.video')} description={t('dance.video.desc')} testId="dance-video-toggle" />
               ) : null}
               {character}
+              {videoOn && videoCandidate ? null : (
+                <div className="flex flex-col gap-1.5">
+                  <span className="text-sm font-medium text-muted">{t('dance.crew')}</span>
+                  {crewChoice}
+                </div>
+              )}
               <Switch checked={prefs.mirror} onChange={(mirror) => updateDance({ mirror })} label={t('dance.mirror')} description={t('dance.mirror.desc')} testId="dance-mirror" />
               <div className="flex flex-col gap-1.5">
                 <span className="text-sm font-medium text-muted">{t('dance.speed')}</span>

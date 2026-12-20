@@ -23,6 +23,49 @@
     radial-gradient(ellipse 70% 60% at 50% 35%, rgb(var(--gk-color-fg) / 0.16), transparent 70%),
     rgb(var(--gk-color-surface-alt));
 }
+/*
+ * D-108: characters dancing beside the coach. The canvases are transparent, so the crew shares one
+ * background (the coach stage's) and the others stand smaller and further back, behind the coach.
+ */
+.gk-dance-crew {
+  position: relative;
+  isolation: isolate;
+}
+
+.gk-dance-crew > .gk-dance-stage {
+  z-index: 2;
+}
+
+.gk-dance-crew[data-crew='3'] > .gk-dance-stage,
+.gk-dance-crew[data-crew='5'] > .gk-dance-stage {
+  background: transparent;
+}
+
+.gk-dance-crew[data-crew='3']::before,
+.gk-dance-crew[data-crew='5']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background:
+    radial-gradient(ellipse 70% 60% at 50% 35%, rgb(var(--gk-color-fg) / 0.16), transparent 70%),
+    rgb(var(--gk-color-surface-alt));
+}
+
+.gk-dance-backup {
+  position: absolute;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  color: rgb(var(--gk-color-fg));
+  opacity: 0.88;
+  /* Set per character: where its middle stands (--x), and how big it is (--s, 1 = the coach). */
+  top: calc((1 - var(--s)) * 40%);
+  left: calc(var(--x) - var(--s) * 30%);
+  width: calc(var(--s) * 60%);
+  height: calc(var(--s) * 100%);
+}
+
 .gk-dance-canvas {
   position: absolute;
   inset: 0;

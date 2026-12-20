@@ -417,6 +417,8 @@
   "dance.difficulty.mediumDesc": "标志性动作，衔接部分有所简化",
   "dance.difficulty.hardDesc": "原速的全身完整舞蹈",
   "dance.character": "角色",
+  "dance.crew": "一起跳舞的角色",
+  "dance.crew.count": "{count}个",
   "dance.character.idol": "维尔",
   "dance.character.robot": "塔薇",
   "dance.character.ninja": "奥内尔",

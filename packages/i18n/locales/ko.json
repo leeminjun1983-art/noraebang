@@ -430,6 +430,8 @@
   "dance.difficulty.mediumDesc": "특징적인 동작을 살리고 연결 동작은 단순하게",
   "dance.difficulty.hardDesc": "실제 속도의 전신 안무",
   "dance.character": "캐릭터",
+  "dance.crew": "함께 추는 캐릭터",
+  "dance.crew.count": "{count}명",
   "dance.character.idol": "베이르",
   "dance.character.robot": "타비",
   "dance.character.ninja": "오넬",

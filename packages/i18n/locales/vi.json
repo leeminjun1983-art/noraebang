@@ -417,6 +417,8 @@
   "dance.difficulty.mediumDesc": "Các động tác đặc trưng với phần chuyển tiếp đơn giản hơn",
   "dance.difficulty.hardDesc": "Bài nhảy toàn thân theo đúng nhịp độ gốc",
   "dance.character": "Nhân vật",
+  "dance.crew": "Nhân vật cùng nhảy",
+  "dance.crew.count": "{count}",
   "dance.character.idol": "Veyr",
   "dance.character.robot": "Tavi",
   "dance.character.ninja": "Onel",

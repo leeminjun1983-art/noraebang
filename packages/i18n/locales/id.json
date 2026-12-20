@@ -417,6 +417,8 @@
   "dance.difficulty.mediumDesc": "Gerakan khas dengan transisi yang lebih sederhana",
   "dance.difficulty.hardDesc": "Koreografi seluruh tubuh dengan tempo asli",
   "dance.character": "Karakter",
+  "dance.crew": "Karakter yang menari",
+  "dance.crew.count": "{count}",
   "dance.character.idol": "Veyr",
   "dance.character.robot": "Tavi",
   "dance.character.ninja": "Onel",

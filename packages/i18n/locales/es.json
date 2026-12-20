@@ -430,6 +430,8 @@
   "dance.difficulty.mediumDesc": "Pasos característicos con transiciones más sencillas",
   "dance.difficulty.hardDesc": "Coreografía de cuerpo entero al tempo real",
   "dance.character": "Personaje",
+  "dance.crew": "Personajes que bailan",
+  "dance.crew.count": "{count}",
   "dance.character.idol": "Veyr",
   "dance.character.robot": "Tavi",
   "dance.character.ninja": "Onel",

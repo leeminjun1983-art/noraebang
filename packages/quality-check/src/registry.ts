@@ -214,6 +214,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M13-03', '§15', '선택한 캐릭터는 곡이 바뀌어도 유지되고 설정에서 초기화할 수 있다', 'The chosen character persists across songs and can be reset'),
   f('F-M13-04', '§15', '캐릭터를 불러오지 못하면 기본 캐릭터로 대체한다', 'A character that fails to load is replaced by the basic one'),
   f('F-M13-05', '§15, §20', '3D를 쓸 수 없는 기기에서는 간단한 2D 표시로 대체한다', 'Devices without 3D support get a simple 2D view'),
+  f('F-M13-06', '§15', '코치 옆과 뒤에 다른 캐릭터들이 같은 안무를 함께 춘다 (1·3·5명 선택, 기본값 휴대폰 1명·PC·TV 3명) (D-108)', 'Other characters dance the same moves beside and behind the coach (1, 3 or 5 chosen; phones 1, computers and TVs 3 by default) (D-108)'),
 
   // ---- M14 관리자 ------------------------------------------------------------------------
   f('F-M14-01', '§17', '관리자 화면은 인증이 필요하다 (기본 계정 없음, 반복 실패 시 잠금)', 'The dashboard requires authentication (no default account, lock-out on repeated failures)', 'critical', 'security'),

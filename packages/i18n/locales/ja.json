@@ -417,6 +417,8 @@
   "dance.difficulty.mediumDesc": "代表的な動きと、簡略化したつなぎ",
   "dance.difficulty.hardDesc": "実際のテンポで全身の振り付け",
   "dance.character": "キャラクター",
+  "dance.crew": "一緒に踊るキャラクター",
+  "dance.crew.count": "{count}人",
   "dance.character.idol": "ヴェイル",
   "dance.character.robot": "タヴィ",
   "dance.character.ninja": "オネル",

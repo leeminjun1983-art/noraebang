@@ -32,7 +32,12 @@ export interface DancePrefs {
   speed: number;
   /** Show the song's choreography video instead of the coach character (D-095). */
   video: boolean;
+  /** D-108: characters dancing together (the coach and others beside it); null = the device's default. */
+  crew: DanceCrew | null;
 }
+
+export const DANCE_CREWS = [1, 3, 5] as const;
+export type DanceCrew = (typeof DANCE_CREWS)[number];
 
 export interface UserPrefs {
   /** Explicit UI language; null = follow the browser. */
@@ -56,7 +61,7 @@ export const DEFAULT_PREFS: UserPrefs = Object.freeze({
   nickname: '',
   preferredVersion: 'standard',
   lyrics: Object.freeze({ mode: 'both', fontScale: 1, lineHeight: 1.5, bgOpacity: 0.85, highlightColor: null, pronScale: 0.8, target: null }),
-  dance: Object.freeze({ difficulty: 'easy', characterId: null, mirror: true, speed: 1, video: false }),
+  dance: Object.freeze({ difficulty: 'easy', characterId: null, mirror: true, speed: 1, video: false, crew: null }),
 }) as UserPrefs;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -104,6 +109,7 @@ export function sanitizePrefs(raw: unknown): UserPrefs {
       mirror: typeof dance.mirror === 'boolean' ? dance.mirror : d.dance.mirror,
       speed: num(dance.speed, 0.5, 1.25, d.dance.speed),
       video: typeof dance.video === 'boolean' ? dance.video : d.dance.video,
+      crew: (DANCE_CREWS as readonly unknown[]).includes(dance.crew) ? (dance.crew as DanceCrew) : null,
     },
   };
 }

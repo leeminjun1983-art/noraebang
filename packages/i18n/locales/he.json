@@ -417,6 +417,8 @@
   "dance.difficulty.mediumDesc": "התנועות המזוהות עם השיר, עם מעברים פשוטים יותר",
   "dance.difficulty.hardDesc": "ריקוד לכל הגוף בקצב האמיתי",
   "dance.character": "דמות",
+  "dance.crew": "דמויות רוקדות",
+  "dance.crew.count": "{count}",
   "dance.character.idol": "וייר",
   "dance.character.robot": "טאבי",
   "dance.character.ninja": "אונל",

@@ -430,6 +430,8 @@
   "dance.difficulty.mediumDesc": "Узнаваемые движения с упрощёнными переходами",
   "dance.difficulty.hardDesc": "Танец всем телом в настоящем темпе",
   "dance.character": "Персонаж",
+  "dance.crew": "Танцующие персонажи",
+  "dance.crew.count": "{count}",
   "dance.character.idol": "Вейр",
   "dance.character.robot": "Тави",
   "dance.character.ninja": "Онел",

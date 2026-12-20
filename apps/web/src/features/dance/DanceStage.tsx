@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { solvePose, type Pose } from '@gk/dance-coach';
 import { CHARACTER_MODEL_VERSION, CharacterStage, createCanvas2dRenderer, createThreeRenderer, supportsWebGl, type CharacterSpec, type StageEnvironment, type StageNotice } from '@gk/dance-characters';
 import { cn } from '@gk/ui';
@@ -16,7 +16,10 @@ export interface DanceStageProps {
   skinId: string;
   onNotice: (notice: StageNotice) => void;
   label: string;
+  /** D-108: a character dancing beside the coach — decoration only, its name is not read out. */
+  backup?: boolean;
   className?: string;
+  style?: CSSProperties;
 }
 
 /**
@@ -24,7 +27,7 @@ export interface DanceStageProps {
  * fails or is too slow) the same character is painted in 2D (work order §20). The canvas itself
  * is decoration for assistive technology: the move is named in text next to it.
  */
-export function DanceStage({ spec, mirror, prefer3d, frame, skinId, onNotice, label, className }: DanceStageProps) {
+export function DanceStage({ spec, mirror, prefer3d, frame, skinId, onNotice, label, backup = false, className, style }: DanceStageProps) {
   const host = useRef<HTMLDivElement>(null);
   const stage = useRef<CharacterStage | null>(null);
   const [shown, setShown] = useState<{ view: '3d' | '2d'; characterId: string } | null>(null);
@@ -117,10 +120,12 @@ export function DanceStage({ spec, mirror, prefer3d, frame, skinId, onNotice, la
   return (
     <div
       ref={host}
-      role="img"
-      aria-label={label}
-      className={cn('gk-dance-stage', className)}
-      data-testid="dance-stage"
+      role={backup ? undefined : 'img'}
+      aria-label={backup ? undefined : label}
+      aria-hidden={backup ? true : undefined}
+      className={cn(backup ? 'gk-dance-backup' : 'gk-dance-stage', className)}
+      style={style}
+      data-testid={backup ? 'dance-stage-backup' : 'dance-stage'}
       data-renderer={shown?.view ?? 'none'}
       data-character={shown?.characterId ?? ''}
       data-mirror={mirror}

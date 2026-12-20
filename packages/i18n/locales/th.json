@@ -417,6 +417,8 @@
   "dance.difficulty.mediumDesc": "ท่าเด่นของเพลง โดยช่วงเชื่อมท่าเรียบง่ายขึ้น",
   "dance.difficulty.hardDesc": "ท่าเต้นทั้งตัวในจังหวะจริง",
   "dance.character": "ตัวละคร",
+  "dance.crew": "ตัวละครที่เต้นด้วยกัน",
+  "dance.crew.count": "{count} ตัว",
   "dance.character.idol": "เวียร์",
   "dance.character.robot": "ทาวี",
   "dance.character.ninja": "โอเนล",
