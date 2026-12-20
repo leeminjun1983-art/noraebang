@@ -682,6 +682,30 @@ describe('M12 automatic learning: what to learn next (D-102)', () => {
   });
 });
 
+describe('M12 publishing needs a scan score of 95 (D-115)', () => {
+  it('[F-M12-29] a start is checked only for a scan scoring 95 or more; a scan without a score is not published', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    const frames = Array.from({ length: 100 }, (_, i) => ({ ...STANCE, armRaiseL: 20 + i }));
+    const store = async (id: string, quality?: Record<string, number>) => {
+      const document = encodeLearned({ version: 1, fps: LEARNED_FPS, startSec: 0, frames, sourceVideoId: id, ...(quality ? { quality: quality as never } : {}) });
+      expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/${id}`, payload: { document, songVideoIds: ['SCOREsong01'] } })).statusCode).toBe(200);
+    };
+    await store('SCOREgood01', { jitter: 3, switchesPerMin: 0, unclear: 0.05, dropped: 0.02, cutsPerMin: 0 });
+    await store('SCOREshaky1', { jitter: 9, switchesPerMin: 0, unclear: 0.05, dropped: 0.02, cutsPerMin: 0 });
+    await store('SCOREnone01');
+    const confirm = (id: string) => admin({ method: 'PUT', url: `/api/admin/dance/learned/${id}/songs/SCOREsong01`, payload: { timingConfirmed: true } });
+    const shaky = await confirm('SCOREshaky1');
+    expect(shaky.statusCode).toBe(409);
+    expect(shaky.json()).toMatchObject({ error: { code: 'DANCE_SCORE_TOO_LOW', details: { needed: 95 } } });
+    expect((await confirm('SCOREnone01')).statusCode).toBe(409);
+    expect((await confirm('SCOREgood01')).statusCode).toBe(200);
+    // Only the good one is served for the song; the start of the others can still be set.
+    expect(((await s.app.inject({ method: 'GET', url: '/api/dance/learned?videoId=SCOREsong01' })).json() as { sourceVideoId: string }).sourceVideoId).toBe('SCOREgood01');
+    expect((await admin({ method: 'PUT', url: '/api/admin/dance/learned/SCOREshaky1/songs/SCOREsong01', payload: { offsetSec: 1 } })).statusCode).toBe(200);
+  });
+});
+
 describe('M12 scanning a song\'s dance videos one after another (D-114)', () => {
   it('[F-M12-28] the operator gets every dance video of a song, one person dancing first; asked again nothing more is searched', async () => {
     const s = await start();

@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { STANCE, solvePose } from './rig';
+import { landmarksFromRig, type Landmark } from './scoring';
+import { LEARNED_FPS, type LearnedDance, type LearnedQuality } from './learned';
+import { PROBE_LIMITS, PUBLISH_SCORE, dancerHeight, learnedScore, probeVerdict, scoreOf, type ProbeSample } from './quality';
+
+/** One dancer standing, `scale` of the picture's height tall (landmarksFromRig: scale × body height). */
+const dancer = (scale = 0.6): Landmark[] => landmarksFromRig(solvePose(STANCE), { aspect: 16 / 9, scale, floorY: 0.9 });
+const samples = (count: number, make: (i: number) => Partial<ProbeSample>): ProbeSample[] =>
+  Array.from({ length: count }, (_, i) => ({ people: 1, landmarks: dancer(), cut: false, ...make(i) }));
+
+describe('D-115 probe: one person, the whole body, a good size, no cuts [F-M12-29]', () => {
+  it('passes a video of one person dancing in full view', () => {
+    const result = probeVerdict(samples(36, () => ({})));
+    expect(result).toMatchObject({ ok: true, reason: null, pictures: 36, solo: 1, body: 1, wrists: 1, sized: 1, cuts: 0 });
+  });
+
+  it('measures the dancer from the head to the feet', () => {
+    const height = dancerHeight(dancer(0.6))!;
+    expect(height).toBeGreaterThan(0.5);
+    expect(height).toBeLessThan(0.65);
+  });
+
+  it('a group, a hidden body, a dancer too small or too large, a camera cut or nobody fails, with the reason', () => {
+    expect(probeVerdict(samples(36, (i) => ({ people: i % 5 === 0 ? 3 : 1 }))).reason).toBe('not_solo');
+    const noFeet = dancer().map((p, i) => (i === 27 || i === 28 ? { ...p, visibility: 0.1 } : p));
+    expect(probeVerdict(samples(36, (i) => (i % 5 === 0 ? { landmarks: noFeet } : {}))).reason).toBe('body_hidden');
+    expect(probeVerdict(samples(36, () => ({ landmarks: dancer(0.2) }))).reason).toBe('dancer_size');
+    expect(probeVerdict(samples(36, () => ({ landmarks: dancer(0.95) }))).reason).toBe('dancer_size');
+    expect(probeVerdict(samples(36, (i) => ({ cut: i === 20 }))).reason).toBe('camera_cuts');
+    expect(probeVerdict(samples(36, () => ({ people: 0, landmarks: null }))).reason).toBe('no_dancer');
+    expect(probeVerdict([]).reason).toBe('no_dancer');
+  });
+
+  it('allows a few pictures off: the limits are shares', () => {
+    expect(PROBE_LIMITS.solo).toBeLessThan(1);
+    // 3 of 36 pictures show another person: still solo (over 90%).
+    expect(probeVerdict(samples(36, (i) => ({ people: i < 3 ? 2 : 1 }))).ok).toBe(true);
+  });
+});
+
+describe('D-115 scan score 0–100, published from 95 [F-M12-29]', () => {
+  const clean: LearnedQuality = { jitter: 3, switchesPerMin: 0, unclear: 0.05, dropped: 0.02, cutsPerMin: 0 };
+  const dance = (seen: number, quality?: LearnedQuality): LearnedDance => ({
+    version: 1,
+    fps: LEARNED_FPS,
+    startSec: 0,
+    sourceVideoId: 'SCOREdance1',
+    frames: Array.from({ length: 100 }, (_, i) => (i < seen ? STANCE : null)),
+    ...(quality ? { quality } : {}),
+  });
+
+  it('a clean scan of a dancer seen all the time scores 100; the parts add up to it', () => {
+    const result = learnedScore(dance(100, clean))!;
+    expect(result.score).toBe(100);
+    expect(result.parts).toEqual({ coverage: 40, fit: 25, steady: 20, stable: 15 });
+  });
+
+  it('each part costs points: a little is still published, more is not', () => {
+    expect(scoreOf(0.98, { ...clean, jitter: 4 })!.score).toBeGreaterThanOrEqual(PUBLISH_SCORE);
+    expect(scoreOf(0.9, clean)!.score).toBeLessThan(PUBLISH_SCORE);
+    expect(scoreOf(1, { ...clean, jitter: 8 })!.score).toBeLessThan(PUBLISH_SCORE);
+    expect(scoreOf(1, { ...clean, cutsPerMin: 3 })!.score).toBeLessThan(PUBLISH_SCORE);
+    expect(scoreOf(1, { ...clean, unclear: 0.4, dropped: 0.2 })!.score).toBe(75);
+  });
+
+  it('at the limits automatic learning used before (D-105) every part is empty', () => {
+    expect(scoreOf(0.8, { jitter: 12, switchesPerMin: 6, unclear: 0.4, dropped: 0.2, cutsPerMin: 3 })!.score).toBe(0);
+  });
+
+  it('a scan made before quality was measured has no score', () => {
+    expect(learnedScore(dance(100))).toBeNull();
+    // Nor one from before every figure was measured (a missing figure would count as perfect).
+    expect(scoreOf(1, { jitter: 3, switchesPerMin: 0, unclear: 0.05 })).toBeNull();
+    expect(scoreOf(1, { ...clean, jitter: Number.NaN })).toBeNull();
+  });
+});

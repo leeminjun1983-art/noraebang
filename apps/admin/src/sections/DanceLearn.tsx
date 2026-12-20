@@ -1,13 +1,12 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { DIFFICULTIES, cleanLearned, decodeLearned, encodeLearned, learnedCoverage, learnedPose, type Difficulty, type LearnedDance } from '@gk/dance-coach';
+import { DIFFICULTIES, PUBLISH_SCORE, cleanLearned, learnedScore, decodeLearned, encodeLearned, learnedCoverage, learnedPose, type Difficulty, type LearnedDance } from '@gk/dance-coach';
 import { isAppError, parseYouTubeVideoId } from '@gk/shared-types';
 import { Badge, Button, Notice, cn } from '@gk/ui';
 import { TextInput } from '@/components/fields';
 import { API_BASE, adminApi } from '@/lib/api';
 import { runAutoLearning, type AutoStatus } from '@/lib/learn/auto';
-import { AUTO_KEEP_COVERAGE } from '@/lib/learn/choose';
 import { drawPose } from '@/lib/learn/draw';
 import { LearnSession } from '@/lib/learn/session';
 import type { Candidate, DanceChannel, InboxIntake, InboxItem, LearnAttempt, LearnedSummary, LearnProgress, LearnQueue, ListingCheck, SongLinkView, SongMatch } from '@/lib/learn/types';
@@ -15,7 +14,7 @@ import { useAdminLang, useTx } from '@/lib/tx';
 import { InboxAdd } from './dance/InboxAdd';
 import { InboxNoSong } from './dance/InboxNoSong';
 import { LearnedList, isPublished } from './dance/LearnedList';
-import { qualityText, reasonText } from './dance/texts';
+import { qualityText, reasonText, scoreText } from './dance/texts';
 
 /** The tabs of the dance coach screen: add videos, pending review, done, settings. */
 export type DanceTab = 'add' | 'pending' | 'done' | 'settings';
@@ -560,8 +559,8 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
             <h3 id="learn-auto-title" className="font-display text-lg font-bold">{tx('자동 익히기', 'Automatic learning')}</h3>
             <p className="text-sm text-muted">
               {tx(
-                `넣기 탭에서 붙여 넣은 영상과 등록한 채널의 영상을 차례로 익힙니다. 댄서가 ${AUTO_KEEP_COVERAGE * 100}% 이상 보인 영상은 저장해 아래 "시간 맞춤 필요"로 보내고, 나머지는 "확인 필요"에 남깁니다. 노트북을 다시 켰다면 다시 시작을 누르면 이어서 합니다. 이 탭을 화면에 띄워 두세요.`,
-                `Learns the pasted videos and those of the registered channels one after another. Videos where the dancer was seen at least ${AUTO_KEEP_COVERAGE * 100}% of the time are saved and wait under "Start to check" below; the rest wait under "To check". After restarting the laptop, press start again to carry on. Keep this tab on screen.`,
+                `넣기 탭에서 붙여 넣은 영상과 등록한 채널의 영상을 차례로 익힙니다. 먼저 몇 군데를 미리 보고 1인 영상(몸 전체가 보이고, 크기가 알맞고, 화면 전환 없음)만 스캔합니다. 품질 ${PUBLISH_SCORE}점 이상이면 저장해 아래 "시간 맞춤 필요"로 보내고, 나머지는 이유와 함께 "확인 필요"에 남깁니다. 노트북을 다시 켰다면 다시 시작을 누르면 이어서 합니다. 이 탭을 화면에 띄워 두세요.`,
+                `Learns the pasted videos and those of the registered channels one after another. A few stretches are looked at first and only one person dancing (whole body in view, a good size, no cuts) is scanned. Scans scoring ${PUBLISH_SCORE} or more are saved and wait under "Start to check" below; the rest wait under "To check" with the reason. After restarting the laptop, press start again to carry on. Keep this tab on screen.`,
               )}
             </p>
             <div className="flex flex-wrap items-center gap-2">
@@ -689,6 +688,7 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
               <span className="text-sm" data-testid="learn-result" data-coverage={coverage}>
                 {tx(`${Math.round(result.frames.length / result.fps)}초 분량, 댄서가 보인 비율 ${coverage}%`, `${Math.round(result.frames.length / result.fps)} s, dancer seen ${coverage}% of the time`)}
                 {result.quality ? ` · ${qualityText(tx, result.quality)}` : ''}
+                {` · ${scoreText(tx, learnedScore(result)?.score ?? null)}`}
               </span>
             ) : null}
           </div>

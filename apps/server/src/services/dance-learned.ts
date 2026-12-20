@@ -1,4 +1,4 @@
-import { decodeLearned, encodeLearned, learnedCoverage, LEARNED_LIMITS, readLearnedQuality, type LearnedQuality, type StoredLearnedDance } from '@gk/dance-coach';
+import { PUBLISH_SCORE, decodeLearned, encodeLearned, learnedCoverage, learnedScore, LEARNED_LIMITS, readLearnedQuality, type LearnedQuality, type StoredLearnedDance } from '@gk/dance-coach';
 import { danceTitleWords, parseSongInfo, scoreSongMatch, toVideo, type NameAliases, type RawVideo } from '@gk/search';
 import { AppError, isVideoId, type Video } from '@gk/shared-types';
 import type { Db } from '../db';
@@ -140,6 +140,13 @@ export class LearnedLibrary {
    * and/or whether the operator checked it (D-113: only checked links are shown to visitors).
    */
   async setLink(danceVideoId: string, songVideoId: string, change: { offsetSec?: number; timingConfirmed?: boolean }): Promise<boolean> {
+    // D-115: only a scan scoring PUBLISH_SCORE or more is published after one video.
+    if (change.timingConfirmed === true) {
+      const score = await this.score(danceVideoId);
+      if (score !== 'missing' && (score === null || score < PUBLISH_SCORE)) {
+        throw invalid('DANCE_SCORE_TOO_LOW', `The scan scored ${score ?? 'nothing'}; ${PUBLISH_SCORE} is needed to publish it`, 409, { score, needed: PUBLISH_SCORE });
+      }
+    }
     const value = change.offsetSec === undefined ? null : Math.round(Math.max(-LINK_OFFSET_MAX, Math.min(LINK_OFFSET_MAX, change.offsetSec)) * 10) / 10;
     const rows = await this.db.query(
       // A changed start that was not checked with it is no longer checked (it was not seen yet).
@@ -151,6 +158,14 @@ export class LearnedLibrary {
       [danceVideoId, songVideoId, value, change.timingConfirmed ?? null],
     );
     return rows.length > 0;
+  }
+
+  /** D-115: the score of a stored scan (null: not measured; 'missing': nothing stored). */
+  async score(danceVideoId: string): Promise<number | null | 'missing'> {
+    const rows = await this.db.query<{ data: unknown }>('SELECT data FROM learned_choreography WHERE dance_video_id = $1', [danceVideoId]);
+    if (!rows[0]) return 'missing';
+    const dance = decodeLearned(rows[0].data);
+    return dance ? (learnedScore(dance)?.score ?? null) : null;
   }
 
   /**

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { learnedQualityOk } from '@gk/dance-coach';
+import { PUBLISH_SCORE, scoreOf } from '@gk/dance-coach';
 import { parseYouTubeVideoId } from '@gk/shared-types';
 import { Badge, Button } from '@gk/ui';
 import { ConfirmButton } from '@/components/fields';
@@ -9,7 +9,7 @@ import { adminApi } from '@/lib/api';
 import type { LearnedSummary, ListingCheck, SongLinkView } from '@/lib/learn/types';
 import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
 import { Pager, pageOf } from './Pager';
-import { LISTING_REASONS, VERSION_NAMES, qualityText } from './texts';
+import { LISTING_REASONS, VERSION_NAMES, qualityText, scoreText } from './texts';
 
 /** D-113: shown to visitors once one of its noraebang songs has its start checked. */
 export const isPublished = (links: readonly SongLinkView[] | undefined): boolean => (links ?? []).some((link) => link.timingConfirmed === true);
@@ -90,6 +90,7 @@ export function LearnedList({ list, links, listing, onShow, onShowWithSong, onCh
         {shown.map((item) => {
           const itemLinks = links[item.danceVideoId] ?? [];
           const expanded = open === item.danceVideoId;
+          const score = scoreOf(item.coverage, item.quality)?.score ?? null;
           const panelId = `learn-item-${item.danceVideoId}`;
           return (
             <li key={item.danceVideoId} className={expanded ? 'bg-surface-alt' : ''} data-testid="learn-item" data-video-id={item.danceVideoId} data-open={expanded}>
@@ -105,9 +106,10 @@ export function LearnedList({ list, links, listing, onShow, onShowWithSong, onCh
                   {item.title || item.danceVideoId}
                 </span>
                 <Badge tone={item.coverage >= 0.8 ? 'success' : 'warning'}>{tx(`보임 ${Math.round(item.coverage * 100)}%`, `seen ${Math.round(item.coverage * 100)}%`)}</Badge>
-                <span data-testid="learn-item-quality" data-ok={item.quality ? learnedQualityOk(item.quality) : ''}>
-                  <Badge tone={!item.quality ? 'neutral' : learnedQualityOk(item.quality) ? 'success' : 'warning'}>
-                    {!item.quality ? tx('품질 측정 전', 'Not measured') : learnedQualityOk(item.quality) ? tx('품질 기준 통과', 'Quality OK') : tx('품질 기준 미달', 'Below quality limits')}
+                {/* D-115: the scan's score; 95 or more is published on one video ("영상 1개"). */}
+                <span data-testid="learn-item-quality" data-score={score ?? ''} data-ok={score === null ? '' : score >= PUBLISH_SCORE}>
+                  <Badge tone={score === null ? 'neutral' : score >= PUBLISH_SCORE ? 'success' : 'warning'}>
+                    {score === null ? tx('품질 측정 전', 'Not measured') : score >= PUBLISH_SCORE ? tx(`${score}점 · 영상 1개`, `${score} · one video`) : tx(`${score}점 · 공개 불가`, `${score} · not publishable`)}
                   </Badge>
                 </span>
                 <span className="text-sm text-muted">{tx(`연결 ${itemLinks.length}곡`, `${itemLinks.length} linked`)}</span>
@@ -119,6 +121,7 @@ export function LearnedList({ list, links, listing, onShow, onShowWithSong, onCh
                     <span className="font-mono">{item.danceVideoId}</span> · {Math.round(item.seconds)}
                     {tx('초', ' s')} · {item.quality ? qualityText(tx, item.quality) : tx('품질 측정 전(D-105 이전)', 'Quality not measured (before D-105)')}
                   </p>
+                  <p data-testid="learn-item-score">{scoreText(tx, score)}</p>
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="secondary" onClick={() => onShow(item)} data-testid="learn-show">
                       {tx('영상과 함께 보기', 'Watch with the video')}
@@ -148,7 +151,7 @@ export function LearnedList({ list, links, listing, onShow, onShowWithSong, onCh
                               <span translate="no">{link.title || link.songVideoId}</span> <span className="font-mono text-muted">{link.songVideoId}</span> ·{' '}
                               <span className="text-muted">{link.auto ? tx('자동 익히기', 'automatic') : tx('운영자 확인', 'confirmed')}</span>
                             </span>
-                            <LinkOffset danceVideoId={item.danceVideoId} link={link} onSaved={onChanged} onCheck={(offsetSec) => onShowWithSong(item, link.songVideoId, offsetSec)} />
+                            <LinkOffset danceVideoId={item.danceVideoId} link={link} publishable={score !== null && score >= PUBLISH_SCORE} onSaved={onChanged} onCheck={(offsetSec) => onShowWithSong(item, link.songVideoId, offsetSec)} />
                             <ConfirmButton
                               label={tx('연결 끊기', 'Unlink')}
                               confirmLabel={tx('정말 끊기', 'Really unlink')}
@@ -211,11 +214,14 @@ export function LearnedList({ list, links, listing, onShow, onShowWithSong, onCh
 function LinkOffset({
   danceVideoId,
   link,
+  publishable,
   onSaved,
   onCheck,
 }: {
   danceVideoId: string;
   link: { songVideoId: string; offsetSec?: number; timingConfirmed?: boolean };
+  /** D-115: the scan scored 95 or more (a checked start of a lower one is refused). */
+  publishable: boolean;
   onSaved: () => Promise<void>;
   onCheck: (offsetSec: number) => void;
 }) {
@@ -259,7 +265,8 @@ function LinkOffset({
         size="sm"
         variant={link.timingConfirmed ? 'ghost' : 'primary'}
         aria-pressed={link.timingConfirmed === true}
-        disabled={!valid}
+        disabled={!valid || (!publishable && !link.timingConfirmed)}
+        title={publishable ? undefined : tx(`품질 ${PUBLISH_SCORE}점 미만이라 공개할 수 없습니다`, `Under ${PUBLISH_SCORE}, it cannot be published`)}
         onClick={async () => {
           const confirmed = !link.timingConfirmed;
           await adminApi(`/dance/learned/${danceVideoId}/songs/${link.songVideoId}`, { method: 'PUT', body: confirmed ? { offsetSec: value, timingConfirmed: true } : { timingConfirmed: false } });

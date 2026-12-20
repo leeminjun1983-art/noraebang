@@ -1,0 +1,140 @@
+import { LM, type Landmark } from './scoring';
+import { learnedCoverage, type LearnedDance, type LearnedQuality } from './learned';
+
+/**
+ * D-115 — is a dance video worth scanning, and how good was the scan.
+ *
+ * The probe looks at a few short stretches of a dance video before the whole of it is scanned:
+ * one person, the whole body in the picture, not too small or too large, and no camera cuts.
+ * The score (0–100) says how sure the learned moves are; only a scan of 95 or more is published
+ * after one video (the user's bar, "영상 1개"). All limits are first values, to be tuned on real
+ * videos on the operator's laptop (step 5 of the plan).
+ */
+
+// ---- The probe --------------------------------------------------------------------------------
+
+/** Where the probe looks: six stretches of two seconds, read three times a second. */
+export const PROBE_WINDOWS = [0.1, 0.25, 0.4, 0.55, 0.7, 0.85] as const;
+export const PROBE_WINDOW_SEC = 2;
+export const PROBE_FPS = 3;
+
+export const PROBE_LIMITS = {
+  /** Share of the pictures with exactly one person clearly seen. */
+  solo: 0.9,
+  /** Share of the pictures in which shoulders, hips, knees and ankles are seen ... */
+  body: 0.9,
+  /** ... and the wrists (they are hidden more often, behind the body). */
+  wrists: 0.8,
+  /** The dancer's height (head to ankles) as a share of the picture's height ... */
+  minHeight: 0.35,
+  maxHeight: 0.85,
+  /** ... in this share of the pictures. */
+  sized: 0.9,
+  /** Camera cuts allowed in what was looked at. */
+  cuts: 0,
+} as const;
+
+/** What the probe saw in one picture. */
+export interface ProbeSample {
+  /** People clearly seen. */
+  people: number;
+  /** The joints of the one person (or the largest one), when someone was seen. */
+  landmarks: readonly Landmark[] | null;
+  /** The camera cut to another shot at this picture. */
+  cut: boolean;
+}
+
+export type ProbeReason = 'no_dancer' | 'not_solo' | 'body_hidden' | 'dancer_size' | 'camera_cuts';
+
+export interface ProbeResult {
+  ok: boolean;
+  /** The first rule broken, in the order above (null when every rule is kept). */
+  reason: ProbeReason | null;
+  pictures: number;
+  solo: number;
+  body: number;
+  wrists: number;
+  sized: number;
+  cuts: number;
+}
+
+const SEEN = 0.5;
+const BODY = [LM.shoulderL, LM.shoulderR, LM.hipL, LM.hipR, LM.kneeL, LM.kneeR, LM.ankleL, LM.ankleR];
+const seen = (points: readonly Landmark[], index: number) => (points[index]?.visibility ?? 0) >= SEEN;
+
+/** The dancer's height in the picture: from the nose (a little above for the head) to the lower ankle. */
+export function dancerHeight(points: readonly Landmark[]): number | null {
+  const nose = points[LM.nose];
+  const ankles = [points[LM.ankleL], points[LM.ankleR]].filter((p): p is Landmark => !!p && p.visibility >= SEEN);
+  if (!nose || nose.visibility < SEEN || ankles.length === 0) return null;
+  const foot = Math.max(...ankles.map((p) => p.y));
+  // The top of the head is about a tenth of the body above the nose.
+  return (foot - nose.y) * 1.1;
+}
+
+export function probeVerdict(samples: readonly ProbeSample[]): ProbeResult {
+  const n = samples.length;
+  const share = (count: number) => (n ? count / n : 0);
+  const solo = share(samples.filter((s) => s.people === 1).length);
+  const withBody = samples.filter((s) => s.landmarks && BODY.every((i) => seen(s.landmarks!, i)));
+  const body = share(withBody.length);
+  const wrists = share(samples.filter((s) => s.landmarks && seen(s.landmarks, LM.wristL) && seen(s.landmarks, LM.wristR)).length);
+  const sized = share(
+    samples.filter((s) => {
+      const height = s.landmarks ? dancerHeight(s.landmarks) : null;
+      return height !== null && height >= PROBE_LIMITS.minHeight && height <= PROBE_LIMITS.maxHeight;
+    }).length,
+  );
+  const cuts = samples.filter((s) => s.cut).length;
+  const round = (value: number) => Math.round(value * 1000) / 1000;
+  let reason: ProbeReason | null = null;
+  if (n === 0 || samples.every((s) => s.people === 0)) reason = 'no_dancer';
+  else if (solo < PROBE_LIMITS.solo) reason = 'not_solo';
+  else if (body < PROBE_LIMITS.body || wrists < PROBE_LIMITS.wrists) reason = 'body_hidden';
+  else if (sized < PROBE_LIMITS.sized) reason = 'dancer_size';
+  else if (cuts > PROBE_LIMITS.cuts) reason = 'camera_cuts';
+  return { ok: reason === null, reason, pictures: n, solo: round(solo), body: round(body), wrists: round(wrists), sized: round(sized), cuts };
+}
+
+// ---- The score ----------------------------------------------------------------------------------
+
+/** A scan with at least this score is published after one video ("영상 1개"). */
+export const PUBLISH_SCORE = 95;
+
+/** 0 at `bad`, 1 at `good` (either way round), straight in between. */
+const ramp = (value: number, bad: number, good: number): number => Math.min(1, Math.max(0, (value - bad) / (good - bad)));
+
+export interface ScoreParts {
+  /** The dancer seen (40): share of the frames. */
+  coverage: number;
+  /** The joints read surely (25): joints hard to see and readings dropped as misreadings. */
+  fit: number;
+  /** Steady over time (20): back-and-forth of the arms and legs between frames. */
+  steady: number;
+  /** One person, one camera (15): the followed dancer changing and camera cuts. */
+  stable: number;
+}
+
+/**
+ * How sure the learned moves are, 0–100 (null when the scan was made before its quality was
+ * measured). Each part is full at the "good" value and empty at the limit automatic learning
+ * already used (D-105), so 95 needs every part near good.
+ */
+export function learnedScore(dance: Pick<LearnedDance, 'frames' | 'quality'>): { score: number; parts: ScoreParts } | null {
+  return scoreOf(learnedCoverage(dance as LearnedDance), dance.quality);
+}
+
+/** The same score from the stored figures (the admin list has coverage and quality, not the frames). */
+export function scoreOf(coverage: number, quality: LearnedQuality | null | undefined): { score: number; parts: ScoreParts } | null {
+  // Scans from before every figure was measured (D-106, D-109) are not scored: a missing figure would count as perfect.
+  if (!quality || quality.dropped === undefined || quality.cutsPerMin === undefined) return null;
+  if (![coverage, quality.jitter, quality.switchesPerMin, quality.unclear, quality.dropped, quality.cutsPerMin].every(Number.isFinite)) return null;
+  const parts: ScoreParts = {
+    coverage: 40 * ramp(coverage, 0.8, 0.98),
+    fit: 25 * (0.5 * ramp(quality.unclear, 0.4, 0.05) + 0.5 * ramp(quality.dropped ?? 0, 0.2, 0.02)),
+    steady: 20 * ramp(quality.jitter, 12, 3),
+    stable: 15 * (0.5 * ramp(quality.switchesPerMin, 6, 0) + 0.5 * ramp(quality.cutsPerMin ?? 0, 3, 0)),
+  };
+  const score = Math.round(parts.coverage + parts.fit + parts.steady + parts.stable);
+  return { score, parts };
+}
