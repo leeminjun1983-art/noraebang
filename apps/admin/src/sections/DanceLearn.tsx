@@ -10,7 +10,7 @@ import { runAutoLearning, type AutoStatus } from '@/lib/learn/auto';
 import { AUTO_KEEP_COVERAGE } from '@/lib/learn/choose';
 import { drawPose } from '@/lib/learn/draw';
 import { LearnSession } from '@/lib/learn/session';
-import type { Candidate, DanceChannel, InboxItem, LearnAttempt, LearnedSummary, LearnProgress, LearnQueue, ListingCheck, SongLinkView, SongMatch } from '@/lib/learn/types';
+import type { Candidate, DanceChannel, InboxIntake, InboxItem, LearnAttempt, LearnedSummary, LearnProgress, LearnQueue, ListingCheck, SongLinkView, SongMatch } from '@/lib/learn/types';
 import { useAdminLang, useTx } from '@/lib/tx';
 import { InboxAdd } from './dance/InboxAdd';
 import { InboxNoSong } from './dance/InboxNoSong';
@@ -37,6 +37,8 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
   const [songMatch, setSongMatch] = useState<{ danceVideoId: string; state: 'loading' | 'done' | 'failed'; title: string; songs: SongMatch[] } | null>(null);
   const [chosenSong, setChosenSong] = useState<SongMatch | null>(null);
   const [message, setMessage] = useState<{ tone: 'info' | 'warning' | 'danger' | 'success'; text: string } | null>(null);
+  const messageRef = useRef(message);
+  messageRef.current = message;
   const [shared, setShared] = useState(false);
   const [phase, setPhase] = useState<Phase>('idle');
   const [progress, setProgress] = useState<LearnProgress>({ seconds: 0, frames: 0, people: 0, rate: 1, hidden: false });
@@ -51,8 +53,7 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
   const [inbox, setInbox] = useState<{ items: InboxItem[]; channels: DanceChannel[] } | null>(null);
   // D-114: the scan fills the screen while it runs, and goes on with the song's other dance videos.
   const [wide, setWide] = useState(false);
-  const [nextOfSong, setNextOfSong] = useState(true);
-  const scannedOfSong = useRef(new Set<string>());
+  const [followChannel, setFollowChannel] = useState(true);
   const operatorStopped = useRef(false);
   const [auto, setAuto] = useState<AutoStatus>({ running: false, kept: 0, review: 0, current: '', note: '', dancers: null });
   const autoOn = useRef(false);
@@ -179,26 +180,28 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
 
   const report = { progress: setProgress, pose: (pose: Parameters<typeof drawPose>[1]) => drawPose(preview.current, pose) };
 
-  // D-114: what was scanned is saved at once; then the song's next dance video is scanned when asked.
-  // `next`: the song's next dance video, scanned for the same song as the one before it.
-  const startLearning = async (id: string | null = danceId, next = false) => {
-    if (!id || !learning.shared) return;
-    if (!next) {
-      // The dance videos found for the song so far belong to this run (another song picked meanwhile does not change it).
-      runRef.current = { song: songMatch?.danceVideoId === id ? chosenSong : null, songVideoId, options: candidates.length > 0 ? candidates : null };
-      scannedOfSong.current = new Set();
-      operatorStopped.current = false;
+  // D-114: what was scanned is saved at once. Then, when asked, the channel of that video is read
+  // (a channel of one person dancing has many more song choreographies) and the automatic learning
+  // goes on with its dance videos, one after another.
+  const startLearning = async (id: string | null = danceId) => {
+    if (!id || !learning.shared || scanning.current) return;
+    scanning.current = true;
+    try {
+      await scanOne(id);
+    } finally {
+      scanning.current = false;
     }
+  };
+  const scanning = useRef(false);
+
+  const scanOne = async (id: string) => {
+    runRef.current = { song: songMatch?.danceVideoId === id ? chosenSong : null, songVideoId };
+    operatorStopped.current = false;
     setMessage(null);
     setResult(null);
-    if (!(await loadEngine())) return;
+    if (!(await loadEngine()) || operatorStopped.current || !learning.shared) return;
     setPhase('learning');
     setWide(true);
-    if (operatorStopped.current) {
-      setPhase('idle');
-      return;
-    }
-    scannedOfSong.current.add(id);
     const outcome = await learning.learnVideo(id, report);
     if (outcome.kind === 'done' && outcome.dance) {
       setResult(outcome.dance);
@@ -212,39 +215,44 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
     }
     // The operator stopped (or stopped sharing): nothing more is scanned.
     if (outcome.kind === 'stopped' || operatorStopped.current || !learning.shared) return;
-    if (nextOfSongRef.current) await scanNextOfSong();
+    if (followChannelRef.current) await scanChannelOf(id);
   };
 
-  const nextOfSongRef = useRef(nextOfSong);
-  nextOfSongRef.current = nextOfSong;
+  const followChannelRef = useRef(followChannel);
+  followChannelRef.current = followChannel;
   const candidatesRef = useRef(candidates);
   candidatesRef.current = candidates;
   const listRef = useRef(list);
   listRef.current = list;
   const songMatchRef = useRef(songMatch);
   songMatchRef.current = songMatch;
-  /** The song being scanned: what the operator chose when the scan began (kept for its next videos). */
-  const runRef = useRef<{ song: SongMatch | null; songVideoId: string | null; options: Candidate[] | null }>({ song: null, songVideoId: null, options: null });
+  /** The song being scanned: what the operator chose when the scan began. */
+  const runRef = useRef<{ song: SongMatch | null; songVideoId: string | null }>({ song: null, songVideoId: null });
 
-  /** D-114: scans the next dance video of the same song that was neither learned nor scanned now. */
-  const scanNextOfSong = async () => {
-    let options = runRef.current.options;
-    if (!options) {
-      options = await findDanceVideo();
-      runRef.current = { ...runRef.current, options };
-    }
-    if (operatorStopped.current || !nextOfSongRef.current) return;
-    const learnedIds = new Set((listRef.current ?? []).map((item) => item.danceVideoId));
-    const next = options.find((option) => !learnedIds.has(option.videoId) && !scannedOfSong.current.has(option.videoId));
-    if (!next) {
-      setMessage((current) => ({
-        tone: current?.tone === 'danger' ? 'danger' : 'success',
-        text: `${current?.text ? `${current.text} ` : ''}${tx('이 곡의 안무 영상은 다 스캔했습니다.', 'Every dance video of this song has been scanned.')}`,
-      }));
+  /** D-114: registers the channel of a dance video (all its videos are read and matched to songs) and scans them. */
+  const scanChannelOf = async (danceVideoId: string) => {
+    const before = messageRef.current?.text ?? '';
+    try {
+      const added = await adminApi<{ channel: DanceChannel; intake: InboxIntake }>('/dance/channels', { method: 'POST', body: { channel: `https://www.youtube.com/watch?v=${danceVideoId}` } });
+      const name = added.channel.title || added.channel.channelId;
+      setMessage({
+        tone: 'success',
+        text: `${before ? `${before} ` : ''}${tx(
+          `채널 '${name}'의 영상을 조회했습니다: 새로 넣음 ${added.intake.added}개, 곡 찾음 ${added.intake.ready}개, 곡 확인 필요 ${added.intake.noSong}개, 제외 ${added.intake.skipped}개. 곡을 찾은 안무 영상을 이어서 스캔합니다.`,
+          `Read the videos of the channel '${name}': ${added.intake.added} added, song found ${added.intake.ready}, song to pick ${added.intake.noSong}, left out ${added.intake.skipped}. The dance videos with their song found are scanned next.`,
+        )}`,
+      });
+    } catch (error) {
+      setMessage({
+        tone: 'warning',
+        text: `${before ? `${before} ` : ''}${tx('이 영상의 채널을 조회하지 못했습니다', 'The channel of this video could not be read')}: ${isAppError(error) ? error.message : String(error)}`,
+      });
       return;
     }
-    setDanceInput(next.videoId);
-    await startLearning(next.videoId, true);
+    if (operatorStopped.current || !followChannelRef.current || !learning.shared) return;
+    await reloadAuto();
+    if (operatorStopped.current || !followChannelRef.current || !learning.shared) return;
+    await runAuto(true);
   };
 
   // ---- Automatic learning (D-102) ----------------------------------------------------------
@@ -266,13 +274,16 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
     }
   };
 
-  const runAuto = async () => {
-    setMessage(null);
+  /** `keepMessage`: what was said before (a channel just read) stays on screen. */
+  const runAuto = async (keepMessage = false) => {
+    if (autoOn.current) return;
+    if (!keepMessage) setMessage(null);
     if (!learning.shared) await share();
-    if (!learning.shared || !(await loadEngine())) return;
+    if (!learning.shared || !(await loadEngine()) || !learning.shared || autoOn.current) return;
     autoOn.current = true;
     setWide(true);
-    await runAutoLearning(learning, {
+    try {
+      await runAutoLearning(learning, {
       isOn: () => autoOn.current,
       status: setAuto,
       learning: (current) => {
@@ -289,8 +300,10 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
       },
       tx,
     });
-    autoOn.current = false;
-    setWide(false);
+    } finally {
+      autoOn.current = false;
+      setWide(false);
+    }
   };
 
   // D-114: pasting links or registering a channel starts the scan: the tab is shared on the press
@@ -655,8 +668,8 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
                   </Button>
                 ) : null}
                 <label className="flex min-h-11 items-center gap-2 text-sm">
-                  <input type="checkbox" className="size-5" checked={nextOfSong} onChange={(event) => setNextOfSong(event.target.checked)} data-testid="learn-next-of-song" />
-                  {tx('끝나면 같은 곡의 다른 안무 영상도 이어서 스캔', 'Then scan the other dance videos of the same song')}
+                  <input type="checkbox" className="size-5" checked={followChannel} onChange={(event) => setFollowChannel(event.target.checked)} data-testid="learn-follow-channel" />
+                  {tx('끝나면 이 영상 채널의 다른 안무 영상도 조회해 이어서 스캔', "Then read this video's channel and scan its other dance videos")}
                 </label>
               </>
             ) : null}

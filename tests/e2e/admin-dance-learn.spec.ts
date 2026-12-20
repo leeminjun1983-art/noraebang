@@ -86,7 +86,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await learn.getByTestId('learn-dance').fill(DANCE);
     await expect(learn.getByTestId('learn-start')).toBeDisabled();
     // D-114: only this video (the song's other dance videos are scanned in another test).
-    await learn.getByTestId('learn-next-of-song').uncheck();
+    await learn.getByTestId('learn-follow-channel').uncheck();
     await learn.getByTestId('learn-share').click();
     await expect(learn.getByTestId('learn-share')).toBeDisabled();
     await learn.getByTestId('learn-start').click();
@@ -177,7 +177,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await learn.getByTestId('dance-tab-add').click();
     await learn.getByTestId('learn-song').fill(SONG);
     await learn.getByTestId('learn-dance').fill(DANCE);
-    await learn.getByTestId('learn-next-of-song').uncheck();
+    await learn.getByTestId('learn-follow-channel').uncheck();
     await learn.getByTestId('learn-share').click();
     await learn.getByTestId('learn-start').click();
     await expect(learn.getByTestId('learn-progress')).toHaveAttribute('data-rate', '0.5', { timeout: 10_000 });
@@ -347,7 +347,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(options.first()).toHaveAttribute('aria-checked', 'true');
     await expect(learn.getByTestId('learn-song')).toHaveValue('LINKsongKY1');
 
-    await learn.getByTestId('learn-next-of-song').uncheck();
+    await learn.getByTestId('learn-follow-channel').uncheck();
     await learn.getByTestId('learn-share').click();
     await learn.getByTestId('learn-start').click();
     await expect(learn.getByTestId('learn-result')).toBeVisible({ timeout: 15_000 });
@@ -362,7 +362,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('a scan is saved automatically and goes on with the song\'s other dance videos (D-114) [F-M12-28]', async ({ page, adminSession, danceAdmin, pageErrors }) => {
+  test('a scan is saved automatically, then the channel of the video is read and its dance videos are scanned (D-114) [F-M12-28]', async ({ page, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     test.setTimeout(90_000);
     await presetFakeYouTube(page, { defaultDuration: 4 });
@@ -370,25 +370,38 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-dance').click();
     const learn = page.getByTestId('dance-learn');
+    // A dance video waits to be learned with its song (the catalogue of this test server is empty, so the operator names it).
     await learn.getByTestId('dance-tab-add').click();
-    await learn.getByTestId('learn-song').fill('fxdancekar1');
-    await learn.getByTestId('learn-find').click();
-    await expect(learn.getByTestId('learn-dance')).not.toHaveValue('');
-    await expect(learn.getByTestId('learn-next-of-song')).toBeChecked();
-    await learn.getByTestId('learn-share').click();
-    await learn.getByTestId('learn-start').click();
-    // Every dance video found for the song is scanned in turn (one does not play) and each one read is saved.
-    await expect(learn.getByTestId('learn-message')).toContainText('Every dance video of this song has been scanned', { timeout: 60_000 });
+    const add = learn.getByTestId('inbox-add');
+    await add.getByTestId('inbox-links').fill('https://youtu.be/fxdancecov1');
+    await add.getByTestId('inbox-links-add').click();
+    await expect(add.getByTestId('inbox-message')).toContainText('1 added');
     await learn.getByTestId('dance-tab-pending').click();
-    const waiting = learn.getByTestId('learn-timing');
-    await expect(waiting.locator('[data-testid="learn-item"][data-video-id="fxdancecov1"]')).toBeVisible();
-    await expect(waiting.locator('[data-testid="learn-item"][data-video-id="fxdancepr01"]')).toBeVisible();
+    const row = learn.locator('[data-testid="inbox-no-song-item"][data-video-id="fxdancecov1"]');
+    await row.getByTestId('inbox-no-song-toggle').click();
+    await row.getByTestId('inbox-song-link').fill('https://youtu.be/LINKsongKY1');
+    await row.getByTestId('inbox-song-link-save').click();
+    await expect(row).toHaveCount(0);
+
+    // One video of a dancer's channel is scanned by hand.
+    await learn.getByTestId('dance-tab-add').click();
+    await learn.getByTestId('learn-song').fill('LINKsongTJ1');
+    await learn.getByTestId('learn-dance').fill('fxminaoth01');
+    await expect(learn.getByTestId('learn-follow-channel')).toBeChecked();
+    await learn.getByTestId('learn-start').click();
+    // Saved at once; its channel is read and the automatic learning goes on with what waits.
+    await expect(learn.getByTestId('learn-message')).toContainText("Read the videos of the channel 'Mina Dance [sample]'", { timeout: 30_000 });
+    await expect(learn.getByTestId('learn-message')).toContainText('Saved automatically');
+    const status = learn.getByTestId('learn-auto-status');
+    await expect(status).toHaveAttribute('data-kept', '1', { timeout: 40_000 });
+    await expect(status).toHaveAttribute('data-running', 'false', { timeout: 40_000 });
+    await expect(learn.getByTestId('inbox-channel-item')).toHaveCount(1);
+    await expect(learn.locator('[data-testid="inbox-channel-item"][data-channel-id="UCfxminadance"]')).toBeVisible();
 
     // Entered again, the video says it was scanned before; scanning it again updates it.
-    await learn.getByTestId('dance-tab-add').click();
-    await learn.getByTestId('learn-dance').fill('fxdancecov1');
+    await learn.getByTestId('learn-dance').fill('fxminaoth01');
     await expect(learn.getByTestId('learn-known')).toContainText('Scanned before');
-    await learn.getByTestId('learn-next-of-song').uncheck();
+    await learn.getByTestId('learn-follow-channel').uncheck();
     await learn.getByTestId('learn-start').click();
     await expect(learn.getByTestId('learn-message')).toContainText('was updated with the new one', { timeout: 20_000 });
     expect(pageErrors).toEqual([]);
