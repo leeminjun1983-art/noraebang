@@ -64,8 +64,9 @@ export const DanceLearnConfigSchema = z.object({
    * D-113: the automatic learning also searches dance videos for the most sung songs. Off: only the
    * videos pasted or uploaded by the registered dance channels are learned (video first).
    * D-117: on by default (the operator asked for one person dancing to be found by itself).
+   * D-128: off by default again (the operator asked for only pasted videos and channels).
    */
-  searchSungSongs: z.boolean().default(true),
+  searchSungSongs: z.boolean().default(false),
   /**
    * D-117: songs the automatic learning looks for one person dancing each day (one search, 100
    * quota units, a song: 50 songs use half of the default daily budget of 10,000 units).

@@ -63,7 +63,7 @@ export class LearnQueueService {
    * videos was learned, and a dance video already learned or tried is not offered again (many
    * noraebang videos share one dance video).
    */
-  async learnQueue(limit = 20, priorityArtists: readonly string[] = [], focus?: LearnFocus): Promise<LearnQueue> {
+  async learnQueue(limit = 20, priorityArtists: readonly string[] = [], focus?: LearnFocus, songs = true): Promise<LearnQueue> {
     // D-118: the operator just put these videos (or channels) in: only they are learned, the
     // videos named first, then the other videos of their channels. Nothing else, nothing searched.
     if (focus) return { items: await this.focused(limit, focus), notLookedUp: [] };
@@ -132,6 +132,9 @@ export class LearnQueueService {
         inbox: true,
       });
     }
+    // D-128: with the song search off (the default), only the pasted videos and the registered
+    // channels' videos are learned: nothing found by searching the sung or priority singers' songs.
+    if (!songs) return { items, notLookedUp: [] };
     const seenVideos = new Set<string>();
     const soloPending = new Set<string>();
     // A song is the same whatever channel sang it: title and singer, without the channel.

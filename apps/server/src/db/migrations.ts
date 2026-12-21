@@ -532,6 +532,15 @@ export const MIGRATIONS: readonly Migration[] = [
       DELETE FROM dance_inbox WHERE status = 'skipped' AND reason IN ('group', 'moving_camera', 'too_long', 'not_dance');
     `,
   },
+  {
+    // D-128: the operator wants only the pasted videos and the registered channels learned: the
+    // search for the sung and priority singers' songs is switched off once (it stays a setting).
+    id: '026_dance_song_search_off',
+    sql: `
+      UPDATE settings SET value = jsonb_set(value, '{searchSungSongs}', 'false'::jsonb), updated_at = now(), updated_by = 'migration'
+       WHERE key = 'dance.learn' AND jsonb_typeof(value) = 'object';
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {
