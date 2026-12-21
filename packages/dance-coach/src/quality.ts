@@ -20,7 +20,7 @@ export const PROBE_WINDOW_SEC = 2;
 export const PROBE_FPS = 3;
 
 export const PROBE_LIMITS = {
-  /** Share of the pictures with exactly one person clearly seen. */
+  /** Share of the pictures with no more than one person clearly seen (D-134). */
   solo: 0.9,
   /** Share of the pictures in which shoulders, hips, knees and ankles are seen ... */
   body: 0.9,
@@ -76,7 +76,9 @@ export function dancerHeight(points: readonly Landmark[]): number | null {
 export function probeVerdict(samples: readonly ProbeSample[]): ProbeResult {
   const n = samples.length;
   const share = (count: number) => (n ? count / n : 0);
-  const solo = share(samples.filter((s) => s.people === 1).length);
+  // D-134: "not one person" means two or more were seen; a picture with nobody in it (a title card,
+  // the dancer out of the picture) counts against the body being seen, not against dancing alone.
+  const solo = share(samples.filter((s) => s.people <= 1).length);
   const withBody = samples.filter((s) => s.landmarks && BODY.every((i) => seen(s.landmarks!, i)));
   const body = share(withBody.length);
   const wrists = share(samples.filter((s) => s.landmarks && seen(s.landmarks, LM.wristL) && seen(s.landmarks, LM.wristR)).length);

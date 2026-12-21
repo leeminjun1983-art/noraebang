@@ -32,6 +32,16 @@ describe('D-115 probe: one person, the whole body, a good size, no cuts [F-M12-2
     expect(probeVerdict([]).reason).toBe('no_dancer');
   });
 
+  it('[F-M12-29] D-134: pictures with nobody in them (a title card) do not make a solo video "not one person"', () => {
+    // The first stretch of six pictures is the title card: nobody is seen there.
+    const intro = probeVerdict(samples(36, (i) => (i < 6 ? { people: 0, landmarks: null } : {})));
+    expect(intro.reason).not.toBe('not_solo');
+    expect(intro.solo).toBe(1);
+    expect(intro.reason).toBe('body_hidden');
+    // Two people in the picture still are.
+    expect(probeVerdict(samples(36, (i) => (i < 6 ? { people: 2 } : {}))).reason).toBe('not_solo');
+  });
+
   it('allows a few pictures off: the limits are shares', () => {
     expect(PROBE_LIMITS.solo).toBeLessThan(1);
     // 3 of 36 pictures show another person: still solo (over 90%).

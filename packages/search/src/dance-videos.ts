@@ -144,19 +144,15 @@ function lengthFits(dance: number | null, karaoke: number | null): boolean {
 export type DanceInboxSkip = 'unsuited' | 'mirrored' | 'too_short' | 'too_long' | 'live' | 'not_embeddable' | 'group' | 'moving_camera' | 'not_dance';
 
 /**
- * D-113 — a dance video the operator pasted or a registered dance channel uploaded: tutorials,
- * slowed, mirrored, shorts and medleys are left out at once, and so is what cannot be played in a
- * player here. The operator chose these videos, so the title need not say "dance".
+ * D-113 — a dance video the operator pasted or a registered dance channel uploaded: only what
+ * cannot be played in a player here is left out (D-134).
  */
 export function danceInboxSkip(video: Pick<RawVideo, 'title' | 'durationSec' | 'live' | 'embeddable'>): DanceInboxSkip | null {
-  const title = video.title.normalize('NFKC');
   if (video.live) return 'live';
   if (video.embeddable === false) return 'not_embeddable';
-  // D-129: a mirrored video is no longer left out: what is learned from it is turned back.
-  if (UNSUITED.test(title)) return 'unsuited';
-  // D-127: groups, stages, moving cameras and long videos are no longer left out by title or
-  // length (the operator asked): the short look before learning tells who dances alone.
-  if (video.durationSec !== null && video.durationSec < 60) return 'too_short';
+  // D-134 (fixed rule, the operator's words): the operator chose these videos with their own eyes,
+  // so nothing is left out by its title, its length or the look before learning — only what cannot
+  // be played here at all. (D-127 and D-129 had already let groups, stages and mirrored ones in.)
   return null;
 }
 

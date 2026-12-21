@@ -1084,17 +1084,18 @@ describe('M12 video first: pasted dance videos and dance channels (D-113)', () =
     ].join('\n');
     const added = await admin({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text } });
     expect(added.statusCode, added.body).toBe(200);
-    // D-129: the mirrored video is kept (turned back when learned); the tutorial is left out.
-    expect((added.json() as { intake: Intake }).intake).toEqual({ added: 4, ready: 2, noSong: 1, skipped: 1, known: 0, missing: 1 });
-    // One call for the details of all of them, and (D-130) one song search for the one whose song the lists do not hold.
-    expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id) - units).toBe(1 + s.ctx.search.provider.cost.search);
+    // D-129: the mirrored video is kept (turned back when learned); D-134: so is the tutorial (the
+    // operator chose it), its song is not found here.
+    expect((added.json() as { intake: Intake }).intake).toEqual({ added: 4, ready: 2, noSong: 2, skipped: 0, known: 0, missing: 1 });
+    // One call for the details of all of them, and (D-130) one song search for each one whose song the lists do not hold.
+    expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id) - units).toBe(1 + 2 * s.ctx.search.provider.cost.search);
 
     const inbox = async () => (await admin({ method: 'GET', url: '/api/admin/dance/inbox' })).json() as Inbox;
     const byId = (list: Inbox) => Object.fromEntries(list.items.map((item) => [item.danceVideoId, item]));
     let items = byId(await inbox());
     expect(items.fxdancecov1).toMatchObject({ source: 'link', status: 'ready', songVideoId: expect.stringMatching(/^song(KY|TJ)00001$/), songTitle: expect.stringContaining('Starlit Steps') });
     expect(items.fxdancemir1).toMatchObject({ status: 'ready' });
-    expect(items.fxdancetut1).toMatchObject({ status: 'skipped', reason: 'unsuited' });
+    expect(items.fxdancetut1).toMatchObject({ status: 'no_song', reason: '' });
     expect(await s.ctx.danceInbox.mirrored('fxdancemir1')).toBe(true);
     expect(await s.ctx.danceInbox.mirrored('fxdancecov1')).toBe(false);
     expect(items.fxminaoth01).toMatchObject({ status: 'no_song', songVideoId: '' });
@@ -1165,7 +1166,7 @@ describe('M12 video first: pasted dance videos and dance channels (D-113)', () =
     expect((await admin({ method: 'PUT', url: '/api/admin/dance/inbox/samechanel1', payload: { skip: true } })).statusCode).toBe(200);
     await admin({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text: 'fxdancecov1 samechanel1' } });
     expect((await focused('videos=fxdancecov1,samechanel1')).items.map((item) => item.danceVideoId)).toEqual(['fxdancecov1', 'samechanel1']);
-    // What the title rules left out stays out.
+    // D-134: nothing is left out by its title; without a song it is still not learned.
     await admin({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text: 'fxdancetut1' } });
     await admin({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text: 'fxdancetut1' } });
     expect((await focused('videos=fxdancetut1')).items.map((item) => item.danceVideoId)).not.toContain('fxdancetut1');
@@ -1180,10 +1181,11 @@ describe('M12 video first: pasted dance videos and dance channels (D-113)', () =
     expect(added.statusCode, added.body).toBe(200);
     const body = added.json() as { channel: { channelId: string; title: string }; intake: Intake };
     expect(body.channel).toMatchObject({ channelId: 'UCfxminadance', title: 'Mina Dance [sample]' });
-    // The cover and the mirrored one (song found, D-129), the short (left out), a song not in any channel.
-    expect(body.intake).toEqual({ added: 4, ready: 2, noSong: 1, skipped: 1, known: 0, missing: 0 });
+    // The cover and the mirrored one (song found, D-129); the short (D-134: not left out) and a song
+    // not in any channel have no song.
+    expect(body.intake).toEqual({ added: 4, ready: 2, noSong: 2, skipped: 0, known: 0, missing: 0 });
     const inbox = (await admin({ method: 'GET', url: '/api/admin/dance/inbox' })).json() as Inbox;
-    expect(inbox.channels).toEqual([expect.objectContaining({ channelId: 'UCfxminadance', counts: { ready: 2, no_song: 1, skipped: 1 } })]);
+    expect(inbox.channels).toEqual([expect.objectContaining({ channelId: 'UCfxminadance', counts: { ready: 2, no_song: 2, skipped: 0 } })]);
     expect(inbox.items.every((item) => item.source === 'channel')).toBe(true);
 
     // Registered by a video link of the channel too (the same channel: nothing new).

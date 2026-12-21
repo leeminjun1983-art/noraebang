@@ -601,14 +601,15 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(add.getByTestId('inbox-message')).toContainText('already there 2');
     await learn.getByTestId('dance-tab-settings').click();
     const channel = learn.locator('[data-testid="inbox-channel-item"][data-channel-id="UCfxminadance"]');
-    // Its videos: the two pasted ones and the two it brought (a song no noraebang video has, and a short left out).
-    await expect(channel).toContainText('song to pick 1');
+    // Its videos: the two pasted ones and the two it brought (a song no noraebang video has, and a
+    // short: D-134, not left out, its song is not found here).
+    await expect(channel).toContainText('song to pick 2');
 
     // "② 곡 확인": the videos whose song was not found, 20 at a time; the operator picks it.
     await learn.getByTestId('dance-tab-song').click();
     const noSong = learn.getByTestId('inbox-no-song');
-    await expect(noSong.getByTestId('inbox-no-song-row')).toHaveCount(1);
-    await expect(noSong.getByTestId('inbox-no-song-range')).toContainText('1-1 of 1');
+    await expect(noSong.getByTestId('inbox-no-song-row')).toHaveCount(2);
+    await expect(noSong.getByTestId('inbox-no-song-range')).toContainText('1-2 of 2');
     const row = noSong.locator('[data-testid="inbox-no-song-row"][data-video-id="fxminaoth01"]');
     await row.getByTestId('inbox-no-song-pick').click();
     await expect(noSong.getByTestId('song-step-player')).toHaveAttribute('data-video-id', 'fxminaoth01');
@@ -622,6 +623,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await noSong.getByTestId('inbox-song-link').fill('https://youtu.be/LINKsongKY1');
     await noSong.getByTestId('inbox-song-link-save').click();
     await expect(row).toHaveCount(0);
+    await expect(noSong.getByTestId('inbox-no-song-row')).toHaveCount(1);
     // Now in the automatic learning's list, with the pasted ones.
     await learn.getByTestId('dance-tab-queue').click();
     await expect(learn.locator('[data-testid="learn-queue-item"][data-video-id="fxminaoth01"]')).toHaveAttribute('data-inbox', 'true');
