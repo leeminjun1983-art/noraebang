@@ -503,6 +503,27 @@ export const MIGRATIONS: readonly Migration[] = [
        WHERE key = 'dance.learn' AND jsonb_typeof(value) = 'object';
     `,
   },
+  {
+    // D-121: the operator chose (2026-12-21) to start the learning over with the new scan (feet
+    // read heel to toe, D-119; timing from the sound, D-120): what was learned and everything
+    // waiting is cleared, and the learning settings go back to their defaults. What was learned is
+    // copied first (our own data, without the YouTube titles), so it can be looked at again.
+    // The hand-made choreographies (easy/medium/hard, kept for later) and the visitors' dance
+    // settings are not touched; the search results for dance videos expire on their own (29 days).
+    id: '024_dance_learn_reset',
+    sql: `
+      CREATE TABLE learned_choreography_backup_024 AS SELECT * FROM learned_choreography;
+      UPDATE learned_choreography_backup_024 SET title = '';
+      CREATE TABLE learned_song_links_backup_024 AS SELECT * FROM learned_song_links;
+      DELETE FROM learned_song_links;
+      DELETE FROM learned_choreography;
+      DELETE FROM learn_attempts;
+      DELETE FROM dance_inbox;
+      DELETE FROM dance_channels;
+      DELETE FROM dance_auto_usage;
+      DELETE FROM settings WHERE key = 'dance.learn';
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {
