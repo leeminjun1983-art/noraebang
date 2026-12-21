@@ -219,7 +219,7 @@ describe('M12 learning choreography from a dance video [F-M12-15]', () => {
 
   it('three difficulties from the same learned moves: easy keeps the arms and stands still, hard is the original', () => {
     const recorder = new DanceRecorder();
-    for (let i = 0; i < 20; i += 1) recorder.add(i / LEARNED_FPS, [pointsOf({ ...STANCE, armRaiseL: 150, kneeL: 60, legLiftL: 40 })], ASPECT);
+    for (let i = 0; i < 20; i += 1) recorder.add(i / 10, [pointsOf({ ...STANCE, armRaiseL: 150, kneeL: 60, legLiftL: 40 })], ASPECT);
     const dance = recorder.finish('abcdefghijk')!;
     const hard = learnedPose(dance, 1, 'hard')!;
     const medium = learnedPose(dance, 1, 'medium')!;
@@ -237,7 +237,8 @@ describe('M12 learning choreography from a dance video [F-M12-15]', () => {
 });
 
 describe('M12 learning steadily from a real video (D-105) [F-M12-18]', () => {
-  const dance = (frames: Array<Pose | null>): LearnedDance => ({ version: 1, fps: LEARNED_FPS, startSec: 0, sourceVideoId: 'abcdefghijk', frames });
+  // At 10 frames a second (still read, D-123): the frame numbers below are tenths of a second.
+  const dance = (frames: Array<Pose | null>): LearnedDance => ({ version: 1, fps: 10, startSec: 0, sourceVideoId: 'abcdefghijk', frames });
 
   it('a reading that jumps for a frame or two is dropped; a real move of half a second stays', () => {
     const frames: Pose[] = Array.from({ length: 30 }, (_, i) => ({ ...STANCE, armRaiseL: i >= 15 && i < 22 ? 150 : 20 }));
@@ -300,10 +301,11 @@ describe('M12 learning steadily from a real video (D-105) [F-M12-18]', () => {
 describe('M12 learning from several dancers doing the same move (D-106) [F-M12-18]', () => {
   const SHIFTS = [-0.3, -0.15, 0, 0.15, 0.3];
   const move = (i: number): Pose => ({ ...STANCE, armRaiseL: 60 + 50 * Math.sin(i / 5), armRaiseR: 40 + 30 * Math.cos(i / 4), kneeL: 20 + 15 * Math.sin(i / 3) });
+  // Read 10 times a second, as a slow laptop does (D-123: the result is on the grid of LEARNED_FPS): frame i of the result is reading i.
   const learn = (frames: number, people: (i: number) => Landmark[][]) => {
     const recorder = new DanceRecorder();
-    for (let i = 0; i < frames; i += 1) recorder.add(i / LEARNED_FPS, people(i), ASPECT);
-    return recorder.finish('abcdefghijk')!.frames as Pose[];
+    for (let i = 0; i < frames; i += 1) recorder.add(i / 10, people(i), ASPECT);
+    return (recorder.finish('abcdefghijk')!.frames as Pose[]).filter((_, k) => k % (LEARNED_FPS / 10) === 0);
   };
   // The centre dancer's left arm misread for a few frames in a row (shown up high).
   const misread = (i: number) => i >= 20 && i < 24;

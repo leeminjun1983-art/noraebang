@@ -25,6 +25,7 @@ export * from './practice';
 export * from './info';
 export * from './scoring';
 export * from './learned';
+export * from './detail';
 export * from './scene';
 export * from './quality';
 export * from './compare';

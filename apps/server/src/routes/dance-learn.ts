@@ -20,7 +20,7 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
   admin.get('/api/admin/dance/learned-listing', async () => ({ listing: await ctx.learned.learnedListing() }));
 
   // Keyed by the dance video it was learned from (D-101).
-  admin.put('/api/admin/dance/learned/:danceVideoId', { bodyLimit: 2 * 1024 * 1024 }, async (req) => {
+  admin.put('/api/admin/dance/learned/:danceVideoId', { bodyLimit: 7 * 1024 * 1024 }, async (req) => {
     const { danceVideoId } = parseInput(z.object({ danceVideoId: VideoId }), req.params);
     const body = parseInput(
       z.object({ document: z.unknown(), title: z.string().max(300).optional(), songVideoIds: z.array(VideoId).max(SONG_LINKS_MAX).optional(), autoLinked: z.boolean().optional() }),

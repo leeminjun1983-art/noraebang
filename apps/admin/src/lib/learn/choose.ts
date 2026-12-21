@@ -7,8 +7,8 @@ export const AUTO_KEEP_COVERAGE = 0.8;
 const LEARN_RATES = [1, 0.75, 0.5, 0.25] as const;
 
 /**
- * The fastest speed at which every tenth of a second of the video can still be read, given how
- * long one reading takes (with a tenth to spare).
+ * The fastest speed at which every frame of the video (D-123: 1/30 s, with the hands and the face)
+ * can still be read, given how long one reading takes (with a tenth to spare).
  */
 export function learnRate(readMs: number): number {
   const allowed = 1000 / LEARNED_FPS / (readMs * 1.1);

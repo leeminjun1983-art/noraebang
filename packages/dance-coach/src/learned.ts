@@ -3,6 +3,7 @@ import { LM, type Landmark } from './scoring';
 import type { Difficulty } from './routines';
 import type { Vec3 } from './math';
 import { oneEuroBoth } from './scene';
+import { detailShare, partsSeen, readDetailTrack, smoothDetail, FACE_VALUES, HAND_VALUES, PART_NAMES } from './detail';
 
 /**
  * M12 — choreography learned from a dance video (the operator's own screen share of the official
@@ -422,9 +423,19 @@ function movement(a: readonly Landmark[], b: readonly Landmark[]): number {
 
 // ---- Recording a whole video ----------------------------------------------------------------------
 
-/** Frames per second of learned choreography. */
-export const LEARNED_FPS = 10;
-export const LEARNED_LIMITS = { maxSeconds: 15 * 60, maxBytes: 1_500_000 } as const;
+/**
+ * Frames per second of learned choreography. D-123: 30 (was 10), so quick moves of the wrists and
+ * feet are not blurred into their neighbours. What was learned at 10 still reads (LEARNED_FPS_READ).
+ */
+export const LEARNED_FPS = 30;
+/** The frame rates stored choreography may have. */
+export const LEARNED_FPS_READ: readonly number[] = [10, 30];
+/** D-123: 6 MB (was 1.5 MB): three times the frames, and the hands, the face and what was seen of each part beside them. */
+export const LEARNED_LIMITS = { maxSeconds: 15 * 60, maxBytes: 6_000_000 } as const;
+/** The quality figures and the comparison look at the moves 10 times a second, whatever the frame rate (their limits were set at 10). */
+export const QUALITY_FPS = 10;
+/** Every how many frames a dance of this frame rate is looked at for its quality figures. */
+export const qualityStep = (fps: number): number => Math.max(1, Math.round(fps / QUALITY_FPS));
 
 /**
  * D-105 — how well the learning went, for the operator and for automatic learning:
@@ -444,6 +455,10 @@ export interface LearnedQuality {
   dropped?: number | undefined;
   /** D-109: camera cuts to another angle per minute (absent before D-109). */
   cutsPerMin?: number | undefined;
+  /** D-123: share of the frames with the body in which a hand's fingers were read (absent before D-123). */
+  hands?: number | undefined;
+  /** D-123: share of the frames with the body in which the facial expression was read (absent before D-123). */
+  face?: number | undefined;
 }
 
 /** Above these, automatic learning does not keep the result but leaves it for the operator (first values, to be tuned on real videos). */
@@ -470,6 +485,13 @@ export interface LearnedDance {
   sourceVideoId: string;
   /** How well the learning went (absent in what was learned before D-105). */
   quality?: LearnedQuality | undefined;
+  /** D-123: per frame, how well each part (PART_NAMES) was seen, 0 – 100; null where nobody was seen. */
+  seen?: Array<number[] | null> | undefined;
+  /** D-123: per frame, the dancer's own left and right hand (HAND_VALUES); null where not read. */
+  handL?: Array<number[] | null> | undefined;
+  handR?: Array<number[] | null> | undefined;
+  /** D-123: per frame, the facial expression (FACE_VALUES); null where not read. */
+  face?: Array<number[] | null> | undefined;
 }
 
 /** Share of a new depth reading in the smoothed depth (D-105). */
@@ -483,12 +505,16 @@ const GROUP_SIZE = 5;
 const AGREE_DISTANCE = 0.4;
 /** A body seen less surely than this is not used for agreement, and such a frame is dropped. */
 const MIN_VISIBILITY = 0.5;
-/** A raise, swing, lift or bend moving more than this in 0.1 s is taken for a misreading ... */
+/** A raise, swing, lift or bend moving more than this since the last frame kept is taken for a misreading ... */
 const SPIKE_DEGREES = 80;
-/** ... unless it lasts this many frames in a row (then it is a real move, or the dancer is read differently from now on). */
-const SPIKE_FRAMES = 3;
+/**
+ * ... unless it lasts this long in a row (then it is a real move, or the dancer is read differently
+ * from now on). D-123: in seconds of the video since the first such reading (was 3 readings, 0.2 s
+ * apart at 10 a second), so it means the same however many readings a second the laptop manages.
+ */
+const SPIKE_SEC = 0.2;
 const SPIKE_GAP_SEC = 0.5;
-const SPIKE_FRAMES_WITH_GROUP = 6;
+const SPIKE_SEC_WITH_GROUP = 0.5;
 const SPIKE_DOFS: readonly Dof[] = DOFS.filter((dof) => /^(armRaise|armSwing|elbow|leg|knee)/.test(dof));
 const SHAPE_POINTS = [LM.shoulderL, LM.shoulderR, LM.elbowL, LM.elbowR, LM.wristL, LM.wristR, LM.kneeL, LM.kneeR, LM.ankleL, LM.ankleR];
 
@@ -580,7 +606,16 @@ export class DanceRecorder {
    * clear), for the live preview: the operator sees at once whether the feet are read. Null: nobody.
    */
   feet: FeetSeen | null = null;
+  /** D-123: the body points of the dancer whose pose was kept in the last frame (null: none), to find their hands and face. */
+  followed: readonly Landmark[] | null = null;
   private readonly frames = new Map<number, Pose>();
+  /** D-123: what was seen of each part, the hands and the face, on the same grid as the frames. */
+  private readonly seenParts = new Map<number, number[]>();
+  private readonly hands = { L: new Map<number, number[]>(), R: new Map<number, number[]>() };
+  private readonly faces = new Map<number, number[]>();
+  /** D-123: the hands / the face were looked for (their figures are kept even when nothing could be read). */
+  private triedHands = false;
+  private triedFace = false;
   private last: Pose | null = null;
   private hipStart: number | null = null;
   private seen = 0;
@@ -590,7 +625,8 @@ export class DanceRecorder {
   /** D-106: video time of the last frame kept; frames dropped as misreadings; how many in a row; frames read from several dancers. */
   private lastSec: number | null = null;
   private dropped = 0;
-  private rejectedInARow = 0;
+  /** D-123: video time of the first of the readings rejected in a row (null: the last was kept). */
+  private rejectedSince: number | null = null;
   private grouped = 0;
   /** D-109: camera cuts; pictures until this video time are not read (the cut may blend two shots); the facing and the place go on from before the cut. */
   private cuts = 0;
@@ -604,6 +640,7 @@ export class DanceRecorder {
    * to another angle at this frame (D-109, see CutDetector). Returns the pose used (for a live preview).
    */
   add(videoSec: number, people: ReadonlyArray<readonly Landmark[]>, aspect: number, cut = false): Pose | null {
+    this.followed = null;
     if (!(videoSec >= 0) || videoSec > LEARNED_LIMITS.maxSeconds) return null;
     if (cut) {
       this.cuts += 1;
@@ -642,10 +679,10 @@ export class DanceRecorder {
     const own = this.fit(dancer, group.withFollowed && agreed ? agreed : dancer.landmarks, aspect);
     const ownSteady = own !== null && this.steady(own, videoSec);
     // A change the followed dancer keeps up is real (a part of their own, or a big move): accept it.
-    this.rejectedInARow = ownSteady ? 0 : this.rejectedInARow + 1;
+    this.rejectedSince = ownSteady ? null : (this.rejectedSince ?? videoSec);
     // Others showing the same move as before: a misreading of the centre is likelier, so wait longer.
-    const needed = agreed && !group.withFollowed ? SPIKE_FRAMES_WITH_GROUP : SPIKE_FRAMES;
-    const lasting = this.rejectedInARow >= needed && own !== null && averageVisibility(dancer.landmarks) >= MIN_VISIBILITY;
+    const needed = agreed && !group.withFollowed ? SPIKE_SEC_WITH_GROUP : SPIKE_SEC;
+    const lasting = this.rejectedSince !== null && videoSec - this.rejectedSince >= needed - 1e-6 && own !== null && averageVisibility(dancer.landmarks) >= MIN_VISIBILITY;
     let pose = ownSteady || lasting ? own : null;
     let used = group.withFollowed && agreed ? 'group' : 'own';
     // The followed dancer was misread while the others agree: use the others for this frame.
@@ -660,11 +697,14 @@ export class DanceRecorder {
       this.dropped += 1;
       return null;
     }
-    if (lasting) this.rejectedInARow = 0;
+    if (lasting) this.rejectedSince = null;
     if (used === 'group') this.grouped += 1;
     this.last = pose;
     this.lastSec = videoSec;
-    this.frames.set(Math.round(videoSec * LEARNED_FPS), pose);
+    const slot = Math.round(videoSec * LEARNED_FPS);
+    this.frames.set(slot, pose);
+    this.seenParts.set(slot, partsSeen(dancer.landmarks));
+    this.followed = dancer.landmarks;
     this.seen += 1;
     if (averageVisibility(dancer.landmarks) < 0.7) this.unclear += 1;
     return pose;
@@ -711,6 +751,20 @@ export class DanceRecorder {
     return this.seen;
   }
 
+  /** D-123: the fingers of one of the followed dancer's hands read at a time of the video (HAND_VALUES; null: tried, not read). */
+  addHand(videoSec: number, side: 'L' | 'R', shape: readonly number[] | null): void {
+    this.triedHands = true;
+    if (!shape || shape.length !== HAND_VALUES.length || !(videoSec >= 0)) return;
+    this.hands[side].set(Math.round(videoSec * LEARNED_FPS), [...shape]);
+  }
+
+  /** D-123: the followed dancer's facial expression read at a time of the video (FACE_VALUES; null: tried, not read). */
+  addFace(videoSec: number, shape: readonly number[] | null): void {
+    this.triedFace = true;
+    if (!shape || shape.length !== FACE_VALUES.length || !(videoSec >= 0)) return;
+    this.faces.set(Math.round(videoSec * LEARNED_FPS), [...shape]);
+  }
+
   finish(sourceVideoId: string): LearnedDance | null {
     if (this.frames.size === 0) return null;
     const keys = [...this.frames.keys()].sort((a, b) => a - b);
@@ -720,16 +774,42 @@ export class DanceRecorder {
     for (let k = first; k <= lastKey; k += 1) frames.push(this.frames.get(k) ?? null);
     const minutes = Math.max(frames.length / LEARNED_FPS / 60, 1 / 6);
     const quality: LearnedQuality = {
-      jitter: Math.round(jitterOf(frames) * 10) / 10,
+      jitter: Math.round(jitterOf(frames, qualityStep(LEARNED_FPS)) * 10) / 10,
       switchesPerMin: Math.round((this.tracker.switches / minutes) * 10) / 10,
       unclear: Math.round((this.unclear / Math.max(1, this.seen)) * 1000) / 1000,
       grouped: Math.round((this.grouped / Math.max(1, this.seen)) * 1000) / 1000,
       dropped: Math.round((this.dropped / Math.max(1, this.seen + this.dropped)) * 1000) / 1000,
       cutsPerMin: Math.round((this.cuts / minutes) * 10) / 10,
     };
-    const raw: LearnedDance = { version: 1, fps: LEARNED_FPS, startSec: first / LEARNED_FPS, frames: fillGaps(frames), sourceVideoId, quality };
+    const raw: LearnedDance = { version: 1, fps: LEARNED_FPS, startSec: first / LEARNED_FPS, frames: fillGaps(frames, LEARNED_FPS), sourceVideoId, quality };
     const clean = smoothLearned(cleanLearned(raw));
-    return { ...clean, frames: clean.frames.map((pose) => (pose ? roundPose(pose) : null)) };
+    const out = clean.frames.map((pose) => (pose ? roundPose(pose) : null));
+    // D-123: the details on the same grid, made steadier (the hands and the face are read every other
+    // frame, so a gap of a few frames is filled), and kept only where the body is.
+    const track = (map: Map<number, number[]>, gapSec: number) => {
+      if (map.size === 0) return undefined;
+      const values: Array<number[] | null> = [];
+      for (let k = first; k <= lastKey; k += 1) values.push(map.get(k) ?? null);
+      return smoothDetail(values, Math.round(0.2 * LEARNED_FPS) | 1, Math.round(gapSec * LEARNED_FPS)).map((v, i) => (out[i] ? v : null));
+    };
+    const seen = track(this.seenParts, 1);
+    const handL = track(this.hands.L, 0.25);
+    const handR = track(this.hands.R, 0.25);
+    const face = track(this.faces, 0.25);
+    const detailQuality: LearnedQuality = {
+      ...quality,
+      ...(this.triedHands ? { hands: Math.round(detailShare(out, handL, handR) * 1000) / 1000 } : {}),
+      ...(this.triedFace ? { face: Math.round(detailShare(out, face) * 1000) / 1000 } : {}),
+    };
+    return {
+      ...clean,
+      frames: out,
+      quality: detailQuality,
+      ...(seen ? { seen } : {}),
+      ...(handL ? { handL } : {}),
+      ...(handR ? { handR } : {}),
+      ...(face ? { face } : {}),
+    };
   }
 }
 
@@ -743,14 +823,18 @@ function averageVisibility(landmarks: readonly Landmark[]): number {
 
 const LIMB_DOFS: readonly Dof[] = DOFS.filter((dof) => /^(arm|elbow|leg|knee)/.test(dof));
 
-/** Average back-and-forth of the arms and legs: half the second difference between neighbouring frames, in degrees. */
-export function jitterOf(frames: ReadonlyArray<Pose | null>): number {
+/**
+ * Average back-and-forth of the arms and legs: half the second difference between neighbouring
+ * frames, in degrees. D-123: `step` looks at every so many frames (qualityStep), so the figure
+ * means the same at 30 frames a second as at 10.
+ */
+export function jitterOf(frames: ReadonlyArray<Pose | null>, step = 1): number {
   let sum = 0;
   let n = 0;
-  for (let i = 1; i < frames.length - 1; i += 1) {
-    const a = frames[i - 1];
+  for (let i = step; i < frames.length - step; i += step) {
+    const a = frames[i - step];
     const b = frames[i];
-    const c = frames[i + 1];
+    const c = frames[i + step];
     if (!a || !b || !c) continue;
     let frame = 0;
     for (const dof of LIMB_DOFS) frame += Math.abs(a[dof] - 2 * b[dof] + c[dof]) / 2;
@@ -797,8 +881,8 @@ export function smoothLearned(dance: LearnedDance): LearnedDance {
   return { ...dance, frames };
 }
 
-/** Frames of the clean-up window: 0.5 s, about the shortest real move of a dance. */
-const CLEAN_WINDOW = 5;
+/** The clean-up window: 0.5 s, about the shortest real move of a dance (D-123: in frames of the dance's own rate, an odd number). */
+const CLEAN_WINDOW_SEC = 0.5;
 
 /**
  * D-105 — clean learned motion before it is stored and again before it is danced (what was
@@ -821,7 +905,7 @@ export function cleanLearned(dance: LearnedDance): LearnedDance {
     turns.push(value);
     previous = value;
   }
-  const half = Math.floor(CLEAN_WINDOW / 2);
+  const half = Math.floor((Math.round(CLEAN_WINDOW_SEC * dance.fps) | 1) / 2);
   const out = frames.map((pose, i) => {
     if (!pose) return null;
     const next = {} as Record<Dof, number>;
@@ -841,7 +925,7 @@ export function cleanLearned(dance: LearnedDance): LearnedDance {
 }
 
 /** Short gaps (a dancer hidden for under a second) are filled by blending the poses on both sides. */
-function fillGaps(frames: Array<Pose | null>): Array<Pose | null> {
+function fillGaps(frames: Array<Pose | null>, fps: number): Array<Pose | null> {
   const out = [...frames];
   let i = 0;
   while (i < out.length) {
@@ -853,7 +937,7 @@ function fillGaps(frames: Array<Pose | null>): Array<Pose | null> {
     while (j < out.length && !out[j]) j += 1;
     const before = out[i - 1];
     const after = out[j];
-    if (before && after && j - i <= LEARNED_FPS) {
+    if (before && after && j - i <= fps) {
       for (let k = i; k < j; k += 1) out[k] = blend(before, after, (k - i + 1) / (j - i + 1));
     }
     i = j;
@@ -884,6 +968,11 @@ export interface StoredLearnedDance {
   dofs: readonly string[];
   frames: Array<number[] | null>;
   quality?: LearnedQuality;
+  /** D-123: the details, one list per frame (see LearnedDance). */
+  seen?: Array<number[] | null>;
+  handL?: Array<number[] | null>;
+  handR?: Array<number[] | null>;
+  face?: Array<number[] | null>;
 }
 
 export function encodeLearned(dance: LearnedDance): StoredLearnedDance {
@@ -895,6 +984,10 @@ export function encodeLearned(dance: LearnedDance): StoredLearnedDance {
     dofs: DOFS,
     frames: dance.frames.map((pose) => (pose ? DOFS.map((dof) => pose[dof]) : null)),
     ...(dance.quality ? { quality: dance.quality } : {}),
+    ...(dance.seen ? { seen: dance.seen } : {}),
+    ...(dance.handL ? { handL: dance.handL } : {}),
+    ...(dance.handR ? { handR: dance.handR } : {}),
+    ...(dance.face ? { face: dance.face } : {}),
   };
 }
 
@@ -910,6 +1003,8 @@ export function readLearnedQuality(raw: unknown): LearnedQuality | undefined {
   const grouped = number(q.grouped, 1);
   const dropped = number(q.dropped, 1);
   const cutsPerMin = number(q.cutsPerMin, 600);
+  const hands = number(q.hands, 1);
+  const face = number(q.face, 1);
   return {
     jitter,
     switchesPerMin,
@@ -917,6 +1012,8 @@ export function readLearnedQuality(raw: unknown): LearnedQuality | undefined {
     ...(grouped === null ? {} : { grouped }),
     ...(dropped === null ? {} : { dropped }),
     ...(cutsPerMin === null ? {} : { cutsPerMin }),
+    ...(hands === null ? {} : { hands }),
+    ...(face === null ? {} : { face }),
   };
 }
 
@@ -926,14 +1023,15 @@ const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 export function decodeLearned(raw: unknown): LearnedDance | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Partial<StoredLearnedDance>;
-  if (r.version !== 1 || r.fps !== LEARNED_FPS) return null;
+  if (r.version !== 1 || typeof r.fps !== 'number' || !LEARNED_FPS_READ.includes(r.fps)) return null;
+  const fps = r.fps;
   if (typeof r.startSec !== 'number' || !(r.startSec >= 0) || r.startSec > LEARNED_LIMITS.maxSeconds) return null;
   if (typeof r.sourceVideoId !== 'string' || !VIDEO_ID.test(r.sourceVideoId)) return null;
   // The values are named, so data stored before the rig gained a value (the wrists, D-101) still
   // reads: what it does not name stays as in the stance.
   if (!Array.isArray(r.dofs) || r.dofs.length === 0 || r.dofs.length > DOFS.length || !r.dofs.every((dof) => isDof(dof)) || new Set(r.dofs).size !== r.dofs.length) return null;
   const names = r.dofs as Dof[];
-  if (!Array.isArray(r.frames) || r.frames.length === 0 || r.frames.length > LEARNED_LIMITS.maxSeconds * LEARNED_FPS) return null;
+  if (!Array.isArray(r.frames) || r.frames.length === 0 || r.frames.length > LEARNED_LIMITS.maxSeconds * fps) return null;
   const frames: Array<Pose | null> = [];
   for (const frame of r.frames) {
     if (frame === null) {
@@ -950,7 +1048,23 @@ export function decodeLearned(raw: unknown): LearnedDance | null {
     frames.push(pose);
   }
   const quality = readLearnedQuality(r.quality);
-  return { version: 1, fps: LEARNED_FPS, startSec: r.startSec, sourceVideoId: r.sourceVideoId, frames, ...(quality ? { quality } : {}) };
+  // D-123: a detail track that is not well formed is left out (the moves still read).
+  const seen = r.seen === undefined ? null : readDetailTrack(r.seen, frames.length, PART_NAMES.length);
+  const handL = r.handL === undefined ? null : readDetailTrack(r.handL, frames.length, HAND_VALUES.length);
+  const handR = r.handR === undefined ? null : readDetailTrack(r.handR, frames.length, HAND_VALUES.length);
+  const face = r.face === undefined ? null : readDetailTrack(r.face, frames.length, FACE_VALUES.length);
+  return {
+    version: 1,
+    fps,
+    startSec: r.startSec,
+    sourceVideoId: r.sourceVideoId,
+    frames,
+    ...(quality ? { quality } : {}),
+    ...(seen ? { seen } : {}),
+    ...(handL ? { handL } : {}),
+    ...(handR ? { handR } : {}),
+    ...(face ? { face } : {}),
+  };
 }
 
 // ---- Playing it back at three difficulties ----------------------------------------------------

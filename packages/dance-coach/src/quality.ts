@@ -1,5 +1,6 @@
 import { LM, type Landmark } from './scoring';
 import { learnedCoverage, type LearnedDance, type LearnedQuality } from './learned';
+import { detailShare } from './detail';
 
 /**
  * D-115 — is a dance video worth scanning, and how good was the scan.
@@ -147,6 +148,10 @@ export interface SeenStretch {
   fromSec: number;
   toSec: number;
   seen: number;
+  /** D-123: share of the frames with the body in which a hand's fingers were read (absent when no hand was read in the dance). */
+  hands?: number;
+  /** D-123: the same for the facial expression. */
+  face?: number;
 }
 
 /** A stretch seen less than this is weak: the next scan of the video looks at it again, slower. */
@@ -158,15 +163,42 @@ export const SEEN_STRETCH_SEC = 5;
  * D-122 — the share of frames with the dancer seen, stretch by stretch along the video (the graph
  * "구간별 보임"). The last stretch may be shorter.
  */
-export function seenStretches(dance: Pick<LearnedDance, 'fps' | 'startSec' | 'frames'>, stretchSec = SEEN_STRETCH_SEC): SeenStretch[] {
+export function seenStretches(dance: Pick<LearnedDance, 'fps' | 'startSec' | 'frames' | 'handL' | 'handR' | 'face'>, stretchSec = SEEN_STRETCH_SEC): SeenStretch[] {
   const perStretch = Math.max(1, Math.round(stretchSec * dance.fps));
   const stretches: SeenStretch[] = [];
+  const round = (value: number) => Math.round(value * 1000) / 1000;
+  const anyHands = Boolean(dance.handL?.some(Boolean) || dance.handR?.some(Boolean));
+  const anyFace = Boolean(dance.face?.some(Boolean));
   for (let first = 0; first < dance.frames.length; first += perStretch) {
     const frames = dance.frames.slice(first, first + perStretch);
     const seen = frames.filter(Boolean).length / frames.length;
-    stretches.push({ fromSec: dance.startSec + first / dance.fps, toSec: dance.startSec + (first + frames.length) / dance.fps, seen: Math.round(seen * 1000) / 1000 });
+    const part = (track: ReadonlyArray<unknown> | undefined) => track?.slice(first, first + perStretch);
+    stretches.push({
+      fromSec: dance.startSec + first / dance.fps,
+      toSec: dance.startSec + (first + frames.length) / dance.fps,
+      seen: round(seen),
+      ...(anyHands ? { hands: round(detailShare(frames, part(dance.handL), part(dance.handR))) } : {}),
+      ...(anyFace ? { face: round(detailShare(frames, part(dance.face))) } : {}),
+    });
   }
   return stretches;
+}
+
+/** D-123: a stretch whose hands were read less than this (where the body was seen) is weak for the hands. */
+export const WEAK_DETAIL = 0.5;
+/** D-123: ... but only in a dance whose hands were read at least this much overall (hands too small in the whole video are not looked for again). */
+export const DETAIL_READABLE = 0.3;
+
+/**
+ * D-123 — where the next scan looks again, slower: the stretches where the dancer was seen too
+ * little (WEAK_SEEN), and, in a video whose hands can be read, those where the hands were read too
+ * little (WEAK_DETAIL). Joined where they touch.
+ */
+export function rescanStretches(dance: Pick<LearnedDance, 'fps' | 'startSec' | 'frames' | 'handL' | 'handR' | 'face'>): Array<{ fromSec: number; toSec: number }> {
+  const stretches = seenStretches(dance);
+  const handsReadable = detailShare(dance.frames, dance.handL, dance.handR) >= DETAIL_READABLE;
+  // A stretch is marked weak by giving it a "seen" under the limit; the joining is weakStretches'.
+  return weakStretches(stretches.map((stretch) => (handsReadable && stretch.seen >= WEAK_SEEN && (stretch.hands ?? 1) < WEAK_DETAIL ? { ...stretch, seen: 0 } : stretch)));
 }
 
 /** The weak stretches joined where they touch: where to look again (empty when none is weak). */

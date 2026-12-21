@@ -50,6 +50,11 @@ export const LM = {
   // D-119: the heels, so the foot's own line (heel to toe) is read, not the slope from the ankle.
   heelL: 29,
   heelR: 30,
+  // D-123: the eyes and ears, to find the face for reading its expression.
+  eyeL: 2,
+  eyeR: 5,
+  earL: 7,
+  earR: 8,
 } as const;
 
 const RIG_LANDMARKS: ReadonlyArray<readonly [index: number, joint: Joint]> = [

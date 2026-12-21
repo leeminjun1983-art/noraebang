@@ -106,9 +106,11 @@ type SummaryRow = {
   merged_into: string;
   compare: unknown;
   same_channel: number | string;
+  /** D-123: frames per second of the stored moves (10 before D-123, 30 since). */
+  fps: number | string | null;
 };
 /** Columns of a learned dance for its summary (`l` is learned_choreography). */
-const SUMMARY_COLUMNS = `l.dance_video_id, l.title, l.frames, l.coverage, l.learned_at, l.data->'quality' AS quality, l.channel_id, l.verified_with, l.merged_into, l.compare,
+const SUMMARY_COLUMNS = `l.dance_video_id, l.title, l.frames, (l.data->>'fps') AS fps, l.coverage, l.learned_at, l.data->'quality' AS quality, l.channel_id, l.verified_with, l.merged_into, l.compare,
   (SELECT count(*) FROM learned_choreography m WHERE m.dance_video_id = ANY(l.verified_with) AND m.channel_id = l.channel_id) AS same_channel`;
 
 const readCompare = (raw: unknown): LearnedCompare | null => {
@@ -124,7 +126,7 @@ const toSummary = (row: SummaryRow): LearnedSummary => {
   return {
     danceVideoId: row.dance_video_id,
     title: row.title,
-    seconds: row.frames / 10,
+    seconds: row.frames / (Number(row.fps) || 10),
     coverage: Math.round(row.coverage * 1000) / 1000,
     learnedAt: row.learned_at.toISOString(),
     quality: readLearnedQuality(row.quality) ?? null,

@@ -1,8 +1,8 @@
 'use client';
 
-import { CutDetector, DanceRecorder, LEARNED_FPS, LEARNED_LIMITS, PROBE_FPS, PROBE_LIMITS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, type AudioSample, type FeetSeen, type Landmark, type Pose, type ProbeResult, type ProbeSample } from '@gk/dance-coach';
+import { CutDetector, DanceRecorder, LEARNED_FPS, faceBox, faceShapeOf, handBox, handShapeOf, LEARNED_LIMITS, PROBE_FPS, PROBE_LIMITS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, type AudioSample, type FeetSeen, type Landmark, type Pose, type ProbeResult, type ProbeSample } from '@gk/dance-coach';
 import { createPlayerController, type PlayerController } from '@gk/youtube-player';
-import { cropTo, loadMultiPoseEngine, shareThisTab, type MultiPoseEngine } from '../learn-capture';
+import { FACE_CROP_PX, HAND_CROP_PX, copyBox, cropTo, loadDetailEngine, loadMultiPoseEngine, shareThisTab, type DetailEngine, type MultiPoseEngine } from '../learn-capture';
 import { AudioFeatureReader, videoClock, type AudioReading } from './audio-features';
 import { isClear, learnRate } from './choose';
 import { CUT_PICTURE, smallPicture } from './draw';
@@ -35,6 +35,10 @@ export class LearnSession {
   private video: HTMLVideoElement | null = null;
   private crop: HTMLCanvasElement | null = null;
   private engine: MultiPoseEngine | null = null;
+  /** D-123: the hand and face models (null until loaded, or when they could not be loaded: the body is still read). */
+  private detail: DetailEngine | null = null;
+  private detailTried = false;
+  private readonly detailCanvas = { hand: null as HTMLCanvasElement | null, face: null as HTMLCanvasElement | null };
   private timer: ReturnType<typeof setInterval> | null = null;
   private finish: ((keep: boolean) => void) | null = null;
 
@@ -51,6 +55,11 @@ export class LearnSession {
   /** This tab is being shared (learning can read the player). */
   get shared(): boolean {
     return this.video !== null;
+  }
+
+  /** D-123: the fingers and the facial expression are read too (their models loaded). */
+  get readsDetail(): boolean {
+    return this.detail !== null;
   }
 
   /** Where the pose estimator runs (once loaded). */
@@ -97,6 +106,10 @@ export class LearnSession {
   async loadEngine(): Promise<boolean> {
     try {
       this.engine ??= await loadMultiPoseEngine();
+      if (!this.detailTried) {
+        this.detailTried = true;
+        this.detail = await loadDetailEngine().catch(() => null);
+      }
       return true;
     } catch {
       return false;
@@ -114,6 +127,7 @@ export class LearnSession {
     this.audio = null;
     this.stream?.getTracks().forEach((track) => track.stop());
     this.engine?.close();
+    this.detail?.close();
     this.controller?.destroy();
   }
 
@@ -218,6 +232,33 @@ export class LearnSession {
     });
   }
 
+  /** D-123: reads the hands (on even frames) or the face (on odd ones) of the followed dancer into the recorder. */
+  private readDetail(rec: DanceRecorder, slot: number, time: number, crop: HTMLCanvasElement, landmarks: readonly Landmark[]): void {
+    const detail = this.detail;
+    if (!detail) return;
+    const now = performance.now();
+    try {
+      if (slot % 2 === 0) {
+        const canvas = (this.detailCanvas.hand ??= document.createElement('canvas'));
+        for (const side of ['L', 'R'] as const) {
+          const box = handBox(landmarks, side, crop.width, crop.height);
+          if (!box || !copyBox(crop, box, canvas, HAND_CROP_PX)) continue;
+          const points = detail.hand(side, canvas, now);
+          rec.addHand(time, side, points ? handShapeOf(points) : null);
+        }
+      } else {
+        const canvas = (this.detailCanvas.face ??= document.createElement('canvas'));
+        const box = faceBox(landmarks, crop.width, crop.height);
+        if (box && copyBox(crop, box, canvas, FACE_CROP_PX)) {
+          const shapes = detail.face(canvas, now);
+          rec.addFace(time, shapes ? faceShapeOf(shapes) : null);
+        }
+      }
+    } catch {
+      // A model that fails on one picture: the body's reading goes on.
+    }
+  }
+
   /** The picture of the player in the shared tab, or null when it cannot be read now. */
   private readable(): { crop: HTMLCanvasElement; engine: MultiPoseEngine; box: HTMLDivElement; video: HTMLVideoElement } | null {
     const box = this.options.box();
@@ -257,9 +298,9 @@ export class LearnSession {
       const startedAt = Date.now();
       let played = false;
       let lastSlot = -1;
-      // The exact model can take longer than a tenth of a second per picture on a slow computer:
+      // The exact model can take longer than a frame (D-123: 1/30 s) per picture on a slow computer:
       // then the video plays slower (the official player's own speed setting), so no move is
-      // missed. Only one picture per tenth of a second of the video is read.
+      // missed. Only one picture per frame of the video is read.
       let rate = 1;
       // The speed the computer keeps up with (learnRate); the played speed is the lower of it and the cap.
       let fast = 1;
@@ -316,6 +357,8 @@ export class LearnSession {
         const small = smallPicture(read.crop);
         const cut = small ? cuts.feed(small, time) : false;
         const pose = rec.add(time, people, read.crop.width / read.crop.height, cut);
+        // D-123: the followed dancer's hands (even frames) and face (odd frames), from crops of the picture at its own resolution.
+        if (pose && rec.followed) this.readDetail(rec, slot, time, read.crop, rec.followed);
         report.pose(pose, rec.feet);
         spent += performance.now() - began;
         measured += 1;
@@ -331,7 +374,7 @@ export class LearnSession {
         }
         last = { seconds: Math.floor(time), frames: rec.frameCount, people: people.length, rate, hidden: false };
         report.progress(last);
-      }, 100);
+      }, Math.floor(1000 / LEARNED_FPS));
     });
   }
 
