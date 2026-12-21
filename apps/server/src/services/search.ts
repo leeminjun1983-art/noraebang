@@ -482,6 +482,29 @@ export class SearchService {
   }
 
   /**
+   * D-130 — noraebang videos of the song a dance video's title names, for matching that dance video
+   * to its song when the reviewed channels' lists do not hold it. Exactly one provider call (with
+   * the "노래방" keyword, Korea), behind the cache and the daily budget; null when the budget is used
+   * up or the provider is unavailable. Results are labelled like search results (kind, song, artist).
+   */
+  async karaokeForSong(words: string): Promise<Video[] | null> {
+    const { rules, profiles } = await this.config();
+    const profile = profileFor('KR', profiles);
+    const query = `${words} 노래방`.slice(0, 120);
+    const max = 25;
+    let result: Awaited<ReturnType<SearchService['cachedCall']>>;
+    try {
+      result = await this.cachedCall('song-for-dance', { q: query.toLowerCase(), max }, rules, this.deps.provider.cost.search, () => this.deps.provider.search({ query, regionCode: 'KR', maxResults: max }));
+    } catch {
+      return null;
+    }
+    if (result === 'budget') return null;
+    return result.videos
+      .filter((video) => exclusionReason(video, { country: 'KR', rules: hardRulesOnly(rules) }) === null)
+      .map((video) => toVideo(video, profile, rules, this.playbackOf(video, 'KR', rules)));
+  }
+
+  /**
    * Dance practice videos of the song a karaoke video plays (M12 choreography video, D-095). The
    * song is read from the provider's title of that video, never from the visitor, and found with
    * one search behind the usual guards. `admit` is asked before every call that costs quota (the
