@@ -1,5 +1,6 @@
 import { LM, type Landmark } from './scoring';
 import { learnedCoverage, type LearnedDance, type LearnedQuality } from './learned';
+import type { ScanChecks } from './checks';
 import { detailShare } from './detail';
 
 /**
@@ -22,9 +23,9 @@ export const PROBE_FPS = 3;
 export const PROBE_LIMITS = {
   /** Share of the pictures with no more than one person clearly seen (D-134). */
   solo: 0.9,
-  /** Share of the pictures in which shoulders, hips, knees and ankles are seen ... */
+  /** Share of the pictures in which shoulders, hips, knees and an ankle are seen (D-135: one ankle is enough) ... */
   body: 0.9,
-  /** ... and the wrists (they are hidden more often, behind the body). */
+  /** ... and a wrist (D-135: one is enough; they are hidden more often, behind the body). */
   wrists: 0.8,
   /** The dancer's height (head to ankles) as a share of the picture's height ... */
   minHeight: 0.35,
@@ -57,10 +58,12 @@ export interface ProbeResult {
   wrists: number;
   sized: number;
   cuts: number;
+  /** D-135: the check sheet of what the look saw (set by the one who looked). */
+  checks?: ScanChecks;
 }
 
 const SEEN = 0.5;
-const BODY = [LM.shoulderL, LM.shoulderR, LM.hipL, LM.hipR, LM.kneeL, LM.kneeR, LM.ankleL, LM.ankleR];
+const BODY = [LM.shoulderL, LM.shoulderR, LM.hipL, LM.hipR, LM.kneeL, LM.kneeR];
 const seen = (points: readonly Landmark[], index: number) => (points[index]?.visibility ?? 0) >= SEEN;
 
 /** The dancer's height in the picture: from the nose (a little above for the head) to the lower ankle. */
@@ -79,9 +82,11 @@ export function probeVerdict(samples: readonly ProbeSample[]): ProbeResult {
   // D-134: "not one person" means two or more were seen; a picture with nobody in it (a title card,
   // the dancer out of the picture) counts against the body being seen, not against dancing alone.
   const solo = share(samples.filter((s) => s.people <= 1).length);
-  const withBody = samples.filter((s) => s.landmarks && BODY.every((i) => seen(s.landmarks!, i)));
+  // D-135: a foot or a hand hidden for a moment (a turn, a step behind the other) is dancing, not
+  // a hidden body: one ankle and one wrist seen are enough in a picture.
+  const withBody = samples.filter((s) => s.landmarks && BODY.every((i) => seen(s.landmarks!, i)) && (seen(s.landmarks, LM.ankleL) || seen(s.landmarks, LM.ankleR)));
   const body = share(withBody.length);
-  const wrists = share(samples.filter((s) => s.landmarks && seen(s.landmarks, LM.wristL) && seen(s.landmarks, LM.wristR)).length);
+  const wrists = share(samples.filter((s) => s.landmarks && (seen(s.landmarks, LM.wristL) || seen(s.landmarks, LM.wristR))).length);
   const sized = share(
     samples.filter((s) => {
       const height = s.landmarks ? dancerHeight(s.landmarks) : null;

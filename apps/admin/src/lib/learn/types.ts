@@ -1,4 +1,4 @@
-import type { LearnedDance, LearnedQuality } from '@gk/dance-coach';
+import type { LearnedDance, LearnedQuality, ScanChecks } from '@gk/dance-coach';
 
 /**
  * Shapes of the operator API for learned choreography (apps/server/src/services/dance-learned.ts
@@ -101,6 +101,8 @@ export interface LearnAttempt {
   reason: AttemptReason;
   coverage: number;
   triedAt: string;
+  /** D-135: the check sheet of the video, when it was looked at or scanned (absent before D-135). */
+  checks?: ScanChecks | null;
 }
 
 /** How one dance video went. */
@@ -113,6 +115,8 @@ export interface LearnProgress {
   people: number;
   rate: number;
   hidden: boolean;
+  /** D-135: the check sheet so far (people, body, size, light, angle, clothes, picture, cuts). */
+  checks?: ScanChecks | null;
 }
 
 /** D-113 — a dance video pasted or uploaded by a registered dance channel (GET /api/admin/dance/inbox). */

@@ -3,6 +3,7 @@ import { LM, type Landmark } from './scoring';
 import type { Difficulty } from './routines';
 import type { Vec3 } from './math';
 import { oneEuroBoth } from './scene';
+import { readScanChecks, type ScanChecks } from './checks';
 import { detailShare, partsSeen, readDetailTrack, smoothDetail, FACE_VALUES, HAND_VALUES, PART_NAMES } from './detail';
 
 /**
@@ -463,6 +464,8 @@ export interface LearnedQuality {
   repaired?: number | undefined;
   /** D-124: of the joints checked by the second reading (RTMW), the share both models put in the same place (absent when it was off). */
   second?: number | undefined;
+  /** D-135: the check sheet of the video (people, body, size, light, angle, clothes, picture, cuts; absent before D-135). */
+  checks?: ScanChecks | undefined;
 }
 
 /** Above these, automatic learning does not keep the result but leaves it for the operator (first values, to be tuned on real videos). */
@@ -1077,6 +1080,7 @@ export function readLearnedQuality(raw: unknown): LearnedQuality | undefined {
   const repaired = number(q.repaired, 1);
   const second = number(q.second, 1);
   const face = number(q.face, 1);
+  const checks = readScanChecks(q.checks);
   return {
     jitter,
     switchesPerMin,
@@ -1088,6 +1092,7 @@ export function readLearnedQuality(raw: unknown): LearnedQuality | undefined {
     ...(repaired === null ? {} : { repaired }),
     ...(second === null ? {} : { second }),
     ...(face === null ? {} : { face }),
+    ...(checks ? { checks } : {}),
   };
 }
 

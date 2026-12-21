@@ -9,6 +9,7 @@ import { API_BASE, adminApi } from '@/lib/api';
 import type { LearnedSummary, ListingCheck, SongLinkView } from '@/lib/learn/types';
 import { useTx } from '@/lib/tx';
 import { CheckView } from './CheckView';
+import { ChecksTable } from './ChecksTable';
 import { QualityPanel } from './QualityPanel';
 import { LISTING_REASONS, VERSION_NAMES } from './texts';
 import { youtubeUrl } from './VideoBox';
@@ -295,7 +296,14 @@ export function LearnedStep({
         ) : null
       }
       main={main}
-      side={item ? <QualityPanel coverage={item.coverage} quality={item.quality} dance={dance} /> : null}
+      side={
+        item ? (
+          <div className="flex flex-col gap-6">
+            <QualityPanel coverage={item.coverage} quality={item.quality} dance={dance} />
+            <ChecksTable checks={item.quality?.checks} />
+          </div>
+        ) : null
+      }
       actions={actions}
     />
   );

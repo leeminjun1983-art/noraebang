@@ -305,6 +305,8 @@ export function combineReadings(readings: readonly LearnedDance[]): { dance: Lea
     // D-123: what was read of the hands and the face, measured again on the merged result.
     ...(base.handL || base.handR ? { hands: round(detailShare(base.frames, base.handL, base.handR), 3) } : {}),
     ...(base.face ? { face: round(detailShare(base.frames, base.face), 3) } : {}),
+    // D-135: the check sheet of the first pass at normal speed (the video is the same).
+    ...(qualities.find((q) => q.checks)?.checks ? { checks: qualities.find((q) => q.checks)!.checks } : {}),
   };
   return { dance: { ...base, quality }, used: used.length };
 }

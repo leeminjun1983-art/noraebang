@@ -1,12 +1,12 @@
 'use client';
 
-import { CutDetector, DanceRecorder, mirrorLearned, LEARNED_FPS, nearestDancer, refineWithSecond, secondBox, faceBox, faceShapeOf, handBox, handShapeOf, LEARNED_LIMITS, PROBE_FPS, PROBE_LIMITS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, type AudioSample, type FeetSeen, type Landmark, type Pose, type ProbeResult, type ProbeSample } from '@gk/dance-coach';
+import { ChecksCollector, clearPerson, CutDetector, DanceRecorder, mirrorLearned, LEARNED_FPS, nearestDancer, refineWithSecond, secondBox, faceBox, faceShapeOf, handBox, handShapeOf, LEARNED_LIMITS, PROBE_FPS, PROBE_LIMITS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, type AudioSample, type FeetSeen, type Landmark, type Pose, type ProbeResult, type ProbeSample, type ScanChecks } from '@gk/dance-coach';
 import { createPlayerController, type PlayerController } from '@gk/youtube-player';
 import { FACE_CROP_PX, HAND_CROP_PX, copyBox, cropTo, loadDetailEngine, loadMultiPoseEngine, shareThisTab, type DetailEngine, type MultiPoseEngine } from '../learn-capture';
 import { AudioFeatureReader, videoClock, type AudioReading } from './audio-features';
 import { isClear, learnRate } from './choose';
 import { loadSecondEngine, secondReaderOn, type SecondEngine } from './second-engine';
-import { CUT_PICTURE, smallPicture } from './draw';
+import { CUT_PICTURE, pictureOf, smallPicture } from './draw';
 import type { LearnOutcome, LearnProgress } from './types';
 
 /** A dance video that does not start playing within this time is passed over. */
@@ -35,6 +35,8 @@ export class LearnSession {
   private stream: MediaStream | null = null;
   private video: HTMLVideoElement | null = null;
   private crop: HTMLCanvasElement | null = null;
+  /** D-135: the check sheet of the last video scanned or looked at (null: nothing was read). */
+  lastChecks: ScanChecks | null = null;
   private engine: MultiPoseEngine | null = null;
   /** D-123: the hand and face models (null until loaded, or when they could not be loaded: the body is still read). */
   private detail: DetailEngine | null = null;
@@ -313,7 +315,11 @@ export class LearnSession {
       const rec = new DanceRecorder();
       // D-109: camera cuts, told from a small copy of each picture read.
       const cuts = new CutDetector(CUT_PICTURE.width);
-      report.progress({ seconds: 0, frames: 0, people: 0, rate: maxRate, hidden: false });
+      // D-135: the check sheet, from two pictures a second.
+      const checks = new ChecksCollector();
+      let lastCheckAt = Number.NEGATIVE_INFINITY;
+      this.lastChecks = null;
+      report.progress({ seconds: 0, frames: 0, people: 0, rate: maxRate, hidden: false, checks: null });
       const startedAt = Date.now();
       let played = false;
       let lastSlot = -1;
@@ -336,8 +342,13 @@ export class LearnSession {
         this.finish = null;
         controller.pause();
         controller.setPlaybackRate(1);
+        // D-135: the sheet goes with what was learned (and stays for the operator's lists).
+        const sheet = checks.count > 0 ? checks.result() : null;
+        this.lastChecks = sheet;
+        let out = outcome;
+        if (sheet && out.kind === 'done' && out.dance?.quality) out = { ...out, dance: { ...out.dance, quality: { ...out.dance.quality, checks: sheet } } };
         // D-129: learned from a mirrored video: turned back, so the dance is the original one.
-        resolve(options.mirrored && outcome.kind === 'done' && outcome.dance ? { ...outcome, dance: mirrorLearned(outcome.dance) } : outcome);
+        resolve(options.mirrored && out.kind === 'done' && out.dance ? { ...out, dance: mirrorLearned(out.dance) } : out);
       };
       this.finish = (keep) => end(keep ? { kind: 'done', dance: rec.finish(danceVideoId) } : { kind: 'stopped' });
       let lastFollowed: readonly Landmark[] | null = null;
@@ -400,6 +411,14 @@ export class LearnSession {
         const small = smallPicture(read.crop);
         const cut = small ? cuts.feed(small, time) : false;
         const pose = rec.add(time, people, read.crop.width / read.crop.height, cut);
+        checks.time(time, cut);
+        let sheetChanged = false;
+        if (time - lastCheckAt >= 0.5 || time < lastCheckAt) {
+          lastCheckAt = time;
+          const clear = people.filter((points) => clearPerson(points));
+          checks.add({ people: clear.length, dancer: rec.followed ?? clear[0] ?? null, aspect: read.crop.width / read.crop.height, picture: pictureOf(read.crop), pixelsW: read.crop.width, pixelsH: read.crop.height });
+          sheetChanged = checks.count % 4 === 1;
+        }
         // D-123: the followed dancer's hands (even frames) and face (odd frames), from crops of the picture at its own resolution.
         if (pose && rec.followed) this.readDetail(rec, slot, time, read.crop, rec.followed);
         lastFollowed = rec.followed ?? lastFollowed;
@@ -416,7 +435,7 @@ export class LearnSession {
           spent = 0;
           measured = 0;
         }
-        last = { seconds: Math.floor(time), frames: rec.frameCount, people: people.length, rate, hidden: false };
+        last = { seconds: Math.floor(time), frames: rec.frameCount, people: people.length, rate, hidden: false, checks: sheetChanged ? checks.result() : (last.checks ?? null) };
         report.progress(last);
         })().finally(() => {
           busy = false;
@@ -452,14 +471,18 @@ export class LearnSession {
       const hopeless = () => {
         const bad = (test: (sample: ProbeSample) => boolean) => samples.filter(test).length;
         return (
-          samples.some((sample) => sample.cut) ||
-          bad((sample) => sample.people > 1) > allowed(PROBE_LIMITS.solo) ||
-          bad((sample) => probeVerdict([sample]).body < 1) > allowed(PROBE_LIMITS.body) ||
-          bad((sample) => probeVerdict([sample]).sized < 1) > allowed(PROBE_LIMITS.sized) ||
-          bad((sample) => probeVerdict([sample]).wrists < 1) > allowed(PROBE_LIMITS.wrists)
+          // D-135: only what cannot change later ends the look early (a cut, several people in
+          // too many pictures); a body hidden in the first stretches (a title card, an intro) may
+          // still be seen in the rest, so all six are looked at.
+          samples.some((sample) => sample.cut) || bad((sample) => sample.people > 1) > allowed(PROBE_LIMITS.solo)
         );
       };
-      const end = (answer: ProbeResult | null | 'stopped') => {
+      // D-135: the check sheet of what the look saw.
+      const sheet = new ChecksCollector();
+      this.lastChecks = null;
+      const end = (found: ProbeResult | null | 'stopped') => {
+        const answer = found && found !== 'stopped' && sheet.count > 0 ? { ...found, checks: sheet.result() } : found;
+        this.lastChecks = sheet.count > 0 ? sheet.result() : null;
         if (this.timer) clearInterval(this.timer);
         this.timer = null;
         this.finish = null;
@@ -550,6 +573,8 @@ export class LearnSession {
           return !best || height > best.height ? { points, height } : best;
         }, null);
         samples.push({ people: clear.length, landmarks: largest?.points ?? null, cut });
+        sheet.time(time, cut);
+        sheet.add({ people: clear.length, dancer: largest?.points ?? null, aspect: read.crop.width / read.crop.height, picture: pictureOf(read.crop), pixelsW: read.crop.width, pixelsH: read.crop.height });
         if (hopeless()) end(probeVerdict(samples));
       };
     });

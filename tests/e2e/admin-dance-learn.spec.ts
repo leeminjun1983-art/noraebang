@@ -280,6 +280,8 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     // scores 95 or more and is saved.
     await expect(status).toContainText('Checking for one dancer', { timeout: 30_000 });
     await expect(status).toHaveAttribute('data-dancers', '1', { timeout: 60_000 });
+    // D-135: while it is read, the check sheet fills in.
+    await expect(learn.getByTestId('learn-checks-live')).toHaveAttribute('data-pictures', /^[1-9]/);
     await expect(status).toContainText('(1 dancer)');
     await expect(status).toHaveAttribute('data-running', 'false', { timeout: 60_000 });
     await expect(status).toHaveAttribute('data-kept', '1');
@@ -294,6 +296,11 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     // The song that found it is not in the review catalogue here, so the visitors' list cannot show it.
     await expect(timing.locator('[data-testid="learn-listing-check"]')).toHaveAttribute('data-reason', 'not_in_catalogue');
     expect(Number(await timing.getByTestId('quality-panel').getAttribute('data-score'))).toBeGreaterThanOrEqual(90);
+    // D-135: the check sheet of the scan, item by item, beside the score.
+    const sheet = timing.getByTestId('checks-table');
+    await expect(sheet).toHaveAttribute('data-pictures', /^[1-9]/);
+    await expect(sheet.getByTestId('checks-row')).toHaveCount(8);
+    await expect(sheet.locator('[data-testid="checks-row"][data-check="people"]')).toHaveAttribute('data-level', 'ok');
     await expect(timing.getByTestId('learn-timing-score')).toHaveCount(1);
     // Checked: the song's noraebang video now gets what was learned.
     expect((await request.get(`${server.url}/api/dance/learned?videoId=fxdancekar1`)).status()).toBe(404);
@@ -333,6 +340,10 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     // D-122: chosen, it is watched in its player; learned now, by hand, on its own.
     await review.getByTestId('learn-filtered-pick').click();
     await expect(filtered.getByTestId('attempt-player')).toHaveAttribute('data-video-id', 'fxdancepr01');
+    // D-135: what the short look saw, item by item: nobody, so the dancer's items are unknown.
+    const sheet = filtered.getByTestId('checks-table');
+    await expect(sheet).toHaveAttribute('data-pictures', /^[1-9]/);
+    await expect(sheet.locator('[data-testid="checks-row"][data-check="body"]')).toHaveAttribute('data-level', 'unknown');
     await filtered.getByTestId('learn-review-manual').click();
     await expect(learn.getByTestId('learn-message')).toContainText('No dancer was found');
     expect(pageErrors).toEqual([]);
