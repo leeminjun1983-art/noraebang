@@ -6,6 +6,7 @@ import { Button, Notice } from '@gk/ui';
 import { adminApi } from '@/lib/api';
 import type { DanceChannel, InboxIntake } from '@/lib/learn/types';
 import { useTx } from '@/lib/tx';
+import { isChannelText } from '@/lib/learn/paste';
 
 type Tx = (ko: string, en: string) => string;
 
@@ -25,15 +26,19 @@ export function intakeText(tx: Tx, intake: InboxIntake): string {
 const failure = (tx: Tx, error: unknown): string => {
   if (isAppError(error) && error.code === 'DANCE_QUOTA_EXCEEDED') return tx('오늘 YouTube 사용 한도를 다 썼습니다. 내일 다시 해 주세요.', "Today's YouTube budget is used up. Try again tomorrow.");
   if (isAppError(error) && error.status === 404) return tx('채널을 찾지 못했습니다. 채널 주소나 그 채널 영상 링크를 넣어 주세요.', 'No channel was found. Enter the channel address or a link of one of its videos.');
-  return `${tx('실패했습니다', 'Failed')}: ${isAppError(error) ? error.message : String(error)}`;
+  // D-125: what was put in is neither a video link nor a channel: say what is accepted.
+  if (isAppError(error) && error.code === 'VALIDATION_ERROR' && /No video link/i.test(error.message)) {
+    return tx(
+      '영상 링크나 채널을 찾지 못했어요. 영상 링크(https://youtu.be/…), 채널 주소, @채널이름, UC로 시작하는 채널 ID 중 하나를 넣어 주세요.',
+      'No video link or channel was found. Enter a video link (https://youtu.be/…), a channel address, an @handle or a channel id starting with UC.',
+    );
+  }
+  if (isAppError(error) && error.code === 'VALIDATION_ERROR' && /At most/i.test(error.message)) {
+    return tx('한 번에 너무 많이 넣었어요. 나눠서 넣어 주세요.', 'Too many links at once: put them in a few at a time.');
+  }
+  return tx(`넣지 못했어요. 잠시 뒤 다시 해 주세요. (${isAppError(error) ? error.message : String(error)})`, `Could not add it. Try again in a moment. (${isAppError(error) ? error.message : String(error)})`);
 };
 
-/** D-122: a channel address or handle ("@name", /channel/, /c/, /user/) rather than video links. */
-export const isChannelText = (text: string): boolean => {
-  const value = text.trim();
-  if (/\s/.test(value)) return false;
-  return /^@[\w.-]{3,}$/.test(value) || /youtube\.com\/(?:@|channel\/|c\/|user\/)/i.test(value);
-};
 
 /**
  * D-122 — the one box at the top of the dance coach, there whatever is open and while a scan runs:

@@ -111,6 +111,9 @@ describe('one person dancing the song (D-107) [F-M12-20]', () => {
     ];
     expect(pickDanceVideos(found, song, context).map((v) => v.videoId)).toEqual(['practice001']);
     expect(pickDanceVideos(found, song, { ...context, solo: true, max: 4 }).map((v) => v.videoId)).toEqual(['practice001', 'cover000001', 'cover000002']);
+    // D-127: a group or a stage is kept in the one-person search too; the short look decides. Fixed cameras first.
+    const more = [video('group000001', 'Starlit Steps dance cover by team MAD'), video('stage000001', 'Starlit Steps 교차편집 stage mix dance'), ...found];
+    expect(pickDanceVideos(more, song, { ...context, solo: true, max: 6 }).map((v) => v.videoId)).toEqual(['practice001', 'group000001', 'cover000001', 'cover000002', 'stage000001']);
   });
 });
 
@@ -156,24 +159,21 @@ describe('D-113 pasted or channel dance videos', () => {
     expect(danceInboxSkip(video('a', 'Starlit Steps 0.5x slow'))).toBe('unsuited');
     expect(danceInboxSkip(video('a', 'Starlit Steps challenge #shorts'))).toBe('unsuited');
     expect(danceInboxSkip(video('a', 'Starlit Steps', { durationSec: 40 }))).toBe('too_short');
-    expect(danceInboxSkip(video('a', 'Starlit Steps', { durationSec: 20 * 60 }))).toBe('too_long');
+    // D-127: a long video is no longer left out (the short look decides).
+    expect(danceInboxSkip(video('a', 'Starlit Steps', { durationSec: 20 * 60 }))).toBeNull();
     expect(danceInboxSkip(video('a', 'Starlit Steps', { durationSec: null }))).toBeNull();
     expect(danceInboxSkip(video('a', 'Starlit Steps', { live: true }))).toBe('live');
     expect(danceInboxSkip(video('a', 'Starlit Steps', { embeddable: false }))).toBe('not_embeddable');
   });
 
-  it('[F-M12-31] D-117: groups, stages and music videos are left out before anything is played; one person is kept', () => {
-    for (const title of ['Starlit Steps dance cover by team MAD', '5인 커버 Starlit Steps', 'Starlit Steps 4명 안무 커버', 'Starlit Steps cover | crew X', '단체 커버 Starlit Steps', 'Starlit Steps (2 people)']) {
-      expect(groupTitle(title), title).toBe(true);
-      expect(danceInboxSkip(video('a', title)), title).toBe('group');
-    }
-    for (const title of ['Starlit Steps 1인 안무 커버', 'Starlit Steps dance cover by Mina', 'Starlit Steps 2023 dance cover', 'Starlit Steps | 1인 커버', 'Starlit Steps 4K dance']) {
-      expect(groupTitle(title), title).toBe(false);
+  it('[F-M12-31] D-127: groups, stages, music videos and long videos are no longer left out by their title', () => {
+    for (const title of ['Starlit Steps dance cover by team MAD', '5인 커버 Starlit Steps', 'Starlit Steps cover | crew X', '단체 커버 Starlit Steps', 'Starlit Steps 1인 안무 커버']) {
       expect(danceInboxSkip(video('a', title)), title).toBeNull();
     }
-    expect(danceInboxSkip(video('a', 'Starlit Steps 교차편집 stage mix'))).toBe('moving_camera');
-    expect(danceInboxSkip(video('a', 'Starlit Steps @인기가요'))).toBe('moving_camera');
-    expect(danceInboxSkip(video('a', 'Starlit Steps', { durationSec: 11 * 60 }))).toBe('too_long');
+    expect(groupTitle('Starlit Steps (2 people)')).toBe(true);
+    expect(danceInboxSkip(video('a', 'Starlit Steps 교차편집 stage mix'))).toBeNull();
+    expect(danceInboxSkip(video('a', 'Starlit Steps @인기가요'))).toBeNull();
+    expect(danceInboxSkip(video('a', 'Starlit Steps', { durationSec: 11 * 60 }))).toBeNull();
     expect(danceTitle('Starlit Steps | Mina')).toBe(false);
     expect(danceTitle('Starlit Steps 커버')).toBe(true);
   });

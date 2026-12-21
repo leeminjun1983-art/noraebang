@@ -1,4 +1,4 @@
-import { danceInboxSkip, danceTitle, type NameAliases, type RawVideo } from '@gk/search';
+import { danceInboxSkip, type NameAliases, type RawVideo } from '@gk/search';
 import { AppError, isVideoId } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { LearnedLibrary, SongMatch } from './dance-learned';
@@ -103,9 +103,11 @@ export class DanceInboxService {
   async addVideos(ids: readonly string[]): Promise<InboxIntake | 'budget' | 'not_configured' | 'paused'> {
     const wanted = [...new Set(ids.filter((id) => isVideoId(id)))].slice(0, INBOX_PASTE_MAX);
     // D-118: pasted again by the operator: a scan that failed, or a video the operator skipped,
-    // is tried again. What the title rules left out (a group, mirrored ...) stays left out, and
+    // is tried again. What the title rules left out (mirrored, a tutorial ...) stays left out, and
     // so does what the operator took off the lists for good (D-122).
     await this.db.query("DELETE FROM learn_attempts WHERE dance_video_id = ANY($1::text[]) AND reason <> 'excluded'", [wanted]);
+    // D-127: the group, stage and length rules were taken away: what they left out is read again.
+    await this.db.query("DELETE FROM dance_inbox WHERE dance_video_id = ANY($1::text[]) AND status = 'skipped' AND reason IN ('group', 'moving_camera', 'too_long', 'not_dance')", [wanted]);
     await this.db.query("UPDATE dance_inbox SET status = CASE WHEN song_video_id <> '' THEN 'ready' ELSE 'no_song' END, reason = '' WHERE dance_video_id = ANY($1::text[]) AND status = 'skipped' AND reason = 'operator'", [wanted]);
     const known = await this.knownIds(wanted);
     const fresh = wanted.filter((id) => !known.has(id));
@@ -321,11 +323,10 @@ export class DanceInboxService {
     const aliases = await this.aliases();
     const at = new Date(this.now()).toISOString();
     for (const video of videos) {
-      let skip: string | null = danceInboxSkip(video);
+      const skip: string | null = danceInboxSkip(video);
       const song = skip ? null : surestSong(await this.learned.songsForDance(video.title, 3, aliases));
-      // D-117: a registered channel also uploads other things (vlogs, notices): without its song and
-      // without a word of dancing it is not put before the operator.
-      if (!skip && !song && source === 'channel' && !danceTitle(video.title)) skip = 'not_dance';
+      // D-127: a channel's upload is no longer left out by its title (D-117's "not a dance"); without
+      // its song it waits under "곡 확인" and is never learned (D-118).
       const status: InboxStatus = skip ? 'skipped' : song ? 'ready' : 'no_song';
       const rows = await this.db.query(
         `INSERT INTO dance_inbox (dance_video_id, source, channel_id, title, song_video_id, status, reason, added_at, read_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
