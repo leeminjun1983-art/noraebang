@@ -1,4 +1,4 @@
-import { danceInboxSkip, danceTitleWords, mirroredTitle, scoreSongMatch, tokenize, type NameAliases, type RawVideo } from '@gk/search';
+import { danceInboxSkip, danceTitleWords, mirroredTitle, parseSongInfo, scoreSongMatch, tokenize, type NameAliases, type RawVideo } from '@gk/search';
 import { AppError, isVideoId, type Video } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { LearnedLibrary, SongMatch } from './dance-learned';
@@ -63,13 +63,10 @@ const CHANNEL_ID = /^UC[A-Za-z0-9_-]{6,30}$/;
 
 const invalid = (code: string, message: string, status = 400) => new AppError(code, message, { status, module: 'M12' });
 
-/** D-130: song searches for dance videos in any 24 hours (about 100 quota units each: 4,000 at most of the 9,000 a day; D-133 counts each search, up to 3 a video). */
+/** D-130: song searches for dance videos in any 24 hours (about 100 quota units each: 4,000 at most of the 9,000 a day). */
 export const SONG_SEARCHES_PER_DAY = 40;
 /** D-130: a video whose song the search did not find is searched again after this long at the earliest. */
 const SONG_RESEARCH_MS = 7 * 24 * 3_600_000;
-
-/** D-133: the words added to a dance title's words for each song search, in order (one search each). */
-export const SONG_SEARCH_WORDS = ['노래방', 'karaoke', 'MR'] as const;
 
 /** D-132: words that say how a noraebang video was made, not which song it is. */
 const NOT_SONG_WORDS = new Set(['mr', 'inst', 'instrumental', 'karaoke', 'karaoké', 'karaokê', '노래방', '반주', '반주곡', '반주기', 'ver', 'version', 'key', '키', 'lyrics', '가사', 'tj', 'ky', '금영', '태진', 'with', 'backing', 'vocals', 'official', 'kpop', '무료', 'free']);
@@ -78,6 +75,62 @@ const NOT_SONG_WORDS = new Set(['mr', 'inst', 'instrumental', 'karaoke', 'karaok
 export function songWords(text: string): string {
   const words = tokenize(text.replace(/[([（［{][^)\]）］}]*[)\]）］}]/g, ' ')).filter((word) => !NOT_SONG_WORDS.has(word) && !/^[-+]?\d+키?$/.test(word));
   return (words.length > 0 ? words : tokenize(text)).join('');
+}
+
+/**
+ * D-132/D-133: one key for one song: the song's and the singer's own words, in either order (a
+ * title read the other way round is the same song); '*' marks those naming the dance title's singer.
+ */
+function songKey(songTitle: string, artist: string, artistFound: boolean, parts: readonly (readonly string[])[]): string {
+  // The two sides are the dance title's two parts (song and singer, whichever is which): the very song it names.
+  if (namesTheSong(parts, songTitle, artist)) return '=';
+  return `${artistFound ? '*' : ''}|${[songWords(songTitle), songWords(artist)].sort().join('|')}`;
+}
+
+/** D-133: words that say what a dance video is, not which song. */
+const DANCE_WORDS = new Set(['dance', 'cover', 'practice', 'mirror', 'mirrored', '안무', '커버', '거울모드', '연습', 'choreography', 'full', 'by']);
+
+const BRACKETS = /[([（［{]([^)\]）］}]*)[)\]）］}]/g;
+
+/**
+ * D-133: the names one part of a title goes by: the words outside brackets and those inside each
+ * ("제니(JENNIE)" → "제니", "jennie"), each as a whole ("좋은 날" is not "날").
+ */
+export function partNames(text: string): string[] {
+  const clean = (words: string[]) => words.filter((word) => !NOT_SONG_WORDS.has(word) && !DANCE_WORDS.has(word) && !/^[-+]?\d+키?$/.test(word)).join(' ');
+  const names = [clean(tokenize(text.replace(BRACKETS, ' ')))];
+  for (const inside of text.matchAll(BRACKETS)) names.push(clean(tokenize(inside[1] ?? '')));
+  return [...new Set(names.filter((name) => name !== ''))];
+}
+
+/** D-133: the dance title's two parts (song and singer, whichever is which), each with its names. */
+export function danceTitleParts(danceTitle: string): string[][] {
+  const info = parseSongInfo(danceTitle);
+  const parts = [partNames(info.songTitle), partNames(info.artist)];
+  return parts.every((part) => part.length > 0) ? parts : [];
+}
+
+/** D-133: a noraebang video's side ("제니 (JENNIE)", "SOLO 노래방") goes by one of the names of a part. */
+function sideOf(side: string, part: readonly string[]): boolean {
+  return partNames(side).some((name) => part.includes(name));
+}
+
+/** D-133: song and singer of a noraebang video are the dance title's two parts, either way round. */
+export function namesTheSong(parts: readonly (readonly string[])[], songTitle: string, artist: string): boolean {
+  if (parts.length !== 2) return false;
+  const [a, b] = parts as [readonly string[], readonly string[]];
+  return (sideOf(songTitle, a) && sideOf(artist, b)) || (sideOf(songTitle, b) && sideOf(artist, a));
+}
+
+/**
+ * D-133 — a second look at a match, apart from the scoring: the noraebang video's song and singer
+ * (read either way round) are the dance title's two parts by one of their names. 'sure' when they do,
+ * 'check' when the operator should look (a different spelling, or a wrong song).
+ */
+export function songCheck(danceTitle: string, songVideoTitle: string): 'sure' | 'check' {
+  if (!songVideoTitle) return 'check';
+  const info = parseSongInfo(songVideoTitle);
+  return namesTheSong(danceTitleParts(danceTitle), info.songTitle, info.artist) ? 'sure' : 'check';
 }
 
 /**
@@ -270,32 +323,31 @@ export class DanceInboxService {
     return (await this.trySearchSongs(danceTitle, aliases, limit))?.matches ?? [];
   }
 
-  /**
-   * null: no search was made (no words to search, the day's quota used up, the provider unavailable).
-   * D-133: when the first search does not settle the song, it is searched again with other words
-   * ("karaoke", "MR") while `searches` allows, all the answers ranked together.
-   */
-  private async trySearchSongs(danceTitle: string, aliases: NameAliases, limit: number, searches = 1): Promise<{ matches: SongMatch[]; karaoke: number; searches: number } | null> {
+  /** null: no search was made (no words to search, the day's quota used up, the provider unavailable). */
+  private async trySearchSongs(danceTitle: string, aliases: NameAliases, limit: number, known: readonly SongMatch[] = []): Promise<{ matches: SongMatch[]; karaoke: number } | null> {
     const words = danceTitleWords(danceTitle, aliases).slice(0, 6).join(' ').slice(0, 100);
     if (!words) return null;
-    const results: Video[] = [];
-    let made = 0;
-    let ranked: { matches: SongMatch[]; karaoke: number } | null = null;
-    for (const suffix of SONG_SEARCH_WORDS.slice(0, Math.min(SONG_SEARCH_WORDS.length, Math.max(1, searches)))) {
-      const found = await this.search.karaokeForSong(words, suffix);
-      if (!found) break;
-      made += 1;
-      for (const video of found) if (!results.some((known) => known.videoId === video.videoId)) results.push(video);
-      ranked = this.rankSongs(danceTitle, aliases, results, limit);
-      if (surestSong(ranked.matches)) break;
-    }
-    return ranked ? { ...ranked, searches: made } : null;
+    const results = await this.search.karaokeForSong(words);
+    if (!results) return null;
+    return this.rankSongs(danceTitle, aliases, results, limit, known);
   }
 
-  /** The search answers grouped into songs, best first (D-130, D-132, D-133). */
-  private rankSongs(danceTitle: string, aliases: NameAliases, results: readonly Video[], limit: number): { matches: SongMatch[]; karaoke: number } {
+  /**
+   * The songs found, grouped and ranked best first (D-130, D-132, D-133): what the reviewed
+   * channels' lists matched (`known`, their videos offered first) and what the search answered are
+   * put together, so a song both name is one song.
+   */
+  rankSongs(danceTitle: string, aliases: NameAliases, results: readonly Video[], limit: number, known: readonly SongMatch[] = []): { matches: SongMatch[]; karaoke: number } {
     const groups = new Map<string, Omit<SongMatch, 'videos'> & { picks: Array<{ videoId: string; title: string; channelTitle: string; rank: number; score: number; order: number }> }>();
     let karaoke = 0;
+    const parts = danceTitleParts(danceTitle);
+    for (const match of known) {
+      const key = songKey(match.songTitle, match.artist, match.artistFound, parts);
+      const picks = match.videos.map((video, order) => ({ ...video, rank: -1, score: match.score, order: order - 1000 }));
+      const group = groups.get(key);
+      if (!group) groups.set(key, { songTitle: match.songTitle, artist: match.artist, score: match.score, artistFound: match.artistFound, picks });
+      else group.picks.push(...picks.filter((pick) => !group.picks.some((have) => have.videoId === pick.videoId)));
+    }
     for (let video of results) {
       if (video.kind !== 'karaoke' || video.playback === 'blocked' || !video.songTitle) continue;
       karaoke += 1;
@@ -308,8 +360,7 @@ export class DanceInboxService {
       if (turned) video = { ...video, songTitle: video.artist, artist: video.songTitle };
       // D-132: one song however a channel writes it ("SOLO(MR)", "SOLO 노래방", "제니 _ SOLO (-1키)"):
       // when the singer of the dance title is found, the song's own words decide; otherwise the singer too.
-      const song = songWords(video.songTitle);
-      const key = score.artist ? `*|${song}` : `${song}|${songWords(video.artist)}`;
+      const key = songKey(video.songTitle, video.artist, score.artist, parts);
       const pick = { videoId: video.videoId, title: video.title, channelTitle: video.channelTitle, rank: (video.trusted ? 0 : 2) + (video.version ? 1 : 0), score: score.score, order: karaoke };
       const group = groups.get(key);
       if (!group) {
@@ -325,10 +376,16 @@ export class DanceInboxService {
     // D-132: a song that names the singer, written with fewer words than one ranked above it
     // ("JENNIE - Solo" under "SOLO - 제니 (JENNIE)"), is that same song: it does not compete with it.
     const kept: Array<{ words: Set<string> }> = [];
+    const exact = groups.get('=');
     const ranked = [...groups.values()]
       .sort((a, b) => b.score - a.score || b.picks.length - a.picks.length)
       .filter((group) => {
         if (!group.artistFound) return true;
+        // The very song the dance title names (D-133) is never taken for a shorter writing of another.
+        if (group === exact) {
+          kept.push({ words: new Set(tokenize(`${group.songTitle} ${group.artist}`).filter((word) => !NOT_SONG_WORDS.has(word))) });
+          return true;
+        }
         const words = new Set(tokenize(`${group.songTitle} ${group.artist}`).filter((word) => !NOT_SONG_WORDS.has(word)));
         if (kept.some((above) => [...words].every((word) => above.words.has(word)))) return false;
         kept.push({ words });
@@ -338,13 +395,8 @@ export class DanceInboxService {
     // both in the dance title leads, when only one of them is.
     const [first, second, third] = ranked;
     if (first && second && first.artistFound && second.artistFound && first.score === second.score && !(third && third.score >= first.score)) {
-      const title = tokenize(danceTitle);
-      // Whole words in a row ("solo" is not in "solomon").
-      const has = (part: string) => {
-        const words = tokenize(part.replace(/[([（［{][^)\]）］}]*[)\]）］}]/g, ' ')).filter((word) => !NOT_SONG_WORDS.has(word));
-        return words.length > 0 && title.some((_, at) => words.every((word, i) => title[at + i] === word));
-      };
-      const told = (group: typeof first) => has(group.songTitle) && has(group.artist);
+      // Song and singer are the dance title's two parts by name ("좋은 날", not "날").
+      const told = (group: typeof first) => namesTheSong(parts, group.songTitle, group.artist);
       if (told(first) !== told(second)) {
         const [lead, other] = told(first) ? [first, second] : [second, first];
         other.score -= 0.5;
@@ -355,10 +407,11 @@ export class DanceInboxService {
       .slice(0, limit)
       .map(({ picks, ...match }) => ({
         ...match,
-        // Those matching as well as the song's best first (so a video of another song read into the
-        // same words never leads); among them trusted channels, the ordinary version, then search order.
+        // The reviewed channels' videos first; then those matching as well as the song's best (so a
+        // video of another song read into the same words never leads); trusted channels, the ordinary
+        // version, then search order.
         videos: [...picks]
-          .sort((a, b) => Number(b.score === match.score) - Number(a.score === match.score) || a.rank - b.rank || b.score - a.score || a.order - b.order)
+          .sort((a, b) => Number(b.rank < 0) - Number(a.rank < 0) || Number(b.score === match.score) - Number(a.score === match.score) || a.rank - b.rank || b.score - a.score || a.order - b.order)
           .slice(0, 10)
           .map(({ videoId, title, channelTitle }) => ({ videoId, title, channelTitle })),
       }));
@@ -369,18 +422,23 @@ export class DanceInboxService {
    * D-130: the catalogue first; when it names nothing, the song search — once per video a week at
    * most and while the day's searches last. `searched` says the search was asked.
    */
-  private async matchSong(title: string, aliases: NameAliases, budget: { searches: number }, searchedAt: string | Date | null = null): Promise<{ song: string | null; searched: boolean; miss: SongMiss | ''; searches: number; detail: string }> {
-    const found = surestSong(await this.learned.songsForDance(title, 3, aliases));
+  private async matchSong(title: string, aliases: NameAliases, budget: { searches: number }, searchedAt: string | Date | null = null): Promise<{ song: string | null; searched: boolean; miss: SongMiss | ''; searches: number; detail: string; label: string }> {
+    // D-133: the reviewed channels' lists, read several ways (both orders, one song however written,
+    // the dance title's own words breaking a tie) before any search.
+    const catalogue = await this.learned.songsForDance(title, 5, aliases);
+    const listed = this.rankSongs(title, aliases, [], 3, catalogue).matches;
+    const found = surestSong(listed);
     const recent = searchedAt !== null && new Date(searchedAt).getTime() > this.now() - SONG_RESEARCH_MS;
-    if (found || budget.searches <= 0 || recent) return { song: found, searched: false, miss: '', searches: 0, detail: '' };
-    const answer = await this.trySearchSongs(title, aliases, 3, Math.min(SONG_SEARCH_WORDS.length, budget.searches));
+    if (found || budget.searches <= 0 || recent) return { song: found, searched: false, miss: '', searches: 0, detail: '', label: found ? (listed[0]?.videos[0]?.title ?? '') : '' };
+    // One search; its answers and the lists' are weighed together.
+    const answer = await this.trySearchSongs(title, aliases, 3, catalogue);
     // Not searched (nothing to search, quota used up, provider down): not counted, tried again later.
-    if (!answer) return { song: null, searched: false, miss: '', searches: 0, detail: '' };
-    budget.searches -= answer.searches;
+    if (!answer) return { song: null, searched: false, miss: '', searches: 0, detail: '', label: '' };
+    budget.searches -= 1;
     const song = surestSong(answer.matches);
     // D-133: the two best songs, for the public status (which songs it could not tell apart).
     const detail = song ? '' : answer.matches.slice(0, 2).map((match) => `${match.songTitle} / ${match.artist} (${match.score}${match.artistFound ? ', singer' : ''})`).join(' | ').slice(0, 300);
-    return { song, searched: true, miss: song ? '' : songMiss(answer.matches, answer.karaoke), searches: answer.searches, detail };
+    return { song, searched: true, miss: song ? '' : songMiss(answer.matches, answer.karaoke), searches: 1, detail, label: song ? (answer.matches[0]?.videos[0]?.title ?? '') : '' };
   }
 
   /** D-130: the song searches still left in the last 24 hours. */
@@ -401,10 +459,10 @@ export class DanceInboxService {
     // D-130: those never searched first, then those searched longest ago, while the day's searches last.
     const budget = await this.searchBudget();
     for (const row of rows) {
-      const { song, searched, miss, searches, detail } = await this.matchSong(row.title, aliases, budget, row.song_searched_at);
+      const { song, searched, miss, searches, detail, label } = await this.matchSong(row.title, aliases, budget, row.song_searched_at);
       if (searched) await this.db.query('UPDATE dance_inbox SET song_searched_at = $2, song_miss = $3, song_searches = $4, song_miss_detail = $5 WHERE dance_video_id = $1', [row.dance_video_id, new Date(this.now()).toISOString(), miss, searches, detail]);
       if (!song) continue;
-      await this.db.query("UPDATE dance_inbox SET song_video_id = $2, status = 'ready', reason = '' WHERE dance_video_id = $1", [row.dance_video_id, song]);
+      await this.db.query("UPDATE dance_inbox SET song_video_id = $2, status = 'ready', reason = '', song_label = $3, song_check = $4 WHERE dance_video_id = $1", [row.dance_video_id, song, label.slice(0, 200), songCheck(row.title, label)]);
       matched += 1;
     }
     return matched;
@@ -499,15 +557,15 @@ export class DanceInboxService {
     for (const video of videos) {
       const skip: string | null = danceInboxSkip(video);
       // A video already in the inbox is not searched again here (rematch does, once a week at most).
-      const match = skip || known.has(video.videoId) ? { song: null, searched: false, miss: '', searches: 0, detail: '' } : await this.matchSong(video.title, aliases, budget);
+      const match = skip || known.has(video.videoId) ? { song: null, searched: false, miss: '', searches: 0, detail: '', label: '' } : await this.matchSong(video.title, aliases, budget);
       const song = match.song;
       // D-127: a channel's upload is no longer left out by its title (D-117's "not a dance"); without
       // its song it waits under "곡 확인" and is never learned (D-118).
       const status: InboxStatus = skip ? 'skipped' : song ? 'ready' : 'no_song';
       const rows = await this.db.query(
-        `INSERT INTO dance_inbox (dance_video_id, source, channel_id, title, song_video_id, status, reason, added_at, read_at, mirrored, song_searched_at, song_miss, song_searches, song_miss_detail) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $10, $11, $12, $13)
+        `INSERT INTO dance_inbox (dance_video_id, source, channel_id, title, song_video_id, status, reason, added_at, read_at, mirrored, song_searched_at, song_miss, song_searches, song_miss_detail, song_label, song_check) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $10, $11, $12, $13, $14, $15)
          ON CONFLICT (dance_video_id) DO NOTHING RETURNING dance_video_id`,
-        [video.videoId, source, channelId || video.channelId || '', video.title.slice(0, 200), song ?? '', status, skip ?? '', at, mirroredTitle(video.title), match.searched ? at : null, match.miss, match.searches, match.detail],
+        [video.videoId, source, channelId || video.channelId || '', video.title.slice(0, 200), song ?? '', status, skip ?? '', at, mirroredTitle(video.title), match.searched ? at : null, match.miss, match.searches, match.detail, match.label.slice(0, 200), match.song ? songCheck(video.title, match.label) : ''],
       );
       if (rows.length === 0) {
         intake.known += 1;

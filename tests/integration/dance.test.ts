@@ -1086,9 +1086,8 @@ describe('M12 video first: pasted dance videos and dance channels (D-113)', () =
     expect(added.statusCode, added.body).toBe(200);
     // D-129: the mirrored video is kept (turned back when learned); the tutorial is left out.
     expect((added.json() as { intake: Intake }).intake).toEqual({ added: 4, ready: 2, noSong: 1, skipped: 1, known: 0, missing: 1 });
-    // One call for the details of all of them, and song searches (D-130) for the one whose song the
-    // lists do not hold: "노래방", then "karaoke" and "MR" as none settles it (D-133).
-    expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id) - units).toBe(1 + 3 * s.ctx.search.provider.cost.search);
+    // One call for the details of all of them, and (D-130) one song search for the one whose song the lists do not hold.
+    expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id) - units).toBe(1 + s.ctx.search.provider.cost.search);
 
     const inbox = async () => (await admin({ method: 'GET', url: '/api/admin/dance/inbox' })).json() as Inbox;
     const byId = (list: Inbox) => Object.fromEntries(list.items.map((item) => [item.danceVideoId, item]));

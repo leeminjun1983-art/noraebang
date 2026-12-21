@@ -572,12 +572,20 @@ export const MIGRATIONS: readonly Migration[] = [
     sql: `UPDATE dance_inbox SET song_searched_at = NULL, song_miss = '' WHERE status = 'no_song';`,
   },
   {
-    // D-133: up to three searches a video (each counted for the daily limit) and the two songs it
-    // could not tell apart; the waiting videos are searched again.
-    id: '031_dance_song_search_words',
+    // D-133: the two songs a match could not tell apart, and for a match the noraebang video's
+    // title and a second look at it. The videos matched by the song search and not learned yet are
+    // matched again (the lists and the search answers weighed together; answered from the cache),
+    // so each gets its title and its second look.
+    id: '031_dance_song_check',
     sql: `
       ALTER TABLE dance_inbox ADD COLUMN IF NOT EXISTS song_searches integer NOT NULL DEFAULT 1;
       ALTER TABLE dance_inbox ADD COLUMN IF NOT EXISTS song_miss_detail text NOT NULL DEFAULT '';
+      ALTER TABLE dance_inbox ADD COLUMN IF NOT EXISTS song_label text NOT NULL DEFAULT '';
+      ALTER TABLE dance_inbox ADD COLUMN IF NOT EXISTS song_check text NOT NULL DEFAULT '';
+      UPDATE dance_inbox i SET status = 'no_song', song_video_id = ''
+       WHERE i.status = 'ready' AND i.song_searched_at IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM learned_choreography l WHERE l.dance_video_id = i.dance_video_id)
+         AND NOT EXISTS (SELECT 1 FROM learn_attempts a WHERE a.dance_video_id = i.dance_video_id);
       UPDATE dance_inbox SET song_searched_at = NULL, song_miss = '' WHERE status = 'no_song';
     `,
   },
