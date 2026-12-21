@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FACE_VALUES, HAND_MIN_PX, HAND_VALUES, PART_NAMES, detailShare, faceBox, faceShapeOf, handBox, handShapeOf, partsSeen, readDetailTrack, smoothDetail, type Point3 } from './detail';
-import { DanceRecorder, LEARNED_FPS, decodeLearned, encodeLearned } from './learned';
+import { DanceRecorder, LEARNED_FPS, SURE_SEEN, UNSURE_SEEN, decodeLearned, encodeLearned, repairUnsure } from './learned';
 import { rescanStretches, seenStretches } from './quality';
 import { landmarksFromRig } from './scoring';
 import { STANCE, solvePose } from './rig';
@@ -118,5 +118,26 @@ describe('D-123 fingers, face and parts seen [F-M12-38]', () => {
     // Hands hardly ever read: too small in the whole video, not looked for again.
     const rare = frames.map((_, i) => (i < LEARNED_FPS ? hand : null));
     expect(rescanStretches({ ...dance, handL: rare })).toEqual([]);
+  });
+});
+
+describe('D-124 a limb seen unsurely is taken from the frames around it [F-M12-39]', () => {
+  it('blends only the unsure part from surely seen frames on both sides, within half a second', () => {
+    const fps = 30;
+    const frames = Array.from({ length: 31 }, (_, i) => ({ ...STANCE, armRaiseL: i * 3, kneeR: 10 }));
+    // Frame 15: the left arm was guessed (shown at 170) and the estimator was unsure of it.
+    frames[15] = { ...frames[15]!, armRaiseL: 170, kneeR: 40 };
+    const seen = frames.map((_, i) => (i >= 14 && i <= 16 ? [i === 15 ? 20 : 60, 90, 90, 90, 90] : [90, 90, 90, 90, 90]));
+    const { frames: out, repaired } = repairUnsure(frames, seen, fps);
+    expect(repaired).toBe(1);
+    // Blended from frames 13 and 17 (the surely seen ones): 39 + (51 - 39) / 2.
+    expect(out[15]!.armRaiseL).toBeCloseTo(45);
+    // The other parts keep the frame's own reading; frames seen in between (60) are left as read.
+    expect(out[15]!.kneeR).toBe(40);
+    expect(out[14]).toBe(frames[14]);
+    // No sure frame on one side within half a second: the reading stays.
+    const lonely = frames.map((_, i) => (i <= 15 ? [20, 90, 90, 90, 90] : [90, 90, 90, 90, 90]));
+    expect(repairUnsure(frames, lonely, fps).frames[15]!.armRaiseL).toBe(170);
+    expect(UNSURE_SEEN).toBeLessThan(SURE_SEEN);
   });
 });

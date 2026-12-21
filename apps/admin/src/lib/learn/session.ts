@@ -1,10 +1,11 @@
 'use client';
 
-import { CutDetector, DanceRecorder, LEARNED_FPS, faceBox, faceShapeOf, handBox, handShapeOf, LEARNED_LIMITS, PROBE_FPS, PROBE_LIMITS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, type AudioSample, type FeetSeen, type Landmark, type Pose, type ProbeResult, type ProbeSample } from '@gk/dance-coach';
+import { CutDetector, DanceRecorder, LEARNED_FPS, nearestDancer, refineWithSecond, secondBox, faceBox, faceShapeOf, handBox, handShapeOf, LEARNED_LIMITS, PROBE_FPS, PROBE_LIMITS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, type AudioSample, type FeetSeen, type Landmark, type Pose, type ProbeResult, type ProbeSample } from '@gk/dance-coach';
 import { createPlayerController, type PlayerController } from '@gk/youtube-player';
 import { FACE_CROP_PX, HAND_CROP_PX, copyBox, cropTo, loadDetailEngine, loadMultiPoseEngine, shareThisTab, type DetailEngine, type MultiPoseEngine } from '../learn-capture';
 import { AudioFeatureReader, videoClock, type AudioReading } from './audio-features';
 import { isClear, learnRate } from './choose';
+import { loadSecondEngine, secondReaderOn, type SecondEngine } from './second-engine';
 import { CUT_PICTURE, smallPicture } from './draw';
 import type { LearnOutcome, LearnProgress } from './types';
 
@@ -38,6 +39,11 @@ export class LearnSession {
   /** D-123: the hand and face models (null until loaded, or when they could not be loaded: the body is still read). */
   private detail: DetailEngine | null = null;
   private detailTried = false;
+  /** D-124: the second reading (null when off, not set up, or no graphics card can run it). */
+  private second: SecondEngine | null = null;
+  private secondTried = false;
+  /** D-124: why the second reading is not used ('' when it is, or when it is switched off). */
+  secondProblem = '';
   private readonly detailCanvas = { hand: null as HTMLCanvasElement | null, face: null as HTMLCanvasElement | null };
   private timer: ReturnType<typeof setInterval> | null = null;
   private finish: ((keep: boolean) => void) | null = null;
@@ -60,6 +66,11 @@ export class LearnSession {
   /** D-123: the fingers and the facial expression are read too (their models loaded). */
   get readsDetail(): boolean {
     return this.detail !== null;
+  }
+
+  /** D-124: the second reading checks the dancer's joints (its model loaded). */
+  get readsSecond(): boolean {
+    return this.second !== null;
   }
 
   /** Where the pose estimator runs (once loaded). */
@@ -110,6 +121,13 @@ export class LearnSession {
         this.detailTried = true;
         this.detail = await loadDetailEngine().catch(() => null);
       }
+      if (!this.secondTried && secondReaderOn()) {
+        this.secondTried = true;
+        this.second = await loadSecondEngine().catch((error: unknown) => {
+          this.secondProblem = error instanceof Error ? error.message : 'failed';
+          return null;
+        });
+      }
       return true;
     } catch {
       return false;
@@ -128,6 +146,7 @@ export class LearnSession {
     this.stream?.getTracks().forEach((track) => track.stop());
     this.engine?.close();
     this.detail?.close();
+    this.second?.close();
     this.controller?.destroy();
   }
 
@@ -307,7 +326,11 @@ export class LearnSession {
       let spent = 0;
       let measured = 0;
       let last: LearnProgress = { seconds: 0, frames: 0, people: 0, rate: maxRate, hidden: false };
+      // D-124: the second reading answers later (graphics card): one picture at a time, the next waits.
+      let busy = false;
+      let ended = false;
       const end = (outcome: LearnOutcome) => {
+        ended = true;
         if (this.timer) clearInterval(this.timer);
         this.timer = null;
         this.finish = null;
@@ -316,7 +339,12 @@ export class LearnSession {
         resolve(outcome);
       };
       this.finish = (keep) => end(keep ? { kind: 'done', dance: rec.finish(danceVideoId) } : { kind: 'stopped' });
+      let lastFollowed: readonly Landmark[] | null = null;
+      const second = secondReaderOn() ? this.second : null;
       this.timer = setInterval(() => {
+        if (busy || ended) return;
+        busy = true;
+        void (async () => {
         const state = controller.getState();
         if (state.videoId !== danceVideoId) return;
         if (state.status === 'ended' && played) {
@@ -353,12 +381,27 @@ export class LearnSession {
           return;
         }
         const began = performance.now();
-        const people = read.engine.detect(read.crop, began);
+        let people = read.engine.detect(read.crop, began);
+        // D-124: every third frame, the followed dancer is read again by the second model and checked against it.
+        if (second && slot % 3 === 0) {
+          const index = nearestDancer(people, lastFollowed);
+          const box = index >= 0 ? secondBox(people[index]!, read.crop.width, read.crop.height) : null;
+          if (box) {
+            const points = await second.read(read.crop, box).catch(() => null);
+            if (ended) return;
+            if (points) {
+              const refined = refineWithSecond(people[index]!, points, read.crop.width / read.crop.height);
+              people = people.map((person, k) => (k === index ? refined.landmarks : person));
+              rec.noteSecond(refined.checked, refined.agreed);
+            }
+          }
+        }
         const small = smallPicture(read.crop);
         const cut = small ? cuts.feed(small, time) : false;
         const pose = rec.add(time, people, read.crop.width / read.crop.height, cut);
         // D-123: the followed dancer's hands (even frames) and face (odd frames), from crops of the picture at its own resolution.
         if (pose && rec.followed) this.readDetail(rec, slot, time, read.crop, rec.followed);
+        lastFollowed = rec.followed ?? lastFollowed;
         report.pose(pose, rec.feet);
         spent += performance.now() - began;
         measured += 1;
@@ -374,6 +417,9 @@ export class LearnSession {
         }
         last = { seconds: Math.floor(time), frames: rec.frameCount, people: people.length, rate, hidden: false };
         report.progress(last);
+        })().finally(() => {
+          busy = false;
+        });
       }, Math.floor(1000 / LEARNED_FPS));
     });
   }

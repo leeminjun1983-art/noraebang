@@ -13,6 +13,11 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const source = resolve(root, 'apps/web/node_modules/@mediapipe/tasks-vision');
 const target = resolve(root, 'apps/web/public/pose');
+// D-124: ONNX Runtime Web (MIT), for the optional second reading of a dance video (RTMW / DWPose) on the operator's laptop.
+const ortSource = resolve(root, 'apps/web/node_modules/onnxruntime-web/dist');
+const ortTarget = resolve(root, 'apps/web/public/ort');
+/** Only the graphics-card (WebGPU) build and its program file: the processor builds are not used. */
+const ORT_FILES = ['ort.webgpu.min.mjs', 'ort-wasm-simd-threaded.asyncify.mjs', 'ort-wasm-simd-threaded.asyncify.wasm'];
 
 export function copyPoseAssets() {
   if (!existsSync(resolve(source, 'vision_bundle.mjs'))) {
@@ -25,6 +30,14 @@ export function copyPoseAssets() {
   for (const name of ['LICENSE', 'NOTICE']) {
     if (existsSync(resolve(source, name))) cpSync(resolve(source, name), resolve(target, `${name}.txt`));
   }
+  if (!existsSync(resolve(ortSource, ORT_FILES[0]))) {
+    throw new Error('The package onnxruntime-web is not installed (run `pnpm install`).');
+  }
+  rmSync(ortTarget, { recursive: true, force: true });
+  mkdirSync(ortTarget, { recursive: true });
+  for (const name of ORT_FILES) cpSync(resolve(ortSource, name), resolve(ortTarget, name));
+  const ortLicense = resolve(ortSource, '..', 'LICENSE');
+  if (existsSync(ortLicense)) cpSync(ortLicense, resolve(ortTarget, 'LICENSE.txt'));
   return target;
 }
 
