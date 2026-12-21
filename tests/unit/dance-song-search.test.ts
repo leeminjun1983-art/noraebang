@@ -48,3 +48,19 @@ describe('D-132 the song search settles a song however channels write it', () =>
     expect(matches.map((match) => match.songTitle)).not.toContain('Roller Coaster');
   });
 });
+
+describe('D-133 more search words when the first search does not settle the song', () => {
+  it('[F-M12-44] nothing under "노래방": "karaoke" is searched next and settles it; each search is counted', async () => {
+    const asked: string[] = [];
+    const svc = new DanceInboxService({} as never, {
+      karaokeForSong: async (_words: string, suffix: string) => {
+        asked.push(suffix);
+        return suffix === 'karaoke' ? [karaoke('stay0000001', '[TJ노래방] Stay Tonight - 청하 / TJ Karaoke', 'Stay Tonight', '청하')] : [];
+      },
+    } as never, {} as never, async () => []);
+    const answer = await (svc as unknown as { trySearchSongs: (t: string, a: [], l: number, n: number) => Promise<{ matches: never[]; searches: number }> }).trySearchSongs('청하(CHUNG HA) - Stay Tonight dance cover', [], 3, 3);
+    expect(asked).toEqual(['노래방', 'karaoke']);
+    expect(answer.searches).toBe(2);
+    expect(surestSong(answer.matches)).toBe('stay0000001');
+  });
+});

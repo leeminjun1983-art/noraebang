@@ -487,10 +487,10 @@ export class SearchService {
    * the "노래방" keyword, Korea), behind the cache and the daily budget; null when the budget is used
    * up or the provider is unavailable. Results are labelled like search results (kind, song, artist).
    */
-  async karaokeForSong(words: string): Promise<Video[] | null> {
+  async karaokeForSong(words: string, suffix = '노래방'): Promise<Video[] | null> {
     const { rules, profiles } = await this.config();
     const profile = profileFor('KR', profiles);
-    const query = `${words} 노래방`.slice(0, 120);
+    const query = `${words} ${suffix}`.slice(0, 120);
     const max = 25;
     let result: Awaited<ReturnType<SearchService['cachedCall']>>;
     try {

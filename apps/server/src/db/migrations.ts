@@ -571,6 +571,16 @@ export const MIGRATIONS: readonly Migration[] = [
     id: '030_dance_song_search_again',
     sql: `UPDATE dance_inbox SET song_searched_at = NULL, song_miss = '' WHERE status = 'no_song';`,
   },
+  {
+    // D-133: up to three searches a video (each counted for the daily limit) and the two songs it
+    // could not tell apart; the waiting videos are searched again.
+    id: '031_dance_song_search_words',
+    sql: `
+      ALTER TABLE dance_inbox ADD COLUMN IF NOT EXISTS song_searches integer NOT NULL DEFAULT 1;
+      ALTER TABLE dance_inbox ADD COLUMN IF NOT EXISTS song_miss_detail text NOT NULL DEFAULT '';
+      UPDATE dance_inbox SET song_searched_at = NULL, song_miss = '' WHERE status = 'no_song';
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {
