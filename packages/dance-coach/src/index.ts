@@ -24,6 +24,7 @@ export * from './clock';
 export * from './practice';
 export * from './info';
 export * from './scoring';
+export * from './exam';
 export * from './learned';
 export * from './detail';
 export * from './second-reader';

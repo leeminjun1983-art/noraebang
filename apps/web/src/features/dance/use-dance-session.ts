@@ -76,6 +76,8 @@ export interface DanceSession {
   poseAt: (cue: number) => Pose;
   cue: () => number;
   cuesPerSecond: () => number;
+  /** Cues in one second of the song at normal speed (D-136: the camera's test moments are fixed places of the song). */
+  cuesPerSongSecond: () => number;
   seekToSection: (sectionIndex: number) => void;
 }
 
@@ -258,6 +260,7 @@ export function useDanceSession(active: boolean): DanceSession {
         return own.learned ? sec + own.shiftSec : beatAt(sec, tempoRef.current);
       },
       cuesPerSecond: () => (learnedRef.current.learned ? clock.speed : (tempoRef.current.bpm / 60) * clock.speed),
+      cuesPerSongSecond: () => (learnedRef.current.learned ? 1 : tempoRef.current.bpm / 60),
       seekToSection: (sectionIndex) => {
         const line = timelineRef.current;
         const controller = usePlayer.getState().controller;

@@ -659,13 +659,14 @@ test.describe('camera motion analysis [M12 §16]', () => {
     await expect(camera).toContainText('Arm similarity');
     await expect(camera).toContainText('Body direction');
     await expect(camera).toContainText('Timing');
+    await expect(page.getByTestId('dance-camera-sound')).toContainText('Bluetooth');
     const value = Number(await camera.getAttribute('data-score'));
     expect(value).toBeGreaterThanOrEqual(0);
     expect(value).toBeLessThanOrEqual(100);
     await expect(page.getByTestId('dance-camera-reference')).toContainText('for reference only');
-    // The estimator ran on the CPU of this device with one person.
+    // The estimator ran on this device (its graphics chip, D-136) with one person.
     const options = await page.evaluate(() => (window as unknown as { __gkPose: { options: { baseOptions: { delegate: string }; numPoses: number } } }).__gkPose.options);
-    expect(options.baseOptions.delegate).toBe('CPU');
+    expect(options.baseOptions.delegate).toBe('GPU');
     expect(options.numPoses).toBe(1);
 
     // Nothing left the browser while the camera was on: no upload, no socket — only the estimator file was fetched.
@@ -675,10 +676,10 @@ test.describe('camera motion analysis [M12 §16]', () => {
     expect(sent.map((request) => new URL(request.url()).pathname).filter((path) => !path.startsWith('/pose/') && !path.startsWith('/api/dance'))).toEqual([]);
     expect(sockets).toEqual([]);
 
-    // A paused song has nothing to compare with.
+    // A paused song has nothing new to compare with: the score so far stays (D-136).
     await pauseSong(page);
-    await expect(score).toHaveCount(0);
-    await expect(camera).toContainText('Play the song to start scoring');
+    await expect(page.getByTestId('dance-camera-timing')).toHaveText('–');
+    await expect(score).toHaveText(/^\d{1,3}$/);
 
     // Switching off releases the camera at once.
     await page.getByTestId('dance-camera-stop').click();
@@ -691,6 +692,85 @@ test.describe('camera motion analysis [M12 §16]', () => {
     await expect(page.getByTestId('dance-camera-consent')).toBeVisible();
     expect((await cameraState(page)).calls).toBe(1);
     expect(pageErrors).toEqual([]);
+  });
+
+  test('every phone is scored on the same moments of the song: pictures are taken on a fixed grid, read in turn, and a slower phone reads fewer in between [F-M12-46]', async ({ page, browser, baseURL, pageErrors }) => {
+    type Pose = { options: { baseOptions: { delegate: string } }; detections: number; kinds: Record<string, number>; stamps: number[] };
+    const poseOf = (target: typeof page) => target.evaluate(() => (window as unknown as { __gkPose: Pose }).__gkPose);
+    const number = async (target: typeof page, attribute: string) => Number(await target.getByTestId('dance-camera').getAttribute(attribute));
+    const turnOn = async (target: typeof page) => {
+      await target.getByTestId('dance-camera-start').click();
+      await target.getByTestId('dance-camera-agree').click();
+      await expect(target.getByTestId('dance-camera')).toHaveAttribute('data-state', 'on');
+    };
+
+    // A fast phone: the graphics chip, eight pictures a second, two of them test moments.
+    await installFakeCamera(page);
+    await installFakePoseEngine(page);
+    await openDance(page);
+    await turnOn(page);
+    const camera = page.getByTestId('dance-camera');
+    await expect(camera).toHaveAttribute('data-tier', 'fast');
+    await expect(camera).toHaveAttribute('data-delegate', 'GPU');
+    await expect.poll(() => number(page, 'data-exam'), { timeout: 15_000 }).toBeGreaterThanOrEqual(6);
+    const exam = await number(page, 'data-exam');
+    const frames = await number(page, 'data-frames');
+    // About four pictures read for every test picture (eight a second against two).
+    expect(frames).toBeGreaterThanOrEqual(exam * 2.5);
+    expect(frames).toBeLessThanOrEqual(exam * 4 + 12);
+    // Pictures are taken first (a copy of the camera picture) and read in the order they were taken.
+    const pose = await poseOf(page);
+    expect(pose.kinds.CANVAS ?? 0).toBeGreaterThanOrEqual(frames - 1);
+    expect(pose.kinds.VIDEO ?? 0).toBeLessThanOrEqual(4);
+    expect([...pose.stamps].sort((a, b) => a - b)).toEqual(pose.stamps);
+    // The score is the moves alone, the timing a word beside it — never a number of seconds.
+    await expect(page.getByTestId('dance-camera-score')).toHaveText(/^\d{1,3}$/);
+    await expect(page.getByTestId('dance-camera-timing')).toHaveAttribute('data-grade', /^(unsure|onBeat|slightlyLate|slightlyEarly|veryLate|veryEarly)$/);
+    await expect(page.getByTestId('dance-camera-timing')).not.toContainText(/\d/);
+    // Two test moments per second of the song: in three more seconds, about six more.
+    const before = await number(page, 'data-exam');
+    await page.waitForTimeout(3000);
+    const gained = (await number(page, 'data-exam')) - before;
+    expect(gained).toBeGreaterThanOrEqual(4);
+    expect(gained).toBeLessThanOrEqual(8);
+    // Paused: everything taken is read, and the score of the song so far stays on screen.
+    await pauseSong(page);
+    await expect(camera).toHaveAttribute('data-waiting', '0');
+    await expect(page.getByTestId('dance-camera-score')).toHaveText(/^\d{1,3}$/);
+    expect(pageErrors).toEqual([]);
+
+    // A slow phone (each reading takes 0.2 s) and one without a usable graphics chip.
+    for (const [engine, tier, delegate] of [
+      ['slow', 'slow', 'GPU'],
+      ['no-gpu', 'fast', 'CPU'],
+    ] as const) {
+      const context = await browser.newContext({ baseURL, locale: 'en-US' });
+      const other = await context.newPage();
+      await installFakeYouTube(other);
+      await installFakeCamera(other);
+      await installFakePoseEngine(other, engine);
+      await openDance(other);
+      await turnOn(other);
+      const otherCamera = other.getByTestId('dance-camera');
+      await expect(otherCamera).toHaveAttribute('data-tier', tier);
+      await expect(otherCamera).toHaveAttribute('data-delegate', delegate);
+      await expect.poll(() => number(other, 'data-exam'), { timeout: 20_000 }).toBeGreaterThanOrEqual(6);
+      if (engine === 'slow') {
+        // Only the test pictures are read — the same two a second as on the fast phone, none left out.
+        const slowExam = await number(other, 'data-exam');
+        const slowFrames = await number(other, 'data-frames');
+        expect(slowFrames).toBeLessThanOrEqual(slowExam + 2);
+        const from = await number(other, 'data-exam');
+        await other.waitForTimeout(3000);
+        const more = (await number(other, 'data-exam')) - from;
+        expect(more).toBeGreaterThanOrEqual(4);
+        expect(more).toBeLessThanOrEqual(8);
+        await expect(other.getByTestId('dance-camera-score')).toHaveText(/^\d{1,3}$/);
+      } else {
+        expect(await other.evaluate(() => (window as unknown as { __gkPoseAsked: string[] }).__gkPoseAsked)).toEqual(['GPU', 'CPU']);
+      }
+      await context.close();
+    }
   });
 
   test('a refused or missing camera, or an estimator that does not load, leaves the coach working [F-M12-13]', async ({ page, browser, baseURL }) => {

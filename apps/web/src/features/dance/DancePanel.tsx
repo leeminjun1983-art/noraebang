@@ -569,7 +569,7 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
                   </div>
                 </>
               )}
-              {cameraOn ? <CameraCoach poseAt={session.poseAt} beat={session.cue} beatsPerSecond={session.cuesPerSecond} playing={live.playing} /> : null}
+              {cameraOn ? <CameraCoach poseAt={session.poseAt} beat={session.cue} beatsPerSecond={session.cuesPerSecond} cuesPerSongSecond={session.cuesPerSongSecond} songKey={`${session.videoId ?? ''}:${session.learned?.sourceVideoId ?? ''}`} playing={live.playing} /> : null}
             </div>
           </div>
         )}
