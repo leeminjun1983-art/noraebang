@@ -606,6 +606,10 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     const learn = page.getByTestId('dance-learn');
     // D-122: one box at the top, whatever step is open: links, many at once, or a channel address.
     const add = learn.getByTestId('inbox-add');
+    // D-125: neither a video link nor a channel: what is accepted is said plainly.
+    await add.getByTestId('inbox-links').fill('dance practice');
+    await add.getByTestId('inbox-links-add').click();
+    await expect(add.getByTestId('inbox-message')).toContainText('No video link or channel was found');
     // The noraebang catalogue of this test server is empty: no song is found from the titles.
     await add.getByTestId('inbox-links').fill('https://www.youtube.com/watch?v=fxdancecov1 https://youtu.be/fxdancemir1');
     await add.getByTestId('inbox-links-add').click();

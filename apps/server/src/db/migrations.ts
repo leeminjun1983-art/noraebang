@@ -524,6 +524,14 @@ export const MIGRATIONS: readonly Migration[] = [
       DELETE FROM settings WHERE key = 'dance.learn';
     `,
   },
+  {
+    // D-127: the operator had the group, stage and length rules taken away. What they left out is
+    // forgotten, so that reading its channel again (or pasting it again) reads it as new.
+    id: '025_dance_title_rules_removed',
+    sql: `
+      DELETE FROM dance_inbox WHERE status = 'skipped' AND reason IN ('group', 'moving_camera', 'too_long', 'not_dance');
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

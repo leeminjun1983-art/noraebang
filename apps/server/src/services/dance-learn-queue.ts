@@ -163,7 +163,9 @@ export class LearnQueueService {
         continue;
       }
       if (!row.found || candidates.length === 0 || items.length >= limit) continue;
-      const open = candidates.filter((candidate) => !done.has(candidate.videoId) && !offered.has(candidate.videoId));
+      // D-126: only videos found by the one-person search are offered. Ordinary dance-video search
+      // results are mostly groups (practice rooms, stages) and only cost a preview to turn down.
+      const open = candidates.filter((candidate) => candidate.solo === true && !done.has(candidate.videoId) && !offered.has(candidate.videoId));
       if (open.length === 0) continue;
       for (const candidate of open) offered.add(candidate.videoId);
       const title = (candidate: { title?: unknown }) => (typeof candidate.title === 'string' ? candidate.title.slice(0, 200) : '');

@@ -572,6 +572,16 @@ describe('M12 learned links outlive the search results; unlinking; the start of 
     expect((await s.app.inject({ method: 'GET', url: '/api/dance/learned?videoId=songKY00001' })).statusCode).toBe(404);
   });
 
+  it('[F-M12-31] D-127: what the removed group, stage and length rules left out is forgotten; mirrored stays out', async () => {
+    const s = await start();
+    for (const [id, reason] of [['fxgroup0001', 'group'], ['fxstage0001', 'moving_camera'], ['fxlong00001', 'too_long'], ['fxvlog00001', 'not_dance'], ['fxdancemir1', 'mirrored']]) {
+      await s.db.query("INSERT INTO dance_inbox (dance_video_id, source, channel_id, title, song_video_id, status, reason, added_at, read_at) VALUES ($1, 'channel', 'UCx', 't', '', 'skipped', $2, now(), now())", [id, reason]);
+    }
+    const { MIGRATIONS } = await import('../../apps/server/src/db/migrations');
+    await s.db.exec(MIGRATIONS.find((migration) => migration.id === '025_dance_title_rules_removed')!.sql);
+    expect((await s.db.query<{ dance_video_id: string }>('SELECT dance_video_id FROM dance_inbox')).map((row) => row.dance_video_id)).toEqual(['fxdancemir1']);
+  });
+
   it('[F-M12-36] a video taken off the lists stays off when pasted again; songs are found from words the operator types (D-122)', async () => {
     const s = await start();
     const admin = await s.admin();
@@ -653,7 +663,7 @@ describe('M12 automatic learning: what to learn next (D-102)', () => {
   const linked = (s: TestServer, videoId: string, dances: string[]) =>
     s.db.query(`INSERT INTO dance_video_links (video_id, candidates, found, looked_up_at, solo_searched) VALUES ($1, $2::jsonb, $3, now(), true)`, [
       videoId,
-      JSON.stringify(dances.map((id) => ({ videoId: id, title: `Dance ${id}`, channelTitle: 'Studio', durationSec: 200 }))),
+      JSON.stringify(dances.map((id) => ({ videoId: id, title: `Dance ${id}`, channelTitle: 'Studio', durationSec: 200, solo: true }))),
       dances.length > 0,
     ]);
   const doc = (source: string) => {
@@ -865,15 +875,12 @@ describe('M12 automatic learning: one dancer first (D-107)', () => {
     const q = await queue();
     expect(q.notLookedUp).toEqual([]);
     // The cover is added after the practice videos; the mirrored one is left out.
+    // D-126: only what the one-person search found is offered; the practice-room videos are not.
     expect(q.items).toEqual([
       expect.objectContaining({
         songVideoId: 'fxdancekar1',
-        danceVideoId: 'ERR150dance',
-        candidates: [
-          { videoId: 'ERR150dance', title: expect.any(String), solo: false },
-          { videoId: 'fxdancepr01', title: expect.any(String), solo: false },
-          { videoId: 'fxdancecov1', title: expect.any(String), solo: true },
-        ],
+        danceVideoId: 'fxdancecov1',
+        candidates: [{ videoId: 'fxdancecov1', title: expect.any(String), solo: true }],
       }),
     ]);
     // Visitors still see the practice videos first beside the song.
@@ -941,7 +948,7 @@ describe('M12 automatic learning: singers learned first (D-103)', () => {
     const linked = (videoId: string, dances: string[]) =>
       s.db.query(`INSERT INTO dance_video_links (video_id, candidates, found, looked_up_at, solo_searched) VALUES ($1, $2::jsonb, $3, now(), true)`, [
         videoId,
-        JSON.stringify(dances.map((id) => ({ videoId: id, title: `Dance ${id}`, channelTitle: 'Studio', durationSec: 200 }))),
+        JSON.stringify(dances.map((id) => ({ videoId: id, title: `Dance ${id}`, channelTitle: 'Studio', durationSec: 200, solo: true }))),
         dances.length > 0,
       ]);
     await s.db.query(`INSERT INTO playback_reports (video_id, country, ok_count, updated_at) VALUES ('songOther01', 'KR', 50, now())`);

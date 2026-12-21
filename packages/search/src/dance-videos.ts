@@ -105,8 +105,8 @@ export function pickDanceVideos(
     const title = video.title.normalize('NFKC');
     if (!DANCE_MARKERS.test(title) || UNSUITED.test(title)) continue;
     if (context.solo ? MIRRORED.test(title) : COVER.test(title)) continue;
-    // D-117: one person dancing in front of a fixed camera is wanted for learning.
-    if (context.solo && (GROUP.test(title) || cameraRank(title) === 2)) continue;
+    // D-127: a group, a stage or a moving camera is no longer left out by its title (the operator
+    // asked): the short look tells who dances alone. Fixed cameras still come first (below).
     // The song's name must be in the title: a dance video of another song does not help.
     // Whole words in order, so that "On" is not found inside "Another Song".
     const words = ` ${tokenize(title).join(' ')} `;
@@ -138,9 +138,6 @@ function lengthFits(dance: number | null, karaoke: number | null): boolean {
 /** D-113 — why a pasted or channel dance video is not learned (null: it may be). */
 export type DanceInboxSkip = 'unsuited' | 'mirrored' | 'too_short' | 'too_long' | 'live' | 'not_embeddable' | 'group' | 'moving_camera' | 'not_dance';
 
-/** D-117: longer than a song's dance (a cover is a few minutes). */
-export const DANCE_MAX_SECONDS = 10 * 60;
-
 /**
  * D-113 — a dance video the operator pasted or a registered dance channel uploaded: tutorials,
  * slowed, mirrored, shorts and medleys are left out at once, and so is what cannot be played in a
@@ -152,11 +149,9 @@ export function danceInboxSkip(video: Pick<RawVideo, 'title' | 'durationSec' | '
   if (video.embeddable === false) return 'not_embeddable';
   if (MIRRORED.test(title)) return 'mirrored';
   if (UNSUITED.test(title)) return 'unsuited';
-  // D-117: a group, a stage or a music video is not tried at all (one person, one fixed camera).
-  if (GROUP.test(title)) return 'group';
-  if (cameraRank(title) === 2) return 'moving_camera';
+  // D-127: groups, stages, moving cameras and long videos are no longer left out by title or
+  // length (the operator asked): the short look before learning tells who dances alone.
   if (video.durationSec !== null && video.durationSec < 60) return 'too_short';
-  if (video.durationSec !== null && video.durationSec > DANCE_MAX_SECONDS) return 'too_long';
   return null;
 }
 
