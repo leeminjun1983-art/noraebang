@@ -68,6 +68,15 @@ export const SONG_SEARCHES_PER_DAY = 40;
 /** D-130: a video whose song the search did not find is searched again after this long at the earliest. */
 const SONG_RESEARCH_MS = 7 * 24 * 3_600_000;
 
+/** D-132: words that say how a noraebang video was made, not which song it is. */
+const NOT_SONG_WORDS = new Set(['mr', 'inst', 'instrumental', 'karaoke', 'karaoké', 'karaokê', '노래방', '반주', '반주곡', '반주기', 'ver', 'version', 'key', '키', 'lyrics', '가사', 'tj', 'ky', '금영', '태진', 'with', 'backing', 'vocals', 'official', 'kpop', '무료', 'free']);
+
+/** D-132: a song's own words: what is in brackets and how it was made left out ("SOLO(MR)" → "solo"). */
+export function songWords(text: string): string {
+  const words = tokenize(text.replace(/[([（［{][^)\]）］}]*[)\]）］}]/g, ' ')).filter((word) => !NOT_SONG_WORDS.has(word) && !/^[-+]?\d+키?$/.test(word));
+  return (words.length > 0 ? words : tokenize(text)).join('');
+}
+
 /**
  * D-131 — why the song search did not settle a dance video's song: no noraebang video came back,
  * none of them is the song the title names, the best one does not name the singer, or two songs
@@ -264,7 +273,7 @@ export class DanceInboxService {
     if (!words) return null;
     const results = await this.search.karaokeForSong(words);
     if (!results) return null;
-    const groups = new Map<string, SongMatch>();
+    const groups = new Map<string, Omit<SongMatch, 'videos'> & { picks: Array<{ videoId: string; title: string; channelTitle: string; rank: number; score: number; order: number }> }>();
     let karaoke = 0;
     for (let video of results) {
       if (video.kind !== 'karaoke' || video.playback === 'blocked' || !video.songTitle) continue;
@@ -276,26 +285,46 @@ export class DanceInboxService {
       const score = turned ? swapped : straight;
       if (!score) continue;
       if (turned) video = { ...video, songTitle: video.artist, artist: video.songTitle };
-      // One song however a channel writes it: "SOLO - 제니(JENNIE)" and "제니 (JENNIE) - SOLO" (the order
-      // read the other way round, the name in brackets added) are put together.
-      const key = [video.songTitle, video.artist].map((part) => tokenize(part.replace(/[([（［][^)\]）］]*[)\]）］]/g, ' ')).join('')).sort().join('|');
-      const pick = { videoId: video.videoId, title: video.title, channelTitle: video.channelTitle };
+      // D-132: one song however a channel writes it ("SOLO(MR)", "SOLO 노래방", "제니 _ SOLO (-1키)"):
+      // when the singer of the dance title is found, the song's own words decide; otherwise the singer too.
+      const song = songWords(video.songTitle);
+      const key = score.artist ? `*|${song}` : `${song}|${songWords(video.artist)}`;
+      const pick = { videoId: video.videoId, title: video.title, channelTitle: video.channelTitle, rank: (video.trusted ? 0 : 2) + (video.version ? 1 : 0), score: score.score, order: karaoke };
       const group = groups.get(key);
       if (!group) {
-        groups.set(key, { songTitle: video.songTitle, artist: video.artist, score: score.score, artistFound: score.artist, videos: [pick] });
+        groups.set(key, { songTitle: video.songTitle, artist: video.artist, score: score.score, artistFound: score.artist, picks: [pick] });
         continue;
       }
-      if (group.videos.length >= 10 || group.videos.some((known) => known.videoId === video.videoId)) continue;
-      // The way of writing the song that matches the dance title best leads (its words, its video first).
-      if (score.score > group.score) {
-        Object.assign(group, { songTitle: video.songTitle, artist: video.artist, score: score.score });
-        group.videos.unshift(pick);
-      } else {
-        group.videos.push(pick);
-      }
+      if (group.picks.some((known) => known.videoId === video.videoId)) continue;
+      // The way of writing the song that matches the dance title best names it.
+      if (score.score > group.score) Object.assign(group, { songTitle: video.songTitle, artist: video.artist, score: score.score });
+      group.picks.push(pick);
       group.artistFound ||= score.artist;
     }
-    return { matches: [...groups.values()].sort((a, b) => b.score - a.score || b.videos.length - a.videos.length).slice(0, limit), karaoke };
+    // D-132: a song that names the singer, written with fewer words than one ranked above it
+    // ("JENNIE - Solo" under "SOLO - 제니 (JENNIE)"), is that same song: it does not compete with it.
+    const kept: Array<{ words: Set<string> }> = [];
+    const ranked = [...groups.values()]
+      .sort((a, b) => b.score - a.score || b.picks.length - a.picks.length)
+      .filter((group) => {
+        if (!group.artistFound) return true;
+        const words = new Set(tokenize(`${group.songTitle} ${group.artist}`).filter((word) => !NOT_SONG_WORDS.has(word)));
+        if (kept.some((above) => [...words].every((word) => above.words.has(word)))) return false;
+        kept.push({ words });
+        return true;
+      });
+    const matches = ranked
+      .slice(0, limit)
+      .map(({ picks, ...match }) => ({
+        ...match,
+        // Those matching as well as the song's best first (so a video of another song read into the
+        // same words never leads); among them trusted channels, the ordinary version, then search order.
+        videos: [...picks]
+          .sort((a, b) => Number(b.score === match.score) - Number(a.score === match.score) || a.rank - b.rank || b.score - a.score || a.order - b.order)
+          .slice(0, 10)
+          .map(({ videoId, title, channelTitle }) => ({ videoId, title, channelTitle })),
+      }));
+    return { matches, karaoke };
   }
 
   /**

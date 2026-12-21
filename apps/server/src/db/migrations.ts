@@ -565,6 +565,12 @@ export const MIGRATIONS: readonly Migration[] = [
       UPDATE dance_inbox SET song_searched_at = NULL WHERE status = 'no_song';
     `,
   },
+  {
+    // D-132: one song written many ways is one song now: the waiting videos are searched again
+    // (answered from the search cache).
+    id: '030_dance_song_search_again',
+    sql: `UPDATE dance_inbox SET song_searched_at = NULL, song_miss = '' WHERE status = 'no_song';`,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {
