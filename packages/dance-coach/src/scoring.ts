@@ -217,9 +217,12 @@ export interface PracticeScore {
   armSimilarity: number | null;
   /** 0 – 1; null when shoulders could not be seen. */
   direction: number | null;
-  /** Milliseconds the dancer is behind (positive) or ahead (negative) of the coach; null when it cannot be told. */
+  /**
+   * Milliseconds the dancer is behind (positive) or ahead (negative) of the coach; null when it
+   * cannot be told for sure (D-135: a guess is not shown).
+   */
   timingMs: number | null;
-  /** 0 – 100; null when nobody is in the picture. */
+  /** 0 – 100, from the moves alone (D-135); null when nobody is in the picture. */
   score: number | null;
   /** True when a person was seen in at least half of the recent frames. */
   personVisible: boolean;
@@ -234,33 +237,90 @@ const TIMING_STEP_MS = 50;
 const TIMING_MIN_LIKENESS = 0.35;
 /** The moves must change enough for a delay to show. */
 const TIMING_MIN_CONTRAST = 0.03;
+/** D-135: with fewer pictures than this a delay is a guess. */
+const TIMING_MIN_SAMPLES = 6;
+/**
+ * D-135: a move that repeats (every half second, say) looks the same at two delays — 0.3 s late
+ * and 0.2 s early. When another delay this far away fits nearly as well, the timing is not told.
+ */
+const TIMING_RIVAL_DISTANCE_MS = 200;
+const TIMING_RIVAL_MARGIN = 0.02;
+/** D-135: the last readings must agree this closely, or the timing is not told. */
+const TIMING_STEADY_MS = 150;
+const TIMING_STEADY_READINGS = 3;
 
-export const SCORE_WEIGHTS = { arms: 0.6, direction: 0.15, timing: 0.25 } as const;
+/**
+ * D-135: the score is about the moves only. How early or late the dancer is depends on things
+ * the phone cannot see (wireless speakers play up to half a second late), so the timing is
+ * shown beside the score as a word and is no part of it.
+ */
+export const SCORE_WEIGHTS = { arms: 0.8, direction: 0.2 } as const;
 
-export function timingQuality(timingMs: number): number {
-  return Math.max(0, 1 - Math.abs(timingMs) / 500);
+export type TimingGrade = 'unsure' | 'onBeat' | 'slightlyLate' | 'slightlyEarly' | 'veryLate' | 'veryEarly';
+export const TIMING_ON_BEAT_MS = 100;
+export const TIMING_SLIGHT_MS = 300;
+
+/** D-135: the timing as a word — a number of milliseconds would promise more than a phone can measure. */
+export function timingGrade(timingMs: number | null): TimingGrade {
+  if (timingMs === null || !Number.isFinite(timingMs)) return 'unsure';
+  const off = Math.abs(timingMs);
+  if (off < TIMING_ON_BEAT_MS) return 'onBeat';
+  if (off <= TIMING_SLIGHT_MS) return timingMs > 0 ? 'slightlyLate' : 'slightlyEarly';
+  return timingMs > 0 ? 'veryLate' : 'veryEarly';
 }
 
-/** One number from the three (work order §16 "연습 점수"). Parts that could not be measured are left out. */
-export function practiceScore(parts: { armSimilarity: number | null; direction: number | null; timingMs: number | null }): number | null {
-  let total = 0;
-  let weight = 0;
-  if (parts.armSimilarity !== null) {
-    total += SCORE_WEIGHTS.arms * parts.armSimilarity;
-    weight += SCORE_WEIGHTS.arms;
-  }
+/** One number from the moves (work order §16 "연습 점수"). Parts that could not be measured are left out. */
+export function practiceScore(parts: { armSimilarity: number | null; direction: number | null }): number | null {
+  // Arms are the heart of it: without them there is nothing to score.
+  if (parts.armSimilarity === null) return null;
+  let total = SCORE_WEIGHTS.arms * parts.armSimilarity;
+  let weight: number = SCORE_WEIGHTS.arms;
   if (parts.direction !== null) {
     total += SCORE_WEIGHTS.direction * parts.direction;
     weight += SCORE_WEIGHTS.direction;
   }
-  if (parts.timingMs !== null) {
-    total += SCORE_WEIGHTS.timing * timingQuality(parts.timingMs);
-    weight += SCORE_WEIGHTS.timing;
-  }
-  // Arms are the heart of it: without them there is nothing to score.
-  if (parts.armSimilarity === null || weight === 0) return null;
   return Math.round((total / weight) * 100);
 }
+
+export interface TimingReading {
+  /** The delay at which the dancer looks most like the coach: what the moves are judged at. Null when the dancer does something else. */
+  alignMs: number | null;
+  /** The same delay when it is sure enough to tell the dancer; null when it is not. */
+  toldMs: number | null;
+}
+
+/**
+ * The delay at which the dancer looks most like the coach, from the likeness at every delay
+ * tried (`null` where it could not be measured).
+ */
+export function readTiming(curve: ReadonlyArray<{ lagMs: number; likeness: number | null }>, samples: number): TimingReading {
+  let alignMs: number | null = null;
+  let best = -1;
+  let worst = 2;
+  for (const { lagMs, likeness } of curve) {
+    if (likeness === null) continue;
+    worst = Math.min(worst, likeness);
+    // The smallest delay wins among equals.
+    if (likeness > best + 1e-9 || (Math.abs(likeness - best) <= 1e-9 && alignMs !== null && Math.abs(lagMs) < Math.abs(alignMs))) {
+      best = likeness;
+      alignMs = lagMs;
+    }
+  }
+  if (alignMs === null || best < TIMING_MIN_LIKENESS || best - worst < TIMING_MIN_CONTRAST) return { alignMs: null, toldMs: null };
+  if (samples < TIMING_MIN_SAMPLES) return { alignMs, toldMs: null };
+  // Another delay far from the best one fits nearly as well: the move repeats, or hardly changes.
+  for (const { lagMs, likeness } of curve) {
+    if (likeness !== null && Math.abs(lagMs - alignMs) >= TIMING_RIVAL_DISTANCE_MS && likeness >= best - TIMING_RIVAL_MARGIN) return { alignMs, toldMs: null };
+  }
+  return { alignMs, toldMs: alignMs };
+}
+
+/** The delay to tell the dancer, or null when it cannot be told for sure. */
+export function pickTiming(curve: ReadonlyArray<{ lagMs: number; likeness: number | null }>, samples: number): number | null {
+  return readTiming(curve, samples).toldMs;
+}
+
+const TIMING_LAGS: readonly number[] = Array.from({ length: Math.round((2 * TIMING_RANGE_MS) / TIMING_STEP_MS) + 1 }, (_, i) => -TIMING_RANGE_MS + i * TIMING_STEP_MS);
 
 export interface PoseScorerOptions {
   /** The coach's pose at a beat of the song. */
@@ -281,6 +341,7 @@ export class PoseScorer {
   private readonly proportions: Proportions;
   private aspect: number;
   private readonly windowMs: number;
+  private readings: Array<number | null> = [];
 
   constructor(options: PoseScorerOptions) {
     this.poseAt = options.poseAt;
@@ -301,6 +362,7 @@ export class PoseScorer {
 
   reset(): void {
     this.samples = [];
+    this.readings = [];
   }
 
   private expected(beat: number): RigState {
@@ -320,40 +382,61 @@ export class PoseScorer {
     return count > 0 ? total / count : null;
   }
 
+  /** The delay of the dancer in these pictures. */
+  timingOf(seen: readonly PoseSample[]): TimingReading {
+    return readTiming(
+      TIMING_LAGS.map((lagMs) => ({ lagMs, likeness: this.likenessAt(lagMs, seen) })),
+      seen.length,
+    );
+  }
+
+  /** Arms and direction of these pictures, judged at the dancer's own timing so that being late is not counted as a wrong move. */
+  movesOf(seen: readonly PoseSample[], timingMs: number | null): { arms: Array<number | null>; directions: Array<number | null> } {
+    const lag = timingMs ?? 0;
+    const arms: Array<number | null> = [];
+    const directions: Array<number | null> = [];
+    for (const sample of seen) {
+      const expected = this.expected(sample.beat - (lag / 1000) * sample.beatsPerSecond);
+      arms.push(armSimilarity(sample.landmarks!, expected, this.aspect));
+      const observed = observedDirection(sample.landmarks!, this.aspect);
+      directions.push(observed ? directionSimilarity(observed, expectedDirection(expected)) : null);
+    }
+    return { arms, directions };
+  }
+
   score(): PracticeScore {
     const all = this.samples;
     const seen = all.filter((sample) => sample.landmarks !== null);
     const personVisible = all.length > 0 && seen.length >= all.length / 2;
-    if (!personVisible) return { armSimilarity: null, direction: null, timingMs: null, score: null, personVisible: false, samples: all.length };
-
-    // Timing: the delay at which the dancer looks most like the coach.
-    let timingMs: number | null = null;
-    let best = -1;
-    let worst = 2;
-    for (let lag = -TIMING_RANGE_MS; lag <= TIMING_RANGE_MS; lag += TIMING_STEP_MS) {
-      const likeness = this.likenessAt(lag, seen);
-      if (likeness === null) continue;
-      worst = Math.min(worst, likeness);
-      // The smallest delay wins among equals.
-      if (likeness > best + 1e-9 || (Math.abs(likeness - best) <= 1e-9 && timingMs !== null && Math.abs(lag) < Math.abs(timingMs))) {
-        best = likeness;
-        timingMs = lag;
-      }
+    if (!personVisible) {
+      this.readings = [];
+      return { armSimilarity: null, direction: null, timingMs: null, score: null, personVisible: false, samples: all.length };
     }
-    if (best < TIMING_MIN_LIKENESS || best - worst < TIMING_MIN_CONTRAST) timingMs = null;
 
-    // Likeness is judged at the dancer's own timing, so that being late is counted once (as timing).
-    const arms = this.likenessAt(timingMs ?? 0, seen);
-    let directionTotal = 0;
-    let directionCount = 0;
-    for (const sample of seen) {
-      const observed = observedDirection(sample.landmarks!, this.aspect);
-      if (!observed) continue;
-      const expected = expectedDirection(this.expected(sample.beat - ((timingMs ?? 0) / 1000) * sample.beatsPerSecond));
-      directionTotal += directionSimilarity(observed, expected);
-      directionCount += 1;
-    }
-    const direction = directionCount > 0 ? directionTotal / directionCount : null;
-    return { armSimilarity: arms, direction, timingMs, score: practiceScore({ armSimilarity: arms, direction, timingMs }), personVisible: true, samples: all.length };
+    // Timing: the delay at which the dancer looks most like the coach — told only when the last readings agree.
+    const timing = this.timingOf(seen);
+    const reading = timing.toldMs;
+    this.readings.push(reading);
+    if (this.readings.length > TIMING_STEADY_READINGS) this.readings.shift();
+    const told = this.readings.filter((value): value is number => value !== null);
+    const steady = reading !== null && told.length === this.readings.length && Math.max(...told) - Math.min(...told) <= TIMING_STEADY_MS;
+    const timingMs = steady ? reading : null;
+
+    // Likeness is judged at the dancer's own timing (also when that timing is not sure enough to tell).
+    const moves = this.movesOf(seen, timing.alignMs);
+    const arms = mean(moves.arms);
+    const direction = mean(moves.directions);
+    return { armSimilarity: arms, direction, timingMs, score: practiceScore({ armSimilarity: arms, direction }), personVisible: true, samples: all.length };
   }
 }
+
+const mean = (values: ReadonlyArray<number | null>): number | null => {
+  let total = 0;
+  let count = 0;
+  for (const value of values) {
+    if (value === null) continue;
+    total += value;
+    count += 1;
+  }
+  return count > 0 ? total / count : null;
+};

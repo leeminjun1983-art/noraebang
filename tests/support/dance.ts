@@ -61,7 +61,7 @@ export async function cameraState(page: Page): Promise<{ calls: number; stopped:
 }
 
 /** Replace the pose estimator by one that reports a standing person (or fails to load). */
-export async function installFakePoseEngine(page: Page, mode: 'person' | 'broken' = 'person'): Promise<{ loads: () => number }> {
+export async function installFakePoseEngine(page: Page, mode: 'person' | 'broken' | 'no-gpu' | 'slow' = 'person'): Promise<{ loads: () => number }> {
   let loads = 0;
   const landmarks = landmarksFromRig(solvePose(STANCE));
   await page.route('**/pose/vision_bundle.mjs', async (route) => {
@@ -75,9 +75,19 @@ export async function installFakePoseEngine(page: Page, mode: 'person' | 'broken
         export const FilesetResolver = { forVisionTasks: async (base) => ({ base }) };
         export const PoseLandmarker = {
           createFromOptions: async (fileset, options) => {
-            window.__gkPose = { options, detections: 0, closed: false };
+            window.__gkPoseAsked = [...(window.__gkPoseAsked || []), options.baseOptions.delegate];
+            // A phone whose graphics chip cannot be used (D-135: the CPU takes over).
+            if (${JSON.stringify(mode)} === 'no-gpu' && options.baseOptions.delegate === 'GPU') throw new Error('no GPU');
+            window.__gkPose = { options, detections: 0, closed: false, kinds: {}, stamps: [] };
             return {
-              detectForVideo: () => { window.__gkPose.detections += 1; return { landmarks: [LANDMARKS] }; },
+              detectForVideo: (picture, stamp) => {
+                window.__gkPose.detections += 1;
+                window.__gkPose.kinds[picture.tagName] = (window.__gkPose.kinds[picture.tagName] || 0) + 1;
+                window.__gkPose.stamps.push(stamp);
+                // A slow phone: every reading keeps the page busy for a while.
+                if (${JSON.stringify(mode)} === 'slow') { const until = performance.now() + 200; while (performance.now() < until); }
+                return { landmarks: [LANDMARKS] };
+              },
               close: () => { window.__gkPose.closed = true; },
             };
           },

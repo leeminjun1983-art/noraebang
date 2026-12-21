@@ -11,12 +11,14 @@ import {
   landmarksFromRig,
   mirrorPose,
   observedDirection,
+  SCORE_WEIGHTS,
+  pickTiming,
   practiceScore,
+  timingGrade,
   practiceTimeline,
   sanitizeLandmarks,
   solvePose,
   timelinePose,
-  timingQuality,
   type Landmark,
   type Pose,
 } from './index';
@@ -58,9 +60,10 @@ describe('camera scoring [F-M12-11]', () => {
     const late = dance(coach, { lagMs: 250 }).score();
     expect(late.timingMs).toBe(250);
     expect(late.armSimilarity).toBeGreaterThan(0.95);
+    // D-135: being late is told beside the score and takes nothing off it.
     const onTime = dance(coach).score();
-    expect(late.score!).toBeLessThan(onTime.score!);
-    expect(late.score!).toBeGreaterThan(70);
+    expect(late.score!).toBeGreaterThanOrEqual(onTime.score! - 3);
+    expect(timingGrade(late.timingMs)).toBe('slightlyLate');
     const early = dance(coach, { lagMs: -150 }).score();
     expect(early.timingMs).toBe(-150);
   });
@@ -130,13 +133,61 @@ describe('camera scoring [F-M12-11]', () => {
     expect(scorer.score().samples).toBe(0);
   });
 
-  it('combines the parts into one number', () => {
-    expect(practiceScore({ armSimilarity: 1, direction: 1, timingMs: 0 })).toBe(100);
-    expect(practiceScore({ armSimilarity: 0.5, direction: null, timingMs: null })).toBe(50);
-    expect(practiceScore({ armSimilarity: null, direction: 1, timingMs: 0 })).toBeNull();
-    expect(practiceScore({ armSimilarity: 1, direction: 1, timingMs: 500 })).toBe(75);
-    expect(timingQuality(-250)).toBe(0.5);
-    expect(timingQuality(2000)).toBe(0);
+  it('combines the moves into one number, without the timing [F-M12-45]', () => {
+    expect(practiceScore({ armSimilarity: 1, direction: 1 })).toBe(100);
+    expect(practiceScore({ armSimilarity: 0.5, direction: null })).toBe(50);
+    expect(practiceScore({ armSimilarity: null, direction: 1 })).toBeNull();
+    expect(practiceScore({ armSimilarity: 0.5, direction: 1 })).toBe(60);
+    expect(SCORE_WEIGHTS.arms + SCORE_WEIGHTS.direction).toBeCloseTo(1, 9);
+  });
+
+  it('tells the timing as a word, and "not sure" when it cannot be told [F-M12-45]', () => {
+    expect(timingGrade(null)).toBe('unsure');
+    expect(timingGrade(0)).toBe('onBeat');
+    expect(timingGrade(-99)).toBe('onBeat');
+    expect(timingGrade(100)).toBe('slightlyLate');
+    expect(timingGrade(-300)).toBe('slightlyEarly');
+    expect(timingGrade(350)).toBe('veryLate');
+    expect(timingGrade(-600)).toBe('veryEarly');
+  });
+
+  it('does not guess the timing of a move that repeats, or from too few pictures [F-M12-45]', () => {
+    // A move that repeats every half second: 300 ms late looks exactly like 200 ms early.
+    const repeating = (beat: number): Pose => coach(16 + (((beat % 1) + 1) % 1));
+    const scorer = new PoseScorer({ poseAt: repeating });
+    for (let i = 0; i < 80; i += 1) {
+      const beat = 20 + (i / 20) * BPS;
+      scorer.push({ atMs: i * 50, beat, beatsPerSecond: BPS, landmarks: landmarksFromRig(solvePose(repeating(beat - 0.3 * BPS))) });
+    }
+    const result = scorer.score();
+    expect(result.timingMs).toBeNull();
+    expect(result.armSimilarity).toBeGreaterThan(0.95);
+    expect(timingGrade(result.timingMs)).toBe('unsure');
+
+    // Two peaks of the same height far apart, a flat curve, too few pictures.
+    const curve = (values: number[]) => values.map((likeness, i) => ({ lagMs: -600 + i * 100, likeness }));
+    expect(pickTiming(curve([0.2, 0.3, 0.5, 0.9, 0.5, 0.3, 0.2, 0.3, 0.5, 0.6, 0.5, 0.3, 0.2]), 20)).toBe(-300);
+    expect(pickTiming(curve([0.2, 0.3, 0.5, 0.9, 0.5, 0.3, 0.2, 0.3, 0.5, 0.89, 0.5, 0.3, 0.2]), 20)).toBeNull();
+    expect(pickTiming(curve([0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.81, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8]), 20)).toBeNull();
+    expect(pickTiming(curve([0.2, 0.3, 0.5, 0.9, 0.5, 0.3, 0.2, 0.3, 0.5, 0.6, 0.5, 0.3, 0.2]), 5)).toBeNull();
+  });
+
+  it('tells the timing only while the last readings agree [F-M12-45]', () => {
+    const scorer = new PoseScorer({ poseAt: coach });
+    const feed = (from: number, lagMs: number) => {
+      for (let i = 0; i < 60; i += 1) {
+        const atMs = from + i * (1000 / 15);
+        const beat = 16 + (atMs / 1000) * BPS;
+        scorer.push({ atMs, beat, beatsPerSecond: BPS, landmarks: landmarksFromRig(solvePose(coach(beat - (lagMs / 1000) * BPS))) });
+      }
+    };
+    feed(0, 0);
+    expect(scorer.score().timingMs).toBe(0);
+    feed(4000, 400);
+    // The reading jumped by 0.4 s: not told until it has stayed there.
+    expect(scorer.score().timingMs).toBeNull();
+    expect(scorer.score().timingMs).toBeNull();
+    expect(scorer.score().timingMs).toBe(400);
   });
 
   it('reads only complete, finite estimator output', () => {
