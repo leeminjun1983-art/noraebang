@@ -2,7 +2,7 @@ import { sanitizeLandmarks, type Landmark } from '@gk/dance-coach';
 
 /**
  * §16 — the pose estimator that runs in the browser (MediaPipe Pose Landmarker, WebAssembly).
- * D-135: it runs on the phone's graphics chip when that works (several times faster on most
+ * D-136: it runs on the phone's graphics chip when that works (several times faster on most
  * phones) and on the CPU otherwise.
  * Its program files are served by this app itself under /pose/ and loaded only after the dancer
  * agreed to use the camera; the model file comes from the address the operator set (default: the

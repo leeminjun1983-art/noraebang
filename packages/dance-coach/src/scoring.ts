@@ -219,10 +219,10 @@ export interface PracticeScore {
   direction: number | null;
   /**
    * Milliseconds the dancer is behind (positive) or ahead (negative) of the coach; null when it
-   * cannot be told for sure (D-135: a guess is not shown).
+   * cannot be told for sure (D-136: a guess is not shown).
    */
   timingMs: number | null;
-  /** 0 – 100, from the moves alone (D-135); null when nobody is in the picture. */
+  /** 0 – 100, from the moves alone (D-136); null when nobody is in the picture. */
   score: number | null;
   /** True when a person was seen in at least half of the recent frames. */
   personVisible: boolean;
@@ -237,20 +237,20 @@ const TIMING_STEP_MS = 50;
 const TIMING_MIN_LIKENESS = 0.35;
 /** The moves must change enough for a delay to show. */
 const TIMING_MIN_CONTRAST = 0.03;
-/** D-135: with fewer pictures than this a delay is a guess. */
+/** D-136: with fewer pictures than this a delay is a guess. */
 const TIMING_MIN_SAMPLES = 6;
 /**
- * D-135: a move that repeats (every half second, say) looks the same at two delays — 0.3 s late
+ * D-136: a move that repeats (every half second, say) looks the same at two delays — 0.3 s late
  * and 0.2 s early. When another delay this far away fits nearly as well, the timing is not told.
  */
 const TIMING_RIVAL_DISTANCE_MS = 200;
 const TIMING_RIVAL_MARGIN = 0.02;
-/** D-135: the last readings must agree this closely, or the timing is not told. */
+/** D-136: the last readings must agree this closely, or the timing is not told. */
 const TIMING_STEADY_MS = 150;
 const TIMING_STEADY_READINGS = 3;
 
 /**
- * D-135: the score is about the moves only. How early or late the dancer is depends on things
+ * D-136: the score is about the moves only. How early or late the dancer is depends on things
  * the phone cannot see (wireless speakers play up to half a second late), so the timing is
  * shown beside the score as a word and is no part of it.
  */
@@ -260,7 +260,7 @@ export type TimingGrade = 'unsure' | 'onBeat' | 'slightlyLate' | 'slightlyEarly'
 export const TIMING_ON_BEAT_MS = 100;
 export const TIMING_SLIGHT_MS = 300;
 
-/** D-135: the timing as a word — a number of milliseconds would promise more than a phone can measure. */
+/** D-136: the timing as a word — a number of milliseconds would promise more than a phone can measure. */
 export function timingGrade(timingMs: number | null): TimingGrade {
   if (timingMs === null || !Number.isFinite(timingMs)) return 'unsure';
   const off = Math.abs(timingMs);

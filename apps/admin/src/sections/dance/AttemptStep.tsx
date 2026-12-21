@@ -8,6 +8,7 @@ import { adminApi } from '@/lib/api';
 import type { AttemptReason, InboxItem, LearnAttempt } from '@/lib/learn/types';
 import { useTx } from '@/lib/tx';
 import { inboxSkipText, reasonText } from './texts';
+import { ChecksTable } from './ChecksTable';
 import { VideoBox, youtubeUrl } from './VideoBox';
 import { Workbench, type WorkRow } from './Workbench';
 
@@ -56,6 +57,11 @@ export function AttemptStep({ mode, attempts, inbox = [], busy, onLearnNow, onCh
       <div className="max-w-3xl">
         <VideoBox videoId={row.danceVideoId} testId="attempt-player" />
       </div>
+      {row.attempt ? (
+        <div className="max-w-3xl">
+          <ChecksTable checks={row.attempt.checks} />
+        </div>
+      ) : null}
       <p className="text-sm text-muted">
         {mode === 'review'
           ? tx(`천천히 다시 스캔해도 ${PUBLISH_SCORE}점이 안 된 영상입니다. 영상을 보고 "지금 직접 익히기"로 한 번 더 해 보거나, 쓸 수 없는 영상이면 "목록에서 빼기"를 누르세요. 뺀 영상은 다시 나오지 않습니다.`, `Even a slower rescan stayed under ${PUBLISH_SCORE}. Watch it, then "Learn it now" once more, or "Take off the list" if it cannot be used; it will not come back.`)

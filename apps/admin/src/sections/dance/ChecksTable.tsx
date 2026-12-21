@@ -1,0 +1,116 @@
+'use client';
+
+import { CHECK_KEYS, checkLevels, type CheckKey, type CheckLevel, type ScanChecks } from '@gk/dance-coach';
+import { Badge } from '@gk/ui';
+import { useTx } from '@/lib/tx';
+
+const pct = (value: number) => `${Math.round(value * 100)}%`;
+
+const NAMES: Record<CheckKey, [string, string]> = {
+  people: ['인원', 'People'],
+  body: ['전신 (손·발 포함)', 'Whole body (hands, feet)'],
+  size: ['크기', 'Size'],
+  light: ['조명', 'Light'],
+  angle: ['각도 (앵글)', 'Angle'],
+  clothes: ['의상 (추정)', 'Clothes (estimate)'],
+  picture: ['화질', 'Picture quality'],
+  cuts: ['카메라 전환', 'Camera cuts'],
+};
+
+const LEVELS: Record<CheckLevel, { tone: 'success' | 'warning' | 'danger' | 'neutral'; ko: string; en: string }> = {
+  ok: { tone: 'success', ko: '좋음', en: 'Good' },
+  warn: { tone: 'warning', ko: '주의', en: 'Look' },
+  bad: { tone: 'danger', ko: '나쁨', en: 'Poor' },
+  unknown: { tone: 'neutral', ko: '모름', en: 'Unknown' },
+};
+
+/** What was measured, in words, for one item of the sheet. */
+function measured(key: CheckKey, c: ScanChecks, tx: (ko: string, en: string) => string): string {
+  switch (key) {
+    case 'people':
+      return tx(`1명 ${pct(c.one)} · 2명 이상 ${pct(c.many)} · 0명 ${pct(c.none)}`, `one ${pct(c.one)} · two or more ${pct(c.many)} · nobody ${pct(c.none)}`);
+    case 'body':
+      return tx(`다 보임 ${pct(c.body)}`, `all seen ${pct(c.body)}`);
+    case 'size':
+      return c.height === null ? tx('잴 수 없음', 'not measured') : tx(`화면 높이의 ${pct(c.height)}`, `${pct(c.height)} of the height`);
+    case 'light':
+      return c.light === null ? tx('잴 수 없음', 'not measured') : tx(`밝기 ${c.light}/255 · 대비 ${c.contrast ?? 0}`, `brightness ${c.light}/255 · contrast ${c.contrast ?? 0}`);
+    case 'angle':
+      return tx(`정면 ${pct(c.front)} · 비스듬 ${pct(c.diagonal)} · 옆 ${pct(c.side)}`, `front ${pct(c.front)} · half turned ${pct(c.diagonal)} · side ${pct(c.side)}`);
+    case 'clothes':
+      return tx(`팔다리 가려짐 ${pct(c.covered)}`, `arms and legs hidden ${pct(c.covered)}`);
+    case 'picture':
+      return c.sharp === null ? tx('잴 수 없음', 'not measured') : tx(`선명도 ${c.sharp} · 읽은 화면 ${c.pixelsW}×${c.pixelsH}`, `sharpness ${c.sharp} · read at ${c.pixelsW}×${c.pixelsH}`);
+    case 'cuts':
+      return tx(`1분에 ${c.cutsPerMin}번`, `${c.cutsPerMin} a minute`);
+  }
+}
+
+/**
+ * D-135 — the check sheet of a dance video: each item with what was measured and whether it is
+ * good. It only shows: a video the operator put in is learned whatever it says (D-134).
+ */
+export function ChecksTable({ checks, live = false, testId = 'checks-table' }: { checks: ScanChecks | null | undefined; live?: boolean; testId?: string }) {
+  const tx = useTx();
+  if (!checks || checks.pictures === 0) {
+    return (
+      <p className="text-sm text-muted" data-testid={testId} data-empty="true">
+        {live ? tx('검토 상황표: 화면을 읽는 대로 채워집니다.', 'Check sheet: filled in as the picture is read.') : tx('검토 상황표 없음 (이 기능 전에 익혔거나 아직 읽지 않음).', 'No check sheet (learned before it existed, or not read yet).')}
+      </p>
+    );
+  }
+  const levels = checkLevels(checks);
+  if (live) {
+    // Beside the player while it is read: one short line per item, what was measured on hover.
+    return (
+      <section className="flex w-full flex-col gap-1" data-testid={testId} data-pictures={checks.pictures} aria-label={tx('검토 상황표', 'Check sheet')}>
+        <h4 className="text-sm font-bold">{tx(`검토 상황표 · ${checks.pictures}장`, `Check sheet · ${checks.pictures} pictures`)}</h4>
+        <ul className="flex flex-col gap-1 text-xs">
+          {CHECK_KEYS.map((key) => {
+            const level = LEVELS[levels[key]];
+            return (
+              <li key={key} className="flex items-center justify-between gap-2" title={measured(key, checks, tx)} data-testid="checks-row" data-check={key} data-level={levels[key]}>
+                <span className="min-w-0 truncate">{tx(...NAMES[key])}</span>
+                <Badge tone={level.tone}>{tx(level.ko, level.en)}</Badge>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    );
+  }
+  return (
+    <section className="flex flex-col gap-2" data-testid={testId} data-pictures={checks.pictures}>
+      <h4 className="font-bold">
+        {tx('검토 상황표', 'Check sheet')}
+        <span className="ms-2 text-sm font-normal text-muted">{tx(`${checks.pictures}장 · ${checks.seconds}초 분량`, `${checks.pictures} pictures · ${checks.seconds} s`)}</span>
+      </h4>
+      <table className="w-full text-sm">
+        <thead className="sr-only">
+          <tr>
+            <th>{tx('항목', 'Item')}</th>
+            <th>{tx('잰 값', 'Measured')}</th>
+            <th>{tx('판정', 'Verdict')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {CHECK_KEYS.map((key) => {
+            const level = LEVELS[levels[key]];
+            return (
+              <tr key={key} className="border-t border-line" data-testid="checks-row" data-check={key} data-level={levels[key]}>
+                <th scope="row" className="py-1.5 pe-3 text-start font-semibold whitespace-nowrap">
+                  {tx(...NAMES[key])}
+                </th>
+                <td className="py-1.5 pe-3 text-muted">{measured(key, checks, tx)}</td>
+                <td className="py-1.5 text-end">
+                  <Badge tone={level.tone}>{tx(level.ko, level.en)}</Badge>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="text-xs text-muted">{tx('보여 주기만 합니다. 직접 넣은 영상은 이 표 때문에 걸러지지 않습니다.', 'For information only: videos you put in are never left out because of it.')}</p>
+    </section>
+  );
+}

@@ -30,7 +30,7 @@ import { loadPoseEngine, type PoseEngine } from './pose-engine';
 type CameraState = 'off' | 'asking' | 'starting' | 'on';
 
 const SCORE_EVERY_MS = 500;
-/** D-135: how often the song's place is looked at when the browser cannot say that a new camera picture arrived. */
+/** D-136: how often the song's place is looked at when the browser cannot say that a new camera picture arrived. */
 const LOOK_EVERY_MS = 33;
 /** Trial readings before the song, to sort the phone into fast, medium or slow. */
 const TRIAL_READINGS = 4;
@@ -92,7 +92,7 @@ export interface CameraCoachProps {
  * not remembered). The picture is analysed on this device and neither stored nor sent anywhere;
  * the numbers are a hint. When anything fails, the dance coach itself goes on as before.
  *
- * D-135: pictures are taken at fixed moments of the song and carry the place of the song at the
+ * D-136: pictures are taken at fixed moments of the song and carry the place of the song at the
  * instant they were taken; they are read one after the other, none left out. The score counts
  * the test moments only (two per second of the song, the same on every phone); a faster phone
  * reads more pictures in between for the live hints. A picture is kept in memory only until it

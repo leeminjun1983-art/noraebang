@@ -76,7 +76,7 @@ export interface DanceSession {
   poseAt: (cue: number) => Pose;
   cue: () => number;
   cuesPerSecond: () => number;
-  /** Cues in one second of the song at normal speed (D-135: the camera's test moments are fixed places of the song). */
+  /** Cues in one second of the song at normal speed (D-136: the camera's test moments are fixed places of the song). */
   cuesPerSongSecond: () => number;
   seekToSection: (sectionIndex: number) => void;
 }

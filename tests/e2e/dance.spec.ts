@@ -664,7 +664,7 @@ test.describe('camera motion analysis [M12 §16]', () => {
     expect(value).toBeGreaterThanOrEqual(0);
     expect(value).toBeLessThanOrEqual(100);
     await expect(page.getByTestId('dance-camera-reference')).toContainText('for reference only');
-    // The estimator ran on this device (its graphics chip, D-135) with one person.
+    // The estimator ran on this device (its graphics chip, D-136) with one person.
     const options = await page.evaluate(() => (window as unknown as { __gkPose: { options: { baseOptions: { delegate: string }; numPoses: number } } }).__gkPose.options);
     expect(options.baseOptions.delegate).toBe('GPU');
     expect(options.numPoses).toBe(1);
@@ -676,7 +676,7 @@ test.describe('camera motion analysis [M12 §16]', () => {
     expect(sent.map((request) => new URL(request.url()).pathname).filter((path) => !path.startsWith('/pose/') && !path.startsWith('/api/dance'))).toEqual([]);
     expect(sockets).toEqual([]);
 
-    // A paused song has nothing new to compare with: the score so far stays (D-135).
+    // A paused song has nothing new to compare with: the score so far stays (D-136).
     await pauseSong(page);
     await expect(page.getByTestId('dance-camera-timing')).toHaveText('–');
     await expect(score).toHaveText(/^\d{1,3}$/);
@@ -694,7 +694,7 @@ test.describe('camera motion analysis [M12 §16]', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('every phone is scored on the same moments of the song: pictures are taken on a fixed grid, read in turn, and a slower phone reads fewer in between [F-M12-45]', async ({ page, browser, baseURL, pageErrors }) => {
+  test('every phone is scored on the same moments of the song: pictures are taken on a fixed grid, read in turn, and a slower phone reads fewer in between [F-M12-46]', async ({ page, browser, baseURL, pageErrors }) => {
     type Pose = { options: { baseOptions: { delegate: string } }; detections: number; kinds: Record<string, number>; stamps: number[] };
     const poseOf = (target: typeof page) => target.evaluate(() => (window as unknown as { __gkPose: Pose }).__gkPose);
     const number = async (target: typeof page, attribute: string) => Number(await target.getByTestId('dance-camera').getAttribute(attribute));

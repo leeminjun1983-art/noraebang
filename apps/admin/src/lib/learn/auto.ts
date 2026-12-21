@@ -128,7 +128,7 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks, f
         await adminApi(`/dance/learn-attempts/${option.videoId}`, {
           method: 'PUT',
           // D-117: left out automatically (the operator finds it under "자동으로 거른 영상"), not waiting for them.
-          body: { songVideoId: item.songVideoId, title: option.title, status: 'skipped', reason: probe ? probe.reason : 'unplayable', coverage: 0 },
+          body: { songVideoId: item.songVideoId, title: option.title, status: 'skipped', reason: probe ? probe.reason : 'unplayable', coverage: 0, checks: probe?.checks ?? session.lastChecks },
         });
         filtered += 1;
       } catch {
@@ -226,7 +226,15 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks, f
         const coverage = outcomeCoverage(outcome);
         await adminApi(`/dance/learn-attempts/${current.danceVideoId}`, {
           method: 'PUT',
-          body: { songVideoId: current.songVideoId, title: current.title, status: 'review', reason: reviewReason(outcome), coverage: Math.round(coverage * 1000) / 1000 },
+          body: {
+            songVideoId: current.songVideoId,
+            title: current.title,
+            status: 'review',
+            reason: reviewReason(outcome),
+            coverage: Math.round(coverage * 1000) / 1000,
+            // D-135: the check sheet goes with it, for the operator to see why.
+            checks: (outcome.kind === 'done' ? outcome.dance?.quality?.checks : undefined) ?? session.lastChecks,
+          },
         });
         review += 1;
       }

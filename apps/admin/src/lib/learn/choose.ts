@@ -1,4 +1,4 @@
-import { LEARNED_FPS, LEARNED_QUALITY_LIMITS, PUBLISH_SCORE, learnedCoverage, learnedScore } from '@gk/dance-coach';
+import { LEARNED_FPS, LEARNED_QUALITY_LIMITS, PUBLISH_SCORE, clearPerson, learnedCoverage, learnedScore } from '@gk/dance-coach';
 import type { AttemptReason, LearnAttempt, LearnOutcome } from './types';
 
 /** Automatic learning keeps what saw the dancer at least this much of the time; the rest waits for the operator. */
@@ -16,10 +16,7 @@ export function learnRate(readMs: number): number {
 }
 
 /** A person seen clearly enough to count (the estimator also returns faint guesses). */
-export const isClear = (points: ReadonlyArray<{ visibility: number }>): boolean => {
-  const body = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28].map((index) => points[index]?.visibility ?? 0);
-  return body.reduce((sum, value) => sum + value, 0) / body.length >= 0.5;
-};
+export const isClear = (points: ReadonlyArray<{ visibility: number }>): boolean => clearPerson(points);
 
 /** People seen clearly enough to count. */
 export const clearPeople = (people: ReadonlyArray<ReadonlyArray<{ visibility: number }>>): number => people.filter((points) => isClear(points)).length;

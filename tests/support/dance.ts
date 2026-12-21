@@ -76,7 +76,7 @@ export async function installFakePoseEngine(page: Page, mode: 'person' | 'broken
         export const PoseLandmarker = {
           createFromOptions: async (fileset, options) => {
             window.__gkPoseAsked = [...(window.__gkPoseAsked || []), options.baseOptions.delegate];
-            // A phone whose graphics chip cannot be used (D-135: the CPU takes over).
+            // A phone whose graphics chip cannot be used (D-136: the CPU takes over).
             if (${JSON.stringify(mode)} === 'no-gpu' && options.baseOptions.delegate === 'GPU') throw new Error('no GPU');
             window.__gkPose = { options, detections: 0, closed: false, kinds: {}, stamps: [] };
             return {

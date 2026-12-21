@@ -58,7 +58,7 @@ function phone(options: { tier: PhoneTier; readMs: number; seconds: number; danc
   return { result: exam.result(), examMoments, taken, longestWait, behindAtEnd: waiting };
 }
 
-describe('the same test for every phone [F-M12-45]', () => {
+describe('the same test for every phone [F-M12-46]', () => {
   it('sorts phones into three by the time one picture takes', () => {
     expect(phoneTier(20)).toBe('fast');
     expect(phoneTier(60)).toBe('fast');

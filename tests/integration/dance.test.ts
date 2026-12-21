@@ -787,6 +787,23 @@ describe('M12 automatic learning: what to learn next (D-102)', () => {
     expect((await queue()).items.map((item) => item.danceVideoId)).toEqual(['danceAAAA01']);
   });
 
+  it('[F-M12-45] the check sheet of a video waiting for the operator is kept with it (D-135)', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    const checks = { pictures: 40, one: 0.9, many: 0.05, none: 0.05, body: 0.7, height: 0.6, light: 120, contrast: 40, front: 0.8, diagonal: 0.15, side: 0.05, covered: 0.02, sharp: 4.2, pixelsW: 960, pixelsH: 540, cutsPerMin: 0, seconds: 20 };
+    const put = (payload: object) => admin({ method: 'PUT', url: '/api/admin/dance/learn-attempts/danceCHK001', payload: { songVideoId: '', title: 'Dance', status: 'review', reason: 'low_score', ...payload } });
+    expect((await put({ checks })).statusCode).toBe(200);
+    const read = async () => ((await admin({ method: 'GET', url: '/api/admin/dance/learn-attempts' })).json() as { attempts: Array<{ checks: unknown }> }).attempts[0]!.checks;
+    expect(await read()).toEqual(checks);
+    // Recorded again without one (the operator left it out): the sheet stays.
+    expect((await put({ status: 'skipped', reason: 'operator' })).statusCode).toBe(200);
+    expect(await read()).toEqual(checks);
+    // What is not a sheet is not kept.
+    await admin({ method: 'DELETE', url: '/api/admin/dance/learn-attempts/danceCHK001' });
+    expect((await put({ checks: { pictures: 'many' } })).statusCode).toBe(200);
+    expect(await read()).toBeNull();
+  });
+
   it('[F-M12-16] looks up the dance videos of sung songs with the same search and daily limits as visitors', async () => {
     const s = await start();
     const admin = await s.admin();

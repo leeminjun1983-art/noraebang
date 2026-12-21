@@ -60,7 +60,7 @@ describe('camera scoring [F-M12-11]', () => {
     const late = dance(coach, { lagMs: 250 }).score();
     expect(late.timingMs).toBe(250);
     expect(late.armSimilarity).toBeGreaterThan(0.95);
-    // D-135: being late is told beside the score and takes nothing off it.
+    // D-136: being late is told beside the score and takes nothing off it.
     const onTime = dance(coach).score();
     expect(late.score!).toBeGreaterThanOrEqual(onTime.score! - 3);
     expect(timingGrade(late.timingMs)).toBe('slightlyLate');
@@ -133,7 +133,7 @@ describe('camera scoring [F-M12-11]', () => {
     expect(scorer.score().samples).toBe(0);
   });
 
-  it('combines the moves into one number, without the timing [F-M12-45]', () => {
+  it('combines the moves into one number, without the timing [F-M12-46]', () => {
     expect(practiceScore({ armSimilarity: 1, direction: 1 })).toBe(100);
     expect(practiceScore({ armSimilarity: 0.5, direction: null })).toBe(50);
     expect(practiceScore({ armSimilarity: null, direction: 1 })).toBeNull();
@@ -141,7 +141,7 @@ describe('camera scoring [F-M12-11]', () => {
     expect(SCORE_WEIGHTS.arms + SCORE_WEIGHTS.direction).toBeCloseTo(1, 9);
   });
 
-  it('tells the timing as a word, and "not sure" when it cannot be told [F-M12-45]', () => {
+  it('tells the timing as a word, and "not sure" when it cannot be told [F-M12-46]', () => {
     expect(timingGrade(null)).toBe('unsure');
     expect(timingGrade(0)).toBe('onBeat');
     expect(timingGrade(-99)).toBe('onBeat');
@@ -151,7 +151,7 @@ describe('camera scoring [F-M12-11]', () => {
     expect(timingGrade(-600)).toBe('veryEarly');
   });
 
-  it('does not guess the timing of a move that repeats, or from too few pictures [F-M12-45]', () => {
+  it('does not guess the timing of a move that repeats, or from too few pictures [F-M12-46]', () => {
     // A move that repeats every half second: 300 ms late looks exactly like 200 ms early.
     const repeating = (beat: number): Pose => coach(16 + (((beat % 1) + 1) % 1));
     const scorer = new PoseScorer({ poseAt: repeating });
@@ -172,7 +172,7 @@ describe('camera scoring [F-M12-11]', () => {
     expect(pickTiming(curve([0.2, 0.3, 0.5, 0.9, 0.5, 0.3, 0.2, 0.3, 0.5, 0.6, 0.5, 0.3, 0.2]), 5)).toBeNull();
   });
 
-  it('tells the timing only while the last readings agree [F-M12-45]', () => {
+  it('tells the timing only while the last readings agree [F-M12-46]', () => {
     const scorer = new PoseScorer({ poseAt: coach });
     const feed = (from: number, lagMs: number) => {
       for (let i = 0; i < 60; i += 1) {
