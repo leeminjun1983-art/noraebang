@@ -83,6 +83,12 @@ export async function registerDanceRoutes(app: FastifyInstance, ctx: ServerConte
       inboxSongSearched: await tally("SELECT status AS key, COUNT(*) AS n FROM dance_inbox WHERE song_searched_at IS NOT NULL GROUP BY status"),
       // D-131: why the search did not settle the song of those still waiting.
       inboxSongMiss: await tally("SELECT song_miss AS key, COUNT(*) AS n FROM dance_inbox WHERE status = 'no_song' AND song_searched_at IS NOT NULL GROUP BY song_miss"),
+      // D-133: the noraebang songs the search could not tell apart (public song names only, no dance video).
+      inboxSongMissSongs: (await ctx.db.query<{ detail: string }>("SELECT song_miss_detail AS detail FROM dance_inbox WHERE status = 'no_song' AND song_miss_detail <> '' ORDER BY song_searched_at DESC LIMIT 20")).map((row) => row.detail),
+      // D-133: the second look at each match found from a title (sure / check), and the pairs
+      // (dance video title → noraebang video title, public YouTube titles) to look at.
+      inboxSongCheck: await tally("SELECT song_check AS key, COUNT(*) AS n FROM dance_inbox WHERE status = 'ready' AND song_label <> '' GROUP BY song_check"),
+      inboxMatched: (await ctx.db.query<{ dance: string; song: string; check: string }>("SELECT title AS dance, song_label AS song, song_check AS check FROM dance_inbox WHERE status = 'ready' AND song_label <> '' AND title <> '' ORDER BY song_check, dance_video_id LIMIT 60")).map((row) => ({ dance: row.dance, song: row.song, check: row.check })),
       attempts: await tally("SELECT reason AS key, COUNT(*) AS n FROM learn_attempts GROUP BY reason"),
       channels: Number((await ctx.db.query<{ n: string | number }>('SELECT COUNT(*) AS n FROM dance_channels'))[0]?.n ?? 0),
       // D-130: noraebang videos with a known song in the reviewed channels' lists (where songs are matched first).

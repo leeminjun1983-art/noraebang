@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DanceInboxService, songWords, surestSong } from '../../apps/server/src/services/dance-inbox';
+import { DanceInboxService, songCheck, songWords, surestSong } from '../../apps/server/src/services/dance-inbox';
 
 /** What the search answers for "제니 SOLO 노래방": many channels write the one song differently (D-132). */
 const karaoke = (videoId: string, title: string, songTitle: string, artist: string, channelTitle = 'Some channel', extra: Record<string, unknown> = {}) => ({
@@ -46,5 +46,34 @@ describe('D-132 the song search settles a song however channels write it', () =>
     const matches = await service(two).searchSongs('청하(CHUNG HA) - Stay Tonight dance cover', []);
     expect(surestSong(matches)).toBe('stay0000001');
     expect(matches.map((match) => match.songTitle)).not.toContain('Roller Coaster');
+  });
+});
+
+describe('D-133 the lists and the search weighed together, and a second look at each match', () => {
+  const known = (songTitle: string, artist: string, score: number, videoId: string) => ({ songTitle, artist, score, artistFound: true, videos: [{ videoId, title: `[TJ노래방] ${songTitle} - ${artist} / TJ Karaoke`, channelTitle: 'TJ KARAOKE' }] });
+  const rank = (title: string, results: unknown[], listed: unknown[]) =>
+    (service([]) as unknown as { rankSongs: (t: string, a: [], r: unknown[], l: number, k: unknown[]) => { matches: never[] } }).rankSongs(title, [], results, 3, listed).matches;
+
+  it('[F-M12-44] two songs of the singer equally good: the one whose song and singer are both in the dance title leads', () => {
+    const matches = rank('제니(JENNIE) - SOLO(솔로) dance cover', [], [known('You & Me', '제니', 14, 'youme000001'), known('SOLO', '제니', 14, 'solo0000001')]);
+    expect(surestSong(matches)).toBe('solo0000001');
+    // A third as good: still not told apart.
+    expect(surestSong(rank('제니(JENNIE) - SOLO(솔로) dance cover', [], [known('You & Me', '제니', 14, 'youme000001'), known('SOLO', '제니', 14, 'solo0000001'), known('Mantra', '제니', 14, 'mant0000001')]))).toBeNull();
+  });
+
+  it('[F-M12-44] a song the lists and the search both name is one song; the lists\' video is offered first', () => {
+    const matches = rank('제니(JENNIE) - SOLO(솔로) dance cover', RESULTS, [known('SOLO', '제니(JENNIE)', 14, 'listsolo001')]);
+    expect(matches.filter((match: { artistFound: boolean }) => match.artistFound)).toHaveLength(1);
+    expect(surestSong(matches)).toBe('listsolo001');
+  });
+
+  it('[F-M12-44] the second look: song and singer word for word in the dance title, either way round', () => {
+    expect(songCheck('제니(JENNIE) - SOLO(솔로) dance cover', '[TJ노래방] SOLO - 제니(JENNIE) / TJ Karaoke')).toBe('sure');
+    expect(songCheck('제니(JENNIE) - SOLO(솔로) dance cover', '[KY 금영노래방] 제니 (JENNIE) - SOLO (KY.89283) / KY Karaoke')).toBe('sure');
+    expect(songCheck('제니(JENNIE) - SOLO(솔로) dance cover', '[TJ노래방] Mantra - JENNIE / TJ Karaoke')).toBe('check');
+    // A part of a song's name is not the song ("좋은 날" is not "날").
+    expect(songCheck('청하(CHUNG HA) - Stay Tonight dance cover', '[TJ노래방] Stay - 청하 / TJ Karaoke')).toBe('check');
+    expect(songCheck('아이유(IU) - 좋은 날 dance cover', '[TJ노래방] 날 - 아이유 / TJ Karaoke')).toBe('check');
+    expect(songCheck('아이유(IU) - 좋은 날 dance cover', '[TJ노래방] 좋은 날 - 아이유(IU) / TJ Karaoke')).toBe('sure');
   });
 });
