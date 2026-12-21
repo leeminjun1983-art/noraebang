@@ -556,6 +556,15 @@ export const MIGRATIONS: readonly Migration[] = [
     id: '028_dance_song_searched',
     sql: `ALTER TABLE dance_inbox ADD COLUMN IF NOT EXISTS song_searched_at timestamptz;`,
   },
+  {
+    // D-131: why the song search did not settle a video's song (counted on the public status). The
+    // videos searched before this was kept are searched again (answered from the search cache).
+    id: '029_dance_song_miss',
+    sql: `
+      ALTER TABLE dance_inbox ADD COLUMN IF NOT EXISTS song_miss text NOT NULL DEFAULT '';
+      UPDATE dance_inbox SET song_searched_at = NULL WHERE status = 'no_song';
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

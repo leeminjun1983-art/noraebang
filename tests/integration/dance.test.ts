@@ -623,6 +623,12 @@ describe('M12 learned links outlive the search results; unlinking; the start of 
     expect(await s.ctx.danceInbox.rematch()).toBe(0);
     await s.db.query("UPDATE dance_inbox SET song_searched_at = now() - interval '8 days' WHERE dance_video_id = 'fxnosong002'");
     expect(await s.ctx.danceInbox.rematch()).toBe(1);
+    // D-131: why a song was not settled is kept and counted on the public status.
+    await s.db.query("INSERT INTO dance_inbox (dance_video_id, source, channel_id, title, song_video_id, status, reason, added_at, read_at) VALUES ('fxnosong004', 'channel', 'UCx', 'Quiet Harbor - Paper Lantern dance cover', '', 'no_song', '', now(), now())");
+    expect(await s.ctx.danceInbox.rematch()).toBe(0);
+    expect((await s.db.query<{ song_miss: string }>("SELECT song_miss FROM dance_inbox WHERE dance_video_id = 'fxnosong004'"))[0]!.song_miss).toBe('no_karaoke');
+    const status = (await s.app.inject({ method: 'GET', url: '/api/dance/learn-status' })).json() as { inboxSongMiss: Record<string, number> };
+    expect(status.inboxSongMiss).toEqual({ no_karaoke: 1 });
     // At most 40 searches in any 24 hours (quota): with 40 already spent, nothing is searched.
     await s.db.query("INSERT INTO dance_inbox (dance_video_id, source, channel_id, title, song_video_id, status, reason, added_at, read_at, song_searched_at) SELECT 'fxspent' || lpad(n::text, 4, '0'), 'channel', 'UCx', 'vlog', '', 'no_song', '', now(), now(), now() FROM generate_series(1, 40) AS n");
     await s.db.query("INSERT INTO dance_inbox (dance_video_id, source, channel_id, title, song_video_id, status, reason, added_at, read_at) VALUES ('fxnosong003', 'channel', 'UCx', 'Neon Comet - Starlit Steps cover 2', '', 'no_song', '', now(), now())");
