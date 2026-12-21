@@ -308,3 +308,18 @@ export function combineReadings(readings: readonly LearnedDance[]): { dance: Lea
   };
   return { dance: { ...base, quality }, used: used.length };
 }
+
+/**
+ * D-129 — a dance learned from a mirrored video ("거울모드"), turned back: left and right swapped
+ * in every pose, in how well each side was seen, and in the hands. The face is the same both ways.
+ */
+export function mirrorLearned(dance: LearnedDance): LearnedDance {
+  const seen = (row: number[] | null): number[] | null => (row ? [row[1] ?? 0, row[0] ?? 0, row[3] ?? 0, row[2] ?? 0, row[4] ?? 0] : null);
+  return {
+    ...dance,
+    frames: dance.frames.map((pose) => (pose ? mirrorPose(pose) : null)),
+    seen: dance.seen?.map(seen),
+    handL: dance.handR,
+    handR: dance.handL,
+  };
+}

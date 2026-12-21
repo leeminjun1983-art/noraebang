@@ -613,7 +613,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     // The noraebang catalogue of this test server is empty: no song is found from the titles.
     await add.getByTestId('inbox-links').fill('https://www.youtube.com/watch?v=fxdancecov1 https://youtu.be/fxdancemir1');
     await add.getByTestId('inbox-links-add').click();
-    await expect(add.getByTestId('inbox-message')).toContainText('2 added · song found 0 · song to pick 1 · left out 1');
+    await expect(add.getByTestId('inbox-message')).toContainText('2 added · song found 0 · song to pick 2 · left out 0'); // D-129: mirrored is kept
     await expect(add.getByTestId('inbox-links')).toHaveValue('');
 
     // A whole channel by its handle: its videos come in; already pasted ones are not added again.
@@ -624,13 +624,13 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await learn.getByTestId('dance-tab-settings').click();
     const channel = learn.locator('[data-testid="inbox-channel-item"][data-channel-id="UCfxminadance"]');
     // Its videos: the two pasted ones and the two it brought (a song not found, and a short left out).
-    await expect(channel).toContainText('song to pick 2');
+    await expect(channel).toContainText('song to pick 3');
 
     // "② 곡 확인": the videos whose song was not found, 20 at a time; the operator picks it.
     await learn.getByTestId('dance-tab-song').click();
     const noSong = learn.getByTestId('inbox-no-song');
-    await expect(noSong.getByTestId('inbox-no-song-row')).toHaveCount(2);
-    await expect(noSong.getByTestId('inbox-no-song-range')).toContainText('1-2 of 2');
+    await expect(noSong.getByTestId('inbox-no-song-row')).toHaveCount(3);
+    await expect(noSong.getByTestId('inbox-no-song-range')).toContainText('1-3 of 3');
     const row = noSong.locator('[data-testid="inbox-no-song-row"][data-video-id="fxdancecov1"]');
     await row.getByTestId('inbox-no-song-pick').click();
     await expect(noSong.getByTestId('song-step-player')).toHaveAttribute('data-video-id', 'fxdancecov1');
@@ -648,10 +648,14 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(learn.locator('[data-testid="learn-queue-item"][data-video-id="fxdancecov1"]')).toHaveAttribute('data-inbox', 'true');
     // The other is taken off the lists for good.
     await learn.getByTestId('dance-tab-song').click();
-    await expect(noSong.locator('[data-testid="inbox-no-song-row"][data-video-id="fxminaoth01"]')).toHaveAttribute('data-selected', 'true');
+    const other = noSong.locator('[data-testid="inbox-no-song-row"][data-video-id="fxminaoth01"]');
+    await other.getByTestId('inbox-no-song-pick').click();
+    await expect(other).toHaveAttribute('data-selected', 'true');
     await noSong.getByTestId('inbox-exclude').click();
     await noSong.getByTestId('inbox-exclude-yes').click();
-    await expect(noSong.getByTestId('inbox-no-song-row')).toHaveCount(0);
+    await expect(other).toHaveCount(0);
+    // The mirrored one waits for its song (D-129).
+    await expect(noSong.getByTestId('inbox-no-song-row')).toHaveCount(1);
 
     // The channel is removed with the videos it brought.
     await learn.getByTestId('dance-tab-settings').click();

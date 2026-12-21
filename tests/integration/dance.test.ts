@@ -593,6 +593,19 @@ describe('M12 learned links outlive the search results; unlinking; the start of 
     expect(await status()).toMatchObject({ searchSungSongs: true, queue: { total: 2, pastedOrChannel: 1, songSearch: 1, prioritySinger: 1 } });
   });
 
+  it('[F-M12-41] D-129: a mirrored video pasted is kept and marked; what was left out for it before is forgotten', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    await s.db.query("INSERT INTO dance_inbox (dance_video_id, source, channel_id, title, song_video_id, status, reason, added_at, read_at) VALUES ('fxoldmirror', 'channel', 'UCx', 't', '', 'skipped', 'mirrored', now(), now())");
+    const { MIGRATIONS } = await import('../../apps/server/src/db/migrations');
+    await s.db.exec(MIGRATIONS.find((migration) => migration.id === '027_dance_mirrored_learned')!.sql);
+    expect(await s.db.query("SELECT 1 FROM dance_inbox WHERE dance_video_id = 'fxoldmirror'")).toHaveLength(0);
+    await s.db.query("INSERT INTO dance_inbox (dance_video_id, source, channel_id, title, song_video_id, status, reason, added_at, read_at, mirrored) VALUES ('fxnewmirror', 'link', '', 't', '', 'no_song', '', now(), now(), true)");
+    expect((await admin({ method: 'GET', url: '/api/admin/dance/mirrored?videoId=fxnewmirror' })).json()).toEqual({ mirrored: true });
+    expect((await admin({ method: 'GET', url: '/api/admin/dance/mirrored?videoId=fxdancecov1' })).json()).toEqual({ mirrored: false });
+    expect((await s.app.inject({ method: 'GET', url: '/api/admin/dance/mirrored?videoId=fxnewmirror' })).statusCode).toBe(401);
+  });
+
   it('[F-M12-31] D-127: what the removed group, stage and length rules left out is forgotten; mirrored stays out', async () => {
     const s = await start();
     for (const [id, reason] of [['fxgroup0001', 'group'], ['fxstage0001', 'moving_camera'], ['fxlong00001', 'too_long'], ['fxvlog00001', 'not_dance'], ['fxdancemir1', 'mirrored']]) {
@@ -1039,7 +1052,8 @@ describe('M12 video first: pasted dance videos and dance channels (D-113)', () =
     ].join('\n');
     const added = await admin({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text } });
     expect(added.statusCode, added.body).toBe(200);
-    expect((added.json() as { intake: Intake }).intake).toEqual({ added: 4, ready: 1, noSong: 1, skipped: 2, known: 0, missing: 1 });
+    // D-129: the mirrored video is kept (turned back when learned); the tutorial is left out.
+    expect((added.json() as { intake: Intake }).intake).toEqual({ added: 4, ready: 2, noSong: 1, skipped: 1, known: 0, missing: 1 });
     // One call for the details of all of them.
     expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id) - units).toBe(1);
 
@@ -1047,8 +1061,10 @@ describe('M12 video first: pasted dance videos and dance channels (D-113)', () =
     const byId = (list: Inbox) => Object.fromEntries(list.items.map((item) => [item.danceVideoId, item]));
     let items = byId(await inbox());
     expect(items.fxdancecov1).toMatchObject({ source: 'link', status: 'ready', songVideoId: expect.stringMatching(/^song(KY|TJ)00001$/), songTitle: expect.stringContaining('Starlit Steps') });
-    expect(items.fxdancemir1).toMatchObject({ status: 'skipped', reason: 'mirrored' });
-    expect(items.fxdancetut1).toMatchObject({ status: 'skipped', reason: 'mirrored' });
+    expect(items.fxdancemir1).toMatchObject({ status: 'ready' });
+    expect(items.fxdancetut1).toMatchObject({ status: 'skipped', reason: 'unsuited' });
+    expect(await s.ctx.danceInbox.mirrored('fxdancemir1')).toBe(true);
+    expect(await s.ctx.danceInbox.mirrored('fxdancecov1')).toBe(false);
     expect(items.fxminaoth01).toMatchObject({ status: 'no_song', songVideoId: '' });
 
     // Pasted again: nothing new, nothing spent.
@@ -1057,7 +1073,8 @@ describe('M12 video first: pasted dance videos and dance channels (D-113)', () =
 
     // Learned first, before anything the sung songs found; the song-first search is off by default.
     const queue = (await admin({ method: 'GET', url: '/api/admin/dance/learn-queue' })).json() as { items: Array<{ danceVideoId: string; songVideoId: string; inbox?: boolean }>; notLookedUp: string[] };
-    expect(queue.items).toEqual([expect.objectContaining({ danceVideoId: 'fxdancecov1', songVideoId: items.fxdancecov1!.songVideoId, inbox: true })]);
+    expect(queue.items.map((item) => item.danceVideoId).sort()).toEqual(['fxdancecov1', 'fxdancemir1']);
+    expect(queue.items).toContainEqual(expect.objectContaining({ danceVideoId: 'fxdancecov1', songVideoId: items.fxdancecov1!.songVideoId, inbox: true }));
     expect(queue.notLookedUp).toEqual([]);
 
     // The operator names the song of the unmatched one, or leaves a video out.
@@ -1117,9 +1134,9 @@ describe('M12 video first: pasted dance videos and dance channels (D-113)', () =
     await admin({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text: 'fxdancecov1 samechanel1' } });
     expect((await focused('videos=fxdancecov1,samechanel1')).items.map((item) => item.danceVideoId)).toEqual(['fxdancecov1', 'samechanel1']);
     // What the title rules left out stays out.
-    await admin({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text: 'fxdancemir1' } });
-    await admin({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text: 'fxdancemir1' } });
-    expect((await focused('videos=fxdancemir1')).items.map((item) => item.danceVideoId)).not.toContain('fxdancemir1');
+    await admin({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text: 'fxdancetut1' } });
+    await admin({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text: 'fxdancetut1' } });
+    expect((await focused('videos=fxdancetut1')).items.map((item) => item.danceVideoId)).not.toContain('fxdancetut1');
     expect((await admin({ method: 'GET', url: '/api/admin/dance/learn-queue?videos=' + 'a'.repeat(1400) })).statusCode).toBe(400);
   });
 
@@ -1131,10 +1148,10 @@ describe('M12 video first: pasted dance videos and dance channels (D-113)', () =
     expect(added.statusCode, added.body).toBe(200);
     const body = added.json() as { channel: { channelId: string; title: string }; intake: Intake };
     expect(body.channel).toMatchObject({ channelId: 'UCfxminadance', title: 'Mina Dance [sample]' });
-    // The cover (song found), the mirrored one and the short (left out), a song not in any channel.
-    expect(body.intake).toEqual({ added: 4, ready: 1, noSong: 1, skipped: 2, known: 0, missing: 0 });
+    // The cover and the mirrored one (song found, D-129), the short (left out), a song not in any channel.
+    expect(body.intake).toEqual({ added: 4, ready: 2, noSong: 1, skipped: 1, known: 0, missing: 0 });
     const inbox = (await admin({ method: 'GET', url: '/api/admin/dance/inbox' })).json() as Inbox;
-    expect(inbox.channels).toEqual([expect.objectContaining({ channelId: 'UCfxminadance', counts: { ready: 1, no_song: 1, skipped: 2 } })]);
+    expect(inbox.channels).toEqual([expect.objectContaining({ channelId: 'UCfxminadance', counts: { ready: 2, no_song: 1, skipped: 1 } })]);
     expect(inbox.items.every((item) => item.source === 'channel')).toBe(true);
 
     // Registered by a video link of the channel too (the same channel: nothing new).

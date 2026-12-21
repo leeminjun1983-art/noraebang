@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DANCE_VIDEO_CANDIDATES, cameraRank, danceInboxSkip, danceTitle, groupTitle, danceSoloQuery, danceVideoQuery, pickDanceVideos } from './dance-videos';
+import { DANCE_VIDEO_CANDIDATES, cameraRank, danceInboxSkip, danceTitle, groupTitle, mirroredTitle, danceSoloQuery, danceVideoQuery, pickDanceVideos } from './dance-videos';
 import type { RawVideo } from './types';
 
 const video = (videoId: string, title: string, extra: Partial<RawVideo> = {}): RawVideo => ({
@@ -153,8 +153,11 @@ describe('D-113 pasted or channel dance videos', () => {
     expect(danceInboxSkip(video('a', 'Neon Comet - Starlit Steps Dance Cover by Mina'))).toBeNull();
     // The operator chose it: the title need not say "dance".
     expect(danceInboxSkip(video('a', 'Starlit Steps | Mina'))).toBeNull();
-    expect(danceInboxSkip(video('a', 'Starlit Steps Dance Cover (Mirrored)'))).toBe('mirrored');
-    expect(danceInboxSkip(video('a', 'Starlit Steps 거울모드'))).toBe('mirrored');
+    // D-129: mirrored videos are learned and turned back.
+    expect(danceInboxSkip(video('a', 'Starlit Steps Dance Cover (Mirrored)'))).toBeNull();
+    expect(danceInboxSkip(video('a', 'Starlit Steps 거울모드'))).toBeNull();
+    expect(mirroredTitle('Starlit Steps 거울모드')).toBe(true);
+    expect(mirroredTitle('Starlit Steps Dance Cover by Mina')).toBe(false);
     expect(danceInboxSkip(video('a', 'Starlit Steps Dance Tutorial'))).toBe('unsuited');
     expect(danceInboxSkip(video('a', 'Starlit Steps 0.5x slow'))).toBe('unsuited');
     expect(danceInboxSkip(video('a', 'Starlit Steps challenge #shorts'))).toBe('unsuited');
