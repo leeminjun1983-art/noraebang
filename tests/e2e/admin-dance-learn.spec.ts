@@ -73,6 +73,18 @@ async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs
         const x = (f - 2) * 0.02;
         hand.push({ x, y: -0.03, z: 0 }, { x, y: -0.06, z: 0 }, { x, y: -0.06, z: 0.03 }, { x, y: -0.06, z: 0.05 });
       }
+      // D-124: the second reading, switched on: it sees the centre dancer where the estimator does.
+      window.localStorage.setItem('gk.admin.secondReader', 'on');
+      const pairs = [[0, 0], [11, 5], [12, 6], [13, 7], [14, 8], [15, 9], [16, 10], [23, 11], [24, 12], [25, 13], [26, 14], [27, 15], [28, 16]];
+      w.__gkSecondEngine = async () => ({
+        read: async () => {
+          const centre = cycle[Math.floor(performance.now() / 100) % cycle.length]!;
+          const points = Array.from({ length: 133 }, () => ({ x: 0, y: 0, score: 0 }));
+          for (const [mine, theirs] of pairs) points[theirs!] = { x: centre[mine!]!.x, y: centre[mine!]!.y, score: 0.9 };
+          return points;
+        },
+        close: () => undefined,
+      });
       w.__gkDetailEngine = async () => ({
         hand: () => {
           stats2.hands = (stats2.hands ?? 0) + 1;
@@ -119,6 +131,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(learn.getByTestId('learn-progress')).toContainText('3 dancers in view');
     // D-123: the fingers and the face are read too.
     await expect(learn.getByTestId('learn-detail-on')).toHaveAttribute('data-on', 'true');
+    await expect(learn.getByTestId('learn-second-on')).toHaveAttribute('data-on', 'true');
     // D-119: the preview marks the heels and toes, and says what the dots mean.
     await expect(learn.getByTestId('learn-feet-hint')).toContainText('heel and toe');
     await expect(learn.getByTestId('learn-preview')).toHaveAttribute('data-feet', /^(L?R?)$/);
@@ -204,6 +217,10 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     const handFrame = stored.handL?.find(Boolean);
     expect(handFrame?.[1]).toBeGreaterThan(20);
     expect(stored.face?.find(Boolean)?.[0]).toBe(60);
+    // D-124: the second reading checked the joints; most agreed.
+    const storedQuality = (stored as unknown as { quality?: { second?: number; repaired?: number } }).quality;
+    expect(storedQuality?.second).toBeGreaterThan(0.5);
+    expect(typeof storedQuality?.repaired).toBe('number');
     const raise = stored.dofs.indexOf('armRaiseL');
     const raised = stored.frames.filter((frame) => frame && (frame[raise] ?? 0) > 120).length;
     const lowered = stored.frames.filter((frame) => frame && (frame[raise] ?? 0) < 40).length;

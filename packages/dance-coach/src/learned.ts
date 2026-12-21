@@ -459,6 +459,10 @@ export interface LearnedQuality {
   hands?: number | undefined;
   /** D-123: share of the frames with the body in which the facial expression was read (absent before D-123). */
   face?: number | undefined;
+  /** D-124: share of the frames in which a part seen unsurely was taken from the frames around it (absent before D-124). */
+  repaired?: number | undefined;
+  /** D-124: of the joints checked by the second reading (RTMW), the share both models put in the same place (absent when it was off). */
+  second?: number | undefined;
 }
 
 /** Above these, automatic learning does not keep the result but leaves it for the operator (first values, to be tuned on real videos). */
@@ -616,6 +620,9 @@ export class DanceRecorder {
   /** D-123: the hands / the face were looked for (their figures are kept even when nothing could be read). */
   private triedHands = false;
   private triedFace = false;
+  /** D-124: joints checked by the second reading, and those both models agreed on. */
+  private secondChecked = 0;
+  private secondAgreed = 0;
   private last: Pose | null = null;
   private hipStart: number | null = null;
   private seen = 0;
@@ -751,6 +758,13 @@ export class DanceRecorder {
     return this.seen;
   }
 
+  /** D-124: a frame's joints checked against the second reading (refineWithSecond). */
+  noteSecond(checked: number, agreed: number): void {
+    if (!(checked > 0)) return;
+    this.secondChecked += checked;
+    this.secondAgreed += Math.min(agreed, checked);
+  }
+
   /** D-123: the fingers of one of the followed dancer's hands read at a time of the video (HAND_VALUES; null: tried, not read). */
   addHand(videoSec: number, side: 'L' | 'R', shape: readonly number[] | null): void {
     this.triedHands = true;
@@ -781,7 +795,13 @@ export class DanceRecorder {
       dropped: Math.round((this.dropped / Math.max(1, this.seen + this.dropped)) * 1000) / 1000,
       cutsPerMin: Math.round((this.cuts / minutes) * 10) / 10,
     };
-    const raw: LearnedDance = { version: 1, fps: LEARNED_FPS, startSec: first / LEARNED_FPS, frames: fillGaps(frames, LEARNED_FPS), sourceVideoId, quality };
+    // D-124: a limb seen unsurely in a frame takes its angles from the surely seen frames around it.
+    const seenRaw: Array<number[] | null> = [];
+    for (let k = first; k <= lastKey; k += 1) seenRaw.push(this.seenParts.get(k) ?? null);
+    const repaired = repairUnsure(frames, seenRaw, LEARNED_FPS);
+    if (this.seen > 0) quality.repaired = Math.round((repaired.repaired / this.seen) * 1000) / 1000;
+    if (this.secondChecked > 0) quality.second = Math.round((this.secondAgreed / this.secondChecked) * 1000) / 1000;
+    const raw: LearnedDance = { version: 1, fps: LEARNED_FPS, startSec: first / LEARNED_FPS, frames: fillGaps(repaired.frames, LEARNED_FPS), sourceVideoId, quality };
     const clean = smoothLearned(cleanLearned(raw));
     const out = clean.frames.map((pose) => (pose ? roundPose(pose) : null));
     // D-123: the details on the same grid, made steadier (the hands and the face are read every other
@@ -924,6 +944,56 @@ export function cleanLearned(dance: LearnedDance): LearnedDance {
   return { ...dance, frames: out };
 }
 
+/** D-124: the angles of each part (PART_NAMES order) that a frame seen unsurely takes from its neighbours. */
+const PART_DOFS: ReadonlyArray<readonly Dof[]> = [
+  ['armRaiseL', 'armSwingL', 'armTwistL', 'elbowL', 'wristBendL', 'wristSideL'],
+  ['armRaiseR', 'armSwingR', 'armTwistR', 'elbowR', 'wristBendR', 'wristSideR'],
+  ['legLiftL', 'legSpreadL', 'kneeL', 'footTurnL', 'footPointL'],
+  ['legLiftR', 'legSpreadR', 'kneeR', 'footTurnR', 'footPointR'],
+  ['headTurn', 'headNod', 'headTilt'],
+];
+/** D-124: a part seen less than this (0 – 100) in a frame is unsure ... */
+export const UNSURE_SEEN = 50;
+/** ... and is taken from frames where it was seen at least this well, ... */
+export const SURE_SEEN = 70;
+/** ... on both sides, each at most this far away (seconds). Farther, the frame's own reading stays. */
+export const REPAIR_REACH_SEC = 0.5;
+
+/**
+ * D-124 — the estimator guesses a joint it cannot see (an arm behind the body, a foot out of the
+ * picture) and says so in its visibility. Where a part was seen unsurely (UNSURE_SEEN) and the
+ * same part was seen surely (SURE_SEEN) shortly before and after, its angles are blended from
+ * those frames instead of the guess. Only that part's angles change; the rest of the pose stays.
+ * `repaired`: how many frames had at least one part replaced.
+ */
+export function repairUnsure(frames: ReadonlyArray<Pose | null>, seen: ReadonlyArray<readonly number[] | null>, fps: number): { frames: Array<Pose | null>; repaired: number } {
+  const out = [...frames];
+  const reach = Math.max(1, Math.round(REPAIR_REACH_SEC * fps));
+  const changed = new Set<number>();
+  PART_DOFS.forEach((dofs, part) => {
+    const sure = (k: number) => Boolean(frames[k]) && (seen[k]?.[part] ?? 0) >= SURE_SEEN;
+    for (let i = 0; i < frames.length; i += 1) {
+      const pose = frames[i];
+      const value = seen[i]?.[part];
+      if (!pose || value === undefined || value >= UNSURE_SEEN) continue;
+      let before = -1;
+      for (let k = i - 1; k >= Math.max(0, i - reach); k -= 1) if (sure(k)) { before = k; break; }
+      let after = -1;
+      for (let k = i + 1; k <= Math.min(frames.length - 1, i + reach); k += 1) if (sure(k)) { after = k; break; }
+      // Both within reach, and the whole blend no longer than that either (a quick move is not drawn as a straight line).
+      if (before < 0 || after < 0 || after - before > reach) continue;
+      const a = frames[before]!;
+      const b = frames[after]!;
+      const t = (i - before) / (after - before);
+      const next = { ...(out[i] ?? pose) } as Record<Dof, number>;
+      for (const dof of dofs) next[dof] = a[dof] + (b[dof] - a[dof]) * t;
+      out[i] = next as Pose;
+      changed.add(i);
+    }
+  });
+  return { frames: out, repaired: changed.size };
+}
+
 /** Short gaps (a dancer hidden for under a second) are filled by blending the poses on both sides. */
 function fillGaps(frames: Array<Pose | null>, fps: number): Array<Pose | null> {
   const out = [...frames];
@@ -1004,6 +1074,8 @@ export function readLearnedQuality(raw: unknown): LearnedQuality | undefined {
   const dropped = number(q.dropped, 1);
   const cutsPerMin = number(q.cutsPerMin, 600);
   const hands = number(q.hands, 1);
+  const repaired = number(q.repaired, 1);
+  const second = number(q.second, 1);
   const face = number(q.face, 1);
   return {
     jitter,
@@ -1013,6 +1085,8 @@ export function readLearnedQuality(raw: unknown): LearnedQuality | undefined {
     ...(dropped === null ? {} : { dropped }),
     ...(cutsPerMin === null ? {} : { cutsPerMin }),
     ...(hands === null ? {} : { hands }),
+    ...(repaired === null ? {} : { repaired }),
+    ...(second === null ? {} : { second }),
     ...(face === null ? {} : { face }),
   };
 }

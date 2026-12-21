@@ -15,6 +15,7 @@ export default tseslint.config(
       'coverage/**',
       // copied from an installed package at build time
       'apps/web/public/pose/**',
+      'apps/web/public/ort/**',
     ],
   },
   ...tseslint.configs.recommended,

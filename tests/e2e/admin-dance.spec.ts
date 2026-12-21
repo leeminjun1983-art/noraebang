@@ -233,3 +233,26 @@ test.describe('Dance Coach in the dashboard [M12][M13][M14]', () => {
     await expect(page.locator('[data-testid="audit-entry"][data-target="dance.config"]').first()).toBeVisible();
   });
 });
+
+test.describe('Second reading of dance videos on this laptop [M12 D-124]', () => {
+  test('the operator picks the model file kept in this browser and switches the second reading on [F-M12-39]', async ({ page, adminSession, pageErrors }) => {
+    await openSection(page, adminSession);
+    const card = page.getByTestId('second-reader');
+    await expect(card).toBeVisible();
+    await expect(card.getByTestId('second-reader-model')).toHaveAttribute('data-size', '0');
+    await expect(card.getByTestId('second-reader-download')).toHaveAttribute('href', /dw-ll_ucoco_384\.onnx$/);
+    // A file that is not the whole-body model is refused.
+    await card.getByTestId('second-reader-file').setInputFiles({ name: 'small.onnx', mimeType: 'application/octet-stream', buffer: Buffer.alloc(1024) });
+    await expect(card).toContainText('Wrong size');
+    await card.getByTestId('second-reader-file').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.alloc(1024) });
+    await expect(card).toContainText('Pick an .onnx file');
+    await expect(card.getByTestId('second-reader-model')).toHaveAttribute('data-size', '0');
+    // Off by default; the choice stays on this laptop.
+    const toggle = card.getByTestId('second-reader-on');
+    await expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(await page.evaluate(() => window.localStorage.getItem('gk.admin.secondReader'))).toBe('on');
+    expect(pageErrors).toEqual([]);
+  });
+});

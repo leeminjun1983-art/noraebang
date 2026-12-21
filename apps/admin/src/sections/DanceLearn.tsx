@@ -776,6 +776,13 @@ export function DanceLearn({ settings }: { settings: (channels: ReactNode) => Re
                 <span data-testid="learn-detail-on" data-on={learning.readsDetail}>
                   {learning.readsDetail ? tx(' · 손가락·표정도 읽는 중', ' · reading fingers and face too') : tx(' · 손가락·표정 모델을 불러오지 못해 몸만 읽는 중', ' · fingers and face models not loaded: reading the body only')}
                 </span>
+                <span data-testid="learn-second-on" data-on={learning.readsSecond}>
+                  {learning.readsSecond
+                    ? tx(' · 두 번째 판독(RTMW)으로 관절 확인 중', ' · checking joints with the second reading (RTMW)')
+                    : learning.secondProblem
+                      ? tx(` · 두 번째 판독을 쓰지 못함(${learning.secondProblem === 'no_model' ? '모델 파일 없음' : learning.secondProblem === 'no_webgpu' ? '그래픽카드(WebGPU) 없음' : '불러오기 실패'})`, ` · second reading not used (${learning.secondProblem})`)
+                      : null}
+                </span>
               </span>
             ) : null}
             {result ? (

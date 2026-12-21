@@ -11,6 +11,7 @@ import { SettingCard } from '@/components/SettingCard';
 import { adminApi } from '@/lib/api';
 import { DanceLearn } from './DanceLearn';
 import { LearnSettings } from './dance/LearnSettings';
+import { SecondReaderCard } from './dance/SecondReaderCard';
 import { formatDateTime, useAdminLang, useTx, type Tx } from '@/lib/tx';
 
 /** Same shapes as the server's dance service (apps/server/src/services/dance.ts). */
@@ -508,6 +509,7 @@ export function DanceSection() {
       <div className="flex flex-col gap-4">
       {group(1, tx('자동으로 찾고 익히기', 'Finding and learning'), tx('어떤 영상을 찾아 익힐지, 곡 이름을 어떻게 맞출지 정합니다. 채널은 맨 위 칸에 주소를 붙여 넣어 등록합니다.', 'Which videos are looked for and learned, and how song names are matched. A channel is registered by pasting its address in the box at the top.'), 'dance-settings-learn')}
       <LearnSettings />
+      <SecondReaderCard />
       {channels}
       {group(2, tx('공개 기준', 'Publishing'), tx('바꿀 수 없는 규칙입니다.', 'Fixed rules.'), 'dance-settings-publish')}
       <ul className="flex list-disc flex-col gap-1 ps-5 text-sm" data-testid="dance-publish-rules">

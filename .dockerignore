@@ -8,6 +8,7 @@
 **/*.tsbuildinfo
 **/next-env.d.ts
 apps/web/public/pose
+apps/web/public/ort
 data
 apps/server/data
 coverage
