@@ -1,3 +1,4 @@
+import { readScanChecks, type ScanChecks } from '@gk/dance-coach';
 import { AppError, isVideoId, squashText } from '@gk/shared-types';
 import type { Db } from '../db';
 
@@ -47,7 +48,17 @@ export interface LearnAttempt {
   reason: LearnAttemptReason;
   coverage: number;
   triedAt: string;
+  /** D-135: the check sheet of the video (null: none was measured). */
+  checks?: ScanChecks | null;
 }
+
+const safeJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
 
 const invalid = (code: string, message: string, status = 400, details?: unknown) => new AppError(code, message, { status, module: 'M12', details });
 
@@ -210,8 +221,8 @@ export class LearnQueueService {
   }
 
   async learnAttempts(): Promise<LearnAttempt[]> {
-    const rows = await this.db.query<{ dance_video_id: string; song_video_id: string; title: string; status: string; reason: string; coverage: number; tried_at: Date }>(
-      'SELECT dance_video_id, song_video_id, title, status, reason, coverage, tried_at FROM learn_attempts ORDER BY tried_at DESC LIMIT 500',
+    const rows = await this.db.query<{ dance_video_id: string; song_video_id: string; title: string; status: string; reason: string; coverage: number; tried_at: Date; checks: unknown }>(
+      'SELECT dance_video_id, song_video_id, title, status, reason, coverage, tried_at, checks FROM learn_attempts ORDER BY tried_at DESC LIMIT 500',
     );
     return rows.map((row) => ({
       danceVideoId: row.dance_video_id,
@@ -221,16 +232,17 @@ export class LearnQueueService {
       reason: (LEARN_ATTEMPT_REASONS as readonly string[]).includes(row.reason) ? (row.reason as LearnAttemptReason) : 'operator',
       coverage: Math.round(row.coverage * 1000) / 1000,
       triedAt: row.tried_at.toISOString(),
+      checks: readScanChecks(typeof row.checks === 'string' ? safeJson(row.checks) : row.checks) ?? null,
     }));
   }
 
   async recordAttempt(attempt: Omit<LearnAttempt, 'triedAt'>): Promise<void> {
     if (!isVideoId(attempt.danceVideoId)) throw invalid('VALIDATION_ERROR', 'invalid video id');
     await this.db.query(
-      `INSERT INTO learn_attempts (dance_video_id, song_video_id, title, status, reason, coverage, tried_at) VALUES ($1, $2, $3, $4, $5, $6, now())
+      `INSERT INTO learn_attempts (dance_video_id, song_video_id, title, status, reason, coverage, tried_at, checks) VALUES ($1, $2, $3, $4, $5, $6, now(), $7::jsonb)
        ON CONFLICT (dance_video_id) DO UPDATE SET song_video_id = EXCLUDED.song_video_id, title = EXCLUDED.title, status = EXCLUDED.status,
-         reason = EXCLUDED.reason, coverage = EXCLUDED.coverage, tried_at = now()`,
-      [attempt.danceVideoId, attempt.songVideoId, attempt.title.trim().slice(0, 200), attempt.status, attempt.reason, Math.min(1, Math.max(0, attempt.coverage))],
+         reason = EXCLUDED.reason, coverage = EXCLUDED.coverage, tried_at = now(), checks = COALESCE(EXCLUDED.checks, learn_attempts.checks)`,
+      [attempt.danceVideoId, attempt.songVideoId, attempt.title.trim().slice(0, 200), attempt.status, attempt.reason, Math.min(1, Math.max(0, attempt.coverage)), attempt.checks ? JSON.stringify(attempt.checks) : null],
     );
   }
 

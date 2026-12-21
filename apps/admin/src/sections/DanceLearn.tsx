@@ -14,6 +14,7 @@ import type { Candidate, DanceChannel, InboxIntake, InboxItem, LearnAttempt, Lea
 import { useAdminLang, useTx } from '@/lib/tx';
 import { AttemptStep } from './dance/AttemptStep';
 import { ChannelList } from './dance/ChannelList';
+import { ChecksTable } from './dance/ChecksTable';
 import { LearnedStep, isPublished } from './dance/LearnedStep';
 import { PasteBar } from './dance/PasteBar';
 import { SongStep } from './dance/SongStep';
@@ -720,6 +721,13 @@ export function DanceLearn({ settings }: { settings: (channels: ReactNode) => Re
                 <p className="text-center text-sm text-muted" data-testid="learn-feet-hint">
                   {tx('발의 큰 점: 채워진 점은 뒤꿈치·발끝이 읽힌 것, 빈 원은 못 읽은 것입니다.', 'Big dots on the feet: filled when the heel and toe are read, an empty ring when not.')}
                 </p>
+              ) : null}
+              {/* D-135: what is seen of the video, item by item, while it is read (beside the player: scrolling stops the reading). */}
+              {phase === 'learning' ? (
+                // Its own width does not widen the column beside the player.
+                <div className="w-full max-w-sm [contain:inline-size]">
+                  <ChecksTable checks={progress.checks} live testId="learn-checks-live" />
+                </div>
               ) : null}
               {phase === 'learned' || phase === 'saved' ? (
                 <div className="flex flex-wrap justify-center gap-1" role="radiogroup" aria-label={tx('난이도', 'Difficulty')}>

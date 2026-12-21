@@ -1,6 +1,6 @@
 'use client';
 
-import { heelOf, solvePose, type FeetSeen, type Joint, type Pose } from '@gk/dance-coach';
+import { heelOf, pictureStats, solvePose, type FeetSeen, type Joint, type PictureStats, type Pose } from '@gk/dance-coach';
 
 /** D-109: the size of the copy of each picture compared for camera cuts. */
 export const CUT_PICTURE = { width: 64, height: 36 } as const;
@@ -16,6 +16,25 @@ export function smallPicture(source: HTMLCanvasElement): Uint8ClampedArray | nul
   context.drawImage(source, 0, 0, CUT_PICTURE.width, CUT_PICTURE.height);
   try {
     return context.getImageData(0, 0, CUT_PICTURE.width, CUT_PICTURE.height).data;
+  } catch {
+    return null;
+  }
+}
+
+/** D-135: the size of the copy of a picture measured for light and sharpness (the sheet's limits are for this size). */
+export const CHECK_PICTURE = { width: 640, height: 360 } as const;
+let checkCanvas: HTMLCanvasElement | null = null;
+
+/** Brightness, contrast and sharpness of a picture (null where the browser does not give its pixels). */
+export function pictureOf(source: HTMLCanvasElement): PictureStats | null {
+  checkCanvas ??= document.createElement('canvas');
+  checkCanvas.width = CHECK_PICTURE.width;
+  checkCanvas.height = CHECK_PICTURE.height;
+  const context = checkCanvas.getContext('2d', { willReadFrequently: true });
+  if (!context) return null;
+  context.drawImage(source, 0, 0, CHECK_PICTURE.width, CHECK_PICTURE.height);
+  try {
+    return pictureStats(context.getImageData(0, 0, CHECK_PICTURE.width, CHECK_PICTURE.height).data, CHECK_PICTURE.width);
   } catch {
     return null;
   }

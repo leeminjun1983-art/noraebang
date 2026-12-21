@@ -602,6 +602,12 @@ export const MIGRATIONS: readonly Migration[] = [
          AND EXISTS (SELECT 1 FROM dance_inbox i WHERE i.dance_video_id = a.dance_video_id);
     `,
   },
+  {
+    // D-135: the check sheet of a video looked at or scanned (people, body, size, light, angle,
+    // clothes, picture, cuts), shown to the operator with the videos that wait for them.
+    id: '033_learn_attempt_checks',
+    sql: `ALTER TABLE learn_attempts ADD COLUMN IF NOT EXISTS checks JSONB;`,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

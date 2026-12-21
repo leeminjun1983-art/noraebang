@@ -1,3 +1,4 @@
+import { readScanChecks } from '@gk/dance-coach';
 import { parseAliasLines } from '@gk/search';
 import { AppError, VIDEO_ID_PATTERN } from '@gk/shared-types';
 import type { FastifyInstance } from 'fastify';
@@ -222,10 +223,13 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
         status: z.enum(LEARN_ATTEMPT_STATUSES),
         reason: z.enum(LEARN_ATTEMPT_REASONS),
         coverage: z.number().min(0).max(1).default(0),
+        // D-135: read by readScanChecks (what is not well formed is dropped).
+        checks: z.unknown().optional(),
       }),
       req.body,
     );
-    await ctx.learnQueue.recordAttempt({ danceVideoId, ...body });
+    const { checks, ...rest } = body;
+    await ctx.learnQueue.recordAttempt({ danceVideoId, ...rest, checks: readScanChecks(checks) ?? null });
     return { ok: true };
   });
 

@@ -29,6 +29,7 @@ export * from './detail';
 export * from './second-reader';
 export * from './scene';
 export * from './quality';
+export * from './checks';
 export * from './compare';
 export * from './errors';
 export * from './audio-align';
