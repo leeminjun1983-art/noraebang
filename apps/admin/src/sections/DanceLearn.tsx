@@ -18,6 +18,7 @@ import { LearnedStep, isPublished } from './dance/LearnedStep';
 import { PasteBar } from './dance/PasteBar';
 import { SongStep } from './dance/SongStep';
 import { qualityText, scoreText, upgradeText } from './dance/texts';
+import { isMirroredVideo } from '@/lib/learn/mirrored';
 
 /**
  * D-122 — the steps of the dance coach screen (design A): the review steps ① to ④, what is shown to
@@ -212,7 +213,8 @@ export function DanceLearn({ settings }: { settings: (channels: ReactNode) => Re
     if (!(await loadEngine()) || operatorStopped.current || !learning.shared) return;
     setPhase('learning');
     setWide(true);
-    const outcome = await learning.learnVideo(id, report, plan?.slow ? { slow: plan.slow } : {});
+    const mirrored = await isMirroredVideo(id);
+    const outcome = await learning.learnVideo(id, report, plan?.slow ? { slow: plan.slow, mirrored } : { mirrored });
     if (outcome.kind === 'done' && outcome.dance) {
       setResult(outcome.dance);
       setPhase('learned');

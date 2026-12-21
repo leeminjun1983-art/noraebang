@@ -38,6 +38,12 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     return { ...saved, linked, upgrade };
   });
 
+  // D-129: whether the dance video is mirrored: what is learned from it is turned back before saving.
+  admin.get('/api/admin/dance/mirrored', async (req) => {
+    const { videoId } = parseInput(z.object({ videoId: VideoId }), req.query);
+    return { mirrored: await ctx.danceInbox.mirrored(videoId) };
+  });
+
   // The links kept between learned dance videos and noraebang videos, and cutting a wrong one.
   admin.get('/api/admin/dance/learned-links', async () => ({ links: await ctx.learned.songLinks() }));
   admin.delete('/api/admin/dance/learned/:danceVideoId/songs/:songVideoId', async (req) => {

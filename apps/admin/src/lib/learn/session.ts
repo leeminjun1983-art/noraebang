@@ -1,6 +1,6 @@
 'use client';
 
-import { CutDetector, DanceRecorder, LEARNED_FPS, nearestDancer, refineWithSecond, secondBox, faceBox, faceShapeOf, handBox, handShapeOf, LEARNED_LIMITS, PROBE_FPS, PROBE_LIMITS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, type AudioSample, type FeetSeen, type Landmark, type Pose, type ProbeResult, type ProbeSample } from '@gk/dance-coach';
+import { CutDetector, DanceRecorder, mirrorLearned, LEARNED_FPS, nearestDancer, refineWithSecond, secondBox, faceBox, faceShapeOf, handBox, handShapeOf, LEARNED_LIMITS, PROBE_FPS, PROBE_LIMITS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, type AudioSample, type FeetSeen, type Landmark, type Pose, type ProbeResult, type ProbeSample } from '@gk/dance-coach';
 import { createPlayerController, type PlayerController } from '@gk/youtube-player';
 import { FACE_CROP_PX, HAND_CROP_PX, copyBox, cropTo, loadDetailEngine, loadMultiPoseEngine, shareThisTab, type DetailEngine, type MultiPoseEngine } from '../learn-capture';
 import { AudioFeatureReader, videoClock, type AudioReading } from './audio-features';
@@ -296,7 +296,7 @@ export class LearnSession {
      * D-117: at most this speed (a scan again plays slower, so no moment is missed). D-122: `slow`
      * — stretches where the dancer was seen too little before: played at most at SLOW_RATE.
      */
-    options: { maxRate?: number; slow?: ReadonlyArray<{ fromSec: number; toSec: number }> } = {},
+    options: { maxRate?: number; slow?: ReadonlyArray<{ fromSec: number; toSec: number }>; mirrored?: boolean } = {},
   ): Promise<LearnOutcome> {
     const maxRate = options.maxRate ?? 1;
     const slow = options.slow ?? [];
@@ -336,7 +336,8 @@ export class LearnSession {
         this.finish = null;
         controller.pause();
         controller.setPlaybackRate(1);
-        resolve(outcome);
+        // D-129: learned from a mirrored video: turned back, so the dance is the original one.
+        resolve(options.mirrored && outcome.kind === 'done' && outcome.dance ? { ...outcome, dance: mirrorLearned(outcome.dance) } : outcome);
       };
       this.finish = (keep) => end(keep ? { kind: 'done', dance: rec.finish(danceVideoId) } : { kind: 'stopped' });
       let lastFollowed: readonly Landmark[] | null = null;

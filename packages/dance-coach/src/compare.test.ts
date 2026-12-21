@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STANCE, mirrorPose, type Pose } from './rig';
 import { LEARNED_FPS, type LearnedDance } from './learned';
-import { COMPARE_LIMITS, combineReadings, compareLearned, mergeLearned } from './compare';
+import { COMPARE_LIMITS, combineReadings, compareLearned, mergeLearned, mirrorLearned } from './compare';
 import { jitterOf } from './learned';
 import { learnedScore } from './quality';
 
@@ -104,5 +104,30 @@ describe('D-117 the same video scanned again, slower, made into one reading [F-M
     const other = { ...reading(1), frames: reading(1).frames.map((pose, i) => (pose ? poseAt(i / LEARNED_FPS * 1.7 + 11) : null)) };
     expect(combineReadings([reading(0), other])!.used).toBe(1);
     expect(combineReadings([{ ...reading(0), frames: [null, null] }])).toBeNull();
+  });
+});
+
+describe('D-129 a dance learned from a mirrored video is turned back [F-M12-41]', () => {
+  it('swaps left and right in the poses, in what was seen and in the hands; twice gives the original', () => {
+    const base: LearnedDance = {
+      ...dance('mirrored001', 0, 2, (t) => poseAt(t)),
+      seen: [[90, 40, 80, 30, 70], null],
+      handL: [[1, 2, 3, 4, 5, 6], null],
+      handR: [[6, 5, 4, 3, 2, 1], null],
+    };
+    const turned = mirrorLearned(base);
+    expect(turned.frames[5]).toEqual(mirrorPose(base.frames[5]!));
+    expect(turned.frames[5]!.armRaiseL).toBe(base.frames[5]!.armRaiseR);
+    expect(turned.seen?.[0]).toEqual([40, 90, 30, 80, 70]);
+    expect(turned.seen?.[1]).toBeNull();
+    expect(turned.handL).toEqual(base.handR);
+    expect(turned.handR).toEqual(base.handL);
+    const back = mirrorLearned(turned);
+    expect(back.frames).toEqual(base.frames);
+    expect(back.seen).toEqual(base.seen);
+    // Compared with the original, the turned-back dance is the same dance, not a mirrored one.
+    const original = dance('original001', 0, 30, (t) => poseAt(t));
+    const fromMirror = mirrorLearned(dance('mirrored002', 0, 30, (t) => mirrorPose(poseAt(t))));
+    expect(compareLearned(original, fromMirror)).toMatchObject({ agree: true, mirrored: false });
   });
 });

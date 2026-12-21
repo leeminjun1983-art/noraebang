@@ -541,6 +541,15 @@ export const MIGRATIONS: readonly Migration[] = [
        WHERE key = 'dance.learn' AND jsonb_typeof(value) = 'object';
     `,
   },
+  {
+    // D-129: mirrored dance videos are learned and turned back. Which videos are mirrored is kept;
+    // those left out before for being mirrored are forgotten, so their channel reads them as new.
+    id: '027_dance_mirrored_learned',
+    sql: `
+      ALTER TABLE dance_inbox ADD COLUMN IF NOT EXISTS mirrored boolean NOT NULL DEFAULT false;
+      DELETE FROM dance_inbox WHERE status = 'skipped' AND reason = 'mirrored';
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

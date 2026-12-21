@@ -1,4 +1,4 @@
-import { danceInboxSkip, type NameAliases, type RawVideo } from '@gk/search';
+import { danceInboxSkip, mirroredTitle, type NameAliases, type RawVideo } from '@gk/search';
 import { AppError, isVideoId } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { LearnedLibrary, SongMatch } from './dance-learned';
@@ -99,6 +99,12 @@ export class DanceInboxService {
     return ids;
   }
 
+  /** D-129: the video's title said it is mirrored (kept after the title itself is cleared). */
+  async mirrored(danceVideoId: string): Promise<boolean> {
+    const rows = await this.db.query<{ mirrored: boolean }>('SELECT mirrored FROM dance_inbox WHERE dance_video_id = $1', [danceVideoId]);
+    return rows[0]?.mirrored === true;
+  }
+
   /** Puts pasted dance videos in the inbox (their details: 1 unit per 50). */
   async addVideos(ids: readonly string[]): Promise<InboxIntake | 'budget' | 'not_configured' | 'paused'> {
     const wanted = [...new Set(ids.filter((id) => isVideoId(id)))].slice(0, INBOX_PASTE_MAX);
@@ -107,7 +113,7 @@ export class DanceInboxService {
     // so does what the operator took off the lists for good (D-122).
     await this.db.query("DELETE FROM learn_attempts WHERE dance_video_id = ANY($1::text[]) AND reason <> 'excluded'", [wanted]);
     // D-127: the group, stage and length rules were taken away: what they left out is read again.
-    await this.db.query("DELETE FROM dance_inbox WHERE dance_video_id = ANY($1::text[]) AND status = 'skipped' AND reason IN ('group', 'moving_camera', 'too_long', 'not_dance')", [wanted]);
+    await this.db.query("DELETE FROM dance_inbox WHERE dance_video_id = ANY($1::text[]) AND status = 'skipped' AND reason IN ('group', 'moving_camera', 'too_long', 'not_dance', 'mirrored')", [wanted]);
     await this.db.query("UPDATE dance_inbox SET status = CASE WHEN song_video_id <> '' THEN 'ready' ELSE 'no_song' END, reason = '' WHERE dance_video_id = ANY($1::text[]) AND status = 'skipped' AND reason = 'operator'", [wanted]);
     const known = await this.knownIds(wanted);
     const fresh = wanted.filter((id) => !known.has(id));
@@ -329,9 +335,9 @@ export class DanceInboxService {
       // its song it waits under "곡 확인" and is never learned (D-118).
       const status: InboxStatus = skip ? 'skipped' : song ? 'ready' : 'no_song';
       const rows = await this.db.query(
-        `INSERT INTO dance_inbox (dance_video_id, source, channel_id, title, song_video_id, status, reason, added_at, read_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
+        `INSERT INTO dance_inbox (dance_video_id, source, channel_id, title, song_video_id, status, reason, added_at, read_at, mirrored) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9)
          ON CONFLICT (dance_video_id) DO NOTHING RETURNING dance_video_id`,
-        [video.videoId, source, channelId || video.channelId || '', video.title.slice(0, 200), song ?? '', status, skip ?? '', at],
+        [video.videoId, source, channelId || video.channelId || '', video.title.slice(0, 200), song ?? '', status, skip ?? '', at, mirroredTitle(video.title)],
       );
       if (rows.length === 0) {
         intake.known += 1;

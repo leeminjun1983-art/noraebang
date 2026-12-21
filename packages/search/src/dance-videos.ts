@@ -34,8 +34,13 @@ export function cameraRank(title: string): 0 | 1 | 2 {
   return FIXED_CAMERA.test(text) ? 0 : 1;
 }
 
-/** Mirrored: left and right swapped, so not learned from (D-107). */
+/** Mirrored: left and right swapped (D-107). D-129: learned and turned back when pasted or from a channel. */
 const MIRRORED = /mirror|거울|左右反転|镜面|鏡面/i;
+
+/** D-129: the title says the video is mirrored ("거울모드", "Mirrored"). */
+export function mirroredTitle(title: string): boolean {
+  return MIRRORED.test(title.normalize('NFKC'));
+}
 
 /**
  * D-117 — more than one person dancing: a team, crew or group cover, "N명/N인" with N of 2 or more.
@@ -147,7 +152,7 @@ export function danceInboxSkip(video: Pick<RawVideo, 'title' | 'durationSec' | '
   const title = video.title.normalize('NFKC');
   if (video.live) return 'live';
   if (video.embeddable === false) return 'not_embeddable';
-  if (MIRRORED.test(title)) return 'mirrored';
+  // D-129: a mirrored video is no longer left out: what is learned from it is turned back.
   if (UNSUITED.test(title)) return 'unsuited';
   // D-127: groups, stages, moving cameras and long videos are no longer left out by title or
   // length (the operator asked): the short look before learning tells who dances alone.
