@@ -550,6 +550,28 @@ describe('M12 learned links outlive the search results; unlinking; the start of 
     expect((await s.db.query<{ auto: boolean; song_video_id: string }>('SELECT auto, song_video_id FROM learned_song_links')).map((row) => [row.song_video_id, row.auto])).toEqual([['fxdancekar1', true]]);
   });
 
+  it('[F-M12-35] starting the learning over clears what was learned and everything waiting, keeps a copy without the titles, and leaves the hand-made choreography (D-121)', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    await dancePut(admin, 'fxdancecov1', { songVideoIds: ['songKY00001'] });
+    await admin({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text: 'fxminaoth01' } });
+    await s.ctx.learnQueue.recordAttempt({ danceVideoId: 'fxdancemir1', songVideoId: '', title: 'x', status: 'review', reason: 'low_score', coverage: 0.5 });
+    await admin({ method: 'PUT', url: '/api/admin/settings/dance.learn', payload: { value: { priorityArtists: ['Mina'], nameAliases: [], searchSungSongs: false, autoFindSongsPerDay: 7 } } });
+    const handMade = (await s.db.query('SELECT 1 FROM choreographies')).length;
+    const { MIGRATIONS } = await import('../../apps/server/src/db/migrations');
+    // (The test database ran it when it was made, empty: run it again as on a server with data.)
+    await s.db.exec('DROP TABLE learned_choreography_backup_024; DROP TABLE learned_song_links_backup_024;');
+    await s.db.exec(MIGRATIONS.find((migration) => migration.id === '024_dance_learn_reset')!.sql);
+    for (const table of ['learned_choreography', 'learned_song_links', 'learn_attempts', 'dance_inbox', 'dance_channels', 'dance_auto_usage']) {
+      expect((await s.db.query(`SELECT 1 FROM ${table}`)).length, table).toBe(0);
+    }
+    expect((await s.db.query<{ dance_video_id: string; title: string }>('SELECT dance_video_id, title FROM learned_choreography_backup_024')).map((row) => [row.dance_video_id, row.title])).toEqual([['fxdancecov1', '']]);
+    expect((await s.db.query('SELECT 1 FROM learned_song_links_backup_024')).length).toBe(1);
+    expect((await s.db.query('SELECT 1 FROM choreographies')).length).toBe(handMade);
+    expect((await s.db.query("SELECT 1 FROM settings WHERE key = 'dance.learn'")).length).toBe(0);
+    expect((await s.app.inject({ method: 'GET', url: '/api/dance/learned?videoId=songKY00001' })).statusCode).toBe(404);
+  });
+
   it('[F-M12-23] a wrong link is cut without removing what was learned; only the operator can', async () => {
     const s = await start();
     const admin = await s.admin();

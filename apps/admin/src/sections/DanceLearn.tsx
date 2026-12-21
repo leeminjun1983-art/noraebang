@@ -483,6 +483,9 @@ export function DanceLearn({ settings }: { settings: ReactNode }) {
   const inboxSkipped = (inbox?.items ?? []).filter((item) => item.status === 'skipped' && item.reason !== 'operator');
   /** "직접 익히기": the video and its song go to the add tab. */
   const manualFrom = (item: LearnAttempt) => {
+    // D-121: "learn it myself" scans this one video only: the channel's other videos are not
+    // scanned after it (the operator saw other videos being learned and took it for a wrong one).
+    setFollowChannel(false);
     setSongInput(item.songVideoId);
     setDanceInput(item.danceVideoId);
     setCandidates([]);
