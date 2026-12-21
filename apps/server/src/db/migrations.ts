@@ -512,9 +512,9 @@ export const MIGRATIONS: readonly Migration[] = [
     // settings are not touched; the search results for dance videos expire on their own (29 days).
     id: '024_dance_learn_reset',
     sql: `
-      CREATE TABLE IF NOT EXISTS learned_choreography_backup_024 AS SELECT * FROM learned_choreography;
+      CREATE TABLE learned_choreography_backup_024 AS SELECT * FROM learned_choreography;
       UPDATE learned_choreography_backup_024 SET title = '';
-      CREATE TABLE IF NOT EXISTS learned_song_links_backup_024 AS SELECT * FROM learned_song_links;
+      CREATE TABLE learned_song_links_backup_024 AS SELECT * FROM learned_song_links;
       DELETE FROM learned_song_links;
       DELETE FROM learned_choreography;
       DELETE FROM learn_attempts;
