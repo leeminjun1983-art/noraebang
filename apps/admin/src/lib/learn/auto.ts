@@ -108,6 +108,12 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks, f
     let chosen: (typeof options)[number] | null = null;
     let stopped = false;
     for (const option of options) {
+      // D-134: a video the operator pasted, or one of a channel they registered, was chosen by them:
+      // it is not looked at first and left out, it is scanned (its score says how good it is).
+      if (item.inbox === true) {
+        chosen = option;
+        break;
+      }
       hooks.status({ running: true, kept, review, filtered, timed, current: tx(`1인 영상인지 미리 보는 중: ${option.title || option.videoId}`, `Checking for one dancer: ${option.title || option.videoId}`), note: '', dancers: null });
       const probe = await session.probeVideo(option.videoId);
       if (probe === 'stopped' || !hooks.isOn()) {

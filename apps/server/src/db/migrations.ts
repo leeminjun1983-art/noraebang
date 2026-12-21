@@ -589,6 +589,19 @@ export const MIGRATIONS: readonly Migration[] = [
       UPDATE dance_inbox SET song_searched_at = NULL, song_miss = '' WHERE status = 'no_song';
     `,
   },
+  {
+    // D-134: pasted and channel videos are no longer left out, neither by the short look before
+    // learning nor by their title or length: those left out are offered again (their song is
+    // matched again where it was not looked for).
+    id: '032_dance_inbox_nothing_left_out',
+    sql: `
+      UPDATE dance_inbox SET status = CASE WHEN song_video_id <> '' THEN 'ready' ELSE 'no_song' END, reason = '', song_searched_at = NULL
+       WHERE status = 'skipped' AND reason IN ('unsuited', 'too_short', 'mirrored', 'group', 'moving_camera', 'too_long', 'not_dance');
+      DELETE FROM learn_attempts a
+       WHERE a.status = 'skipped' AND a.reason IN ('no_dancer', 'not_solo', 'body_hidden', 'dancer_size', 'camera_cuts', 'unplayable')
+         AND EXISTS (SELECT 1 FROM dance_inbox i WHERE i.dance_video_id = a.dance_video_id);
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

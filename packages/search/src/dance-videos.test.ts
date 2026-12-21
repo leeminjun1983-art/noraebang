@@ -149,7 +149,7 @@ describe('a fixed camera first (D-109) [F-M12-21]', () => {
 });
 
 describe('D-113 pasted or channel dance videos', () => {
-  it('[F-M12-26] leaves out tutorials, slowed, mirrored, shorts, long videos and what cannot be played here', () => {
+  it('[F-M12-26] leaves out only what cannot be played here (D-134: the operator chose the rest)', () => {
     expect(danceInboxSkip(video('a', 'Neon Comet - Starlit Steps Dance Cover by Mina'))).toBeNull();
     // The operator chose it: the title need not say "dance".
     expect(danceInboxSkip(video('a', 'Starlit Steps | Mina'))).toBeNull();
@@ -158,10 +158,10 @@ describe('D-113 pasted or channel dance videos', () => {
     expect(danceInboxSkip(video('a', 'Starlit Steps 거울모드'))).toBeNull();
     expect(mirroredTitle('Starlit Steps 거울모드')).toBe(true);
     expect(mirroredTitle('Starlit Steps Dance Cover by Mina')).toBe(false);
-    expect(danceInboxSkip(video('a', 'Starlit Steps Dance Tutorial'))).toBe('unsuited');
-    expect(danceInboxSkip(video('a', 'Starlit Steps 0.5x slow'))).toBe('unsuited');
-    expect(danceInboxSkip(video('a', 'Starlit Steps challenge #shorts'))).toBe('unsuited');
-    expect(danceInboxSkip(video('a', 'Starlit Steps', { durationSec: 40 }))).toBe('too_short');
+    expect(danceInboxSkip(video('a', 'Starlit Steps Dance Tutorial'))).toBeNull(); // D-134: the operator chose it
+    expect(danceInboxSkip(video('a', 'Starlit Steps 0.5x slow'))).toBeNull();
+    expect(danceInboxSkip(video('a', 'Starlit Steps challenge #shorts'))).toBeNull();
+    expect(danceInboxSkip(video('a', 'Starlit Steps', { durationSec: 40 }))).toBeNull();
     // D-127: a long video is no longer left out (the short look decides).
     expect(danceInboxSkip(video('a', 'Starlit Steps', { durationSec: 20 * 60 }))).toBeNull();
     expect(danceInboxSkip(video('a', 'Starlit Steps', { durationSec: null }))).toBeNull();

@@ -453,7 +453,7 @@ export class LearnSession {
         const bad = (test: (sample: ProbeSample) => boolean) => samples.filter(test).length;
         return (
           samples.some((sample) => sample.cut) ||
-          bad((sample) => sample.people !== 1) > allowed(PROBE_LIMITS.solo) ||
+          bad((sample) => sample.people > 1) > allowed(PROBE_LIMITS.solo) ||
           bad((sample) => probeVerdict([sample]).body < 1) > allowed(PROBE_LIMITS.body) ||
           bad((sample) => probeVerdict([sample]).sized < 1) > allowed(PROBE_LIMITS.sized) ||
           bad((sample) => probeVerdict([sample]).wrists < 1) > allowed(PROBE_LIMITS.wrists)
