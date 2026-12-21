@@ -550,6 +550,12 @@ export const MIGRATIONS: readonly Migration[] = [
       DELETE FROM dance_inbox WHERE status = 'skipped' AND reason = 'mirrored';
     `,
   },
+  {
+    // D-130: when the song search was last asked for a video whose song was not found, so each is
+    // searched again at most every 20 hours.
+    id: '028_dance_song_searched',
+    sql: `ALTER TABLE dance_inbox ADD COLUMN IF NOT EXISTS song_searched_at timestamptz;`,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

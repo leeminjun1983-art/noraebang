@@ -606,6 +606,32 @@ describe('M12 learned links outlive the search results; unlinking; the start of 
     expect((await s.app.inject({ method: 'GET', url: '/api/admin/dance/mirrored?videoId=fxnewmirror' })).statusCode).toBe(401);
   });
 
+  it('[F-M12-42] D-130: a song the reviewed lists do not hold yet is found with the song search', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    await s.db.query("INSERT INTO dance_inbox (dance_video_id, source, channel_id, title, song_video_id, status, reason, added_at, read_at) VALUES ('fxnosong001', 'channel', 'UCx', 'Neon Comet(네온코멧) - Starlit Steps(스타릿스텝) dance cover', '', 'no_song', '', now(), now())");
+    expect(await s.ctx.learned.songsForDance('Neon Comet(네온코멧) - Starlit Steps(스타릿스텝) dance cover')).toEqual([]);
+    const found = await s.ctx.danceInbox.searchSongs('Neon Comet(네온코멧) - Starlit Steps(스타릿스텝) dance cover', []);
+    expect(found[0]).toMatchObject({ artistFound: true });
+    expect(found[0]!.videos[0]!.videoId).toBe('fxdancekar1');
+    expect(await s.ctx.danceInbox.rematch()).toBe(1);
+    const row = (await s.db.query<{ status: string; song_video_id: string }>("SELECT status, song_video_id FROM dance_inbox WHERE dance_video_id = 'fxnosong001'"))[0]!;
+    expect(row.status).toBe('ready');
+    expect(row.song_video_id).toBe(found[0]!.videos[0]!.videoId);
+    // A video searched for a short while ago is not searched again (quota), even when it would be found.
+    await s.db.query("INSERT INTO dance_inbox (dance_video_id, source, channel_id, title, song_video_id, status, reason, added_at, read_at, song_searched_at) VALUES ('fxnosong002', 'channel', 'UCx', 'Neon Comet - Starlit Steps cover', '', 'no_song', '', now(), now(), now())");
+    expect(await s.ctx.danceInbox.rematch()).toBe(0);
+    await s.db.query("UPDATE dance_inbox SET song_searched_at = now() - interval '8 days' WHERE dance_video_id = 'fxnosong002'");
+    expect(await s.ctx.danceInbox.rematch()).toBe(1);
+    // At most 40 searches in any 24 hours (quota): with 40 already spent, nothing is searched.
+    await s.db.query("INSERT INTO dance_inbox (dance_video_id, source, channel_id, title, song_video_id, status, reason, added_at, read_at, song_searched_at) SELECT 'fxspent' || lpad(n::text, 4, '0'), 'channel', 'UCx', 'vlog', '', 'no_song', '', now(), now(), now() FROM generate_series(1, 40) AS n");
+    await s.db.query("INSERT INTO dance_inbox (dance_video_id, source, channel_id, title, song_video_id, status, reason, added_at, read_at) VALUES ('fxnosong003', 'channel', 'UCx', 'Neon Comet - Starlit Steps cover 2', '', 'no_song', '', now(), now())");
+    expect(await s.ctx.danceInbox.rematch()).toBe(0);
+    // "비슷한 곡 더 찾기" asks the search too when the lists hold nothing.
+    const answer = (await admin({ method: 'GET', url: '/api/admin/dance/song-match?danceVideoId=fxnosong001&q=Neon%20Comet%20Starlit%20Steps' })).json() as { songs: Array<{ videos: Array<{ videoId: string }> }> };
+    expect(answer.songs[0]?.videos[0]?.videoId).toBe('fxdancekar1');
+  });
+
   it('[F-M12-31] D-127: what the removed group, stage and length rules left out is forgotten; mirrored stays out', async () => {
     const s = await start();
     for (const [id, reason] of [['fxgroup0001', 'group'], ['fxstage0001', 'moving_camera'], ['fxlong00001', 'too_long'], ['fxvlog00001', 'not_dance'], ['fxdancemir1', 'mirrored']]) {
@@ -1054,8 +1080,8 @@ describe('M12 video first: pasted dance videos and dance channels (D-113)', () =
     expect(added.statusCode, added.body).toBe(200);
     // D-129: the mirrored video is kept (turned back when learned); the tutorial is left out.
     expect((added.json() as { intake: Intake }).intake).toEqual({ added: 4, ready: 2, noSong: 1, skipped: 1, known: 0, missing: 1 });
-    // One call for the details of all of them.
-    expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id) - units).toBe(1);
+    // One call for the details of all of them, and (D-130) one song search for the one whose song the lists do not hold.
+    expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id) - units).toBe(1 + s.ctx.search.provider.cost.search);
 
     const inbox = async () => (await admin({ method: 'GET', url: '/api/admin/dance/inbox' })).json() as Inbox;
     const byId = (list: Inbox) => Object.fromEntries(list.items.map((item) => [item.danceVideoId, item]));

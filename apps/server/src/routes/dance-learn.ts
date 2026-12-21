@@ -82,10 +82,15 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     const { danceVideoId, q, limit } = parseInput(z.object({ danceVideoId: VideoId, q: z.string().trim().max(200).optional(), limit: z.coerce.number().int().min(1).max(20).default(5) }), req.query);
     const learn = await ctx.settings.get('dance.learn');
     const aliases = parseAliasLines(learn.nameAliases);
-    if (q) return { danceVideoId, title: q, known: true, songs: await ctx.learned.songsForDance(q, limit, aliases) };
+    // D-130: when the reviewed channels' lists name no song, the song search is asked (one search).
+    const songsFor = async (text: string) => {
+      const listed = await ctx.learned.songsForDance(text, limit, aliases);
+      return listed.length > 0 ? listed : ctx.danceInbox.searchSongs(text, aliases, limit);
+    };
+    if (q) return { danceVideoId, title: q, known: true, songs: await songsFor(q) };
     const lookup = await ctx.search.video(danceVideoId, null);
     const title = lookup.video.title;
-    return { danceVideoId, title, known: lookup.known, songs: title ? await ctx.learned.songsForDance(title, limit, aliases) : [] };
+    return { danceVideoId, title, known: lookup.known, songs: title ? await songsFor(title) : [] };
   });
 
   // Automatic learning (D-102): what to learn next, looking up dance videos, what was not kept.

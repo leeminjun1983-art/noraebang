@@ -451,25 +451,13 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-dance').click();
     const learn = page.getByTestId('dance-learn');
-    // A dance video waits to be learned with its song (the catalogue of this test server is empty, so the operator names it).
-    await learn.getByTestId('dance-tab-manual').click();
-    const add = learn.getByTestId('inbox-add');
-    await add.getByTestId('inbox-links').fill('https://youtu.be/fxdancecov1');
-    await add.getByTestId('inbox-links-add').click();
-    await expect(add.getByTestId('inbox-message')).toContainText('1 added');
-    await learn.getByTestId('dance-tab-song').click();
-    const noSong = learn.getByTestId('inbox-no-song');
-    const row = noSong.locator('[data-testid="inbox-no-song-row"][data-video-id="fxdancecov1"]');
-    await expect(row).toHaveAttribute('data-selected', 'true');
-    await noSong.getByTestId('inbox-song-link').fill('https://youtu.be/LINKsongKY1');
-    await noSong.getByTestId('inbox-song-link-save').click();
-    await expect(row).toHaveCount(0);
-
-    // One video of a dancer's channel is scanned by hand.
+    // One video of a dancer's channel is scanned by hand. The catalogue of this test server is empty:
+    // the songs of the channel's other videos are found by the song search (D-130).
     await learn.getByTestId('dance-tab-manual').click();
     await learn.getByTestId('learn-song').fill('LINKsongTJ1');
     await learn.getByTestId('learn-dance').fill('fxminaoth01');
     await expect(learn.getByTestId('learn-follow-channel')).toBeChecked();
+    await learn.getByTestId('learn-share').click();
     await learn.getByTestId('learn-start').click();
     // Saved at once; its channel is read and the automatic learning goes on with what waits.
     await expect(learn.getByTestId('learn-message')).toContainText("Read the videos of the channel 'Mina Dance [sample]'", { timeout: 30_000 });
@@ -500,25 +488,15 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-dance').click();
     const learn = page.getByTestId('dance-learn');
-    // A pasted video whose song the operator names waits to be learned.
+    // A paste starts the scan on its own: the tab is shared on the press, then the list is learned
+    // (the song of the pasted video is found by the song search, D-130).
     await learn.getByTestId('dance-tab-manual').click();
     const add = learn.getByTestId('inbox-add');
     await add.getByTestId('inbox-links').fill('https://youtu.be/fxdancecov1');
-    await add.getByTestId('inbox-links-add').click();
-    await expect(add.getByTestId('inbox-message')).toContainText('1 added');
-    await expect(learn.getByTestId('learn-auto-status')).toHaveAttribute('data-running', 'false');
-    await learn.getByTestId('dance-tab-song').click();
-    const noSong = learn.getByTestId('inbox-no-song');
-    const row = noSong.locator('[data-testid="inbox-no-song-row"][data-video-id="fxdancecov1"]');
-    await expect(row).toHaveAttribute('data-selected', 'true');
-    await noSong.getByTestId('inbox-song-link').fill('https://youtu.be/LINKsongKY1');
-    await noSong.getByTestId('inbox-song-link-save').click();
-    // The next paste starts the scan on its own: the tab is shared on the press, then the list is learned.
-    await learn.getByTestId('dance-tab-manual').click();
-    await add.getByTestId('inbox-links').fill('https://youtu.be/fxdancemir1');
     // D-118: only what was pasted (and its channel) is asked for, not the whole list.
-    const asked = page.waitForRequest((req) => req.url().includes('/api/admin/dance/learn-queue?') && req.url().includes('videos=fxdancemir1'));
+    const asked = page.waitForRequest((req) => req.url().includes('/api/admin/dance/learn-queue?') && req.url().includes('videos=fxdancecov1'));
     await add.getByTestId('inbox-links-add').click();
+    await expect(add.getByTestId('inbox-message')).toContainText('1 added · song found 1');
     await asked;
     const status = learn.getByTestId('learn-auto-status');
     await expect(status).toHaveAttribute('data-running', 'true', { timeout: 20_000 });
@@ -598,7 +576,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('dance video links are pasted many at once and whole dance channels registered; a video without its song gets one picked [F-M12-26][F-M12-27]', async ({ page, adminSession, danceAdmin, pageErrors }) => {
+  test('dance video links are pasted many at once and whole dance channels registered; a video without its song gets one picked [F-M12-26][F-M12-27][F-M12-42]', async ({ page, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     await presetFakeYouTube(page, { defaultDuration: 4 });
     await openAdmin(page, adminSession);
@@ -610,10 +588,10 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await add.getByTestId('inbox-links').fill('dance practice');
     await add.getByTestId('inbox-links-add').click();
     await expect(add.getByTestId('inbox-message')).toContainText('No video link or channel was found');
-    // The noraebang catalogue of this test server is empty: no song is found from the titles.
+    // The noraebang catalogue of this test server is empty: the songs are found by the song search (D-130).
     await add.getByTestId('inbox-links').fill('https://www.youtube.com/watch?v=fxdancecov1 https://youtu.be/fxdancemir1');
     await add.getByTestId('inbox-links-add').click();
-    await expect(add.getByTestId('inbox-message')).toContainText('2 added · song found 0 · song to pick 2 · left out 0'); // D-129: mirrored is kept
+    await expect(add.getByTestId('inbox-message')).toContainText('2 added · song found 2 · song to pick 0 · left out 0'); // D-129: mirrored is kept
     await expect(add.getByTestId('inbox-links')).toHaveValue('');
 
     // A whole channel by its handle: its videos come in; already pasted ones are not added again.
@@ -623,39 +601,31 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(add.getByTestId('inbox-message')).toContainText('already there 2');
     await learn.getByTestId('dance-tab-settings').click();
     const channel = learn.locator('[data-testid="inbox-channel-item"][data-channel-id="UCfxminadance"]');
-    // Its videos: the two pasted ones and the two it brought (a song not found, and a short left out).
-    await expect(channel).toContainText('song to pick 3');
+    // Its videos: the two pasted ones and the two it brought (a song no noraebang video has, and a short left out).
+    await expect(channel).toContainText('song to pick 1');
 
     // "② 곡 확인": the videos whose song was not found, 20 at a time; the operator picks it.
     await learn.getByTestId('dance-tab-song').click();
     const noSong = learn.getByTestId('inbox-no-song');
-    await expect(noSong.getByTestId('inbox-no-song-row')).toHaveCount(3);
-    await expect(noSong.getByTestId('inbox-no-song-range')).toContainText('1-3 of 3');
-    const row = noSong.locator('[data-testid="inbox-no-song-row"][data-video-id="fxdancecov1"]');
+    await expect(noSong.getByTestId('inbox-no-song-row')).toHaveCount(1);
+    await expect(noSong.getByTestId('inbox-no-song-range')).toContainText('1-1 of 1');
+    const row = noSong.locator('[data-testid="inbox-no-song-row"][data-video-id="fxminaoth01"]');
     await row.getByTestId('inbox-no-song-pick').click();
-    await expect(noSong.getByTestId('song-step-player')).toHaveAttribute('data-video-id', 'fxdancecov1');
+    await expect(noSong.getByTestId('song-step-player')).toHaveAttribute('data-video-id', 'fxminaoth01');
     await expect(noSong.getByTestId('inbox-no-song-main')).toContainText('No similar song');
-    // D-122: searched again with the operator's own words.
+    // D-122: searched again with the operator's own words; D-130: the song search finds what the lists do not hold.
     const searched = page.waitForRequest((req) => req.url().includes('/api/admin/dance/song-match?') && req.url().includes('q=Starlit'));
     await noSong.getByTestId('song-step-query').fill('Starlit Steps');
     await noSong.getByTestId('song-step-more').click();
     await searched;
+    await expect(noSong.getByTestId('song-step-options')).toContainText('Starlit Steps');
     await noSong.getByTestId('inbox-song-link').fill('https://youtu.be/LINKsongKY1');
     await noSong.getByTestId('inbox-song-link-save').click();
     await expect(row).toHaveCount(0);
-    // Now first in the automatic learning's list.
+    // Now in the automatic learning's list, with the pasted ones.
     await learn.getByTestId('dance-tab-queue').click();
+    await expect(learn.locator('[data-testid="learn-queue-item"][data-video-id="fxminaoth01"]')).toHaveAttribute('data-inbox', 'true');
     await expect(learn.locator('[data-testid="learn-queue-item"][data-video-id="fxdancecov1"]')).toHaveAttribute('data-inbox', 'true');
-    // The other is taken off the lists for good.
-    await learn.getByTestId('dance-tab-song').click();
-    const other = noSong.locator('[data-testid="inbox-no-song-row"][data-video-id="fxminaoth01"]');
-    await other.getByTestId('inbox-no-song-pick').click();
-    await expect(other).toHaveAttribute('data-selected', 'true');
-    await noSong.getByTestId('inbox-exclude').click();
-    await noSong.getByTestId('inbox-exclude-yes').click();
-    await expect(other).toHaveCount(0);
-    // The mirrored one waits for its song (D-129).
-    await expect(noSong.getByTestId('inbox-no-song-row')).toHaveCount(1);
 
     // The channel is removed with the videos it brought.
     await learn.getByTestId('dance-tab-settings').click();

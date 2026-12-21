@@ -1,4 +1,4 @@
-import { danceInboxSkip, mirroredTitle, type NameAliases, type RawVideo } from '@gk/search';
+import { danceInboxSkip, danceTitleWords, mirroredTitle, scoreSongMatch, tokenize, type NameAliases, type RawVideo } from '@gk/search';
 import { AppError, isVideoId } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { LearnedLibrary, SongMatch } from './dance-learned';
@@ -62,6 +62,11 @@ const TITLE_KEEP_MS = 29 * 24 * 3_600_000;
 const CHANNEL_ID = /^UC[A-Za-z0-9_-]{6,30}$/;
 
 const invalid = (code: string, message: string, status = 400) => new AppError(code, message, { status, module: 'M12' });
+
+/** D-130: song searches for dance videos in any 24 hours (about 100 quota units each: 4,000 at most of the 9,000 a day). */
+export const SONG_SEARCHES_PER_DAY = 40;
+/** D-130: a video whose song the search did not find is searched again after this long at the earliest. */
+const SONG_RESEARCH_MS = 7 * 24 * 3_600_000;
 
 /**
  * D-113 — the song a dance video dances, when its title tells it surely enough to learn it
@@ -229,15 +234,88 @@ export class DanceInboxService {
     return (await this.db.query('DELETE FROM dance_inbox WHERE dance_video_id = $1 RETURNING dance_video_id', [danceVideoId])).length > 0;
   }
 
+  /**
+   * D-130 — the songs a dance video's title names, looked for with the song search itself (the
+   * noraebang videos it finds, any channel), when the reviewed channels' lists do not hold the song
+   * (they list a channel's newest videos first, so older songs may not be there yet). One provider call.
+   */
+  async searchSongs(danceTitle: string, aliases: NameAliases, limit = 5): Promise<SongMatch[]> {
+    return (await this.trySearchSongs(danceTitle, aliases, limit)) ?? [];
+  }
+
+  /** null: no search was made (no words to search, the day's quota used up, the provider unavailable). */
+  private async trySearchSongs(danceTitle: string, aliases: NameAliases, limit: number): Promise<SongMatch[] | null> {
+    const words = danceTitleWords(danceTitle, aliases).slice(0, 6).join(' ').slice(0, 100);
+    if (!words) return null;
+    const results = await this.search.karaokeForSong(words);
+    if (!results) return null;
+    const groups = new Map<string, SongMatch>();
+    for (let video of results) {
+      if (video.kind !== 'karaoke' || video.playback === 'blocked' || !video.songTitle) continue;
+      // Some channels put the singer first ("제니 (JENNIE) - SOLO"), read as a song "제니": both ways are tried.
+      const straight = scoreSongMatch(danceTitle, { songTitle: video.songTitle, artist: video.artist }, aliases);
+      const swapped = scoreSongMatch(danceTitle, { songTitle: video.artist, artist: video.songTitle }, aliases);
+      const turned = swapped !== null && (straight === null || swapped.score > straight.score);
+      const score = turned ? swapped : straight;
+      if (!score) continue;
+      if (turned) video = { ...video, songTitle: video.artist, artist: video.songTitle };
+      // One song however a channel writes it: "SOLO - 제니(JENNIE)" and "제니 (JENNIE) - SOLO" (the order
+      // read the other way round, the name in brackets added) are put together.
+      const key = [video.songTitle, video.artist].map((part) => tokenize(part.replace(/[([（［][^)\]）］]*[)\]）］]/g, ' ')).join('')).sort().join('|');
+      const pick = { videoId: video.videoId, title: video.title, channelTitle: video.channelTitle };
+      const group = groups.get(key);
+      if (!group) {
+        groups.set(key, { songTitle: video.songTitle, artist: video.artist, score: score.score, artistFound: score.artist, videos: [pick] });
+        continue;
+      }
+      if (group.videos.length >= 10 || group.videos.some((known) => known.videoId === video.videoId)) continue;
+      // The way of writing the song that matches the dance title best leads (its words, its video first).
+      if (score.score > group.score) {
+        Object.assign(group, { songTitle: video.songTitle, artist: video.artist, score: score.score });
+        group.videos.unshift(pick);
+      } else {
+        group.videos.push(pick);
+      }
+      group.artistFound ||= score.artist;
+    }
+    return [...groups.values()].sort((a, b) => b.score - a.score || b.videos.length - a.videos.length).slice(0, limit);
+  }
+
+  /**
+   * D-130: the catalogue first; when it names nothing, the song search — once per video a week at
+   * most and while the day's searches last. `searched` says the search was asked.
+   */
+  private async matchSong(title: string, aliases: NameAliases, budget: { searches: number }, searchedAt: string | Date | null = null): Promise<{ song: string | null; searched: boolean }> {
+    const found = surestSong(await this.learned.songsForDance(title, 3, aliases));
+    const recent = searchedAt !== null && new Date(searchedAt).getTime() > this.now() - SONG_RESEARCH_MS;
+    if (found || budget.searches <= 0 || recent) return { song: found, searched: false };
+    const matches = await this.trySearchSongs(title, aliases, 3);
+    // Not searched (nothing to search, quota used up, provider down): not counted, tried again later.
+    if (!matches) return { song: null, searched: false };
+    budget.searches -= 1;
+    return { song: surestSong(matches), searched: true };
+  }
+
+  /** D-130: the song searches still left in the last 24 hours. */
+  private async searchBudget(): Promise<{ searches: number }> {
+    const since = new Date(this.now() - 24 * 3_600_000).toISOString();
+    const used = Number((await this.db.query<{ n: string | number }>('SELECT COUNT(*) AS n FROM dance_inbox WHERE song_searched_at > $1', [since]))[0]?.n ?? 0);
+    return { searches: Math.max(0, SONG_SEARCHES_PER_DAY - used) };
+  }
+
   /** Videos whose song was not found are matched again (the catalogue grows, aliases are added). */
   async rematch(): Promise<number> {
-    const rows = await this.db.query<{ dance_video_id: string; title: string }>(
-      `SELECT i.dance_video_id, i.title FROM dance_inbox i WHERE i.status = 'no_song' AND i.title <> '' AND ${this.openClause('i')} LIMIT 500`,
+    const rows = await this.db.query<{ dance_video_id: string; title: string; song_searched_at: string | Date | null }>(
+      `SELECT i.dance_video_id, i.title, i.song_searched_at FROM dance_inbox i WHERE i.status = 'no_song' AND i.title <> '' AND ${this.openClause('i')}
+       ORDER BY i.song_searched_at ASC NULLS FIRST LIMIT 500`,
     );
     const aliases = await this.aliases();
     let matched = 0;
+    // D-130: those never searched first, then those searched longest ago, while the day's searches last.
+    const budget = await this.searchBudget();
     for (const row of rows) {
-      const song = surestSong(await this.learned.songsForDance(row.title, 3, aliases));
+      const { song, searched } = await this.matchSong(row.title, aliases, budget, row.song_searched_at);
+      if (searched) await this.db.query('UPDATE dance_inbox SET song_searched_at = $2 WHERE dance_video_id = $1', [row.dance_video_id, new Date(this.now()).toISOString()]);
       if (!song) continue;
       await this.db.query("UPDATE dance_inbox SET song_video_id = $2, status = 'ready', reason = '' WHERE dance_video_id = $1", [row.dance_video_id, song]);
       matched += 1;
@@ -328,16 +406,21 @@ export class DanceInboxService {
   private async intake(videos: readonly RawVideo[], source: InboxSource, channelId: string, intake: InboxIntake): Promise<void> {
     const aliases = await this.aliases();
     const at = new Date(this.now()).toISOString();
+    const budget = await this.searchBudget();
+    const ids = videos.map((video) => video.videoId);
+    const known = new Set((ids.length > 0 ? await this.db.query<{ id: string }>('SELECT dance_video_id AS id FROM dance_inbox WHERE dance_video_id = ANY($1::text[])', [ids]) : []).map((row) => row.id));
     for (const video of videos) {
       const skip: string | null = danceInboxSkip(video);
-      const song = skip ? null : surestSong(await this.learned.songsForDance(video.title, 3, aliases));
+      // A video already in the inbox is not searched again here (rematch does, once a week at most).
+      const match = skip || known.has(video.videoId) ? { song: null, searched: false } : await this.matchSong(video.title, aliases, budget);
+      const song = match.song;
       // D-127: a channel's upload is no longer left out by its title (D-117's "not a dance"); without
       // its song it waits under "곡 확인" and is never learned (D-118).
       const status: InboxStatus = skip ? 'skipped' : song ? 'ready' : 'no_song';
       const rows = await this.db.query(
-        `INSERT INTO dance_inbox (dance_video_id, source, channel_id, title, song_video_id, status, reason, added_at, read_at, mirrored) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9)
+        `INSERT INTO dance_inbox (dance_video_id, source, channel_id, title, song_video_id, status, reason, added_at, read_at, mirrored, song_searched_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $10)
          ON CONFLICT (dance_video_id) DO NOTHING RETURNING dance_video_id`,
-        [video.videoId, source, channelId || video.channelId || '', video.title.slice(0, 200), song ?? '', status, skip ?? '', at, mirroredTitle(video.title)],
+        [video.videoId, source, channelId || video.channelId || '', video.title.slice(0, 200), song ?? '', status, skip ?? '', at, mirroredTitle(video.title), match.searched ? at : null],
       );
       if (rows.length === 0) {
         intake.known += 1;
