@@ -92,9 +92,8 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     const learn = await ctx.settings.get('dance.learn');
     // D-118: what the operator just put in (videos, channels) is learned on its own, first.
     const focus = query.videos !== undefined || query.channels !== undefined ? { videos: ids(query.videos), channels: ids(query.channels) } : undefined;
-    const queue = await ctx.learnQueue.learnQueue(query.limit, learn.priorityArtists, focus);
-    // D-113: searching for the dance videos of sung songs costs search quota; off unless chosen.
-    return learn.searchSungSongs ? queue : { ...queue, notLookedUp: [] };
+    // D-128: off (the default), the queue holds only pasted videos and registered channels' videos.
+    return ctx.learnQueue.learnQueue(query.limit, learn.priorityArtists, focus, learn.searchSungSongs);
   });
 
   // D-113 — video first: pasted dance video links and registered channels of one person dancing.
@@ -170,7 +169,7 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
   admin.post('/api/admin/dance/learn-queue/lookup', async (req) => {
     const body = parseInput(z.object({ count: z.number().int().min(1).max(10).default(5) }), req.body ?? {});
     const learn = await ctx.settings.get('dance.learn');
-    const { notLookedUp } = await ctx.learnQueue.learnQueue(1, learn.priorityArtists);
+    const { notLookedUp } = await ctx.learnQueue.learnQueue(1, learn.priorityArtists, undefined, learn.searchSungSongs);
     let looked = 0;
     let found = 0;
     let busy = false;

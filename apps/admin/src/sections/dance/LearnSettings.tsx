@@ -42,7 +42,7 @@ export function LearnSettings() {
         testId="learn-aliases-input"
       />
       <Switch
-        checked={artists.meta?.value.searchSungSongs ?? true}
+        checked={artists.meta?.value.searchSungSongs ?? false}
         disabled={!artists.meta || artists.saving}
         label={tx('1인 안무 영상 자동으로 찾기', 'Find one person dancing by itself')}
         description={tx(
@@ -117,7 +117,7 @@ export function LearnSettings() {
               .split('\n')
               .map((line) => line.trim())
               .filter(Boolean);
-            const searchSungSongs = artists.meta?.value.searchSungSongs ?? true;
+            const searchSungSongs = artists.meta?.value.searchSungSongs ?? false;
             const autoFindSongsPerDay = artists.meta?.value.autoFindSongsPerDay ?? 50;
             artists.setDraft({ priorityArtists: list, nameAliases: aliases, searchSungSongs, autoFindSongsPerDay });
             const ok = await adminApi('/settings/dance.learn', { method: 'PUT', body: { value: { priorityArtists: list, nameAliases: aliases, searchSungSongs, autoFindSongsPerDay } } }).then(

@@ -49,6 +49,41 @@ export async function registerDanceRoutes(app: FastifyInstance, ctx: ServerConte
   });
 
   // D-105: the songs the coach can dance (learned ones), for the list in the dance tab.
+  // D-128 — a read-only check of the automatic learning (counts only: no titles, ids or people),
+  // so that what the operator's queue holds can be checked on the live site without signing in.
+  // Read at most every 20 seconds, whoever asks: the queue is built from several tables.
+  // A changed setting is read at once.
+  let statusCache: { at: number; key: string; value: Promise<unknown> } | null = null;
+  app.get('/api/dance/learn-status', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (_req, reply) => {
+    const key = JSON.stringify(await ctx.settings.get('dance.learn'));
+    if (!statusCache || statusCache.key !== key || ctx.now() - statusCache.at > 20_000) {
+      const value = learnStatus();
+      statusCache = { at: ctx.now(), key, value };
+      value.catch(() => (statusCache = null));
+    }
+    return reply.header('Cache-Control', 'no-store').send(await statusCache.value);
+  });
+  const learnStatus = async () => {
+    const learn = await ctx.settings.get('dance.learn');
+    const queue = await ctx.learnQueue.learnQueue(50, learn.priorityArtists, undefined, learn.searchSungSongs);
+    const tally = async (sql: string) =>
+      Object.fromEntries((await ctx.db.query<{ key: string; n: string | number }>(sql)).map((row) => [row.key || '-', Number(row.n)]));
+    return {
+      searchSungSongs: learn.searchSungSongs,
+      queue: {
+        total: queue.items.length,
+        pastedOrChannel: queue.items.filter((item) => item.inbox === true).length,
+        songSearch: queue.items.filter((item) => item.inbox !== true).length,
+        prioritySinger: queue.items.filter((item) => item.priority).length,
+        notLookedUp: queue.notLookedUp.length,
+      },
+      inbox: await tally("SELECT status AS key, COUNT(*) AS n FROM dance_inbox GROUP BY status"),
+      inboxSkipped: await tally("SELECT reason AS key, COUNT(*) AS n FROM dance_inbox WHERE status = 'skipped' GROUP BY reason"),
+      attempts: await tally("SELECT reason AS key, COUNT(*) AS n FROM learn_attempts GROUP BY reason"),
+      channels: Number((await ctx.db.query<{ n: string | number }>('SELECT COUNT(*) AS n FROM dance_channels'))[0]?.n ?? 0),
+    };
+  };
+
   app.get('/api/dance/songs', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (_req, reply) => {
     const features = await ctx.settings.get('features');
     if (!features.danceCoach) throw featureDisabled('danceCoach');
