@@ -109,6 +109,7 @@ export const inboxSkipText = (tx: Tx, reason: string): string => {
     moving_camera: ['무대·뮤직비디오·교차편집', 'Stage, music video or stage mix'],
     not_dance: ['안무 영상이 아님(채널의 다른 영상)', "Not a dance video (the channel's other uploads)"],
     operator: ['운영자가 뺌', 'Left out by the operator'],
+    excluded: ['목록에서 뺌 (다시 안 나옴)', 'Taken off for good'],
   };
   const text = texts[reason];
   return text ? tx(text[0], text[1]) : reason;

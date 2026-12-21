@@ -35,7 +35,8 @@ export interface LearnQueue {
 export const LEARN_ATTEMPT_STATUSES = ['review', 'skipped'] as const;
 export type LearnAttemptStatus = (typeof LEARN_ATTEMPT_STATUSES)[number];
 // D-109: 'camera_cuts' — the video cut between camera angles too often to be learned.
-export const LEARN_ATTEMPT_REASONS = ['low_coverage', 'unsteady', 'camera_cuts', 'no_dancer', 'unplayable', 'too_long', 'operator', 'not_solo', 'body_hidden', 'dancer_size', 'low_score'] as const;
+// D-122: 'excluded' — the operator took the video off the lists for good (pasting it again does not bring it back).
+export const LEARN_ATTEMPT_REASONS = ['low_coverage', 'unsteady', 'camera_cuts', 'no_dancer', 'unplayable', 'too_long', 'operator', 'not_solo', 'body_hidden', 'dancer_size', 'low_score', 'excluded'] as const;
 export type LearnAttemptReason = (typeof LEARN_ATTEMPT_REASONS)[number];
 
 export interface LearnAttempt {

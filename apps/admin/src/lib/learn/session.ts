@@ -13,6 +13,8 @@ const START_TIMEOUT_MS = 20_000;
 /** D-115: the look before a scan ends after this long whatever happens, and a seek that has not arrived after this is passed over. */
 const PROBE_TIMEOUT_MS = 60_000;
 const SEEK_TIMEOUT_MS = 5_000;
+/** D-122: the speed in the stretches where the dancer was seen too little the last time (WEAK_SEEN). */
+export const SLOW_RATE = 0.5;
 
 export interface LearnSessionOptions {
   /** The element the official player is put in; it must be wholly on screen to be read. */
@@ -230,10 +232,15 @@ export class LearnSession {
   learnVideo(
     danceVideoId: string,
     report: { progress: (progress: LearnProgress) => void; pose: (pose: Pose | null, feet?: FeetSeen | null) => void },
-    /** D-117: at most this speed (a scan again plays slower, so no moment is missed). */
-    options: { maxRate?: number } = {},
+    /**
+     * D-117: at most this speed (a scan again plays slower, so no moment is missed). D-122: `slow`
+     * — stretches where the dancer was seen too little before: played at most at SLOW_RATE.
+     */
+    options: { maxRate?: number; slow?: ReadonlyArray<{ fromSec: number; toSec: number }> } = {},
   ): Promise<LearnOutcome> {
     const maxRate = options.maxRate ?? 1;
+    const slow = options.slow ?? [];
+    const capAt = (time: number) => (slow.some((stretch) => time >= stretch.fromSec - 1 && time < stretch.toSec) ? Math.min(maxRate, SLOW_RATE) : maxRate);
     return new Promise((resolve) => {
       const controller = this.player();
       if (!controller) {
@@ -254,6 +261,8 @@ export class LearnSession {
       // then the video plays slower (the official player's own speed setting), so no move is
       // missed. Only one picture per tenth of a second of the video is read.
       let rate = 1;
+      // The speed the computer keeps up with (learnRate); the played speed is the lower of it and the cap.
+      let fast = 1;
       let spent = 0;
       let measured = 0;
       let last: LearnProgress = { seconds: 0, frames: 0, people: 0, rate: maxRate, hidden: false };
@@ -279,13 +288,14 @@ export class LearnSession {
         }
         const read = this.readable();
         if (state.status !== 'playing' || !read) return;
-        if (!played && maxRate < rate) {
-          // The official player's own speed setting, once it plays.
-          rate = maxRate;
-          controller.setPlaybackRate(rate);
-        }
         played = true;
         const time = controller.getCurrentTime();
+        // The official player's own speed setting, once it plays: slower in the weak stretches (D-122).
+        const wanted = Math.min(fast, capAt(time));
+        if (wanted !== rate) {
+          rate = wanted;
+          controller.setPlaybackRate(rate);
+        }
         if (time > LEARNED_LIMITS.maxSeconds) {
           end({ kind: 'too_long' });
           return;
@@ -310,7 +320,8 @@ export class LearnSession {
         spent += performance.now() - began;
         measured += 1;
         if (measured === 10) {
-          const next = Math.min(maxRate, learnRate(spent / measured));
+          fast = learnRate(spent / measured);
+          const next = Math.min(fast, capAt(time));
           if (next !== rate) {
             rate = next;
             controller.setPlaybackRate(rate);

@@ -572,6 +572,40 @@ describe('M12 learned links outlive the search results; unlinking; the start of 
     expect((await s.app.inject({ method: 'GET', url: '/api/dance/learned?videoId=songKY00001' })).statusCode).toBe(404);
   });
 
+  it('[F-M12-36] a video taken off the lists stays off when pasted again; songs are found from words the operator types (D-122)', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    await admin({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text: 'fxminaoth01' } });
+    await dancePut(admin, 'fxdancecov1', { songVideoIds: ['songKY00001'] });
+    for (const id of ['fxminaoth01', 'fxdancecov1']) {
+      expect((await admin({ method: 'POST', url: `/api/admin/dance/exclude/${id}`, payload: { title: 'x' } })).statusCode).toBe(200);
+    }
+    expect((await s.db.query('SELECT 1 FROM learned_choreography')).length).toBe(0);
+    const offLists = async () => ({
+      attempts: (await s.db.query<{ dance_video_id: string; reason: string }>('SELECT dance_video_id, reason FROM learn_attempts ORDER BY dance_video_id')).map((row) => [row.dance_video_id, row.reason]),
+      inbox: (await s.db.query<{ status: string; reason: string }>("SELECT status, reason FROM dance_inbox WHERE dance_video_id = 'fxminaoth01'")).map((row) => [row.status, row.reason]),
+    });
+    const expected = { attempts: [['fxdancecov1', 'excluded'], ['fxminaoth01', 'excluded']], inbox: [['skipped', 'excluded']] };
+    expect(await offLists()).toEqual(expected);
+    // Pasted again: still off (a video skipped with "건너뛰기" would come back, D-118).
+    await admin({ method: 'POST', url: '/api/admin/dance/inbox', payload: { text: 'fxminaoth01 fxdancecov1' } });
+    expect(await offLists()).toEqual(expected);
+    const queue = (await admin({ method: 'GET', url: '/api/admin/dance/learn-queue?videos=fxminaoth01,fxdancecov1' })).json() as { items: Array<{ danceVideoId: string }> };
+    expect(queue.items.map((item) => item.danceVideoId)).toEqual([]);
+    expect((await admin({ method: 'POST', url: '/api/admin/dance/exclude/bad', payload: {} })).statusCode).toBe(400);
+    expect([401, 403]).toContain((await s.app.inject({ method: 'POST', url: '/api/admin/dance/exclude/fxminaoth01', payload: {} })).statusCode);
+
+    // "비슷한 곡 더 찾기": the catalogue is searched with the operator's words, without the provider.
+    await s.db.query(`INSERT INTO review_channels (channel_id, title, country, added_at) VALUES ('UCky', 'KY 노래방', 'KR', now())`);
+    await s.db.query(`INSERT INTO review_videos (video_id, channel_id, title, added_at, checked_at, version, song_key) VALUES ('songKY00001', 'UCky', 'Starlit Steps - Neon Comet (KY.12345) / KY 노래방', now(), now(), 'standard', 'UCky|starlitsteps|neoncomet')`);
+    const units = s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id);
+    const typed = (await admin({ method: 'GET', url: `/api/admin/dance/song-match?danceVideoId=fxminaoth01&q=${encodeURIComponent('Neon Comet Starlit Steps')}&limit=10` })).json() as { title: string; songs: Array<{ songTitle: string }> };
+    expect(typed.title).toBe('Neon Comet Starlit Steps');
+    expect(typed.songs.map((song) => song.songTitle)).toContain('Starlit Steps');
+    expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id)).toBe(units);
+    expect((await admin({ method: 'GET', url: '/api/admin/dance/song-match?danceVideoId=fxminaoth01&q=x&limit=99' })).statusCode).toBe(400);
+  });
+
   it('[F-M12-23] a wrong link is cut without removing what was learned; only the operator can', async () => {
     const s = await start();
     const admin = await s.admin();

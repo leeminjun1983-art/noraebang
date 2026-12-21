@@ -92,7 +92,7 @@ export interface LearnQueue {
   notLookedUp: string[];
 }
 
-export type AttemptReason = 'low_coverage' | 'unsteady' | 'camera_cuts' | 'no_dancer' | 'unplayable' | 'too_long' | 'operator' | 'not_solo' | 'body_hidden' | 'dancer_size' | 'low_score';
+export type AttemptReason = 'low_coverage' | 'unsteady' | 'camera_cuts' | 'no_dancer' | 'unplayable' | 'too_long' | 'operator' | 'not_solo' | 'body_hidden' | 'dancer_size' | 'low_score' | 'excluded';
 export interface LearnAttempt {
   danceVideoId: string;
   songVideoId: string;

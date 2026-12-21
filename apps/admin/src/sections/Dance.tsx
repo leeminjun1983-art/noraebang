@@ -1,8 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { CHARACTERS } from '@gk/dance-characters';
-import { CHOREOGRAPHY_LIMITS, MOVES, coverageOf, coveredShare, parseChoreography, type Choreography, type ChoreographyCoverage, type ChoreographyIssue } from '@gk/dance-coach';
+import { CHOREOGRAPHY_LIMITS, MOVES, PUBLISH_SCORE, coverageOf, coveredShare, parseChoreography, type Choreography, type ChoreographyCoverage, type ChoreographyIssue } from '@gk/dance-coach';
 import { VIDEO_ID_PATTERN, isAppError } from '@gk/shared-types';
 import { Badge, Button, EmptyState, Notice, Panel, Switch } from '@gk/ui';
 import { CheckboxRow, ConfirmButton, NumberInput, SelectInput, TextInput, VideoIdsInput } from '@/components/fields';
@@ -493,26 +493,31 @@ export function DanceSection() {
   const tx = useTx();
   const state = useAdminData<DanceOverview>('/dance');
 
-  const settings = (
-    <div className="flex flex-col gap-4" data-testid="dance-settings">
+  // D-122: the settings in the order of the work: finding and learning, publishing, what visitors
+  // see, and the hand-made choreography kept for the difficulty levels.
+  const group = (n: number, title: string, hint: string, testId: string) => (
+    <h3 className="flex flex-col gap-0.5 border-b border-line pb-2" data-testid={testId}>
+      <span className="font-display text-lg font-bold">
+        {n}. {title}
+      </span>
+      <span className="text-sm font-normal text-muted">{hint}</span>
+    </h3>
+  );
+  const settings = (channels: ReactNode) => (
+    <div className="grid items-start gap-6 xl:grid-cols-2" data-testid="dance-settings">
+      <div className="flex flex-col gap-4">
+      {group(1, tx('자동으로 찾고 익히기', 'Finding and learning'), tx('어떤 영상을 찾아 익힐지, 곡 이름을 어떻게 맞출지 정합니다. 채널은 맨 위 칸에 주소를 붙여 넣어 등록합니다.', 'Which videos are looked for and learned, and how song names are matched. A channel is registered by pasting its address in the box at the top.'), 'dance-settings-learn')}
       <LearnSettings />
-      <Loadable state={state}>
-        {(overview) => (
-          <>
-            <Facts
-              items={[
-                { label: tx('등록한 안무', 'Registered choreography'), value: overview.choreographies.length, testId: 'dance-count' },
-                { label: tx('연결된 영상', 'Linked videos'), value: overview.choreographies.reduce((sum, item) => sum + item.videoIds.length, 0) },
-                { label: tx('댄스 코치를 끈 영상', 'Videos switched off'), value: overview.blocked.length, testId: 'dance-blocked-count' },
-              ]}
-            />
-            {/* Kept for the difficulty levels (상·중·하) the operator will use later. */}
-            <Choreographies items={overview.choreographies} reload={state.reload} />
-            <BlockedVideos blocked={overview.blocked} reload={state.reload} />
-          </>
-        )}
-      </Loadable>
-
+      {channels}
+      {group(2, tx('공개 기준', 'Publishing'), tx('바꿀 수 없는 규칙입니다.', 'Fixed rules.'), 'dance-settings-publish')}
+      <ul className="flex list-disc flex-col gap-1 ps-5 text-sm" data-testid="dance-publish-rules">
+        <li>{tx(`품질 ${PUBLISH_SCORE}점 이상인 안무만 공개할 수 있습니다. 손님 화면에 "댄스코치 스킬 N점"으로 보입니다.`, `Only dances scoring ${PUBLISH_SCORE} or more can be shown; visitors see "Dance Coach skill N".`)}</li>
+        <li>{tx('노래방 영상과 시작 시간을 맞춘 뒤 "완료 · 손님에게 공개"를 눌러야 공개됩니다. 소리로 확실히 맞춘 곡은 자동으로 공개됩니다.', 'Shown once its start is matched to the noraebang video and "Done · show to visitors" is pressed; a start found surely from the sound is shown by itself.')}</li>
+        <li>{tx('다른 채널 영상과 동작이 같으면 "검증됨"이 붙습니다.', 'A dance another channel agrees with is marked "Verified".')}</li>
+      </ul>
+      </div>
+      <div className="flex flex-col gap-4">
+      {group(3, tx('손님 화면', "Visitors' screen"), tx('손님 댄스 코치의 캐릭터와 화면입니다.', "The visitors' coach: characters and view."), 'dance-settings-visitors')}
       <SettingCard settingKey="dance.config">
         {({ draft, patch }) => (
           <div className="flex flex-col gap-4">
@@ -589,6 +594,24 @@ export function DanceSection() {
           </div>
         )}
       </SettingCard>
+      {group(4, tx('손으로 만든 안무 (상·중·하)', 'Hand-made choreography (easy, medium, hard)'), tx('난이도별로 나중에 쓸 안무입니다. 익힌 안무와 따로 둡니다.', 'Kept for the difficulty levels, apart from the learned dances.'), 'dance-settings-handmade')}
+      <Loadable state={state}>
+        {(overview) => (
+          <>
+            <Facts
+              items={[
+                { label: tx('등록한 안무', 'Registered choreography'), value: overview.choreographies.length, testId: 'dance-count' },
+                { label: tx('연결된 영상', 'Linked videos'), value: overview.choreographies.reduce((sum, item) => sum + item.videoIds.length, 0) },
+                { label: tx('댄스 코치를 끈 영상', 'Videos switched off'), value: overview.blocked.length, testId: 'dance-blocked-count' },
+              ]}
+            />
+            {/* Kept for the difficulty levels (상·중·하) the operator will use later. */}
+            <Choreographies items={overview.choreographies} reload={state.reload} />
+            <BlockedVideos blocked={overview.blocked} reload={state.reload} />
+          </>
+        )}
+      </Loadable>
+      </div>
     </div>
   );
 
@@ -597,8 +620,8 @@ export function DanceSection() {
       <SectionHeader
         title={tx('댄스 코치', 'Dance Coach')}
         description={tx(
-          '안무 영상을 넣고, 자동으로 익힌 결과를 검수 대기와 검수 완료로 나눠 관리합니다. 영상은 이 화면에서 공식 플레이어로 재생하고 화면 공유로 동작만 읽습니다(D-100).',
-          'Add dance videos and manage what was learned, pending review and done. Videos play on this screen in the official player and only the moves are read through screen sharing (D-100).',
+          '맨 위 칸에 안무 영상 링크나 채널 주소를 붙여 넣으면 바로 익힙니다. 그다음 ①~④ 단계를 하나씩 눌러 검수하세요. 영상은 공식 플레이어로만 재생하고 화면 공유로 동작만 읽습니다(D-100).',
+          'Paste dance video links or a channel address in the box at the top and they are learned at once; then review them step by step, ① to ④. Videos play only in the official player and only the moves are read through screen sharing (D-100).',
         )}
       />
       <DanceLearn settings={settings} />

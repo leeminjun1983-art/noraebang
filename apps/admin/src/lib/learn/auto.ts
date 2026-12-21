@@ -1,6 +1,6 @@
 'use client';
 
-import { PUBLISH_SCORE, combineReadings, encodeLearned, type FeetSeen, type LearnedDance, type Pose } from '@gk/dance-coach';
+import { PUBLISH_SCORE, combineReadings, encodeLearned, seenStretches, weakStretches, type FeetSeen, type LearnedDance, type Pose } from '@gk/dance-coach';
 import { adminApi } from '../api';
 import { findTiming, type TimingOutcome } from './align';
 import { autoKeeps, outcomeCoverage, outcomeScore, reviewReason } from './choose';
@@ -159,7 +159,9 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks, f
         note: '',
         dancers,
       });
-      const again = await session.learnVideo(current.danceVideoId, { progress: hooks.progress, pose: hooks.pose }, { maxRate });
+      // D-122: the stretches where the dancer was seen too little are played slower still.
+      const slow = outcome.kind === 'done' && outcome.dance ? weakStretches(seenStretches(outcome.dance)) : [];
+      const again = await session.learnVideo(current.danceVideoId, { progress: hooks.progress, pose: hooks.pose }, { maxRate, slow });
       if (again.kind === 'stopped' || !hooks.isOn()) {
         operatorStopped = true;
         break;

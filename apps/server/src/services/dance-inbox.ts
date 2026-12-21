@@ -103,8 +103,9 @@ export class DanceInboxService {
   async addVideos(ids: readonly string[]): Promise<InboxIntake | 'budget' | 'not_configured' | 'paused'> {
     const wanted = [...new Set(ids.filter((id) => isVideoId(id)))].slice(0, INBOX_PASTE_MAX);
     // D-118: pasted again by the operator: a scan that failed, or a video the operator skipped,
-    // is tried again. What the title rules left out (a group, mirrored ...) stays left out.
-    await this.db.query('DELETE FROM learn_attempts WHERE dance_video_id = ANY($1::text[])', [wanted]);
+    // is tried again. What the title rules left out (a group, mirrored ...) stays left out, and
+    // so does what the operator took off the lists for good (D-122).
+    await this.db.query("DELETE FROM learn_attempts WHERE dance_video_id = ANY($1::text[]) AND reason <> 'excluded'", [wanted]);
     await this.db.query("UPDATE dance_inbox SET status = CASE WHEN song_video_id <> '' THEN 'ready' ELSE 'no_song' END, reason = '' WHERE dance_video_id = ANY($1::text[]) AND status = 'skipped' AND reason = 'operator'", [wanted]);
     const known = await this.knownIds(wanted);
     const fresh = wanted.filter((id) => !known.has(id));
@@ -207,6 +208,12 @@ export class DanceInboxService {
 
   async skip(danceVideoId: string): Promise<boolean> {
     const rows = await this.db.query("UPDATE dance_inbox SET status = 'skipped', reason = 'operator' WHERE dance_video_id = $1 RETURNING dance_video_id", [danceVideoId]);
+    return rows.length > 0;
+  }
+
+  /** D-122: off the lists for good: pasting it again or reading its channel does not bring it back. */
+  async exclude(danceVideoId: string): Promise<boolean> {
+    const rows = await this.db.query("UPDATE dance_inbox SET status = 'skipped', reason = 'excluded' WHERE dance_video_id = $1 RETURNING dance_video_id", [danceVideoId]);
     return rows.length > 0;
   }
 

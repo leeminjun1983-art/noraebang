@@ -138,3 +138,45 @@ export function scoreOf(coverage: number, quality: LearnedQuality | null | undef
   const score = Math.round(parts.coverage + parts.fit + parts.steady + parts.stable);
   return { score, parts };
 }
+
+// ---- Where the dancer was seen (D-122) -----------------------------------------------------------
+
+/** One stretch of the video and the share of its frames in which the dancer was seen. */
+export interface SeenStretch {
+  /** Video time of the stretch's start and end (seconds). */
+  fromSec: number;
+  toSec: number;
+  seen: number;
+}
+
+/** A stretch seen less than this is weak: the next scan of the video looks at it again, slower. */
+export const WEAK_SEEN = 0.8;
+/** Length of one stretch in the graph (seconds). */
+export const SEEN_STRETCH_SEC = 5;
+
+/**
+ * D-122 — the share of frames with the dancer seen, stretch by stretch along the video (the graph
+ * "구간별 보임"). The last stretch may be shorter.
+ */
+export function seenStretches(dance: Pick<LearnedDance, 'fps' | 'startSec' | 'frames'>, stretchSec = SEEN_STRETCH_SEC): SeenStretch[] {
+  const perStretch = Math.max(1, Math.round(stretchSec * dance.fps));
+  const stretches: SeenStretch[] = [];
+  for (let first = 0; first < dance.frames.length; first += perStretch) {
+    const frames = dance.frames.slice(first, first + perStretch);
+    const seen = frames.filter(Boolean).length / frames.length;
+    stretches.push({ fromSec: dance.startSec + first / dance.fps, toSec: dance.startSec + (first + frames.length) / dance.fps, seen: Math.round(seen * 1000) / 1000 });
+  }
+  return stretches;
+}
+
+/** The weak stretches joined where they touch: where to look again (empty when none is weak). */
+export function weakStretches(stretches: readonly SeenStretch[], below = WEAK_SEEN): Array<{ fromSec: number; toSec: number }> {
+  const weak: Array<{ fromSec: number; toSec: number }> = [];
+  for (const stretch of stretches) {
+    if (stretch.seen >= below) continue;
+    const last = weak[weak.length - 1];
+    if (last && Math.abs(last.toSec - stretch.fromSec) < 1e-6) last.toSec = stretch.toSec;
+    else weak.push({ fromSec: stretch.fromSec, toSec: stretch.toSec });
+  }
+  return weak;
+}
