@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { STANCE, solvePose } from './rig';
 import { landmarksFromRig, type Landmark } from './scoring';
 import { LEARNED_FPS, type LearnedDance, type LearnedQuality } from './learned';
-import { PROBE_LIMITS, PUBLISH_SCORE, dancerHeight, learnedScore, probeVerdict, scoreOf, type ProbeSample } from './quality';
+import { PROBE_LIMITS, PUBLISH_SCORE, SEEN_STRETCH_SEC, dancerHeight, learnedScore, probeVerdict, scoreOf, seenStretches, weakStretches, type ProbeSample } from './quality';
 
 /** One dancer standing, `scale` of the picture's height tall (landmarksFromRig: scale × body height). */
 const dancer = (scale = 0.6): Landmark[] => landmarksFromRig(solvePose(STANCE), { aspect: 16 / 9, scale, floorY: 0.9 });
@@ -73,5 +73,28 @@ describe('D-115 scan score 0–100, published from 95 [F-M12-29]', () => {
     // Nor one from before every figure was measured (a missing figure would count as perfect).
     expect(scoreOf(1, { jitter: 3, switchesPerMin: 0, unclear: 0.05 })).toBeNull();
     expect(scoreOf(1, { ...clean, jitter: Number.NaN })).toBeNull();
+  });
+});
+
+describe('D-122 where the dancer was seen, stretch by stretch [F-M12-37]', () => {
+  // 30 s at 10 frames a second from 4 s: nobody seen from 14 s to 19 s and half of 19–24 s.
+  const frames = Array.from({ length: 300 }, (_, index) => (index >= 100 && index < 150) || (index >= 150 && index < 200 && index % 2 === 0) ? null : STANCE);
+  const dance = { fps: 10, startSec: 4, frames } as unknown as LearnedDance;
+
+  it('splits the video in stretches of five seconds with the share seen', () => {
+    const stretches = seenStretches(dance);
+    expect(SEEN_STRETCH_SEC).toBe(5);
+    expect(stretches).toHaveLength(6);
+    expect(stretches[0]).toEqual({ fromSec: 4, toSec: 9, seen: 1 });
+    expect(stretches[2]).toEqual({ fromSec: 14, toSec: 19, seen: 0 });
+    expect(stretches[3]).toEqual({ fromSec: 19, toSec: 24, seen: 0.5 });
+    expect(stretches[5]).toEqual({ fromSec: 29, toSec: 34, seen: 1 });
+  });
+
+  it('joins the weak stretches that touch; a shorter last stretch is kept', () => {
+    expect(weakStretches(seenStretches(dance))).toEqual([{ fromSec: 14, toSec: 24 }]);
+    const short = seenStretches({ ...dance, frames: frames.slice(0, 120) });
+    expect(short.at(-1)).toEqual({ fromSec: 14, toSec: 16, seen: 0 });
+    expect(weakStretches(seenStretches({ ...dance, frames: frames.slice(0, 100) }))).toEqual([]);
   });
 });

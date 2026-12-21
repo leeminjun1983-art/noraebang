@@ -72,11 +72,14 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
 
   // D-110: which noraebang song a dance video dances, read from its title (one provider call).
   admin.get('/api/admin/dance/song-match', async (req) => {
-    const { danceVideoId } = parseInput(z.object({ danceVideoId: VideoId }), req.query);
+    // D-122: `q` — words the operator typed ("비슷한 곡 더 찾기") instead of the video's title; `limit` up to 20.
+    const { danceVideoId, q, limit } = parseInput(z.object({ danceVideoId: VideoId, q: z.string().trim().max(200).optional(), limit: z.coerce.number().int().min(1).max(20).default(5) }), req.query);
+    const learn = await ctx.settings.get('dance.learn');
+    const aliases = parseAliasLines(learn.nameAliases);
+    if (q) return { danceVideoId, title: q, known: true, songs: await ctx.learned.songsForDance(q, limit, aliases) };
     const lookup = await ctx.search.video(danceVideoId, null);
     const title = lookup.video.title;
-    const learn = await ctx.settings.get('dance.learn');
-    return { danceVideoId, title, known: lookup.known, songs: title ? await ctx.learned.songsForDance(title, 5, parseAliasLines(learn.nameAliases)) : [] };
+    return { danceVideoId, title, known: lookup.known, songs: title ? await ctx.learned.songsForDance(title, limit, aliases) : [] };
   });
 
   // Automatic learning (D-102): what to learn next, looking up dance videos, what was not kept.
@@ -123,6 +126,18 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     const done = 'songVideoId' in body ? await ctx.danceInbox.setSong(danceVideoId, body.songVideoId) : await ctx.danceInbox.skip(danceVideoId);
     if (!done) throw notFound('This video is not in the inbox');
     return { ok: true };
+  });
+
+  // D-122: "목록에서 빼기" — the video is off every list for good: what was learned from it is
+  // removed, and pasting it again or reading its channel does not bring it back.
+  admin.post('/api/admin/dance/exclude/:danceVideoId', async (req) => {
+    const { danceVideoId } = parseInput(z.object({ danceVideoId: VideoId }), req.params);
+    const body = parseInput(z.object({ songVideoId: z.string().regex(VIDEO_ID_PATTERN).or(z.literal('')).default(''), title: z.string().max(300).default('') }), req.body ?? {});
+    const removed = await ctx.learned.removeLearned(danceVideoId);
+    await ctx.danceInbox.exclude(danceVideoId);
+    await ctx.learnQueue.recordAttempt({ danceVideoId, songVideoId: body.songVideoId, title: body.title, status: 'skipped', reason: 'excluded', coverage: 0 });
+    await ctx.settings.recordAudit(actor, 'dance.exclude', danceVideoId);
+    return { ok: true, removedLearned: removed };
   });
 
   admin.delete('/api/admin/dance/inbox/:danceVideoId', async (req) => {
