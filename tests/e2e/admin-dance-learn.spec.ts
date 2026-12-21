@@ -66,6 +66,24 @@ async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs
         },
         close: () => undefined,
       });
+      // D-123: the hand and face models: a half-bent hand (fingers curled at the middle joint) and an open mouth.
+      const stats2 = w.__gkLearnStats as { hands?: number; faces?: number };
+      const hand = [{ x: 0, y: 0, z: 0 }];
+      for (let f = 0; f < 5; f += 1) {
+        const x = (f - 2) * 0.02;
+        hand.push({ x, y: -0.03, z: 0 }, { x, y: -0.06, z: 0 }, { x, y: -0.06, z: 0.03 }, { x, y: -0.06, z: 0.05 });
+      }
+      w.__gkDetailEngine = async () => ({
+        hand: () => {
+          stats2.hands = (stats2.hands ?? 0) + 1;
+          return nobody ? null : hand;
+        },
+        face: () => {
+          stats2.faces = (stats2.faces ?? 0) + 1;
+          return nobody ? null : [{ categoryName: 'jawOpen', score: 0.6 }];
+        },
+        close: () => undefined,
+      });
     },
     { cycle, left: shift(stance, -0.3), right: shift(stance, 0.3), detectMs, nobody, cutEveryMs },
   );
@@ -99,6 +117,8 @@ test.describe('Choreography learned from a dance video [M12]', () => {
 
     // Read while the video plays, then finished when it ends.
     await expect(learn.getByTestId('learn-progress')).toContainText('3 dancers in view');
+    // D-123: the fingers and the face are read too.
+    await expect(learn.getByTestId('learn-detail-on')).toHaveAttribute('data-on', 'true');
     // D-119: the preview marks the heels and toes, and says what the dots mean.
     await expect(learn.getByTestId('learn-feet-hint')).toContainText('heel and toe');
     await expect(learn.getByTestId('learn-preview')).toHaveAttribute('data-feet', /^(L?R?)$/);
@@ -156,6 +176,9 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(quality.getByTestId('quality-part')).toHaveCount(4);
     expect(Number(await quality.getAttribute('data-score'))).toBeGreaterThanOrEqual(90);
     await expect(quality.getByTestId('quality-stretches')).toHaveAttribute('data-count', '1');
+    // D-123: the fingers and the face beside the score.
+    await expect(quality.getByTestId('quality-detail-row')).toHaveCount(2);
+    expect(Number(await quality.getByTestId('quality-detail').getAttribute('data-hands'))).toBeGreaterThan(0);
     await timing.getByTestId('learn-timing-confirm').click();
     await expect(waiting).toHaveCount(0);
     // Then shown to visitors with that start, and listed as done.
@@ -173,8 +196,14 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     // What every visitor's coach reads: the centre dancer's arms go up and down.
     const served = await request.get(`${server.url}/api/dance/learned?videoId=${DANCE}`);
     expect(served.status()).toBe(200);
-    const stored = (await served.json()) as { sourceVideoId: string; fps: number; dofs: string[]; frames: number[][] };
+    const stored = (await served.json()) as { sourceVideoId: string; fps: number; dofs: string[]; frames: number[][]; handL?: Array<number[] | null>; face?: Array<number[] | null>; seen?: Array<number[] | null> };
     expect(stored.sourceVideoId).toBe(DANCE);
+    // D-123: 30 frames a second, with what was seen of each part, the fingers and the face beside the moves.
+    expect(stored.fps).toBe(30);
+    expect(stored.seen?.some(Boolean)).toBe(true);
+    const handFrame = stored.handL?.find(Boolean);
+    expect(handFrame?.[1]).toBeGreaterThan(20);
+    expect(stored.face?.find(Boolean)?.[0]).toBe(60);
     const raise = stored.dofs.indexOf('armRaiseL');
     const raised = stored.frames.filter((frame) => frame && (frame[raise] ?? 0) > 120).length;
     const lowered = stored.frames.filter((frame) => frame && (frame[raise] ?? 0) < 40).length;
@@ -189,6 +218,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     expect(pageErrors).toEqual([]);
   });
 
+    // D-123: 150 ms a picture, far more than a frame of 1/30 s: the video plays at the slowest speed, 0.25×.
   test('on a slow computer the dance video plays slower, so no move is missed [F-M12-15]', async ({ page, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     await presetFakeYouTube(page, { defaultDuration: 60, durations: { [DANCE]: 30 } });
@@ -202,8 +232,8 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await learn.getByTestId('learn-follow-channel').uncheck();
     await learn.getByTestId('learn-share').click();
     await learn.getByTestId('learn-start').click();
-    await expect(learn.getByTestId('learn-progress')).toHaveAttribute('data-rate', '0.5', { timeout: 10_000 });
-    await expect(learn.getByTestId('learn-progress')).toContainText('playing at 0.5×');
+    await expect(learn.getByTestId('learn-progress')).toHaveAttribute('data-rate', '0.25', { timeout: 10_000 });
+    await expect(learn.getByTestId('learn-progress')).toContainText('playing at 0.25×');
     await learn.getByTestId('learn-stop').click();
     await expect(learn.getByTestId('learn-result')).toBeVisible();
     expect(pageErrors).toEqual([]);

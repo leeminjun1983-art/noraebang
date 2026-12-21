@@ -1,6 +1,6 @@
 'use client';
 
-import { sanitizeLandmarks, type Landmark } from '@gk/dance-coach';
+import { sanitizeLandmarks, type Blendshape, type CropBox, type Landmark, type Point3 } from '@gk/dance-coach';
 
 /**
  * D-100 — reading the dancers of a dance video on this screen. The video plays in the unmodified
@@ -56,6 +56,92 @@ export async function loadMultiPoseEngine(modelUrl: string = LEARN_MODEL_URL): P
     detect: (source, timestampMs) => (landmarker.detectForVideo(source, timestampMs).landmarks ?? []).map((raw) => sanitizeLandmarks(raw)).filter((p): p is Landmark[] => p !== null),
     close: () => landmarker.close(),
   };
+}
+
+/** D-123: the hand and face models (MediaPipe, same publisher and bundle as the pose model). */
+export const HAND_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task';
+export const FACE_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task';
+/** The side, in pixels, a hand or face crop is enlarged to before it is read (the models' own input sizes). */
+export const HAND_CROP_PX = 224;
+export const FACE_CROP_PX = 256;
+
+/**
+ * D-123 — reads the fingers and the facial expression of the followed dancer from crops of the
+ * shared picture (see handBox, faceBox in @gk/dance-coach). One hand model per side, so each
+ * follows its own hand from one crop to the next. Only numbers leave this module.
+ */
+export interface DetailEngine {
+  hand(side: 'L' | 'R', source: HTMLCanvasElement, timestampMs: number): Point3[] | null;
+  face(source: HTMLCanvasElement, timestampMs: number): Blendshape[] | null;
+  close(): void;
+}
+
+interface DetailVision {
+  FilesetResolver: { forVisionTasks(basePath: string): Promise<unknown> };
+  HandLandmarker: {
+    createFromOptions(
+      fileset: unknown,
+      options: { baseOptions: { modelAssetPath: string; delegate: 'CPU' | 'GPU' }; runningMode: 'VIDEO'; numHands: number; minHandDetectionConfidence?: number; minHandPresenceConfidence?: number },
+    ): Promise<{ detectForVideo(source: HTMLCanvasElement, timestampMs: number): { landmarks?: Point3[][]; worldLandmarks?: Point3[][] }; close(): void }>;
+  };
+  FaceLandmarker: {
+    createFromOptions(
+      fileset: unknown,
+      options: { baseOptions: { modelAssetPath: string; delegate: 'CPU' | 'GPU' }; runningMode: 'VIDEO'; numFaces: number; outputFaceBlendshapes: boolean },
+    ): Promise<{ detectForVideo(source: HTMLCanvasElement, timestampMs: number): { faceBlendshapes?: Array<{ categories: Blendshape[] }> }; close(): void }>;
+  };
+}
+
+declare global {
+  interface Window {
+    __gkDetailEngine?: () => Promise<DetailEngine>;
+  }
+}
+
+export async function loadDetailEngine(): Promise<DetailEngine> {
+  if (typeof window !== 'undefined' && window.__gkDetailEngine) return window.__gkDetailEngine();
+  const vision = (await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ POSE_ENGINE_URL)) as DetailVision;
+  const fileset = await vision.FilesetResolver.forVisionTasks(POSE_WASM_DIR);
+  const either = async <T>(make: (delegate: 'CPU' | 'GPU') => Promise<T>): Promise<T> => make('GPU').catch(() => make('CPU'));
+  const hand = () =>
+    either((delegate) => vision.HandLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: HAND_MODEL_URL, delegate }, runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: 0.4, minHandPresenceConfidence: 0.4 }));
+  const [left, right, face] = await Promise.all([
+    hand(),
+    hand(),
+    either((delegate) => vision.FaceLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: FACE_MODEL_URL, delegate }, runningMode: 'VIDEO', numFaces: 1, outputFaceBlendshapes: true })),
+  ]);
+  // Each model needs its own increasing time stamps.
+  const last = { L: 0, R: 0, face: 0 };
+  const stamp = (key: keyof typeof last, ms: number) => (last[key] = Math.max(ms, last[key] + 1));
+  return {
+    hand: (side, source, ms) => {
+      // The world points (metres, about the hand's middle) keep the true bends whatever the hand's tilt to the camera.
+      const result = (side === 'L' ? left : right).detectForVideo(source, stamp(side, ms));
+      return result.worldLandmarks?.[0] ?? result.landmarks?.[0] ?? null;
+    },
+    face: (source, ms) => face.detectForVideo(source, stamp('face', ms)).faceBlendshapes?.[0]?.categories ?? null,
+    close: () => {
+      left.close();
+      right.close();
+      face.close();
+    },
+  };
+}
+
+/**
+ * Copies a square part of `source` into `target`, enlarged to the target's size. A dancer's own
+ * left hand faces the viewer's right; the crop is not mirrored (the model reads either hand).
+ */
+export function copyBox(source: HTMLCanvasElement, box: CropBox, target: HTMLCanvasElement, side: number): boolean {
+  if (target.width !== side || target.height !== side) {
+    target.width = side;
+    target.height = side;
+  }
+  const context = target.getContext('2d');
+  if (!context) return false;
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(source, box.x, box.y, box.size, box.size, 0, 0, side, side);
+  return true;
 }
 
 /**

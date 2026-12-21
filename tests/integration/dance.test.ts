@@ -260,7 +260,7 @@ describe('M12 choreography video API (D-095)', () => {
 describe('M12 choreography learned from a dance video (D-100, D-101)', () => {
   const learned = (source = OTHER_VIDEO, overrides: Record<string, unknown> = {}) => {
     const recorder = new DanceRecorder();
-    for (let i = 0; i < 20; i += 1) recorder.add(5 + i / LEARNED_FPS, [landmarksFromRig(solvePose({ ...STANCE, armRaiseL: 40 + i * 5 }), { aspect: 16 / 9, scale: 0.5 })], 16 / 9);
+    for (let i = 0; i < 2 * LEARNED_FPS; i += 1) recorder.add(5 + i / LEARNED_FPS, [landmarksFromRig(solvePose({ ...STANCE, armRaiseL: 40 + (i * 50) / LEARNED_FPS }), { aspect: 16 / 9, scale: 0.5 })], 16 / 9);
     return { ...encodeLearned(recorder.finish(source)!), ...overrides };
   };
   const learnedOf = (s: TestServer, videoId: string) => s.app.inject({ method: 'GET', url: `/api/dance/learned?videoId=${videoId}` });
@@ -279,7 +279,7 @@ describe('M12 choreography learned from a dance video (D-100, D-101)', () => {
     const body = read.json() as { frames: number[][]; startSec: number; sourceVideoId: string };
     expect(body.startSec).toBe(5);
     expect(body.sourceVideoId).toBe(OTHER_VIDEO);
-    expect(body.frames).toHaveLength(20);
+    expect(body.frames).toHaveLength(2 * LEARNED_FPS);
     expect(decodeLearned(body)).not.toBeNull();
 
     const list = await admin({ method: 'GET', url: '/api/admin/dance/learned' });

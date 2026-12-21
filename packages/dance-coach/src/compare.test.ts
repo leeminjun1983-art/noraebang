@@ -54,23 +54,23 @@ describe('D-116 the same dance learned from two videos [F-M12-30]', () => {
 
   it('merging averages what agrees, keeps the base where they differ and fills what the base did not see', () => {
     // The base missed seconds 10-14; the other saw everything, with the right arm 8° higher.
-    const gappy = dance('GAPPdance01', 0, 40, (t, i) => (i >= 100 && i < 140 ? null : poseAt(t)));
+    const gappy = dance('GAPPdance01', 0, 40, (t, i) => (i >= 10 * LEARNED_FPS && i < 14 * LEARNED_FPS ? null : poseAt(t)));
     const other = dance('FULLdance01', 0, 40, (t) => ({ ...poseAt(t), armRaiseR: poseAt(t).armRaiseR + 8 }));
     const comparison = compareLearned(gappy, other);
     expect(comparison.agree).toBe(true);
     const merged = mergeLearned(gappy, other, comparison)!;
-    expect(merged.filled).toBe(40);
-    expect(merged.averaged).toBeGreaterThan(300);
+    expect(merged.filled).toBe(4 * LEARNED_FPS);
+    expect(merged.averaged).toBeGreaterThan(30 * LEARNED_FPS);
     expect(merged.dance.sourceVideoId).toBe('GAPPdance01');
     expect(merged.dance.frames.every(Boolean)).toBe(true);
     // Averaged: half way.
-    expect(merged.dance.frames[50]!.armRaiseR).toBeCloseTo(poseAt(5).armRaiseR + 4, 0);
+    expect(merged.dance.frames[5 * LEARNED_FPS]!.armRaiseR).toBeCloseTo(poseAt(5).armRaiseR + 4, 0);
     // Filled from the other video.
-    expect(merged.dance.frames[120]!.armRaiseR).toBeCloseTo(poseAt(12).armRaiseR + 8, 0);
+    expect(merged.dance.frames[12 * LEARNED_FPS]!.armRaiseR).toBeCloseTo(poseAt(12).armRaiseR + 8, 0);
     // A difference larger than the merge limit keeps the base.
     const far = dance('FARRdance01', 0, 40, (t) => ({ ...poseAt(t), headTurn: 60 }));
     const kept = mergeLearned(gappy, far)!;
-    expect(kept.dance.frames[50]!.headTurn).toBe(0);
+    expect(kept.dance.frames[5 * LEARNED_FPS]!.headTurn).toBe(0);
     // Different dances are not merged.
     expect(mergeLearned(base, dance('DIFFdance02', 2, 60, (t) => poseAt(t * 1.7 + 11)))).toBeNull();
   });

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { DIFFICULTIES, PUBLISH_SCORE, learnedScore, scoreOf, encodeLearned, learnedCoverage, learnedPose, seenStretches, weakStretches, type Difficulty, type LearnedDance } from '@gk/dance-coach';
+import { DIFFICULTIES, PUBLISH_SCORE, learnedScore, scoreOf, encodeLearned, learnedCoverage, learnedPose, rescanStretches, type Difficulty, type LearnedDance } from '@gk/dance-coach';
 import { isAppError, parseYouTubeVideoId } from '@gk/shared-types';
 import { Badge, Button, Notice, cn } from '@gk/ui';
 import { TextInput } from '@/components/fields';
@@ -453,7 +453,7 @@ export function DanceLearn({ settings }: { settings: (channels: ReactNode) => Re
   const learnNow = (attempt: LearnAttempt) => void scanNow(attempt.danceVideoId, { songVideoId: attempt.songVideoId || null });
   // D-122: scanned again, the stretches where the dancer was seen too little played slower.
   const rescan = (item: LearnedSummary, dance: LearnedDance | null) =>
-    void scanNow(item.danceVideoId, { songVideoId: links[item.danceVideoId]?.[0]?.songVideoId ?? null, slow: dance ? weakStretches(seenStretches(dance)) : [] });
+    void scanNow(item.danceVideoId, { songVideoId: links[item.danceVideoId]?.[0]?.songVideoId ?? null, slow: dance ? rescanStretches(dance) : [] });
 
   const coverage = result ? Math.round(learnedCoverage(result) * 100) : 0;
   // D-114: the dance video entered was scanned before (scanning it again updates it).
@@ -773,6 +773,9 @@ export function DanceLearn({ settings }: { settings: (channels: ReactNode) => Re
                   : learning.delegate === 'GPU'
                     ? tx(' · 그래픽카드 사용', ' · on the graphics card')
                     : null}
+                <span data-testid="learn-detail-on" data-on={learning.readsDetail}>
+                  {learning.readsDetail ? tx(' · 손가락·표정도 읽는 중', ' · reading fingers and face too') : tx(' · 손가락·표정 모델을 불러오지 못해 몸만 읽는 중', ' · fingers and face models not loaded: reading the body only')}
+                </span>
               </span>
             ) : null}
             {result ? (

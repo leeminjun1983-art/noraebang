@@ -1,6 +1,6 @@
 'use client';
 
-import { PUBLISH_SCORE, WEAK_SEEN, scoreOf, seenStretches, weakStretches, type LearnedDance, type LearnedQuality, type ScoreParts } from '@gk/dance-coach';
+import { PUBLISH_SCORE, WEAK_DETAIL, WEAK_SEEN, detailShare, rescanStretches, scoreOf, seenStretches, type LearnedDance, type LearnedQuality, type ScoreParts } from '@gk/dance-coach';
 import { cn } from '@gk/ui';
 import { useTx } from '@/lib/tx';
 
@@ -29,7 +29,11 @@ export function QualityPanel({ coverage, quality, dance }: { coverage: number; q
   const tx = useTx();
   const scored = scoreOf(coverage, quality);
   const stretches = dance ? seenStretches(dance) : [];
-  const weak = weakStretches(stretches);
+  const weak = dance ? rescanStretches(dance) : [];
+  // D-123: the fingers and the face, beside the score (not part of it).
+  const hands = quality?.hands ?? (dance?.handL || dance?.handR ? detailShare(dance.frames, dance.handL, dance.handR) : null);
+  const face = quality?.face ?? (dance?.face ? detailShare(dance.frames, dance.face) : null);
+  const handStrip = stretches.some((stretch) => stretch.hands !== undefined);
   const passed = scored !== null && scored.score >= PUBLISH_SCORE;
 
   return (
@@ -76,6 +80,34 @@ export function QualityPanel({ coverage, quality, dance }: { coverage: number; q
         <p className="text-sm text-muted">{tx('이 스캔은 점수를 잴 수 없습니다(예전 방식으로 익힘). 다시 스캔하면 점수가 생깁니다.', 'This scan has no score (learned the old way). Scan it again to get one.')}</p>
       )}
 
+      <div className="flex flex-col gap-2 border-t border-line pt-3" data-testid="quality-detail" data-hands={hands === null ? '' : Math.round(hands * 100)} data-face={face === null ? '' : Math.round(face * 100)}>
+        <h4 className="flex justify-between font-bold">
+          <span>{tx('손가락 · 표정', 'Fingers · face')}</span>
+          <span className="text-sm font-normal text-muted">{tx('점수와 따로', 'not in the score')}</span>
+        </h4>
+        {hands === null && face === null ? (
+          <p className="text-sm text-muted">{tx('이 스캔에는 손가락·표정이 없습니다. 다시 스캔하면 함께 읽습니다.', 'This scan has no fingers or face. Scan it again to read them too.')}</p>
+        ) : (
+          <ul className="flex flex-col gap-3">
+            {[
+              { key: 'hands', value: hands, ko: '손가락 읽힘', en: 'Fingers read' },
+              { key: 'face', value: face, ko: '표정 읽힘', en: 'Face read' },
+            ].map((row) => (
+              <li key={row.key} className="flex flex-col gap-1" data-testid="quality-detail-row" data-part={row.key}>
+                <span className="flex justify-between text-sm">
+                  <span>{tx(row.ko, row.en)}</span>
+                  <span className="font-bold">{row.value === null ? '–' : `${Math.round(row.value * 100)}%`}</span>
+                </span>
+                <span className="relative block h-3 rounded-skin-pill bg-surface-alt" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={row.value === null ? 0 : Math.round(row.value * 100)} aria-label={tx(row.ko, row.en)}>
+                  <span className={cn('absolute inset-y-0 start-0 rounded-skin-pill', (row.value ?? 0) >= WEAK_DETAIL ? 'bg-accent' : 'bg-warning')} style={{ width: `${Math.round((row.value ?? 0) * 100)}%` }} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="text-xs text-muted">{tx('손이나 얼굴이 화면에 너무 작게 나오면 읽지 않습니다(틀린 값보다 빈 값이 낫습니다).', 'A hand or face too small in the picture is not read (better none than a wrong value).')}</p>
+      </div>
+
       <div className="flex flex-col gap-2 border-t border-line pt-3">
         <h4 className="flex justify-between font-bold">
           <span>{tx('구간별 보임', 'Seen along the video')}</span>
@@ -97,6 +129,18 @@ export function QualityPanel({ coverage, quality, dance }: { coverage: number; q
                 />
               ))}
             </div>
+            {handStrip ? (
+              <div className="flex h-6 items-end gap-px" data-testid="quality-hand-stretches" aria-hidden="true" title={tx('손가락 읽힘', 'Fingers read')}>
+                {stretches.map((stretch) => (
+                  <span
+                    key={stretch.fromSec}
+                    className={cn('min-w-0 flex-1 rounded-t-sm', (stretch.hands ?? 0) < WEAK_DETAIL ? 'bg-warning' : 'bg-primary')}
+                    style={{ height: `${Math.max(8, Math.round((stretch.hands ?? 0) * 100))}%` }}
+                    title={`${clock(stretch.fromSec)}–${clock(stretch.toSec)} · ${tx('손', 'hands')} ${Math.round((stretch.hands ?? 0) * 100)}%`}
+                  />
+                ))}
+              </div>
+            ) : null}
             {stretches.length > 0 ? (
               <span className="flex justify-between text-sm text-muted">
                 <span>{clock(stretches[0]!.fromSec)}</span>
