@@ -696,6 +696,7 @@ test.describe('Dance videos matched to karaoke songs (D-138) [M12]', () => {
     await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-dance-videos').click();
     const match = page.getByTestId('dance-match');
+    await match.getByTestId('match-view-check').click();
     await expect(match.getByTestId('match-empty')).toBeVisible();
     try {
       await match.getByTestId('match-song-query').fill('Neon Comet Starlit Steps');
@@ -811,6 +812,7 @@ test.describe('Dance videos matched to karaoke songs (D-138) [M12]', () => {
       // is folded away below: the screen opens on one with something to see.
       await admin.put('/dance/finds/songs/zzzzzzzzzzz', {});
       await page.reload();
+      await match.getByTestId('match-view-check').click();
       await expect(match.getByTestId('match-without')).toHaveAttribute('data-count', '1');
       await expect(match.getByTestId('match-without').getByTestId('match-song')).toBeHidden();
       await expect(match.getByTestId('match-pair')).toHaveAttribute('data-song', 'fxdancekar1');
@@ -900,6 +902,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await page.setViewportSize({ width: 1366, height: 768 });
       await page.getByTestId('admin-nav-dance-videos').click();
       const match = page.getByTestId('dance-match');
+      await match.getByTestId('match-view-check').click();
       await match.locator('[data-testid="match-song"][data-video-id="ERR150karao"]').click();
       await match.getByTestId('match-links').fill('https://youtu.be/fxdancecov1');
       await match.getByTestId('match-links-add').click();
@@ -916,6 +919,66 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       expect(pageErrors).toEqual([]);
     } finally {
       for (const id of ['ERR150karao', 'fxdancekar1']) await admin.delete(`/dance/finds/songs/${id}`).catch(() => undefined);
+    }
+  });
+
+  test('songs are worked on one at a time: a pasted link first, on hold without a dance of one person, on to the motion review with one (D-144) [F-M12-47]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    test.setTimeout(150_000);
+    void danceAdmin;
+    await presetFakeYouTube(page, { defaultDuration: 60 });
+    await installFakes(page);
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    await page.setViewportSize({ width: 1366, height: 768 });
+    try {
+      await openAdmin(page, adminSession);
+      // The song search has the box too: it leads to the work list.
+      await page.getByTestId('admin-nav-search').click();
+      await page.getByTestId('work-text').fill('No Such Singer - No Such Song');
+      await page.getByTestId('work-add').click();
+      await page.getByTestId('work-go').click();
+      const match = page.getByTestId('dance-match');
+      await expect(match.getByTestId('work-now-name')).toHaveText('No Such Singer - No Such Song');
+      await match.getByTestId('work-draft').click();
+      await expect(match.getByTestId('work-text')).toHaveValue(/CORTIS - REDRED/);
+      await match.getByTestId('work-text').fill('https://youtu.be/fxdancecov1');
+      await match.getByTestId('work-add').click();
+      await expect(match.getByTestId('work-said')).toContainText('1곡을 작업 목록에 넣었습니다');
+      await expect(match.getByTestId('work-now')).toHaveAttribute('data-song', 'fxdancekar1');
+      await expect(match.getByTestId('work-card-waiting')).toHaveAttribute('data-count', '1');
+      await page.screenshot({ path: 'test-results/d144-work.png' });
+
+      // The tab is shared without sound: the song stays the one being worked on.
+      await match.getByTestId('work-start').click();
+      await expect(match.getByTestId('match-running')).toHaveAttribute('data-kind', 'look', { timeout: 30_000 });
+      await expect(match.getByTestId('match-running')).toBeHidden({ timeout: 120_000 });
+      await expect(match.getByTestId('match-message')).toContainText('탭 오디오도 공유');
+      await match.getByTestId('match-view-work').click();
+      await expect(match.getByTestId('work-now')).toHaveAttribute('data-status', 'doing');
+      for (const step of ['karaoke', 'videos']) await expect(match.getByTestId(`work-step-${step}`)).toHaveAttribute('data-done', 'true');
+
+      // Timed by the operator instead: nothing is left to do for it, and it goes on to the motion review.
+      const finds = await admin.get<{ songs: Array<{ songVideoId: string; finds: Array<{ danceVideoId: string }> }> }>('/dance/finds');
+      for (const find of finds.songs.find((song) => song.songVideoId === 'fxdancekar1')!.finds) await admin.put(`/dance/finds/songs/fxdancekar1/videos/${find.danceVideoId}`, find.danceVideoId === 'fxdancecov1' ? { verdict: 'use', solo: true } : { verdict: 'drop', reasons: ['same'] });
+      await page.reload();
+      await match.getByTestId('work-start').click();
+      await expect(match.getByTestId('match-message')).toContainText('여기까지 끝났습니다', { timeout: 60_000 });
+      await match.getByTestId('match-view-work').click();
+      await expect(match.getByTestId('work-card-motion')).toHaveAttribute('data-count', '1');
+      await expect(match.getByTestId('work-step-solo')).toHaveAttribute('data-done', 'false');
+
+      // The next song has no karaoke video: on hold, with what the operator can do.
+      await match.getByTestId('work-start').click();
+      await expect(match.getByTestId('match-message')).toContainText('보류', { timeout: 60_000 });
+      await match.getByTestId('work-card-held').click();
+      await expect(match.getByTestId('work-list-held').getByTestId('work-item')).toHaveAttribute('data-reason', 'no_karaoke');
+      await expect(match.getByTestId('work-list-held').getByTestId('work-name')).toBeVisible();
+      await page.screenshot({ path: 'test-results/d144-held.png' });
+      expect(pageErrors).toEqual([]);
+    } finally {
+      const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
+      for (const { id } of work.items) await admin.delete(`/dance/work/${id}`).catch(() => undefined);
+      for (const id of ['fxdancecov1', 'fxdancepr01', 'fxdancemir1', 'fxdancemv01']) await admin.put(`/dance/finds/songs/fxdancekar1/videos/${id}`, { verdict: '', offsetSec: 0, solo: null }).catch(() => undefined);
+      await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
     }
   });
 });

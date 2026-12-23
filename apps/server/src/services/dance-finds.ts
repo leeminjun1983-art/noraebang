@@ -220,6 +220,11 @@ export class DanceFindsService {
     return { added: intake.added + more.added, known: intake.known + more.known, unfit: intake.unfit + more.unfit, unplayable: 0, busy: more.busy };
   }
 
+  /** D-143 — does the karaoke video of a listed song play here, as far as is known? */
+  async plays(songVideoId: string): Promise<boolean> {
+    return (await this.list()).find((song) => song.songVideoId === songVideoId)?.playable ?? true;
+  }
+
   /** D-143 — the next song whose karaoke video does not play here gets one that does; its id, or null when none is waiting. */
   private async swapNext(): Promise<string | null> {
     const silent = (await this.list()).filter((song) => !song.playable).map((song) => song.songVideoId);
@@ -251,6 +256,7 @@ export class DanceFindsService {
         await tx.query("UPDATE dance_finds SET song_video_id = $2, fit = $4, offset_sec = 0, sound = '', by_program = false, verdict = CASE WHEN verdict = 'drop' THEN 'drop' ELSE '' END WHERE song_video_id = $1 AND dance_video_id = $3", [songVideoId, next, find.id, danceLengthFit(find.duration_sec, karaokeSec)]);
       await tx.query('UPDATE dance_find_songs n SET mv_looked_at = COALESCE(n.mv_looked_at, o.mv_looked_at), solo_looked_at = COALESCE(n.solo_looked_at, o.solo_looked_at) FROM dance_find_songs o WHERE n.song_video_id = $2 AND o.song_video_id = $1', [songVideoId, next]);
       await tx.query('UPDATE dance_find_songs SET hidden = true WHERE song_video_id = $1', [songVideoId]);
+      await tx.query('UPDATE song_work SET song_video_id = $2 WHERE song_video_id = $1 AND NOT EXISTS (SELECT 1 FROM song_work WHERE song_video_id = $2)', [songVideoId, next]);
       await tx.query("UPDATE dance_inbox SET song_video_id = $2 WHERE song_video_id = $1 AND status = 'ready'", [songVideoId, next]);
     });
     return next;

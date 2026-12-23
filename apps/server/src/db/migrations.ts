@@ -684,6 +684,25 @@ export const MIGRATIONS: readonly Migration[] = [
       UPDATE dance_find_songs SET channel_title = 'TJ노래방' WHERE title ILIKE '%TJ노래방%';
     `,
   },
+  {
+    // D-144: the songs to work on, one after another. "name" is what the operator typed, never a YouTube title.
+    id: '038_song_work',
+    sql: `
+      CREATE TABLE IF NOT EXISTS song_work (
+        id bigserial PRIMARY KEY,
+        song_video_id text NOT NULL DEFAULT '',
+        name text NOT NULL DEFAULT '',
+        source_video_id text NOT NULL DEFAULT '',
+        priority smallint NOT NULL DEFAULT 2,
+        status text NOT NULL DEFAULT 'waiting',
+        reason text NOT NULL DEFAULT '',
+        searched_at timestamptz,
+        added_at timestamptz NOT NULL,
+        updated_at timestamptz NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS song_work_song_idx ON song_work (song_video_id);
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

@@ -494,6 +494,12 @@ export class SearchService {
     return status !== 'blocked' && status !== 'suspect';
   }
 
+  /** D-144 — what a video is by its title and channel: a karaoke backing, a music video, another one. */
+  async kindOf(video: RawVideo): Promise<Video['kind']> {
+    const { rules, profiles } = await this.config();
+    return toVideo(video, profileFor('KR', profiles), rules).kind;
+  }
+
   /** Matched songs with only the karaoke videos that play here; a song left without one is dropped. */
   async playableSongs<T extends { videos: Array<{ videoId: string; title: string; channelTitle: string }> }>(matches: readonly T[]): Promise<T[]> {
     const out: T[] = [];

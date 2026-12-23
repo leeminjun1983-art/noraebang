@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Badge, Button, EmptyState, Notice, Panel, Segmented } from '@gk/ui';
+import { LIST_BOX } from '@/components/Board';
 import { Facts, Loadable, SectionHeader, useAdminData } from '@/components/Loadable';
 import { adminApi } from '@/lib/api';
 import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
@@ -115,7 +116,7 @@ export function ErrorsSection() {
               <EmptyState icon="check" title={tx('기록된 오류가 없습니다', 'No errors recorded')} testId="errors-empty" />
             ) : (
               <Panel testId="errors-list">
-                <ul className="divide-y divide-line">
+                <ul className={`divide-y divide-line ${LIST_BOX}`}>
                   {entries.map((entry) => (
                     <li key={entry.id} className="p-3" data-testid="error-entry">
                       <div className="flex flex-wrap items-center gap-2">

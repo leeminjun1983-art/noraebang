@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Badge, Button, Notice, Panel } from '@gk/ui';
 import { summarizePlayTest, type PlayTestOutcome } from '@gk/youtube-player';
+import { LIST_BOX } from '@/components/Board';
 import { SectionHeader } from '@/components/Loadable';
 import { adminApi } from '@/lib/api';
 import { useAdminLang, useTx } from '@/lib/tx';
@@ -313,7 +314,7 @@ export function PlayTestSection() {
             </Panel>
 
             <Panel testId="playtest-table">
-              <div className="overflow-x-auto">
+              <div className={`overflow-x-auto ${LIST_BOX}`}>
                 <table className="w-full text-start text-sm">
                   <thead className="text-muted">
                     <tr className="border-b border-line">

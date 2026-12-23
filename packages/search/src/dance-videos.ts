@@ -31,6 +31,10 @@ export function partialTitle(title: string, song = ''): boolean {
 
 /** D-142: the title says that one person dances ("1인 안무", "solo ver."). The quick look still checks it. */
 const SINGLE = /(?<!\d)1\s*인|한\s*명|혼자|솔로\s*(?:안무|댄스|ver)|\bsolo\b/i;
+/** The title says that it is a dance. */
+export const isDanceTitle = (title: string): boolean => DANCE_MARKERS.test(title.normalize('NFKC'));
+/** The title says that somebody else dances the song. */
+export const coverTitle = (title: string): boolean => COVER.test(title.normalize('NFKC'));
 export function soloTitle(title: string): boolean {
   const text = title.normalize('NFKC');
   return SINGLE.test(text) && !GROUP.test(text);

@@ -139,6 +139,40 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     return { step, ...(await findList()) };
   });
 
+  // D-144: one song after another: what the operator put in, and the step the server can do.
+  const WorkParams = z.object({ id: z.coerce.number().int().positive() });
+  const board = async () => ({ work: await ctx.songWork.board() });
+  admin.get('/api/admin/dance/work', board);
+  admin.post('/api/admin/dance/work', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+    const { text, song } = parseInput(z.object({ text: z.string().trim().min(1).max(20_000), song: z.literal(true).optional() }), req.body);
+    // `song`: the video is the karaoke video of a listed song, whatever its title says.
+    const intake = await (song ? ctx.songWork.addSong(text) : ctx.songWork.add(text));
+    if (typeof intake === 'string') throw quotaRefusal(intake);
+    await ctx.settings.recordAudit(actor, 'dance.work_add', '', { after: intake });
+    return { intake, ...(await board()) };
+  });
+  admin.post('/api/admin/dance/work/step', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
+    const { id } = parseInput(z.object({ id: z.number().int().positive().optional() }), req.body);
+    const step = await ctx.songWork.step(id);
+    return { step, ...(await board()), ...(await findList()) };
+  });
+  admin.post('/api/admin/dance/work/:id/finish', async (req) => {
+    const item = await ctx.songWork.finish(parseInput(WorkParams, req.params).id);
+    if (!item) throw notFound('This song is not on the work list');
+    return { item, ...(await board()) };
+  });
+  admin.put('/api/admin/dance/work/:id', async (req) => {
+    const { id } = parseInput(WorkParams, req.params);
+    const { name, status } = parseInput(z.object({ name: z.string().trim().min(1).max(500).optional(), status: z.enum(['waiting', 'held']).optional() }), req.body);
+    const done = name ? await ctx.songWork.name(id, name) : status ? await ctx.songWork.change(id, status) : false;
+    if (!done) throw notFound('This song is not on the work list');
+    return board();
+  });
+  admin.delete('/api/admin/dance/work/:id', async (req) => {
+    if (!(await ctx.songWork.remove(parseInput(WorkParams, req.params).id))) throw notFound('This song is not on the work list');
+    return board();
+  });
+
   admin.put('/api/admin/dance/finds/songs/:songVideoId', async (req) => {
     const { songVideoId } = parseInput(SongParams, req.params);
     await ctx.danceFinds.addSong(songVideoId);

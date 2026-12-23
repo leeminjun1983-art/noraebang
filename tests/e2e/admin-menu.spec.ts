@@ -44,4 +44,35 @@ test.describe('side menu: karaoke videos, dance videos, dance motion', () => {
     await expect(page.getByTestId('dance-tab-done')).toHaveAttribute('aria-selected', 'true');
     expect(pageErrors).toEqual([]);
   });
+
+  test('a screen shows its state in cards; the pressed one opens, nothing typed is lost (D-144) [F-M14-07]', async ({ page, adminSession, pageErrors }) => {
+    await page.addInitScript(() => {
+      localStorage.setItem('gk.admin.lang', 'ko');
+      localStorage.setItem('gk.admin.board', localStorage.getItem('test.board') ?? 'one');
+    });
+    for (const [width, height] of [[1366, 768], [375, 812]] as const) {
+      await page.setViewportSize({ width, height });
+      await openAdmin(page, adminSession);
+      for (const [section, first] of [['search', 'status'], ['review', ''], ['lyrics', 'lyrics-list'], ['pronunciation', 'pron-suggestions'], ['rooms', 'rooms-now'], ['qa', 'qa-decision'], ['settings', 'features']] as const) {
+        await page.goto(`/admin/#/${section}`);
+        const board = page.getByTestId('board');
+        await expect(board).toBeVisible();
+        // One part open at a time.
+        await expect(board.locator('[data-testid^="board-panel-"]:visible')).toHaveCount(1);
+        if (first) await expect(page.getByTestId(`board-panel-${first}`)).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${section} at ${width}`).toBeLessThanOrEqual(0);
+        await page.screenshot({ path: `test-results/d144-${section}-${width}.png` });
+      }
+    }
+    await page.goto('/admin/#/search');
+    await page.getByTestId('board-card-preview').click();
+    await page.getByTestId('preview-query').fill('아리랑');
+    await page.getByTestId('board-card-playback').click();
+    await expect(page.getByTestId('preview-query')).toBeHidden();
+    await page.getByTestId('board-card-preview').click();
+    await expect(page.getByTestId('preview-query')).toHaveValue('아리랑');
+    await page.getByTestId('board-all').click();
+    await expect(page.locator('[data-testid^="board-panel-"]:visible')).toHaveCount(6);
+    expect(pageErrors).toEqual([]);
+  });
 });

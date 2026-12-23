@@ -70,7 +70,7 @@ export const minutes = (seconds: number | null): string => (seconds === null ? '
  * and shown (a few more tried when one does not match), and this many looked at for one dancer.
  * The rest are spare: a person can still choose them.
  */
-export const AUTO_PLAN = { solo: 2, other: 2, mv: 1, misses: 2, looks: 6 } as const;
+export const AUTO_PLAN = { solo: 3, other: 2, mv: 1, misses: 2, looks: 8 } as const;
 type Sort = 'solo' | 'other' | 'mv';
 const SORTS: readonly Sort[] = ['solo', 'other', 'mv'];
 const sortOf = (find: DanceFind): Sort => (find.kind === 'mv' ? 'mv' : oneDancer(find.look, find.checks) ? 'solo' : 'other');

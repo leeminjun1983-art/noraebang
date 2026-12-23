@@ -28,7 +28,8 @@ import { AliasService } from './services/aliases';
 import { ApiUsageService } from './services/api-usage';
 import { ErrorLogService } from './services/error-log';
 import { DanceService } from './services/dance';
-import { DanceFindsService } from './services/dance-finds';
+import { SongWorkService } from './services/song-work';
+import { DanceFindsService, FIND_AUTO_SONGS_PER_DAY } from './services/dance-finds';
 import { DanceInboxService } from './services/dance-inbox';
 import { LearnQueueService } from './services/dance-learn-queue';
 import { LearnedLibrary } from './services/dance-learned';
@@ -153,6 +154,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   const learned = new LearnedLibrary(db);
   const danceVideo = new DanceVideoService(db, search);
   const danceInbox = new DanceInboxService(db, search, learned, async () => parseAliasLines((await settings.get('dance.learn')).nameAliases), now);
+  const danceFinds = new DanceFindsService(db, search, danceVideo, now, (title, channelTitle) => danceInbox.playableSong(title, channelTitle));
   const ctx: ServerContext = {
     env,
     build,
@@ -195,7 +197,8 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     learnQueue: new LearnQueueService(db),
     danceInbox,
     danceVideo,
-    danceFinds: new DanceFindsService(db, search, danceVideo, now, (title, channelTitle) => danceInbox.playableSong(title, channelTitle)),
+    danceFinds,
+    songWork: new SongWorkService(db, search, danceInbox, danceFinds, danceVideo, FIND_AUTO_SONGS_PER_DAY, now),
   };
   await ctx.apiUsage.warmUp();
   // Expired search answers are removed at start and on a timer, not only while people search.

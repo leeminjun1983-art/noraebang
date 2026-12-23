@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { hearTiming, SongSound } from '../../apps/admin/src/lib/learn/align';
 import { motionBlock, motionItems } from '../../apps/admin/src/lib/learn/motion';
 import { AUTO_PLAN, inOrder, isUnfit, nextToLook, nextToTime, type DanceFind, type FindSong } from '../../apps/admin/src/lib/learn/finds';
+import { KIDS_DANCE_DRAFT, workLists, workSteps, type WorkItem } from '../../apps/admin/src/lib/learn/work';
 import type { LearnSession } from '../../apps/admin/src/lib/learn/session';
 import type { LearnAttempt, LearnedSummary } from '../../apps/admin/src/lib/learn/types';
 
@@ -121,14 +122,14 @@ describe('D-141 less to listen to', () => {
     expect(nextToTime({ ...silent, playable: true })).not.toBeNull();
   });
 
-  it('[F-M12-47] the quick look stops at two of one person or six looked at; groups by title are not looked at', () => {
+  it('[F-M12-47] the quick look stops at three of one person or eight looked at (D-144); groups by title are not looked at', () => {
     expect(nextToLook(songOf([{ mirrored: true }, { group: true }, {}]))?.danceVideoId).toBe('v2');
-    expect(nextToLook(songOf([{ look: '', checks: one }, { look: '', checks: one }, {}]))).toBeNull();
+    expect(nextToLook(songOf([{ look: '', checks: one }, { look: '', checks: one }, { look: '', checks: one }, {}]))).toBeNull();
     expect(nextToLook(songOf([...Array.from({ length: AUTO_PLAN.looks }, () => ({ look: 'not_solo' as const })), {}]))).toBeNull();
     expect(nextToLook(songOf([{ group: true }]))).toBeNull();
   });
 
-  it('[F-M12-47] a song with eleven dances has two of one person, two others and one music video timed; misses are given up', () => {
+  it('[F-M12-47] a song with eleven dances has three of one person, two others and one music video timed; misses are given up', () => {
     let now = songOf([...Array.from({ length: 7 }, () => ({ look: 'not_solo' as const })), ...Array.from({ length: 4 }, () => ({ look: '' as const, checks: one })), { kind: 'mv' as const }, { kind: 'mv' as const }]);
     const run = (sound: 'sure' | 'guess') => {
       const timed: string[] = [];
@@ -140,7 +141,7 @@ describe('D-141 less to listen to', () => {
       return timed;
     };
     const fresh = now;
-    expect(run('sure')).toEqual(['v7', 'v8', 'v0', 'v1', 'v11']);
+    expect(run('sure')).toEqual(['v7', 'v8', 'v9', 'v0', 'v1', 'v11']);
     now = fresh;
     expect(run('guess')).toEqual(['v7', 'v8', 'v0', 'v1', 'v11', 'v12']);
     // One that does not play is passed over, not asked for again and again.
@@ -167,5 +168,18 @@ describe('D-139 what the dance motion review lists', () => {
   it('[F-M12-48] not to be used without its start confirmed, or read too poorly', () => {
     const block = (id: string) => motionBlock(items.find((item) => item.find.danceVideoId === id)!);
     expect([block('toCheck'), block('untimed'), block('weak')]).toEqual([null, 'timing', 'score']);
+  });
+
+  it('[F-M12-47] the board shows one song now, what is on hold and what is done; its steps follow the videos (D-144)', () => {
+    const item = (id: number, change: Partial<WorkItem> = {}): WorkItem => ({ id, songVideoId: `song${id}`, name: '', sourceVideoId: '', priority: 2, status: 'waiting', reason: '', searched: false, done: false, ...change });
+    const lists = workLists({ items: [item(1, { status: 'held' }), item(2), item(3, { status: 'doing' }), item(4, { status: 'motion' }), item(5, { status: 'motion', done: true })], later: [] });
+    expect([lists.now?.id, ...[lists.waiting, lists.held, lists.motion, lists.done].map((list) => list.map((one) => one.id))]).toEqual([3, [2], [1], [4], [5]]);
+    const found: DanceFind = { danceVideoId: 'v', kind: 'dance', title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sound: '', verdict: '', byProgram: false, reasons: [], note: '', solo: null, look: null, checks: null };
+    const steps = (work: WorkItem, song: FindSong | null) => workSteps(work, song).map((step) => [step.id, step.done, step.count]);
+    expect(steps(item(1, { songVideoId: '' }), null).map((step) => step[1])).toEqual([false, false, false, false, false]);
+    expect(steps(item(1, { searched: true }), { songVideoId: 's', title: '', durationSec: 200, mvLooked: true, playable: true, finds: [{ ...found, verdict: 'use', solo: true }, found] })).toEqual([['karaoke', true, 0], ['videos', true, 2], ['timing', true, 1], ['solo', true, 1], ['motion', false, 0]]);
+    const draft = KIDS_DANCE_DRAFT.split('\n');
+    expect(new Set(draft).size).toBe(40);
+    expect(draft.every((line) => / - \S/.test(line))).toBe(true);
   });
 });

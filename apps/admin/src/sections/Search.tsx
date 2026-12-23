@@ -5,10 +5,12 @@ import type { KeywordProfile, SearchRules, TrustedChannel } from '@gk/search';
 import { formatDuration, type Video } from '@gk/shared-types';
 import { Badge, Button, EmptyState, Notice, Panel, Spinner } from '@gk/ui';
 import { FieldRow, NumberInput, SelectInput, TagListInput, TextInput } from '@/components/fields';
-import { Facts, Group, Loadable, SectionHeader, useAdminData } from '@/components/Loadable';
+import { Board, LIST_BOX } from '@/components/Board';
+import { Facts, Group, Loadable, SectionHeader, useAdminData, type Loaded } from '@/components/Loadable';
 import { SettingCard } from '@/components/SettingCard';
 import { adminApi } from '@/lib/api';
 import { formatDateTime, useAdminLang, useTx, type Tx } from '@/lib/tx';
+import { WorkPaste } from './dance/WorkPaste';
 
 /** Same shape as the server's SearchAdminStatus (apps/server/src/services/search.ts). */
 interface SearchStatus {
@@ -57,10 +59,9 @@ function stateBadge(status: SearchStatus, tx: Tx) {
 }
 
 /** Provider connection, today's quota use and the result cache. */
-function StatusPanel() {
+function StatusPanel({ state }: { state: Loaded<SearchStatus> }) {
   const tx = useTx();
   const { lang } = useAdminLang();
-  const state = useAdminData<SearchStatus>('/search/status');
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [cleared, setCleared] = useState<number | null>(null);
@@ -663,10 +664,9 @@ interface PlaybackView {
 }
 
 /** What the players of real visitors reported: which videos / channels played and which were refused. */
-function PlaybackPanel() {
+function PlaybackPanel({ state }: { state: Loaded<PlaybackView> }) {
   const tx = useTx();
   const { lang } = useAdminLang();
-  const state = useAdminData<PlaybackView>('/playback');
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -714,7 +714,7 @@ function PlaybackPanel() {
               ) : (
                 <>
                   {view.channels.length > 0 ? (
-                    <div className="overflow-x-auto">
+                    <div className={`overflow-x-auto ${LIST_BOX}`}>
                       <table className="w-full min-w-[28rem] text-sm" data-testid="playback-channels">
                         <thead>
                           <tr className="border-b border-line text-start text-muted">
@@ -739,7 +739,7 @@ function PlaybackPanel() {
                       </table>
                     </div>
                   ) : null}
-                  <div className="overflow-x-auto">
+                  <div className={`overflow-x-auto ${LIST_BOX}`}>
                     <table className="w-full min-w-[40rem] text-sm" data-testid="playback-videos">
                       <thead>
                         <tr className="border-b border-line text-muted">
@@ -826,9 +826,8 @@ interface TermsView {
 }
 
 /** Searches remembered for the suggestions shown while typing. */
-function TermsPanel() {
+function TermsPanel({ state }: { state: Loaded<TermsView> }) {
   const tx = useTx();
-  const state = useAdminData<TermsView>('/search/terms');
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -861,7 +860,7 @@ function TermsPanel() {
               </p>
               <Facts items={[{ label: tx('저장된 검색어', 'Stored searches'), value: view.total.toLocaleString(), testId: 'search-terms-total' }]} />
               {view.terms.length > 0 ? (
-                <ul className="flex flex-wrap gap-2" data-testid="search-terms-list">
+                <ul className={`flex flex-wrap gap-2 ${LIST_BOX}`} data-testid="search-terms-list">
                   {view.terms.map((term) => (
                     <li key={term.text} className="rounded-skin-md border border-line px-2 py-1 text-sm" data-testid="search-term" data-offered={term.offered ? 'true' : 'false'}>
                       <span dir="auto">{term.text}</span> <span className="tabular-nums text-muted">×{term.count}</span>
@@ -899,6 +898,10 @@ function TermsPanel() {
 
 export function SearchSection() {
   const tx = useTx();
+  const status = useAdminData<SearchStatus>('/search/status');
+  const playback = useAdminData<PlaybackView>('/playback');
+  const terms = useAdminData<TermsView>('/search/terms');
+  const refused = playback.data?.videos.filter((video) => video.status === 'blocked').length ?? 0;
   return (
     <div className="flex flex-col gap-4">
       <SectionHeader
@@ -908,12 +911,48 @@ export function SearchSection() {
           'Provider status, the ranking and exclusion rules of results, and the per-country search keywords. Saved changes apply from the next search.',
         )}
       />
-      <StatusPanel />
-      <SettingCard settingKey="search.rules">{({ draft, patch }) => <RulesForm draft={draft} patch={patch} />}</SettingCard>
-      <PreviewPanel />
-      <PlaybackPanel />
-      <TermsPanel />
-      <SettingCard settingKey="search.keywordProfiles">{({ draft, patch }) => <ProfilesForm profiles={draft.profiles} onChange={(profiles) => patch({ profiles })} />}</SettingCard>
+      <WorkPaste elsewhere />
+      <Board
+        cards={[
+          {
+            id: 'status',
+            title: tx('유튜브 검색 상태', 'YouTube search'),
+            value: status.data ? stateBadge(status.data, tx) : '—',
+            detail: status.data ? tx(`오늘 ${status.data.unitsToday.toLocaleString()} / ${status.data.dailyUnitBudget.toLocaleString()} 사용`, `${status.data.unitsToday.toLocaleString()} / ${status.data.dailyUnitBudget.toLocaleString()} used today`) : undefined,
+            content: <StatusPanel state={status} />,
+          },
+          {
+            id: 'playback',
+            title: tx('재생 결과 기록', 'Playback reports'),
+            value: playback.data ? tx(`${playback.data.videos.length}개`, `${playback.data.videos.length}`) : '—',
+            detail: tx(`재생 불가 ${refused}개`, `${refused} do not play`),
+            tone: refused > 0 ? 'warning' : undefined,
+            content: <PlaybackPanel state={playback} />,
+          },
+          {
+            id: 'terms',
+            title: tx('추천 검색어', 'Suggestions'),
+            value: terms.data ? tx(`${terms.data.total.toLocaleString()}개`, terms.data.total.toLocaleString()) : '—',
+            detail: tx('손님이 많이 찾은 말', 'What visitors search for'),
+            content: <TermsPanel state={terms} />,
+          },
+          {
+            id: 'rules',
+            title: tx('순서·제외 규칙', 'Order and exclusions'),
+            value: tx('설정', 'Settings'),
+            detail: tx('무엇이 먼저 나올지', 'What comes first'),
+            content: <SettingCard settingKey="search.rules">{({ draft, patch }) => <RulesForm draft={draft} patch={patch} />}</SettingCard>,
+          },
+          { id: 'preview', title: tx('순위 미리 보기', 'Ranking preview'), value: tx('해 보기', 'Try'), detail: tx('검색 결과 순서 확인', 'See the order of results'), content: <PreviewPanel /> },
+          {
+            id: 'profiles',
+            title: tx('국가별 키워드', 'Keywords by country'),
+            value: tx('설정', 'Settings'),
+            detail: tx('노래방·가사 영상 찾는 말', 'Words that find karaoke videos'),
+            content: <SettingCard settingKey="search.keywordProfiles">{({ draft, patch }) => <ProfilesForm profiles={draft.profiles} onChange={(profiles) => patch({ profiles })} />}</SettingCard>,
+          },
+        ]}
+      />
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Badge, Button, EmptyState, Notice, Panel, Switch } from '@gk/ui';
 import { ConfirmButton, NumberInput } from '@/components/fields';
 import { Facts, Group, Loadable, SectionHeader, useAdminData } from '@/components/Loadable';
+import { Board, LIST_BOX } from '@/components/Board';
 import { SettingCard } from '@/components/SettingCard';
 import { adminApi } from '@/lib/api';
 import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
@@ -76,6 +77,15 @@ export function RoomsSection() {
         </Notice>
       ) : null}
       <div className="flex flex-col gap-4">
+        <Board
+          cards={[
+            {
+              id: 'rooms-now',
+              title: tx('열려 있는 룸', 'Open rooms'),
+              value: state.data ? tx(`${state.data.total}개`, `${state.data.total}`) : '—',
+              detail: state.data ? (state.data.enabled ? tx(`연결된 기기 ${state.data.connections}대`, `${state.data.connections} devices`) : tx('룸 기능 꺼짐', 'Switched off')) : undefined,
+              tone: state.data?.enabled === false ? 'warning' : undefined,
+              content: (
         <Loadable state={state}>
           {({ total, connections, enabled, limits, rooms }) => (
             <>
@@ -118,7 +128,7 @@ export function RoomsSection() {
                   {total > rooms.length ? (
                     <p className="border-b border-line p-3 text-sm text-muted">{tx(`최근에 쓰인 ${rooms.length}개만 표시합니다 (전체 ${total}개).`, `Showing the ${rooms.length} most recently used of ${total}.`)}</p>
                   ) : null}
-                  <ul className="divide-y divide-line">
+                  <ul className={`divide-y divide-line ${LIST_BOX}`}>
                     {rooms.map((room) => (
                       <li key={room.id} className="flex flex-col gap-2 p-3" data-testid="admin-room" data-room={room.id}>
                         <div className="flex flex-wrap items-center gap-2">
@@ -158,6 +168,14 @@ export function RoomsSection() {
             </>
           )}
         </Loadable>
+              ),
+            },
+            {
+              id: 'rooms-config',
+              title: tx('룸 설정', 'Room settings'),
+              value: tx('설정', 'Settings'),
+              detail: tx('인원·시간·손님 조작', 'People, hours, guests'),
+              content: (
         <SettingCard settingKey="rooms.config">
           {({ draft, patch }) => (
             <div className="flex flex-col gap-4">
@@ -217,6 +235,10 @@ export function RoomsSection() {
             </div>
           )}
         </SettingCard>
+              ),
+            },
+          ]}
+        />
       </div>
     </div>
   );

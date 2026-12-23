@@ -184,6 +184,10 @@ export class DanceInboxService {
     return ids;
   }
 
+  idsOf(text: string): string[] {
+    return DanceInboxService.videoIds(text);
+  }
+
   /** D-129: the video's title said it is mirrored (kept after the title itself is cleared). */
   async mirrored(danceVideoId: string): Promise<boolean> {
     const rows = await this.db.query<{ mirrored: boolean }>('SELECT mirrored FROM dance_inbox WHERE dance_video_id = $1', [danceVideoId]);
@@ -234,7 +238,7 @@ export class DanceInboxService {
   }
 
   /** Registers a channel and puts its newest videos (at most 200) in the inbox. */
-  async addChannel(channelId: string): Promise<{ channel: DanceChannel; intake: InboxIntake } | 'budget' | 'not_configured' | 'paused' | 'not_found'> {
+  async addChannel(channelId: string, { search = true } = {}): Promise<{ channel: DanceChannel; intake: InboxIntake } | 'budget' | 'not_configured' | 'paused' | 'not_found'> {
     if (!CHANNEL_ID.test(channelId)) throw invalid('VALIDATION_ERROR', 'invalid channel id');
     const read = await this.readChannel(channelId, CHANNEL_FIRST_READ);
     if (typeof read === 'string') return read;
@@ -244,7 +248,7 @@ export class DanceInboxService {
        ON CONFLICT (channel_id) DO UPDATE SET title = EXCLUDED.title, checked_at = EXCLUDED.checked_at, last_error = ''`,
       [channelId, read.title.slice(0, 200), new Date(this.now()).toISOString()],
     );
-    const intake = await this.intakeNew(read.videos, channelId);
+    const intake = await this.intakeNew(read.videos, channelId, search);
     const channel = (await this.channels()).find((item) => item.channelId === channelId)!;
     return { channel, intake };
   }
@@ -331,7 +335,14 @@ export class DanceInboxService {
     const info = parseSongInfo(title, channelTitle);
     const name = [info.artist, info.songTitle].filter(Boolean).join(' - ');
     if (!info.songTitle) return null;
-    const answer = await this.matchSong(name, await this.aliases(), { searches: 1 });
+    return this.songOf(name);
+  }
+
+  /** D-144 — the karaoke video of the song a title or a name ("singer - song") tells; `busy`: it could not be searched for now. */
+  async songOf(name: string): Promise<string | 'busy' | null> {
+    const aliases = await this.aliases();
+    if (danceTitleWords(name, aliases).length === 0) return null;
+    const answer = await this.matchSong(name, aliases, { searches: 1 });
     return answer.song ?? (answer.searched ? null : 'busy');
   }
 
@@ -552,19 +563,19 @@ export class DanceInboxService {
     return { title: answer.value.channelTitle, videos: answer.value.videos };
   }
 
-  private async intakeNew(videos: readonly RawVideo[], channelId: string): Promise<InboxIntake> {
+  private async intakeNew(videos: readonly RawVideo[], channelId: string, search = true): Promise<InboxIntake> {
     const known = await this.knownIds(videos.map((video) => video.videoId));
     const fresh = videos.filter((video) => !known.has(video.videoId));
     const intake: InboxIntake = { added: 0, ready: 0, noSong: 0, skipped: 0, known: videos.length - fresh.length, missing: 0 };
-    await this.intake(fresh, 'channel', channelId, intake);
+    await this.intake(fresh, 'channel', channelId, intake, search);
     return intake;
   }
 
-  /** Left out, matched to its song, or waiting for the operator to name it. */
-  private async intake(videos: readonly RawVideo[], source: InboxSource, channelId: string, intake: InboxIntake): Promise<void> {
+  /** Left out, matched to its song, or waiting for the operator to name it (without `search`: the hourly round searches for it). */
+  private async intake(videos: readonly RawVideo[], source: InboxSource, channelId: string, intake: InboxIntake, search = true): Promise<void> {
     const aliases = await this.aliases();
     const at = new Date(this.now()).toISOString();
-    const budget = await this.searchBudget();
+    const budget = search ? await this.searchBudget() : { searches: 0 };
     const ids = videos.map((video) => video.videoId);
     const known = new Set((ids.length > 0 ? await this.db.query<{ id: string }>('SELECT dance_video_id AS id FROM dance_inbox WHERE dance_video_id = ANY($1::text[])', [ids]) : []).map((row) => row.id));
     for (const video of videos) {

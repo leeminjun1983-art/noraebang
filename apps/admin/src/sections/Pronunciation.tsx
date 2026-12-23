@@ -17,6 +17,7 @@ import { isAppError } from '@gk/shared-types';
 import { Badge, Button, EmptyState, Notice, Panel, Segmented, Spinner, Switch } from '@gk/ui';
 import { ConfirmButton, SelectInput, TextInput } from '@/components/fields';
 import { Facts, Group, Loadable, SectionHeader, useAdminData } from '@/components/Loadable';
+import { Board } from '@/components/Board';
 import { SettingCard } from '@/components/SettingCard';
 import { adminApi } from '@/lib/api';
 import { formatDateTime, useAdminLang, useTx, type Tx } from '@/lib/tx';
@@ -860,18 +861,37 @@ export function PronunciationSection() {
           'Shows the words of a song in a script the singer can read, written as they sound. This is not translation.',
         )}
       />
-      <Loadable state={status}>{(data) => <StatusPanel status={data} reload={status.reload} />}</Loadable>
-      <SettingsCard />
-      <PreviewPanel />
-      <Loadable state={overrides}>
-        {(data) => (
-          <>
-            <WordCorrections overrides={data.overrides} onChanged={changed} />
-            <LineCorrections overrides={data.overrides} songs={songs} onChanged={changed} />
-          </>
-        )}
-      </Loadable>
-      <SuggestionsPanel songs={songsById} onChanged={changed} />
+      <Board
+        cards={[
+          {
+            id: 'pron-suggestions',
+            title: tx('손님의 수정 제안', 'Suggestions'),
+            value: status.data ? tx(`대기 ${status.data.pendingSuggestions}건`, `${status.data.pendingSuggestions} waiting`) : '—',
+            tone: status.data?.pendingSuggestions ? 'warning' : undefined,
+            content: <SuggestionsPanel songs={songsById} onChanged={changed} />,
+          },
+          {
+            id: 'pron-words',
+            title: tx('단어 수정', 'Word corrections'),
+            value: status.data ? tx(`${status.data.wordCorrections}개`, `${status.data.wordCorrections}`) : '—',
+            content: <Loadable state={overrides}>{(data) => <WordCorrections overrides={data.overrides} onChanged={changed} />}</Loadable>,
+          },
+          {
+            id: 'pron-lines',
+            title: tx('줄 수정', 'Line corrections'),
+            value: status.data ? tx(`${status.data.lineCorrections}개`, `${status.data.lineCorrections}`) : '—',
+            content: <Loadable state={overrides}>{(data) => <LineCorrections overrides={data.overrides} songs={songs} onChanged={changed} />}</Loadable>,
+          },
+          { id: 'pron-preview', title: tx('변환해 보기', 'Try a text'), value: tx('해 보기', 'Try'), content: <PreviewPanel /> },
+          {
+            id: 'pron-status',
+            title: tx('변환기 상태', 'Converters'),
+            value: status.data ? tx(`${status.data.adapters.filter((adapter) => adapter.enabled).length}/${status.data.adapters.length} 켜짐`, `${status.data.adapters.filter((adapter) => adapter.enabled).length}/${status.data.adapters.length} on`) : '—',
+            content: <Loadable state={status}>{(data) => <StatusPanel status={data} reload={status.reload} />}</Loadable>,
+          },
+          { id: 'pron-config', title: tx('발음 설정', 'Settings'), value: tx('설정', 'Settings'), content: <SettingsCard /> },
+        ]}
+      />
     </div>
   );
 }

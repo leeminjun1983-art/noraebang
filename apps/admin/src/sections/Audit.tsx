@@ -1,6 +1,7 @@
 'use client';
 
 import { Button, EmptyState, Panel } from '@gk/ui';
+import { LIST_BOX } from '@/components/Board';
 import { Loadable, SectionHeader, useAdminData } from '@/components/Loadable';
 import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
 
@@ -61,7 +62,7 @@ export function AuditSection() {
             <EmptyState icon="history" title={tx('아직 기록이 없습니다', 'No records yet')} testId="audit-empty" />
           ) : (
             <Panel testId="audit-list">
-              <ul className="divide-y divide-line">
+              <ul className={`divide-y divide-line ${LIST_BOX}`}>
                 {entries.map((entry) => {
                   const label = ACTION_LABELS[entry.action];
                   const hasValues = entry.before !== null || entry.after !== null;

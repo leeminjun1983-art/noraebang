@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { GATE_REASON_LABELS, QA_STATUSES, QA_STATUS_LABELS, summarizeModules, type EvaluatedItem, type QaReport, type QaStatus } from '@gk/quality-check';
 import { Badge, Button, Notice, Panel, Segmented, cn } from '@gk/ui';
+import { Board } from '@/components/Board';
 import { Facts, Loadable, SectionHeader, useAdminData } from '@/components/Loadable';
 import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
 
@@ -125,6 +126,16 @@ function QaBody({ payload, filter, setFilter, open, setOpen, allBlockers, setAll
         </Notice>
       ) : null}
 
+      <Board
+        cards={[
+          {
+            id: 'qa-decision',
+            title: tx('배포 판정', 'Decision'),
+            value: report.gate.ok ? tx('배포 가능', 'Allowed') : tx('배포 차단', 'Blocked'),
+            detail: tx(`막는 이유 ${report.gate.blockers.length}건`, `${report.gate.blockers.length} reasons`),
+            tone: report.gate.ok ? 'success' : 'danger',
+            content: (
+              <>
       <div className="grid gap-4 xl:grid-cols-2">
         <Panel title={tx('배포 판정', 'Deploy decision')} testId="qa-gate">
           <div className="p-4">
@@ -207,6 +218,17 @@ function QaBody({ payload, filter, setFilter, open, setOpen, allBlockers, setAll
         </Panel>
       ) : null}
 
+              </>
+            ),
+          },
+          {
+            id: 'qa-features',
+            title: tx('모듈별 기능', 'Features'),
+            value: tx(`통과 ${report.counts.pass}`, `${report.counts.pass} passed`),
+            detail: tx(`실패 ${report.counts.fail}`, `${report.counts.fail} failed`),
+            tone: report.counts.fail > 0 ? 'danger' : undefined,
+            content: (
+              <>
       <Panel
         title={tx('모듈별 기능 현황', 'Features by module')}
         testId="qa-modules"
@@ -265,10 +287,29 @@ function QaBody({ payload, filter, setFilter, open, setOpen, allBlockers, setAll
         </ul>
       </Panel>
 
+              </>
+            ),
+          },
+          {
+            id: 'qa-use',
+            title: tx('사용자 시나리오', 'Scenarios'),
+            value: tx(`${byKind('scenario').length}개`, `${byKind('scenario').length}`),
+            content: (
+              <>
       <Panel title={tx('사용자 시나리오 (작업지시서 19.3)', 'User scenarios (work order §19.3)')} testId="qa-scenarios">
         <ItemList items={byKind('scenario')} />
       </Panel>
 
+              </>
+            ),
+          },
+          {
+            id: 'qa-hand',
+            title: tx('직접 확인할 것', 'To check by hand'),
+            value: tx(`${byKind('external').length + byKind('device').length}개`, `${byKind('external').length + byKind('device').length}`),
+            detail: tx('외부 서비스·실기기', 'Services, real devices'),
+            content: (
+              <>
       <Panel title={tx('외부 서비스 설정이 필요한 항목', 'Items that need an external service')} testId="qa-external">
         <p className="px-4 pt-3 text-sm text-muted">
           {tx('외부 계정이나 계약이 있어야 확인할 수 있는 항목입니다. 준비되기 전에는 완료로 표시하지 않습니다.', 'These can only be verified with an external account or contract and are not shown as complete before that.')}
@@ -283,6 +324,15 @@ function QaBody({ payload, filter, setFilter, open, setOpen, allBlockers, setAll
         <ItemList items={byKind('device')} />
       </Panel>
 
+              </>
+            ),
+          },
+          {
+            id: 'qa-runs',
+            title: tx('실행 단계', 'Run steps'),
+            value: tx(`${report.steps.length}단계`, `${report.steps.length}`),
+            content: (
+              <>
       {report.steps.length > 0 ? (
         <Panel title={tx('실행 단계', 'Run steps')} testId="qa-steps">
           <ul className="divide-y divide-line">
@@ -306,6 +356,11 @@ function QaBody({ payload, filter, setFilter, open, setOpen, allBlockers, setAll
           </p>
         </Panel>
       ) : null}
+              </>
+            ),
+          },
+        ]}
+      />
     </div>
   );
 }

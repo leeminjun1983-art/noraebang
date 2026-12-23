@@ -64,12 +64,25 @@ export function Loadable<T>({ state, children }: { state: Loaded<T>; children: (
   );
 }
 
+/** Longer explanations are folded, so that the state of things is what is seen first (D-144). */
+const SHORT_TEXT = 70;
+export function Help({ children, testId }: { children: ReactNode; testId?: string }) {
+  const tx = useTx();
+  return (
+    <details className="mt-1 max-w-3xl text-sm text-muted" data-testid={testId}>
+      <summary className="gk-focusable inline-flex min-h-11 cursor-pointer items-center rounded underline">{tx('도움말', 'Help')}</summary>
+      {children}
+    </details>
+  );
+}
+
 export function SectionHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return (
     <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
         <h1 className="font-display text-2xl font-bold">{title}</h1>
-        {description ? <p className="mt-1 max-w-3xl text-sm text-muted">{description}</p> : null}
+        {description && description.length <= SHORT_TEXT ? <p className="mt-1 max-w-3xl text-sm text-muted">{description}</p> : null}
+        {description && description.length > SHORT_TEXT ? <Help>{description}</Help> : null}
       </div>
       {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
     </div>

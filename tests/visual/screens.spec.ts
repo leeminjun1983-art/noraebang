@@ -394,7 +394,8 @@ for (const viewport of ['phone', 'tablet', 'pc'] as ViewportName[]) {
           await page.goto(`/admin/#/${section}`);
           await expect(page.getByTestId(`admin-section-${section}`)).toBeVisible();
           // Wait for the section's data instead of auditing a spinner.
-          await expect(page.getByTestId(`admin-section-${section}`).getByRole('status')).toHaveCount(0);
+          // (the earlier dance screen has lines that always say what the scan does)
+          await expect(page.getByTestId(`admin-section-${section}`).locator('[role="status"]:not([data-testid="scan-status"], [data-testid="learn-auto-status"])')).toHaveCount(0);
           await captureScreen(page, testInfo, viewport, `admin-${section}.${lang}`);
           for (const problem of await auditLayout(page, { touch })) problems.push(`[${section} · ${lang}] ${problem.kind}: ${problem.detail}`);
         }

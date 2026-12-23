@@ -8,13 +8,16 @@ import { isVideoRefused } from '@gk/youtube-player';
 import { ConfirmButton } from '@/components/fields';
 import { adminApi } from '@/lib/api';
 import { hearTiming, SongSound } from '@/lib/learn/align';
-import { inOrder, isOpen, isUnfit, minutes, nextOpen, nextToLook, nextToTime, type DanceFind, type FindAutoStep, type FindIntake, type FindSong } from '@/lib/learn/finds';
+import { inOrder, isOpen, isUnfit, minutes, nextOpen, nextToLook, nextToTime, type DanceFind, type FindIntake, type FindSong } from '@/lib/learn/finds';
+import { workLists, type WorkBoard, type WorkItem, type WorkStep } from '@/lib/learn/work';
 import { LearnSession } from '@/lib/learn/session';
 import type { SongMatch } from '@/lib/learn/types';
 import { useAdminLang, useTx, type Tx } from '@/lib/tx';
 import { ChecksTable } from './dance/ChecksTable';
 import { PairPlayer } from './dance/PairPlayer';
 import { youtubeUrl } from './dance/VideoBox';
+import { HELD, WorkBoardView } from './dance/WorkBoardView';
+import { WorkPaste } from './dance/WorkPaste';
 
 type Message = { tone: 'info' | 'success' | 'warning' | 'danger'; text: string };
 type Kind = DanceFind['kind'];
@@ -90,6 +93,11 @@ export function DanceMatchSection() {
     showSongs(next);
   };
   const [loadError, setLoadError] = useState<unknown>(null);
+  /** D-144: the songs worked on one after another, and which of the two views is open. */
+  const [work, setWork] = useState<WorkBoard | null>(null);
+  const [view, setView] = useState<'work' | 'check'>('work');
+  const chain = useRef(false);
+  const [chained, setChained] = useState(false);
   const [songId, setSongId] = useState<string | null>(null);
   const [videoId, setVideoId] = useState<string | null>(null);
   const [kind, setKind] = useState<Kind>('dance');
@@ -128,6 +136,7 @@ export function DanceMatchSection() {
         showSongs([]);
         setLoadError(error);
       });
+    adminApi<{ work: WorkBoard }>('/dance/work').then((answer) => setWork(answer.work), setLoadError);
     return () => {
       on.current = false;
       session.current?.dispose();
@@ -142,6 +151,9 @@ export function DanceMatchSection() {
   const hasDance = (item: FindSong) => item.finds.some((entry) => !isUnfit(entry));
   // D-143: nothing can be timed to a karaoke video that does not play here: those are kept apart.
   const listed = found.filter((item) => item.playable && hasDance(item));
+  // D-144: once there is a work list, the songs that are not on it are folded.
+  const inWork = (item: FindSong) => !work?.items.length || work.items.some((entry) => entry.songVideoId === item.songVideoId);
+  const older = listed.filter((item) => !inWork(item));
   const without = found.filter((item) => item.playable && !hasDance(item));
   const silent = found.filter((item) => !item.playable);
   const song = all.find((item) => item.songVideoId === songId) ?? all.find((item) => item.playable && item.finds.some(isOpen)) ?? all.find((item) => item.playable && hasDance(item)) ?? all[0] ?? null;
@@ -278,26 +290,6 @@ export function DanceMatchSection() {
     session.current?.stop(false);
   };
 
-  /** Song after song, until the day's songs are used up. */
-  const findStep = async (): Promise<{ text: string }> => {
-    let songsDone = 0;
-    let added = 0;
-    let apart = 0;
-    let state: FindAutoStep['state'] = 'more';
-    while (on.current && state === 'more') {
-      const answer = await adminApi<{ step: FindAutoStep; songs: FindSong[] }>('/dance/finds/auto', { method: 'POST', body: {} });
-      setSongs(answer.songs);
-      state = answer.step.state;
-      added += answer.step.added;
-      apart += answer.step.unfit;
-      if (answer.step.songVideoId) songsDone += 1;
-      const name = answer.songs.find((item) => item.songVideoId === answer.step.songVideoId)?.title ?? '';
-      setRunning({ kind: 'find', text: tx(`1단계 영상 찾는 중 · 노래 ${songsDone}곡 · 영상 ${added}개 ${name ? `· ${name}` : ''}`, `Step 1, looking · ${songsDone} songs · ${added} videos ${name ? `· ${name}` : ''}`) });
-    }
-    const more = state === 'busy' ? tx(' 오늘 찾을 수 있는 만큼 다 찾았습니다. 매일 오후 5시(여름에는 4시)가 지나면 이어서 할 수 있습니다.', " Today's songs are done; carry on after midnight Pacific time.") : '';
-    return { text: tx(`새 영상 ${added - apart}개를 찾았습니다.`, `${added - apart} new videos found.`) + more };
-  };
-
   /** Shares this tab (asked on the operator's press). */
   const shareTab = async (): Promise<Message | null> =>
     tool().shared || (await tool().share()) ? null : { tone: 'warning', text: tx('화면 공유가 허락되지 않았습니다. 다시 눌러 공유 창에서 "이 탭"을 골라 주세요.', 'Sharing was not allowed. Press again and pick "this tab".') };
@@ -384,18 +376,52 @@ export function DanceMatchSection() {
     return { tone: sure > 0 ? 'success' : 'info', text: tx(`노래 ${done}곡을 마쳤습니다. 영상 ${looked}개를 훑어보고 ${sure}개의 시간을 맞춰 손님에게 보이게 했고, 혼자 추는 ${sent}개를 댄스모션검수로 보냈습니다.`, `${done} songs done: ${looked} videos looked at, ${sure} timed and shown to visitors, ${sent} of one person sent to the motion review.`) };
   };
 
-  /** One press: find, look, time and show, send on. The tab is shared first, while the press still counts. */
-  const autoAll = () =>
-    run('find', tx('시작하는 중', 'Starting'), async () => {
+  /** D-144 — one song from its links or name to the motion review; with "chain" the next ones after it. */
+  const workOn = (first?: number) =>
+    run('find', tx('다음 곡을 준비하는 중', 'Getting the next song ready'), async () => {
       const refused = await shareTab();
-      const answer = await findStep();
-      if (refused) return { tone: 'warning', text: `${answer.text} ${refused.text}` };
-      if (!on.current) return { tone: 'info', text: answer.text };
-      const ids = latest.current.filter(hasWork).map((item) => item.songVideoId);
-      if (ids.length === 0) return { tone: 'success', text: answer.text };
-      const worked = await songsStep(ids);
-      return { tone: worked.tone, text: `${answer.text} ${worked.text}` };
+      if (refused) return refused;
+      let said: Message | null = null;
+      let id = first;
+      let retried = false;
+      while (on.current) {
+        setRunning({ kind: 'find', text: tx('1단계 노래방 영상과 안무 영상을 찾는 중', 'Step 1, looking for the karaoke and dance videos') });
+        const answer = await adminApi<{ step: WorkStep; work: WorkBoard; songs: FindSong[] }>('/dance/work/step', { method: 'POST', body: id ? { id } : {} });
+        id = undefined;
+        setSongs(answer.songs);
+        setWork(answer.work);
+        const { item, state } = answer.step;
+        if (state === 'busy') return { tone: 'warning', text: tx('오늘 유튜브에서 찾을 수 있는 만큼 다 찾았습니다. 오후 5시(여름에는 4시)가 지나 이어서 해 주세요.', "Today's YouTube searches are used up; go on after midnight Pacific time.") };
+        if (!item) return said ?? { tone: 'info', text: tx('작업할 곡이 없습니다.', 'No song to work on.') };
+        const name = item.name || item.songVideoId || item.sourceVideoId;
+        // What cannot be worked on is put on hold and the next song is taken up.
+        if (state === 'held') {
+          said = { tone: 'warning', text: `"${name}" ${tx('보류', 'on hold')}: ${tx(...HELD[item.reason])}` };
+          continue;
+        }
+        setView('check');
+        open(item.songVideoId);
+        const worked = await songsStep([item.songVideoId]);
+        if (!on.current || worked.tone === 'warning' || worked.tone === 'danger') return worked;
+        if (!retried && latest.current.find((entry) => entry.songVideoId === item.songVideoId)?.playable === false) {
+          // Its karaoke video was refused while timing: once more with another one.
+          retried = true;
+          id = item.id;
+          continue;
+        }
+        retried = false;
+        const end = await adminApi<{ item: WorkItem; work: WorkBoard }>(`/dance/work/${item.id}/finish`, { method: 'POST', body: {} });
+        setWork(end.work);
+        said =
+          end.item.status === 'motion'
+            ? { tone: 'success', text: tx(`"${name}" 여기까지 끝났습니다. 다음은 왼쪽 메뉴 "댄스모션검수"에서 동작을 읽을 차례입니다.`, `"${name}" is done here. Next, its moves are read under "Dance motion review".`) }
+            : { tone: 'warning', text: `"${name}" ${tx('보류', 'on hold')}: ${tx(...HELD[end.item.reason])}` };
+        if (!chain.current) return said;
+      }
+      return said;
     });
+  const changeWork = (id: number, change: { name?: string; status?: 'waiting' | 'held' } | null) =>
+    void act(async () => setWork((await adminApi<{ work: WorkBoard }>(`/dance/work/${id}`, change ? { method: 'PUT', body: change } : { method: 'DELETE' })).work));
   const autoSongs = (tasks: FindSong[]) => run('look', tx('시작하는 중', 'Starting'), async () => (await shareTab()) ?? (await songsStep(tasks.map((item) => item.songVideoId))));
   /** One video, on the operator's press. */
   const autoTime = (task: Task) =>
@@ -430,6 +456,9 @@ export function DanceMatchSection() {
       setDropping(false);
       if (change.verdict === 'use') setMessage({ tone: 'success', text: tx('확인했습니다. 이제 손님이 이 노래에서 이 영상을 고를 수 있습니다.', 'Done: visitors can now choose this video beside the song.') });
       if (change.solo) setMessage({ tone: 'success', text: tx('댄스모션검수로 보냈습니다. 왼쪽 메뉴 "댄스모션검수"에서 동작을 읽습니다.', 'Sent on: its moves are read in "Dance motion review".') });
+      // A song on hold goes on by itself once a dance of one person is confirmed.
+      const held = change.verdict === 'use' || change.solo ? work?.items.find((item) => item.songVideoId === song.songVideoId && item.status === 'held') : undefined;
+      if (held) setWork((await adminApi<{ work: WorkBoard }>(`/dance/work/${held.id}/finish`, { method: 'POST', body: {} })).work);
       const next = change.verdict ? nextOpen(ofKind, target.danceVideoId) : null;
       if (next) setVideoId(next);
     });
@@ -518,18 +547,36 @@ export function DanceMatchSection() {
     <div className="flex flex-col gap-3" data-testid="dance-match">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-display text-xl font-bold">{tx('안무영상검수', 'Dance video review')}</h2>
-        <p className="min-w-60 flex-1 text-sm text-muted">{tx('안무 영상과 뮤직비디오를 찾아 노래와 시간을 맞춥니다. 확실한 것은 자동으로 보입니다.', 'Finds dance and music videos and times them to the song. The sure ones are shown by themselves.')}</p>
+        <div className="flex gap-2" role="group" aria-label={tx('보기', 'View')}>
+          {([
+            ['work', tx('한 곡씩 작업', 'One song at a time')],
+            ['check', tx('영상 확인', 'Videos')],
+          ] as const).map(([id, label]) => (
+            <Button key={id} size="sm" variant={view === id ? 'primary' : 'secondary'} aria-pressed={view === id} disabled={running !== null} onClick={() => setView(id)} data-testid={`match-view-${id}`}>
+              {label}
+            </Button>
+          ))}
+        </div>
+        <span className="flex-1" />
         {running ? (
           <Button variant="secondary" onClick={stop} data-testid="match-stop">
             {tx('■ 멈추기', '■ Stop')}
           </Button>
         ) : (
           <>
-            <Button variant="primary" disabled={locked} onClick={() => void autoAll()} data-testid="match-auto">
-              {tx('자동으로 찾고 시간 맞추기', 'Find and time by itself')}
+            <Button
+              variant="ghost"
+              pressed={chained}
+              onClick={() => {
+                chain.current = !chained;
+                setChained(!chained);
+              }}
+              data-testid="work-chain"
+            >
+              {chained ? tx('✓ 다음 곡도 이어서', '✓ Go on with the next song') : tx('다음 곡도 이어서', 'Go on with the next song')}
             </Button>
-            <Button variant="secondary" disabled={locked || waiting.length === 0} onClick={() => void autoSongs(waiting)} data-testid="match-auto-time">
-              {tx(`찾은 것만 맞추기 (${waiting.length}곡)`, `Only what was found (${waiting.length})`)}
+            <Button variant="primary" disabled={locked || !work || (!workLists(work).now && work.later.length === 0)} onClick={() => void workOn()} data-testid="work-start">
+              {work && workLists(work).now?.status === 'doing' ? tx('이 곡 이어서 작업', 'Go on with this song') : tx('작업 시작', 'Start')}
             </Button>
           </>
         )}
@@ -547,7 +594,28 @@ export function DanceMatchSection() {
       ) : null}
       {loadError ? <Notice tone="danger">{failure(tx, loadError)}</Notice> : null}
 
-      <div className="grid items-start gap-3 lg:grid-cols-[12rem_minmax(0,1fr)]">
+      {view === 'work' ? (
+        <>
+          <WorkPaste onAdded={setWork} disabled={locked} />
+          {work ? (
+            <WorkBoardView
+              work={work}
+              songs={all}
+              locked={locked}
+              onWork={(id) => void workOn(id)}
+              onOpen={(id) => {
+                open(id);
+                setView('check');
+              }}
+              onChange={changeWork}
+            />
+          ) : loadError ? null : (
+            <p className="text-muted">{tx('불러오는 중…', 'Loading…')}</p>
+          )}
+        </>
+      ) : null}
+
+      <div className={cn('grid items-start gap-3 lg:grid-cols-[12rem_minmax(0,1fr)]', view === 'work' && 'hidden')}>
         <section className={cn(box, 'flex flex-col gap-2')} aria-label={tx('노래', 'Songs')}>
           <form
             className="flex flex-col gap-2"
@@ -582,8 +650,14 @@ export function DanceMatchSection() {
             {tx(`노래 ${all.length}곡 · 손님에게 보이는 영상 ${shown.length}개`, `${all.length} songs · ${shown.length} videos shown`)}
           </p>
           <ul className="flex max-h-[30rem] flex-col gap-1 overflow-y-auto">
-            {listed.map(songRow)}
+            {listed.filter(inWork).map(songRow)}
           </ul>
+          {older.length > 0 ? (
+            <details data-testid="match-older" data-count={older.length} open={song !== null && older.includes(song) ? true : undefined}>
+              <summary className="gk-focusable cursor-pointer text-sm text-muted">{tx(`작업 목록에 없는 예전 노래 ${older.length}곡`, `${older.length} earlier songs, not on the work list`)}</summary>
+              <ul className="flex max-h-60 flex-col gap-1 overflow-y-auto pt-1">{older.map(songRow)}</ul>
+            </details>
+          ) : null}
           {without.length > 0 ? (
             <details data-testid="match-without" data-count={without.length} open={song !== null && without.includes(song) ? true : undefined}>
               <summary className="gk-focusable cursor-pointer text-sm text-muted">{tx(`안무 영상을 못 찾은 노래 ${without.length}곡`, `${without.length} songs without a dance video`)}</summary>
@@ -596,13 +670,16 @@ export function DanceMatchSection() {
               <ul className="flex max-h-60 flex-col gap-1 overflow-y-auto pt-1">{silent.map(songRow)}</ul>
             </details>
           ) : null}
+          <Button size="sm" variant="ghost" disabled={locked || waiting.length === 0} onClick={() => void autoSongs(waiting)} data-testid="match-auto-time">
+            {tx(`찾아 둔 ${waiting.length}곡 한꺼번에 맞추기`, `Time all ${waiting.length} found songs`)}
+          </Button>
         </section>
 
         <section className="flex min-w-0 flex-col gap-3" aria-label={tx('안무 영상 확인', 'Check dance videos')} data-testid="match-main">
           {songs === null ? <p className="text-muted">{tx('불러오는 중…', 'Loading…')}</p> : null}
           {songs && !song && !loadError ? (
             <p className={cn(box, 'py-10 text-center text-muted')} data-testid="match-empty">
-              {tx('위의 "자동으로 찾고 시간 맞추기"를 누르세요. 노래마다 안무 영상과 뮤직비디오를 찾아 시간을 맞춥니다.', 'Press "Find and time by itself" above: dance and music videos are found and timed for each song.')}
+              {tx('아직 노래가 없습니다. "한 곡씩 작업"에서 링크나 곡명을 넣고 "작업 시작"을 누르세요.', 'No songs yet. Under "One song at a time" put in links or names and press "Start".')}
             </p>
           ) : null}
           {song ? (
@@ -753,6 +830,11 @@ export function DanceMatchSection() {
                 <Button variant="secondary" disabled={locked} onClick={() => void act(() => search(song.songVideoId))} data-testid="match-search">
                   {tx('이 노래 다시 찾기', 'Look again for this song')}
                 </Button>
+                {work && !work.items.some((item) => item.songVideoId === song.songVideoId) ? (
+                  <Button variant="secondary" disabled={locked} onClick={() => void act(async () => setWork((await adminApi<{ work: WorkBoard }>('/dance/work', { method: 'POST', body: { text: song.songVideoId, song: true } })).work))} data-testid="match-to-work">
+                    {tx('이 곡 1순위로 작업', 'Work on this song first')}
+                  </Button>
+                ) : null}
                 <ConfirmButton
                   key={song.songVideoId}
                   label={tx('노래 숨기기', 'Hide this song')}

@@ -4,8 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge, Button, EmptyState, Notice, Panel, Spinner } from '@gk/ui';
 import type { PlayTestOutcome } from '@gk/youtube-player';
 import { ConfirmButton, NumberInput } from '@/components/fields';
+import { Board, LIST_BOX } from '@/components/Board';
 import { SettingCard } from '@/components/SettingCard';
-import { Loadable, SectionHeader, useAdminData } from '@/components/Loadable';
+import { Help, Loadable, SectionHeader, useAdminData } from '@/components/Loadable';
 import { adminApi } from '@/lib/api';
 import { nextBatch } from '@/lib/review-batch';
 import { formatDateTime, useAdminLang, useTx, type AdminLang } from '@/lib/tx';
@@ -203,17 +204,6 @@ export function ReviewSection() {
           </Button>
         }
       />
-      <p className="-mt-2 mb-4 text-sm text-muted" data-testid="review-run-cost">
-        {tx(
-          '"지금 새 영상 가져오기"를 누를 때마다 YouTube 사용량이 듭니다: 채널당 약 3단위, 등록된 영상 다시 확인에 최대 약 20단위, 그리고 최신 5,000곡을 아직 다 가져오지 못한 채널은 한 번에 최대 3개까지 채널당 약 200단위(남은 사용량이 300단위 이상일 때만). 하루 한 번은 자동으로 실행되므로 보통은 누를 필요가 없습니다.',
-          '“Read new uploads now” spends YouTube quota each time: about 3 units per channel, up to about 20 units to look listed videos up again, and about 200 units for each channel (up to 3 at a time) whose newest 5,000 videos are not read yet (only while at least 300 units are left). It also runs by itself once a day, so pressing it is rarely needed.',
-        )}
-        {quota.data?.configured ? (
-          <span className="ms-1 font-semibold text-fg" data-testid="review-quota" data-used={quota.data.unitsToday} data-budget={quota.data.dailyUnitBudget}>
-            {tx(`오늘 사용 ${quota.data.unitsToday.toLocaleString()} / ${quota.data.dailyUnitBudget.toLocaleString()}단위.`, `Used today: ${quota.data.unitsToday.toLocaleString()} of ${quota.data.dailyUnitBudget.toLocaleString()} units.`)}
-          </span>
-        ) : null}
-      </p>
       {message ? (
         <Notice tone="success" className="mb-4" testId="review-message">
           {message}
@@ -234,12 +224,71 @@ export function ReviewSection() {
             ) : null}
             {!data.provider.configured ? <Notice tone="warning">{tx('검색 제공자(YouTube Data API)가 연결되지 않아 새 영상을 가져올 수 없습니다.', 'The search provider (YouTube Data API) is not connected: new uploads cannot be read.')}</Notice> : null}
 
-            <ReviewToday data={data} />
-            <CountryCards data={data} lang={lang} />
-            <ReviewQueue data={data} lang={lang} onRecorded={() => void state.reload()} />
-            <PaceCard />
-            <Channels data={data} lang={lang} busy={busy} act={act} onRegistered={readBacklog} />
-            <Candidates data={data} lang={lang} />
+            <Board
+              key={data.countries.length === 0 ? 'empty' : 'ready'}
+              initial={data.countries.length === 0 ? 'channels' : 'queue'}
+              cards={[
+                {
+                  id: 'queue',
+                  title: tx('검수함', 'Review queue'),
+                  value: tx(`미검수 ${data.totals.unverified.toLocaleString()}곡`, `${data.totals.unverified.toLocaleString()} to review`),
+                  detail: tx(`오늘 새 영상 ${data.totals.newToday}곡`, `${data.totals.newToday} new today`),
+                  tone: data.totals.unverified > 0 ? 'warning' : 'success',
+                  content: <ReviewQueue data={data} lang={lang} onRecorded={() => void state.reload()} />,
+                },
+                {
+                  id: 'countries',
+                  title: tx('나라별 현황', 'By country'),
+                  value: `${percent(data.totals.verified, data.totals.total)}%`,
+                  detail: data.countries.map((entry) => `${countryName(entry.country, lang)} ${percent(entry.verified, entry.total)}%`).join(' · ') || tx('아직 없음', 'none yet'),
+                  content: (
+                    <>
+                      <ReviewToday data={data} />
+                      <CountryCards data={data} lang={lang} />
+                    </>
+                  ),
+                },
+                {
+                  id: 'channels',
+                  title: tx('채널 등록부', 'Channels'),
+                  value: tx(`${data.channels.length}개`, `${data.channels.length}`),
+                  detail: data.channels.some((channel) => channel.warning || channel.lastError) ? tx('확인할 채널 있음', 'One needs a look') : data.candidates.length > 0 ? tx(`등록 후보 ${data.candidates.length}개`, `${data.candidates.length} candidates`) : tx('등록·빼기', 'Add or remove'),
+                  tone: data.channels.some((channel) => channel.warning || channel.lastError) ? 'danger' : undefined,
+                  content: (
+                    <>
+                      <Channels data={data} lang={lang} busy={busy} act={act} onRegistered={readBacklog} />
+                      <Candidates data={data} lang={lang} />
+                    </>
+                  ),
+                },
+                {
+                  id: 'pace',
+                  title: tx('검수 속도', 'Pace'),
+                  value: tx('설정', 'Settings'),
+                  detail: tx('하루 곡 수·쉬는 시간', 'Videos a day, pauses'),
+                  content: <PaceCard />,
+                },
+                {
+                  id: 'cost',
+                  title: tx('유튜브 사용량', 'YouTube quota'),
+                  value: quota.data?.configured ? `${Math.round((quota.data.unitsToday / Math.max(1, quota.data.dailyUnitBudget)) * 100)}%` : '—',
+                  detail: quota.data?.configured ? `${quota.data.unitsToday.toLocaleString()} / ${quota.data.dailyUnitBudget.toLocaleString()}` : tx('연결 안 됨', 'not connected'),
+                  content: (
+                  <p className="rounded-skin-md border border-line bg-surface p-4 text-sm text-muted" data-testid="review-run-cost">
+                    {tx(
+                      '"지금 새 영상 가져오기"를 누를 때마다 YouTube 사용량이 듭니다: 채널당 약 3단위, 등록된 영상 다시 확인에 최대 약 20단위, 그리고 최신 5,000곡을 아직 다 가져오지 못한 채널은 한 번에 최대 3개까지 채널당 약 200단위(남은 사용량이 300단위 이상일 때만). 하루 한 번은 자동으로 실행되므로 보통은 누를 필요가 없습니다.',
+                      '“Read new uploads now” spends YouTube quota each time: about 3 units per channel, up to about 20 units to look listed videos up again, and about 200 units for each channel (up to 3 at a time) whose newest 5,000 videos are not read yet (only while at least 300 units are left). It also runs by itself once a day, so pressing it is rarely needed.',
+                    )}
+                    {quota.data?.configured ? (
+                      <span className="ms-1 font-semibold text-fg" data-testid="review-quota" data-used={quota.data.unitsToday} data-budget={quota.data.dailyUnitBudget}>
+                        {tx(`오늘 사용 ${quota.data.unitsToday.toLocaleString()} / ${quota.data.dailyUnitBudget.toLocaleString()}단위.`, `Used today: ${quota.data.unitsToday.toLocaleString()} of ${quota.data.dailyUnitBudget.toLocaleString()} units.`)}
+                      </span>
+                    ) : null}
+                  </p>
+                  ),
+                },
+              ]}
+            />
           </div>
         )}
       </Loadable>
@@ -585,16 +634,24 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
     setWaiting(null);
   };
 
-  if (countries.length === 0) return null;
+  // The video being played stays in sight inside the list; the page itself does not move.
+  const listBox = useRef<HTMLUListElement | null>(null);
+  useEffect(() => {
+    const box = listBox.current;
+    const row = runner.currentId ? box?.querySelector<HTMLElement>(`[data-video="${CSS.escape(runner.currentId)}"]`) : null;
+    if (box && row) box.scrollTop = row.offsetTop - box.clientHeight / 3;
+  }, [runner.currentId]);
+
+  if (countries.length === 0) return <EmptyState icon="globe" title={tx('등록된 채널이 없습니다', 'No channels registered')} body={tx('"채널 등록부"에서 채널을 먼저 등록하세요.', 'Register a channel under "Channels" first.')} />;
   return (
     <Panel title={tx('검수함 — 이 기기에서 틀어 보기', 'Review queue — play on this device')} testId="review-queue">
       <div className="flex flex-col gap-3 p-4">
-        <p className="text-sm text-muted">
+        <Help>
           {tx(
             '미검수 영상을 이 기기의 YouTube 공식 플레이어로 한 곡씩 몇 초만 틀어 보고 결과를 기록합니다. 결과는 아래에서 고른 나라의 검수로 기록되므로, 이 기기가 지금 실제로 있는 나라를 고르세요. 다른 나라는 그 나라 손님이 재생하면 자동으로 검수됩니다.',
             'Plays unverified videos one by one for a few seconds in the official YouTube player on this device and records the result. It is recorded for the country chosen below, so choose the country this device is really in. Other countries are verified automatically when visitors there play the videos.',
           )}
-        </p>
+        </Help>
         <div className="flex flex-wrap items-center gap-2">
           <label className="flex items-center gap-2 text-sm">
             <span>{tx('이 기기가 있는 나라', 'Country of this device')}</span>
@@ -719,7 +776,7 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
           <div ref={runner.container} className="h-full w-full" />
         </div>
         {videos.length > 0 ? (
-          <ul className="flex flex-col divide-y divide-line" data-testid="review-queue-list">
+          <ul ref={listBox} className={`relative flex flex-col divide-y divide-line ${LIST_BOX}`} data-testid="review-queue-list">
             {videos.map((video) => {
               const outcome = results[video.videoId];
               return (

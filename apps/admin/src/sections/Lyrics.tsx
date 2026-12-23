@@ -6,6 +6,7 @@ import { isAppError } from '@gk/shared-types';
 import { Badge, Button, EmptyState, Notice, Panel, Spinner, Switch } from '@gk/ui';
 import { CheckboxRow, ConfirmButton, SelectInput, TextInput, VideoIdsInput } from '@/components/fields';
 import { Facts, Loadable, SectionHeader, useAdminData } from '@/components/Loadable';
+import { Board, LIST_BOX } from '@/components/Board';
 import { SettingCard } from '@/components/SettingCard';
 import { adminApi } from '@/lib/api';
 import { formatDateTime, useAdminLang, useTx, type Tx } from '@/lib/tx';
@@ -585,7 +586,7 @@ function BuiltinSongs({ songs, reload }: { songs: LyricsSummary[]; reload: () =>
             'They are shown automatically when the title of a video names the song. Built-in lyrics cannot be changed and carry no timing ("sync not supported"). They were typed by hand and may contain mistakes until proofread by native speakers.',
           )}
         </p>
-        <ul className="flex flex-col gap-2">
+        <ul className={`flex flex-col gap-2 ${LIST_BOX}`}>
           {songs.map((song) => (
             <BuiltinSong key={song.id} song={song} reload={reload} />
           ))}
@@ -616,8 +617,22 @@ export function LyricsSection() {
       />
       <Loadable state={state}>
         {(overview) => (
-          <>
-            <Panel title={tx('가사 제공 상태', 'Where lyrics come from')} testId="lyrics-status">
+          <Board
+            cards={[
+              {
+                id: 'lyrics-list',
+                title: tx('등록한 가사', 'Registered lyrics'),
+                value: tx(`${overview.status.operatorCount}곡`, `${overview.status.operatorCount}`),
+                detail: tx('등록·수정', 'Add or change'),
+                content: <RegisteredLyrics lyrics={overview.lyrics} reload={state.reload} />,
+              },
+              {
+                id: 'lyrics-status',
+                title: tx('가사 제공 업체', 'Lyrics provider'),
+                value: overview.status.licensedProvider.configured ? tx('연결됨', 'Connected') : tx('연결 안 됨', 'Not connected'),
+                tone: overview.status.licensedProvider.configured ? 'success' : 'warning',
+                content: (
+                  <Panel title={tx('가사 제공 상태', 'Where lyrics come from')} testId="lyrics-status">
               <div className="flex flex-col gap-3 p-4">
                 {overview.status.licensedProvider.configured ? (
                   <div data-testid="lyrics-provider-connected" data-enabled={overview.status.licensedProvider.enabled}>
@@ -652,10 +667,20 @@ export function LyricsSection() {
                 />
               </div>
             </Panel>
-
-            <RegisteredLyrics lyrics={overview.lyrics} reload={state.reload} />
-
-            <SettingCard settingKey="lyrics.config">
+                ),
+              },
+              {
+                id: 'lyrics-builtin',
+                title: tx('내장 전통곡', 'Built-in songs'),
+                value: tx(`${overview.status.builtin.songs.length}곡`, `${overview.status.builtin.songs.length}`),
+                content: <BuiltinSongs songs={overview.status.builtin.songs} reload={state.reload} />,
+              },
+              {
+                id: 'lyrics-config',
+                title: tx('가사 설정', 'Lyrics settings'),
+                value: tx('설정', 'Settings'),
+                content: (
+                  <SettingCard settingKey="lyrics.config">
               {({ draft, patch }) => (
                 <div className="flex flex-col gap-3">
                   <Switch
@@ -677,9 +702,10 @@ export function LyricsSection() {
                 </div>
               )}
             </SettingCard>
-
-            <BuiltinSongs songs={overview.status.builtin.songs} reload={state.reload} />
-          </>
+                ),
+              },
+            ]}
+          />
         )}
       </Loadable>
     </div>

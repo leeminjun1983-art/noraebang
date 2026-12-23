@@ -252,6 +252,8 @@ export async function horizontalOverflow(page: Page): Promise<number> {
 export async function openAdmin(page: Page, session: AdminSession, path = '/admin/'): Promise<void> {
   // Test servers listen on 127.0.0.1 (see the `server` fixture); cookies do not depend on the port.
   await page.context().addCookies([{ name: session.name, value: session.value, domain: '127.0.0.1', path: '/api/admin', httpOnly: true, sameSite: 'Strict' }]);
+  // Every part of a screen open, as after "모두 펼치기" (D-144); a test of the cards themselves sets "one".
+  await page.addInitScript(() => localStorage.getItem('gk.admin.board') ?? localStorage.setItem('gk.admin.board', 'all'));
   await page.goto(path);
   await expect(page.getByTestId('status-server')).toBeVisible();
 }

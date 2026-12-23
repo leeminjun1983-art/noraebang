@@ -1378,6 +1378,66 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     expect((await list()).map((song) => [song.songVideoId, song.playable, song.finds.length])).toEqual([['LINKsongKY1', true, 2]]);
   });
 
+  describe('one song after another (D-144)', () => {
+    const work = '/api/admin/dance/work';
+    interface Item { id: number; songVideoId: string; name: string; sourceVideoId: string; priority: number; status: string; reason: string; searched: boolean; done: boolean }
+    interface Work { work: { items: Item[]; later: Array<{ songVideoId: string; videos: number }> }; intake: Record<string, unknown>; step: { item: Item | null; state: string; added: number }; item: Item }
+
+    it('[F-M12-47] a pasted dance names its song and comes first, its channel comes last; the song goes on hold without a dance of one person and to the motion review with one', async () => {
+      const s = await start();
+      const admin = await s.admin();
+      const call = async (method: 'GET' | 'POST' | 'PUT' | 'DELETE', path = '', payload: object = {}) => (await admin({ method, url: `${work}${path}`, ...(method === 'GET' || method === 'DELETE' ? {} : { payload }) })).json() as Work;
+      expect((await call('POST', '', { text: '1. No Such Singer - No Such Song\nzzz unknown' })).intake).toMatchObject({ songs: 2 });
+      const added = await call('POST', '', { text: 'https://youtu.be/fxdancecov1' });
+      expect(added.intake).toMatchObject({ songs: 1, unknown: 0, unusable: 0 });
+      expect((added.intake.channels as string[]).length).toBe(1);
+      expect(added.work.items.map((item) => [item.priority, item.status])).toEqual([[1, 'waiting'], [2, 'waiting'], [2, 'waiting']]);
+      expect(added.work.items[0]).toMatchObject({ songVideoId: 'fxdancekar1', sourceVideoId: 'fxdancecov1' });
+      expect(added.work.later.some((song) => song.songVideoId === 'fxdancekar1')).toBe(false);
+
+      const step = await call('POST', '/step');
+      expect(step.step).toMatchObject({ state: 'ready', item: { songVideoId: 'fxdancekar1', status: 'doing', searched: true } });
+      const finds = ((await admin({ method: 'GET', url })).json() as Answer).songs[0]!.finds;
+      expect(finds.map((find) => find.danceVideoId)).toEqual(expect.arrayContaining(['fxdancecov1', 'fxdancepr01']));
+      const id = step.step.item!.id;
+      // The same song again is the same row.
+      expect((await call('POST', '', { text: 'https://youtu.be/fxdancekar1' })).work.items).toHaveLength(3);
+
+      expect((await call('POST', `/${id}/finish`)).item).toMatchObject({ status: 'held', reason: 'no_dance' });
+      const put = async (payload: object) => expect((await admin({ method: 'PUT', url: pair('fxdancecov1'), payload })).statusCode).toBe(200);
+      await put({ solo: true });
+      expect((await call('POST', `/${id}/finish`)).item).toMatchObject({ status: 'held', reason: 'check' });
+      await put({ verdict: 'use', solo: false });
+      expect((await call('POST', `/${id}/finish`)).item).toMatchObject({ status: 'held', reason: 'no_solo' });
+      await put({ solo: true });
+      expect((await call('POST', `/${id}/finish`)).item).toMatchObject({ status: 'motion', done: false });
+      await s.db.query("INSERT INTO learned_choreography (dance_video_id, title, data, frames, coverage) VALUES ('fxdancecov1', '', '{}', 0, 0)");
+      await s.db.query("INSERT INTO learned_song_links (dance_video_id, song_video_id, auto, offset_sec, timing_confirmed) VALUES ('fxdancecov1', 'fxdancekar1', false, 0, true)");
+      expect((await call('GET')).work.items.find((item) => item.id === id)).toMatchObject({ done: true });
+
+      // The next song has no karaoke video: on hold; named by hand it waits again.
+      const next = await call('POST', '/step');
+      expect(next.step).toMatchObject({ state: 'held', item: { reason: 'no_karaoke' } });
+      const named = await call('PUT', `/${next.step.item!.id}`, { name: 'Neon Comet - Starlit Steps' });
+      expect(named.work.items.find((item) => item.id === next.step.item!.id)).toMatchObject({ status: 'waiting', reason: '', name: 'Neon Comet - Starlit Steps' });
+      // A finished song is opened again by a new link.
+      expect((await call('POST', '', { text: 'https://youtu.be/fxdancekar1' })).work.items.find((item) => item.id === id)).toMatchObject({ status: 'waiting' });
+      expect((await call('DELETE', `/${id}`)).work.items.some((item) => item.id === id)).toBe(false);
+      expect((await admin({ method: 'DELETE', url: `${work}/${id}` })).statusCode).toBe(404);
+    });
+
+    it('[F-M12-47] a video that is gone is said to be unusable; a karaoke video that does not play is changed when its turn comes', async () => {
+      const s = await start();
+      const admin = await s.admin();
+      const add = async (text: string) => (await admin({ method: 'POST', url: work, payload: { text } })).json() as Work;
+      expect((await add('https://youtu.be/nosuchvide0')).intake).toMatchObject({ songs: 0, unusable: 1 });
+      await s.db.query("INSERT INTO dance_find_songs (song_video_id, title, channel_title, duration_sec, added_at, read_at) VALUES ('tjkaraoke01', '[TJ노래방] Starlit Steps - Neon Comet / TJ Karaoke', 'TJ노래방', 100, now(), now())");
+      expect(((await admin({ method: 'POST', url: work, payload: { text: 'tjkaraoke01', song: true } })).json() as Work).work.items[0]).toMatchObject({ songVideoId: 'tjkaraoke01', priority: 1 });
+      const step = ((await admin({ method: 'POST', url: `${work}/step`, payload: {} })).json() as Work).step;
+      expect(step).toMatchObject({ state: 'ready', item: { songVideoId: 'fxdancekar1', status: 'doing' } });
+    });
+  });
+
   it('[F-M12-47] the reviewed songs are taken with a video seen playing first, never one that was refused (D-143)', async () => {
     const s = await start();
     const admin = await s.admin();

@@ -277,6 +277,7 @@ export function DanceMotionSection() {
                 <li key={entry.key}>
                   <button type="button" disabled={running !== null} aria-pressed={entry === item} onClick={() => { setPicked(entry.key); setRedo(false); setMessage(null); }} className={cn('gk-focusable flex w-full flex-col items-start gap-1 rounded-skin-sm border px-2 py-2 text-start text-sm', entry === item ? 'border-primary bg-surface-alt' : 'border-transparent hover:bg-surface-alt')} data-testid="motion-item" data-video-id={entry.find.danceVideoId} data-state={entry.state}>
                     <span className="line-clamp-2 font-semibold" translate="no">{entry.find.title || entry.find.danceVideoId}</span>
+                    <span className="line-clamp-1 text-xs text-muted" translate="no">{entry.song.title}</span>
                     <Badge tone={STATES[entry.state].tone}>{tx(STATES[entry.state].ko, STATES[entry.state].en)}</Badge>
                   </button>
                 </li>

@@ -1,9 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { SETTING_KEYS } from '@gk/settings';
+import { SETTING_KEYS, SETTINGS } from '@gk/settings';
 import { Button, Notice } from '@gk/ui';
 import { SectionHeader } from '@/components/Loadable';
+import { Board } from '@/components/Board';
 import { SettingCard } from '@/components/SettingCard';
 import { adminApi } from '@/lib/api';
 import { useTx } from '@/lib/tx';
@@ -65,9 +66,7 @@ export function AllSettingsSection() {
         </Notice>
       ) : null}
       <div className="flex flex-col gap-4" key={generation}>
-        {SETTING_KEYS.map((key) => (
-          <SettingCard key={key} settingKey={key} />
-        ))}
+        <Board cards={SETTING_KEYS.map((key) => ({ id: key, title: key, value: <span className="text-base">{tx(SETTINGS[key].titleKo, SETTINGS[key].title)}</span>, content: <SettingCard settingKey={key} /> }))} />
       </div>
     </div>
   );
