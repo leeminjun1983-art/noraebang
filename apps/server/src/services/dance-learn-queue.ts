@@ -52,6 +52,12 @@ export interface LearnAttempt {
   checks?: ScanChecks | null;
 }
 
+/** D-103: whether a singer (as in a song key) is one of the names the operator listed. */
+export function artistMatcher(listed: readonly string[]): (artist: string) => boolean {
+  const names = listed.map((name) => squashText(name)).filter((name) => name.length >= 2);
+  return (artist) => artist !== '' && names.some((name) => artist === name || (name.length >= 4 && artist.includes(name)));
+}
+
 const safeJson = (text: string): unknown => {
   try {
     return JSON.parse(text);
@@ -91,13 +97,10 @@ export class LearnQueueService {
     const sung: Row[] = sungRows.map((row) => ({ ...row, plays: Number(row.plays), song_key: row.song_key ?? '' }));
     // D-103: the songs of the singers learned first come first: sung ones, then the rest of their
     // songs in the registered noraebang channels (ordinary backing tracks, still online).
-    const names = priorityArtists.map((name) => squashText(name)).filter((name) => name.length >= 2);
-    const byPriority = (songKey: string): boolean => {
-      const artist = songKey.split('|')[2] ?? '';
-      return artist !== '' && names.some((name) => artist === name || (name.length >= 4 && artist.includes(name)));
-    };
+    const isListed = artistMatcher(priorityArtists);
+    const byPriority = (songKey: string): boolean => isListed(songKey.split('|')[2] ?? '');
     let catalogue: Row[] = [];
-    if (names.length > 0) {
+    if (priorityArtists.length > 0) {
       const rows = await this.db.query<{ video_id: string; song_key: string; candidates: unknown; found: boolean | null; solo_searched: boolean | null }>(
         `SELECT r.video_id, r.song_key, l.candidates, l.found, l.solo_searched FROM review_videos r LEFT JOIN dance_video_links l ON l.video_id = r.video_id
          WHERE r.gone_at IS NULL AND r.version = 'standard' AND r.song_key <> '' AND r.blocked_in = ''

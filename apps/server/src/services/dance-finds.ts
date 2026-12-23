@@ -3,6 +3,7 @@ import { danceInboxSkip, danceLengthFit, groupTitle, mirroredTitle, type DanceLe
 import { isVideoId } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { DanceVideoCandidate, DanceVideoService } from './dance-video';
+import { artistMatcher } from './dance-learn-queue';
 import type { SearchService } from './search';
 
 /** What the sound of the two videos said of the start ('': not listened to; 'guess': found, not surely; 'none': no match). */
@@ -73,6 +74,8 @@ const REFRESH_MS = 25 * DAY_MS;
 const KEEP_MS = 29 * DAY_MS;
 /** Songs matched automatically a day: two searches each (200 units), so the visitors' search keeps most of the budget. */
 export const FIND_AUTO_SONGS_PER_DAY = 15;
+/** A karaoke video shorter or longer than this is not one song. */
+const SONG_SEC = { shortest: 90, longest: 480 } as const;
 /** Most dance videos offered to a visitor for one song. */
 const MATCHED_MAX = 10;
 const PROVIDER_PAGE = 50;
@@ -170,13 +173,12 @@ export class DanceFindsService {
 
   /**
    * The automatic matching, one step: first the dance videos already paired with a karaoke song
-   * (pasted or from a registered channel), then the next song — the most sung here, then the
-   * reviewed channels' songs in their order.
+   * (pasted or from a registered channel), then the next song likely to have a dance.
    */
-  async autoStep(): Promise<FindAutoStep> {
+  async autoStep(danceArtists: readonly string[] = []): Promise<FindAutoStep> {
     const waiting = await this.takeWaiting();
     if (waiting && waiting !== 'busy') return { ...waiting, songVideoId: '', state: 'more' };
-    const next = waiting === 'busy' ? null : await this.nextSong();
+    const next = waiting === 'busy' ? null : await this.nextSong(danceArtists);
     if (waiting === 'busy') return { ...none(), songVideoId: '', state: 'busy' };
     if (!next) return { ...none(), songVideoId: '', state: 'done' };
     if (!(await this.danceVideo.admitAutoSong(FIND_AUTO_SONGS_PER_DAY))) return { ...none(), songVideoId: '', state: 'busy' };
@@ -211,16 +213,35 @@ export class DanceFindsService {
     return total;
   }
 
-  /** The next karaoke video whose song (in any channel) is not on the list, one the player shows. */
-  private async nextSong(): Promise<string | null> {
+  /**
+   * The next karaoke video whose song (in any channel) is not on the list. Only songs likely to
+   * have a dance are looked for, as each costs the day's budget: those of the listed dance singers,
+   * then of singers whose dance was found for another song, then those sung here. What is not a
+   * song is passed over: no singer in the title, no catalogue number in a channel that numbers its
+   * songs, or not as long as a song.
+   */
+  private async nextSong(danceArtists: readonly string[]): Promise<string | null> {
+    const isListed = artistMatcher(danceArtists);
+    const artists = await this.db.query<{ artist: string }>("SELECT DISTINCT split_part(song_key, '|', 3) AS artist FROM review_videos WHERE gone_at IS NULL AND version = 'standard' AND split_part(song_key, '|', 3) <> ''");
+    const listed = artists.map((row) => row.artist).filter(isListed);
     const rows = await this.db.query<{ video_id: string }>(
       `WITH plays AS (SELECT video_id, SUM(ok_count) AS n FROM playback_reports GROUP BY video_id HAVING SUM(ok_count) > 0),
             had AS (SELECT s.song_video_id, substr(r.song_key, strpos(r.song_key, '|') + 1) AS song
-                      FROM dance_find_songs s LEFT JOIN review_videos r ON r.video_id = s.song_video_id AND r.song_key <> '')
-       SELECT r.video_id FROM review_videos r LEFT JOIN plays p ON p.video_id = r.video_id
-        WHERE r.gone_at IS NULL AND r.embeddable IS NOT FALSE AND r.live = false AND r.version = 'standard' AND r.song_key <> ''
-          AND NOT EXISTS (SELECT 1 FROM had h WHERE h.song_video_id = r.video_id OR h.song = substr(r.song_key, strpos(r.song_key, '|') + 1))
-        ORDER BY COALESCE(p.n, 0) DESC, r.rank, r.video_id LIMIT 1`,
+                      FROM dance_find_songs s LEFT JOIN review_videos r ON r.video_id = s.song_video_id AND r.song_key <> ''),
+            danced AS (SELECT DISTINCT split_part(r.song_key, '|', 3) AS artist FROM dance_finds f JOIN review_videos r ON r.video_id = f.song_video_id
+                        WHERE f.fit = 'fits' AND f.verdict <> 'drop'),
+            numbered AS (SELECT channel_id FROM review_videos GROUP BY channel_id HAVING COUNT(*) FILTER (WHERE catalog <> '') * 2 > COUNT(*)),
+            songs AS (SELECT r.video_id, r.rank, COALESCE(p.n, 0) AS n,
+                             CASE WHEN split_part(r.song_key, '|', 3) = ANY($1::text[]) THEN 0
+                                  WHEN split_part(r.song_key, '|', 3) IN (SELECT artist FROM danced) THEN 1
+                                  WHEN p.n > 0 THEN 2 END AS turn
+                        FROM review_videos r LEFT JOIN plays p ON p.video_id = r.video_id
+                       WHERE r.gone_at IS NULL AND r.embeddable IS NOT FALSE AND r.live = false AND r.version = 'standard' AND split_part(r.song_key, '|', 3) <> ''
+                         AND (r.catalog <> '' OR r.channel_id NOT IN (SELECT channel_id FROM numbered))
+                         AND (r.duration_sec IS NULL OR r.duration_sec BETWEEN ${SONG_SEC.shortest} AND ${SONG_SEC.longest})
+                         AND NOT EXISTS (SELECT 1 FROM had h WHERE h.song_video_id = r.video_id OR h.song = substr(r.song_key, strpos(r.song_key, '|') + 1)))
+       SELECT video_id FROM songs WHERE turn IS NOT NULL ORDER BY turn, n DESC, rank, video_id LIMIT 1`,
+      [listed],
     );
     return rows[0]?.video_id ?? null;
   }

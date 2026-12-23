@@ -134,7 +134,7 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
 
   // One step of the automatic matching: the dance videos already paired with a song, then the next song.
   admin.post('/api/admin/dance/finds/auto', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => {
-    const step = await ctx.danceFinds.autoStep();
+    const step = await ctx.danceFinds.autoStep((await ctx.settings.get('dance.learn')).priorityArtists);
     if (step.added > 0) await ctx.settings.recordAudit(actor, 'dance.find_auto', step.songVideoId, { after: step });
     return { step, ...(await findList()) };
   });

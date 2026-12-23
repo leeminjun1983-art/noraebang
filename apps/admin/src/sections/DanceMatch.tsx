@@ -48,7 +48,7 @@ const LOOKS: Record<Exclude<FindLook, ''>, [string, string]> = {
 const adviceOf = (find: DanceFind): FindAdvice | null => (find.look === null ? null : findAdvice(find.look, find.checks));
 
 const failure = (tx: Tx, error: unknown): string => {
-  if (isAppError(error) && error.code === 'DANCE_QUOTA_EXCEEDED') return tx('오늘 유튜브에서 찾을 수 있는 횟수를 다 썼습니다. 내일 다시 하거나 링크를 붙여 넣어 주세요.', "Today's YouTube budget is used up. Try tomorrow, or paste links.");
+  if (isAppError(error) && error.code === 'DANCE_QUOTA_EXCEEDED') return tx('오늘 유튜브에서 찾을 수 있는 횟수를 다 썼습니다. 오후 5시가 지나 다시 하거나 링크를 붙여 넣어 주세요.', "Today's YouTube budget is used up. Try tomorrow, or paste links.");
   if (isAppError(error) && error.code === 'VALIDATION_ERROR') return tx('유튜브 영상 링크를 찾지 못했습니다. 링크를 확인해 주세요. 한 번에 50개까지 넣을 수 있습니다.', 'No YouTube link was found. Check it; at most 50 at once.');
   return tx(`하지 못했습니다. 잠시 뒤 다시 해 주세요. (${isAppError(error) ? error.message : String(error)})`, `It did not work. Try again in a while. (${isAppError(error) ? error.message : String(error)})`);
 };
@@ -105,8 +105,12 @@ export function DanceMatchSection() {
 
   const all = songs ?? [];
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const listed = all.filter((item) => words.every((word) => item.title.toLowerCase().includes(word)));
-  const song = all.find((item) => item.songVideoId === songId) ?? all[0] ?? null;
+  const found = all.filter((item) => words.every((word) => item.title.toLowerCase().includes(word)));
+  // Songs without a dance video to choose go to the bottom, folded.
+  const hasDance = (item: FindSong) => item.finds.some((entry) => !isUnfit(entry));
+  const listed = found.filter(hasDance);
+  const without = found.filter((item) => !hasDance(item));
+  const song = all.find((item) => item.songVideoId === songId) ?? all.find((item) => item.finds.some(isOpen)) ?? all.find(hasDance) ?? all[0] ?? null;
   const finds = song ? inOrder(song.finds) : [];
   const unfit = song?.finds.filter(isUnfit) ?? [];
   const find = song?.finds.find((item) => item.danceVideoId === videoId) ?? finds[0] ?? null;
@@ -235,7 +239,7 @@ export function DanceMatchSection() {
         setRunning({ kind: 'find', text: tx(`안무 영상 찾는 중 · 노래 ${songsDone}곡 · 영상 ${added}개 ${name ? `· ${name}` : ''}`, `Looking · ${songsDone} songs · ${added} videos ${name ? `· ${name}` : ''}`) });
       }
       const sum = tx(`길이가 맞는 안무 영상 ${added - apart}개를 노래와 짝지었습니다. 쇼츠처럼 길이가 안 맞는 ${apart}개는 뺐습니다.`, `${added - apart} dance videos of the right length matched; ${apart} set apart for their length.`);
-      const more = state === 'busy' ? tx(' 오늘 찾을 수 있는 노래를 다 찾았습니다. 내일 이어서 할 수 있습니다.', " Today's songs are done; carry on tomorrow.") : state === 'done' ? tx(' 더 찾을 노래가 없습니다.', ' No song is left.') : '';
+      const more = state === 'busy' ? tx(' 오늘 찾을 수 있는 만큼 다 찾았습니다. 매일 오후 5시(여름에는 4시)가 지나면 이어서 할 수 있습니다.', " Today's songs are done; carry on after midnight Pacific time.") : state === 'done' ? tx(' 춤이 있을 만한 노래를 다 찾았습니다. 다른 노래는 왼쪽에서 직접 추가해 주세요.', ' Every song likely to have a dance was looked for; add others on the left.') : '';
       return { tone: added > apart ? 'success' : 'info', text: sum + more };
     });
 
@@ -341,6 +345,23 @@ export function DanceMatchSection() {
       </button>
     </li>
   );
+  const songRow = (item: FindSong) => {
+    const use = item.finds.filter((entry) => entry.verdict === 'use').length;
+    const left = item.finds.filter(isOpen).length;
+    return (
+      <li key={item.songVideoId}>
+        <button type="button" disabled={running !== null} aria-pressed={item === song} onClick={() => open(item.songVideoId)} className={cn('gk-focusable flex w-full flex-col rounded-skin-sm border px-2 py-2 text-start text-sm', item === song ? 'border-primary bg-surface-alt' : 'border-transparent hover:bg-surface-alt')} data-testid="match-song" data-video-id={item.songVideoId}>
+          <span className="line-clamp-2 font-semibold" translate="no">
+            {item.title || item.songVideoId}
+          </span>
+          <span className="text-xs">
+            <span className={use > 0 ? 'text-success' : 'text-muted'}>{tx(`보임 ${use}`, `shown ${use}`)}</span>
+            <span className={left > 0 ? 'text-warning' : 'text-muted'}>{tx(` · 확인할 것 ${left}`, ` · to check ${left}`)}</span>
+          </span>
+        </button>
+      </li>
+    );
+  };
   const advice = find ? adviceOf(find) : null;
 
   return (
@@ -411,24 +432,14 @@ export function DanceMatchSection() {
             {tx(`노래 ${all.length}곡 · 손님에게 보이는 안무 ${shown.length}개`, `${all.length} songs · ${shown.length} dances shown`)}
           </p>
           <ul className="flex max-h-[30rem] flex-col gap-1 overflow-y-auto">
-            {listed.map((item) => {
-              const use = item.finds.filter((entry) => entry.verdict === 'use').length;
-              const left = item.finds.filter(isOpen).length;
-              return (
-                <li key={item.songVideoId}>
-                  <button type="button" disabled={running !== null} aria-pressed={item === song} onClick={() => open(item.songVideoId)} className={cn('gk-focusable flex w-full flex-col rounded-skin-sm border px-2 py-2 text-start text-sm', item === song ? 'border-primary bg-surface-alt' : 'border-transparent hover:bg-surface-alt')} data-testid="match-song" data-video-id={item.songVideoId}>
-                    <span className="line-clamp-2 font-semibold" translate="no">
-                      {item.title || item.songVideoId}
-                    </span>
-                    <span className="text-xs">
-                      <span className={use > 0 ? 'text-success' : 'text-muted'}>{tx(`보임 ${use}`, `shown ${use}`)}</span>
-                      <span className={left > 0 ? 'text-warning' : 'text-muted'}>{tx(` · 확인할 것 ${left}`, ` · to check ${left}`)}</span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
+            {listed.map(songRow)}
           </ul>
+          {without.length > 0 ? (
+            <details data-testid="match-without" data-count={without.length} open={song !== null && without.includes(song) ? true : undefined}>
+              <summary className="gk-focusable cursor-pointer text-sm text-muted">{tx(`안무 영상을 못 찾은 노래 ${without.length}곡`, `${without.length} songs without a dance video`)}</summary>
+              <ul className="flex max-h-60 flex-col gap-1 overflow-y-auto pt-1">{without.map(songRow)}</ul>
+            </details>
+          ) : null}
         </section>
 
         <section className="flex min-w-0 flex-col gap-3" aria-label={tx('안무 영상 확인', 'Check dance videos')} data-testid="match-main">

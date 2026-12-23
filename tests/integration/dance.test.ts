@@ -1351,7 +1351,12 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     expect((await step()).step).toMatchObject({ state: 'done', added: 0 });
     await s.db.query("DELETE FROM dance_finds");
     await s.db.query("DELETE FROM dance_find_songs");
-    await s.db.query("INSERT INTO review_videos (video_id, channel_id, title, song_key, version, added_at, checked_at, rank) VALUES ('fxdancekar1', 'UCfxsamplekar', 'Starlit Steps', 'neon comet|starlit steps', 'standard', now(), now(), 1), ('fxdancekarB', 'UCother', 'Starlit Steps', 'neon comet|starlit steps', 'standard', now(), now(), 2)");
+    await s.db.query("INSERT INTO review_videos (video_id, channel_id, title, song_key, version, added_at, checked_at, rank) VALUES ('fxdancekar1', 'UCfxsamplekar', 'Starlit Steps', 'UCfxsamplekar|starlitsteps|neoncomet', 'standard', now(), now(), 1), ('fxdancekarB', 'UCother', 'Starlit Steps', 'UCother|starlitsteps|neoncomet', 'standard', now(), now(), 2)");
+    // Nobody sang it and its singer is no listed dance singer: it is not worth the day's budget.
+    expect((await step()).step).toMatchObject({ state: 'done' });
+    expect((await setSetting(s, 'dance.learn', { priorityArtists: ['Neon Comet'] })).statusCode).toBe(200);
+    // Not songs: no singer in the title, too long, no number in a channel that numbers its songs.
+    await s.db.query("INSERT INTO review_videos (video_id, channel_id, title, song_key, version, added_at, checked_at, rank, duration_sec, catalog) VALUES ('notsong0001', 'UCother', 'x', 'UCother|sing with us|', 'standard', now(), now(), 0, 200, ''), ('notsong0002', 'UCother', 'x', 'UCother|medley|neoncomet', 'standard', now(), now(), 0, 1200, ''), ('notsong0003', 'UCky', 'x', 'UCky|challenge|neoncomet', 'standard', now(), now(), 0, 200, ''), ('kysong00001', 'UCky', 'x', 'UCky|ballad|nell', 'standard', now(), now(), 0, 200, 'KY.1'), ('kysong00002', 'UCky', 'x', 'UCky|ballad 2|nell', 'standard', now(), now(), 0, 200, 'KY.2')");
     const song = await step();
     expect(song.step).toMatchObject({ state: 'more', songVideoId: 'fxdancekar1' });
     expect(song.step!.added).toBeGreaterThanOrEqual(2);

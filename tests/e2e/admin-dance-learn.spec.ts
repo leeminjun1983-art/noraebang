@@ -764,8 +764,13 @@ test.describe('Dance videos matched to karaoke songs (D-138) [M12]', () => {
       await item('fxdancepr01').click();
       await expect(match.getByTestId('match-solo')).toHaveAttribute('data-advice', 'poor');
 
-      // Kept by the server, and what visitors get.
+      // Kept by the server, and what visitors get. A song without a dance video, though added last,
+      // is folded away below: the screen opens on one with something to see.
+      await admin.put('/dance/finds/songs/zzzzzzzzzzz', {});
       await page.reload();
+      await expect(match.getByTestId('match-without')).toHaveAttribute('data-count', '1');
+      await expect(match.getByTestId('match-without').getByTestId('match-song')).toBeHidden();
+      await expect(match.getByTestId('match-pair')).toHaveAttribute('data-song', 'fxdancekar1');
       await expect(item('fxdancecov1')).toHaveAttribute('data-verdict', 'use');
       await expect(item('fxdancecov1')).toHaveAttribute('data-solo', 'true');
       const offered = (await (await request.get(`${server.url}/api/dance/video?videoId=fxdancekar1`)).json()) as { candidates: Array<{ videoId: string; offsetSec: number }> };
@@ -774,6 +779,7 @@ test.describe('Dance videos matched to karaoke songs (D-138) [M12]', () => {
     } finally {
       for (const id of ['fxdancecov1', 'fxdancemir1', 'fxdancepr01']) await admin.put(`/dance/finds/songs/fxdancekar1/videos/${id}`, { verdict: '', offsetSec: 0, solo: null }).catch(() => undefined);
       await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
+      await admin.delete('/dance/finds/songs/zzzzzzzzzzz').catch(() => undefined);
     }
   });
 });
