@@ -1,5 +1,5 @@
 import { FIND_LOOKS, FIND_REASONS, readScanChecks, type FindLook, type FindReason, type FindVerdict, type ScanChecks } from '@gk/dance-coach';
-import { danceInboxSkip, danceLengthFit, groupTitle, mirroredTitle, type DanceLengthFit, type RawVideo } from '@gk/search';
+import { danceInboxSkip, danceLengthFit, groupTitle, mirroredTitle, partialTitle, type DanceLengthFit, type RawVideo } from '@gk/search';
 import { AppError, isVideoId } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { DanceVideoCandidate, DanceVideoService } from './dance-video';
@@ -25,6 +25,8 @@ export interface DanceFind {
   mirrored: boolean;
   /** The title says that more than one person dances. */
   group: boolean;
+  /** D-141: the title says shorts, one verse, an angle...: left out unless a person chose it. */
+  partial: boolean;
   /** Dance time = karaoke time + offsetSec. */
   offsetSec: number;
   sound: FindSound;
@@ -50,7 +52,7 @@ export interface FindSong {
 export interface FindIntake {
   added: number;
   known: number;
-  /** Added, but much shorter or longer than the song (shown apart). */
+  /** Added, but much shorter or longer than the song, or a piece or angle by its title (shown apart). */
   unfit: number;
   /** Cannot be played here (live, no embedding), private or removed. */
   unplayable: number;
@@ -116,7 +118,11 @@ export class DanceFindsService {
          FROM dance_finds ORDER BY position, dance_video_id`,
     );
     const bySong = new Map<string, DanceFind[]>();
+    const names = new Map(songs.map((song) => [song.song_video_id, song.title]));
     for (const row of rows) {
+      const partial = partialTitle(row.title, names.get(row.song_video_id));
+      // What the program let in before it knew these words is taken back; a person's O stays.
+      const undone = partial && row.by_program;
       const find: DanceFind = {
         danceVideoId: row.dance_video_id,
         kind: row.kind === 'mv' ? 'mv' : 'dance',
@@ -126,10 +132,11 @@ export class DanceFindsService {
         fit: ['fits', 'short', 'long'].includes(row.fit) ? (row.fit as DanceLengthFit) : 'unknown',
         mirrored: row.mirrored,
         group: row.is_group,
+        partial,
         offsetSec: Math.round(row.offset_sec * 100) / 100,
         sound: (FIND_SOUNDS as readonly string[]).includes(row.sound) ? (row.sound as FindSound) : '',
-        verdict: row.verdict === 'use' || row.verdict === 'drop' ? row.verdict : '',
-        byProgram: row.by_program,
+        verdict: !undone && (row.verdict === 'use' || row.verdict === 'drop') ? row.verdict : '',
+        byProgram: row.by_program && !undone,
         reasons: row.reasons.filter((reason): reason is FindReason => (FIND_REASONS as readonly string[]).includes(reason)),
         solo: row.solo,
         look: (FIND_LOOKS as readonly string[]).includes(row.look ?? '-') ? (row.look as FindLook) : null,
@@ -288,6 +295,7 @@ export class DanceFindsService {
   private async put(songVideoId: string, karaokeSec: number | null, source: 'search' | 'link', videos: readonly RawVideo[], kind: FindKind = 'dance'): Promise<FindIntake> {
     const intake = none();
     const at = new Date(this.now()).toISOString();
+    const song = (await this.db.query<{ title: string }>('SELECT title FROM dance_find_songs WHERE song_video_id = $1', [songVideoId]))[0]?.title ?? '';
     for (const video of videos) {
       // Taken off every list for good (D-122): only the operator pasting it brings it here.
       if (source === 'search' && (await this.db.query("SELECT 1 FROM learn_attempts WHERE dance_video_id = $1 AND reason = 'excluded'", [video.videoId])).length > 0) continue;
@@ -306,7 +314,7 @@ export class DanceFindsService {
         continue;
       }
       intake.added += 1;
-      if (fit === 'short' || fit === 'long') intake.unfit += 1;
+      if (fit === 'short' || fit === 'long' || partialTitle(video.title, song)) intake.unfit += 1;
     }
     return intake;
   }
@@ -340,9 +348,10 @@ export class DanceFindsService {
    * those confirmed for the same song in another karaoke video (the start may differ: not synced).
    */
   async matched(songVideoId: string, country: string | null): Promise<DanceVideoCandidate[]> {
-    const rows = await this.db.query<{ dance_video_id: string; title: string; channel_title: string; duration_sec: number | null; region: unknown; offset_sec: number; own: boolean; position: number | string; kind: string }>(
-      `SELECT DISTINCT ON (f.dance_video_id) f.dance_video_id, f.kind, f.title, f.channel_title, f.duration_sec, f.region, f.offset_sec, f.song_video_id = $1 AS own, f.position
+    const rows = await this.db.query<{ dance_video_id: string; title: string; channel_title: string; duration_sec: number | null; region: unknown; offset_sec: number; own: boolean; position: number | string; kind: string; by_program: boolean; song: string }>(
+      `SELECT DISTINCT ON (f.dance_video_id) f.dance_video_id, f.kind, f.by_program, COALESCE(NULLIF(s.title, ''), o.title, '') AS song, f.title, f.channel_title, f.duration_sec, f.region, f.offset_sec, f.song_video_id = $1 AS own, f.position
          FROM dance_finds f LEFT JOIN review_videos o ON o.video_id = f.song_video_id AND o.song_key <> ''
+              LEFT JOIN dance_find_songs s ON s.song_video_id = f.song_video_id
         WHERE f.verdict = 'use' AND (f.song_video_id = $1 OR substr(o.song_key, strpos(o.song_key, '|') + 1) =
               (SELECT substr(r.song_key, strpos(r.song_key, '|') + 1) FROM review_videos r WHERE r.video_id = $1 AND r.song_key <> ''))
         ORDER BY f.dance_video_id, (f.song_video_id = $1) DESC, f.position`,
@@ -351,7 +360,7 @@ export class DanceFindsService {
     rows.sort((a, b) => Number(a.position) - Number(b.position));
     // Dances first, then music videos; of each kind, those of this very karaoke video if there are any.
     const chosen = FIND_KINDS.flatMap((kind) => {
-      const ofKind = rows.filter((row) => row.kind === kind);
+      const ofKind = rows.filter((row) => row.kind === kind && !(row.by_program && partialTitle(row.title, row.song)));
       const own = ofKind.filter((row) => row.own);
       return (own.length > 0 ? own : ofKind).slice(0, kind === 'mv' ? MUSIC_VIDEOS_MAX : MATCHED_MAX);
     });

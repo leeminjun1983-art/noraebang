@@ -1,4 +1,4 @@
-import type { FindLook, FindReason, FindVerdict, ScanChecks } from '@gk/dance-coach';
+import { oneDancer, type FindLook, type FindReason, type FindVerdict, type ScanChecks } from '@gk/dance-coach';
 
 /** Same shapes as the server's dance finds service (apps/server/src/services/dance-finds.ts), D-138. */
 export interface DanceFind {
@@ -11,6 +11,8 @@ export interface DanceFind {
   fit: 'fits' | 'short' | 'long' | 'unknown';
   mirrored: boolean;
   group: boolean;
+  /** D-141: shorts, one verse, an angle... by its title. */
+  partial: boolean;
   offsetSec: number;
   sound: '' | 'sure' | 'guess' | 'drift' | 'none';
   verdict: FindVerdict;
@@ -39,8 +41,8 @@ export interface FindAutoStep extends FindIntake {
   state: 'more' | 'done' | 'busy';
 }
 
-/** Too short (a short, the first verse) or too long to be played beside the song, and not chosen all the same. */
-export const isUnfit = (find: DanceFind): boolean => find.verdict !== 'use' && (find.fit === 'short' || find.fit === 'long');
+/** Too short or too long to be played beside the song, a piece or an angle by its title, or nobody seen in it, and not chosen all the same. */
+export const isUnfit = (find: DanceFind): boolean => find.verdict !== 'use' && (find.fit === 'short' || find.fit === 'long' || find.partial || (find.kind === 'dance' && find.look === 'no_dancer'));
 /** Waiting for the operator. */
 export const isOpen = (find: DanceFind): boolean => find.verdict === '' && !isUnfit(find);
 /** Most promising first: shown to visitors, sound matched, waiting, left out. */
@@ -52,3 +54,37 @@ export const nextOpen = (finds: readonly DanceFind[], after: string): string | n
 
 /** "3:28" */
 export const minutes = (seconds: number | null): string => (seconds === null ? '-' : `${Math.floor(Math.round(seconds) / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')}`);
+
+/**
+ * D-141 — how much the program does for one song by itself: this many videos of each sort are timed
+ * and shown (a few more tried when one does not match), and this many looked at for one dancer.
+ * The rest are spare: a person can still choose them.
+ */
+export const AUTO_PLAN = { solo: 2, other: 2, mv: 1, misses: 2, looks: 6 } as const;
+type Sort = 'solo' | 'other' | 'mv';
+const SORTS: readonly Sort[] = ['solo', 'other', 'mv'];
+const sortOf = (find: DanceFind): Sort => (find.kind === 'mv' ? 'mv' : oneDancer(find.look, find.checks) ? 'solo' : 'other');
+/** Mirrored videos come last: mostly the same dance again. */
+const plainFirst = (finds: DanceFind[]): DanceFind[] => finds.sort((a, b) => Number(a.mirrored) - Number(b.mirrored));
+
+/** The next dance of the song to look at for one dancer; null when enough is known. A group by its title is not looked at. */
+export function nextToLook(song: FindSong): DanceFind | null {
+  const dances = song.finds.filter((find) => find.kind === 'dance' && find.verdict !== 'drop' && !isUnfit(find));
+  if (dances.filter((find) => sortOf(find) === 'solo').length >= AUTO_PLAN.solo) return null;
+  if (song.finds.filter((find) => find.kind === 'dance' && find.look !== null).length >= AUTO_PLAN.looks) return null;
+  return plainFirst(dances.filter((find) => find.look === null && !find.group))[0] ?? null;
+}
+
+/** The next video of the song to time by its sound; null when enough are shown or too many did not match. */
+export function nextToTime(song: FindSong, skip: ReadonlySet<string> = new Set()): DanceFind | null {
+  for (const sort of SORTS) {
+    const finds = song.finds.filter((find) => sortOf(find) === sort && !isUnfit(find));
+    if (finds.filter((find) => find.verdict === 'use').length >= AUTO_PLAN[sort]) continue;
+    const open = finds.filter(isOpen);
+    const waits = (find: DanceFind) => find.sound === '' || find.sound === 'sure';
+    if (open.filter((find) => !waits(find)).length >= AUTO_PLAN.misses) continue;
+    const next = plainFirst(open.filter((find) => waits(find) && !skip.has(find.danceVideoId)))[0];
+    if (next) return next;
+  }
+  return null;
+}

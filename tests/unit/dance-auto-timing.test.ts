@@ -1,8 +1,8 @@
-import type { AudioSample } from '@gk/dance-coach';
+import type { AudioSample, ScanChecks } from '@gk/dance-coach';
 import { describe, expect, it } from 'vitest';
-import { hearTiming } from '../../apps/admin/src/lib/learn/align';
+import { hearTiming, SongSound } from '../../apps/admin/src/lib/learn/align';
 import { motionBlock, motionItems } from '../../apps/admin/src/lib/learn/motion';
-import type { DanceFind, FindSong } from '../../apps/admin/src/lib/learn/finds';
+import { AUTO_PLAN, isUnfit, nextToLook, nextToTime, type DanceFind, type FindSong } from '../../apps/admin/src/lib/learn/finds';
 import type { LearnSession } from '../../apps/admin/src/lib/learn/session';
 import type { LearnAttempt, LearnedSummary } from '../../apps/admin/src/lib/learn/types';
 
@@ -74,8 +74,71 @@ describe('D-139 timing without a person', () => {
   });
 });
 
+describe('D-141 less to listen to', () => {
+  it('[F-M12-47] the karaoke video is heard once for all dance videos of the song, each still timed right', async () => {
+    const at = song(21);
+    const starts = [1.5, 4, 0.5, 8, 2.2];
+    const videos = Object.fromEntries(starts.map((start, i) => [`dance${i}`, { at, songTime: (v: number) => v - start }]));
+    const session = sessionOf({ song: { at, songTime: (v) => v - 9 }, ...videos });
+    const played: Array<[string, number]> = [];
+    const listen = session.listen.bind(session);
+    session.listen = (id, from, seconds, rate) => {
+      played.push([id, seconds / rate]);
+      return listen(id, from, seconds, rate);
+    };
+    const sound = new SongSound(session, 'song');
+    for (const [i, start] of starts.entries()) {
+      const heard = await hearTiming(session, { danceVideoId: `dance${i}`, songVideoId: 'song', danceSeconds: 200 + i, songSeconds: 206 }, () => undefined, sound);
+      expect(heard).toMatchObject({ kind: 'found', sure: true });
+      expect(Math.abs((heard as { offsetSec: number }).offsetSec - (start - 9))).toBeLessThanOrEqual(0.05);
+    }
+    expect(played.filter(([id]) => id === 'song')).toHaveLength(2);
+    // Before: 114 s for each video, 570 s for these five.
+    expect(played.reduce((sum, [, seconds]) => sum + seconds, 0)).toBeLessThanOrEqual(260);
+  });
+
+  const base: DanceFind = { danceVideoId: '', kind: 'dance', title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, offsetSec: 0, sound: '', verdict: '', byProgram: false, reasons: [], solo: null, look: null, checks: null };
+  const one: ScanChecks = { pictures: 36, one: 1, many: 0, none: 0, body: 1, height: 0.6, light: 130, contrast: 60, front: 0.9, diagonal: 0.1, side: 0, covered: 0, sharp: 1000, pixelsW: 1280, pixelsH: 720, cutsPerMin: 0, seconds: 12 };
+  const songOf = (finds: Array<Partial<DanceFind>>): FindSong => ({ songVideoId: 's', title: '', durationSec: 200, finds: finds.map((find, i) => ({ ...base, danceVideoId: `v${i}`, ...find })) });
+
+  it('[F-M12-47] pieces, angles, wrong lengths and videos without a person are neither looked at nor timed, unless a person chose them', () => {
+    for (const bad of [{ partial: true }, { fit: 'short' as const }, { fit: 'long' as const }, { look: 'no_dancer' as const }]) {
+      expect(isUnfit({ ...base, ...bad })).toBe(true);
+      expect(isUnfit({ ...base, ...bad, verdict: 'use' })).toBe(false);
+      expect([nextToLook(songOf([bad])), nextToTime(songOf([bad]))]).toEqual([null, null]);
+    }
+  });
+
+  it('[F-M12-47] the quick look stops at two of one person or six looked at; groups by title are not looked at', () => {
+    expect(nextToLook(songOf([{ mirrored: true }, { group: true }, {}]))?.danceVideoId).toBe('v2');
+    expect(nextToLook(songOf([{ look: '', checks: one }, { look: '', checks: one }, {}]))).toBeNull();
+    expect(nextToLook(songOf([...Array.from({ length: AUTO_PLAN.looks }, () => ({ look: 'not_solo' as const })), {}]))).toBeNull();
+    expect(nextToLook(songOf([{ group: true }]))).toBeNull();
+  });
+
+  it('[F-M12-47] a song with eleven dances has two of one person, two others and one music video timed; misses are given up', () => {
+    let now = songOf([...Array.from({ length: 7 }, () => ({ look: 'not_solo' as const })), ...Array.from({ length: 4 }, () => ({ look: '' as const, checks: one })), { kind: 'mv' as const }, { kind: 'mv' as const }]);
+    const run = (sound: 'sure' | 'guess') => {
+      const timed: string[] = [];
+      for (let next = nextToTime(now); next; next = nextToTime(now)) {
+        timed.push(next.danceVideoId);
+        const id = next.danceVideoId;
+        now = { ...now, finds: now.finds.map((find) => (find.danceVideoId === id ? { ...find, sound, verdict: sound === 'sure' ? 'use' : '' } : find)) };
+      }
+      return timed;
+    };
+    const fresh = now;
+    expect(run('sure')).toEqual(['v7', 'v8', 'v0', 'v1', 'v11']);
+    now = fresh;
+    expect(run('guess')).toEqual(['v7', 'v8', 'v0', 'v1', 'v11', 'v12']);
+    // One that does not play is passed over, not asked for again and again.
+    expect(nextToTime(songOf([{}, {}]), new Set(['v0']))?.danceVideoId).toBe('v1');
+    expect(nextToTime(songOf([{}]), new Set(['v0']))).toBeNull();
+  });
+});
+
 describe('D-139 what the dance motion review lists', () => {
-  const find = (danceVideoId: string, extra: Partial<DanceFind> = {}): DanceFind => ({ danceVideoId, kind: 'dance', title: danceVideoId, channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, offsetSec: 1, sound: 'sure', verdict: 'use', byProgram: true, reasons: [], solo: true, look: '', checks: null, ...extra });
+  const find = (danceVideoId: string, extra: Partial<DanceFind> = {}): DanceFind => ({ danceVideoId, kind: 'dance', title: danceVideoId, channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, offsetSec: 1, sound: 'sure', verdict: 'use', byProgram: true, reasons: [], solo: true, look: '', checks: null, ...extra });
   const learned = (danceVideoId: string, extra: Partial<LearnedSummary> = {}): LearnedSummary => ({ danceVideoId, title: '', seconds: 200, coverage: 1, learnedAt: '', quality: { jitter: 2, switchesPerMin: 0, unclear: 0, dropped: 0, cutsPerMin: 0 }, ...extra });
   const songs: FindSong[] = [{ songVideoId: 'song', title: '', durationSec: 200, finds: [find('new'), find('group', { solo: false }), find('unsaid', { solo: null }), find('out', { verdict: 'drop' }), find('mv', { kind: 'mv' }), find('bad'), find('toCheck'), find('untimed', { verdict: '' }), find('weak'), find('shown'), find('merged')] }];
   const attempt = { danceVideoId: 'bad', songVideoId: 'song', title: '', status: 'review', reason: 'no_dancer', coverage: 0, triedAt: '' } satisfies LearnAttempt;

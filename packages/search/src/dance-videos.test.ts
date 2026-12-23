@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { danceLengthFit, DANCE_VIDEO_CANDIDATES, cameraRank, danceInboxSkip, danceTitle, groupTitle, mirroredTitle, danceSoloQuery, danceVideoQuery, musicVideoQuery, pickDanceVideos, pickMusicVideos } from './dance-videos';
+import { danceLengthFit, DANCE_VIDEO_CANDIDATES, cameraRank, danceInboxSkip, danceTitle, groupTitle, mirroredTitle, danceSoloQuery, danceVideoQuery, musicVideoQuery, partialTitle, pickDanceVideos, pickMusicVideos } from './dance-videos';
 import type { RawVideo } from './types';
 
 const video = (videoId: string, title: string, extra: Partial<RawVideo> = {}): RawVideo => ({
@@ -112,7 +112,8 @@ describe('one person dancing the song (D-107) [F-M12-20]', () => {
     expect(pickDanceVideos(found, song, context).map((v) => v.videoId)).toEqual(['practice001']);
     expect(pickDanceVideos(found, song, { ...context, solo: true, max: 4 }).map((v) => v.videoId)).toEqual(['practice001', 'cover000001', 'cover000002']);
     // D-127: a group or a stage is kept in the one-person search too; the short look decides. Fixed cameras first.
-    const more = [video('group000001', 'Starlit Steps dance cover by team MAD'), video('stage000001', 'Starlit Steps 교차편집 stage mix dance'), ...found];
+    // D-141: one cut together from several is not.
+    const more = [video('group000001', 'Starlit Steps dance cover by team MAD'), video('stage000001', 'Starlit Steps 무대 dance'), video('stagemix001', 'Starlit Steps 교차편집 stage mix dance'), ...found];
     expect(pickDanceVideos(more, song, { ...context, solo: true, max: 6 }).map((v) => v.videoId)).toEqual(['practice001', 'group000001', 'cover000001', 'cover000002', 'stage000001']);
   });
 });
@@ -218,5 +219,14 @@ describe('the music video of a song (D-139)', () => {
       { karaokeVideoId: 'karaoke0009', excluded: () => false },
     );
     expect(picked.map((item) => item.videoId)).toEqual(['mv000000001', 'mvlabel0001']);
+  });
+});
+
+describe('a piece or an angle by its title (D-141)', () => {
+  it('[F-M12-47] shorts, one verse, angles and the like are told, whole dances are not, and the song name does not count', () => {
+    for (const title of ['Starlit Steps 1인안무 쇼츠', 'Starlit Steps 안무 1절', 'Starlit Steps 안무 1 절 거울모드', 'Starlit Steps 커버댄스 #shorts', 'Starlit Steps dance challenge', 'Starlit Steps 안무 앵글 ver.', 'Starlit Steps dance (Side Angle)', 'Starlit Steps 안무 세로 캠', 'Starlit Steps 하이라이트 안무', 'Starlit Steps 틱톡 안무', 'Starlit Steps dance first verse', 'Starlit Steps 교차편집 안무']) expect(partialTitle(title), title).toBe(true);
+    for (const title of ['Starlit Steps 1인안무', 'Starlit Steps 안무 full ver.', 'Starlit Steps Dance Practice (Fix ver.)', 'Starlit Steps 안무 거울모드', 'Triangle Dance Practice', 'Angela - Starlit Steps dance', 'Starlit Steps 안무 11절기']) expect(partialTitle(title), title).toBe(false);
+    expect(partialTitle('Neon Comet - Challenge Dance Practice', 'Challenge - Neon Comet (Karaoke)')).toBe(false);
+    expect(partialTitle('Neon Comet - Challenge 안무 쇼츠', 'Challenge - Neon Comet')).toBe(true);
   });
 });

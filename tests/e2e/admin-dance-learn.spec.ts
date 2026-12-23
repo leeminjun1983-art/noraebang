@@ -774,10 +774,13 @@ test.describe('Dance videos matched to karaoke songs (D-138) [M12]', () => {
       await expect(item('fxdancemv01')).toHaveAttribute('data-verdict', 'use');
       await match.getByTestId('match-kind-dance').click();
 
-      // Second: one person or not; one person is sent on by itself (D-140).
-      await match.getByTestId('match-look').click();
+      // The program's turn: the quick look comes first, and one person is sent on by itself (D-140,
+      // D-141); then the timing, which says that the shared tab has no sound.
+      await match.getByTestId('match-auto-time').click();
       await expect(match.getByTestId('match-running')).toHaveAttribute('data-kind', 'look');
       await expect(match.getByTestId('match-running')).toBeHidden({ timeout: 120_000 });
+      await expect(match.getByTestId('match-message')).toContainText('탭 오디오도 공유');
+      await expect(match.locator('[data-testid="match-song"][data-video-id="fxdancekar1"]')).toContainText('예비');
       await item('fxdancecov1').click();
       await expect(match.getByTestId('match-solo')).toHaveAttribute('data-advice', /good|look/);
       await expect(match.getByTestId('match-checks').getByTestId('checks-row')).toHaveCount(8);

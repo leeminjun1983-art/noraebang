@@ -6,8 +6,8 @@ import { isAppError, parseYouTubeVideoId } from '@gk/shared-types';
 import { Badge, Button, Notice, cn } from '@gk/ui';
 import { ConfirmButton } from '@/components/fields';
 import { adminApi } from '@/lib/api';
-import { hearTiming } from '@/lib/learn/align';
-import { inOrder, isOpen, isUnfit, minutes, nextOpen, type DanceFind, type FindAutoStep, type FindIntake, type FindSong } from '@/lib/learn/finds';
+import { hearTiming, SongSound } from '@/lib/learn/align';
+import { inOrder, isOpen, isUnfit, minutes, nextOpen, nextToLook, nextToTime, type DanceFind, type FindAutoStep, type FindIntake, type FindSong } from '@/lib/learn/finds';
 import { LearnSession } from '@/lib/learn/session';
 import type { SongMatch } from '@/lib/learn/types';
 import { useAdminLang, useTx, type Tx } from '@/lib/tx';
@@ -54,9 +54,8 @@ const failure = (tx: Tx, error: unknown): string => {
   return tx(`하지 못했습니다. 잠시 뒤 다시 해 주세요. (${isAppError(error) ? error.message : String(error)})`, `It did not work. Try again in a while. (${isAppError(error) ? error.message : String(error)})`);
 };
 
-/** Everything about these songs the program has still to time: never listened to, or found before D-139 and waiting. */
-const untimedOf = (songs: readonly FindSong[]): Task[] => songs.flatMap((song) => song.finds.filter((find) => isOpen(find) && (find.sound === '' || find.sound === 'sure')).map((find) => ({ song, find })));
-const unlookedOf = (songs: readonly FindSong[]): Task[] => songs.flatMap((song) => song.finds.filter((find) => find.kind === 'dance' && find.verdict === 'use' && find.look === null).map((find) => ({ song, find })));
+/** Something is left for the program to do with this song (D-141). */
+const hasWork = (song: FindSong): boolean => nextToLook(song) !== null || nextToTime(song) !== null || unsentOf([song]).length > 0;
 
 /** Dances of one person by the look, that nobody sent on or took back yet (D-140). */
 const unsentOf = (songs: readonly FindSong[]): Task[] => songs.flatMap((song) => song.finds.filter((find) => find.kind === 'dance' && find.verdict === 'use' && find.solo === null && oneDancer(find.look, find.checks)).map((find) => ({ song, find })));
@@ -70,7 +69,13 @@ const unsentOf = (songs: readonly FindSong[]): Task[] => songs.flatMap((song) =>
 export function DanceMatchSection() {
   const tx = useTx();
   const { lang } = useAdminLang();
-  const [songs, setSongs] = useState<FindSong[] | null>(null);
+  const [songs, showSongs] = useState<FindSong[] | null>(null);
+  /** The same list, at once for what the program does step by step. */
+  const latest = useRef<FindSong[]>([]);
+  const setSongs = (next: FindSong[]) => {
+    latest.current = next;
+    showSongs(next);
+  };
   const [loadError, setLoadError] = useState<unknown>(null);
   const [songId, setSongId] = useState<string | null>(null);
   const [videoId, setVideoId] = useState<string | null>(null);
@@ -100,9 +105,12 @@ export function DanceMatchSection() {
 
   useEffect(() => {
     adminApi<{ songs: FindSong[] }>('/dance/finds')
-      .then((answer) => setSongs(answer.songs))
+      .then((answer) => {
+        latest.current = answer.songs;
+        showSongs(answer.songs);
+      })
       .catch((error: unknown) => {
-        setSongs([]);
+        showSongs([]);
         setLoadError(error);
       });
     return () => {
@@ -125,17 +133,15 @@ export function DanceMatchSection() {
   const unfit = ofKind.filter(isUnfit);
   const find = ofKind.find((item) => item.danceVideoId === videoId) ?? finds[0] ?? null;
   const everything: Task[] = all.flatMap((item) => item.finds.map((entry) => ({ song: item, find: entry })));
-  // The open song first, then the others in the list's order.
-  const first = (tasks: Task[]) => [...tasks].sort((a, b) => Number(b.song === song) - Number(a.song === song));
-  const untimed = first(untimedOf(all));
+  // What the program has still to do: the open song first, then the others in the list's order.
+  const waiting = all.filter(hasWork).sort((a, b) => Number(b === song) - Number(a === song));
   const shown = everything.filter((task) => task.find.verdict === 'use');
-  const unlooked = first(unlookedOf(all));
   const suggested = unsentOf(all);
   const locked = busy || running !== null;
 
   const patch = (inSong: string, danceVideoId: string, change: Change) =>
-    setSongs((now) =>
-      (now ?? []).map((item) => ({
+    setSongs(
+      latest.current.map((item) => ({
         ...item,
         finds: item.finds.map((entry) => {
           if (entry.danceVideoId !== danceVideoId) return entry;
@@ -176,7 +182,7 @@ export function DanceMatchSection() {
 
   const took = (intake: FindIntake, nothing: string) => {
     const parts = [intake.added > 0 ? tx(`영상 ${intake.added}개를 찾았습니다`, `${intake.added} videos found`) : nothing];
-    if (intake.unfit) parts.push(tx(`그중 길이가 안 맞는 ${intake.unfit}개는 따로 뺐습니다`, `${intake.unfit} of them set apart for their length`));
+    if (intake.unfit) parts.push(tx(`그중 쇼츠·1절·앵글이거나 길이가 안 맞는 ${intake.unfit}개는 따로 뺐습니다`, `${intake.unfit} of them set apart (shorts, one verse, angles, length)`));
     if (intake.unplayable) parts.push(tx(`재생할 수 없는 영상 ${intake.unplayable}개`, `${intake.unplayable} not playable`));
     if (intake.known && !intake.added) parts.push(tx(`이미 있는 영상 ${intake.known}개`, `${intake.known} already here`));
     setMessage({ tone: intake.added > intake.unfit ? 'success' : 'info', text: parts.join(' · ') });
@@ -234,15 +240,13 @@ export function DanceMatchSection() {
   };
 
   /** Song after song, until the day's songs are used up. */
-  const findStep = async (): Promise<{ text: string; songs: FindSong[] | null }> => {
+  const findStep = async (): Promise<{ text: string }> => {
     let songsDone = 0;
     let added = 0;
     let apart = 0;
-    let latest: FindSong[] | null = null;
     let state: FindAutoStep['state'] = 'more';
     while (on.current && state === 'more') {
       const answer = await adminApi<{ step: FindAutoStep; songs: FindSong[] }>('/dance/finds/auto', { method: 'POST', body: {} });
-      latest = answer.songs;
       setSongs(answer.songs);
       state = answer.step.state;
       added += answer.step.added;
@@ -252,7 +256,7 @@ export function DanceMatchSection() {
       setRunning({ kind: 'find', text: tx(`1단계 영상 찾는 중 · 노래 ${songsDone}곡 · 영상 ${added}개 ${name ? `· ${name}` : ''}`, `Step 1, looking · ${songsDone} songs · ${added} videos ${name ? `· ${name}` : ''}`) });
     }
     const more = state === 'busy' ? tx(' 오늘 찾을 수 있는 만큼 다 찾았습니다. 매일 오후 5시(여름에는 4시)가 지나면 이어서 할 수 있습니다.', " Today's songs are done; carry on after midnight Pacific time.") : '';
-    return { text: tx(`새 영상 ${added - apart}개를 찾았습니다.`, `${added - apart} new videos found.`) + more, songs: latest };
+    return { text: tx(`새 영상 ${added - apart}개를 찾았습니다.`, `${added - apart} new videos found.`) + more };
   };
 
   /** Shares this tab (asked on the operator's press). */
@@ -260,69 +264,116 @@ export function DanceMatchSection() {
     tool().shared || (await tool().share()) ? null : { tone: 'warning', text: tx('화면 공유가 허락되지 않았습니다. 다시 눌러 공유 창에서 "이 탭"을 골라 주세요.', 'Sharing was not allowed. Press again and pick "this tab".') };
 
   const noSound: [string, string] = ['공유한 탭에 소리가 없습니다. 이 화면을 새로고침한 뒤 다시 누르고, 공유 창에서 "탭 오디오도 공유"를 켜 주세요.', 'The shared tab has no sound. Reload this page, press again and tick "Also share tab audio".'];
-  /** D-139: the start of each found from its sound; the sure ones are shown to visitors at once. */
-  const timeStep = async (tasks: Task[]): Promise<Message> => {
+  /** The start of one video found from its sound; a sure one is shown to visitors at once (D-139). */
+  const timeOne = async ({ song: target, find: video }: Task, sound: SongSound): Promise<'sure' | 'unsure' | 'unplayable' | 'no_sound' | 'stopped'> => {
+    const heard = await hearTiming(tool(), { danceVideoId: video.danceVideoId, songVideoId: target.songVideoId, danceSeconds: video.durationSec ?? target.durationSec ?? 180, songSeconds: target.durationSec }, () => undefined, sound);
+    if (heard.kind === 'stopped' || !on.current) return 'stopped';
+    if (heard.kind === 'no_sound' || heard.kind === 'unplayable') return heard.kind;
+    const sure = heard.kind === 'found' && heard.sure;
+    await save(
+      target.songVideoId,
+      video.danceVideoId,
+      heard.kind === 'found' ? { offsetSec: heard.offsetSec, sound: heard.sure ? 'sure' : heard.drifts ? 'drift' : 'guess', ...(sure && isOpen(video) ? { verdict: 'use', byProgram: true } : {}) } : { sound: 'none' },
+    );
+    return sure ? 'sure' : 'unsure';
+  };
+
+  /** Six short stretches looked at, jumping through the video: one person, several, nobody? */
+  const lookOne = async ({ song: target, find: video }: Task): Promise<boolean> => {
+    const probe = await tool().probeVideo(video.danceVideoId);
+    if (probe === 'stopped' || !on.current) return false;
+    await save(target.songVideoId, video.danceVideoId, probe ? { look: probe.reason ?? '', checks: probe.checks ?? null } : { look: 'unread', checks: null });
+    return true;
+  };
+  const noEngine = (): Message => ({ tone: 'danger', text: tx('동작을 읽는 프로그램을 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 해 주세요.', 'The motion reader could not be loaded. Check the connection and try again.') });
+
+  /**
+   * D-141 — song by song, the quick look first, so that only what is worth it is timed; then the
+   * dances of one person that were timed go to the motion review. A song is finished before the
+   * next, so stopping loses nothing.
+   */
+  const songsStep = async (ids: string[]): Promise<Message> => {
+    if (!(await tool().loadEngine())) return noEngine();
+    let looked = 0;
     let sure = 0;
-    let done = 0;
-    for (const [index, task] of tasks.entries()) {
-      if (!on.current) break;
-      open(task.song.songVideoId, task.find.danceVideoId, task.find.kind);
-      setRunning({ kind: 'sound', text: tx(`2단계 시간 맞추는 중 ${index + 1}/${tasks.length} · 맞춘 것 ${sure}개 · ${task.find.title || task.find.danceVideoId}`, `Step 2, timing ${index + 1}/${tasks.length} · ${sure} timed · ${task.find.title || task.find.danceVideoId}`) });
-      const heard = await hearTiming(tool(), { danceVideoId: task.find.danceVideoId, songVideoId: task.song.songVideoId, danceSeconds: task.find.durationSec ?? task.song.durationSec ?? 180 }, () => undefined);
-      if (heard.kind === 'stopped' || !on.current) break;
-      if (heard.kind === 'no_sound') return { tone: 'warning', text: tx(...noSound) };
-      if (heard.kind === 'unplayable') continue;
-      done += 1;
-      const publish = heard.kind === 'found' && heard.sure && isOpen(task.find);
-      if (heard.kind === 'found' && heard.sure) sure += 1;
-      await save(
-        task.song.songVideoId,
-        task.find.danceVideoId,
-        heard.kind === 'found' ? { offsetSec: heard.offsetSec, sound: heard.sure ? 'sure' : heard.drifts ? 'drift' : 'guess', ...(publish ? { verdict: 'use', byProgram: true } : {}) } : { sound: 'none' },
-      );
-    }
-    return { tone: sure > 0 ? 'success' : 'info', text: tx(`${done}개 중 ${sure}개는 시간이 확실히 맞아 손님에게 바로 보입니다. 나머지 ${done - sure}개만 직접 보고 O나 X를 눌러 주세요.`, `${sure} of ${done} were timed surely and are shown to visitors. Only the other ${done - sure} need your O or X.`) };
-  };
-
-  const lookStep = async (tasks: Task[]): Promise<Message> => {
-    if (!(await tool().loadEngine())) return { tone: 'danger', text: tx('동작을 읽는 프로그램을 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 해 주세요.', 'The motion reader could not be loaded. Check the connection and try again.') };
-    let done = 0;
     let sent = 0;
-    for (const [index, task] of tasks.entries()) {
+    let done = 0;
+    const songNow = (id: string) => latest.current.find((item) => item.songVideoId === id) ?? null;
+    const say = (kind: 'look' | 'sound', index: number, task: Task) => {
+      open(task.song.songVideoId, task.find.danceVideoId, task.find.kind);
+      const counts = tx(`노래 ${index + 1}/${ids.length} · 맞춘 것 ${sure}개`, `song ${index + 1}/${ids.length} · ${sure} timed`);
+      setRunning({ kind, text: `${kind === 'look' ? tx('2단계 빠르게 훑어보는 중', 'Step 2, quick look') : tx('3단계 시간 맞추는 중', 'Step 3, timing')} · ${counts} · ${task.find.title || task.find.danceVideoId}` });
+    };
+    const send = async (id: string) => {
+      const target = songNow(id);
+      for (const task of target ? unsentOf([target]) : []) {
+        await save(id, task.find.danceVideoId, { solo: true });
+        sent += 1;
+      }
+    };
+    for (const [index, id] of ids.entries()) {
+      const sound = new SongSound(tool(), id);
+      const skip = new Set<string>();
+      while (on.current) {
+        const target = songNow(id);
+        const find = target && nextToLook(target);
+        if (!target || !find) break;
+        say('look', index, { song: target, find });
+        if (await lookOne({ song: target, find })) looked += 1;
+      }
+      if (on.current) await send(id);
+      while (on.current) {
+        const target = songNow(id);
+        const find = target && nextToTime(target, skip);
+        if (!target || !find) break;
+        say('sound', index, { song: target, find });
+        const answer = await timeOne({ song: target, find }, sound);
+        if (answer === 'no_sound') return { tone: 'warning', text: tx(...noSound) };
+        if (answer === 'sure') sure += 1;
+        if (answer === 'unplayable') skip.add(find.danceVideoId);
+      }
       if (!on.current) break;
-      open(task.song.songVideoId, task.find.danceVideoId);
-      setRunning({ kind: 'look', text: tx(`3단계 혼자 추는지 보는 중 ${index + 1}/${tasks.length} · ${task.find.title || task.find.danceVideoId}`, `Step 3, one dancer? ${index + 1}/${tasks.length} · ${task.find.title || task.find.danceVideoId}`) });
-      const probe = await tool().probeVideo(task.find.danceVideoId);
-      if (probe === 'stopped' || !on.current) break;
-      const change = probe ? { look: probe.reason ?? ('' as const), checks: probe.checks ?? null } : { look: 'unread' as const, checks: null };
-      // D-140: one person is sent on by the program, unless a person said something about it before.
-      const sends = task.find.solo === null && oneDancer(change.look, change.checks);
-      await save(task.song.songVideoId, task.find.danceVideoId, sends ? { ...change, solo: true } : change);
+      await send(id);
       done += 1;
-      if (sends) sent += 1;
     }
-    return { tone: 'info', text: tx(`안무 영상 ${done}개를 봤고 혼자 추는 ${sent}개를 댄스모션검수로 보냈습니다.`, `${done} dances looked at; ${sent} of one person sent to the motion review.`) };
+    return { tone: sure > 0 ? 'success' : 'info', text: tx(`노래 ${done}곡을 마쳤습니다. 영상 ${looked}개를 훑어보고 ${sure}개의 시간을 맞춰 손님에게 보이게 했고, 혼자 추는 ${sent}개를 댄스모션검수로 보냈습니다.`, `${done} songs done: ${looked} videos looked at, ${sure} timed and shown to visitors, ${sent} of one person sent to the motion review.`) };
   };
 
-  /** One press: find, time and show, look for one dancer. The tab is shared first, while the press still counts. */
+  /** One press: find, look, time and show, send on. The tab is shared first, while the press still counts. */
   const autoAll = () =>
     run('find', tx('시작하는 중', 'Starting'), async () => {
       const refused = await shareTab();
-      const found = await findStep();
-      if (refused) return { tone: 'warning', text: `${found.text} ${refused.text}` };
-      const tasks = found.songs ? untimedOf(found.songs) : untimed;
-      const timed = on.current && tasks.length > 0 ? await timeStep(tasks) : null;
-      if (timed?.tone === 'warning' || !on.current) return timed ?? { tone: 'info', text: found.text };
-      const listNow = (await adminApi<{ songs: FindSong[] }>('/dance/finds')).songs;
-      setSongs(listNow);
-      // Looked at before the program sent them by itself.
-      for (const task of unsentOf(listNow)) await save(task.song.songVideoId, task.find.danceVideoId, { solo: true });
-      const looks = unlookedOf(listNow);
-      const looked = looks.length > 0 ? await lookStep(looks) : null;
-      return { tone: looked?.tone === 'danger' ? 'danger' : 'success', text: [found.text, timed?.text, looked?.text].filter(Boolean).join(' ') };
+      const answer = await findStep();
+      if (refused) return { tone: 'warning', text: `${answer.text} ${refused.text}` };
+      if (!on.current) return { tone: 'info', text: answer.text };
+      const ids = latest.current.filter(hasWork).map((item) => item.songVideoId);
+      if (ids.length === 0) return { tone: 'success', text: answer.text };
+      const worked = await songsStep(ids);
+      return { tone: worked.tone, text: `${answer.text} ${worked.text}` };
     });
-  const autoTime = (tasks: Task[]) => run('sound', tx('두 영상의 소리를 비교하는 중', 'Comparing the sound'), async () => (await shareTab()) ?? (await timeStep(tasks)));
-  const autoLook = (tasks: Task[]) => run('look', tx('혼자 추는 영상인지 보는 중', 'Looking for one dancer'), async () => (await shareTab()) ?? (await lookStep(tasks)));
+  const autoSongs = (tasks: FindSong[]) => run('look', tx('시작하는 중', 'Starting'), async () => (await shareTab()) ?? (await songsStep(tasks.map((item) => item.songVideoId))));
+  /** One video, on the operator's press. */
+  const autoTime = (task: Task) =>
+    run('sound', tx('두 영상의 소리를 비교하는 중', 'Comparing the sound'), async () => {
+      const refused = await shareTab();
+      if (refused) return refused;
+      const answer = await timeOne(task, new SongSound(tool(), task.song.songVideoId));
+      if (answer === 'no_sound') return { tone: 'warning', text: tx(...noSound) };
+      if (answer === 'sure') return { tone: 'success', text: tx('시간이 확실히 맞아 손님에게 보입니다.', 'Timed surely and shown to visitors.') };
+      if (answer === 'unplayable') return { tone: 'warning', text: tx('영상을 재생하지 못했습니다.', 'The video did not play.') };
+      return answer === 'stopped' ? null : { tone: 'info', text: tx('소리만으로는 확실하지 않습니다. 직접 보고 O나 X를 눌러 주세요.', 'The sound alone is not sure: press O or X yourself.') };
+    });
+  const autoLook = (task: Task) =>
+    run('look', tx('혼자 추는 영상인지 보는 중', 'Looking for one dancer'), async () => {
+      const refused = await shareTab();
+      if (refused) return refused;
+      if (!(await tool().loadEngine())) return noEngine();
+      if (!(await lookOne(task))) return null;
+      const now = latest.current.filter((item) => item.songVideoId === task.song.songVideoId);
+      if (!unsentOf(now).some((item) => item.find.danceVideoId === task.find.danceVideoId)) return null;
+      await save(task.song.songVideoId, task.find.danceVideoId, { solo: true });
+      return { tone: 'success', text: tx('혼자 추는 영상이라 댄스모션검수로 보냈습니다.', 'One person: sent to the motion review.') };
+    });
 
   // ---- The operator's decision ---------------------------------------------------------------
 
@@ -397,6 +448,8 @@ export function DanceMatchSection() {
   const songRow = (item: FindSong) => {
     const use = item.finds.filter((entry) => entry.verdict === 'use').length;
     const left = item.finds.filter(isOpen).length;
+    // Something to dance to is shown already: the others are spare, nobody has to look at them.
+    const spare = item.finds.some((entry) => entry.kind === 'dance' && entry.verdict === 'use');
     return (
       <li key={item.songVideoId}>
         <button type="button" disabled={running !== null} aria-pressed={item === song} onClick={() => open(item.songVideoId)} className={cn('gk-focusable flex w-full flex-col rounded-skin-sm border px-2 py-2 text-start text-sm', item === song ? 'border-primary bg-surface-alt' : 'border-transparent hover:bg-surface-alt')} data-testid="match-song" data-video-id={item.songVideoId}>
@@ -405,7 +458,7 @@ export function DanceMatchSection() {
           </span>
           <span className="text-xs">
             <span className={use > 0 ? 'text-success' : 'text-muted'}>{tx(`보임 ${use}`, `shown ${use}`)}</span>
-            <span className={left > 0 ? 'text-warning' : 'text-muted'}>{tx(` · 확인할 것 ${left}`, ` · to check ${left}`)}</span>
+            <span className={left > 0 && !spare ? 'text-warning' : 'text-muted'}>{spare ? tx(` · 예비 ${left}`, ` · spare ${left}`) : tx(` · 확인할 것 ${left}`, ` · to check ${left}`)}</span>
           </span>
         </button>
       </li>
@@ -427,8 +480,8 @@ export function DanceMatchSection() {
             <Button variant="primary" disabled={locked} onClick={() => void autoAll()} data-testid="match-auto">
               {tx('자동으로 찾고 시간 맞추기', 'Find and time by itself')}
             </Button>
-            <Button variant="secondary" disabled={locked || untimed.length === 0} onClick={() => void autoTime(untimed)} data-testid="match-auto-time">
-              {tx(`시간만 맞추기 (${untimed.length})`, `Only time (${untimed.length})`)}
+            <Button variant="secondary" disabled={locked || waiting.length === 0} onClick={() => void autoSongs(waiting)} data-testid="match-auto-time">
+              {tx(`찾은 것만 맞추기 (${waiting.length}곡)`, `Only what was found (${waiting.length})`)}
             </Button>
           </>
         )}
@@ -568,7 +621,7 @@ export function DanceMatchSection() {
                 <span className="text-sm tabular-nums text-muted" data-testid="match-offset" data-offset={find.offsetSec}>
                   {tx(`맞춘 값 ${find.offsetSec > 0 ? '+' : ''}${find.offsetSec}초`, `set to ${find.offsetSec > 0 ? '+' : ''}${find.offsetSec} s`)}
                 </span>
-                <Button size="sm" variant="ghost" disabled={locked} onClick={() => void autoTime([{ song, find }])} data-testid="match-time-one">
+                <Button size="sm" variant="ghost" disabled={locked} onClick={() => void autoTime({ song, find })} data-testid="match-time-one">
                   {tx('소리로 맞추기', 'Time from the sound')}
                 </Button>
               </div>
@@ -588,8 +641,8 @@ export function DanceMatchSection() {
                   {find.group ? <Badge tone="warning">{tx('제목에 여러 명', 'Group by title')}</Badge> : null}
                   {advice ? <Badge tone={ADVICE[advice].tone}>{tx(ADVICE[advice].ko, ADVICE[advice].en)}</Badge> : null}
                   <span className="flex-1" />
-                  <Button size="sm" variant="ghost" disabled={locked || (unlooked.length === 0 && find.verdict !== 'use')} onClick={() => void autoLook(unlooked.length > 0 ? unlooked : [{ song, find }])} data-testid="match-look">
-                    {unlooked.length > 0 ? tx(`혼자 추는지 자동으로 보기 (${unlooked.length})`, `Look by itself (${unlooked.length})`) : tx('이 영상 다시 보기', 'Look again')}
+                  <Button size="sm" variant="ghost" disabled={locked} onClick={() => void autoLook({ song, find })} data-testid="match-look">
+                    {find.look === null ? tx('이 영상 훑어보기', 'Look at this one') : tx('이 영상 다시 보기', 'Look again')}
                   </Button>
                 </div>
                 <p className="text-xs text-muted">
@@ -629,7 +682,7 @@ export function DanceMatchSection() {
               </div>
               {unfit.length > 0 ? (
                 <details data-testid="match-unfit" data-count={unfit.length}>
-                  <summary className="gk-focusable cursor-pointer text-sm text-muted">{tx(`길이가 안 맞아 뺀 영상 ${unfit.length}개 (쇼츠·1절·모음)`, `${unfit.length} set apart for their length (shorts, first verse, medleys)`)}</summary>
+                  <summary className="gk-focusable cursor-pointer text-sm text-muted">{tx(`자동으로 뺀 영상 ${unfit.length}개 (쇼츠·1절·앵글·길이 안 맞음·사람 없음)`, `${unfit.length} set apart (shorts, first verse, angles, length, nobody in it)`)}</summary>
                   <ul className="flex gap-2 overflow-x-auto pt-2">{unfit.map(card)}</ul>
                 </details>
               ) : null}

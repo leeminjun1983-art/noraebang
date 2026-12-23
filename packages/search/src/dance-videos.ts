@@ -18,6 +18,17 @@ const UNSUITED =
   /tutorial|강좌|배우기|튜토리얼|reaction|리액션|medley|메들리|mashup|remix|리믹스|kpop\s*in\s*public|random\s*play|랜덤\s*플레이|shorts|#short|slow|느리게|0\.\d+x|teaser|티저/i;
 /** Covers: kept out of the official practice videos, wanted in the search for one dancer (D-107). */
 const COVER = /cover\s*dance|dance\s*cover|커버\s*댄스|댄스\s*커버|안무\s*커버|커버/i;
+/** D-141: only a piece of the dance, or filmed so that it cannot be followed (another angle, upright, the face, cut together). */
+const PARTIAL =
+  /쇼츠|숏츠|숏폼|\bshorts?\b(?!\s*hair)|틱톡|tik\s*tok|릴스|\breels\b|챌린지|challenge|(?<!\d)1\s*절|(?:1st|first)\s*verse|후렴|\bchorus\b|하이라이트|highlight|\bangles?\b|앵글|세로\s*(?:캠|영상|ver)|vertical|페이스\s*캠|face\s*cam|교차\s*편집|stage\s*mix|파트\s*(?:별|스위치|체인지)|part\s*switch/gi;
+
+/** D-141: the title tells a piece or an angle only. A word that is in the song's own name does not count. */
+export function partialTitle(title: string, song = ''): boolean {
+  const flat = (text: string) => text.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+  const own = flat(song);
+  return (title.normalize('NFKC').match(PARTIAL) ?? []).some((word) => !own.includes(flat(word)));
+}
+
 /**
  * D-109 — how the camera films the dance. A fixed camera (practice videos, "fix cam") shows the
  * whole body from one place all through, which is what can be learned; music videos, stage
@@ -144,7 +155,7 @@ export function pickDanceVideos(
   for (const video of videos) {
     if (video.videoId === context.karaokeVideoId || seen.has(video.videoId)) continue;
     const title = video.title.normalize('NFKC');
-    if (!DANCE_MARKERS.test(title) || UNSUITED.test(title)) continue;
+    if (!DANCE_MARKERS.test(title) || UNSUITED.test(title) || partialTitle(title, song.songTitle)) continue;
     if (context.solo ? MIRRORED.test(title) : COVER.test(title)) continue;
     // D-127: a group, a stage or a moving camera is no longer left out by its title (the operator
     // asked): the short look tells who dances alone. Fixed cameras still come first (below).

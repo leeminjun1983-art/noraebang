@@ -26,7 +26,7 @@ const ORDER: readonly MotionState[] = ['check', 'read', 'failed', 'shown', 'merg
 export function motionItems(songs: readonly FindSong[], learned: readonly LearnedSummary[], links: Readonly<Record<string, readonly SongLinkView[]>>, attempts: readonly LearnAttempt[]): MotionItem[] {
   const items = songs.flatMap((song) =>
     song.finds
-      .filter((find) => find.kind === 'dance' && find.solo === true && find.verdict !== 'drop')
+      .filter((find) => find.kind === 'dance' && find.solo === true && find.verdict !== 'drop' && (find.verdict === 'use' || !find.partial))
       .map((find): MotionItem => {
         const summary = learned.find((entry) => entry.danceVideoId === find.danceVideoId) ?? null;
         const attempt = attempts.find((entry) => entry.danceVideoId === find.danceVideoId && entry.status === 'review') ?? null;

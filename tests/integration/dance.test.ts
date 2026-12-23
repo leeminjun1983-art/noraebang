@@ -1252,7 +1252,7 @@ describe('M12 video first: pasted dance videos and dance channels (D-113)', () =
 });
 
 describe('M12 dance videos matched to karaoke songs (D-138)', () => {
-  type Find = { danceVideoId: string; kind: string; byProgram: boolean; title: string; fit: string; mirrored: boolean; offsetSec: number; sound: string; look: string | null; checks: { pictures: number } | null; verdict: string; reasons: string[]; solo: boolean | null };
+  type Find = { danceVideoId: string; kind: string; byProgram: boolean; partial: boolean; title: string; fit: string; mirrored: boolean; offsetSec: number; sound: string; look: string | null; checks: { pictures: number } | null; verdict: string; reasons: string[]; solo: boolean | null };
   type Answer = { songs: Array<{ songVideoId: string; title: string; durationSec: number | null; finds: Find[] }>; intake?: Record<string, number>; step?: { songVideoId: string; state: string; added: number; unfit: number } };
   const url = '/api/admin/dance/finds';
   const pair = (id: string) => `${url}/songs/fxdancekar1/videos/${id}`;
@@ -1348,6 +1348,24 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     // Pasted as a music video.
     const pasted = (await admin({ method: 'POST', url: `${url}/songs/fxdancekar1/videos`, payload: { text: 'https://youtu.be/fxdancemir1', kind: 'mv' } })).json() as Answer;
     expect(pasted.songs[0]!.finds.find((item) => item.danceVideoId === 'fxdancemir1')).toMatchObject({ kind: 'mv' });
+  });
+
+  it('[F-M12-47] a dance that is a piece or an angle by its title is taken back when the program let it in, and kept when a person chose it', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    await admin({ method: 'POST', url: `${url}/songs/fxdancekar1/videos`, payload: { text: 'https://youtu.be/fxdancecov1' } });
+    const put = (payload: object) => admin({ method: 'PUT', url: pair('fxdancecov1'), payload });
+    await put({ verdict: 'use', offsetSec: 1, byProgram: true });
+    const now = async () => ((await admin({ method: 'GET', url })).json() as Answer).songs[0]!.finds[0]!;
+    const offered = async () => ((await s.app.inject({ method: 'GET', url: '/api/dance/video?videoId=fxdancekar1' })).json() as { candidates: Array<{ videoId: string; offsetSec?: number }> }).candidates.some((item) => item.videoId === 'fxdancecov1' && item.offsetSec === 1);
+    expect(await now()).toMatchObject({ partial: false, verdict: 'use' });
+    expect(await offered()).toBe(true);
+    await s.db.query("UPDATE dance_finds SET title = 'Neon Comet - Starlit Steps 1인안무 1절' WHERE dance_video_id = 'fxdancecov1'");
+    expect(await now()).toMatchObject({ partial: true, verdict: '', byProgram: false });
+    expect(await offered()).toBe(false);
+    await put({ verdict: 'use' });
+    expect(await now()).toMatchObject({ partial: true, verdict: 'use' });
+    expect(await offered()).toBe(true);
   });
 
   it('[F-M12-48] the moves read from a matched dance follow its start, and are no longer used once it is left out or not of one person', async () => {
