@@ -17,6 +17,7 @@ import { QaSection } from './Qa';
 import { ReviewSection } from './Review';
 import { RoomsSection } from './Rooms';
 import { SearchSection } from './Search';
+import { SiteMapSection } from './SiteMap';
 import { SkinsSection } from './Skins';
 import { UsageSection } from './Usage';
 
@@ -40,6 +41,8 @@ export interface AdminSection {
 /** Dashboard navigation. Each module adds its own section here (work order §17). */
 export const SECTIONS: readonly AdminSection[] = [
   { id: 'overview', icon: 'home', title: ['서비스 상태', 'Service status'], group: 'service', component: OverviewSection },
+  // D-148: always at the top of the side menu, as a small map of its own.
+  { id: 'map', icon: 'queue', title: ['전체 맵', 'Site map'], group: 'service', component: SiteMapSection },
   { id: 'features', icon: 'bolt', title: ['기능 켜기·끄기', 'Feature switches'], group: 'service', component: FeaturesSection },
   { id: 'search', icon: 'search', title: ['노래 검색', 'Song search'], group: 'content', component: SearchSection },
   { id: 'review', icon: 'check', title: ['노래방영상검수', 'Karaoke video review'], tab: ['영상 검수', 'Videos'], group: 'content', component: ReviewSection },

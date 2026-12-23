@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { isAppError } from '@gk/shared-types';
 import { Button, ErrorBoundary, Icon, Notice, Panel, Spinner, TextField, cn } from '@gk/ui';
 import { APP_VERSION, adminApi, onUnauthorized } from '@/lib/api';
+import { SiteMapLink, SiteMapProvider } from '@/components/SiteMap';
+import { hashSection } from '@/lib/focus';
 import { AdminLangProvider, useAdminLang, useTx } from '@/lib/tx';
 import { GROUP_TITLES, SECTIONS, type AdminSection } from '@/sections';
 
@@ -95,7 +97,7 @@ function LoginScreen({ state, onLoggedIn, onRetry }: { state: AuthState; onLogge
 }
 
 function sectionFromHash(): string {
-  const id = window.location.hash.replace(/^#\/?/, '');
+  const id = hashSection(window.location.hash);
   return SECTIONS.some((section) => section.id === id) ? id : SECTIONS[0]!.id;
 }
 
@@ -110,12 +112,18 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     return () => window.removeEventListener('hashchange', sync);
   }, []);
 
+  // Another screen starts at its top, however far down the one before was.
+  useEffect(() => {
+    // In braces: newer browsers return a promise here, which is no clean-up function.
+    window.scrollTo(0, 0);
+  }, [active]);
+
   const section = SECTIONS.find((item) => item.id === active) ?? SECTIONS[0]!;
   const Section = section.component;
   // Sections with a parent are tabs on the parent's page; the side menu marks the parent.
   const menuId = section.parent ?? section.id;
   const family = SECTIONS.filter((item) => item.id === menuId || (item.parent === menuId && (!item.hidden || item === section)));
-  const groups = (['service', 'content', 'operations'] as const).map((group) => ({ group, items: SECTIONS.filter((item) => item.group === group && !item.parent) })).filter((entry) => entry.items.length > 0);
+  const groups = (['service', 'content', 'operations'] as const).map((group) => ({ group, items: SECTIONS.filter((item) => item.group === group && !item.parent && item.id !== 'map') })).filter((entry) => entry.items.length > 0);
 
   // The same link list is rendered twice (phone tab row / desktop sidebar); only one is visible.
   const link = (item: AdminSection, place: 'tab' | 'nav') => (
@@ -135,6 +143,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   );
 
   return (
+    <SiteMapProvider active={active}>
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-30 border-b border-line bg-canvas">
         <div className="flex flex-wrap items-center gap-2 px-3 py-2 lg:px-5">
@@ -152,11 +161,15 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         </div>
         {/* Phones / tablets: one scrolling row of sections. */}
         <nav aria-label={tx('관리 메뉴', 'Admin menu')} className="no-scrollbar flex gap-1 overflow-x-auto border-t border-line px-3 py-2 lg:hidden">
-          {SECTIONS.filter((item) => !item.parent).map((item) => link(item, 'tab'))}
+          {/* The map first. */}
+          {SECTIONS.filter((item) => !item.parent).sort((a, b) => Number(b.id === 'map') - Number(a.id === 'map')).map((item) => link(item, 'tab'))}
         </nav>
       </header>
       <div className="flex flex-1">
         <nav aria-label={tx('관리 메뉴', 'Admin menu')} className="hidden w-64 shrink-0 flex-col gap-4 border-e border-line p-3 lg:flex">
+          <div className="sticky top-16 z-10 -mx-1 bg-canvas p-1">
+            <SiteMapLink current={section.id === 'map'} />
+          </div>
           {groups.map(({ group, items }) => (
             <div key={group} className="flex flex-col gap-1">
               <p className="px-3 text-xs font-bold uppercase tracking-wide text-muted">{tx(GROUP_TITLES[group][0], GROUP_TITLES[group][1])}</p>
@@ -199,6 +212,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         </main>
       </div>
     </div>
+    </SiteMapProvider>
   );
 }
 

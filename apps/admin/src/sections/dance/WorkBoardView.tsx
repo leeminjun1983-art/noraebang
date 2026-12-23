@@ -32,15 +32,17 @@ interface Props {
   work: WorkBoard;
   songs: readonly FindSong[];
   locked: boolean;
+  /** The list open at first. */
+  initial?: ListId | null;
   onWork: (id: number) => void;
   onOpen: (songVideoId: string) => void;
   onChange: (id: number, change: { name?: string; status?: 'waiting' | 'held' } | null) => void;
 }
 
 /** D-144 — the one song being worked on, large, and the others as four cards that open to a list. */
-export function WorkBoardView({ work, songs, locked, onWork, onOpen, onChange }: Props) {
+export function WorkBoardView({ work, songs, locked, initial = null, onWork, onOpen, onChange }: Props) {
   const tx = useTx();
-  const [list, setList] = useState<ListId | null>(null);
+  const [list, setList] = useState<ListId | null>(initial);
   const [names, setNames] = useState<Record<number, string>>({});
   const lists = workLists(work);
   const { now } = lists;

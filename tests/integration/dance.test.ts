@@ -1320,6 +1320,20 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     expect(((await admin({ method: 'PUT', url: `${url}/songs/fxdancekar1` })).json() as Answer).songs[0]!.finds.length).toBeGreaterThanOrEqual(4);
   });
 
+  it('[F-M14-07] the site map gets all its parts in one request; a part that fails is null, the others stay (D-148)', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    expect((await s.app.inject({ method: 'GET', url: '/api/admin/map' })).statusCode).toBe(401);
+    await admin({ method: 'POST', url: `${url}/songs/fxdancekar1/search`, payload: {} });
+    const read = async () => (await admin({ method: 'GET', url: '/api/admin/map' })).json() as Record<string, unknown>;
+    const map = await read();
+    expect(Object.entries(map).filter(([, part]) => part === null)).toEqual([]);
+    expect(map).toMatchObject({ status: { database: { ok: true } }, finds: [{ songVideoId: 'fxdancekar1' }], work: { items: [] }, rooms: { total: 0 }, pronunciation: { pendingSuggestions: 0 } });
+    s.ctx.danceFinds.list = () => Promise.reject(new Error('no'));
+    const partly = await read();
+    expect([partly.finds, partly.status === null]).toEqual([null, false]);
+  });
+
   it('[F-M12-47] a music video is kept apart from the dances, and what the program confirmed is told from what a person did', async () => {
     const s = await start();
     const admin = await s.admin();

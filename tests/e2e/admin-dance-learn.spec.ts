@@ -47,6 +47,16 @@ async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs
         }, 50);
         return canvas.captureStream(15);
       };
+      // The arms go on from reading to reading, a tenth of a second at most: when the computer stops
+      // for a moment they wait, instead of jumping as no dancer can (counted as misread).
+      let phase = 0;
+      let readAt = performance.now();
+      const armsNow = () => {
+        const now = performance.now();
+        phase += Math.min(100, now - readAt) / 100;
+        readAt = now;
+        return cycle[Math.floor(phase) % cycle.length]!;
+      };
       w.__gkLearnEngine = async () => ({
         // Three dancers; the one in the centre raises and lowers the arms smoothly.
         detect: () => {
@@ -56,7 +66,7 @@ async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs
             // a slow computer
           }
           if (nobody) return [];
-          const centre = cycle[Math.floor(performance.now() / 100) % cycle.length]!;
+          const centre = armsNow();
           // D-107: the cover shows one person dancing.
           type FakePlayer = { videoId: string; state: number; destroyed?: boolean };
           const registry = w.__gkFakeYT as { players?: FakePlayer[]; secondary?: FakePlayer[] } | undefined;
@@ -78,7 +88,7 @@ async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs
       const pairs = [[0, 0], [11, 5], [12, 6], [13, 7], [14, 8], [15, 9], [16, 10], [23, 11], [24, 12], [25, 13], [26, 14], [27, 15], [28, 16]];
       w.__gkSecondEngine = async () => ({
         read: async () => {
-          const centre = cycle[Math.floor(performance.now() / 100) % cycle.length]!;
+          const centre = cycle[Math.floor(phase) % cycle.length]!;
           const points = Array.from({ length: 133 }, () => ({ x: 0, y: 0, score: 0 }));
           for (const [mine, theirs] of pairs) points[theirs!] = { x: centre[mine!]!.x, y: centre[mine!]!.y, score: 0.9 };
           return points;

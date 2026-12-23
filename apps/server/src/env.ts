@@ -29,6 +29,8 @@ const EnvSchema = z.object({
 
   /** Lyrics one network address may load per minute (pronunciation: three quarters of it). */
   LYRICS_RATE_LIMIT_PER_MINUTE: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(100_000).default(120)),
+  /** All API requests of one address per minute. */
+  API_RATE_LIMIT_PER_MINUTE: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(100_000).default(600)),
 
   /** Rooms one network address may open per minute (joining: six times as many). */
   ROOM_RATE_LIMIT_PER_MINUTE: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(100_000).default(10)),

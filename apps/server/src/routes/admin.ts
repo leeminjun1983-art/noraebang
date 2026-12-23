@@ -85,7 +85,7 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
       assertSafeOrigin(req, ctx);
     });
 
-    admin.get('/api/admin/status', async () => {
+    const status = async () => {
       let dbOk = true;
       try {
         await ctx.db.query('SELECT 1 AS ok');
@@ -102,6 +102,34 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
         database: { kind: ctx.db.kind, ok: dbOk },
         errors: dbOk ? await ctx.errorLog.stats(ctx.now()) : { lastHour: 0, last24h: 0, total: 0 },
       };
+    };
+    admin.get('/api/admin/status', status);
+
+    // D-148: all the site map shows, in one request (it is read on every screen). What cannot be read is null.
+    admin.get('/api/admin/map', async (req) => {
+      const part = <T,>(read: () => Promise<T>): Promise<T | null> =>
+        Promise.resolve()
+          .then(read)
+          .catch((error: unknown) => {
+            req.log.warn({ err: error }, 'site map: a part could not be read');
+            return null;
+          });
+      const [server, search, review, pronunciation, rooms, work, finds, learned, links, attempts] = await Promise.all([
+        part(status),
+        part(() => ctx.search.adminStatus()),
+        part(async () => {
+          const { totals, channels } = await ctx.review.dashboard();
+          return { totals, channels: channels.map(({ channelId, title, lastError, warning }) => ({ channelId, title, lastError, warning })) };
+        }),
+        part(async () => ({ pendingSuggestions: (await ctx.pronunciation.adminStatus()).pendingSuggestions })),
+        part(async () => ({ total: (await ctx.rooms.adminList()).total, enabled: (await ctx.settings.get('features')).rooms })),
+        part(() => ctx.songWork.board()),
+        part(() => ctx.danceFinds.list()),
+        part(() => ctx.learned.learnedList()),
+        part(() => ctx.learned.songLinks()),
+        part(() => ctx.learnQueue.learnAttempts()),
+      ]);
+      return { status: server, search, review, pronunciation, rooms, work, finds, learned, links, attempts };
     });
 
     admin.get('/api/admin/settings', async () => ({ settings: await ctx.settings.listMeta() }));

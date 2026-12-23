@@ -7,6 +7,7 @@ import { Badge, Button, Notice, cn } from '@gk/ui';
 import { isVideoRefused } from '@gk/youtube-player';
 import { ConfirmButton } from '@/components/fields';
 import { adminApi } from '@/lib/api';
+import { hashFocus } from '@/lib/focus';
 import { hearSections, hearTiming, SECTION_RATE, SongSound } from '@/lib/learn/align';
 import { inOrder, isOpen, isUnfit, minutes, nextOpen, nextToLook, nextToTime, type DanceFind, type FindIntake, type FindSong } from '@/lib/learn/finds';
 import { workLists, type WorkBoard, type WorkItem, type WorkStep } from '@/lib/learn/work';
@@ -95,12 +96,14 @@ export function DanceMatchSection() {
   const [loadError, setLoadError] = useState<unknown>(null);
   /** D-144: the songs worked on one after another, and which of the two views is open. */
   const [work, setWork] = useState<WorkBoard | null>(null);
-  const [view, setView] = useState<'work' | 'check'>('work');
+  /** D-148: what the map asked for: `held`, or `check` with a song and a kind. */
+  const [focus] = useState(() => hashFocus('dance-videos'));
+  const [view, setView] = useState<'work' | 'check'>(focus[0] === 'check' ? 'check' : 'work');
   const chain = useRef(false);
   const [chained, setChained] = useState(false);
-  const [songId, setSongId] = useState<string | null>(null);
+  const [songId, setSongId] = useState<string | null>(focus[1] || null);
   const [videoId, setVideoId] = useState<string | null>(null);
-  const [kind, setKind] = useState<Kind>('dance');
+  const [kind, setKind] = useState<Kind>(focus[2] === 'mv' ? 'mv' : 'dance');
   const [message, setMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
@@ -645,6 +648,7 @@ export function DanceMatchSection() {
               work={work}
               songs={all}
               locked={locked}
+              initial={focus[0] === 'held' ? 'held' : null}
               onWork={(id) => void workOn(id)}
               onOpen={(id) => {
                 open(id);

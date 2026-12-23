@@ -153,6 +153,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
           SEARCH_RATE_LIMIT_PER_MINUTE: '5000',
           ROOM_RATE_LIMIT_PER_MINUTE: '5000',
           LYRICS_RATE_LIMIT_PER_MINUTE: '5000',
+          API_RATE_LIMIT_PER_MINUTE: '50000',
           ROOM_WRONG_CODE_LIMIT: '5000',
           YOUTUBE_API_KEY: '',
           LOG_LEVEL: 'warn',

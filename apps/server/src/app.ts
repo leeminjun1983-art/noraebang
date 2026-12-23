@@ -256,7 +256,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   // whole party behind one Wi-Fi address opening the app at once must never be locked out.
   await app.register(rateLimit, {
     global: true,
-    max: options.rateLimitMax ?? 600,
+    max: options.rateLimitMax ?? env.API_RATE_LIMIT_PER_MINUTE,
     timeWindow: '1 minute',
     allowList: (req) => !req.url.startsWith('/api/'),
   });

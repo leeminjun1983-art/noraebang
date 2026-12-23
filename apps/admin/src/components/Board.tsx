@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button, cn } from '@gk/ui';
+import { hashFocus } from '@/lib/focus';
 import { useTx } from '@/lib/tx';
 
 export interface BoardCard {
@@ -28,7 +29,8 @@ export const LIST_BOX = 'max-h-[26rem] overflow-y-auto overscroll-contain';
  */
 export function Board({ cards, initial }: { cards: readonly BoardCard[]; initial?: string }) {
   const tx = useTx();
-  const [open, setOpen] = useState(initial ?? cards[0]?.id);
+  // The address may name the card to open (D-148).
+  const [open, setOpen] = useState(() => cards.find((card) => card.id === hashFocus()[0])?.id ?? initial ?? cards[0]?.id);
   const [all, setAll] = useState(false);
   useEffect(() => {
     try {

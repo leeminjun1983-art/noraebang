@@ -45,6 +45,55 @@ test.describe('side menu: karaoke videos, dance videos, dance motion', () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test('the site map stays in the side menu, shows what is wrong and opens the screen it is on (D-148) [F-M14-07]', async ({ page, admin, adminSession, pageErrors }) => {
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const url = '/dance/finds/songs/fxdancekar1';
+    await admin.post(`${url}/videos`, { text: 'https://youtu.be/fxdancecov1' });
+    await admin.post(`${url}/videos`, { text: 'https://youtu.be/fxdancemv01', kind: 'mv' });
+    await admin.put(`${url}/videos/fxdancemv01`, { sound: 'parts' });
+    try {
+      await openAdmin(page, adminSession);
+      const link = page.getByTestId('admin-nav-map');
+      await expect(link).toContainText('내가 볼 것');
+      // Seen on every screen, also far down a long one.
+      await page.goto('/admin/#/settings');
+      await page.getByTestId('board-all').click();
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await expect(link).toBeInViewport({ ratio: 1 });
+      await link.click();
+      const map = page.getByTestId('site-map');
+      const mv = map.locator('[data-testid="map-node"][data-node="mv"]');
+      await expect(mv).toHaveAttribute('data-tone', 'warning');
+      expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      await page.screenshot({ path: 'test-results/d148-map-1366.png', fullPage: true });
+      // The problem opens that song's music video at once.
+      await mv.getByTestId('map-issue').first().click();
+      await expect(page.getByTestId('match-pair')).toHaveAttribute('data-song', 'fxdancekar1');
+      await expect(page.getByTestId('match-pair')).toHaveAttribute('data-dance', 'fxdancemv01');
+      // Decided there: the map is read anew.
+      await page.getByTestId('match-drop').click();
+      await page.getByTestId('match-reason-same').click();
+      await expect(page.locator('[data-testid="match-video"][data-video-id="fxdancemv01"]')).toHaveAttribute('data-verdict', 'drop');
+      await link.click();
+      await expect(mv).toHaveAttribute('data-issues', '0');
+      await map.getByTestId('map-open-errors').click();
+      await expect(page.getByTestId('admin-section-errors')).toBeVisible();
+      await page.goBack();
+      await expect(map).toBeVisible();
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.reload();
+      await page.getByTestId('admin-tab-map').click();
+      await expect(mv).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+      await page.screenshot({ path: 'test-results/d148-map-375.png', fullPage: true });
+      expect(pageErrors).toEqual([]);
+    } finally {
+      for (const id of ['fxdancecov1', 'fxdancemv01']) await admin.put(`${url}/videos/${id}`, { verdict: '', offsetSec: 0, sound: '' });
+      await admin.delete(url);
+    }
+  });
+
   test('a screen shows its state in cards; the pressed one opens, nothing typed is lost (D-144) [F-M14-07]', async ({ page, adminSession, pageErrors }) => {
     await page.addInitScript(() => {
       localStorage.setItem('gk.admin.lang', 'ko');

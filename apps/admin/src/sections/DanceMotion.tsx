@@ -6,6 +6,7 @@ import { isAppError } from '@gk/shared-types';
 import { Badge, Button, Notice, cn } from '@gk/ui';
 import { ConfirmButton } from '@/components/fields';
 import { API_BASE, adminApi } from '@/lib/api';
+import { hashFocus } from '@/lib/focus';
 import { outcomeCoverage, outcomeScore, reviewReason } from '@/lib/learn/choose';
 import { drawPose } from '@/lib/learn/draw';
 import { minutes, type FindSong } from '@/lib/learn/finds';
@@ -63,7 +64,8 @@ export function DanceMotionSection() {
   const { lang } = useAdminLang();
   const [data, setData] = useState<Data | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
-  const [picked, setPicked] = useState<string | null>(null);
+  // D-148: the map names the song and the video to open.
+  const [picked, setPicked] = useState<string | null>(() => (hashFocus('dance').length === 2 ? hashFocus('dance').join('>') : null));
   const [busy, setBusy] = useState(false);
   const [redo, setRedo] = useState(false);
   const [running, setRunning] = useState<{ text: string; key: string } | null>(null);
