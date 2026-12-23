@@ -128,7 +128,7 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
   admin.get('/api/admin/dance/finds/songs', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const { q } = parseInput(z.object({ q: z.string().trim().min(1).max(200) }), req.query);
     const aliases = parseAliasLines((await ctx.settings.get('dance.learn')).nameAliases);
-    const listed = await ctx.learned.songsForDance(q, 8, aliases);
+    const listed = await ctx.search.playableSongs(await ctx.learned.songsForDance(q, 8, aliases));
     return { songs: listed.length > 0 ? listed : await ctx.danceInbox.searchSongs(q, aliases, 8) };
   });
 
@@ -151,6 +151,26 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     if (!(await ctx.danceFinds.removeSong(songVideoId))) throw notFound('This song is not on the list');
     await ctx.settings.recordAudit(actor, 'dance.find_song_remove', songVideoId);
     return findList();
+  });
+
+  // D-143: the operator's player was refused this karaoke video: known from now on, everywhere.
+  admin.post('/api/admin/dance/finds/songs/:songVideoId/refused', async (req) => {
+    const { songVideoId } = parseInput(SongParams, req.params);
+    const { code } = parseInput(z.object({ code: z.enum(['PLAYER_EMBED_BLOCKED', 'PLAYER_VIDEO_NOT_FOUND', 'PLAYER_INVALID_VIDEO']) }), req.body);
+    await ctx.playback.report({ videoId: songVideoId, channelId: '', country: 'KR', outcome: 'blocked', code, reporter: 'operator', trusted: true });
+    return findList();
+  });
+
+  // Another karaoke video of the song in place of one that does not play: the link given, or one looked for.
+  admin.post('/api/admin/dance/finds/songs/:songVideoId/swap', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+    const { songVideoId } = parseInput(SongParams, req.params);
+    const { link } = parseInput(z.object({ link: z.string().max(500).optional() }), req.body);
+    const chosen = link ? DanceInboxService.videoIds(link)[0] : undefined;
+    if (link && !chosen) throw new AppError('VALIDATION_ERROR', 'No video link was found', { status: 400, module: 'M12' });
+    const swapped = await ctx.danceFinds.swap(songVideoId, chosen);
+    if (swapped === 'busy') throw quotaRefusal('budget');
+    if (swapped) await ctx.settings.recordAudit(actor, 'dance.find_song_swap', songVideoId, { note: swapped });
+    return { swapped, ...(await findList()) };
   });
 
   admin.post('/api/admin/dance/finds/songs/:songVideoId/search', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {

@@ -501,17 +501,18 @@ export class LearnedLibrary {
     const words = danceTitleWords(danceTitle, aliases);
     if (words.length === 0) return [];
     const patterns = words.map((word) => `%${word.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
-    const rows = await this.db.query<{ video_id: string; title: string; channel_id: string; channel_title: string | null; song_key: string; version: string; rank: number }>(
-      `SELECT r.video_id, r.title, r.channel_id, ch.title AS channel_title, r.song_key, r.version, r.rank
+    const rows = await this.db.query<{ video_id: string; title: string; channel_id: string; channel_title: string | null; song_key: string; version: string; rank: number; verdict: string | null }>(
+      `SELECT r.video_id, r.title, r.channel_id, ch.title AS channel_title, r.song_key, r.version, r.rank, v.verdict
          FROM review_videos r LEFT JOIN review_channels ch ON ch.channel_id = r.channel_id
-        WHERE r.gone_at IS NULL AND r.embeddable IS NOT FALSE AND r.live = false AND r.song_key <> ''
+              LEFT JOIN review_results v ON v.video_id = r.video_id AND v.country = 'KR'
+        WHERE r.gone_at IS NULL AND r.embeddable IS NOT FALSE AND r.live = false AND r.song_key <> '' AND v.verdict IS DISTINCT FROM 'refused'
           AND r.title ILIKE ANY($1::text[])
           AND NOT EXISTS (SELECT 1 FROM dance_blocked_videos b WHERE b.video_id = r.video_id)
         ORDER BY (SELECT count(*) FROM unnest($1::text[]) AS p(pattern) WHERE r.title ILIKE p.pattern) DESC, r.rank, r.video_id
         LIMIT 5000`,
       [patterns],
     );
-    type Group = SongMatch & { picks: Map<string, { videoId: string; title: string; channelTitle: string; standard: boolean; rank: number }> };
+    type Group = SongMatch & { picks: Map<string, { videoId: string; title: string; channelTitle: string; standard: boolean; verified: boolean; rank: number }> };
     const groups = new Map<string, Group>();
     const rejected = new Set<string>();
     for (const row of rows) {
@@ -530,8 +531,10 @@ export class LearnedLibrary {
       }
       const pick = group.picks.get(row.channel_id);
       const standard = row.version === 'standard';
-      if (!pick || (standard && !pick.standard) || (standard === pick.standard && row.rank < pick.rank)) {
-        group.picks.set(row.channel_id, { videoId: row.video_id, title: row.title, channelTitle: row.channel_title ?? '', standard, rank: row.rank });
+      // D-143: the ordinary version first; of those, one the review saw playing.
+      const verified = row.verdict === 'verified';
+      if (!pick || (standard && !pick.standard) || (standard === pick.standard && ((verified && !pick.verified) || (verified === pick.verified && row.rank < pick.rank)))) {
+        group.picks.set(row.channel_id, { videoId: row.video_id, title: row.title, channelTitle: row.channel_title ?? '', standard, verified, rank: row.rank });
       }
     }
     return [...groups.values()]
@@ -540,7 +543,7 @@ export class LearnedLibrary {
       .map(({ picks, ...match }) => ({
         ...match,
         videos: [...picks.values()]
-          .sort((a, b) => Number(b.standard) - Number(a.standard) || a.rank - b.rank)
+          .sort((a, b) => Number(b.standard) - Number(a.standard) || Number(b.verified) - Number(a.verified) || a.rank - b.rank)
           .slice(0, SONG_LINKS_MAX)
           .map(({ videoId, title, channelTitle }) => ({ videoId, title, channelTitle })),
       }));

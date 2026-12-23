@@ -173,6 +173,9 @@ export class LearnSession {
     }
   }
 
+  /** The player's code when the last video listened to was refused; null when it was not. */
+  refusal: string | null = null;
+
   /**
    * D-120 — plays [fromSec, fromSec + seconds) of a video aloud at `rate` (the official player's
    * speed) and returns what was heard as features on the video's own time. The sound is turned
@@ -213,12 +216,14 @@ export class LearnSession {
           if (live) readings.push(...reader.push(samples, start));
         };
         this.finish = () => end('stopped');
+        this.refusal = null;
         this.options.box()?.scrollIntoView({ block: 'center' });
         controller.load(videoId, { startSeconds: fromSec });
         controller.setSound?.(true);
         this.timer = setInterval(() => {
           const state = controller.getState();
           if (state.status === 'error' || (!playing && Date.now() - startedAt > START_TIMEOUT_MS)) {
+            this.refusal = state.error?.code ?? null;
             end('unplayable');
             return;
           }

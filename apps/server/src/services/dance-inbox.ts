@@ -323,6 +323,18 @@ export class DanceInboxService {
     return (await this.trySearchSongs(danceTitle, aliases, limit))?.matches ?? [];
   }
 
+  /**
+   * D-143 — a karaoke video of the same song that plays here, for one that does not: from the
+   * reviewed channels' lists, else one song search. `busy`: it could not be searched for now.
+   */
+  async playableSong(title: string, channelTitle: string): Promise<string | 'busy' | null> {
+    const info = parseSongInfo(title, channelTitle);
+    const name = [info.artist, info.songTitle].filter(Boolean).join(' - ');
+    if (!info.songTitle) return null;
+    const answer = await this.matchSong(name, await this.aliases(), { searches: 1 });
+    return answer.song ?? (answer.searched ? null : 'busy');
+  }
+
   /** null: no search was made (no words to search, the day's quota used up, the provider unavailable). */
   private async trySearchSongs(danceTitle: string, aliases: NameAliases, limit: number, known: readonly SongMatch[] = []): Promise<{ matches: SongMatch[]; karaoke: number } | null> {
     const words = danceTitleWords(danceTitle, aliases).slice(0, 6).join(' ').slice(0, 100);
@@ -349,7 +361,8 @@ export class DanceInboxService {
       else group.picks.push(...picks.filter((pick) => !group.picks.some((have) => have.videoId === pick.videoId)));
     }
     for (let video of results) {
-      if (video.kind !== 'karaoke' || video.playback === 'blocked' || !video.songTitle) continue;
+      // D-143: also not one of a channel whose videos are known not to play here (TJ).
+      if (video.kind !== 'karaoke' || video.playback === 'blocked' || video.playback === 'suspect' || !video.songTitle) continue;
       karaoke += 1;
       // Some channels put the singer first ("제니 (JENNIE) - SOLO"), read as a song "제니": both ways are tried.
       const straight = scoreSongMatch(danceTitle, { songTitle: video.songTitle, artist: video.artist }, aliases);
@@ -425,7 +438,7 @@ export class DanceInboxService {
   private async matchSong(title: string, aliases: NameAliases, budget: { searches: number }, searchedAt: string | Date | null = null): Promise<{ song: string | null; searched: boolean; miss: SongMiss | ''; searches: number; detail: string; label: string }> {
     // D-133: the reviewed channels' lists, read several ways (both orders, one song however written,
     // the dance title's own words breaking a tie) before any search.
-    const catalogue = await this.learned.songsForDance(title, 5, aliases);
+    const catalogue = await this.search.playableSongs(await this.learned.songsForDance(title, 5, aliases));
     const listed = this.rankSongs(title, aliases, [], 3, catalogue).matches;
     const found = surestSong(listed);
     const recent = searchedAt !== null && new Date(searchedAt).getTime() > this.now() - SONG_RESEARCH_MS;

@@ -673,6 +673,17 @@ export const MIGRATIONS: readonly Migration[] = [
        WHERE status = 'no_song' AND source = 'channel' AND title ~* '#shorts|쇼츠|챌린지|challenge|틱톡|릴스|앵글';
     `,
   },
+  {
+    // D-143: whose karaoke video a song on the dance list is (some channels refuse to play here),
+    // and when another video of the song was looked for.
+    id: '037_dance_find_song_channel',
+    sql: `
+      ALTER TABLE dance_find_songs ADD COLUMN IF NOT EXISTS channel_id text NOT NULL DEFAULT '';
+      ALTER TABLE dance_find_songs ADD COLUMN IF NOT EXISTS channel_title text NOT NULL DEFAULT '';
+      ALTER TABLE dance_find_songs ADD COLUMN IF NOT EXISTS swap_looked_at timestamptz;
+      UPDATE dance_find_songs SET channel_title = 'TJ노래방' WHERE title ILIKE '%TJ노래방%';
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

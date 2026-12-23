@@ -54,6 +54,8 @@ export interface FindSong {
   durationSec: number | null;
   /** D-142: its music video was looked for. */
   mvLooked: boolean;
+  /** D-143: false when its karaoke video is known not to play inside this site. */
+  playable: boolean;
   finds: DanceFind[];
 }
 
@@ -90,6 +92,8 @@ const DAY_MS = 24 * 3_600_000;
 /** YouTube API data may be kept 30 days at most: read again after 25 days, cleared after 29. */
 const REFRESH_MS = 25 * DAY_MS;
 const KEEP_MS = 29 * DAY_MS;
+/** A song without a karaoke video that plays is looked for again after this long. */
+const SWAP_AGAIN_MS = 7 * DAY_MS;
 /** Songs matched automatically a day: three searches each at most (300 units), so the visitors' search keeps most of the budget. */
 export const FIND_AUTO_SONGS_PER_DAY = 12;
 /** A karaoke video shorter or longer than this is not one song. */
@@ -131,11 +135,13 @@ export class DanceFindsService {
     private readonly search: SearchService,
     private readonly danceVideo: DanceVideoService,
     private readonly now: () => number = () => Date.now(),
+    /** D-143: another karaoke video of the song (by the title of one that does not play here). */
+    private readonly findPlayable: (title: string, channelTitle: string) => Promise<string | 'busy' | null> = async () => null,
   ) {}
 
   async list(): Promise<FindSong[]> {
-    const songs = await this.db.query<{ song_video_id: string; title: string; duration_sec: number | null; mv_looked: boolean }>(
-      `SELECT s.song_video_id, s.mv_looked_at IS NOT NULL AS mv_looked, COALESCE(NULLIF(s.title, ''), r.title, '') AS title, s.duration_sec
+    const songs = await this.db.query<{ song_video_id: string; title: string; duration_sec: number | null; mv_looked: boolean; channel_id: string; channel_title: string }>(
+      `SELECT s.song_video_id, COALESCE(NULLIF(s.channel_id, ''), r.channel_id, '') AS channel_id, s.channel_title, s.mv_looked_at IS NOT NULL AS mv_looked, COALESCE(NULLIF(s.title, ''), r.title, '') AS title, s.duration_sec
          FROM dance_find_songs s LEFT JOIN review_videos r ON r.video_id = s.song_video_id WHERE NOT s.hidden ORDER BY s.added_at DESC, s.song_video_id`,
     );
     const rows = await this.db.query<{ song_video_id: string; dance_video_id: string; kind: string; by_program: boolean; title: string; channel_title: string; duration_sec: number | null; fit: string; mirrored: boolean; is_group: boolean; offset_sec: number; sound: string; verdict: string; reasons: string[]; note: string; solo: boolean | null; look: string | null; checks: unknown }>(
@@ -175,7 +181,12 @@ export class DanceFindsService {
       else bySong.set(row.song_video_id, [find]);
     }
     for (const finds of bySong.values()) markDuplicates(finds);
-    return songs.map((song) => ({ songVideoId: song.song_video_id, title: song.title, durationSec: song.duration_sec, mvLooked: song.mv_looked, finds: bySong.get(song.song_video_id) ?? [] }));
+    const out: FindSong[] = [];
+    for (const song of songs) {
+      const playable = await this.search.karaokePlays({ videoId: song.song_video_id, title: song.title, channelId: song.channel_id, channelTitle: song.channel_title });
+      out.push({ songVideoId: song.song_video_id, title: song.title, durationSec: song.duration_sec, mvLooked: song.mv_looked, playable, finds: bySong.get(song.song_video_id) ?? [] });
+    }
+    return out;
   }
 
   /** Puts a karaoke video on the list (or back on it); its title and length are asked for once. */
@@ -187,9 +198,9 @@ export class DanceFindsService {
     }
     const video = await this.search.video(songVideoId, null).then((lookup) => (lookup.known ? lookup.video : null), () => null);
     await this.db.query(
-      `INSERT INTO dance_find_songs (song_video_id, title, duration_sec, added_at, read_at) VALUES ($1, $2, $3, $4, $4)
-       ON CONFLICT (song_video_id) DO UPDATE SET title = EXCLUDED.title, duration_sec = EXCLUDED.duration_sec, read_at = EXCLUDED.read_at, hidden = false`,
-      [songVideoId, clean(video?.title ?? ''), video?.durationSec ?? null, new Date(this.now()).toISOString()],
+      `INSERT INTO dance_find_songs (song_video_id, title, duration_sec, added_at, read_at, channel_id, channel_title) VALUES ($1, $2, $3, $4, $4, $5, $6)
+       ON CONFLICT (song_video_id) DO UPDATE SET title = EXCLUDED.title, duration_sec = EXCLUDED.duration_sec, read_at = EXCLUDED.read_at, channel_id = EXCLUDED.channel_id, channel_title = EXCLUDED.channel_title, hidden = false`,
+      [songVideoId, clean(video?.title ?? ''), video?.durationSec ?? null, new Date(this.now()).toISOString(), video?.channelId ?? '', clean(video?.channelTitle ?? '')],
     );
     return video?.durationSec ?? null;
   }
@@ -207,6 +218,42 @@ export class DanceFindsService {
     if (busy) return { ...intake, busy };
     const more = await this.findExtras(songVideoId);
     return { added: intake.added + more.added, known: intake.known + more.known, unfit: intake.unfit + more.unfit, unplayable: 0, busy: more.busy };
+  }
+
+  /** D-143 — the next song whose karaoke video does not play here gets one that does; its id, or null when none is waiting. */
+  private async swapNext(): Promise<string | null> {
+    const silent = (await this.list()).filter((song) => !song.playable).map((song) => song.songVideoId);
+    if (silent.length === 0) return null;
+    const rows = await this.db.query<{ song_video_id: string }>('SELECT song_video_id FROM dance_find_songs WHERE song_video_id = ANY($1::text[]) AND (swap_looked_at IS NULL OR swap_looked_at < $2) ORDER BY added_at, song_video_id LIMIT 1', [silent, new Date(this.now() - SWAP_AGAIN_MS).toISOString()]);
+    if (!rows[0]) return null;
+    const answer = await this.swap(rows[0].song_video_id);
+    // Not now (the day's budget): the other work goes on, it is tried again next time.
+    return answer === 'busy' ? null : (answer ?? rows[0].song_video_id);
+  }
+
+  /**
+   * D-143 — another karaoke video of the song in place of one that does not play here: the given
+   * one, or one looked for. The dances found stay with the song, to be timed anew; the old karaoke
+   * video is hidden, not deleted. Returns the new video, or null when there is none.
+   */
+  async swap(songVideoId: string, chosen?: string): Promise<string | 'busy' | null> {
+    const song = (await this.db.query<{ title: string; channel_title: string }>("SELECT COALESCE(NULLIF(s.title, ''), r.title, '') AS title, s.channel_title FROM dance_find_songs s LEFT JOIN review_videos r ON r.video_id = s.song_video_id WHERE s.song_video_id = $1", [songVideoId]))[0];
+    if (!song) return null;
+    const next = chosen ?? (await this.findPlayable(song.title, song.channel_title));
+    if (next === 'busy') return 'busy';
+    await this.db.query('UPDATE dance_find_songs SET swap_looked_at = $2 WHERE song_video_id = $1', [songVideoId, new Date(this.now()).toISOString()]);
+    if (!next || next === songVideoId) return null;
+    const karaokeSec = await this.addSong(next);
+    const finds = await this.db.query<{ id: string; duration_sec: number | null }>('SELECT dance_video_id AS id, duration_sec FROM dance_finds f WHERE song_video_id = $1 AND NOT EXISTS (SELECT 1 FROM dance_finds n WHERE n.song_video_id = $2 AND n.dance_video_id = f.dance_video_id)', [songVideoId, next]);
+    await this.db.tx(async (tx) => {
+      // The start belongs to the old karaoke video: only what a person left out stays decided.
+      for (const find of finds)
+        await tx.query("UPDATE dance_finds SET song_video_id = $2, fit = $4, offset_sec = 0, sound = '', by_program = false, verdict = CASE WHEN verdict = 'drop' THEN 'drop' ELSE '' END WHERE song_video_id = $1 AND dance_video_id = $3", [songVideoId, next, find.id, danceLengthFit(find.duration_sec, karaokeSec)]);
+      await tx.query('UPDATE dance_find_songs n SET mv_looked_at = COALESCE(n.mv_looked_at, o.mv_looked_at), solo_looked_at = COALESCE(n.solo_looked_at, o.solo_looked_at) FROM dance_find_songs o WHERE n.song_video_id = $2 AND o.song_video_id = $1', [songVideoId, next]);
+      await tx.query('UPDATE dance_find_songs SET hidden = true WHERE song_video_id = $1', [songVideoId]);
+      await tx.query("UPDATE dance_inbox SET song_video_id = $2 WHERE song_video_id = $1 AND status = 'ready'", [songVideoId, next]);
+    });
+    return next;
   }
 
   /** What was not looked for with the song's dances: its music video, and one person dancing it (D-142). */
@@ -261,12 +308,17 @@ export class DanceFindsService {
     const waiting = await this.takeWaiting();
     if (waiting && waiting !== 'busy') return { ...waiting, songVideoId: '', state: 'more' };
     if (waiting === 'busy') return { ...none(), songVideoId: '', state: 'busy' };
+    const swapped = await this.swapNext();
+    if (swapped) return { ...none(), songVideoId: swapped, state: 'more' };
+    const songs = await this.list();
+    const silent = songs.filter((song) => !song.playable).map((song) => song.songVideoId);
     const lacking = (
       await this.db.query<{ song_video_id: string }>(
         `SELECT s.song_video_id FROM dance_find_songs s
-          WHERE NOT s.hidden AND (s.mv_looked_at IS NULL OR s.solo_looked_at IS NULL)
+          WHERE NOT s.hidden AND NOT (s.song_video_id = ANY($1::text[])) AND (s.mv_looked_at IS NULL OR s.solo_looked_at IS NULL)
             AND EXISTS (SELECT 1 FROM dance_finds f WHERE f.song_video_id = s.song_video_id AND f.kind = 'dance' AND (f.verdict = 'use' OR (f.verdict = '' AND f.fit IN ('fits', 'unknown'))))
           ORDER BY s.added_at DESC, s.song_video_id LIMIT 1`,
+        [silent],
       )
     )[0]?.song_video_id;
     if (lacking) {
@@ -319,26 +371,30 @@ export class DanceFindsService {
     const isListed = artistMatcher(danceArtists);
     const artists = await this.db.query<{ artist: string }>("SELECT DISTINCT split_part(song_key, '|', 3) AS artist FROM review_videos WHERE gone_at IS NULL AND version = 'standard' AND split_part(song_key, '|', 3) <> ''");
     const listed = artists.map((row) => row.artist).filter(isListed);
-    const rows = await this.db.query<{ video_id: string }>(
+    const rows = await this.db.query<{ video_id: string; channel_id: string; title: string; channel_title: string }>(
       `WITH plays AS (SELECT video_id, SUM(ok_count) AS n FROM playback_reports GROUP BY video_id HAVING SUM(ok_count) > 0),
             had AS (SELECT s.song_video_id, substr(r.song_key, strpos(r.song_key, '|') + 1) AS song
                       FROM dance_find_songs s LEFT JOIN review_videos r ON r.video_id = s.song_video_id AND r.song_key <> ''),
             danced AS (SELECT DISTINCT split_part(r.song_key, '|', 3) AS artist FROM dance_finds f JOIN review_videos r ON r.video_id = f.song_video_id
                         WHERE f.fit = 'fits' AND f.verdict <> 'drop' AND f.kind = 'dance'),
             numbered AS (SELECT channel_id FROM review_videos GROUP BY channel_id HAVING COUNT(*) FILTER (WHERE catalog <> '') * 2 > COUNT(*)),
-            songs AS (SELECT r.video_id, r.rank, COALESCE(p.n, 0) AS n,
+            songs AS (SELECT r.video_id, r.channel_id, r.title, COALESCE(c.title, '') AS channel_title, COALESCE(v.verdict = 'verified', false) AS verified, r.rank, COALESCE(p.n, 0) AS n,
                              CASE WHEN split_part(r.song_key, '|', 3) = ANY($1::text[]) THEN 0
                                   WHEN split_part(r.song_key, '|', 3) IN (SELECT artist FROM danced) THEN 1
                                   WHEN p.n > 0 THEN 2 END AS turn
                         FROM review_videos r LEFT JOIN plays p ON p.video_id = r.video_id
-                       WHERE r.gone_at IS NULL AND r.embeddable IS NOT FALSE AND r.live = false AND r.version = 'standard' AND split_part(r.song_key, '|', 3) <> ''
+                             LEFT JOIN review_channels c ON c.channel_id = r.channel_id
+                             LEFT JOIN review_results v ON v.video_id = r.video_id AND v.country = 'KR'
+                       WHERE r.gone_at IS NULL AND v.verdict IS DISTINCT FROM 'refused' AND r.embeddable IS NOT FALSE AND r.live = false AND r.version = 'standard' AND split_part(r.song_key, '|', 3) <> ''
                          AND (r.catalog <> '' OR r.channel_id NOT IN (SELECT channel_id FROM numbered))
                          AND (r.duration_sec IS NULL OR r.duration_sec BETWEEN ${SONG_SEC.shortest} AND ${SONG_SEC.longest})
                          AND NOT EXISTS (SELECT 1 FROM had h WHERE h.song_video_id = r.video_id OR h.song = substr(r.song_key, strpos(r.song_key, '|') + 1)))
-       SELECT video_id FROM songs WHERE turn IS NOT NULL ORDER BY turn, n DESC, rank, video_id LIMIT 1`,
+       SELECT video_id, channel_id, title, channel_title FROM songs WHERE turn IS NOT NULL ORDER BY turn, verified DESC, n DESC, rank, video_id LIMIT 500`,
       [listed],
     );
-    return rows[0]?.video_id ?? null;
+    // D-143: seen playing by the review first; one known not to play here is passed over.
+    for (const row of rows) if (await this.search.karaokePlays({ videoId: row.video_id, title: row.title, channelId: row.channel_id, channelTitle: row.channel_title })) return row.video_id;
+    return null;
   }
 
   private async put(songVideoId: string, karaokeSec: number | null, source: 'search' | 'link', videos: readonly RawVideo[], kind: FindKind = 'dance'): Promise<FindIntake> {
@@ -455,13 +511,13 @@ export class DanceFindsService {
         const at = new Date(this.now()).toISOString();
         for (const video of answer.value.videos) {
           await this.db.query('UPDATE dance_finds SET title = $2, channel_title = $3, duration_sec = $4, region = $5::jsonb, read_at = $6 WHERE dance_video_id = $1', [video.videoId, clean(video.title), clean(video.channelTitle), video.durationSec, regionOf(video), at]);
-          await this.db.query('UPDATE dance_find_songs SET title = $2, duration_sec = $3, read_at = $4 WHERE song_video_id = $1', [video.videoId, clean(video.title), video.durationSec, at]);
+          await this.db.query('UPDATE dance_find_songs SET title = $2, duration_sec = $3, read_at = $4, channel_id = $5, channel_title = $6 WHERE song_video_id = $1', [video.videoId, clean(video.title), video.durationSec, at, video.channelId, clean(video.channelTitle)]);
         }
       }
     } finally {
       const before = new Date(this.now() - KEEP_MS).toISOString();
       await this.db.query("UPDATE dance_finds SET title = '', channel_title = '', duration_sec = NULL, region = NULL WHERE read_at < $1", [before]);
-      await this.db.query("UPDATE dance_find_songs SET title = '', duration_sec = NULL WHERE read_at < $1", [before]);
+      await this.db.query("UPDATE dance_find_songs SET title = '', channel_title = '', duration_sec = NULL WHERE read_at < $1", [before]);
     }
   }
 

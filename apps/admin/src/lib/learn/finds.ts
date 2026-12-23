@@ -34,6 +34,8 @@ export interface FindSong {
   title: string;
   durationSec: number | null;
   mvLooked: boolean;
+  /** D-143: false when its karaoke video does not play inside this site: nothing can be timed to it. */
+  playable: boolean;
   finds: DanceFind[];
 }
 export interface FindIntake {
@@ -77,6 +79,7 @@ const plainFirst = (finds: DanceFind[]): DanceFind[] => finds.sort((a, b) => Num
 
 /** The next dance of the song to look at for one dancer; null when enough is known. A group by its title is not looked at. */
 export function nextToLook(song: FindSong): DanceFind | null {
+  if (!song.playable) return null;
   const dances = song.finds.filter((find) => find.kind === 'dance' && find.verdict !== 'drop' && !isUnfit(find));
   if (dances.filter((find) => sortOf(find) === 'solo').length >= AUTO_PLAN.solo) return null;
   if (song.finds.filter((find) => find.kind === 'dance' && find.look !== null).length >= AUTO_PLAN.looks) return null;
@@ -85,6 +88,7 @@ export function nextToLook(song: FindSong): DanceFind | null {
 
 /** The next video of the song to time by its sound; null when enough are shown or too many did not match. */
 export function nextToTime(song: FindSong, skip: ReadonlySet<string> = new Set()): DanceFind | null {
+  if (!song.playable) return null;
   for (const sort of SORTS) {
     const finds = song.finds.filter((find) => sortOf(find) === sort && !isUnfit(find));
     if (finds.filter((find) => find.verdict === 'use').length >= AUTO_PLAN[sort]) continue;

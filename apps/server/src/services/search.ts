@@ -484,6 +484,28 @@ export class SearchService {
   }
 
   /**
+   * D-143 — does a karaoke video play inside this site in Korea? False when a player or the review
+   * was refused, or when its channel is known to refuse; true when it played or nothing is known.
+   */
+  async karaokePlays(video: { videoId: string; title: string; channelId?: string; channelTitle: string }): Promise<boolean> {
+    const { rules } = await this.config();
+    const raw: RawVideo = { videoId: video.videoId, title: video.title, channelId: video.channelId ?? '', channelTitle: video.channelTitle, durationSec: null, embeddable: null, blockedIn: null, allowedIn: null, viewCount: null, live: false };
+    const status = this.playbackOf(raw, 'KR', rules);
+    return status !== 'blocked' && status !== 'suspect';
+  }
+
+  /** Matched songs with only the karaoke videos that play here; a song left without one is dropped. */
+  async playableSongs<T extends { videos: Array<{ videoId: string; title: string; channelTitle: string }> }>(matches: readonly T[]): Promise<T[]> {
+    const out: T[] = [];
+    for (const match of matches) {
+      const videos: T['videos'] = [];
+      for (const video of match.videos) if (await this.karaokePlays(video)) videos.push(video);
+      if (videos.length > 0) out.push({ ...match, videos });
+    }
+    return out;
+  }
+
+  /**
    * D-130 — noraebang videos of the song a dance video's title names, for matching that dance video
    * to its song when the reviewed channels' lists do not hold it. Exactly one provider call (with
    * the "노래방" keyword, Korea), behind the cache and the daily budget; null when the budget is used

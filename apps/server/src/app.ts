@@ -152,6 +152,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
 
   const learned = new LearnedLibrary(db);
   const danceVideo = new DanceVideoService(db, search);
+  const danceInbox = new DanceInboxService(db, search, learned, async () => parseAliasLines((await settings.get('dance.learn')).nameAliases), now);
   const ctx: ServerContext = {
     env,
     build,
@@ -192,9 +193,9 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     dance: new DanceService(db, settings, learned),
     learned,
     learnQueue: new LearnQueueService(db),
-    danceInbox: new DanceInboxService(db, search, learned, async () => parseAliasLines((await settings.get('dance.learn')).nameAliases), now),
+    danceInbox,
     danceVideo,
-    danceFinds: new DanceFindsService(db, search, danceVideo, now),
+    danceFinds: new DanceFindsService(db, search, danceVideo, now, (title, channelTitle) => danceInbox.playableSong(title, channelTitle)),
   };
   await ctx.apiUsage.warmUp();
   // Expired search answers are removed at start and on a timer, not only while people search.

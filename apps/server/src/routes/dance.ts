@@ -89,6 +89,8 @@ export async function registerDanceRoutes(app: FastifyInstance, ctx: ServerConte
       // (dance video title → noraebang video title, public YouTube titles) to look at.
       inboxSongCheck: await tally("SELECT song_check AS key, COUNT(*) AS n FROM dance_inbox WHERE status = 'ready' AND song_label <> '' GROUP BY song_check"),
       inboxMatched: (await ctx.db.query<{ dance: string; song: string; check: string }>("SELECT title AS dance, song_label AS song, song_check AS check FROM dance_inbox WHERE status = 'ready' AND song_label <> '' AND title <> '' ORDER BY song_check, dance_video_id LIMIT 60")).map((row) => ({ dance: row.dance, song: row.song, check: row.check })),
+      // D-143: songs on the dance list, and how many of them have no karaoke video that plays here.
+      findSongs: await ctx.danceFinds.list().then((songs) => ({ total: songs.length, unplayable: songs.filter((song) => !song.playable).length })),
       attempts: await tally("SELECT reason AS key, COUNT(*) AS n FROM learn_attempts GROUP BY reason"),
       channels: Number((await ctx.db.query<{ n: string | number }>('SELECT COUNT(*) AS n FROM dance_channels'))[0]?.n ?? 0),
       // D-130: noraebang videos with a known song in the reviewed channels' lists (where songs are matched first).

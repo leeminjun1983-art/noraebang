@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FIND_REASONS, findAdvice, oneDancer, type FindAdvice, type FindLook, type FindReason } from '@gk/dance-coach';
 import { isAppError, parseYouTubeVideoId } from '@gk/shared-types';
 import { Badge, Button, Notice, cn } from '@gk/ui';
+import { isVideoRefused } from '@gk/youtube-player';
 import { ConfirmButton } from '@/components/fields';
 import { adminApi } from '@/lib/api';
 import { hearTiming, SongSound } from '@/lib/learn/align';
@@ -99,6 +100,7 @@ export function DanceMatchSection() {
   const [links, setLinks] = useState('');
   const [dropping, setDropping] = useState(false);
   const [note, setNote] = useState('');
+  const [otherLink, setOtherLink] = useState('');
   /** What the program does on its own now ('' when nothing), in words. */
   const [running, setRunning] = useState<{ kind: 'find' | 'sound' | 'look'; text: string } | null>(null);
   const on = useRef(false);
@@ -138,9 +140,11 @@ export function DanceMatchSection() {
   const found = all.filter((item) => words.every((word) => item.title.toLowerCase().includes(word)));
   // Songs without a dance video to choose go to the bottom, folded.
   const hasDance = (item: FindSong) => item.finds.some((entry) => !isUnfit(entry));
-  const listed = found.filter(hasDance);
-  const without = found.filter((item) => !hasDance(item));
-  const song = all.find((item) => item.songVideoId === songId) ?? all.find((item) => item.finds.some(isOpen)) ?? all.find(hasDance) ?? all[0] ?? null;
+  // D-143: nothing can be timed to a karaoke video that does not play here: those are kept apart.
+  const listed = found.filter((item) => item.playable && hasDance(item));
+  const without = found.filter((item) => item.playable && !hasDance(item));
+  const silent = found.filter((item) => !item.playable);
+  const song = all.find((item) => item.songVideoId === songId) ?? all.find((item) => item.playable && item.finds.some(isOpen)) ?? all.find((item) => item.playable && hasDance(item)) ?? all[0] ?? null;
   const ofKind = song?.finds.filter((item) => item.kind === kind) ?? [];
   const finds = inOrder(ofKind);
   const unfit = ofKind.filter(isUnfit);
@@ -200,6 +204,28 @@ export function DanceMatchSection() {
     if (intake.known && !intake.added) parts.push(tx(`이미 있는 영상 ${intake.known}개`, `${intake.known} already here`));
     setMessage({ tone: intake.added > intake.unfit ? 'success' : 'info', text: parts.join(' · ') });
   };
+  /** The karaoke video was refused by the player: kept apart from now on (D-143). */
+  const refused = useRef(new Set<string>());
+  const songRefused = async (id: string, code: string) => {
+    if (refused.current.has(id)) return;
+    refused.current.add(id);
+    await adminApi<{ songs: FindSong[] }>(`/dance/finds/songs/${id}/refused`, { method: 'POST', body: { code } }).then(
+      (answer) => setSongs(answer.songs),
+      () => refused.current.delete(id),
+    );
+  };
+  const swap = (id: string, link?: string) =>
+    act(async () => {
+      const answer = await adminApi<{ swapped: string | null; songs: FindSong[] }>(`/dance/finds/songs/${id}/swap`, { method: 'POST', body: link ? { link } : {} });
+      setSongs(answer.songs);
+      setOtherLink('');
+      if (answer.swapped) open(answer.swapped);
+      setMessage(
+        answer.swapped
+          ? { tone: 'success', text: tx('재생되는 노래방 영상으로 바꿨습니다. 안무 영상은 그대로 옮겼습니다.', 'Changed to a karaoke video that plays; the dances were kept.') }
+          : { tone: 'warning', text: tx('이 노래의 재생되는 노래방 영상을 찾지 못했습니다. 링크를 붙여 넣거나 노래를 숨겨 주세요.', 'No karaoke video of this song that plays was found. Paste a link or hide the song.') },
+      );
+    });
   const nothingNew = tx('새로 찾은 안무 영상이 없습니다. 유튜브에서 찾아 링크를 붙여 넣어 주세요', 'Nothing new was found. Find one on YouTube and paste its link');
   const search = async (id: string) => {
     const answer = await adminApi<{ intake: FindIntake; songs: FindSong[] }>(`/dance/finds/songs/${id}/search`, { method: 'POST', body: {} });
@@ -278,9 +304,13 @@ export function DanceMatchSection() {
 
   const noSound: [string, string] = ['공유한 탭에 소리가 없습니다. 이 화면을 새로고침한 뒤 다시 누르고, 공유 창에서 "탭 오디오도 공유"를 켜 주세요.', 'The shared tab has no sound. Reload this page, press again and tick "Also share tab audio".'];
   /** The start of one video found from its sound; a sure one is shown to visitors at once (D-139). */
-  const timeOne = async ({ song: target, find: video }: Task, sound: SongSound): Promise<'sure' | 'unsure' | 'unplayable' | 'no_sound' | 'stopped'> => {
+  const timeOne = async ({ song: target, find: video }: Task, sound: SongSound): Promise<'sure' | 'unsure' | 'unplayable' | 'song_unplayable' | 'no_sound' | 'stopped'> => {
     const heard = await hearTiming(tool(), { danceVideoId: video.danceVideoId, songVideoId: target.songVideoId, danceSeconds: video.durationSec ?? target.durationSec ?? 180, songSeconds: target.durationSec }, () => undefined, sound);
     if (heard.kind === 'stopped' || !on.current) return 'stopped';
+    if (heard.kind === 'unplayable' && heard.song) {
+      if (heard.song.code && isVideoRefused(heard.song.code)) await songRefused(target.songVideoId, heard.song.code);
+      return 'song_unplayable';
+    }
     if (heard.kind === 'no_sound' || heard.kind === 'unplayable') return heard.kind;
     const sure = heard.kind === 'found' && heard.sure;
     await save(
@@ -344,6 +374,8 @@ export function DanceMatchSection() {
         if (answer === 'no_sound') return { tone: 'warning', text: tx(...noSound) };
         if (answer === 'sure') sure += 1;
         if (answer === 'unplayable') skip.add(find.danceVideoId);
+        // Its karaoke video does not play: on to the next song.
+        if (answer === 'song_unplayable') break;
       }
       if (!on.current) break;
       await send(id);
@@ -373,6 +405,7 @@ export function DanceMatchSection() {
       const answer = await timeOne(task, new SongSound(tool(), task.song.songVideoId));
       if (answer === 'no_sound') return { tone: 'warning', text: tx(...noSound) };
       if (answer === 'sure') return { tone: 'success', text: tx('시간이 확실히 맞아 손님에게 보입니다.', 'Timed surely and shown to visitors.') };
+      if (answer === 'song_unplayable') return { tone: 'warning', text: tx('노래방 영상이 재생되지 않아 맞출 수 없습니다.', 'The karaoke video did not play, so nothing can be timed.') };
       if (answer === 'unplayable') return { tone: 'warning', text: tx('영상을 재생하지 못했습니다.', 'The video did not play.') };
       return answer === 'stopped' ? null : { tone: 'info', text: tx('소리만으로는 확실하지 않습니다. 직접 보고 O나 X를 눌러 주세요.', 'The sound alone is not sure: press O or X yourself.') };
     });
@@ -557,6 +590,12 @@ export function DanceMatchSection() {
               <ul className="flex max-h-60 flex-col gap-1 overflow-y-auto pt-1">{without.map(songRow)}</ul>
             </details>
           ) : null}
+          {silent.length > 0 ? (
+            <details data-testid="match-silent-songs" data-count={silent.length} open={song !== null && silent.includes(song) ? true : undefined}>
+              <summary className="gk-focusable cursor-pointer text-sm text-muted">{tx(`노래방 영상이 재생 안 되는 노래 ${silent.length}곡`, `${silent.length} songs whose karaoke video does not play`)}</summary>
+              <ul className="flex max-h-60 flex-col gap-1 overflow-y-auto pt-1">{silent.map(songRow)}</ul>
+            </details>
+          ) : null}
         </section>
 
         <section className="flex min-w-0 flex-col gap-3" aria-label={tx('안무 영상 확인', 'Check dance videos')} data-testid="match-main">
@@ -583,6 +622,20 @@ export function DanceMatchSection() {
               ) : null}
             </div>
           ) : null}
+          {song && !song.playable ? (
+            <div className="flex flex-col gap-2 rounded-skin-md border border-warning p-3" data-testid="match-silent">
+              <p className="text-sm font-bold">{tx('이 노래방 영상은 우리 앱에서 재생되지 않습니다(영상 주인이 막음). 재생되는 노래방 영상으로 바꿔 주세요.', 'This karaoke video does not play in our app (its owner does not allow it). Change it to one that plays.')}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="primary" disabled={locked} onClick={() => void swap(song.songVideoId)} data-testid="match-swap">
+                  {tx('재생되는 영상 찾아 바꾸기', 'Find one that plays')}
+                </Button>
+                <input value={otherLink} onChange={(event) => setOtherLink(event.target.value)} placeholder={tx('또는 다른 노래방 영상 링크', 'or another karaoke video link')} aria-label={tx('다른 노래방 영상 링크', 'Another karaoke video link')} className={input} data-testid="match-swap-link" />
+                <Button variant="secondary" disabled={locked || !otherLink.trim()} onClick={() => void swap(song.songVideoId, otherLink)} data-testid="match-swap-link-save">
+                  {tx('이 영상으로 바꾸기', 'Use this one')}
+                </Button>
+              </div>
+            </div>
+          ) : null}
           {song ? (
             <ul className="flex items-stretch gap-2 overflow-x-auto pb-1" aria-label={tx('이 노래의 영상', 'Videos of this song')} data-testid="match-videos">
               {finds.map(card)}
@@ -603,7 +656,7 @@ export function DanceMatchSection() {
 
           {song && find ? (
             <div className={cn('flex flex-col gap-2', running && running.kind !== 'find' && 'hidden')}>
-              <PairPlayer songVideoId={song.songVideoId} danceVideoId={find.danceVideoId} offsetSec={find.offsetSec} quiet={running !== null} music={find.kind === 'mv'}>
+              <PairPlayer songVideoId={song.songVideoId} danceVideoId={find.danceVideoId} offsetSec={find.offsetSec} quiet={running !== null} music={find.kind === 'mv'} onSongRefused={(id, code) => void songRefused(id, code)}>
                 <div className="flex min-w-64 flex-1 flex-wrap gap-2" role="group" aria-label={tx('이 영상을 어떻게 할까요?', 'What about this video?')}>
                   {/* Taken back by a person: not timed and shown by the program again (sound: guess). */}
                   <Button className="flex-1 whitespace-nowrap" variant={find.verdict === 'use' ? 'primary' : 'secondary'} aria-pressed={find.verdict === 'use'} disabled={locked} onClick={() => void decide(find, find.verdict === 'use' ? { verdict: '', sound: 'guess' } : { verdict: 'use' })} data-testid="match-use">

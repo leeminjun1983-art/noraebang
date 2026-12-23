@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { createPlayerController, followStep, initialFollowState, steadyAgain, type FollowerStatus, type PlayerController, type PlayerStatus } from '@gk/youtube-player';
+import { createPlayerController, followStep, initialFollowState, isVideoRefused, steadyAgain, type FollowerStatus, type PlayerController, type PlayerStatus } from '@gk/youtube-player';
 import { Button, Notice } from '@gk/ui';
 import { useAdminLang, useTx } from '@/lib/tx';
 
@@ -14,7 +14,7 @@ const followerStatus = (status: PlayerStatus): FollowerStatus => (status === 'pl
  * uncovered. `quiet`: both are held still (the program's own player is in use). `children`: the
  * decision, right under the videos.
  */
-export function PairPlayer({ songVideoId, danceVideoId, offsetSec, quiet, music = false, children }: { songVideoId: string; danceVideoId: string; offsetSec: number; quiet: boolean; /** D-139: the second one is the song's music video. */ music?: boolean; children?: ReactNode }) {
+export function PairPlayer({ songVideoId, danceVideoId, offsetSec, quiet, music = false, onSongRefused, children }: { songVideoId: string; danceVideoId: string; offsetSec: number; quiet: boolean; /** D-139: the second one is the song's music video. */ music?: boolean; /** D-143: the karaoke video does not play inside this site. */ onSongRefused?: (songVideoId: string, code: string) => void; children?: ReactNode }) {
   const tx = useTx();
   const { lang } = useAdminLang();
   const songBox = useRef<HTMLDivElement>(null);
@@ -22,13 +22,20 @@ export function PairPlayer({ songVideoId, danceVideoId, offsetSec, quiet, music 
   const song = useRef<PlayerController | null>(null);
   const dance = useRef<PlayerController | null>(null);
   const follow = useRef(initialFollowState());
-  const live = useRef({ offsetSec, quiet });
-  live.current = { offsetSec, quiet };
+  const live = useRef({ offsetSec, quiet, onSongRefused });
+  live.current = { offsetSec, quiet, onSongRefused };
   const [now, setNow] = useState({ playing: false, refused: false });
 
   useEffect(() => {
     if (!songBox.current || !danceBox.current) return;
-    const lead = createPlayerController({ container: songBox.current, locale: lang, autoplay: false });
+    const lead = createPlayerController({
+      container: songBox.current,
+      locale: lang,
+      autoplay: false,
+      onError: (error, videoId) => {
+        if (videoId && isVideoRefused(error.code)) live.current.onSongRefused?.(videoId, error.code);
+      },
+    });
     const other = createPlayerController({ container: danceBox.current, locale: lang, muted: true, autoplay: false });
     song.current = lead;
     dance.current = other;

@@ -18,7 +18,8 @@ export type TimingOutcome =
   | { kind: 'unclear' }
   /** The shared tab has no sound (the operator unticked "share tab audio"). */
   | { kind: 'no_sound' }
-  | { kind: 'unplayable' }
+  /** `song`: the noraebang video it was, with the player's code when it was refused. */
+  | { kind: 'unplayable'; song?: { code: string | null } }
   | { kind: 'stopped' };
 
 /** Where in the dance video to listen: a third of the way in, where the music surely plays. */
@@ -89,6 +90,7 @@ export async function hearTiming(
   const songFrom = Math.max(0, from - ALIGN_RANGE_SEC);
   report('rough');
   const songTrack = await sound.stretch(songFrom, from + DANCE_LISTEN_SEC + ALIGN_RANGE_SEC - songFrom);
+  if (songTrack === 'unplayable') return { kind: 'unplayable', song: { code: session.refusal } };
   if (typeof songTrack === 'string') return { kind: songTrack };
   const result = songTrack ? alignTracks(dance, songTrack) : null;
   if (!result) return { kind: 'unclear' };

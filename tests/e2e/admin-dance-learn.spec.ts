@@ -889,4 +889,33 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
     }
   });
+
+  test('a karaoke video that does not play here is kept apart and changed for another one (D-143) [F-M12-47]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    await presetFakeYouTube(page, { defaultDuration: 200 });
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    try {
+      await admin.put('/dance/finds/songs/ERR150karao', {});
+      await openAdmin(page, adminSession);
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await page.getByTestId('admin-nav-dance-videos').click();
+      const match = page.getByTestId('dance-match');
+      await match.locator('[data-testid="match-song"][data-video-id="ERR150karao"]').click();
+      await match.getByTestId('match-links').fill('https://youtu.be/fxdancecov1');
+      await match.getByTestId('match-links-add').click();
+      // The player refuses the karaoke video: said, kept apart, and another one is taken.
+      await expect(match.getByTestId('match-silent')).toBeVisible();
+      await expect(match.getByTestId('match-silent-songs')).toHaveAttribute('data-count', '1');
+      await page.screenshot({ path: 'test-results/d143.png' });
+      await match.getByTestId('match-swap-link').fill('https://youtu.be/fxdancekar1');
+      await match.getByTestId('match-swap-link-save').click();
+      await expect(match.getByTestId('match-message')).toContainText('재생되는 노래방 영상으로 바꿨습니다');
+      await expect(match.getByTestId('match-silent')).toHaveCount(0);
+      await expect(match.getByTestId('match-pair')).toHaveAttribute('data-song', 'fxdancekar1');
+      await expect(match.getByTestId('match-pair')).toHaveAttribute('data-dance', 'fxdancecov1');
+      expect(pageErrors).toEqual([]);
+    } finally {
+      for (const id of ['ERR150karao', 'fxdancekar1']) await admin.delete(`/dance/finds/songs/${id}`).catch(() => undefined);
+    }
+  });
 });
