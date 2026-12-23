@@ -1,0 +1,344 @@
+import { FIND_LOOKS, FIND_REASONS, readScanChecks, type FindLook, type FindReason, type FindVerdict, type ScanChecks } from '@gk/dance-coach';
+import { danceInboxSkip, danceLengthFit, groupTitle, mirroredTitle, type DanceLengthFit, type RawVideo } from '@gk/search';
+import { isVideoId } from '@gk/shared-types';
+import type { Db } from '../db';
+import type { DanceVideoCandidate, DanceVideoService } from './dance-video';
+import type { SearchService } from './search';
+
+/** What the sound of the two videos said of the start ('': not listened to; 'guess': found, not surely; 'none': no match). */
+export const FIND_SOUNDS = ['', 'sure', 'guess', 'none'] as const;
+export type FindSound = (typeof FIND_SOUNDS)[number];
+
+/** D-138 — a dance video matched to a karaoke video. */
+export interface DanceFind {
+  danceVideoId: string;
+  title: string;
+  channelTitle: string;
+  durationSec: number | null;
+  /** Its length against the karaoke video's. */
+  fit: DanceLengthFit;
+  mirrored: boolean;
+  /** The title says that more than one person dances. */
+  group: boolean;
+  /** Dance time = karaoke time + offsetSec. */
+  offsetSec: number;
+  sound: FindSound;
+  /** 'use': visitors can choose it. */
+  verdict: FindVerdict;
+  reasons: FindReason[];
+  /** One person dances (the operator said; null: not said). */
+  solo: boolean | null;
+  /** What the look for one person saw (null: not looked at). */
+  look: FindLook | null;
+  checks: ScanChecks | null;
+}
+
+export interface FindSong {
+  songVideoId: string;
+  title: string;
+  durationSec: number | null;
+  finds: DanceFind[];
+}
+
+export interface FindIntake {
+  added: number;
+  known: number;
+  /** Added, but much shorter or longer than the song (shown apart). */
+  unfit: number;
+  /** Cannot be played here (live, no embedding), private or removed. */
+  unplayable: number;
+}
+
+export interface FindAutoStep extends FindIntake {
+  /** The song looked for ('' when only waiting videos were taken in, or nothing was left). */
+  songVideoId: string;
+  /** 'more': call again; 'done': no song left; 'busy': the day's songs or budget are used up. */
+  state: 'more' | 'done' | 'busy';
+}
+
+export interface FindChange {
+  offsetSec?: number;
+  sound?: FindSound;
+  verdict?: FindVerdict;
+  reasons?: readonly FindReason[];
+  solo?: boolean | null;
+  look?: FindLook;
+  checks?: ScanChecks | null;
+}
+
+type Refusal = 'budget' | 'not_configured' | 'paused';
+const DAY_MS = 24 * 3_600_000;
+/** YouTube API data may be kept 30 days at most: read again after 25 days, cleared after 29. */
+const REFRESH_MS = 25 * DAY_MS;
+const KEEP_MS = 29 * DAY_MS;
+/** Songs matched automatically a day: two searches each (200 units), so the visitors' search keeps most of the budget. */
+export const FIND_AUTO_SONGS_PER_DAY = 15;
+/** Most dance videos offered to a visitor for one song. */
+const MATCHED_MAX = 10;
+const PROVIDER_PAGE = 50;
+
+const none = (): FindIntake => ({ added: 0, known: 0, unfit: 0, unplayable: 0 });
+const clean = (value: string) => value.slice(0, 200);
+const strings = (value: unknown): string[] | null => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : null);
+const regionOf = (video: RawVideo) => JSON.stringify({ embeddable: video.embeddable, blockedIn: video.blockedIn, allowedIn: video.allowedIn, channelId: video.channelId });
+
+/**
+ * D-138 — 안무영상검수: karaoke song by karaoke song, the dance videos that can be played beside it
+ * from beginning to end (the singer's own or a cover), with where they start. Those the operator
+ * confirmed are what visitors choose from.
+ */
+export class DanceFindsService {
+  constructor(
+    private readonly db: Db,
+    private readonly search: SearchService,
+    private readonly danceVideo: DanceVideoService,
+    private readonly now: () => number = () => Date.now(),
+  ) {}
+
+  async list(): Promise<FindSong[]> {
+    const songs = await this.db.query<{ song_video_id: string; title: string; duration_sec: number | null }>(
+      `SELECT s.song_video_id, COALESCE(NULLIF(s.title, ''), r.title, '') AS title, s.duration_sec
+         FROM dance_find_songs s LEFT JOIN review_videos r ON r.video_id = s.song_video_id WHERE NOT s.hidden ORDER BY s.added_at DESC, s.song_video_id`,
+    );
+    const rows = await this.db.query<{ song_video_id: string; dance_video_id: string; title: string; channel_title: string; duration_sec: number | null; fit: string; mirrored: boolean; is_group: boolean; offset_sec: number; sound: string; verdict: string; reasons: string[]; solo: boolean | null; look: string | null; checks: unknown }>(
+      `SELECT song_video_id, dance_video_id, title, channel_title, duration_sec, fit, mirrored, is_group, offset_sec, sound, verdict, reasons, solo, look, checks
+         FROM dance_finds ORDER BY position, dance_video_id`,
+    );
+    const bySong = new Map<string, DanceFind[]>();
+    for (const row of rows) {
+      const find: DanceFind = {
+        danceVideoId: row.dance_video_id,
+        title: row.title,
+        channelTitle: row.channel_title,
+        durationSec: row.duration_sec,
+        fit: ['fits', 'short', 'long'].includes(row.fit) ? (row.fit as DanceLengthFit) : 'unknown',
+        mirrored: row.mirrored,
+        group: row.is_group,
+        offsetSec: Math.round(row.offset_sec * 100) / 100,
+        sound: (FIND_SOUNDS as readonly string[]).includes(row.sound) ? (row.sound as FindSound) : '',
+        verdict: row.verdict === 'use' || row.verdict === 'drop' ? row.verdict : '',
+        reasons: row.reasons.filter((reason): reason is FindReason => (FIND_REASONS as readonly string[]).includes(reason)),
+        solo: row.solo,
+        look: (FIND_LOOKS as readonly string[]).includes(row.look ?? '-') ? (row.look as FindLook) : null,
+        checks: readScanChecks(row.checks) ?? null,
+      };
+      const list = bySong.get(row.song_video_id);
+      if (list) list.push(find);
+      else bySong.set(row.song_video_id, [find]);
+    }
+    return songs.map((song) => ({ songVideoId: song.song_video_id, title: song.title, durationSec: song.duration_sec, finds: bySong.get(song.song_video_id) ?? [] }));
+  }
+
+  /** Puts a karaoke video on the list (or back on it); its title and length are asked for once. */
+  async addSong(songVideoId: string): Promise<number | null> {
+    const known = (await this.db.query<{ title: string; duration_sec: number | null }>('SELECT title, duration_sec FROM dance_find_songs WHERE song_video_id = $1', [songVideoId]))[0];
+    if (known?.title) {
+      await this.db.query('UPDATE dance_find_songs SET hidden = false WHERE song_video_id = $1', [songVideoId]);
+      return known.duration_sec;
+    }
+    const video = await this.search.video(songVideoId, null).then((lookup) => (lookup.known ? lookup.video : null), () => null);
+    await this.db.query(
+      `INSERT INTO dance_find_songs (song_video_id, title, duration_sec, added_at, read_at) VALUES ($1, $2, $3, $4, $4)
+       ON CONFLICT (song_video_id) DO UPDATE SET title = EXCLUDED.title, duration_sec = EXCLUDED.duration_sec, read_at = EXCLUDED.read_at, hidden = false`,
+      [songVideoId, clean(video?.title ?? ''), video?.durationSec ?? null, new Date(this.now()).toISOString()],
+    );
+    return video?.durationSec ?? null;
+  }
+
+  /** Off the list; what was decided stays, and so does what visitors get. */
+  async removeSong(songVideoId: string): Promise<boolean> {
+    return (await this.db.query('UPDATE dance_find_songs SET hidden = true WHERE song_video_id = $1 AND NOT hidden RETURNING song_video_id', [songVideoId])).length > 0;
+  }
+
+  /** Looks for the song's dance videos: the singer's own and covers. */
+  async find(songVideoId: string): Promise<FindIntake & { busy: boolean }> {
+    const karaokeSec = await this.addSong(songVideoId);
+    const { videos, busy } = await this.danceVideo.findAll(songVideoId);
+    return { ...(await this.put(songVideoId, karaokeSec, 'search', videos)), busy };
+  }
+
+  /** Puts pasted dance videos on a song's list (1 unit). */
+  async paste(songVideoId: string, ids: readonly string[]): Promise<FindIntake | Refusal> {
+    const wanted = [...new Set(ids)].filter((id) => isVideoId(id) && id !== songVideoId);
+    if (wanted.length === 0) return none();
+    const answer = await this.search.direct(this.search.providerInfo.videosCost, (provider) => provider.videos(wanted));
+    if (!answer.ok) return answer.reason;
+    const karaokeSec = await this.addSong(songVideoId);
+    const playable = wanted.flatMap((id) => answer.value.videos.find((video) => video.videoId === id && danceInboxSkip(video) === null) ?? []);
+    return { ...(await this.put(songVideoId, karaokeSec, 'link', playable)), unplayable: wanted.length - playable.length };
+  }
+
+  /**
+   * The automatic matching, one step: first the dance videos already paired with a karaoke song
+   * (pasted or from a registered channel), then the next song — the most sung here, then the
+   * reviewed channels' songs in their order.
+   */
+  async autoStep(): Promise<FindAutoStep> {
+    const waiting = await this.takeWaiting();
+    if (waiting && waiting !== 'busy') return { ...waiting, songVideoId: '', state: 'more' };
+    const next = waiting === 'busy' ? null : await this.nextSong();
+    if (waiting === 'busy') return { ...none(), songVideoId: '', state: 'busy' };
+    if (!next) return { ...none(), songVideoId: '', state: 'done' };
+    if (!(await this.danceVideo.admitAutoSong(FIND_AUTO_SONGS_PER_DAY))) return { ...none(), songVideoId: '', state: 'busy' };
+    const { busy, ...intake } = await this.find(next);
+    // Not looked for after all: it is offered again another day.
+    if (busy && intake.added === 0) await this.db.query('DELETE FROM dance_find_songs s WHERE song_video_id = $1 AND NOT EXISTS (SELECT 1 FROM dance_finds f WHERE f.song_video_id = s.song_video_id)', [next]);
+    return { ...intake, songVideoId: next, state: busy ? 'busy' : 'more' };
+  }
+
+  /** Null when nothing waits. */
+  private async takeWaiting(): Promise<FindIntake | 'busy' | null> {
+    const rows = await this.db.query<{ dance_video_id: string; song_video_id: string }>(
+      `SELECT i.dance_video_id, i.song_video_id FROM dance_inbox i
+        WHERE i.status = 'ready' AND i.song_video_id <> '' AND i.taken_at IS NULL
+        ORDER BY i.added_at, i.dance_video_id LIMIT $1`,
+      [PROVIDER_PAGE],
+    );
+    if (rows.length === 0) return null;
+    const answer = await this.search.direct(this.search.providerInfo.videosCost, (provider) => provider.videos(rows.map((row) => row.dance_video_id)));
+    if (!answer.ok) return 'busy';
+    const total = none();
+    for (const songVideoId of new Set(rows.map((row) => row.song_video_id))) {
+      const ids = rows.filter((row) => row.song_video_id === songVideoId).map((row) => row.dance_video_id);
+      const videos = answer.value.videos.filter((video) => ids.includes(video.videoId) && danceInboxSkip(video) === null);
+      const intake = await this.put(songVideoId, await this.addSong(songVideoId), 'link', videos);
+      total.added += intake.added;
+      total.known += intake.known;
+      total.unfit += intake.unfit;
+      total.unplayable += ids.length - videos.length;
+    }
+    await this.db.query('UPDATE dance_inbox SET taken_at = $2 WHERE dance_video_id = ANY($1::text[])', [rows.map((row) => row.dance_video_id), new Date(this.now()).toISOString()]);
+    return total;
+  }
+
+  /** The next karaoke video whose song (in any channel) is not on the list, one the player shows. */
+  private async nextSong(): Promise<string | null> {
+    const rows = await this.db.query<{ video_id: string }>(
+      `WITH plays AS (SELECT video_id, SUM(ok_count) AS n FROM playback_reports GROUP BY video_id HAVING SUM(ok_count) > 0),
+            had AS (SELECT s.song_video_id, substr(r.song_key, strpos(r.song_key, '|') + 1) AS song
+                      FROM dance_find_songs s LEFT JOIN review_videos r ON r.video_id = s.song_video_id AND r.song_key <> '')
+       SELECT r.video_id FROM review_videos r LEFT JOIN plays p ON p.video_id = r.video_id
+        WHERE r.gone_at IS NULL AND r.embeddable IS NOT FALSE AND r.live = false AND r.version = 'standard' AND r.song_key <> ''
+          AND NOT EXISTS (SELECT 1 FROM had h WHERE h.song_video_id = r.video_id OR h.song = substr(r.song_key, strpos(r.song_key, '|') + 1))
+        ORDER BY COALESCE(p.n, 0) DESC, r.rank, r.video_id LIMIT 1`,
+    );
+    return rows[0]?.video_id ?? null;
+  }
+
+  private async put(songVideoId: string, karaokeSec: number | null, source: 'search' | 'link', videos: readonly RawVideo[]): Promise<FindIntake> {
+    const intake = none();
+    const at = new Date(this.now()).toISOString();
+    for (const video of videos) {
+      // Taken off every list for good (D-122): only the operator pasting it brings it here.
+      if (source === 'search' && (await this.db.query("SELECT 1 FROM learn_attempts WHERE dance_video_id = $1 AND reason = 'excluded'", [video.videoId])).length > 0) continue;
+      const fit = danceLengthFit(video.durationSec, karaokeSec);
+      const rows = await this.db.query<{ fresh: boolean }>(
+        `INSERT INTO dance_finds (song_video_id, dance_video_id, source, title, channel_title, duration_sec, region, fit, mirrored, is_group, read_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11)
+         ON CONFLICT (song_video_id, dance_video_id) DO UPDATE SET title = EXCLUDED.title, channel_title = EXCLUDED.channel_title, duration_sec = EXCLUDED.duration_sec,
+           region = EXCLUDED.region, fit = EXCLUDED.fit, read_at = EXCLUDED.read_at
+         RETURNING (xmax = 0) AS fresh`,
+        [songVideoId, video.videoId, source, clean(video.title), clean(video.channelTitle), video.durationSec, regionOf(video), fit, mirroredTitle(video.title), groupTitle(video.title), at],
+      );
+      if (!rows[0]?.fresh) {
+        intake.known += 1;
+        continue;
+      }
+      intake.added += 1;
+      if (fit === 'short' || fit === 'long') intake.unfit += 1;
+    }
+    return intake;
+  }
+
+  /** What the operator (or the look, or the sound) says of one video of a song. */
+  async change(songVideoId: string, danceVideoId: string, change: FindChange): Promise<boolean> {
+    const at = new Date(this.now()).toISOString();
+    const rows = await this.db.query(
+      `UPDATE dance_finds SET offset_sec = COALESCE($3::real, offset_sec), sound = COALESCE($4::text, sound),
+              verdict = COALESCE($5::text, verdict),
+              reasons = CASE WHEN $5::text IS NULL THEN reasons WHEN $5::text = 'drop' THEN $6::text[] ELSE '{}' END,
+              decided_at = CASE WHEN $5::text IS NULL THEN decided_at WHEN $5::text = '' THEN NULL ELSE $7::timestamptz END
+        WHERE song_video_id = $1 AND dance_video_id = $2 RETURNING dance_video_id`,
+      [songVideoId, danceVideoId, change.offsetSec ?? null, change.sound ?? null, change.verdict ?? null, [...new Set(change.reasons ?? [])], at],
+    );
+    if (rows.length === 0) return false;
+    // About the video itself, whichever song it is matched to.
+    if (change.solo !== undefined) await this.db.query('UPDATE dance_finds SET solo = $2 WHERE dance_video_id = $1', [danceVideoId, change.solo]);
+    if (change.look !== undefined) await this.db.query('UPDATE dance_finds SET look = $2, checks = $3::jsonb, looked_at = $4 WHERE dance_video_id = $1', [danceVideoId, change.look, change.checks ? JSON.stringify(change.checks) : null, at]);
+    return true;
+  }
+
+  /**
+   * What visitors choose from beside a karaoke video: the dance videos confirmed for it, or else
+   * those confirmed for the same song in another karaoke video (the start may differ: not synced).
+   */
+  async matched(songVideoId: string, country: string | null): Promise<DanceVideoCandidate[]> {
+    const rows = await this.db.query<{ dance_video_id: string; title: string; channel_title: string; duration_sec: number | null; region: unknown; offset_sec: number; own: boolean; position: number | string }>(
+      `SELECT DISTINCT ON (f.dance_video_id) f.dance_video_id, f.title, f.channel_title, f.duration_sec, f.region, f.offset_sec, f.song_video_id = $1 AS own, f.position
+         FROM dance_finds f LEFT JOIN review_videos o ON o.video_id = f.song_video_id AND o.song_key <> ''
+        WHERE f.verdict = 'use' AND (f.song_video_id = $1 OR substr(o.song_key, strpos(o.song_key, '|') + 1) =
+              (SELECT substr(r.song_key, strpos(r.song_key, '|') + 1) FROM review_videos r WHERE r.video_id = $1 AND r.song_key <> ''))
+        ORDER BY f.dance_video_id, (f.song_video_id = $1) DESC, f.position`,
+      [songVideoId],
+    );
+    rows.sort((a, b) => Number(a.position) - Number(b.position));
+    const own = rows.filter((row) => row.own);
+    const out: DanceVideoCandidate[] = [];
+    for (const row of own.length > 0 ? own : rows) {
+      const region = (row.region ?? {}) as Record<string, unknown>;
+      const raw: RawVideo = {
+        videoId: row.dance_video_id,
+        title: row.title,
+        channelId: typeof region.channelId === 'string' ? region.channelId : '',
+        channelTitle: row.channel_title,
+        durationSec: row.duration_sec,
+        embeddable: typeof region.embeddable === 'boolean' ? region.embeddable : null,
+        blockedIn: strings(region.blockedIn),
+        allowedIn: strings(region.allowedIn),
+        viewCount: null,
+        live: false,
+      };
+      if (!(await this.search.danceVideoAllowed(raw, country))) continue;
+      out.push({ videoId: row.dance_video_id, title: row.title, channelTitle: row.channel_title, durationSec: row.duration_sec, offsetSec: Math.round(row.offset_sec * 100) / 100, synced: row.own });
+      if (out.length >= MATCHED_MAX) break;
+    }
+    return out;
+  }
+
+  /** Reads again what YouTube says of the videos in use before it is too old, and clears the rest in time. */
+  async refresh(): Promise<void> {
+    const old = new Date(this.now() - REFRESH_MS).toISOString();
+    const rows = await this.db.query<{ id: string }>(
+      `SELECT DISTINCT id FROM (
+         SELECT dance_video_id AS id FROM dance_finds WHERE read_at < $1 AND verdict <> 'drop'
+         UNION SELECT song_video_id FROM dance_find_songs WHERE read_at < $1 AND NOT hidden) AS v LIMIT 500`,
+      [old],
+    );
+    try {
+      for (let i = 0; i < rows.length; i += PROVIDER_PAGE) {
+        const ids = rows.slice(i, i + PROVIDER_PAGE).map((row) => row.id);
+        const answer = await this.search.direct(this.search.providerInfo.videosCost, (provider) => provider.videos(ids));
+        if (!answer.ok) break;
+        const at = new Date(this.now()).toISOString();
+        for (const video of answer.value.videos) {
+          await this.db.query('UPDATE dance_finds SET title = $2, channel_title = $3, duration_sec = $4, region = $5::jsonb, read_at = $6 WHERE dance_video_id = $1', [video.videoId, clean(video.title), clean(video.channelTitle), video.durationSec, regionOf(video), at]);
+          await this.db.query('UPDATE dance_find_songs SET title = $2, duration_sec = $3, read_at = $4 WHERE song_video_id = $1', [video.videoId, clean(video.title), video.durationSec, at]);
+        }
+      }
+    } finally {
+      const before = new Date(this.now() - KEEP_MS).toISOString();
+      await this.db.query("UPDATE dance_finds SET title = '', channel_title = '', duration_sec = NULL, region = NULL WHERE read_at < $1", [before]);
+      await this.db.query("UPDATE dance_find_songs SET title = '', duration_sec = NULL WHERE read_at < $1", [before]);
+    }
+  }
+
+  startMaintenance(onError?: (error: unknown) => void): () => void {
+    const run = (): void => {
+      this.refresh().catch((error: unknown) => onError?.(error));
+    };
+    run();
+    const timer = setInterval(run, 3_600_000);
+    timer.unref();
+    return () => clearInterval(timer);
+  }
+}

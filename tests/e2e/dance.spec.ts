@@ -417,6 +417,46 @@ test.describe('choreography video [M12 D-095]', () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test('the dance videos the operator matched to the song can be chosen, each from its own start, also when its moves are not learned [F-M12-47]', async ({ page, admin, pageErrors }) => {
+    await admin.post('/dance/finds/songs/fxdancekar1/videos', { text: 'https://youtu.be/fxdancecov1 https://youtu.be/fxdancemir1' });
+    const put = (id: string, body: object) => admin.put(`/dance/finds/songs/fxdancekar1/videos/${id}`, body);
+    await put('fxdancecov1', { verdict: 'use', offsetSec: 3 });
+    await put('fxdancemir1', { verdict: 'use', offsetSec: -2 });
+    try {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await openDance(page, { song: STARLIT });
+      await page.getByTestId('dance-video-toggle').click();
+      const video = page.getByTestId('dance-video');
+      const choice = (id: string) => page.locator(`[data-testid="dance-video-choice"][data-video-id="${id}"]`);
+      await expect(video).toHaveAttribute('data-video-id', 'fxdancecov1');
+      await expect(page.getByTestId('dance-video-choice')).toHaveCount(2);
+      await seekTo(page, 40);
+      await pressSecondary(page, 'play');
+      await expect.poll(async () => near((await secondaryPlayerState(page))!.time, (await fakePlayerState(page))!.time + 3), { timeout: 5000 }).toBe(true);
+      await choice('fxdancemir1').click();
+      await expect(video).toHaveAttribute('data-video-id', 'fxdancemir1');
+      await expect(choice('fxdancemir1')).toHaveAttribute('aria-pressed', 'true');
+      await pressSecondary(page, 'play');
+      await expect.poll(async () => near((await secondaryPlayerState(page))!.time, (await fakePlayerState(page))!.time - 2), { timeout: 5000 }).toBe(true);
+
+      // Only learned dances have a coach (D-104): the song has none, its dance videos are there all the same.
+      await admin.setSetting('dance.config', { learnedOnly: true });
+      await page.reload();
+      await playSong(page, STARLIT.query, STARLIT.title);
+      await page.getByTestId('dance-toggle').click();
+      await expect(video).toBeVisible();
+      await expect(page.getByTestId('dance-video-choice')).toHaveCount(2);
+      await page.getByTestId('dance-video-toggle').click();
+      await expect(video).toHaveCount(0);
+      await expect(page.getByTestId('dance-unsupported')).toBeVisible();
+      await expect(page.getByTestId('dance-video-toggle')).toBeVisible();
+      expect(pageErrors).toEqual([]);
+    } finally {
+      for (const id of ['fxdancecov1', 'fxdancemir1']) await put(id, { verdict: '', offsetSec: 0 });
+      await admin.delete('/dance/finds/songs/fxdancekar1');
+    }
+  });
+
   test('a song without a dance video keeps the character and says why; the operator can switch the video off [F-M12-14]', async ({ page, admin, request, server, pageErrors }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openDance(page);

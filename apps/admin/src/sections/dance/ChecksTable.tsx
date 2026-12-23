@@ -6,7 +6,7 @@ import { useTx } from '@/lib/tx';
 
 const pct = (value: number) => `${Math.round(value * 100)}%`;
 
-const NAMES: Record<CheckKey, [string, string]> = {
+export const CHECK_NAMES: Record<CheckKey, [string, string]> = {
   people: ['인원', 'People'],
   body: ['전신 (손·발 포함)', 'Whole body (hands, feet)'],
   size: ['크기', 'Size'],
@@ -70,7 +70,7 @@ export function ChecksTable({ checks, live = false, testId = 'checks-table' }: {
             const level = LEVELS[levels[key]];
             return (
               <li key={key} className="flex items-center justify-between gap-2" title={measured(key, checks, tx)} data-testid="checks-row" data-check={key} data-level={levels[key]}>
-                <span className="min-w-0 truncate">{tx(...NAMES[key])}</span>
+                <span className="min-w-0 truncate">{tx(...CHECK_NAMES[key])}</span>
                 <Badge tone={level.tone}>{tx(level.ko, level.en)}</Badge>
               </li>
             );
@@ -99,7 +99,7 @@ export function ChecksTable({ checks, live = false, testId = 'checks-table' }: {
             return (
               <tr key={key} className="border-t border-line" data-testid="checks-row" data-check={key} data-level={levels[key]}>
                 <th scope="row" className="py-1.5 pe-3 text-start font-semibold whitespace-nowrap">
-                  {tx(...NAMES[key])}
+                  {tx(...CHECK_NAMES[key])}
                 </th>
                 <td className="py-1.5 pe-3 text-muted">{measured(key, checks, tx)}</td>
                 <td className="py-1.5 text-end">

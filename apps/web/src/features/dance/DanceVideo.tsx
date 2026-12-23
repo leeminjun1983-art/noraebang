@@ -43,9 +43,12 @@ const followerStatus = (status: PlayerStatus): FollowerStatus => {
 export function DanceVideo({
   karaokeVideoId,
   danceVideoId,
+  startSec,
 }: {
   karaokeVideoId: string;
   danceVideoId: string;
+  /** D-138: the start the operator set for this pair; the visitor's own shift is added to it. */
+  startSec: number;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -56,7 +59,7 @@ export function DanceVideo({
   const [unsteady, setUnsteady] = useState(false);
   const offset = useDanceVideo((state) => state.offsets[pairOf(karaokeVideoId, danceVideoId)] ?? 0);
   const offsetRef = useRef(offset);
-  offsetRef.current = offset;
+  offsetRef.current = startSec + offset;
 
   // One player for the panel's life; its video changes with the song.
   useEffect(() => {
@@ -91,7 +94,7 @@ export function DanceVideo({
   useEffect(() => {
     followRef.current = steadyAgain(followRef.current);
     setUnsteady(false);
-  }, [offset]);
+  }, [offset, startSec]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -154,6 +157,7 @@ export function DanceVideo({
       data-video-id={danceVideoId}
       data-following={following}
       data-offset={offset}
+      data-start={startSec}
     >
       {/* The official player, uncovered, with its own controls (YouTube API terms). */}
       <div className="gk-dance-video" ref={host} />

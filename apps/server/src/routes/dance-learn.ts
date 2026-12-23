@@ -1,4 +1,4 @@
-import { readScanChecks } from '@gk/dance-coach';
+import { FIND_LOOKS, FIND_REASONS, readScanChecks } from '@gk/dance-coach';
 import { parseAliasLines } from '@gk/search';
 import { AppError, VIDEO_ID_PATTERN } from '@gk/shared-types';
 import type { FastifyInstance } from 'fastify';
@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { ServerContext } from '../context';
 import { notFound, parseInput } from '../http/helpers';
 import { DanceInboxService, INBOX_PASTE_MAX } from '../services/dance-inbox';
+import { FIND_SOUNDS } from '../services/dance-finds';
 import { LEARN_ATTEMPT_REASONS, LEARN_ATTEMPT_STATUSES } from '../services/dance-learn-queue';
 import { LINK_OFFSET_MAX, SONG_LINKS_MAX } from '../services/dance-learned';
 
@@ -116,6 +117,78 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
       retryable: true,
       details: { reason },
     });
+
+  // D-138: 안무영상검수 — the dance videos of each karaoke song, their start and what visitors get.
+  const SongParams = z.object({ songVideoId: VideoId });
+  const findList = async () => ({ songs: await ctx.danceFinds.list() });
+
+  admin.get('/api/admin/dance/finds', findList);
+
+  // The karaoke songs matching what the operator typed: the reviewed channels' lists, then one song search.
+  admin.get('/api/admin/dance/finds/songs', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
+    const { q } = parseInput(z.object({ q: z.string().trim().min(1).max(200) }), req.query);
+    const aliases = parseAliasLines((await ctx.settings.get('dance.learn')).nameAliases);
+    const listed = await ctx.learned.songsForDance(q, 8, aliases);
+    return { songs: listed.length > 0 ? listed : await ctx.danceInbox.searchSongs(q, aliases, 8) };
+  });
+
+  // One step of the automatic matching: the dance videos already paired with a song, then the next song.
+  admin.post('/api/admin/dance/finds/auto', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => {
+    const step = await ctx.danceFinds.autoStep();
+    if (step.added > 0) await ctx.settings.recordAudit(actor, 'dance.find_auto', step.songVideoId, { after: step });
+    return { step, ...(await findList()) };
+  });
+
+  admin.put('/api/admin/dance/finds/songs/:songVideoId', async (req) => {
+    const { songVideoId } = parseInput(SongParams, req.params);
+    await ctx.danceFinds.addSong(songVideoId);
+    await ctx.settings.recordAudit(actor, 'dance.find_song_add', songVideoId);
+    return findList();
+  });
+
+  admin.delete('/api/admin/dance/finds/songs/:songVideoId', async (req) => {
+    const { songVideoId } = parseInput(SongParams, req.params);
+    if (!(await ctx.danceFinds.removeSong(songVideoId))) throw notFound('This song is not on the list');
+    await ctx.settings.recordAudit(actor, 'dance.find_song_remove', songVideoId);
+    return findList();
+  });
+
+  admin.post('/api/admin/dance/finds/songs/:songVideoId/search', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    const { songVideoId } = parseInput(SongParams, req.params);
+    const { busy, ...intake } = await ctx.danceFinds.find(songVideoId);
+    if (busy && intake.added === 0) throw quotaRefusal('budget');
+    return { intake, ...(await findList()) };
+  });
+
+  admin.post('/api/admin/dance/finds/songs/:songVideoId/videos', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+    const { songVideoId } = parseInput(SongParams, req.params);
+    const ids = DanceInboxService.videoIds(parseInput(z.object({ text: z.string().max(20_000) }), req.body).text);
+    if (ids.length === 0) throw new AppError('VALIDATION_ERROR', 'No video link was found', { status: 400, module: 'M12' });
+    if (ids.length > INBOX_PASTE_MAX) throw new AppError('VALIDATION_ERROR', `At most ${INBOX_PASTE_MAX} links at once`, { status: 400, module: 'M12', details: { max: INBOX_PASTE_MAX } });
+    const intake = await ctx.danceFinds.paste(songVideoId, ids);
+    if (typeof intake === 'string') throw quotaRefusal(intake);
+    return { intake, ...(await findList()) };
+  });
+
+  admin.put('/api/admin/dance/finds/songs/:songVideoId/videos/:danceVideoId', async (req) => {
+    const { songVideoId, danceVideoId } = parseInput(z.object({ songVideoId: VideoId, danceVideoId: VideoId }), req.params);
+    const body = parseInput(
+      z.object({
+        offsetSec: z.number().min(-LINK_OFFSET_MAX).max(LINK_OFFSET_MAX).optional(),
+        sound: z.enum(FIND_SOUNDS).optional(),
+        verdict: z.enum(['', 'use', 'drop']).optional(),
+        reasons: z.array(z.enum(FIND_REASONS)).max(FIND_REASONS.length).optional(),
+        solo: z.boolean().nullable().optional(),
+        look: z.enum(FIND_LOOKS).optional(),
+        checks: z.unknown().optional(),
+      }),
+      req.body,
+    );
+    const { checks, ...change } = body;
+    if (!(await ctx.danceFinds.change(songVideoId, danceVideoId, { ...change, checks: readScanChecks(checks) ?? null }))) throw notFound('This video is not on the list');
+    if (change.verdict !== undefined) await ctx.settings.recordAudit(actor, 'dance.find_verdict', danceVideoId, { note: songVideoId, after: change });
+    return { ok: true };
+  });
 
   admin.get('/api/admin/dance/inbox', async () => ({ items: await ctx.danceInbox.list(), channels: await ctx.danceInbox.channels() }));
 

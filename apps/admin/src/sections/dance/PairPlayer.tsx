@@ -1,0 +1,126 @@
+'use client';
+
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPlayerController, followStep, initialFollowState, steadyAgain, type FollowerStatus, type PlayerController, type PlayerStatus } from '@gk/youtube-player';
+import { Button, Notice } from '@gk/ui';
+import { useAdminLang, useTx } from '@/lib/tx';
+
+const FOLLOW_MS = 200;
+const followerStatus = (status: PlayerStatus): FollowerStatus => (status === 'playing' || status === 'paused' || status === 'buffering' || status === 'ended' || status === 'cued' ? status : 'other');
+
+/**
+ * D-138 — the karaoke video (heard) and a dance video (silent) played together as visitors see
+ * them: the dance follows the karaoke video at karaoke time + offsetSec. Two official players,
+ * uncovered. `quiet`: both are held still (the program's own player is in use). `children`: the
+ * decision, right under the videos.
+ */
+export function PairPlayer({ songVideoId, danceVideoId, offsetSec, quiet, children }: { songVideoId: string; danceVideoId: string; offsetSec: number; quiet: boolean; children?: ReactNode }) {
+  const tx = useTx();
+  const { lang } = useAdminLang();
+  const songBox = useRef<HTMLDivElement>(null);
+  const danceBox = useRef<HTMLDivElement>(null);
+  const song = useRef<PlayerController | null>(null);
+  const dance = useRef<PlayerController | null>(null);
+  const follow = useRef(initialFollowState());
+  const live = useRef({ offsetSec, quiet });
+  live.current = { offsetSec, quiet };
+  const [now, setNow] = useState({ playing: false, refused: false });
+
+  useEffect(() => {
+    if (!songBox.current || !danceBox.current) return;
+    const lead = createPlayerController({ container: songBox.current, locale: lang, autoplay: false });
+    const other = createPlayerController({ container: danceBox.current, locale: lang, muted: true, autoplay: false });
+    song.current = lead;
+    dance.current = other;
+    return () => {
+      song.current = null;
+      dance.current = null;
+      lead.destroy();
+      other.destroy();
+    };
+  }, [lang]);
+  useEffect(() => {
+    song.current?.load(songVideoId);
+  }, [songVideoId, lang]);
+  useEffect(() => {
+    follow.current = initialFollowState();
+    song.current?.pause();
+    dance.current?.load(danceVideoId);
+  }, [songVideoId, danceVideoId, lang]);
+  useEffect(() => {
+    follow.current = steadyAgain(follow.current);
+  }, [offsetSec]);
+  useEffect(() => {
+    if (!quiet) return;
+    song.current?.pause();
+    dance.current?.pause();
+  }, [quiet]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const lead = song.current;
+      const other = dance.current;
+      if (!lead || !other) return;
+      const leadStatus = lead.getState().status;
+      const status = other.getState().status;
+      const playing = leadStatus === 'playing' || leadStatus === 'buffering';
+      const refused = status === 'error';
+      setNow((before) => (before.playing === playing && before.refused === refused ? before : { playing, refused }));
+      if (live.current.quiet || status === 'error' || status === 'idle') return;
+      const step = followStep(follow.current, {
+        now: performance.now(),
+        main: { playing, buffering: leadStatus === 'buffering', timeSec: lead.getCurrentTime(), rate: lead.getPlaybackRate() },
+        follower: { status: followerStatus(status), timeSec: other.getCurrentTime(), durationSec: other.getDuration(), rate: other.getPlaybackRate(), rates: other.getAvailablePlaybackRates() },
+        offsetSec: live.current.offsetSec,
+      });
+      follow.current = step.state;
+      for (const action of step.actions) {
+        if (action.type === 'play') other.play();
+        else if (action.type === 'pause') other.pause();
+        else if (action.type === 'seek') other.seekTo(action.toSec);
+        else other.setPlaybackRate(action.rate);
+      }
+    }, FOLLOW_MS);
+    return () => clearInterval(timer);
+  }, []);
+
+  const toggle = () => {
+    if (now.playing) {
+      song.current?.pause();
+      dance.current?.pause();
+      return;
+    }
+    // The operator's press starts both; from then on the dance follows.
+    song.current?.play();
+    dance.current?.play();
+  };
+  const jump = (seconds: number) => {
+    const lead = song.current;
+    if (lead) lead.seekTo(Math.max(0, lead.getCurrentTime() + seconds));
+  };
+  const frame = 'aspect-video min-h-[200px] w-full overflow-hidden rounded-skin-sm bg-black';
+  return (
+    <div className="flex flex-col gap-2" data-testid="match-pair" data-song={songVideoId} data-dance={danceVideoId} data-playing={now.playing}>
+      <div className="grid gap-2 md:grid-cols-2">
+        <figure className="flex min-w-0 flex-col gap-1">
+          <figcaption className="text-sm font-bold">{tx('노래방 영상 (소리 남)', 'Karaoke video (heard)')}</figcaption>
+          <div ref={songBox} className={frame} data-testid="match-song-player" />
+        </figure>
+        <figure className="flex min-w-0 flex-col gap-1">
+          <figcaption className="text-sm font-bold">{tx('안무 영상 (소리 끔)', 'Dance video (silent)')}</figcaption>
+          <div ref={danceBox} className={frame} data-testid="match-dance-player" />
+        </figure>
+      </div>
+      {now.refused ? <Notice tone="warning">{tx('이 안무 영상은 우리 앱에서 재생할 수 없습니다. 제외해 주세요.', 'This dance video cannot be played here. Leave it out.')}</Notice> : null}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="primary" disabled={quiet} onClick={toggle} data-testid="match-play">
+          {now.playing ? tx('❚❚ 둘 다 멈춤', '❚❚ Pause both') : tx('▶ 같이 재생', '▶ Play both')}
+        </Button>
+        <Button size="sm" variant="ghost" disabled={quiet} onClick={() => jump(30)} data-testid="match-jump">
+          {tx('30초 앞으로', 'Skip 30 s')}
+        </Button>
+        {children}
+      </div>
+    </div>
+  );
+}

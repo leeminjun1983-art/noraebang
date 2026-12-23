@@ -496,6 +496,7 @@
   "dance.mirrored": "{move} (other side)",
   "dance.video": "Choreography video",
   "dance.video.desc": "Shows the song's dance practice video instead of the character. It starts with the sound off.",
+  "dance.video.choose": "Choose a dance video",
   "dance.video.unsteady": "The connection is too slow to keep the choreography video with the song. Press a timing button to try again.",
   "dance.video.none": "No choreography video was found for this song, so the character is shown.",
   "dance.video.busy": "The choreography video cannot be looked up right now, so the character is shown. Try again later.",

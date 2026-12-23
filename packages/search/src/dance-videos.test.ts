@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DANCE_VIDEO_CANDIDATES, cameraRank, danceInboxSkip, danceTitle, groupTitle, mirroredTitle, danceSoloQuery, danceVideoQuery, pickDanceVideos } from './dance-videos';
+import { danceLengthFit, DANCE_VIDEO_CANDIDATES, cameraRank, danceInboxSkip, danceTitle, groupTitle, mirroredTitle, danceSoloQuery, danceVideoQuery, pickDanceVideos } from './dance-videos';
 import type { RawVideo } from './types';
 
 const video = (videoId: string, title: string, extra: Partial<RawVideo> = {}): RawVideo => ({
@@ -179,5 +179,19 @@ describe('D-113 pasted or channel dance videos', () => {
     expect(danceInboxSkip(video('a', 'Starlit Steps', { durationSec: 11 * 60 }))).toBeNull();
     expect(danceTitle('Starlit Steps | Mina')).toBe(false);
     expect(danceTitle('Starlit Steps 커버')).toBe(true);
+  });
+});
+
+describe('D-138 the length of a dance video against its karaoke video', () => {
+  it('fits only when it can be played beside the song to the end', () => {
+    expect(danceLengthFit(208, 208)).toBe('fits');
+    expect(danceLengthFit(180, 208)).toBe('fits');
+    expect(danceLengthFit(265, 208)).toBe('fits');
+    // A short, the first verse only, a medley.
+    expect(danceLengthFit(45, 208)).toBe('short');
+    expect(danceLengthFit(110, 208)).toBe('short');
+    expect(danceLengthFit(600, 208)).toBe('long');
+    expect(danceLengthFit(null, 208)).toBe('unknown');
+    expect(danceLengthFit(200, null)).toBe('unknown');
   });
 });

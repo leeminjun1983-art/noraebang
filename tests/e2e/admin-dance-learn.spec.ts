@@ -333,6 +333,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(status).toHaveAttribute('data-review', '0');
     await expect(learn.getByTestId('dance-tab-review-count')).toHaveText('0');
     await page.getByTestId('admin-nav-dance-videos').click();
+    await page.getByTestId('admin-sub-dance-inbox').click();
     await learn.getByTestId('dance-tab-filtered').click();
     const filtered = learn.getByTestId('learn-filtered');
     await expect(filtered.locator('[data-testid="learn-filtered-row"][data-video-id="fxdancecov1"]')).toHaveAttribute('data-reason', 'no_dancer');
@@ -367,6 +368,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(status).toHaveAttribute('data-kept', '0');
     // The one-dancer cover is looked at (D-107, D-115), and it cuts between shots every 0.7 s.
     await page.getByTestId('admin-nav-dance-videos').click();
+    await page.getByTestId('admin-sub-dance-inbox').click();
     await learn.getByTestId('dance-tab-filtered').click();
     const filtered = learn.getByTestId('learn-filtered');
     const review = filtered.locator('[data-testid="learn-filtered-row"][data-video-id="fxdancecov1"]');
@@ -480,6 +482,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(status).toHaveAttribute('data-running', 'false', { timeout: 40_000 });
     // The registered channels are listed in Dance video review.
     await page.getByTestId('admin-nav-dance-videos').click();
+    await page.getByTestId('admin-sub-dance-inbox').click();
     await learn.getByTestId('dance-tab-channels').click();
     await expect(learn.getByTestId('inbox-channel-item')).toHaveCount(1);
     await expect(learn.locator('[data-testid="inbox-channel-item"][data-channel-id="UCfxminadance"]')).toBeVisible();
@@ -490,6 +493,8 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await learn.getByTestId('learn-dance').fill('fxminaoth01');
     await expect(learn.getByTestId('learn-known')).toContainText('Scanned before');
     await learn.getByTestId('learn-follow-channel').uncheck();
+    // The other menu was opened in between: the tab is shared again.
+    await learn.getByTestId('learn-share').click();
     await learn.getByTestId('learn-start').click();
     await expect(learn.getByTestId('learn-message')).toContainText('was updated with the new one', { timeout: 20_000 });
     expect(pageErrors).toEqual([]);
@@ -596,6 +601,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await presetFakeYouTube(page, { defaultDuration: 4 });
     await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-dance-videos').click();
+    await page.getByTestId('admin-sub-dance-inbox').click();
     const learn = page.getByTestId('dance-learn');
     // D-122: one box at the top, whatever step is open: links, many at once, or a channel address.
     const add = learn.getByTestId('inbox-add');
@@ -649,6 +655,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
 
     // "② 곡 찾은 영상": the dance video beside its karaoke video; a wrong one is taken off for good.
     await page.getByTestId('admin-nav-dance-videos').click();
+    await page.getByTestId('admin-sub-dance-inbox').click();
     await learn.getByTestId('dance-tab-ready').click();
     const ready = learn.getByTestId('dance-ready');
     await expect(ready.getByTestId('dance-ready-row')).toHaveCount(3);
@@ -665,10 +672,108 @@ test.describe('Choreography learned from a dance video [M12]', () => {
 
     // The channel is removed with the videos it brought.
     await page.getByTestId('admin-nav-dance-videos').click();
+    await page.getByTestId('admin-sub-dance-inbox').click();
     await learn.getByTestId('dance-tab-channels').click();
     await channel.getByTestId('inbox-channel-remove').click();
     await channel.getByTestId('inbox-channel-remove-yes').click();
     await expect(learn.getByTestId('inbox-channel-item')).toHaveCount(0);
     expect(pageErrors).toEqual([]);
+  });
+});
+
+test.describe('Dance videos matched to karaoke songs (D-138) [M12]', () => {
+  test('a song\'s dance videos are found, played together, timed and confirmed; visitors then choose among them [F-M12-47]', async ({ page, adminSession, admin, request, server, pageErrors }) => {
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    await presetFakeYouTube(page, { defaultDuration: 60 });
+    await installFakes(page);
+    await openAdmin(page, adminSession);
+    await page.getByTestId('admin-nav-dance-videos').click();
+    const match = page.getByTestId('dance-match');
+    await expect(match.getByTestId('match-empty')).toBeVisible();
+    try {
+      await match.getByTestId('match-song-query').fill('Neon Comet Starlit Steps');
+      await match.getByTestId('match-song-add').click();
+      // Adding the song looks for its dance videos at once.
+      await match.locator('[data-testid="match-song-pick"][data-video-id="fxdancekar1"]').click();
+      const item = (id: string) => match.locator(`[data-testid="match-video"][data-video-id="${id}"]`);
+      await expect(item('fxdancecov1')).toContainText('확인 전');
+      await expect(item('fxdancepr01')).toBeVisible();
+      // Pasted: the lesson of ten minutes is folded away, out of the choices.
+      await match.getByTestId('match-links').fill('https://youtu.be/fxdancemir1 https://youtu.be/fxdancetut1');
+      await match.getByTestId('match-links-add').click();
+      await expect(item('fxdancemir1')).toContainText('거울');
+      await expect(match.getByTestId('match-unfit')).toHaveAttribute('data-count', '1');
+      await expect(match.getByTestId('match-videos').locator('[data-video-id="fxdancetut1"]')).toHaveCount(0);
+
+      // Both videos and the decision are seen without scrolling on a small laptop.
+      await item('fxdancecov1').click();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const pair = match.getByTestId('match-pair');
+      await expect(pair).toHaveAttribute('data-dance', 'fxdancecov1');
+      for (const id of ['match-song-player', 'match-dance-player', 'match-play', 'match-later', 'match-use', 'match-drop']) await expect(match.getByTestId(id)).toBeInViewport({ ratio: 1 });
+      for (const id of ['match-song-player', 'match-dance-player']) {
+        const box = (await match.getByTestId(id).boundingBox())!;
+        expect(box.width).toBeGreaterThanOrEqual(200);
+        expect(box.height).toBeGreaterThanOrEqual(200);
+      }
+
+      // Played together, the dance is where the song is, plus the start that was set.
+      const time = (id: string) =>
+        page.evaluate((videoId) => {
+          type P = { videoId: string; state: number; destroyed?: boolean; getCurrentTime: () => number };
+          const registry = (window as unknown as { __gkFakeYT?: { players?: P[]; secondary?: P[] } }).__gkFakeYT;
+          const player = [...(registry?.players ?? []), ...(registry?.secondary ?? [])].find((one) => !one.destroyed && one.videoId === videoId);
+          return player ? { state: player.state, time: player.getCurrentTime() } : null;
+        }, id);
+      await match.getByTestId('match-play').click();
+      await expect(pair).toHaveAttribute('data-playing', 'true');
+      await match.getByTestId('match-later-1').click();
+      await match.getByTestId('match-later-1').click();
+      await match.getByTestId('match-earlier').click();
+      await expect(match.getByTestId('match-offset')).toHaveAttribute('data-offset', '1.9');
+      await expect.poll(async () => Math.abs((await time('fxdancecov1'))!.time - (await time('fxdancekar1'))!.time - 1.9) < 0.6, { timeout: 10_000 }).toBe(true);
+      await match.getByTestId('match-play').click();
+      await expect.poll(async () => (await time('fxdancecov1'))!.state).toBe(2);
+
+      // The tab was shared without its sound: said, nothing changed.
+      await match.getByTestId('match-time-one').click();
+      await expect(match.getByTestId('match-message')).toContainText('탭 오디오도 공유', { timeout: 30_000 });
+      await expect(match.getByTestId('match-offset')).toHaveAttribute('data-offset', '1.9');
+
+      await match.getByTestId('match-use').click();
+      await expect(item('fxdancecov1')).toHaveAttribute('data-verdict', 'use');
+      await item('fxdancemir1').click();
+      await match.getByTestId('match-drop').click();
+      await match.getByTestId('match-reason-drifts').click();
+      await expect(item('fxdancemir1')).toHaveAttribute('data-verdict', 'drop');
+      await item('fxdancepr01').click();
+      await match.getByTestId('match-use').click();
+      await expect(item('fxdancepr01')).toHaveAttribute('data-verdict', 'use');
+
+      // Second: one person or not; the look only advises.
+      await match.getByTestId('match-look').click();
+      await expect(match.getByTestId('match-running')).toHaveAttribute('data-kind', 'look');
+      await expect(match.getByTestId('match-running')).toBeHidden({ timeout: 120_000 });
+      await item('fxdancecov1').click();
+      await expect(match.getByTestId('match-solo')).toHaveAttribute('data-advice', /good|look/);
+      await expect(match.getByTestId('match-checks').getByTestId('checks-row')).toHaveCount(8);
+      await match.getByTestId('match-solo-yes').click();
+      await expect(item('fxdancecov1')).toHaveAttribute('data-solo', 'true');
+      await item('fxdancepr01').click();
+      await expect(match.getByTestId('match-solo')).toHaveAttribute('data-advice', 'poor');
+
+      // Kept by the server, and what visitors get.
+      await page.reload();
+      await expect(item('fxdancecov1')).toHaveAttribute('data-verdict', 'use');
+      await expect(item('fxdancecov1')).toHaveAttribute('data-solo', 'true');
+      const offered = (await (await request.get(`${server.url}/api/dance/video?videoId=fxdancekar1`)).json()) as { candidates: Array<{ videoId: string; offsetSec: number }> };
+      expect(offered.candidates.map((one) => [one.videoId, one.offsetSec]).sort()).toEqual([['fxdancecov1', 1.9], ['fxdancepr01', 0]]);
+      expect(pageErrors).toEqual([]);
+    } finally {
+      for (const id of ['fxdancecov1', 'fxdancemir1', 'fxdancepr01']) await admin.put(`/dance/finds/songs/fxdancekar1/videos/${id}`, { verdict: '', offsetSec: 0, solo: null }).catch(() => undefined);
+      await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
+    }
   });
 });

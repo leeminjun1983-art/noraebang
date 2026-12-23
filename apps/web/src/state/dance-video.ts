@@ -11,6 +11,8 @@ export interface DanceVideoCandidate {
   title: string;
   channelTitle: string;
   durationSec: number | null;
+  /** D-138: the start the operator set (dance time = karaoke time + offsetSec); the visitor's own shift is added. */
+  offsetSec: number;
 }
 
 /**
@@ -37,6 +39,8 @@ interface DanceVideoState {
   load: (videoId: string | null, country?: string | null) => Promise<void>;
   /** The player refused the candidate on screen: show the next one. */
   refused: (danceVideoId: string) => void;
+  /** The visitor chooses another dance video of the song. */
+  choose: (danceVideoId: string) => void;
   hydrate: () => void;
   shift: (deltaSec: number) => void;
   resetShift: () => void;
@@ -60,6 +64,7 @@ const sanitize = (raw: unknown): { candidates: DanceVideoCandidate[]; reason: st
         title: typeof c.title === 'string' ? c.title : '',
         channelTitle: typeof c.channelTitle === 'string' ? c.channelTitle : '',
         durationSec: typeof c.durationSec === 'number' ? c.durationSec : null,
+        offsetSec: typeof c.offsetSec === 'number' && Number.isFinite(c.offsetSec) ? c.offsetSec : 0,
       },
     ];
   });
@@ -108,8 +113,15 @@ export const useDanceVideo = create<DanceVideoState>((set, get) => ({
   refused: (danceVideoId) => {
     const { candidates, index } = get();
     if (candidates[index]?.videoId !== danceVideoId) return;
-    if (index + 1 < candidates.length) set({ index: index + 1 });
-    else set({ status: 'none' });
+    // Taken off the choices: the one after it is shown, or the first when it was the last.
+    const left = candidates.filter((candidate) => candidate.videoId !== danceVideoId);
+    if (left.length > 0) set({ candidates: left, index: index < left.length ? index : 0 });
+    else set({ candidates: [], index: 0, status: 'none' });
+  },
+
+  choose: (danceVideoId) => {
+    const index = get().candidates.findIndex((candidate) => candidate.videoId === danceVideoId);
+    if (index >= 0) set({ index });
   },
 
   hydrate: () => set({ offsets: loadDanceVideoOffsets(browserStore()) }),

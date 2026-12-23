@@ -483,6 +483,7 @@
   "dance.mirrored": "{move}（另一側）",
   "dance.video": "編舞影片",
   "dance.video.desc": "用這首歌的舞蹈練習影片代替角色。開始時沒有聲音。",
+  "dance.video.choose": "選擇舞蹈影片",
   "dance.video.unsteady": "網路太慢，編舞影片無法與歌曲保持同步。按時間調整按鈕可重新同步。",
   "dance.video.none": "找不到這首歌的編舞影片，因此顯示角色。",
   "dance.video.busy": "現在無法查詢編舞影片，因此顯示角色。請稍後再試。",

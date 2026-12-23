@@ -496,6 +496,7 @@
   "dance.mirrored": "{move} (outro lado)",
   "dance.video": "Vídeo de coreografia",
   "dance.video.desc": "Mostra o vídeo de ensaio da dança da música no lugar do personagem. Começa sem som.",
+  "dance.video.choose": "Escolha um vídeo de dança",
   "dance.video.unsteady": "A conexão está lenta demais para manter o vídeo de coreografia com a música. Toque num botão de sincronia para tentar de novo.",
   "dance.video.none": "Nenhum vídeo de coreografia foi encontrado para esta música; o personagem é mostrado.",
   "dance.video.busy": "Agora não é possível buscar o vídeo de coreografia; o personagem é mostrado. Tente mais tarde.",

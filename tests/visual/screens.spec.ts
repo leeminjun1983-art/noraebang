@@ -357,7 +357,7 @@ for (const viewport of VIEWPORT_NAMES) {
   });
 }
 
-const ADMIN_SECTIONS = ['overview', 'features', 'search', 'review', 'playtest', 'lyrics', 'pronunciation', 'dance-videos', 'dance', 'rooms', 'skins', 'qa', 'errors', 'usage', 'audit', 'settings'];
+const ADMIN_SECTIONS = ['overview', 'features', 'search', 'review', 'playtest', 'lyrics', 'pronunciation', 'dance-videos', 'dance-inbox', 'dance', 'rooms', 'skins', 'qa', 'errors', 'usage', 'audit', 'settings'];
 
 for (const viewport of ['phone', 'tablet', 'pc'] as ViewportName[]) {
   test.describe(`admin screens at ${viewport} size`, () => {

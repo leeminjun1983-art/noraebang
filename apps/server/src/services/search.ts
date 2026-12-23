@@ -535,7 +535,8 @@ export class SearchService {
       excluded: (video) => exclusionReason(video, { country: null, rules: hardRulesOnly(rules) }) !== null,
       playback: (video) => this.playbackOf(video, null, rules),
       // Kept for every country: some may be blocked where a visitor is (three are shown).
-      max: request.solo ? 4 : 8,
+      // D-138: as many of one person dancing: several dances are matched to a song.
+      max: 8,
       solo: request.solo === true,
     });
     return { videos, reason: null };

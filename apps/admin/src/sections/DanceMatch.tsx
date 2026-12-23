@@ -1,0 +1,567 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { FIND_REASONS, findAdvice, findAgreement, type FindAdvice, type FindLook, type FindReason } from '@gk/dance-coach';
+import { isAppError, parseYouTubeVideoId } from '@gk/shared-types';
+import { Badge, Button, Notice, cn } from '@gk/ui';
+import { ConfirmButton } from '@/components/fields';
+import { adminApi } from '@/lib/api';
+import { hearTiming } from '@/lib/learn/align';
+import { inOrder, isOpen, isUnfit, minutes, nextOpen, type DanceFind, type FindAutoStep, type FindIntake, type FindSong } from '@/lib/learn/finds';
+import { LearnSession } from '@/lib/learn/session';
+import type { SongMatch } from '@/lib/learn/types';
+import { useAdminLang, useTx, type Tx } from '@/lib/tx';
+import { ChecksTable } from './dance/ChecksTable';
+import { PairPlayer } from './dance/PairPlayer';
+import { youtubeUrl } from './dance/VideoBox';
+
+type Message = { tone: 'info' | 'success' | 'warning' | 'danger'; text: string };
+type Change = Partial<Pick<DanceFind, 'offsetSec' | 'sound' | 'verdict' | 'reasons' | 'solo' | 'look' | 'checks'>>;
+interface Task {
+  song: FindSong;
+  find: DanceFind;
+}
+
+const REASONS: Record<FindReason, [string, string]> = {
+  short: ['1절만·쇼츠', 'First verse or a short'],
+  not_dance: ['안무 영상이 아님', 'Not a dance'],
+  other_song: ['다른 노래', 'Another song'],
+  drifts: ['시작을 맞춰도 중간에 어긋남', 'Drifts apart later'],
+  picture: ['화면이 보기 나쁨', 'Poor picture'],
+};
+
+const ADVICE: Record<FindAdvice, { tone: 'success' | 'warning' | 'danger'; ko: string; en: string }> = {
+  good: { tone: 'success', ko: '혼자 추고 잘 보임', en: 'One person, clearly seen' },
+  look: { tone: 'warning', ko: '직접 확인 필요', en: 'Look yourself' },
+  poor: { tone: 'danger', ko: '점수용으로 맞지 않아 보임', en: 'Looks unfit for the score' },
+};
+
+const LOOKS: Record<Exclude<FindLook, ''>, [string, string]> = {
+  no_dancer: ['춤추는 사람을 찾지 못했습니다.', 'Nobody dancing was found.'],
+  not_solo: ['두 명 이상 보입니다.', 'More than one person is seen.'],
+  body_hidden: ['몸이 잘리거나 가려진 장면이 많습니다.', 'The body is often cut off or hidden.'],
+  dancer_size: ['사람이 너무 작거나 크게 나옵니다.', 'The dancer is too small or too large.'],
+  camera_cuts: ['카메라가 전환되는 곳이 있습니다.', 'The camera cuts.'],
+  unread: ['영상이 재생되지 않았거나 화면을 읽지 못했습니다.', 'The video did not play or could not be read.'],
+};
+
+const adviceOf = (find: DanceFind): FindAdvice | null => (find.look === null ? null : findAdvice(find.look, find.checks));
+
+const failure = (tx: Tx, error: unknown): string => {
+  if (isAppError(error) && error.code === 'DANCE_QUOTA_EXCEEDED') return tx('오늘 유튜브에서 찾을 수 있는 횟수를 다 썼습니다. 내일 다시 하거나 링크를 붙여 넣어 주세요.', "Today's YouTube budget is used up. Try tomorrow, or paste links.");
+  if (isAppError(error) && error.code === 'VALIDATION_ERROR') return tx('유튜브 영상 링크를 찾지 못했습니다. 링크를 확인해 주세요. 한 번에 50개까지 넣을 수 있습니다.', 'No YouTube link was found. Check it; at most 50 at once.');
+  return tx(`하지 못했습니다. 잠시 뒤 다시 해 주세요. (${isAppError(error) ? error.message : String(error)})`, `It did not work. Try again in a while. (${isAppError(error) ? error.message : String(error)})`);
+};
+
+/**
+ * D-138 — 안무영상검수: for each karaoke song, the dance videos of its length (the singer's own or a
+ * cover). They are found and timed by the program; the operator plays both together and says O:
+ * visitors can then choose that dance beside the song. Second, those of one person are marked:
+ * their moves are scanned for the score.
+ */
+export function DanceMatchSection() {
+  const tx = useTx();
+  const { lang } = useAdminLang();
+  const [songs, setSongs] = useState<FindSong[] | null>(null);
+  const [loadError, setLoadError] = useState<unknown>(null);
+  const [songId, setSongId] = useState<string | null>(null);
+  const [videoId, setVideoId] = useState<string | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState('');
+  const [matches, setMatches] = useState<SongMatch[] | null>(null);
+  const [links, setLinks] = useState('');
+  const [dropping, setDropping] = useState(false);
+  /** What the program does on its own now ('' when nothing), in words. */
+  const [running, setRunning] = useState<{ kind: 'find' | 'sound' | 'look'; text: string } | null>(null);
+  const on = useRef(false);
+  /** Changes are sent one after another, so that the last press of a button wins. */
+  const sending = useRef<Promise<unknown>>(Promise.resolve());
+
+  const playerBox = useRef<HTMLDivElement | null>(null);
+  const session = useRef<LearnSession | null>(null);
+  const tool = () =>
+    (session.current ??= new LearnSession({
+      box: () => playerBox.current,
+      locale: lang,
+      onShareEnded: () => {
+        on.current = false;
+      },
+    }));
+
+  useEffect(() => {
+    adminApi<{ songs: FindSong[] }>('/dance/finds')
+      .then((answer) => setSongs(answer.songs))
+      .catch((error: unknown) => {
+        setSongs([]);
+        setLoadError(error);
+      });
+    return () => {
+      on.current = false;
+      session.current?.dispose();
+      session.current = null;
+    };
+  }, []);
+
+  const all = songs ?? [];
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const listed = all.filter((item) => words.every((word) => item.title.toLowerCase().includes(word)));
+  const song = all.find((item) => item.songVideoId === songId) ?? all[0] ?? null;
+  const finds = song ? inOrder(song.finds) : [];
+  const unfit = song?.finds.filter(isUnfit) ?? [];
+  const find = song?.finds.find((item) => item.danceVideoId === videoId) ?? finds[0] ?? null;
+  const everything: Task[] = all.flatMap((item) => item.finds.map((entry) => ({ song: item, find: entry })));
+  // The open song first, then the others in the list's order.
+  const first = (tasks: Task[]) => [...tasks].sort((a, b) => Number(b.song === song) - Number(a.song === song));
+  const untimed = first(everything.filter((task) => isOpen(task.find) && task.find.sound === ''));
+  const shown = everything.filter((task) => task.find.verdict === 'use');
+  const unlooked = first(shown.filter((task) => task.find.look === null));
+  const agreement = findAgreement(shown.map((task) => ({ advice: adviceOf(task.find), solo: task.find.solo })));
+  const locked = busy || running !== null;
+
+  const patch = (inSong: string, danceVideoId: string, change: Change) =>
+    setSongs((now) =>
+      (now ?? []).map((item) => ({
+        ...item,
+        finds: item.finds.map((entry) => {
+          if (entry.danceVideoId !== danceVideoId) return entry;
+          // Solo and the look belong to the video, whichever song it is matched to.
+          const { solo, look, checks } = change;
+          return item.songVideoId === inSong ? { ...entry, ...change } : { ...entry, ...(solo !== undefined ? { solo } : {}), ...(look !== undefined ? { look, checks: checks ?? null } : {}) };
+        }),
+      })),
+    );
+  const save = (inSong: string, danceVideoId: string, change: Change): Promise<void> => {
+    patch(inSong, danceVideoId, change);
+    const sent = sending.current.catch(() => undefined).then(() => adminApi(`/dance/finds/songs/${inSong}/videos/${danceVideoId}`, { method: 'PUT', body: change }));
+    sending.current = sent;
+    return sent.then(() => undefined);
+  };
+
+  const act = async (work: () => Promise<void>) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await work();
+    } catch (error) {
+      setMessage({ tone: 'danger', text: failure(tx, error) });
+      // What the screen shows is what the server holds.
+      await adminApi<{ songs: FindSong[] }>('/dance/finds').then((answer) => setSongs(answer.songs), () => undefined);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const open = (nextSong: string, nextVideo: string | null = null) => {
+    setSongId(nextSong);
+    setVideoId(nextVideo);
+    setDropping(false);
+  };
+
+  // ---- Songs and their dance videos ----------------------------------------------------------
+
+  const took = (intake: FindIntake, nothing: string) => {
+    const parts = [intake.added > 0 ? tx(`안무 영상 ${intake.added}개를 찾았습니다`, `${intake.added} dance videos found`) : nothing];
+    if (intake.unfit) parts.push(tx(`그중 길이가 안 맞는 ${intake.unfit}개는 따로 뺐습니다`, `${intake.unfit} of them set apart for their length`));
+    if (intake.unplayable) parts.push(tx(`재생할 수 없는 영상 ${intake.unplayable}개`, `${intake.unplayable} not playable`));
+    if (intake.known && !intake.added) parts.push(tx(`이미 있는 영상 ${intake.known}개`, `${intake.known} already here`));
+    setMessage({ tone: intake.added > intake.unfit ? 'success' : 'info', text: parts.join(' · ') });
+  };
+  const nothingNew = tx('새로 찾은 안무 영상이 없습니다. 유튜브에서 찾아 링크를 붙여 넣어 주세요', 'Nothing new was found. Find one on YouTube and paste its link');
+  const search = async (id: string) => {
+    const answer = await adminApi<{ intake: FindIntake; songs: FindSong[] }>(`/dance/finds/songs/${id}/search`, { method: 'POST', body: {} });
+    setSongs(answer.songs);
+    took(answer.intake, nothingNew);
+  };
+  const addSong = (id: string) =>
+    act(async () => {
+      setSongs((await adminApi<{ songs: FindSong[] }>(`/dance/finds/songs/${id}`, { method: 'PUT' })).songs);
+      open(id);
+      setMatches(null);
+      setQuery('');
+      await search(id);
+    });
+  const findSongs = () => {
+    const text = query.trim();
+    if (!text) return;
+    const id = text.includes('/') ? parseYouTubeVideoId(text) : null;
+    if (id) return void addSong(id);
+    void act(async () => setMatches((await adminApi<{ songs: SongMatch[] }>(`/dance/finds/songs?q=${encodeURIComponent(text)}`)).songs));
+  };
+  const paste = (id: string) =>
+    act(async () => {
+      const answer = await adminApi<{ intake: FindIntake; songs: FindSong[] }>(`/dance/finds/songs/${id}/videos`, { method: 'POST', body: { text: links } });
+      setSongs(answer.songs);
+      setLinks('');
+      took(answer.intake, tx('새로 넣은 영상이 없습니다', 'Nothing new was added'));
+    });
+
+  /** Something the program does on its own until it is done or stopped. */
+  const run = async (kind: 'find' | 'sound' | 'look', text: string, work: () => Promise<Message | null>) => {
+    if (on.current) return;
+    on.current = true;
+    setMessage(null);
+    setDropping(false);
+    setRunning({ kind, text });
+    let said: Message | null = null;
+    try {
+      said = await work();
+    } catch (error) {
+      said = { tone: 'danger', text: failure(tx, error) };
+    } finally {
+      on.current = false;
+      setRunning(null);
+      setMessage(said);
+    }
+  };
+  const stop = () => {
+    on.current = false;
+    session.current?.stop(false);
+  };
+
+  const autoFind = () =>
+    run('find', tx('노래마다 안무 영상을 찾는 중', 'Looking for dance videos'), async () => {
+      let songsDone = 0;
+      let added = 0;
+      let apart = 0;
+      let state: FindAutoStep['state'] = 'more';
+      while (on.current && state === 'more') {
+        const answer = await adminApi<{ step: FindAutoStep; songs: FindSong[] }>('/dance/finds/auto', { method: 'POST', body: {} });
+        setSongs(answer.songs);
+        state = answer.step.state;
+        added += answer.step.added;
+        apart += answer.step.unfit;
+        if (answer.step.songVideoId) songsDone += 1;
+        const name = answer.songs.find((item) => item.songVideoId === answer.step.songVideoId)?.title ?? '';
+        setRunning({ kind: 'find', text: tx(`안무 영상 찾는 중 · 노래 ${songsDone}곡 · 영상 ${added}개 ${name ? `· ${name}` : ''}`, `Looking · ${songsDone} songs · ${added} videos ${name ? `· ${name}` : ''}`) });
+      }
+      const sum = tx(`길이가 맞는 안무 영상 ${added - apart}개를 노래와 짝지었습니다. 쇼츠처럼 길이가 안 맞는 ${apart}개는 뺐습니다.`, `${added - apart} dance videos of the right length matched; ${apart} set apart for their length.`);
+      const more = state === 'busy' ? tx(' 오늘 찾을 수 있는 노래를 다 찾았습니다. 내일 이어서 할 수 있습니다.', " Today's songs are done; carry on tomorrow.") : state === 'done' ? tx(' 더 찾을 노래가 없습니다.', ' No song is left.') : '';
+      return { tone: added > apart ? 'success' : 'info', text: sum + more };
+    });
+
+  /** Shares this tab (asked on the operator's press). */
+  const shareTab = async (): Promise<Message | null> =>
+    tool().shared || (await tool().share()) ? null : { tone: 'warning', text: tx('화면 공유가 허락되지 않았습니다. 다시 눌러 공유 창에서 "이 탭"을 골라 주세요.', 'Sharing was not allowed. Press again and pick "this tab".') };
+
+  const autoTime = (tasks: Task[]) =>
+    run('sound', tx('두 영상의 소리를 비교하는 중', 'Comparing the sound'), async () => {
+      const refused = await shareTab();
+      if (refused) return refused;
+      let sure = 0;
+      for (const [index, task] of tasks.entries()) {
+        if (!on.current) break;
+        open(task.song.songVideoId, task.find.danceVideoId);
+        setRunning({ kind: 'sound', text: tx(`시작 시간 맞추는 중 ${index + 1}/${tasks.length} · ${task.find.title || task.find.danceVideoId}`, `Timing ${index + 1}/${tasks.length} · ${task.find.title || task.find.danceVideoId}`) });
+        const heard = await hearTiming(tool(), { danceVideoId: task.find.danceVideoId, songVideoId: task.song.songVideoId, danceSeconds: task.find.durationSec ?? task.song.durationSec ?? 180 }, () => undefined);
+        if (heard.kind === 'stopped' || !on.current) break;
+        if (heard.kind === 'no_sound') return { tone: 'warning', text: tx('공유한 탭에 소리가 없습니다. 이 화면을 새로고침한 뒤 다시 누르고, 공유 창에서 "탭 오디오도 공유"를 켜 주세요.', 'The shared tab has no sound. Reload this page, press again and tick "Also share tab audio".') };
+        if (heard.kind === 'unplayable') continue;
+        if (heard.kind === 'found' && heard.sure) sure += 1;
+        await save(task.song.songVideoId, task.find.danceVideoId, heard.kind === 'found' ? { offsetSec: heard.offsetSec, sound: heard.sure ? 'sure' : 'guess' } : { sound: 'none' });
+      }
+      return { tone: sure > 0 ? 'success' : 'info', text: tx(`${sure}개는 소리로 시작 시간을 확실히 맞췄습니다. 재생해 보고 맞으면 O를 눌러 주세요.`, `${sure} were timed surely from the sound. Play them and press O when right.`) };
+    });
+
+  const autoLook = (tasks: Task[]) =>
+    run('look', tx('혼자 추는 영상인지 보는 중', 'Looking for one dancer'), async () => {
+      const refused = await shareTab();
+      if (refused) return refused;
+      if (!(await tool().loadEngine())) return { tone: 'danger', text: tx('동작을 읽는 프로그램을 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 해 주세요.', 'The motion reader could not be loaded. Check the connection and try again.') };
+      let done = 0;
+      for (const [index, task] of tasks.entries()) {
+        if (!on.current) break;
+        open(task.song.songVideoId, task.find.danceVideoId);
+        setRunning({ kind: 'look', text: tx(`혼자 추는지 보는 중 ${index + 1}/${tasks.length} · 영상마다 6곳을 봅니다`, `Looking ${index + 1}/${tasks.length} · six places in each video`) });
+        const probe = await tool().probeVideo(task.find.danceVideoId);
+        if (probe === 'stopped' || !on.current) break;
+        await save(task.song.songVideoId, task.find.danceVideoId, probe ? { look: probe.reason ?? '', checks: probe.checks ?? null } : { look: 'unread', checks: null });
+        done += 1;
+      }
+      return { tone: 'info', text: tx(`${done}개를 봤습니다. 결과는 참고용입니다. "혼자 추나요?"는 직접 골라 주세요.`, `${done} looked at. This only advises: answer "One person?" yourself.`) };
+    });
+
+  // ---- The operator's decision ---------------------------------------------------------------
+
+  const decide = (target: DanceFind, change: Change) =>
+    act(async () => {
+      if (!song) return;
+      await save(song.songVideoId, target.danceVideoId, change);
+      setDropping(false);
+      if (change.verdict === 'use') setMessage({ tone: 'success', text: tx('확인했습니다. 이제 손님이 이 노래에서 이 안무 영상을 고를 수 있습니다.', 'Done: visitors can now choose this dance beside the song.') });
+      const next = change.verdict ? nextOpen(song.finds, target.danceVideoId) : null;
+      if (next) setVideoId(next);
+    });
+  const shift = (target: DanceFind, by: number) => {
+    if (!song) return;
+    const offsetSec = Math.round(Math.max(-120, Math.min(120, target.offsetSec + by)) * 100) / 100;
+    save(song.songVideoId, target.danceVideoId, { offsetSec }).catch((error: unknown) => setMessage({ tone: 'danger', text: failure(tx, error) }));
+  };
+
+  const box = 'rounded-skin-md border border-line bg-surface p-3';
+  const input = 'gk-focusable min-h-11 min-w-0 flex-1 rounded-skin-sm border border-line bg-canvas px-3 text-fg';
+  const badge = (item: DanceFind) =>
+    item.verdict === 'use' ? (
+      <Badge tone="success">{tx('O 손님에게 보임', 'O Shown')}</Badge>
+    ) : item.verdict === 'drop' ? (
+      <Badge tone="danger">{tx('X 제외', 'X Out')}</Badge>
+    ) : item.sound === 'sure' ? (
+      <Badge tone="primary">{tx('소리 맞음', 'Sound matches')}</Badge>
+    ) : item.sound === 'none' ? (
+      <Badge tone="warning">{tx('소리 안 맞음', 'Sound differs')}</Badge>
+    ) : (
+      <Badge tone="neutral">{tx('확인 전', 'To check')}</Badge>
+    );
+  const card = (item: DanceFind) => (
+    <li key={item.danceVideoId} className="w-52 shrink-0">
+      <button
+        type="button"
+        disabled={running !== null}
+        aria-pressed={item === find}
+        onClick={() => {
+          setVideoId(item.danceVideoId);
+          setDropping(false);
+        }}
+        className={cn('gk-focusable flex h-full w-full flex-col justify-between gap-1 rounded-skin-sm border p-2 text-start text-sm', item === find ? 'border-primary bg-surface-alt' : 'border-line bg-surface hover:bg-surface-alt')}
+        data-testid="match-video"
+        data-video-id={item.danceVideoId}
+        data-verdict={item.verdict}
+        data-fit={item.fit}
+        data-sound={item.sound}
+        data-solo={item.solo === null ? '' : item.solo}
+      >
+        <span className="line-clamp-2 font-semibold" translate="no">
+          {item.title || item.danceVideoId}
+        </span>
+        <span className="flex flex-wrap items-center gap-1">
+          {badge(item)}
+          <span className="text-muted">{minutes(item.durationSec)}</span>
+          {item.solo ? <Badge tone="primary">{tx('1인', 'Solo')}</Badge> : null}
+          {item.mirrored ? <Badge tone="neutral">{tx('거울', 'Mirror')}</Badge> : null}
+        </span>
+      </button>
+    </li>
+  );
+  const advice = find ? adviceOf(find) : null;
+
+  return (
+    <div className="flex flex-col gap-3" data-testid="dance-match">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="font-display text-xl font-bold">{tx('안무영상검수', 'Dance video review')}</h2>
+        <p className="min-w-60 flex-1 text-sm text-muted">{tx('노래와 길이가 맞는 안무 영상을 짝지어 손님에게 보여 줍니다.', 'Matches dance videos of the same length to karaoke videos, for visitors to see both together.')}</p>
+        {running ? (
+          <Button variant="secondary" onClick={stop} data-testid="match-stop">
+            {tx('■ 멈추기', '■ Stop')}
+          </Button>
+        ) : (
+          <>
+            <Button variant="primary" disabled={locked} onClick={() => void autoFind()} data-testid="match-auto-find">
+              {tx('안무 영상 자동으로 찾기', 'Find dance videos')}
+            </Button>
+            <Button variant="secondary" disabled={locked || untimed.length === 0} onClick={() => void autoTime(untimed)} data-testid="match-auto-time">
+              {tx(`시작 시간 자동 맞추기 (${untimed.length})`, `Time the starts (${untimed.length})`)}
+            </Button>
+          </>
+        )}
+      </div>
+      {running ? (
+        <p className="truncate rounded-skin-sm border border-primary px-3 py-2 text-sm font-semibold" role="status" data-testid="match-running" data-kind={running.kind}>
+          {running.text}
+          {running.kind === 'find' ? '' : tx(' · 다른 탭으로 옮기거나 화면을 내리지 마세요', ' · do not switch tabs or scroll')}
+        </p>
+      ) : null}
+      {message ? (
+        <Notice tone={message.tone} testId="match-message">
+          {message.text}
+        </Notice>
+      ) : null}
+      {loadError ? <Notice tone="danger">{failure(tx, loadError)}</Notice> : null}
+
+      <div className="grid items-start gap-3 lg:grid-cols-[12rem_minmax(0,1fr)]">
+        <section className={cn(box, 'flex flex-col gap-2')} aria-label={tx('노래', 'Songs')}>
+          <form
+            className="flex flex-col gap-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              findSongs();
+            }}
+          >
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tx('가수와 곡명', 'Singer and song')} aria-label={tx('가수와 곡명 또는 노래방 영상 링크', 'Singer and song, or a karaoke video link')} className={cn(input, 'w-full')} data-testid="match-song-query" />
+            <Button type="submit" size="sm" variant="secondary" disabled={locked || !query.trim()} data-testid="match-song-add">
+              {tx('이 노래 추가', 'Add this song')}
+            </Button>
+          </form>
+          {matches ? (
+            <ul className="flex flex-col gap-1 rounded-skin-sm border border-primary p-1 text-sm" data-testid="match-song-found">
+              {matches.length === 0 ? <li className="p-2 text-muted">{tx('찾지 못했습니다. 노래방 영상 링크를 넣어도 됩니다.', 'Not found. A karaoke video link works too.')}</li> : null}
+              {matches.flatMap((match) => {
+                const video = match.videos[0];
+                return video
+                  ? [
+                      <li key={video.videoId}>
+                        <button type="button" className="gk-focusable min-h-11 w-full rounded-skin-sm px-2 py-1 text-start hover:bg-surface-alt" disabled={locked} onClick={() => void addSong(video.videoId)} data-testid="match-song-pick" data-video-id={video.videoId} translate="no">
+                          {match.songTitle} <span className="text-muted">{match.artist}</span>
+                        </button>
+                      </li>,
+                    ]
+                  : [];
+              })}
+            </ul>
+          ) : null}
+          <p className="text-xs text-muted" data-testid="match-summary" data-songs={all.length} data-shown={shown.length}>
+            {tx(`노래 ${all.length}곡 · 손님에게 보이는 안무 ${shown.length}개`, `${all.length} songs · ${shown.length} dances shown`)}
+          </p>
+          <ul className="flex max-h-[30rem] flex-col gap-1 overflow-y-auto">
+            {listed.map((item) => {
+              const use = item.finds.filter((entry) => entry.verdict === 'use').length;
+              const left = item.finds.filter(isOpen).length;
+              return (
+                <li key={item.songVideoId}>
+                  <button type="button" disabled={running !== null} aria-pressed={item === song} onClick={() => open(item.songVideoId)} className={cn('gk-focusable flex w-full flex-col rounded-skin-sm border px-2 py-2 text-start text-sm', item === song ? 'border-primary bg-surface-alt' : 'border-transparent hover:bg-surface-alt')} data-testid="match-song" data-video-id={item.songVideoId}>
+                    <span className="line-clamp-2 font-semibold" translate="no">
+                      {item.title || item.songVideoId}
+                    </span>
+                    <span className="text-xs">
+                      <span className={use > 0 ? 'text-success' : 'text-muted'}>{tx(`보임 ${use}`, `shown ${use}`)}</span>
+                      <span className={left > 0 ? 'text-warning' : 'text-muted'}>{tx(` · 확인할 것 ${left}`, ` · to check ${left}`)}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        <section className="flex min-w-0 flex-col gap-3" aria-label={tx('안무 영상 확인', 'Check dance videos')} data-testid="match-main">
+          {songs === null ? <p className="text-muted">{tx('불러오는 중…', 'Loading…')}</p> : null}
+          {songs && !song && !loadError ? (
+            <p className={cn(box, 'py-10 text-center text-muted')} data-testid="match-empty">
+              {tx('위의 "안무 영상 자동으로 찾기"를 누르세요. 노래마다 길이가 맞는 안무 영상을 찾아 짝짓습니다.', 'Press "Find dance videos" above: dance videos of the right length are found for each song.')}
+            </p>
+          ) : null}
+          {song ? (
+            <ul className="flex items-stretch gap-2 overflow-x-auto pb-1" aria-label={tx('이 노래의 안무 영상', 'Dance videos of this song')} data-testid="match-videos">
+              {finds.map(card)}
+              {finds.length === 0 ? <li className="p-2 text-sm text-muted">{tx('길이가 맞는 안무 영상이 아직 없습니다. 아래 칸에 링크를 붙여 넣을 수 있습니다.', 'No dance video of the right length yet. Paste links below.')}</li> : null}
+            </ul>
+          ) : null}
+
+          {/* The program's own player: always in the page, seen only while it listens or looks. */}
+          <div ref={playerBox} className={cn('mx-auto aspect-video min-h-[200px] w-full max-w-3xl overflow-hidden rounded-skin-sm bg-black', (!running || running.kind === 'find') && 'hidden')} data-testid="match-tool-player" />
+
+          {song && find ? (
+            <div className={cn('flex flex-col gap-2', running && running.kind !== 'find' && 'hidden')}>
+              <PairPlayer songVideoId={song.songVideoId} danceVideoId={find.danceVideoId} offsetSec={find.offsetSec} quiet={running !== null}>
+                <div className="grid min-w-64 flex-1 grid-cols-2 gap-2" role="group" aria-label={tx('이 안무 영상을 보여 줄까요?', 'Show this dance?')}>
+                  <Button variant={find.verdict === 'use' ? 'primary' : 'secondary'} aria-pressed={find.verdict === 'use'} disabled={locked} onClick={() => void decide(find, { verdict: find.verdict === 'use' ? '' : 'use' })} data-testid="match-use">
+                    {find.verdict === 'use' ? tx('O 손님에게 보이는 중', 'O Shown to visitors') : tx('O 맞아요, 손님에게 보이기', 'O It fits, show it')}
+                  </Button>
+                  <Button variant={find.verdict === 'drop' ? 'primary' : 'secondary'} aria-pressed={find.verdict === 'drop'} aria-expanded={dropping} disabled={locked} onClick={() => (find.verdict === 'drop' ? void decide(find, { verdict: '' }) : setDropping(!dropping))} data-testid="match-drop">
+                    {find.verdict === 'drop' ? tx('X 제외 취소', 'X Undo') : tx('X 제외', 'X Leave out')}
+                  </Button>
+                </div>
+              </PairPlayer>
+              {dropping ? (
+                <div className={cn(box, 'flex flex-wrap items-center gap-2')} data-testid="match-reasons">
+                  <span className="text-sm font-bold">{tx('이유를 누르면 제외됩니다', 'Press the reason to leave it out')}</span>
+                  {FIND_REASONS.map((reason) => (
+                    <Button key={reason} size="sm" variant="secondary" disabled={locked} onClick={() => void decide(find, { verdict: 'drop', reasons: [reason] })} data-testid={`match-reason-${reason}`}>
+                      {tx(...REASONS[reason])}
+                    </Button>
+                  ))}
+                </div>
+              ) : null}
+              <div className={cn(box, 'flex py-2 flex-wrap items-center gap-2')} role="group" aria-label={tx('안무 시작 시간', 'Start of the dance')}>
+                <span className="text-sm font-bold">{tx('안무가', 'The dance is')}</span>
+                {([
+                  [1, tx('1초 늦어요', 'late by 1 s'), 'later-1'],
+                  [0.1, tx('0.1초 늦어요', 'late by 0.1 s'), 'later'],
+                  [-0.1, tx('0.1초 빨라요', 'early by 0.1 s'), 'earlier'],
+                  [-1, tx('1초 빨라요', 'early by 1 s'), 'earlier-1'],
+                ] as const).map(([by, label, id]) => (
+                  <Button key={id} size="sm" variant="secondary" disabled={running !== null} onClick={() => shift(find, by)} data-testid={`match-${id}`}>
+                    {label}
+                  </Button>
+                ))}
+                <span className="text-sm tabular-nums text-muted" data-testid="match-offset" data-offset={find.offsetSec}>
+                  {tx(`맞춘 값 ${find.offsetSec > 0 ? '+' : ''}${find.offsetSec}초`, `set to ${find.offsetSec > 0 ? '+' : ''}${find.offsetSec} s`)}
+                </span>
+                <Button size="sm" variant="ghost" disabled={locked} onClick={() => void autoTime([{ song, find }])} data-testid="match-time-one">
+                  {tx('소리로 맞추기', 'Time from the sound')}
+                </Button>
+              </div>
+              <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted">
+                <span data-testid="match-length">{tx(`길이: 노래방 ${minutes(song.durationSec)} · 안무 ${minutes(find.durationSec)}`, `Length: karaoke ${minutes(song.durationSec)} · dance ${minutes(find.durationSec)}`)}</span>
+                {isUnfit(find) ? <b className="text-warning">{tx('길이가 맞지 않습니다', 'The length does not fit')}</b> : null}
+                {find.reasons.length > 0 ? <span>{find.reasons.map((reason) => tx(...REASONS[reason])).join(', ')}</span> : null}
+                <a href={youtubeUrl(find.danceVideoId)} target="_blank" rel="noopener noreferrer" className="gk-focusable underline">
+                  {tx('유튜브에서 보기', 'Open on YouTube')}
+                </a>
+              </p>
+
+              <section className={cn(box, 'flex flex-col gap-2')} data-testid="match-solo" data-advice={advice ?? ''}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-bold">{tx('2차: 춤 점수에 쓸 영상', 'Second: for the dance score')}</h3>
+                  <span className="text-sm">{tx('혼자 추나요?', 'One person?')}</span>
+                  {([
+                    [true, tx('네, 1명', 'Yes, one')],
+                    [false, tx('아니요', 'No')],
+                  ] as const).map(([value, label]) => (
+                    <Button key={String(value)} size="sm" variant={find.solo === value ? 'primary' : 'secondary'} aria-pressed={find.solo === value} disabled={locked} onClick={() => void decide(find, { solo: find.solo === value ? null : value })} data-testid={`match-solo-${value ? 'yes' : 'no'}`}>
+                      {label}
+                    </Button>
+                  ))}
+                  {find.group ? <Badge tone="warning">{tx('제목에 여러 명', 'Group by title')}</Badge> : null}
+                  {advice ? <Badge tone={ADVICE[advice].tone}>{tx(ADVICE[advice].ko, ADVICE[advice].en)}</Badge> : null}
+                  <span className="flex-1" />
+                  <Button size="sm" variant="ghost" disabled={locked || (unlooked.length === 0 && find.verdict !== 'use')} onClick={() => void autoLook(unlooked.length > 0 ? unlooked : [{ song, find }])} data-testid="match-look">
+                    {unlooked.length > 0 ? tx(`혼자 추는지 자동으로 보기 (${unlooked.length})`, `Look by itself (${unlooked.length})`) : tx('이 영상 다시 보기', 'Look again')}
+                  </Button>
+                </div>
+                <p className="text-xs text-muted">
+                  {tx('1명으로 고른 영상만 다음 단계(댄스모션검수)에서 동작을 읽습니다. 여러 명이 추는 영상도 손님에게 보여 주는 데는 문제없습니다.', 'Only videos of one person are scanned next (Dance motion review). Groups are fine to show to visitors.')}
+                  {agreement.total > 0 ? <span data-testid="match-agreement">{tx(` 자동·사람 판정 일치 ${agreement.agree}/${agreement.total}개`, ` Program and you agree on ${agreement.agree} of ${agreement.total}`)}</span> : null}
+                </p>
+                {find.look ? <p className="text-sm">{tx(...LOOKS[find.look])}</p> : null}
+                {find.checks ? <ChecksTable checks={find.checks} live testId="match-checks" /> : null}
+              </section>
+            </div>
+          ) : null}
+
+          {song ? (
+            <div className={cn(box, 'flex flex-col gap-2')}>
+              <div className="flex flex-wrap items-center gap-2">
+                <input value={links} onChange={(event) => setLinks(event.target.value)} placeholder={tx('이 노래의 안무 영상 링크 붙여넣기 (여러 개 가능)', 'Paste dance video links of this song (several is fine)')} aria-label={tx('안무 영상 링크', 'Dance video links')} className={input} data-testid="match-links" />
+                <Button variant="secondary" disabled={locked || !links.trim()} onClick={() => void paste(song.songVideoId)} data-testid="match-links-add">
+                  {tx('넣기', 'Add')}
+                </Button>
+                <Button variant="secondary" disabled={locked} onClick={() => void act(() => search(song.songVideoId))} data-testid="match-search">
+                  {tx('이 노래 다시 찾기', 'Look again for this song')}
+                </Button>
+                <ConfirmButton
+                  key={song.songVideoId}
+                  label={tx('노래 숨기기', 'Hide this song')}
+                  confirmLabel={tx('정말 숨기기', 'Really hide')}
+                  onConfirm={() =>
+                    void act(async () => {
+                      setSongs((await adminApi<{ songs: FindSong[] }>(`/dance/finds/songs/${song.songVideoId}`, { method: 'DELETE' })).songs);
+                      setSongId(null);
+                      setVideoId(null);
+                    })
+                  }
+                  disabled={locked}
+                  testId="match-song-remove"
+                />
+              </div>
+              {unfit.length > 0 ? (
+                <details data-testid="match-unfit" data-count={unfit.length}>
+                  <summary className="gk-focusable cursor-pointer text-sm text-muted">{tx(`길이가 안 맞아 뺀 영상 ${unfit.length}개 (쇼츠·1절·모음)`, `${unfit.length} set apart for their length (shorts, first verse, medleys)`)}</summary>
+                  <ul className="flex gap-2 overflow-x-auto pt-2">{unfit.map(card)}</ul>
+                </details>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+      </div>
+    </div>
+  );
+}

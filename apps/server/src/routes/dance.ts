@@ -109,7 +109,9 @@ export async function registerDanceRoutes(app: FastifyInstance, ctx: ServerConte
     const features = await ctx.settings.get('features');
     if (!features.danceCoach) throw featureDisabled('danceCoach');
     if (!features.danceVideo) throw featureDisabled('danceVideo');
-    return reply.header('Cache-Control', 'no-store').send(await ctx.danceVideo.forVideo(query.videoId, query.country ?? null));
+    // D-138: what the operator matched to the song comes instead of a search.
+    const matched = await ctx.danceFinds.matched(query.videoId, query.country ?? null);
+    return reply.header('Cache-Control', 'no-store').send(matched.length > 0 ? { candidates: matched, reason: null } : await ctx.danceVideo.forVideo(query.videoId, query.country ?? null));
   });
 }
 

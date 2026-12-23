@@ -1250,3 +1250,115 @@ describe('M12 video first: pasted dance videos and dance channels (D-113)', () =
     expect((await admin({ method: 'POST', url: '/api/admin/dance/learned/notLearned1/songs', payload: { songVideoId: 'songKY00001' } })).statusCode).toBe(404);
   });
 });
+
+describe('M12 dance videos matched to karaoke songs (D-138)', () => {
+  type Find = { danceVideoId: string; title: string; fit: string; mirrored: boolean; offsetSec: number; sound: string; look: string | null; checks: { pictures: number } | null; verdict: string; reasons: string[]; solo: boolean | null };
+  type Answer = { songs: Array<{ songVideoId: string; title: string; durationSec: number | null; finds: Find[] }>; intake?: Record<string, number>; step?: { songVideoId: string; state: string; added: number; unfit: number } };
+  const url = '/api/admin/dance/finds';
+  const pair = (id: string) => `${url}/songs/fxdancekar1/videos/${id}`;
+
+  it('[F-M12-47] dance videos of the song are found once, pasted ones are kept apart when their length does not fit, and visitors get only those confirmed, with their start', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    expect((await s.app.inject({ method: 'GET', url })).statusCode).toBe(401);
+    const matches = await admin({ method: 'GET', url: `${url}/songs?q=${encodeURIComponent('Neon Comet Starlit Steps')}` });
+    expect((matches.json() as { songs: Array<{ videos: Array<{ videoId: string }> }> }).songs.flatMap((song) => song.videos.map((video) => video.videoId))).toContain('fxdancekar1');
+
+    const added = (await admin({ method: 'PUT', url: `${url}/songs/fxdancekar1` })).json() as Answer;
+    expect(added.songs).toEqual([{ songVideoId: 'fxdancekar1', title: 'Starlit Steps - Neon Comet (Karaoke Version)', durationSec: 208, finds: [] }]);
+    const found = await admin({ method: 'POST', url: `${url}/songs/fxdancekar1/search`, payload: {} });
+    expect(found.statusCode, found.body).toBe(200);
+    // The practice video and the cover.
+    const ids = (found.json() as Answer).songs[0]!.finds.map((find) => find.danceVideoId);
+    expect(ids).toEqual(expect.arrayContaining(['fxdancepr01', 'fxdancecov1']));
+    expect((found.json() as Answer).songs[0]!.finds.every((find) => find.fit === 'fits')).toBe(true);
+    const spent = s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id);
+    expect(((await admin({ method: 'POST', url: `${url}/songs/fxdancekar1/search`, payload: {} })).json() as Answer).intake).toMatchObject({ added: 0 });
+    expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id)).toBe(spent);
+
+    // The 600 s lesson is far longer than the song; a video that does not exist is counted.
+    const pasted = (await admin({ method: 'POST', url: `${url}/songs/fxdancekar1/videos`, payload: { text: 'https://youtu.be/fxdancemir1 https://youtu.be/fxdancetut1 https://youtu.be/zzzzzzzzzzz' } })).json() as Answer;
+    expect(pasted.intake).toMatchObject({ added: 2, unfit: 1, unplayable: 1 });
+    const find = async (id: string) => ((await admin({ method: 'GET', url })).json() as Answer).songs[0]?.finds.find((item) => item.danceVideoId === id);
+    expect(await find('fxdancetut1')).toMatchObject({ fit: 'long' });
+    expect(await find('fxdancemir1')).toMatchObject({ fit: 'fits', mirrored: true, sound: '', verdict: '', solo: null });
+    expect((await admin({ method: 'POST', url: `${url}/songs/fxdancekar1/videos`, payload: { text: 'hello' } })).statusCode).toBe(400);
+
+    // Nothing confirmed yet: visitors get what the search found, without a start.
+    type Offered = { candidates: Array<{ videoId: string; offsetSec?: number; synced?: boolean }> };
+    const offered = async () => ((await s.app.inject({ method: 'GET', url: '/api/dance/video?videoId=fxdancekar1' })).json() as Offered).candidates;
+    expect((await offered()).every((item) => item.offsetSec === undefined)).toBe(true);
+    const put = async (id: string, payload: object) => (await admin({ method: 'PUT', url: pair(id), payload })).statusCode;
+    expect(await put('fxdancecov1', { offsetSec: 3.4, sound: 'sure' })).toBe(200);
+    expect(await put('fxdancecov1', { verdict: 'use' })).toBe(200);
+    expect(await put('fxdancemir1', { verdict: 'use', offsetSec: -1.2 })).toBe(200);
+    expect(await offered()).toEqual([
+      expect.objectContaining({ videoId: 'fxdancecov1', offsetSec: 3.4, synced: true }),
+      expect.objectContaining({ videoId: 'fxdancemir1', offsetSec: -1.2, synced: true }),
+    ]);
+    // Left out with a reason: visitors no longer get it; back in: the reason goes.
+    expect(await put('fxdancemir1', { verdict: 'drop', reasons: ['drifts', 'drifts'] })).toBe(200);
+    expect(await find('fxdancemir1')).toMatchObject({ verdict: 'drop', reasons: ['drifts'], offsetSec: -1.2 });
+    expect((await offered()).map((item) => item.videoId)).toEqual(['fxdancecov1']);
+    expect(await put('fxdancemir1', { verdict: 'use' })).toBe(200);
+    expect(await find('fxdancemir1')).toMatchObject({ verdict: 'use', reasons: [] });
+    expect(await put('fxdancemir1', { verdict: 'drop', reasons: ['bad'] })).toBe(400);
+    expect(await put('fxdancemir1', { offsetSec: 9999 })).toBe(400);
+    expect(await put('zzzzzzzzzzz', { verdict: 'use' })).toBe(404);
+
+    // One person or not, and what the look saw; a change of one thing leaves the others.
+    const checks = { pictures: 36, one: 1, many: 0, none: 0, body: 1, height: 0.6, light: 120, contrast: 50, front: 1, diagonal: 0, side: 0, covered: 0, sharp: 50, pixelsW: 1280, pixelsH: 720, cutsPerMin: 0, seconds: 12 };
+    expect(await put('fxdancecov1', { look: '', checks })).toBe(200);
+    expect(await put('fxdancecov1', { solo: true })).toBe(200);
+    expect(await find('fxdancecov1')).toMatchObject({ look: '', checks: { pictures: 36 }, solo: true, verdict: 'use', offsetSec: 3.4, sound: 'sure' });
+    expect(await put('fxdancecov1', { solo: null })).toBe(200);
+    expect(await find('fxdancecov1')).toMatchObject({ solo: null, look: '' });
+
+    // Off the list: what visitors get stays, and it is there when the song is added again.
+    expect(((await admin({ method: 'DELETE', url: `${url}/songs/fxdancekar1` })).json() as Answer).songs).toEqual([]);
+    expect((await offered()).length).toBe(2);
+    expect(((await admin({ method: 'PUT', url: `${url}/songs/fxdancekar1` })).json() as Answer).songs[0]!.finds.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('[F-M12-47] what YouTube told is read again before it is too old, and cleared when that fails; ours stays', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    await admin({ method: 'POST', url: `${url}/songs/fxdancekar1/videos`, payload: { text: 'https://youtu.be/fxdancecov1' } });
+    await admin({ method: 'PUT', url: pair('fxdancecov1'), payload: { verdict: 'use', offsetSec: 2 } });
+    const row = async () => (await s.db.query<{ title: string; verdict: string; offset_sec: number; fit: string; fresh: boolean }>("SELECT title, verdict, offset_sec, fit, read_at > now() - interval '1 day' AS fresh FROM dance_finds WHERE dance_video_id = 'fxdancecov1'"))[0];
+    await s.db.query("UPDATE dance_finds SET read_at = now() - interval '26 days', title = 'old'");
+    await s.ctx.danceFinds.refresh();
+    expect(await row()).toMatchObject({ title: 'Neon Comet - Starlit Steps Dance Cover by Mina', verdict: 'use', fresh: true });
+    // The provider no longer knows it: cleared.
+    await s.db.query("UPDATE dance_finds SET read_at = now() - interval '30 days', dance_video_id = 'zzzzzzzzzzz'");
+    await s.ctx.danceFinds.refresh();
+    expect((await s.db.query('SELECT title, duration_sec, region, verdict, offset_sec, fit FROM dance_finds'))[0]).toEqual({ title: '', duration_sec: null, region: null, verdict: 'use', offset_sec: 2, fit: 'fits' });
+  });
+
+  it('[F-M12-47] matched automatically: videos already paired with a song first, then the reviewed songs one by one, within the day\'s limit', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    await s.db.query("INSERT INTO dance_inbox (dance_video_id, song_video_id, status, source) VALUES ('fxdancecov1', 'fxdancekar1', 'ready', 'link')");
+    const step = async () => {
+      const answer = await admin({ method: 'POST', url: `${url}/auto`, payload: {} });
+      expect(answer.statusCode, answer.body).toBe(200);
+      return answer.json() as Answer;
+    };
+    const first = await step();
+    expect(first.step).toMatchObject({ state: 'more', added: 1, songVideoId: '' });
+    expect(first.songs[0]).toMatchObject({ songVideoId: 'fxdancekar1', finds: [{ danceVideoId: 'fxdancecov1', fit: 'fits' }] });
+    // Taken in once; no reviewed song is left.
+    expect((await step()).step).toMatchObject({ state: 'done', added: 0 });
+    await s.db.query("DELETE FROM dance_finds");
+    await s.db.query("DELETE FROM dance_find_songs");
+    await s.db.query("INSERT INTO review_videos (video_id, channel_id, title, song_key, version, added_at, checked_at, rank) VALUES ('fxdancekar1', 'UCfxsamplekar', 'Starlit Steps', 'neon comet|starlit steps', 'standard', now(), now(), 1), ('fxdancekarB', 'UCother', 'Starlit Steps', 'neon comet|starlit steps', 'standard', now(), now(), 2)");
+    const song = await step();
+    expect(song.step).toMatchObject({ state: 'more', songVideoId: 'fxdancekar1' });
+    expect(song.step!.added).toBeGreaterThanOrEqual(2);
+    // The same song of another channel is not looked for again, but gets the confirmed dances, not as synced.
+    expect((await step()).step).toMatchObject({ state: 'done' });
+    await admin({ method: 'PUT', url: pair('fxdancecov1'), payload: { verdict: 'use', offsetSec: 2 } });
+    const other = (await s.app.inject({ method: 'GET', url: '/api/dance/video?videoId=fxdancekarB' })).json() as { candidates: unknown[] };
+    expect(other.candidates).toEqual([expect.objectContaining({ videoId: 'fxdancecov1', offsetSec: 2, synced: false })]);
+  });
+});

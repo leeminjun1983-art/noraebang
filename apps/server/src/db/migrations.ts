@@ -608,6 +608,51 @@ export const MIGRATIONS: readonly Migration[] = [
     id: '033_learn_attempt_checks',
     sql: `ALTER TABLE learn_attempts ADD COLUMN IF NOT EXISTS checks JSONB;`,
   },
+  {
+    // D-138: the dance videos of each karaoke song: their length against the karaoke video, where
+    // they start against it (dance time = karaoke time + offset_sec), what the operator decided
+    // ('use': shown to visitors) and whether one person dances (scanned for the score later).
+    // What YouTube told (titles, channels, lengths, regions) is read again or cleared before 30
+    // days; the rest is ours and stays.
+    id: '034_dance_finds',
+    sql: `
+      CREATE TABLE IF NOT EXISTS dance_find_songs (
+        song_video_id text PRIMARY KEY,
+        title text NOT NULL DEFAULT '',
+        duration_sec real,
+        hidden boolean NOT NULL DEFAULT false,
+        added_at timestamptz NOT NULL DEFAULT now(),
+        read_at timestamptz NOT NULL DEFAULT now()
+      );
+      CREATE TABLE IF NOT EXISTS dance_finds (
+        song_video_id text NOT NULL,
+        dance_video_id text NOT NULL,
+        position bigserial,
+        source text NOT NULL,
+        title text NOT NULL DEFAULT '',
+        channel_title text NOT NULL DEFAULT '',
+        duration_sec real,
+        region jsonb,
+        fit text NOT NULL DEFAULT 'unknown',
+        mirrored boolean NOT NULL DEFAULT false,
+        is_group boolean NOT NULL DEFAULT false,
+        offset_sec real NOT NULL DEFAULT 0,
+        sound text NOT NULL DEFAULT '',
+        verdict text NOT NULL DEFAULT '',
+        reasons text[] NOT NULL DEFAULT '{}',
+        decided_at timestamptz,
+        solo boolean,
+        look text,
+        checks jsonb,
+        looked_at timestamptz,
+        read_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (song_video_id, dance_video_id)
+      );
+      CREATE INDEX IF NOT EXISTS dance_finds_video_idx ON dance_finds (dance_video_id);
+      -- Dance videos paired with a song before this list existed are taken in once.
+      ALTER TABLE dance_inbox ADD COLUMN IF NOT EXISTS taken_at timestamptz;
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

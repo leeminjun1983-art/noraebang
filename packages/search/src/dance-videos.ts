@@ -132,13 +132,25 @@ export function pickDanceVideos(
     .map(({ video }) => video);
 }
 
-/** Shorts and medleys do not follow the song; a long intro or ending still does. */
-function lengthFits(dance: number | null, karaoke: number | null): boolean {
-  if (dance === null) return true;
-  if (dance < 60) return false;
-  if (karaoke === null || karaoke <= 0) return dance <= 15 * 60;
-  return dance >= karaoke * 0.6 && dance <= karaoke * 1.6 + 60;
+/**
+ * D-138 — how much shorter or longer than the karaoke video a dance video may be to be played beside
+ * it to the end: a karaoke video has a few seconds more before and after the song, a dance video a
+ * title card or an ending. First values, to be tuned from what the operator decides.
+ */
+export const DANCE_LENGTH = { shortest: 0.85, extraSec: 60 } as const;
+
+export type DanceLengthFit = 'fits' | 'short' | 'long' | 'unknown';
+
+/** Shorts and videos of the first verse only are 'short', medleys and long talks 'long'. */
+export function danceLengthFit(dance: number | null, karaoke: number | null): DanceLengthFit {
+  if (dance === null) return 'unknown';
+  if (dance < 60) return 'short';
+  if (karaoke === null || karaoke <= 0) return dance > 15 * 60 ? 'long' : 'unknown';
+  if (dance < karaoke * DANCE_LENGTH.shortest) return 'short';
+  return dance > karaoke + DANCE_LENGTH.extraSec ? 'long' : 'fits';
 }
+
+const lengthFits = (dance: number | null, karaoke: number | null): boolean => ['fits', 'unknown'].includes(danceLengthFit(dance, karaoke));
 
 /** D-113 — why a pasted or channel dance video is not learned (null: it may be). */
 export type DanceInboxSkip = 'unsuited' | 'mirrored' | 'too_short' | 'too_long' | 'live' | 'not_embeddable' | 'group' | 'moving_camera' | 'not_dance';

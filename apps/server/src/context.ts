@@ -4,6 +4,7 @@ import type { Env } from './env';
 import type { AdminAuthService } from './services/admin-auth';
 import type { ApiUsageService } from './services/api-usage';
 import type { DanceService } from './services/dance';
+import type { DanceFindsService } from './services/dance-finds';
 import type { DanceInboxService } from './services/dance-inbox';
 import type { LearnQueueService } from './services/dance-learn-queue';
 import type { LearnedLibrary } from './services/dance-learned';
@@ -54,6 +55,8 @@ export interface ServerContext {
   learnQueue: LearnQueueService;
   /** D-113: dance videos pasted or uploaded by registered dance channels, matched to their songs. */
   danceInbox: DanceInboxService;
+  /** D-138: dance videos matched to karaoke songs, timed and decided on. */
+  danceFinds: DanceFindsService;
   /** Choreography videos found for a song (D-095). */
   danceVideo: DanceVideoService;
 }

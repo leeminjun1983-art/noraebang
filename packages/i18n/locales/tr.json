@@ -496,6 +496,7 @@
   "dance.mirrored": "{move} (diğer taraf)",
   "dance.video": "Koreografi videosu",
   "dance.video.desc": "Karakter yerine şarkının dans pratiği videosunu gösterir. Sessiz başlar.",
+  "dance.video.choose": "Dans videosu seç",
   "dance.video.unsteady": "Bağlantı, koreografi videosunu şarkıyla birlikte tutmak için çok yavaş. Yeniden denemek için bir zamanlama düğmesine basın.",
   "dance.video.none": "Bu şarkı için koreografi videosu bulunamadı; karakter gösteriliyor.",
   "dance.video.busy": "Koreografi videosu şu anda aranamıyor; karakter gösteriliyor. Daha sonra yeniden deneyin.",

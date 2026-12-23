@@ -10,6 +10,10 @@ export interface DanceVideoCandidate {
   title: string;
   channelTitle: string;
   durationSec: number | null;
+  /** D-138: where it starts against the karaoke video (dance time = karaoke time + offsetSec), when the operator matched it. */
+  offsetSec?: number;
+  /** D-138: that start was checked against this very karaoke video (false: against another one of the song). */
+  synced?: boolean;
 }
 
 export type DanceVideoReason = 'no_match' | 'unknown_song' | 'unavailable' | 'busy';
@@ -171,10 +175,36 @@ export class DanceVideoService {
     return true;
   };
 
-  private async lookUp(videoId: string): Promise<StoredCandidate[] | DanceVideoReason> {
+  /**
+   * D-138 — for the operator's matching: the practice videos and those of one person dancing the
+   * song (two searches a month at most), outside the visitors' daily limits; the provider's budget
+   * for the day still applies. Every video found, with what decides where it may be shown.
+   */
+  async findAll(videoId: string): Promise<{ videos: RawVideo[]; busy: boolean }> {
+    const always = () => true;
+    const turn = this.queue.then(async () => {
+      // A karaoke video that is gone has nothing to find.
+      const gone = (error: unknown): 'no_match' => {
+        if (error instanceof AppError && error.status === 404) return 'no_match';
+        throw error;
+      };
+      const first = (await this.stored(videoId)) ?? (await this.lookUp(videoId, always).catch(gone));
+      const solo = first === 'busy' || first === 'unavailable' ? first : await this.searchSolo(videoId, always);
+      return first === 'busy' || first === 'unavailable' || solo === 'busy' || solo === 'unavailable';
+    });
+    this.queue = turn.catch(() => undefined);
+    const busy = await turn;
+    const rows = await this.db.query<{ candidates: unknown }>('SELECT candidates FROM dance_video_links WHERE video_id = $1', [videoId]);
+    const found = Array.isArray(rows[0]?.candidates) ? rows[0].candidates.flatMap((item) => readCandidate(item) ?? []) : [];
+    const videos: RawVideo[] = [];
+    for (const candidate of found) if (await this.search.danceVideoAllowed(asRaw(candidate), null)) videos.push(asRaw(candidate));
+    return { videos, busy };
+  }
+
+  private async lookUp(videoId: string, admit = this.admit): Promise<StoredCandidate[] | DanceVideoReason> {
     let found: Awaited<ReturnType<SearchService['danceVideos']>>;
     try {
-      found = await this.search.danceVideos({ videoId, admit: this.admit });
+      found = await this.search.danceVideos({ videoId, admit });
     } catch (error) {
       // An unknown video is the visitor's mistake; anything else means "not now".
       if (error instanceof AppError && error.status === 404) throw error;

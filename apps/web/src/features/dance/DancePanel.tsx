@@ -11,7 +11,7 @@ import { useActiveLine } from '@/lib/use-active-line';
 import { useConfig, useFeature, useSearchCountry, useSkins } from '@/state/config';
 import { useDance } from '@/state/dance';
 import { DANCE_CREWS, type DanceCrew } from '@gk/user-prefs';
-import { useDanceVideo, type DanceVideoStatus } from '@/state/dance-video';
+import { useDanceVideo, type DanceVideoCandidate, type DanceVideoStatus } from '@/state/dance-video';
 import { useLyrics } from '@/state/lyrics';
 import { usePlayer } from '@/state/player';
 import { usePrefs } from '@/state/prefs';
@@ -286,6 +286,7 @@ const BACKUP_PLACES: readonly CSSProperties[] = [
 ] as unknown as CSSProperties[];
 
 const ignoreNotice = () => undefined;
+const NO_VIDEOS: readonly DanceVideoCandidate[] = [];
 /** How many characters beside the coach are drawn in 3D (the rest in 2D): at most three WebGL views in all. */
 const MAX_BACKUP_3D = 2;
 
@@ -303,6 +304,7 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
   const videoOn = !compact && videoFeature && prefs.video;
   const videoStatus = useDanceVideo((state) => state.status);
   const videoCandidate = useDanceVideo((state) => (state.status === 'ready' && state.forVideoId === session.videoId ? (state.candidates[state.index] ?? null) : null));
+  const videoChoices = useDanceVideo((state) => (state.status === 'ready' && state.forVideoId === session.videoId ? state.candidates : NO_VIDEOS));
   useEffect(() => useDanceVideo.getState().hydrate(), []);
   useEffect(() => {
     void useDanceVideo.getState().load(videoOn ? session.videoId : null, country);
@@ -352,6 +354,45 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
     </div>
   );
 
+  // D-138: the choreography video with the song's other ones to choose from.
+  const videoView =
+    videoOn && videoCandidate && session.videoId ? (
+      <div className="flex min-w-0 flex-col">
+        {/* One player per video: a late event of a refused video can never reach the next one. */}
+        <DanceVideo key={`${session.videoId}>${videoCandidate.videoId}`} karaokeVideoId={session.videoId} danceVideoId={videoCandidate.videoId} startSec={videoCandidate.offsetSec} />
+        {videoChoices.length > 1 ? (
+          <div className="flex flex-col gap-1 px-3 pt-2" role="group" aria-label={t('dance.video.choose')} data-testid="dance-video-choices">
+            <span className="text-sm font-medium text-muted">{t('dance.video.choose')}</span>
+            <ul className="flex gap-2 overflow-x-auto pb-1">
+              {videoChoices.map((choice) => (
+                <li key={choice.videoId} className="w-44 shrink-0">
+                  <button
+                    type="button"
+                    aria-pressed={choice.videoId === videoCandidate.videoId}
+                    onClick={() => useDanceVideo.getState().choose(choice.videoId)}
+                    className={cn('gk-focusable min-h-11 w-full rounded-skin-md border px-3 py-2 text-start text-sm', choice.videoId === videoCandidate.videoId ? 'border-primary bg-surface-alt font-semibold' : 'border-line')}
+                    data-testid="dance-video-choice"
+                    data-video-id={choice.videoId}
+                  >
+                    <span className="line-clamp-2" translate="no">
+                      {choice.title || choice.channelTitle || choice.videoId}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </div>
+    ) : null;
+  const videoToggle = videoFeature ? <Switch checked={prefs.video} onChange={(video) => updateDance({ video })} label={t('dance.video')} description={t('dance.video.desc')} testId="dance-video-toggle" /> : null;
+  const videoNotice =
+    videoOn && VIDEO_NOTICE[videoStatus] ? (
+      <Notice tone="info" quiet className="mx-3" testId="dance-video-notice">
+        <span data-reason={videoStatus}>{t(VIDEO_NOTICE[videoStatus])}</span>
+      </Notice>
+    ) : null;
+
   let body;
   if (!hasSong) {
     body = (
@@ -369,7 +410,20 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
     );
   } else if (!timeline && !learned) {
     // D-104: with "learned only" the coach dances only songs it learned; the others say so.
-    body = danceConfig.learnedOnly ? (
+    // D-138: its choreography video can be watched beside it all the same.
+    const beside = compact ? null : (
+      <>
+        {videoView}
+        {videoNotice}
+        {videoToggle ? <div className="px-3 py-3">{videoToggle}</div> : null}
+      </>
+    );
+    body = videoView ? (
+      <>
+        {beside}
+        {danceConfig.learnedOnly ? <DanceSongs /> : null}
+      </>
+    ) : danceConfig.learnedOnly ? (
       <>
         <EmptyState
           icon="dance"
@@ -377,10 +431,14 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
           body={session.status === 'offline' ? t('dance.learned.offline') : t('dance.support.notLearnedNote')}
           testId="dance-unsupported"
         />
+        {beside}
         {compact ? null : <DanceSongs />}
       </>
     ) : (
-      <EmptyState icon="dance" title={t('dance.support.none')} body={t('dance.support.noneNote')} testId="dance-unsupported" />
+      <>
+        <EmptyState icon="dance" title={t('dance.support.none')} body={t('dance.support.noneNote')} testId="dance-unsupported" />
+        {beside}
+      </>
     );
   } else {
     const difficulty = (
@@ -418,14 +476,7 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
     body = (
       <>
         <div className="gk-dance-main" data-view={videoOn && videoCandidate ? 'video' : 'coach'}>
-          {videoOn && videoCandidate && session.videoId ? (
-            // One player per video: a late event of a refused video can never reach the next one.
-            <DanceVideo
-              key={`${session.videoId}>${videoCandidate.videoId}`}
-              karaokeVideoId={session.videoId}
-              danceVideoId={videoCandidate.videoId}
-            />
-          ) : (
+          {videoView ?? (
             <div className="gk-dance-crew" data-testid="dance-crew" data-crew={crew}>
               {backups.map((spec, index) => (
                 // Pairs from the middle out: each pair a little further back and smaller.
@@ -481,11 +532,7 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
             {t('dance.offline')}
           </Notice>
         ) : null}
-        {videoOn && VIDEO_NOTICE[videoStatus] ? (
-          <Notice tone="info" quiet className="mx-3" testId="dance-video-notice">
-            <span data-reason={videoStatus}>{t(VIDEO_NOTICE[videoStatus])}</span>
-          </Notice>
-        ) : null}
+        {videoNotice}
         {notice && !(videoOn && videoCandidate) ? (
           <Notice tone="info" quiet className="mx-3" testId="dance-notice">
             <span data-notice={notice}>{t(NOTICE_TEXT[notice])}</span>
@@ -524,9 +571,7 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
                   {t.raw(`dance.difficulty.${prefs.difficulty}Desc`)}
                 </p>
               </div>
-              {videoFeature ? (
-                <Switch checked={prefs.video} onChange={(video) => updateDance({ video })} label={t('dance.video')} description={t('dance.video.desc')} testId="dance-video-toggle" />
-              ) : null}
+              {videoToggle}
               {character}
               {videoOn && videoCandidate ? null : (
                 <div className="flex flex-col gap-1.5">

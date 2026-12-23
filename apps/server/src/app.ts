@@ -28,6 +28,7 @@ import { AliasService } from './services/aliases';
 import { ApiUsageService } from './services/api-usage';
 import { ErrorLogService } from './services/error-log';
 import { DanceService } from './services/dance';
+import { DanceFindsService } from './services/dance-finds';
 import { DanceInboxService } from './services/dance-inbox';
 import { LearnQueueService } from './services/dance-learn-queue';
 import { LearnedLibrary } from './services/dance-learned';
@@ -150,6 +151,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   review = new ReviewService({ db, now, search, playback, config: () => settings.get('review.config') });
 
   const learned = new LearnedLibrary(db);
+  const danceVideo = new DanceVideoService(db, search);
   const ctx: ServerContext = {
     env,
     build,
@@ -191,7 +193,8 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     learned,
     learnQueue: new LearnQueueService(db),
     danceInbox: new DanceInboxService(db, search, learned, async () => parseAliasLines((await settings.get('dance.learn')).nameAliases), now),
-    danceVideo: new DanceVideoService(db, search),
+    danceVideo,
+    danceFinds: new DanceFindsService(db, search, danceVideo, now),
   };
   await ctx.apiUsage.warmUp();
   // Expired search answers are removed at start and on a timer, not only while people search.
@@ -204,6 +207,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   const stopPlaybackMaintenance = ctx.playback.startMaintenance((error) => app.log.warn({ err: error }, 'playback report clean-up failed'));
   const stopSuggestMaintenance = ctx.suggest.startMaintenance((error) => app.log.warn({ err: error }, 'search suggestion clean-up failed'));
   const stopDanceVideoMaintenance = ctx.danceVideo.startMaintenance((error) => app.log.warn({ err: error }, 'dance video clean-up failed'));
+  const stopDanceFindsMaintenance = ctx.danceFinds.startMaintenance((error) => app.log.warn({ err: error }, 'dance finds clean-up failed'));
   const stopDanceInboxMaintenance = ctx.danceInbox.startMaintenance((error) => app.log.warn({ err: error }, 'dance channel reading failed'));
   // The review engine reads its channels at start (a sleeping server wakes up as a new process) and hourly.
   await ctx.review.load().catch((error: unknown) => app.log.warn({ err: error }, 'review data could not be read at start'));
@@ -214,6 +218,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     stopPlaybackMaintenance();
     stopSuggestMaintenance();
     stopDanceVideoMaintenance();
+    stopDanceFindsMaintenance();
     stopDanceInboxMaintenance();
   });
 

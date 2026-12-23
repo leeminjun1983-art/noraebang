@@ -28,18 +28,18 @@ export function danceListenFrom(danceSeconds: number): number {
 /** Seconds as stored: to 0.05 s. */
 export const roundOffset = (seconds: number): number => Math.round(seconds * 20) / 20;
 
+export type HeardTiming = Exclude<TimingOutcome, { kind: 'found' }> | { kind: 'found'; offsetSec: number; sure: boolean; result: AlignResult };
+
 /**
- * D-120 — finds the start of a learned dance in a noraebang video from the sound of the two and
- * saves it: the dance video's stretch at normal speed, the noraebang video around it fast (2×,
+ * D-120 — finds the start of a dance video in a noraebang video from the sound of the two (nothing
+ * is saved): the dance video's stretch at normal speed, the noraebang video around it fast (2×,
  * where the player offers it) for a rough answer, then again at normal speed for the number.
- * `score`: the dance's score; only a sure answer for a dance at the publishing score or more checks
- * the start (shown to visitors); otherwise the offset is filled in for the operator to check.
  */
-export async function findTiming(
+export async function hearTiming(
   session: LearnSession,
-  input: { danceVideoId: string; songVideoId: string; danceSeconds: number; score: number | null },
+  input: { danceVideoId: string; songVideoId: string; danceSeconds: number },
   report: (stage: 'dance' | 'rough' | 'check') => void,
-): Promise<TimingOutcome> {
+): Promise<HeardTiming> {
   if (!session.hasSound) return { kind: 'no_sound' };
   const from = danceListenFrom(input.danceSeconds);
   report('dance');
@@ -64,7 +64,22 @@ export async function findTiming(
   const checkTrack = typeof checkHeard === 'string' ? null : toTrack(checkHeard);
   const check = checkTrack ? alignTracks(dance, checkTrack, { min: rough.offsetSec - 1.5, max: rough.offsetSec + 1.5 }) : null;
   const result = confirmAlignment(rough, check);
-  const offsetSec = roundOffset(result.offsetSec);
+  return { kind: 'found', offsetSec: roundOffset(result.offsetSec), sure: result.sure, result };
+}
+
+/**
+ * D-120 — the start of a learned dance found from the sound, and saved.
+ * `score`: the dance's score; only a sure answer for a dance at the publishing score or more checks
+ * the start (shown to visitors); otherwise the offset is filled in for the operator to check.
+ */
+export async function findTiming(
+  session: LearnSession,
+  input: { danceVideoId: string; songVideoId: string; danceSeconds: number; score: number | null },
+  report: (stage: 'dance' | 'rough' | 'check') => void,
+): Promise<TimingOutcome> {
+  const heard = await hearTiming(session, input, report);
+  if (heard.kind !== 'found') return heard;
+  const { offsetSec, result } = heard;
   const published = result.sure && input.score !== null && input.score >= PUBLISH_SCORE;
   await adminApi(`/dance/learned/${input.danceVideoId}/songs/${input.songVideoId}`, {
     method: 'PUT',

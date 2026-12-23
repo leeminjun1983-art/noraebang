@@ -620,15 +620,15 @@ export function DanceSection({ sectionId }: { sectionId: string }) {
     </div>
   );
 
-  const videos = sectionId === 'dance-videos';
+  const videos = sectionId === 'dance-inbox';
   return (
     <div className="flex flex-col gap-4" data-testid={`section-${sectionId}`}>
       {videos ? (
         <SectionHeader
-          title={tx('안무영상검수', 'Dance video review')}
+          title={tx('채널·링크로 모은 영상', 'From channels and links')}
           description={tx(
-            '노래와 함께 보여 줄 안무 영상이 진짜 안무 영상인지, 어느 노래인지 확인합니다. 소개 영상처럼 안무가 아닌 것은 여기서 빼세요. 여기서 넣은 영상은 바로 스캔하지 않고 댄스모션검수의 "익힐 차례"에서 기다립니다.',
-            'Checks that a video shown beside a song really is its choreography, and which song it is. Take out what is not a dance here. Videos added here are not scanned at once: they wait in Dance motion review under "Next to learn".',
+            '등록한 채널이나 링크에서 가져온 영상의 노래를 찾습니다. 노래를 찾은 영상은 "노래와 짝짓기"에서 "안무 영상 자동으로 찾기"를 누르면 길이를 확인해 그 노래로 옮겨집니다.',
+            'Finds the song of videos from registered channels and links. Those with their song found move to "Match to songs", their length checked, when "Find dance videos" is pressed there.',
           )}
         />
       ) : (

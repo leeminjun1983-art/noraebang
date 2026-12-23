@@ -22,15 +22,19 @@ test.describe('side menu: karaoke videos, dance videos, dance motion', () => {
     await expect(page.getByTestId('admin-section-lyrics')).toBeVisible();
 
     await page.getByTestId('admin-nav-dance-videos').click();
-    await expect(page.getByTestId('admin-sub')).toHaveCount(0);
+    await expect(page.getByTestId('admin-sub').getByRole('link')).toHaveText(['노래와 짝짓기', '채널·링크로 모은 영상']);
+    await expect(page.getByTestId('dance-match')).toBeVisible();
+    await page.getByTestId('admin-sub-dance-inbox').click();
     await expect(page.getByTestId('dance-tabs').getByRole('tab')).toHaveText([/① 곡 확인/, /② 곡 찾은 영상/, /③ 자동으로 거른 영상/, /등록한 채널/]);
     await expect(page.getByTestId('learn-auto-start')).toHaveCount(0);
     await page.getByTestId('admin-nav-dance').click();
     await expect(page.getByTestId('dance-tabs').getByRole('tab')).toHaveText([/① 시간 맞춤/, /② 다시 볼 영상/, /검수 완료/, /익힐 차례/, /직접 익히기/, /설정/]);
     await expect(page.getByTestId('learn-auto-start')).toBeVisible();
+    await expect(page.getByTestId('admin-sub')).toHaveCount(0);
     // Back in the first menu its own step is still open.
     await page.getByTestId('dance-tab-done').click();
-    await page.getByTestId('admin-nav-dance-videos').click();
+    await page.goto('/admin/#/dance-inbox');
+    await expect(page.getByTestId('admin-section-dance-inbox')).toBeVisible();
     await page.getByTestId('admin-nav-dance').click();
     await expect(page.getByTestId('dance-tab-done')).toHaveAttribute('aria-selected', 'true');
     expect(pageErrors).toEqual([]);
