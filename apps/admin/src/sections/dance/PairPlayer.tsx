@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { sectionOffset, type TimeSection } from '@gk/dance-coach';
 import { createPlayerController, followStep, initialFollowState, isVideoRefused, steadyAgain, type FollowerStatus, type PlayerController, type PlayerStatus } from '@gk/youtube-player';
 import { Button, Notice } from '@gk/ui';
 import { useAdminLang, useTx } from '@/lib/tx';
@@ -14,7 +15,7 @@ const followerStatus = (status: PlayerStatus): FollowerStatus => (status === 'pl
  * uncovered. `quiet`: both are held still (the program's own player is in use). `children`: the
  * decision, right under the videos.
  */
-export function PairPlayer({ songVideoId, danceVideoId, offsetSec, quiet, music = false, onSongRefused, children }: { songVideoId: string; danceVideoId: string; offsetSec: number; quiet: boolean; /** D-139: the second one is the song's music video. */ music?: boolean; /** D-143: the karaoke video does not play inside this site. */ onSongRefused?: (songVideoId: string, code: string) => void; children?: ReactNode }) {
+export function PairPlayer({ songVideoId, danceVideoId, offsetSec, sections = [], quiet, music = false, onSongRefused, children }: { songVideoId: string; danceVideoId: string; offsetSec: number; /** D-147: shifts on top of offsetSec for parts of the song. */ sections?: readonly TimeSection[]; quiet: boolean; /** D-139: the second one is the song's music video. */ music?: boolean; /** D-143: the karaoke video does not play inside this site. */ onSongRefused?: (songVideoId: string, code: string) => void; children?: ReactNode }) {
   const tx = useTx();
   const { lang } = useAdminLang();
   const songBox = useRef<HTMLDivElement>(null);
@@ -22,8 +23,9 @@ export function PairPlayer({ songVideoId, danceVideoId, offsetSec, quiet, music 
   const song = useRef<PlayerController | null>(null);
   const dance = useRef<PlayerController | null>(null);
   const follow = useRef(initialFollowState());
-  const live = useRef({ offsetSec, quiet, onSongRefused });
-  live.current = { offsetSec, quiet, onSongRefused };
+  const live = useRef({ offsetSec, sections, quiet, onSongRefused });
+  live.current = { offsetSec, sections, quiet, onSongRefused };
+  const section = useRef(0);
   /** D-145: the second one heard as well, so that a person can tell whether the two songs run together. */
   const [both, setBoth] = useState(false);
   const [now, setNow] = useState({ playing: false, refused: false });
@@ -79,11 +81,17 @@ export function PairPlayer({ songVideoId, danceVideoId, offsetSec, quiet, music 
       const refused = status === 'error';
       setNow((before) => (before.playing === playing && before.refused === refused ? before : { playing, refused }));
       if (live.current.quiet || status === 'error' || status === 'idle') return;
+      const songSec = lead.getCurrentTime();
+      const shift = sectionOffset(live.current.sections, songSec);
+      if (shift !== section.current) {
+        section.current = shift;
+        follow.current = steadyAgain(follow.current);
+      }
       const step = followStep(follow.current, {
         now: performance.now(),
-        main: { playing, buffering: leadStatus === 'buffering', timeSec: lead.getCurrentTime(), rate: lead.getPlaybackRate() },
+        main: { playing, buffering: leadStatus === 'buffering', timeSec: songSec, rate: lead.getPlaybackRate() },
         follower: { status: followerStatus(status), timeSec: other.getCurrentTime(), durationSec: other.getDuration(), rate: other.getPlaybackRate(), rates: other.getAvailablePlaybackRates() },
-        offsetSec: live.current.offsetSec,
+        offsetSec: live.current.offsetSec + shift,
       });
       follow.current = step.state;
       for (const action of step.actions) {

@@ -1,4 +1,4 @@
-import { FIND_LOOKS, FIND_REASONS, readScanChecks } from '@gk/dance-coach';
+import { FIND_LOOKS, FIND_REASONS, readScanChecks, readSections } from '@gk/dance-coach';
 import { parseAliasLines } from '@gk/search';
 import { AppError, VIDEO_ID_PATTERN } from '@gk/shared-types';
 import type { FastifyInstance } from 'fastify';
@@ -230,6 +230,7 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     const body = parseInput(
       z.object({
         offsetSec: z.number().min(-LINK_OFFSET_MAX).max(LINK_OFFSET_MAX).optional(),
+        sections: z.unknown().optional(),
         sound: z.enum(FIND_SOUNDS).optional(),
         verdict: z.enum(['', 'use', 'drop']).optional(),
         byProgram: z.boolean().optional(),
@@ -241,8 +242,8 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
       }),
       req.body,
     );
-    const { checks, ...change } = body;
-    if (!(await ctx.danceFinds.change(songVideoId, danceVideoId, { ...change, checks: readScanChecks(checks) ?? null }))) throw notFound('This video is not on the list');
+    const { checks, sections, ...change } = body;
+    if (!(await ctx.danceFinds.change(songVideoId, danceVideoId, { ...change, ...(sections === undefined ? {} : { sections: readSections(sections) }), checks: readScanChecks(checks) ?? null }))) throw notFound('This video is not on the list');
     if (change.verdict !== undefined) await ctx.settings.recordAudit(actor, 'dance.find_verdict', danceVideoId, { note: songVideoId, after: change });
     return { ok: true };
   });

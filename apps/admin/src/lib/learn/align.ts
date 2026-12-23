@@ -1,6 +1,6 @@
 'use client';
 
-import { ALIGN_LIMITS, ALIGN_RANGE_SEC, PUBLISH_SCORE, alignTracks, toTrack, type AlignResult, type AudioTrack } from '@gk/dance-coach';
+import { ALIGN_LIMITS, ALIGN_RANGE_SEC, PUBLISH_SCORE, alignSections, alignTracks, toTrack, type AlignResult, type AudioTrack, type TimeSection } from '@gk/dance-coach';
 import { adminApi } from '../api';
 import type { LearnSession } from './session';
 
@@ -40,6 +40,9 @@ export function laterVerdict(first: Pick<AlignResult, 'offsetSec'>, later: Align
 
 export type HeardTiming = Exclude<TimingOutcome, { kind: 'found' }> | { kind: 'found'; offsetSec: number; sure: boolean; /** Another start later in the song: cut or lengthened in between. */ drifts: boolean; result: AlignResult };
 
+/** D-147: both videos are heard as a whole at this speed; the delay of the shared sound is the same for both and cancels out. */
+export const SECTION_RATE = 2;
+
 /** Seconds of the noraebang video listened to late in the song: the dance's stretch and 3 s on both sides. */
 const LATER_SONG_SEC = LATER_LISTEN_SEC + 6;
 
@@ -48,11 +51,20 @@ const LATER_SONG_SEC = LATER_LISTEN_SEC + 6;
  * again. Features only, in memory, for as long as the song is worked on.
  */
 export class SongSound {
+  private all: AudioTrack | null | undefined;
   private readonly heard: Array<{ from: number; seconds: number; track: AudioTrack | null }> = [];
   constructor(
     private readonly session: LearnSession,
     readonly songVideoId: string,
   ) {}
+
+  /** D-147: the whole video at double speed, heard once. */
+  async whole(seconds: number): Promise<AudioTrack | null | 'no_sound' | 'unplayable' | 'stopped'> {
+    if (this.all !== undefined) return this.all;
+    const heard = await this.session.listen(this.songVideoId, 0, Math.max(30, seconds - 1), SECTION_RATE);
+    if (typeof heard === 'string') return heard;
+    return (this.all = toTrack(heard));
+  }
 
   /** A heard stretch that starts within `slack` seconds of the one asked, or a new one. */
   async stretch(from: number, seconds: number, slack = 0): Promise<AudioTrack | null | 'no_sound' | 'unplayable' | 'stopped'> {
@@ -109,6 +121,22 @@ export async function hearTiming(
   if (laterSong === 'stopped') return { kind: 'stopped' };
   const later = typeof laterHeard === 'string' ? null : toTrack(laterHeard);
   return { ...found, ...laterVerdict(result, later && laterSong && typeof laterSong !== 'string' ? alignTracks(later, laterSong, { min: result.offsetSec - 3, max: result.offsetSec + 3 }) : null) };
+}
+
+export type HeardSections = { kind: 'no_sound' | 'unplayable' | 'stopped' | 'unclear' } | { kind: 'found'; /** Where the first section starts. */ offsetSec: number; /** Shifts on top of it. */ sections: TimeSection[] };
+
+/** D-147 — a music video of another version, or with scenes put in: matched section by section (nothing is saved). */
+export async function hearSections(session: LearnSession, input: { videoId: string; videoSeconds: number; songSeconds: number }, sound: SongSound): Promise<HeardSections> {
+  if (!session.hasSound) return { kind: 'no_sound' };
+  const heard = await session.listen(input.videoId, 0, Math.max(30, input.videoSeconds - 1), SECTION_RATE);
+  if (typeof heard === 'string') return { kind: heard };
+  const video = toTrack(heard);
+  const song = await sound.whole(input.songSeconds);
+  if (typeof song === 'string') return { kind: song };
+  const result = video && song ? alignSections(video, song) : null;
+  if (!result?.clear) return { kind: 'unclear' };
+  const offsetSec = roundOffset(result.sections[0]!.offsetSec);
+  return { kind: 'found', offsetSec, sections: result.sections.length > 1 ? result.sections.map((section) => ({ fromSec: section.fromSec, offsetSec: roundOffset(section.offsetSec - offsetSec) })) : [] };
 }
 
 /**

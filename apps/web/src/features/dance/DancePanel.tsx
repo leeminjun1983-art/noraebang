@@ -362,7 +362,7 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
     videoOn && videoCandidate && session.videoId ? (
       <div className="flex min-w-0 flex-col">
         {/* One player per video: a late event of a refused video can never reach the next one. */}
-        <DanceVideo key={`${session.videoId}>${videoCandidate.videoId}`} karaokeVideoId={session.videoId} danceVideoId={videoCandidate.videoId} startSec={videoCandidate.offsetSec} />
+        <DanceVideo key={`${session.videoId}>${videoCandidate.videoId}`} karaokeVideoId={session.videoId} danceVideoId={videoCandidate.videoId} startSec={videoCandidate.offsetSec} sections={videoCandidate.sections} />
         {videoKinds.length > 1 ? (
           <div className="flex gap-2 px-3 pt-2" role="group" aria-label={t('dance.video.kind')} data-testid="dance-video-kinds">
             {videoKinds.map((kind) => (

@@ -11,6 +11,8 @@ import type { LearnOutcome, LearnProgress } from './types';
 
 /** A dance video that does not start playing within this time is passed over. */
 const START_TIMEOUT_MS = 20_000;
+/** A video listened to that has not moved on for this long (loading, a pause) is given up. */
+const STALL_TIMEOUT_MS = 90_000;
 /** D-115: the look before a scan ends after this long whatever happens, and a seek that has not arrived after this is passed over. */
 const PROBE_TIMEOUT_MS = 60_000;
 const SEEK_TIMEOUT_MS = 5_000;
@@ -202,6 +204,7 @@ export class LearnSession {
         let live = false;
         let rateSet = false;
         const startedAt = Date.now();
+        let movedAt = startedAt;
         const end = (answer: AudioSample[] | 'no_sound' | 'unplayable' | 'stopped') => {
           if (this.timer) clearInterval(this.timer);
           this.timer = null;
@@ -222,7 +225,7 @@ export class LearnSession {
         controller.setSound?.(true);
         this.timer = setInterval(() => {
           const state = controller.getState();
-          if (state.status === 'error' || (!playing && Date.now() - startedAt > START_TIMEOUT_MS)) {
+          if (state.status === 'error' || (!playing && Date.now() - startedAt > START_TIMEOUT_MS) || Date.now() - movedAt > STALL_TIMEOUT_MS) {
             this.refusal = state.error?.code ?? null;
             end('unplayable');
             return;
@@ -251,6 +254,7 @@ export class LearnSession {
           live = state.status === 'playing' && controller.getPlaybackRate() === rate && time >= fromSec - 1;
           if (!live) return;
           playing = true;
+          movedAt = Date.now();
           pairs.push({ audioSec: graph.context.currentTime, videoSec: time });
           if (time >= fromSec + seconds) done();
         }, 100);

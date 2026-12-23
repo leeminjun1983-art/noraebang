@@ -90,7 +90,7 @@ export function toTrack(samples: readonly AudioSample[]): AudioTrack | null {
 }
 
 /** Chroma averaged over `per` frames and made unit length (empty frames stay zero). */
-function pooledChroma(track: AudioTrack, per: number): Float32Array[] {
+export function pooledChroma(track: AudioTrack, per: number): Float32Array[] {
   const n = Math.floor(trackFrames(track) / per);
   const out: Float32Array[] = [];
   for (let k = 0; k < n; k += 1) {

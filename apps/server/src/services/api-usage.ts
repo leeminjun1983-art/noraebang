@@ -24,6 +24,8 @@ export function quotaDay(nowMs: number = Date.now()): string {
 export class ApiUsageService {
   private readonly counters = new Map<string, number>();
   private countersDay = '';
+  /** Rows being written: calls are recorded without waiting for the database. */
+  private readonly writing = new Set<Promise<void>>();
 
   constructor(
     private readonly db: Db,
@@ -60,7 +62,13 @@ export class ApiUsageService {
     return this.counters.get(provider) ?? 0;
   }
 
-  async record(provider: string, endpoint: string, units: number, ok: boolean): Promise<void> {
+  record(provider: string, endpoint: string, units: number, ok: boolean): Promise<void> {
+    const written = this.write(provider, endpoint, units, ok).finally(() => this.writing.delete(written));
+    this.writing.add(written);
+    return written;
+  }
+
+  private async write(provider: string, endpoint: string, units: number, ok: boolean): Promise<void> {
     const day = this.rollover();
     this.counters.set(provider, (this.counters.get(provider) ?? 0) + units);
     try {
@@ -76,6 +84,8 @@ export class ApiUsageService {
   }
 
   async list(days = 14): Promise<ApiUsageRow[]> {
+    // What was called just now is counted too, also when the database is slow to write it.
+    await Promise.all(this.writing);
     const capped = Math.max(1, Math.min(90, Math.floor(days)));
     const since = quotaDay(this.now() - (capped - 1) * 86_400_000);
     return this.db.query<ApiUsageRow & Record<string, unknown>>(

@@ -462,7 +462,7 @@ test.describe('choreography video [M12 D-095]', () => {
     await admin.post(url, { text: 'https://youtu.be/fxdancecov1' });
     await admin.post(url, { text: 'https://youtu.be/fxdancemv01', kind: 'mv' });
     await admin.put(`${url}/fxdancecov1`, { verdict: 'use', offsetSec: 3 });
-    await admin.put(`${url}/fxdancemv01`, { verdict: 'use', offsetSec: 6 });
+    await admin.put(`${url}/fxdancemv01`, { verdict: 'use', offsetSec: 6, sections: [{ fromSec: 0, offsetSec: 0 }, { fromSec: 60, offsetSec: 20 }], sound: 'parts' });
     try {
       await page.setViewportSize({ width: 390, height: 844 });
       await openDance(page, { song: STARLIT });
@@ -475,11 +475,20 @@ test.describe('choreography video [M12 D-095]', () => {
       await page.getByTestId('dance-video-kind-mv').click();
       await expect(video).toHaveAttribute('data-video-id', 'fxdancemv01');
       await expect(video).toHaveAttribute('data-start', '6');
+      // D-147: another version of the song: from 60 s on it is 20 s further ahead.
+      await pressSecondary(page, 'play');
+      const ahead = async () => Math.round((await secondaryPlayerState(page))!.time - (await fakePlayerState(page))!.time);
+      await seekTo(page, 20);
+      await expect.poll(ahead, { timeout: 5000 }).toBe(6);
+      await seekTo(page, 58);
+      await expect.poll(ahead, { timeout: 8000 }).toBe(26);
+      await seekTo(page, 20);
+      await expect.poll(ahead, { timeout: 5000 }).toBe(6);
       await page.getByTestId('dance-video-kind-dance').click();
       await expect(video).toHaveAttribute('data-video-id', 'fxdancecov1');
       expect(pageErrors).toEqual([]);
     } finally {
-      for (const id of ['fxdancecov1', 'fxdancemv01']) await admin.put(`${url}/${id}`, { verdict: '', offsetSec: 0 });
+      for (const id of ['fxdancecov1', 'fxdancemv01']) await admin.put(`${url}/${id}`, { verdict: '', offsetSec: 0, sections: [], sound: '' });
       await admin.delete('/dance/finds/songs/fxdancekar1');
     }
   });

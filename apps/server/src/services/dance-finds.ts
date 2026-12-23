@@ -1,4 +1,4 @@
-import { FIND_LOOKS, FIND_REASONS, readScanChecks, type FindLook, type FindReason, type FindVerdict, type ScanChecks } from '@gk/dance-coach';
+import { FIND_LOOKS, FIND_REASONS, readScanChecks, readSections, type FindLook, type FindReason, type FindVerdict, type ScanChecks, type TimeSection } from '@gk/dance-coach';
 import { danceInboxSkip, danceLengthFit, groupTitle, mirroredTitle, partialTitle, sameUpload, soloTitle, type DanceLengthFit, type RawVideo } from '@gk/search';
 import { AppError, isVideoId } from '@gk/shared-types';
 import type { Db } from '../db';
@@ -6,8 +6,8 @@ import type { DanceVideoCandidate, DanceVideoService } from './dance-video';
 import { artistMatcher } from './dance-learn-queue';
 import type { SearchService } from './search';
 
-/** What the sound of the two videos said of the start ('': not listened to; 'guess': found, not surely; 'drift': right at first, not later on; 'none': no match). */
-export const FIND_SOUNDS = ['', 'sure', 'guess', 'drift', 'none'] as const;
+/** What the sound of the two videos said of the start ('': not listened to; 'guess': found, not surely; 'drift': right at first, not later on; 'none': no match; 'parts': matched section by section, D-147). */
+export const FIND_SOUNDS = ['', 'sure', 'guess', 'drift', 'none', 'parts'] as const;
 export type FindSound = (typeof FIND_SOUNDS)[number];
 /** D-139: a dance video, or the song's music video. */
 export const FIND_KINDS = ['dance', 'mv'] as const;
@@ -33,6 +33,8 @@ export interface DanceFind {
   single: boolean;
   /** Dance time = karaoke time + offsetSec. */
   offsetSec: number;
+  /** D-147: from these seconds of the karaoke video on, this much more than offsetSec ([]: one start for all of it). */
+  sections: TimeSection[];
   sound: FindSound;
   /** 'use': visitors can choose it. */
   verdict: FindVerdict;
@@ -77,6 +79,7 @@ export interface FindAutoStep extends FindIntake {
 
 export interface FindChange {
   offsetSec?: number;
+  sections?: readonly TimeSection[];
   sound?: FindSound;
   verdict?: FindVerdict;
   byProgram?: boolean;
@@ -144,8 +147,8 @@ export class DanceFindsService {
       `SELECT s.song_video_id, COALESCE(NULLIF(s.channel_id, ''), r.channel_id, '') AS channel_id, s.channel_title, s.mv_looked_at IS NOT NULL AS mv_looked, COALESCE(NULLIF(s.title, ''), r.title, '') AS title, s.duration_sec
          FROM dance_find_songs s LEFT JOIN review_videos r ON r.video_id = s.song_video_id WHERE NOT s.hidden ORDER BY s.added_at DESC, s.song_video_id`,
     );
-    const rows = await this.db.query<{ song_video_id: string; dance_video_id: string; kind: string; by_program: boolean; title: string; channel_title: string; duration_sec: number | null; fit: string; mirrored: boolean; is_group: boolean; offset_sec: number; sound: string; verdict: string; reasons: string[]; note: string; solo: boolean | null; look: string | null; checks: unknown }>(
-      `SELECT song_video_id, dance_video_id, kind, by_program, title, channel_title, duration_sec, fit, mirrored, is_group, offset_sec, sound, verdict, reasons, note, solo, look, checks
+    const rows = await this.db.query<{ song_video_id: string; dance_video_id: string; kind: string; by_program: boolean; title: string; channel_title: string; duration_sec: number | null; fit: string; mirrored: boolean; is_group: boolean; offset_sec: number; sections: unknown; sound: string; verdict: string; reasons: string[]; note: string; solo: boolean | null; look: string | null; checks: unknown }>(
+      `SELECT song_video_id, dance_video_id, kind, by_program, title, channel_title, duration_sec, fit, mirrored, is_group, offset_sec, sections, sound, verdict, reasons, note, solo, look, checks
          FROM dance_finds ORDER BY position, dance_video_id`,
     );
     const bySong = new Map<string, DanceFind[]>();
@@ -167,6 +170,7 @@ export class DanceFindsService {
         duplicate: false,
         single: soloTitle(row.title),
         offsetSec: Math.round(row.offset_sec * 100) / 100,
+        sections: readSections(row.sections),
         sound: (FIND_SOUNDS as readonly string[]).includes(row.sound) ? (row.sound as FindSound) : '',
         verdict: !undone && (row.verdict === 'use' || row.verdict === 'drop') ? row.verdict : '',
         byProgram: row.by_program && !undone,
@@ -253,7 +257,7 @@ export class DanceFindsService {
     await this.db.tx(async (tx) => {
       // The start belongs to the old karaoke video: only what a person left out stays decided.
       for (const find of finds)
-        await tx.query("UPDATE dance_finds SET song_video_id = $2, fit = $4, offset_sec = 0, sound = '', by_program = false, verdict = CASE WHEN verdict = 'drop' THEN 'drop' ELSE '' END WHERE song_video_id = $1 AND dance_video_id = $3", [songVideoId, next, find.id, danceLengthFit(find.duration_sec, karaokeSec)]);
+        await tx.query("UPDATE dance_finds SET song_video_id = $2, fit = $4, offset_sec = 0, sections = '[]', sound = '', by_program = false, verdict = CASE WHEN verdict = 'drop' THEN 'drop' ELSE '' END WHERE song_video_id = $1 AND dance_video_id = $3", [songVideoId, next, find.id, danceLengthFit(find.duration_sec, karaokeSec)]);
       await tx.query('UPDATE dance_find_songs n SET mv_looked_at = COALESCE(n.mv_looked_at, o.mv_looked_at), solo_looked_at = COALESCE(n.solo_looked_at, o.solo_looked_at) FROM dance_find_songs o WHERE n.song_video_id = $2 AND o.song_video_id = $1', [songVideoId, next]);
       await tx.query('UPDATE dance_find_songs SET hidden = true WHERE song_video_id = $1', [songVideoId]);
       await tx.query('UPDATE song_work SET song_video_id = $2 WHERE song_video_id = $1 AND NOT EXISTS (SELECT 1 FROM song_work WHERE song_video_id = $2)', [songVideoId, next]);
@@ -434,14 +438,14 @@ export class DanceFindsService {
   async change(songVideoId: string, danceVideoId: string, change: FindChange): Promise<boolean> {
     const at = new Date(this.now()).toISOString();
     const rows = await this.db.query(
-      `UPDATE dance_finds SET offset_sec = COALESCE($3::real, offset_sec), sound = COALESCE($4::text, sound),
+      `UPDATE dance_finds SET offset_sec = COALESCE($3::real, offset_sec), sound = COALESCE($4::text, sound), sections = COALESCE($10::jsonb, sections),
               verdict = COALESCE($5::text, verdict),
               by_program = CASE WHEN $5::text IS NULL THEN by_program ELSE $8::boolean END,
               reasons = CASE WHEN $5::text IS NULL THEN reasons WHEN $5::text = 'drop' THEN $6::text[] ELSE '{}' END,
               note = CASE WHEN $5::text IS NULL THEN note WHEN $5::text = 'drop' THEN $9::text ELSE '' END,
               decided_at = CASE WHEN $5::text IS NULL THEN decided_at WHEN $5::text = '' THEN NULL ELSE $7::timestamptz END
         WHERE song_video_id = $1 AND dance_video_id = $2 RETURNING dance_video_id`,
-      [songVideoId, danceVideoId, change.offsetSec ?? null, change.sound ?? null, change.verdict ?? null, [...new Set(change.reasons ?? [])], at, change.byProgram === true && change.verdict === 'use', clean((change.note ?? '').trim())],
+      [songVideoId, danceVideoId, change.offsetSec ?? null, change.sound ?? null, change.verdict ?? null, [...new Set(change.reasons ?? [])], at, change.byProgram === true && change.verdict === 'use', clean((change.note ?? '').trim()), change.sections ? JSON.stringify(change.sections) : null],
     );
     if (rows.length === 0) return false;
     // D-139: the moves read from it start where it starts, and are not used once it is left out or
@@ -460,8 +464,8 @@ export class DanceFindsService {
    * those confirmed for the same song in another karaoke video (the start may differ: not synced).
    */
   async matched(songVideoId: string, country: string | null): Promise<DanceVideoCandidate[]> {
-    const rows = await this.db.query<{ dance_video_id: string; title: string; channel_title: string; duration_sec: number | null; region: unknown; offset_sec: number; own: boolean; position: number | string; kind: string; by_program: boolean; song: string; solo: boolean | null }>(
-      `SELECT DISTINCT ON (f.dance_video_id) f.dance_video_id, f.kind, f.by_program, f.solo, COALESCE(NULLIF(s.title, ''), o.title, '') AS song, f.title, f.channel_title, f.duration_sec, f.region, f.offset_sec, f.song_video_id = $1 AS own, f.position
+    const rows = await this.db.query<{ dance_video_id: string; title: string; channel_title: string; duration_sec: number | null; region: unknown; offset_sec: number; sections: unknown; own: boolean; position: number | string; kind: string; by_program: boolean; song: string; solo: boolean | null }>(
+      `SELECT DISTINCT ON (f.dance_video_id) f.dance_video_id, f.kind, f.by_program, f.solo, COALESCE(NULLIF(s.title, ''), o.title, '') AS song, f.title, f.channel_title, f.duration_sec, f.region, f.offset_sec, f.sections, f.song_video_id = $1 AS own, f.position
          FROM dance_finds f LEFT JOIN review_videos o ON o.video_id = f.song_video_id AND o.song_key <> ''
               LEFT JOIN dance_find_songs s ON s.song_video_id = f.song_video_id
         WHERE f.verdict = 'use' AND (f.song_video_id = $1 OR substr(o.song_key, strpos(o.song_key, '|') + 1) =
@@ -495,7 +499,8 @@ export class DanceFindsService {
         live: false,
       };
       if (!(await this.search.danceVideoAllowed(raw, country))) continue;
-      out.push({ videoId: row.dance_video_id, title: row.title, channelTitle: row.channel_title, durationSec: row.duration_sec, offsetSec: Math.round(row.offset_sec * 100) / 100, synced: row.own, kind: row.kind === 'mv' ? 'mv' : 'dance' });
+      const sections = readSections(row.sections);
+      out.push({ ...(sections.length > 0 ? { sections } : {}), videoId: row.dance_video_id, title: row.title, channelTitle: row.channel_title, durationSec: row.duration_sec, offsetSec: Math.round(row.offset_sec * 100) / 100, synced: row.own, kind: row.kind === 'mv' ? 'mv' : 'dance' });
     }
     return out;
   }

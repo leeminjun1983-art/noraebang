@@ -1,5 +1,6 @@
 import { DANCE_VIDEO_CANDIDATES, type RawVideo } from '@gk/search';
 import { AppError } from '@gk/shared-types';
+import type { TimeSection } from '@gk/dance-coach';
 import type { Db } from '../db';
 import { quotaDay } from './api-usage';
 import type { SearchService } from './search';
@@ -12,6 +13,8 @@ export interface DanceVideoCandidate {
   durationSec: number | null;
   /** D-138: where it starts against the karaoke video (dance time = karaoke time + offsetSec), when the operator matched it. */
   offsetSec?: number;
+  /** D-147: a shift on top of offsetSec from these seconds of the karaoke video on (absent: none). */
+  sections?: TimeSection[];
   /** D-138: that start was checked against this very karaoke video (false: against another one of the song). */
   synced?: boolean;
   /** D-139: the song's music video instead of a dance (absent: a dance). */

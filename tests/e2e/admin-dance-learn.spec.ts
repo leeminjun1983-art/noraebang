@@ -783,6 +783,10 @@ test.describe('Dance videos matched to karaoke songs (D-138) [M12]', () => {
       await expect(item('fxdancecov1')).toHaveCount(0);
       await expect(pair).toHaveAttribute('data-dance', 'fxdancemv01');
       await expect(match.getByTestId('match-motion')).toHaveCount(0);
+      // D-147: a music video can be matched part by part; without the tab's sound it says so.
+      await expect(match.getByTestId('match-sections')).toHaveCount(0);
+      await match.getByTestId('match-parts').click();
+      await expect(match.getByTestId('match-message')).toContainText('탭 오디오도 공유', { timeout: 30_000 });
       await match.getByTestId('match-use').click();
       await expect(item('fxdancemv01')).toHaveAttribute('data-verdict', 'use');
       await match.getByTestId('match-kind-dance').click();

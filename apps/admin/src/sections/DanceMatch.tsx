@@ -7,7 +7,7 @@ import { Badge, Button, Notice, cn } from '@gk/ui';
 import { isVideoRefused } from '@gk/youtube-player';
 import { ConfirmButton } from '@/components/fields';
 import { adminApi } from '@/lib/api';
-import { hearTiming, SongSound } from '@/lib/learn/align';
+import { hearSections, hearTiming, SECTION_RATE, SongSound } from '@/lib/learn/align';
 import { inOrder, isOpen, isUnfit, minutes, nextOpen, nextToLook, nextToTime, type DanceFind, type FindIntake, type FindSong } from '@/lib/learn/finds';
 import { workLists, type WorkBoard, type WorkItem, type WorkStep } from '@/lib/learn/work';
 import { LearnSession } from '@/lib/learn/session';
@@ -21,7 +21,7 @@ import { WorkPaste } from './dance/WorkPaste';
 
 type Message = { tone: 'info' | 'success' | 'warning' | 'danger'; text: string };
 type Kind = DanceFind['kind'];
-type Change = Partial<Pick<DanceFind, 'offsetSec' | 'sound' | 'verdict' | 'byProgram' | 'reasons' | 'note' | 'solo' | 'look' | 'checks'>>;
+type Change = Partial<Pick<DanceFind, 'offsetSec' | 'sections' | 'sound' | 'verdict' | 'byProgram' | 'reasons' | 'note' | 'solo' | 'look' | 'checks'>>;
 interface Task {
   song: FindSong;
   find: DanceFind;
@@ -308,10 +308,37 @@ export function DanceMatchSection() {
     await save(
       target.songVideoId,
       video.danceVideoId,
-      heard.kind === 'found' ? { offsetSec: heard.offsetSec, sound: heard.sure ? 'sure' : heard.drifts ? 'drift' : 'guess', ...(sure && isOpen(video) ? { verdict: 'use', byProgram: true } : {}) } : { sound: 'none' },
+      heard.kind === 'found' ? { offsetSec: heard.offsetSec, sections: [], sound: heard.sure ? 'sure' : heard.drifts ? 'drift' : 'guess', ...(sure && isOpen(video) ? { verdict: 'use', byProgram: true } : {}) } : { sound: 'none' },
     );
     return sure ? 'sure' : 'unsure';
   };
+
+  /** D-147: minutes the two videos take to be heard as a whole. */
+  const sectionMinutes = ({ song: target, find: video }: Task): number => Math.max(1, Math.round(((target.durationSec ?? 200) + (video.durationSec ?? 200)) / SECTION_RATE / 60));
+  /**
+   * D-147 — a music video that has no single start: matched section by section, for a person to
+   * confirm with O. True when sections were found, false when not, or why it stopped.
+   */
+  const partsOne = async (task: Task, sound: SongSound): Promise<boolean | 'no_sound' | 'unplayable' | 'stopped'> => {
+    const { song: target, find: video } = task;
+    setRunning({ kind: 'sound', text: `${tx(`뮤직비디오를 끝까지 듣고 구간마다 맞추는 중 (약 ${sectionMinutes(task)}분)`, `Hearing the whole music video to match it part by part (about ${sectionMinutes(task)} min)`)} · ${video.title || video.danceVideoId}` });
+    const heard = await hearSections(tool(), { videoId: video.danceVideoId, videoSeconds: video.durationSec ?? 240, songSeconds: target.durationSec ?? 240 }, sound);
+    if (heard.kind === 'stopped' || !on.current) return 'stopped';
+    if (heard.kind === 'no_sound' || heard.kind === 'unplayable') return heard.kind;
+    if (heard.kind !== 'found') return false;
+    await save(target.songVideoId, video.danceVideoId, { offsetSec: heard.offsetSec, sections: heard.sections, sound: 'parts' });
+    return true;
+  };
+  const partsText = (answer: boolean | string): Message | null =>
+    answer === true
+      ? { tone: 'success', text: tx('뮤직비디오를 구간마다 맞췄습니다. "같이 재생"과 "둘 다 소리 듣기"로 확인하고, 맞으면 O를 눌러 주세요.', 'Matched part by part. Play both, hear both, and press O if it fits.') }
+      : answer === 'no_sound'
+        ? { tone: 'warning', text: tx(...noSound) }
+        : answer === 'unplayable'
+          ? { tone: 'warning', text: tx('영상을 재생하지 못했습니다.', 'A video did not play.') }
+          : answer === 'stopped'
+            ? null
+            : { tone: 'info', text: tx('끝까지 들어 봤지만 노래방 영상과 많이 달라 맞추지 못했습니다. X를 누르거나 다른 뮤직비디오 링크를 넣어 주세요.', 'It is too different from the karaoke video to be matched. Press X or paste another music video.') };
 
   /** Six short stretches looked at, jumping through the video: one person, several, nobody? */
   const lookOne = async ({ song: target, find: video }: Task): Promise<boolean> => {
@@ -349,6 +376,8 @@ export function DanceMatchSection() {
     for (const [index, id] of ids.entries()) {
       const sound = new SongSound(tool(), id);
       const skip = new Set<string>();
+      // The long match is tried on one music video of a song.
+      let parted = false;
       while (on.current) {
         const target = songNow(id);
         const find = target && nextToLook(target);
@@ -366,6 +395,10 @@ export function DanceMatchSection() {
         if (answer === 'no_sound') return { tone: 'warning', text: tx(...noSound) };
         if (answer === 'sure') sure += 1;
         if (answer === 'unplayable') skip.add(find.danceVideoId);
+        if (answer === 'unsure' && find.kind === 'mv' && !parted) {
+          parted = true;
+          if ((await partsOne({ song: target, find }, sound)) === 'no_sound') return { tone: 'warning', text: tx(...noSound) };
+        }
         // Its karaoke video does not play: on to the next song.
         if (answer === 'song_unplayable') break;
       }
@@ -430,13 +463,17 @@ export function DanceMatchSection() {
     run('sound', tx('두 영상의 소리를 비교하는 중', 'Comparing the sound'), async () => {
       const refused = await shareTab();
       if (refused) return refused;
-      const answer = await timeOne(task, new SongSound(tool(), task.song.songVideoId));
+      const sound = new SongSound(tool(), task.song.songVideoId);
+      const answer = await timeOne(task, sound);
+      if (answer === 'unsure' && task.find.kind === 'mv') return partsText(await partsOne(task, sound));
       if (answer === 'no_sound') return { tone: 'warning', text: tx(...noSound) };
       if (answer === 'sure') return { tone: 'success', text: tx('시간이 확실히 맞아 손님에게 보입니다.', 'Timed surely and shown to visitors.') };
       if (answer === 'song_unplayable') return { tone: 'warning', text: tx('노래방 영상이 재생되지 않아 맞출 수 없습니다.', 'The karaoke video did not play, so nothing can be timed.') };
       if (answer === 'unplayable') return { tone: 'warning', text: tx('영상을 재생하지 못했습니다.', 'The video did not play.') };
       return answer === 'stopped' ? null : { tone: 'info', text: tx('소리만으로는 확실하지 않습니다. 직접 보고 O나 X를 눌러 주세요.', 'The sound alone is not sure: press O or X yourself.') };
     });
+  const autoParts = (task: Task) =>
+    run('sound', tx('시작하는 중', 'Starting'), async () => (await shareTab()) ?? partsText(await partsOne(task, new SongSound(tool(), task.song.songVideoId))));
   const autoLook = (task: Task) =>
     run('look', tx('혼자 추는 영상인지 보는 중', 'Looking for one dancer'), async () => {
       const refused = await shareTab();
@@ -484,6 +521,8 @@ export function DanceMatchSection() {
       <Badge tone="danger">{tx('X 제외', 'X Out')}</Badge>
     ) : isUnfit(item) ? (
       <Badge tone="neutral">{tx(...whyApart(item))}</Badge>
+    ) : item.sound === 'parts' ? (
+      <Badge tone="primary">{tx('구간마다 맞춤', 'Matched in parts')}</Badge>
     ) : item.sound === 'sure' ? (
       <Badge tone="primary">{tx('소리 맞음', 'Sound matches')}</Badge>
     ) : item.sound === 'drift' ? (
@@ -737,7 +776,7 @@ export function DanceMatchSection() {
 
           {song && find ? (
             <div className={cn('flex flex-col gap-2', running && running.kind !== 'find' && 'hidden')}>
-              <PairPlayer songVideoId={song.songVideoId} danceVideoId={find.danceVideoId} offsetSec={find.offsetSec} quiet={running !== null} music={find.kind === 'mv'} onSongRefused={(id, code) => void songRefused(id, code)}>
+              <PairPlayer songVideoId={song.songVideoId} danceVideoId={find.danceVideoId} offsetSec={find.offsetSec} sections={find.sections} quiet={running !== null} music={find.kind === 'mv'} onSongRefused={(id, code) => void songRefused(id, code)}>
                 <div className="flex min-w-64 flex-1 flex-wrap gap-2" role="group" aria-label={tx('이 영상을 어떻게 할까요?', 'What about this video?')}>
                   {/* Taken back by a person: not timed and shown by the program again (sound: guess). */}
                   <Button className="flex-1 whitespace-nowrap" variant={find.verdict === 'use' ? 'primary' : 'secondary'} aria-pressed={find.verdict === 'use'} disabled={locked} onClick={() => void decide(find, find.verdict === 'use' ? { verdict: '', sound: 'guess' } : { verdict: 'use' })} data-testid="match-use">
@@ -795,6 +834,16 @@ export function DanceMatchSection() {
                 <Button size="sm" variant="ghost" disabled={locked} onClick={() => void autoTime({ song, find })} data-testid="match-time-one">
                   {tx('소리로 맞추기', 'Time from the sound')}
                 </Button>
+                {find.kind === 'mv' ? (
+                  <Button size="sm" variant="ghost" disabled={locked} onClick={() => void autoParts({ song, find })} data-testid="match-parts">
+                    {tx(`구간마다 맞추기 (약 ${sectionMinutes({ song, find })}분)`, `Match part by part (about ${sectionMinutes({ song, find })} min)`)}
+                  </Button>
+                ) : null}
+                {find.sections.length > 0 ? (
+                  <span className="text-sm text-success" data-testid="match-sections" data-count={find.sections.length}>
+                    {tx(`${find.sections.length}개 구간으로 나눠 맞춤`, `matched in ${find.sections.length} parts`)}
+                  </span>
+                ) : null}
               </div>
               <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted">
                 <span data-testid="match-length">{tx(`길이: 노래방 ${minutes(song.durationSec)} · 이 영상 ${minutes(find.durationSec)}`, `Length: karaoke ${minutes(song.durationSec)} · this video ${minutes(find.durationSec)}`)}</span>

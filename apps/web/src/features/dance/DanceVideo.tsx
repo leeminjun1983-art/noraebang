@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { readSections, sectionOffset } from '@gk/dance-coach';
 import {
   createPlayerController,
   followStep,
@@ -44,11 +45,14 @@ export function DanceVideo({
   karaokeVideoId,
   danceVideoId,
   startSec,
+  sections: received,
 }: {
   karaokeVideoId: string;
   danceVideoId: string;
   /** D-138: the start the operator set for this pair; the visitor's own shift is added to it. */
   startSec: number;
+  /** D-147: another version of the song: shifts on top of startSec for its parts. */
+  sections?: unknown;
 }) {
   const t = useT();
   const locale = useLocale();
@@ -60,6 +64,10 @@ export function DanceVideo({
   const offset = useDanceVideo((state) => state.offsets[pairOf(karaokeVideoId, danceVideoId)] ?? 0);
   const offsetRef = useRef(offset);
   offsetRef.current = startSec + offset;
+  const sections = useMemo(() => readSections(received), [received]);
+  const sectionsRef = useRef(sections);
+  sectionsRef.current = sections;
+  const sectionRef = useRef(0);
 
   // One player for the panel's life; its video changes with the song.
   useEffect(() => {
@@ -114,12 +122,19 @@ export function DanceVideo({
         }
         return;
       }
+      const songSec = main.getCurrentTime();
+      // A new section of the song: the video is put where that section is, at once.
+      const section = sectionOffset(sectionsRef.current, songSec);
+      if (section !== sectionRef.current) {
+        sectionRef.current = section;
+        followRef.current = steadyAgain(followRef.current);
+      }
       const step = followStep(followRef.current, {
         now: performance.now(),
         main: {
           playing: mainState.status === 'playing' || mainState.status === 'buffering',
           buffering: mainState.status === 'buffering',
-          timeSec: main.getCurrentTime(),
+          timeSec: songSec,
           rate: main.getPlaybackRate(),
         },
         follower: {
@@ -129,7 +144,7 @@ export function DanceVideo({
           rate: follower.getPlaybackRate(),
           rates: follower.getAvailablePlaybackRates(),
         },
-        offsetSec: offsetRef.current,
+        offsetSec: offsetRef.current + section,
       });
       followRef.current = step.state;
       for (const action of step.actions) {

@@ -1,4 +1,4 @@
-import { oneDancer, type FindLook, type FindReason, type FindVerdict, type ScanChecks } from '@gk/dance-coach';
+import { oneDancer, type FindLook, type FindReason, type FindVerdict, type ScanChecks, type TimeSection } from '@gk/dance-coach';
 
 /** Same shapes as the server's dance finds service (apps/server/src/services/dance-finds.ts), D-138. */
 export interface DanceFind {
@@ -18,7 +18,9 @@ export interface DanceFind {
   /** D-142: the title says that one person dances. */
   single: boolean;
   offsetSec: number;
-  sound: '' | 'sure' | 'guess' | 'drift' | 'none';
+  /** D-147: shifts on top of offsetSec for parts of the song ([]: none). */
+  sections: TimeSection[];
+  sound: '' | 'sure' | 'guess' | 'drift' | 'none' | 'parts';
   verdict: FindVerdict;
   /** D-139: confirmed by the program. */
   byProgram: boolean;

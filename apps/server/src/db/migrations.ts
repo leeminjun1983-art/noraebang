@@ -703,6 +703,11 @@ export const MIGRATIONS: readonly Migration[] = [
       CREATE INDEX IF NOT EXISTS song_work_song_idx ON song_work (song_video_id);
     `,
   },
+  {
+    // D-147: a music video that runs beside the karaoke video in sections, each with its own shift on top of offset_sec.
+    id: '039_dance_find_sections',
+    sql: `ALTER TABLE dance_finds ADD COLUMN IF NOT EXISTS sections jsonb NOT NULL DEFAULT '[]';`,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

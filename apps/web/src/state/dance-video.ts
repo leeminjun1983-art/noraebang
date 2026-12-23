@@ -13,6 +13,8 @@ export interface DanceVideoCandidate {
   durationSec: number | null;
   /** D-138: the start the operator set (dance time = karaoke time + offsetSec); the visitor's own shift is added. */
   offsetSec: number;
+  /** D-147: shifts on top of it for parts of the song, as received (read by the player's panel). */
+  sections?: unknown;
   /** D-139: a dance, or the song's music video. */
   kind: 'dance' | 'mv';
 }
@@ -67,6 +69,7 @@ const sanitize = (raw: unknown): { candidates: DanceVideoCandidate[]; reason: st
         channelTitle: typeof c.channelTitle === 'string' ? c.channelTitle : '',
         durationSec: typeof c.durationSec === 'number' ? c.durationSec : null,
         offsetSec: typeof c.offsetSec === 'number' && Number.isFinite(c.offsetSec) ? c.offsetSec : 0,
+        ...(Array.isArray(c.sections) ? { sections: c.sections as unknown } : {}),
         kind: c.kind === 'mv' ? 'mv' : 'dance',
       },
     ];

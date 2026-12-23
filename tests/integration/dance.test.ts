@@ -1345,6 +1345,15 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     expect(await find('fxdancemv01')).toMatchObject({ byProgram: false });
     expect(await put('fxdancemv01', { verdict: '', sound: 'drift' })).toBe(200);
     expect(await find('fxdancemv01')).toMatchObject({ verdict: '', sound: 'drift' });
+    // D-147: matched in parts; another start keeps the parts, and one start for all of it clears them.
+    const sections = [{ fromSec: 0, offsetSec: 0 }, { fromSec: 95.4, offsetSec: 25 }];
+    expect(await put('fxdancemv01', { offsetSec: 8, sections, sound: 'parts', verdict: 'use' })).toBe(200);
+    expect(await put('fxdancemv01', { offsetSec: 8.5 })).toBe(200);
+    expect(await find('fxdancemv01')).toMatchObject({ offsetSec: 8.5, sections, sound: 'parts' });
+    expect((await offered()).at(-1)).toMatchObject({ videoId: 'fxdancemv01', offsetSec: 8.5, sections });
+    expect((await offered())[0]).not.toHaveProperty('sections');
+    expect(await put('fxdancemv01', { sections: [], sound: 'sure' })).toBe(200);
+    expect((await offered()).at(-1)).not.toHaveProperty('sections');
     // Pasted as a music video.
     const pasted = (await admin({ method: 'POST', url: `${url}/songs/fxdancekar1/videos`, payload: { text: 'https://youtu.be/fxdancemir1', kind: 'mv' } })).json() as Answer;
     expect(pasted.songs[0]!.finds.find((item) => item.danceVideoId === 'fxdancemir1')).toMatchObject({ kind: 'mv' });
