@@ -30,6 +30,16 @@ export function findAdvice(look: FindLook, checks: ScanChecks | null): FindAdvic
   return look === '' && badItems(checks).length === 0 ? 'good' : 'look';
 }
 
+/**
+ * D-140: one person dances (seen alone in nearly every picture) and can be read: sent to the motion
+ * review by the program. Cuts, light or clothes do not hold it back, the reading tells how good it
+ * is; a body mostly out of the picture or too small does.
+ */
+export function oneDancer(look: FindLook | null, checks: ScanChecks | null): boolean {
+  if (look !== '' && look !== 'camera_cuts') return false;
+  return checks !== null && checks.pictures > 0 && checkLevels(checks).people === 'ok';
+}
+
 /** The items of the sheet that are bad, in its order. */
 export function badItems(checks: ScanChecks): CheckKey[] {
   const levels = checkLevels(checks);

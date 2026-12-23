@@ -774,7 +774,7 @@ test.describe('Dance videos matched to karaoke songs (D-138) [M12]', () => {
       await expect(item('fxdancemv01')).toHaveAttribute('data-verdict', 'use');
       await match.getByTestId('match-kind-dance').click();
 
-      // Second: one person or not; the look only advises.
+      // Second: one person or not; one person is sent on by itself (D-140).
       await match.getByTestId('match-look').click();
       await expect(match.getByTestId('match-running')).toHaveAttribute('data-kind', 'look');
       await expect(match.getByTestId('match-running')).toBeHidden({ timeout: 120_000 });
@@ -785,6 +785,16 @@ test.describe('Dance videos matched to karaoke songs (D-138) [M12]', () => {
         await page.evaluate(() => window.scrollTo(0, 0));
         await expect(match.getByTestId(id)).toBeInViewport({ ratio: 1 });
       }
+      await expect(item('fxdancecov1')).toHaveAttribute('data-solo', 'true');
+      await expect(item('fxdancepr01')).not.toHaveAttribute('data-solo', 'true');
+      // Taken back by a person: another look does not send it again, the person can.
+      await match.getByTestId('match-motion').click();
+      await expect(item('fxdancecov1')).toHaveAttribute('data-solo', 'false');
+      await match.getByTestId('match-look').click();
+      await expect(match.getByTestId('match-running')).toHaveAttribute('data-kind', 'look');
+      await expect(match.getByTestId('match-running')).toBeHidden({ timeout: 60_000 });
+      await expect(item('fxdancecov1')).toHaveAttribute('data-solo', 'false');
+      await item('fxdancecov1').click();
       await match.getByTestId('match-motion').click();
       await expect(item('fxdancecov1')).toHaveAttribute('data-solo', 'true');
       await item('fxdancepr01').click();

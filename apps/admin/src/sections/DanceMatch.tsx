@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { FIND_REASONS, findAdvice, type FindAdvice, type FindLook, type FindReason } from '@gk/dance-coach';
+import { FIND_REASONS, findAdvice, oneDancer, type FindAdvice, type FindLook, type FindReason } from '@gk/dance-coach';
 import { isAppError, parseYouTubeVideoId } from '@gk/shared-types';
 import { Badge, Button, Notice, cn } from '@gk/ui';
 import { ConfirmButton } from '@/components/fields';
@@ -57,6 +57,9 @@ const failure = (tx: Tx, error: unknown): string => {
 /** Everything about these songs the program has still to time: never listened to, or found before D-139 and waiting. */
 const untimedOf = (songs: readonly FindSong[]): Task[] => songs.flatMap((song) => song.finds.filter((find) => isOpen(find) && (find.sound === '' || find.sound === 'sure')).map((find) => ({ song, find })));
 const unlookedOf = (songs: readonly FindSong[]): Task[] => songs.flatMap((song) => song.finds.filter((find) => find.kind === 'dance' && find.verdict === 'use' && find.look === null).map((find) => ({ song, find })));
+
+/** Dances of one person by the look, that nobody sent on or took back yet (D-140). */
+const unsentOf = (songs: readonly FindSong[]): Task[] => songs.flatMap((song) => song.finds.filter((find) => find.kind === 'dance' && find.verdict === 'use' && find.solo === null && oneDancer(find.look, find.checks)).map((find) => ({ song, find })));
 
 /**
  * D-138, D-139 — 안무영상검수: for each karaoke song, its dance videos (the singer's own or a cover)
@@ -127,8 +130,7 @@ export function DanceMatchSection() {
   const untimed = first(untimedOf(all));
   const shown = everything.filter((task) => task.find.verdict === 'use');
   const unlooked = first(unlookedOf(all));
-  /** Dances of one person by the look, that nobody sent on or back yet. */
-  const suggested = shown.filter((task) => task.find.kind === 'dance' && task.find.solo === null && adviceOf(task.find) === 'good');
+  const suggested = unsentOf(all);
   const locked = busy || running !== null;
 
   const patch = (inSong: string, danceVideoId: string, change: Change) =>
@@ -285,7 +287,7 @@ export function DanceMatchSection() {
   const lookStep = async (tasks: Task[]): Promise<Message> => {
     if (!(await tool().loadEngine())) return { tone: 'danger', text: tx('동작을 읽는 프로그램을 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 해 주세요.', 'The motion reader could not be loaded. Check the connection and try again.') };
     let done = 0;
-    let good = 0;
+    let sent = 0;
     for (const [index, task] of tasks.entries()) {
       if (!on.current) break;
       open(task.song.songVideoId, task.find.danceVideoId);
@@ -293,11 +295,13 @@ export function DanceMatchSection() {
       const probe = await tool().probeVideo(task.find.danceVideoId);
       if (probe === 'stopped' || !on.current) break;
       const change = probe ? { look: probe.reason ?? ('' as const), checks: probe.checks ?? null } : { look: 'unread' as const, checks: null };
-      await save(task.song.songVideoId, task.find.danceVideoId, change);
+      // D-140: one person is sent on by the program, unless a person said something about it before.
+      const sends = task.find.solo === null && oneDancer(change.look, change.checks);
+      await save(task.song.songVideoId, task.find.danceVideoId, sends ? { ...change, solo: true } : change);
       done += 1;
-      if (findAdvice(change.look, change.checks) === 'good') good += 1;
+      if (sends) sent += 1;
     }
-    return { tone: 'info', text: tx(`안무 영상 ${done}개를 봤고 ${good}개는 혼자 추는 것으로 보입니다.`, `${done} dances looked at; ${good} seem to be of one person.`) };
+    return { tone: 'info', text: tx(`안무 영상 ${done}개를 봤고 혼자 추는 ${sent}개를 댄스모션검수로 보냈습니다.`, `${done} dances looked at; ${sent} of one person sent to the motion review.`) };
   };
 
   /** One press: find, time and show, look for one dancer. The tab is shared first, while the press still counts. */
@@ -311,6 +315,8 @@ export function DanceMatchSection() {
       if (timed?.tone === 'warning' || !on.current) return timed ?? { tone: 'info', text: found.text };
       const listNow = (await adminApi<{ songs: FindSong[] }>('/dance/finds')).songs;
       setSongs(listNow);
+      // Looked at before the program sent them by itself.
+      for (const task of unsentOf(listNow)) await save(task.song.songVideoId, task.find.danceVideoId, { solo: true });
       const looks = unlookedOf(listNow);
       const looked = looks.length > 0 ? await lookStep(looks) : null;
       return { tone: looked?.tone === 'danger' ? 'danger' : 'success', text: [found.text, timed?.text, looked?.text].filter(Boolean).join(' ') };
@@ -531,7 +537,7 @@ export function DanceMatchSection() {
                     {find.verdict === 'drop' ? tx('X 제외 취소', 'X Undo') : tx('X 제외', 'X Leave out')}
                   </Button>
                   {find.kind === 'dance' ? (
-                    <Button className="flex-1 whitespace-nowrap" variant={find.solo ? 'primary' : 'secondary'} aria-pressed={find.solo === true} disabled={locked || find.verdict === 'drop'} onClick={() => void decide(find, { solo: find.solo ? null : true })} data-testid="match-motion">
+                    <Button className="flex-1 whitespace-nowrap" variant={find.solo ? 'primary' : 'secondary'} aria-pressed={find.solo === true} disabled={locked || find.verdict === 'drop'} onClick={() => void decide(find, { solo: !find.solo })} data-testid="match-motion">
                       {find.solo ? tx('댄스모션으로 보냄', 'Sent to motion') : tx('댄스모션으로 보내기', 'Send to motion')}
                     </Button>
                   ) : null}
@@ -587,7 +593,7 @@ export function DanceMatchSection() {
                   </Button>
                 </div>
                 <p className="text-xs text-muted">
-                  {tx('한 명만 추면 위의 "댄스모션으로 보내기"를 눌러 주세요. 그 영상의 동작을 읽어 춤 점수에 씁니다. 여러 명이 추는 영상은 보내지 않아도 손님에게 보입니다.', 'Press "Send to motion" when only one person dances: its moves are read for the dance score. Groups are shown to visitors all the same.')}
+                  {tx('한 명만 추는 영상은 자동으로 댄스모션검수에 보냅니다. 잘못 보냈으면 위의 "댄스모션으로 보냄"을 다시 눌러 취소하고, 빠진 것은 눌러서 보내 주세요. 여러 명이 추는 영상은 보내지 않아도 손님에게 보입니다.', 'Dances of one person are sent to the motion review by themselves. Press "Sent to motion" again to take one back, or send one that was missed. Groups are shown to visitors all the same.')}
                 </p>
                 {find.look ? <p className="text-sm">{tx(...LOOKS[find.look])}</p> : null}
                 {find.checks ? <ChecksTable checks={find.checks} live testId="match-checks" /> : null}

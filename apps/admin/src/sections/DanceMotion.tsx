@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PUBLISH_SCORE, cleanLearned, decodeLearned, doubtfulTimes, encodeLearned, findAdvice, findAgreement, reviewDance, type FeetSeen, type LearnedDance, type Pose } from '@gk/dance-coach';
+import { PUBLISH_SCORE, cleanLearned, decodeLearned, doubtfulTimes, encodeLearned, findAdvice, findAgreement, oneDancer, reviewDance, type FeetSeen, type LearnedDance, type Pose } from '@gk/dance-coach';
 import { isAppError } from '@gk/shared-types';
 import { Badge, Button, Notice, cn } from '@gk/ui';
 import { ConfirmButton } from '@/components/fields';
@@ -106,7 +106,11 @@ export function DanceMotionSection() {
   const item = items.find((entry) => entry.key === (running?.key ?? picked)) ?? items[0] ?? null;
   const unread = items.filter((entry) => entry.state === 'read');
   const locked = busy || running !== null;
-  const agreement = findAgreement((data?.songs ?? []).flatMap((song) => song.finds.map((find) => ({ advice: find.look === null ? null : findAdvice(find.look, find.checks), solo: find.solo }))));
+  // D-140: one sent by the program counts once a person confirmed its moves or took it back.
+  const confirmed = new Set(items.filter((entry) => entry.state === 'shown').map((entry) => entry.find.danceVideoId));
+  const agreement = findAgreement(
+    (data?.songs ?? []).flatMap((song) => song.finds.map((find) => ({ advice: find.look === null ? null : findAdvice(find.look, find.checks), solo: find.solo === true && oneDancer(find.look, find.checks) && !confirmed.has(find.danceVideoId) ? null : find.solo }))),
+  );
 
   // The open one's moves, and those read from the song's other videos.
   const openId = item?.learned ? item.find.danceVideoId : null;
