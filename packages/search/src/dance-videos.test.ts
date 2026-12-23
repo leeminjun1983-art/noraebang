@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { danceLengthFit, DANCE_VIDEO_CANDIDATES, cameraRank, danceInboxSkip, danceTitle, groupTitle, mirroredTitle, danceSoloQuery, danceVideoQuery, musicVideoQuery, partialTitle, pickDanceVideos, pickMusicVideos } from './dance-videos';
+import { danceLengthFit, DANCE_VIDEO_CANDIDATES, cameraRank, danceInboxSkip, danceTitle, groupTitle, mirroredTitle, danceSoloQuery, danceVideoQuery, musicVideoQuery, partialTitle, pickDanceVideos, pickMusicVideos, sameUpload, soloTitle } from './dance-videos';
 import type { RawVideo } from './types';
 
 const video = (videoId: string, title: string, extra: Partial<RawVideo> = {}): RawVideo => ({
@@ -100,7 +100,7 @@ describe('choreography video candidates [F-M12-14]', () => {
 
 describe('one person dancing the song (D-107) [F-M12-20]', () => {
   it('asks for covers of the song, and keeps them only in that search; mirrored videos are left out', () => {
-    expect(danceSoloQuery(song)).toBe('Neon Comet Starlit Steps dance cover 안무 커버');
+    expect(danceSoloQuery(song)).toBe('Neon Comet Starlit Steps 1인안무 dance cover');
     expect(danceSoloQuery({ songTitle: '', artist: 'x' })).toBeNull();
     const found = [
       video('practice001', 'Neon Comet - Starlit Steps Dance Practice'),
@@ -228,5 +228,26 @@ describe('a piece or an angle by its title (D-141)', () => {
     for (const title of ['Starlit Steps 1인안무', 'Starlit Steps 안무 full ver.', 'Starlit Steps Dance Practice (Fix ver.)', 'Starlit Steps 안무 거울모드', 'Triangle Dance Practice', 'Angela - Starlit Steps dance', 'Starlit Steps 안무 11절기']) expect(partialTitle(title), title).toBe(false);
     expect(partialTitle('Neon Comet - Challenge Dance Practice', 'Challenge - Neon Comet (Karaoke)')).toBe(false);
     expect(partialTitle('Neon Comet - Challenge 안무 쇼츠', 'Challenge - Neon Comet')).toBe(true);
+  });
+});
+
+describe('one person first, the same upload once (D-142)', () => {
+  it('[F-M12-47] a title that says one person is told, and comes first in the search for one dancer', () => {
+    for (const title of ['럭키 1인안무 커버', 'Lucky 1인 안무 거울모드', 'Lucky dance cover solo ver.', 'Lucky 솔로 안무']) expect(soloTitle(title), title).toBe(true);
+    for (const title of ['Lucky 안무 커버', 'Lucky 11인 안무', 'Lucky 4인 안무', 'Lucky dance practice']) expect(soloTitle(title), title).toBe(false);
+    const found = [video('practice001', 'Neon Comet - Starlit Steps Dance Practice'), video('solo0000001', 'Starlit Steps 1인 안무 커버')];
+    expect(pickDanceVideos(found, song, { karaokeVideoId: 'karaoke0001', excluded: () => false, solo: true }).map((v) => v.videoId)).toEqual(['solo0000001', 'practice001']);
+  });
+  it('[F-M12-47] the same video uploaded again is told by its length and title; other dancers, a mirrored one and another framing are not the same', () => {
+    const v = (title: string, durationSec: number | null) => ({ title, durationSec });
+    const mirrored = v("KISS OF LIFE - 'Lucky' Dance Practice [MIRRORED]", 150);
+    expect(sameUpload(mirrored, v("KISS OF LIFE - 'Lucky' Dance Practice [MIRRORED]", 149))).toBe(true);
+    expect(sameUpload(mirrored, v('키스오브라이프 "럭키" 안무 연습 거울모드 KISS OF LIFE Lucky', 150))).toBe(true);
+    expect(sameUpload(v('[4K] Lucky Dance Cover by A', 150), v('Lucky Dance Cover by A', 151))).toBe(true);
+    expect(sameUpload(mirrored, v("KISS OF LIFE - 'Lucky' Dance Practice", 150))).toBe(false);
+    expect(sameUpload(mirrored, v("KISS OF LIFE - 'Lucky' Dance Practice [MIRRORED]", 153))).toBe(false);
+    expect(sameUpload(mirrored, v("KISS OF LIFE - 'Lucky' Dance Practice [MIRRORED]", null))).toBe(false);
+    expect(sameUpload(v('Lucky Dance Cover by A', 150), v('Lucky Dance Cover by B', 150))).toBe(false);
+    expect(sameUpload(v('Lucky Dance Practice (Fix ver.)', 150), v('Lucky Dance Practice (Moving ver.)', 150))).toBe(false);
   });
 });

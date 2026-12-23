@@ -29,6 +29,34 @@ export function partialTitle(title: string, song = ''): boolean {
   return (title.normalize('NFKC').match(PARTIAL) ?? []).some((word) => !own.includes(flat(word)));
 }
 
+/** D-142: the title says that one person dances ("1인 안무", "solo ver."). The quick look still checks it. */
+const SINGLE = /(?<!\d)1\s*인|한\s*명|혼자|솔로\s*(?:안무|댄스|ver)|\bsolo\b/i;
+export function soloTitle(title: string): boolean {
+  const text = title.normalize('NFKC');
+  return SINGLE.test(text) && !GROUP.test(text);
+}
+
+/** How far apart the lengths of two uploads of one video may be: a title card cut, the last second gone. */
+const SAME_SEC = 2;
+const PRACTICE = /practice|연습/i;
+const FRAMING = /fix(?:ed)?\s*(?:cam|ver)|고정|moving|무빙|full\s*(?:cam|body)|close/i;
+
+/**
+ * D-142 — the same dance video uploaded twice (often by another channel): as long, mirrored alike,
+ * and either the same title apart from marks like "[4K]", or both the singer's practice video
+ * filmed the same way. Covers are only told by their title: other dancers dance as long.
+ */
+export function sameUpload(a: { title: string; durationSec: number | null }, b: { title: string; durationSec: number | null }): boolean {
+  if (a.durationSec === null || b.durationSec === null || Math.abs(a.durationSec - b.durationSec) > SAME_SEC) return false;
+  const [x, y] = [a.title.normalize('NFKC'), b.title.normalize('NFKC')];
+  if (MIRRORED.test(x) !== MIRRORED.test(y)) return false;
+  const key = (title: string) => [...new Set(tokenize(title.replace(/\b(?:4k|8k|hd|fhd|uhd|60\s*fps|1080p|2160p)\b/gi, ' ')))].sort().join(' ');
+  if (key(x) !== '' && key(x) === key(y)) return true;
+  const framing = (title: string) => (FRAMING.exec(title)?.[0] ?? '').toLowerCase().replace(/\s+/g, '');
+  const own = (title: string) => PRACTICE.test(title) && !COVER.test(title) && !SINGLE.test(title);
+  return own(x) && own(y) && framing(x) === framing(y);
+}
+
 /**
  * D-109 — how the camera films the dance. A fixed camera (practice videos, "fix cam") shows the
  * whole body from one place all through, which is what can be learned; music videos, stage
@@ -85,7 +113,7 @@ export function danceVideoQuery(song: Pick<DanceSong, 'songTitle' | 'artist'>): 
 export function danceSoloQuery(song: Pick<DanceSong, 'songTitle' | 'artist'>): string | null {
   const title = song.songTitle.trim();
   if (tokenize(title).join('').length < 2) return null;
-  return [song.artist.trim(), title, 'dance cover 안무 커버'].filter(Boolean).join(' ').slice(0, 200);
+  return [song.artist.trim(), title, '1인안무 dance cover'].filter(Boolean).join(' ').slice(0, 200);
 }
 
 /** D-139 — the provider query for a song's own music video, or null when the song has no usable name. */
@@ -173,7 +201,8 @@ export function pickDanceVideos(
   }
   // D-109: fixed-camera videos first, moving cameras last; the provider's order within each.
   return picked
-    .map((video, index) => ({ video, index, rank: cameraRank(video.title) }))
+    // D-142: in the search for one dancer, those whose title says so come before all others.
+    .map((video, index) => ({ video, index, rank: context.solo && soloTitle(video.title) ? -1 : cameraRank(video.title) }))
     .sort((a, b) => a.rank - b.rank || a.index - b.index)
     .slice(0, max)
     .map(({ video }) => video);

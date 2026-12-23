@@ -662,6 +662,17 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE dance_find_songs ADD COLUMN IF NOT EXISTS mv_looked_at timestamptz;
     `,
   },
+  {
+    // D-142: a reason in the operator's own words, the second search for one dancer, and the
+    // shorts a channel brought without a song (nothing is deleted: they are marked as left out).
+    id: '036_dance_find_notes',
+    sql: `
+      ALTER TABLE dance_finds ADD COLUMN IF NOT EXISTS note text NOT NULL DEFAULT '';
+      ALTER TABLE dance_find_songs ADD COLUMN IF NOT EXISTS solo_looked_at timestamptz;
+      UPDATE dance_inbox SET status = 'skipped', reason = 'partial'
+       WHERE status = 'no_song' AND source = 'channel' AND title ~* '#shorts|쇼츠|챌린지|challenge|틱톡|릴스|앵글';
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

@@ -180,6 +180,7 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
         verdict: z.enum(['', 'use', 'drop']).optional(),
         byProgram: z.boolean().optional(),
         reasons: z.array(z.enum(FIND_REASONS)).max(FIND_REASONS.length).optional(),
+        note: z.string().max(200).optional(),
         solo: z.boolean().nullable().optional(),
         look: z.enum(FIND_LOOKS).optional(),
         checks: z.unknown().optional(),

@@ -17,19 +17,31 @@ import { youtubeUrl } from './dance/VideoBox';
 
 type Message = { tone: 'info' | 'success' | 'warning' | 'danger'; text: string };
 type Kind = DanceFind['kind'];
-type Change = Partial<Pick<DanceFind, 'offsetSec' | 'sound' | 'verdict' | 'byProgram' | 'reasons' | 'solo' | 'look' | 'checks'>>;
+type Change = Partial<Pick<DanceFind, 'offsetSec' | 'sound' | 'verdict' | 'byProgram' | 'reasons' | 'note' | 'solo' | 'look' | 'checks'>>;
 interface Task {
   song: FindSong;
   find: DanceFind;
 }
 
 const REASONS: Record<FindReason, [string, string]> = {
+  same: ['동일 영상', 'Same video twice'],
   short: ['1절만·쇼츠', 'First verse or a short'],
   not_dance: ['안무 영상이 아님', 'Not a dance'],
   other_song: ['다른 노래', 'Another song'],
   drifts: ['시작을 맞춰도 중간에 어긋남', 'Drifts apart later'],
   picture: ['화면이 보기 나쁨', 'Poor picture'],
+  other: ['기타', 'Other'],
 };
+
+/** Why a video is in the folded list. */
+const whyApart = (find: DanceFind): [string, string] =>
+  find.duplicate
+    ? ['같은 영상이 이미 있음', 'The same video is on the list']
+    : find.partial
+      ? ['쇼츠·1절·앵글', 'A short, one verse or an angle']
+      : find.look === 'no_dancer'
+        ? ['춤추는 사람이 안 보임', 'Nobody dancing in it']
+        : ['길이가 맞지 않습니다', 'The length does not fit'];
 
 const ADVICE: Record<FindAdvice, { tone: 'success' | 'warning' | 'danger'; ko: string; en: string }> = {
   good: { tone: 'success', ko: '혼자 추고 잘 보임', en: 'One person, clearly seen' },
@@ -86,6 +98,7 @@ export function DanceMatchSection() {
   const [matches, setMatches] = useState<SongMatch[] | null>(null);
   const [links, setLinks] = useState('');
   const [dropping, setDropping] = useState(false);
+  const [note, setNote] = useState('');
   /** What the program does on its own now ('' when nothing), in words. */
   const [running, setRunning] = useState<{ kind: 'find' | 'sound' | 'look'; text: string } | null>(null);
   const on = useRef(false);
@@ -405,6 +418,8 @@ export function DanceMatchSection() {
       <Badge tone="success">{item.byProgram ? tx('자동 O', 'Auto O') : tx('O 손님에게 보임', 'O Shown')}</Badge>
     ) : item.verdict === 'drop' ? (
       <Badge tone="danger">{tx('X 제외', 'X Out')}</Badge>
+    ) : isUnfit(item) ? (
+      <Badge tone="neutral">{tx(...whyApart(item))}</Badge>
     ) : item.sound === 'sure' ? (
       <Badge tone="primary">{tx('소리 맞음', 'Sound matches')}</Badge>
     ) : item.sound === 'drift' ? (
@@ -439,7 +454,7 @@ export function DanceMatchSection() {
         <span className="flex flex-wrap items-center gap-1">
           {badge(item)}
           <span className="text-muted">{minutes(item.durationSec)}</span>
-          {item.solo ? <Badge tone="primary">{tx('댄스모션', 'Motion')}</Badge> : null}
+          {item.solo ? <Badge tone="primary">{tx('댄스모션', 'Motion')}</Badge> : item.kind === 'dance' && item.look === null && item.single ? <Badge tone="primary">{tx('제목에 1인', 'Solo by title')}</Badge> : null}
           {item.mirrored ? <Badge tone="neutral">{tx('거울', 'Mirror')}</Badge> : null}
         </span>
       </button>
@@ -571,7 +586,15 @@ export function DanceMatchSection() {
           {song ? (
             <ul className="flex items-stretch gap-2 overflow-x-auto pb-1" aria-label={tx('이 노래의 영상', 'Videos of this song')} data-testid="match-videos">
               {finds.map(card)}
-              {finds.length === 0 ? <li className="p-2 text-sm text-muted">{tx('길이가 맞는 영상이 아직 없습니다. 아래 칸에 링크를 붙여 넣을 수 있습니다.', 'No video of the right length yet. Paste links below.')}</li> : null}
+              {finds.length === 0 ? (
+                <li className="p-2 text-sm text-muted" data-testid="match-none">
+                  {kind === 'dance'
+                    ? tx('길이가 맞는 영상이 아직 없습니다. 아래 칸에 링크를 붙여 넣을 수 있습니다.', 'No video of the right length yet. Paste links below.')
+                    : song.mvLooked
+                      ? tx('이 노래의 공식 뮤직비디오를 찾지 못했습니다. 아래 칸에 링크를 붙여 넣을 수 있습니다.', 'No official music video was found. Paste a link below.')
+                      : tx('아직 찾지 않았습니다. 아래 "이 노래 다시 찾기"를 누르면 바로 찾습니다. 자동으로는 하루에 12곡씩 찾습니다.', 'Not looked for yet. Press "Look again for this song" below; by itself 12 songs a day are looked for.')}
+                </li>
+              ) : null}
             </ul>
           ) : null}
 
@@ -599,11 +622,23 @@ export function DanceMatchSection() {
               {dropping ? (
                 <div className={cn(box, 'flex flex-wrap items-center gap-2')} data-testid="match-reasons">
                   <span className="text-sm font-bold">{tx('이유를 누르면 제외됩니다', 'Press the reason to leave it out')}</span>
-                  {FIND_REASONS.map((reason) => (
-                    <Button key={reason} size="sm" variant="secondary" disabled={locked} onClick={() => void decide(find, { verdict: 'drop', reasons: [reason] })} data-testid={`match-reason-${reason}`}>
+                  {FIND_REASONS.filter((reason) => reason !== 'other').map((reason) => (
+                    <Button key={reason} size="sm" variant="secondary" disabled={locked} onClick={() => void decide(find, { verdict: 'drop', reasons: [reason], note: '' })} data-testid={`match-reason-${reason}`}>
                       {tx(...REASONS[reason])}
                     </Button>
                   ))}
+                  <form
+                    className="flex min-w-64 flex-1 gap-2"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      if (note.trim()) void decide(find, { verdict: 'drop', reasons: ['other'], note: note.trim() }).then(() => setNote(''));
+                    }}
+                  >
+                    <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={200} placeholder={tx('기타: 이유를 직접 쓰세요', 'Other: write the reason')} aria-label={tx('제외 이유 직접 쓰기', 'Reason in your own words')} className={input} data-testid="match-reason-note" />
+                    <Button type="submit" size="sm" variant="secondary" disabled={locked || !note.trim()} data-testid="match-reason-other">
+                      {tx('이 이유로 제외', 'Leave out')}
+                    </Button>
+                  </form>
                 </div>
               ) : null}
               <div className={cn(box, 'flex py-2 flex-wrap items-center gap-2')} role="group" aria-label={tx('영상 시작 시간', 'Start of the video')}>
@@ -627,8 +662,8 @@ export function DanceMatchSection() {
               </div>
               <p className="flex flex-wrap items-center gap-x-3 text-sm text-muted">
                 <span data-testid="match-length">{tx(`길이: 노래방 ${minutes(song.durationSec)} · 이 영상 ${minutes(find.durationSec)}`, `Length: karaoke ${minutes(song.durationSec)} · this video ${minutes(find.durationSec)}`)}</span>
-                {isUnfit(find) ? <b className="text-warning">{tx('길이가 맞지 않습니다', 'The length does not fit')}</b> : null}
-                {find.reasons.length > 0 ? <span>{find.reasons.map((reason) => tx(...REASONS[reason])).join(', ')}</span> : null}
+                {isUnfit(find) ? <b className="text-warning">{tx(...whyApart(find))}</b> : null}
+                {find.reasons.length > 0 ? <span>{find.reasons.map((reason) => (reason === 'other' && find.note ? find.note : tx(...REASONS[reason]))).join(', ')}</span> : null}
                 <a href={youtubeUrl(find.danceVideoId)} target="_blank" rel="noopener noreferrer" className="gk-focusable underline">
                   {tx('유튜브에서 보기', 'Open on YouTube')}
                 </a>
@@ -682,7 +717,7 @@ export function DanceMatchSection() {
               </div>
               {unfit.length > 0 ? (
                 <details data-testid="match-unfit" data-count={unfit.length}>
-                  <summary className="gk-focusable cursor-pointer text-sm text-muted">{tx(`자동으로 뺀 영상 ${unfit.length}개 (쇼츠·1절·앵글·길이 안 맞음·사람 없음)`, `${unfit.length} set apart (shorts, first verse, angles, length, nobody in it)`)}</summary>
+                  <summary className="gk-focusable cursor-pointer text-sm text-muted">{tx(`자동으로 뺀 영상 ${unfit.length}개 (같은 영상·쇼츠·1절·앵글·길이 안 맞음·사람 없음)`, `${unfit.length} set apart (same video, shorts, first verse, angles, length, nobody in it)`)}</summary>
                   <ul className="flex gap-2 overflow-x-auto pt-2">{unfit.map(card)}</ul>
                 </details>
               ) : null}

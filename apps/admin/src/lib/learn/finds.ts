@@ -13,12 +13,17 @@ export interface DanceFind {
   group: boolean;
   /** D-141: shorts, one verse, an angle... by its title. */
   partial: boolean;
+  /** D-142: another upload of a video that is on the list. */
+  duplicate: boolean;
+  /** D-142: the title says that one person dances. */
+  single: boolean;
   offsetSec: number;
   sound: '' | 'sure' | 'guess' | 'drift' | 'none';
   verdict: FindVerdict;
   /** D-139: confirmed by the program. */
   byProgram: boolean;
   reasons: FindReason[];
+  note: string;
   /** D-139: true — sent to the dance motion review (one person dances). */
   solo: boolean | null;
   look: FindLook | null;
@@ -28,6 +33,7 @@ export interface FindSong {
   songVideoId: string;
   title: string;
   durationSec: number | null;
+  mvLooked: boolean;
   finds: DanceFind[];
 }
 export interface FindIntake {
@@ -42,12 +48,14 @@ export interface FindAutoStep extends FindIntake {
 }
 
 /** Too short or too long to be played beside the song, a piece or an angle by its title, or nobody seen in it, and not chosen all the same. */
-export const isUnfit = (find: DanceFind): boolean => find.verdict !== 'use' && (find.fit === 'short' || find.fit === 'long' || find.partial || (find.kind === 'dance' && find.look === 'no_dancer'));
+export const isUnfit = (find: DanceFind): boolean => find.verdict !== 'use' && (find.fit === 'short' || find.fit === 'long' || find.partial || find.duplicate || (find.kind === 'dance' && find.look === 'no_dancer'));
 /** Waiting for the operator. */
 export const isOpen = (find: DanceFind): boolean => find.verdict === '' && !isUnfit(find);
-/** Most promising first: shown to visitors, sound matched, waiting, left out. */
+/** D-142: one person dancing, as seen or sent on by a person; next, as the title says. */
+const alone = (find: DanceFind): number => (find.solo === true || (find.solo === null && oneDancer(find.look, find.checks)) ? 0 : find.look === null && find.single ? 1 : 2);
+/** One person first, then the most promising: shown to visitors, sound matched, waiting, left out. */
 const rank = (find: DanceFind): number => (find.verdict === 'use' ? 0 : find.verdict === 'drop' ? 4 : find.sound === 'sure' ? 1 : find.sound === 'none' || find.sound === 'drift' ? 3 : 2);
-export const inOrder = (finds: readonly DanceFind[]): DanceFind[] => finds.filter((find) => !isUnfit(find)).sort((a, b) => rank(a) - rank(b));
+export const inOrder = (finds: readonly DanceFind[]): DanceFind[] => finds.filter((find) => !isUnfit(find)).sort((a, b) => Number(a.verdict === 'drop') - Number(b.verdict === 'drop') || alone(a) - alone(b) || rank(a) - rank(b));
 
 /** The next video of the song to decide on; null when none is left. */
 export const nextOpen = (finds: readonly DanceFind[], after: string): string | null => inOrder(finds).find((find) => isOpen(find) && find.danceVideoId !== after)?.danceVideoId ?? null;
@@ -64,8 +72,8 @@ export const AUTO_PLAN = { solo: 2, other: 2, mv: 1, misses: 2, looks: 6 } as co
 type Sort = 'solo' | 'other' | 'mv';
 const SORTS: readonly Sort[] = ['solo', 'other', 'mv'];
 const sortOf = (find: DanceFind): Sort => (find.kind === 'mv' ? 'mv' : oneDancer(find.look, find.checks) ? 'solo' : 'other');
-/** Mirrored videos come last: mostly the same dance again. */
-const plainFirst = (finds: DanceFind[]): DanceFind[] => finds.sort((a, b) => Number(a.mirrored) - Number(b.mirrored));
+/** One person by the title first; mirrored videos last: mostly the same dance again. */
+const plainFirst = (finds: DanceFind[]): DanceFind[] => finds.sort((a, b) => Number(b.single) - Number(a.single) || Number(a.mirrored) - Number(b.mirrored));
 
 /** The next dance of the song to look at for one dancer; null when enough is known. A group by its title is not looked at. */
 export function nextToLook(song: FindSong): DanceFind | null {

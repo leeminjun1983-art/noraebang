@@ -114,7 +114,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const Section = section.component;
   // Sections with a parent are tabs on the parent's page; the side menu marks the parent.
   const menuId = section.parent ?? section.id;
-  const family = SECTIONS.filter((item) => item.id === menuId || item.parent === menuId);
+  const family = SECTIONS.filter((item) => item.id === menuId || (item.parent === menuId && (!item.hidden || item === section)));
   const groups = (['service', 'content', 'operations'] as const).map((group) => ({ group, items: SECTIONS.filter((item) => item.group === group && !item.parent) })).filter((entry) => entry.items.length > 0);
 
   // The same link list is rendered twice (phone tab row / desktop sidebar); only one is visible.

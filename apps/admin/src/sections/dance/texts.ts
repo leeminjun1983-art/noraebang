@@ -106,6 +106,7 @@ export const inboxSkipText = (tx: Tx, reason: string): string => {
     live: ['라이브 방송', 'Live stream'],
     not_embeddable: ['다른 사이트에서 재생 금지', 'Not playable outside YouTube'],
     group: ['여러 명(팀·단체 커버)', 'Several dancers (team, group cover)'],
+    partial: ['쇼츠·1절·앵글', 'A short, one verse or an angle'],
     moving_camera: ['무대·뮤직비디오·교차편집', 'Stage, music video or stage mix'],
     not_dance: ['안무 영상이 아님(채널의 다른 영상)', "Not a dance video (the channel's other uploads)"],
     operator: ['운영자가 뺌', 'Left out by the operator'],

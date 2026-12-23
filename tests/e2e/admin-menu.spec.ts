@@ -22,9 +22,12 @@ test.describe('side menu: karaoke videos, dance videos, dance motion', () => {
     await expect(page.getByTestId('admin-section-lyrics')).toBeVisible();
 
     await page.getByTestId('admin-nav-dance-videos').click();
-    await expect(page.getByTestId('admin-sub').getByRole('link')).toHaveText(['노래와 짝짓기', '채널·링크로 모은 영상']);
+    // D-142: the collected videos are in no menu any more; the earlier screen links to them.
     await expect(page.getByTestId('dance-match')).toBeVisible();
-    await page.getByTestId('admin-sub-dance-inbox').click();
+    await expect(page.getByTestId('admin-sub-dance-inbox')).toHaveCount(0);
+    await page.getByTestId('admin-nav-dance').click();
+    await page.getByTestId('admin-sub-dance-learn').click();
+    await page.getByTestId('dance-inbox-link').click();
     await expect(page.getByTestId('dance-tabs').getByRole('tab')).toHaveText([/① 곡 확인/, /② 곡 찾은 영상/, /③ 자동으로 거른 영상/, /등록한 채널/]);
     await expect(page.getByTestId('learn-auto-start')).toHaveCount(0);
     await page.getByTestId('admin-nav-dance').click();

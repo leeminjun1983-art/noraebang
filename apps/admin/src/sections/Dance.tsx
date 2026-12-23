@@ -640,6 +640,11 @@ export function DanceSection({ sectionId }: { sectionId: string }) {
           )}
         />
       )}
+      {videos ? null : (
+        <a href="#/dance-inbox" className="gk-focusable self-start text-sm text-muted underline" data-testid="dance-inbox-link">
+          {tx('등록한 채널과 모은 영상 보기 (보관)', 'Registered channels and collected videos (kept)')}
+        </a>
+      )}
       <DanceLearn part={videos ? 'videos' : 'motion'} settings={settings} />
     </div>
   );

@@ -1,4 +1,4 @@
-import { danceInboxSkip, danceTitleWords, mirroredTitle, parseSongInfo, scoreSongMatch, tokenize, type NameAliases, type RawVideo } from '@gk/search';
+import { danceInboxSkip, danceTitleWords, mirroredTitle, parseSongInfo, partialTitle, scoreSongMatch, tokenize, type NameAliases, type RawVideo } from '@gk/search';
 import { AppError, isVideoId, type Video } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { LearnedLibrary, SongMatch } from './dance-learned';
@@ -198,7 +198,7 @@ export class DanceInboxService {
     // so does what the operator took off the lists for good (D-122).
     await this.db.query("DELETE FROM learn_attempts WHERE dance_video_id = ANY($1::text[]) AND reason <> 'excluded'", [wanted]);
     // D-127: the group, stage and length rules were taken away: what they left out is read again.
-    await this.db.query("DELETE FROM dance_inbox WHERE dance_video_id = ANY($1::text[]) AND status = 'skipped' AND reason IN ('group', 'moving_camera', 'too_long', 'not_dance', 'mirrored')", [wanted]);
+    await this.db.query("DELETE FROM dance_inbox WHERE dance_video_id = ANY($1::text[]) AND status = 'skipped' AND reason IN ('group', 'moving_camera', 'too_long', 'not_dance', 'mirrored', 'partial')", [wanted]);
     await this.db.query("UPDATE dance_inbox SET status = CASE WHEN song_video_id <> '' THEN 'ready' ELSE 'no_song' END, reason = '' WHERE dance_video_id = ANY($1::text[]) AND status = 'skipped' AND reason = 'operator'", [wanted]);
     const known = await this.knownIds(wanted);
     const fresh = wanted.filter((id) => !known.has(id));
@@ -555,7 +555,8 @@ export class DanceInboxService {
     const ids = videos.map((video) => video.videoId);
     const known = new Set((ids.length > 0 ? await this.db.query<{ id: string }>('SELECT dance_video_id AS id FROM dance_inbox WHERE dance_video_id = ANY($1::text[])', [ids]) : []).map((row) => row.id));
     for (const video of videos) {
-      const skip: string | null = danceInboxSkip(video);
+      // D-142: what a channel uploads is not chosen one by one: its shorts and angles are left out.
+      const skip: string | null = danceInboxSkip(video) ?? (source === 'channel' && partialTitle(video.title) ? 'partial' : null);
       // A video already in the inbox is not searched again here (rematch does, once a week at most).
       const match = skip || known.has(video.videoId) ? { song: null, searched: false, miss: '', searches: 0, detail: '', label: '' } : await this.matchSong(video.title, aliases, budget);
       const song = match.song;
