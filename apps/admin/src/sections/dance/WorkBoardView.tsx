@@ -22,6 +22,7 @@ export const HELD: Record<WorkItem['reason'], [string, string]> = {
   no_dance: ['맞는 안무 영상을 찾지 못했습니다. 링크를 넣으면 다시 시작합니다.', 'No fitting dance video was found. Paste a link to start again.'],
   no_solo: ['1인 안무 영상을 찾지 못했습니다. 링크를 넣으면 다시 시작합니다.', 'No dance of one person was found. Paste a link to start again.'],
   check: ['1인 안무 영상의 시간을 직접 확인해 주세요. "영상 확인"에서 O를 누르면 넘어갑니다.', 'Check the timing of the solo dance yourself: press O under "Videos".'],
+  timing: ['안무 영상은 찾았지만 노래방 영상과 시간이 맞는지 확실하지 않습니다. "영상 확인"에서 "둘 다 소리 듣기"로 들어 보고 O나 X를 눌러 주세요.', 'Dances were found, but their timing is not sure. Under "Videos" press "Hear both", then O or X.'],
   operator: ['직접 미뤄 둔 곡입니다.', 'Put off by you.'],
 };
 const PRIORITY: Record<1 | 2 | 3, [string, string]> = { 1: ['1순위 링크', 'First: link'], 2: ['곡 목록', 'Song list'], 3: ['후순위 채널', 'Last: channel'] };

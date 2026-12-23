@@ -22,11 +22,17 @@ const COVER = /cover\s*dance|dance\s*cover|커버\s*댄스|댄스\s*커버|안�
 const PARTIAL =
   /쇼츠|숏츠|숏폼|\bshorts?\b(?!\s*hair)|틱톡|tik\s*tok|릴스|\breels\b|챌린지|challenge|(?<!\d)1\s*절|(?:1st|first)\s*verse|후렴|\bchorus\b|하이라이트|highlight|\bangles?\b|앵글|세로\s*(?:캠|영상|ver)|vertical|페이스\s*캠|face\s*cam|교차\s*편집|stage\s*mix|파트\s*(?:별|스위치|체인지)|part\s*switch/gi;
 
+/** D-145: another arrangement of the song ("7080 버전", sped up, acoustic...): a dance to it does not fit the song's moves. A music video of it is fine (the operator), as long as it runs with the song. */
+const ARRANGED =
+  /(?:\d0){1,2}\s*(?:년대|s|'s)?\s*(?:버전|ver(?:sion)?\b|스타일|감성)|레트로\s*(?:버전|ver)|(?:retro|acoustic|piano|band|rock|jazz|orchestra(?:l)?|city\s*pop|disco|ballad|trot)\s*ver|(?:어쿠스틱|피아노|밴드|락|록|재즈|오케스트라|시티팝|디스코|발라드|트로트|국악|동요)\s*(?:버전|ver)|sped\s*up|speed\s*up|slowed|nightcore|배속|편곡|리믹스|\bremix\b|mash\s*up|매쉬업|(?<![a-z])ai\s*(?:커버|버전|cover|ver)/gi;
+const ARRANGED_ONCE = new RegExp(ARRANGED.source, 'i');
+
 /** D-141: the title tells a piece or an angle only. A word that is in the song's own name does not count. */
-export function partialTitle(title: string, song = ''): boolean {
+export function partialTitle(title: string, song = '', kind: 'dance' | 'mv' = 'dance'): boolean {
   const flat = (text: string) => text.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
   const own = flat(song);
-  return (title.normalize('NFKC').match(PARTIAL) ?? []).some((word) => !own.includes(flat(word)));
+  const text = title.normalize('NFKC');
+  return [...(text.match(PARTIAL) ?? []), ...(kind === 'dance' ? (text.match(ARRANGED) ?? []) : [])].some((word) => !own.includes(flat(word)));
 }
 
 /** D-142: the title says that one person dances ("1인 안무", "solo ver."). The quick look still checks it. */
@@ -153,6 +159,8 @@ export function pickMusicVideos(videos: readonly RawVideo[], song: DanceSong, co
       seen.add(video.videoId);
       return true;
     })
+    // The song as released first, another arrangement of it after that.
+    .sort((a, b) => Number(ARRANGED_ONCE.test(a.title.normalize('NFKC'))) - Number(ARRANGED_ONCE.test(b.title.normalize('NFKC'))))
     .slice(0, MUSIC_VIDEOS);
 }
 

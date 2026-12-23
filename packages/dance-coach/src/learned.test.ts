@@ -236,6 +236,28 @@ describe('M12 learning choreography from a dance video [F-M12-15]', () => {
   });
 });
 
+describe('hands on the hips (D-146) [F-M12-15]', () => {
+  // A dancer from the front, hands on the hips: [x, y] in the picture, 16:9.
+  const AT: Partial<Record<keyof typeof LM, [number, number]>> = {
+    nose: [0.5, 0.33], shoulderL: [0.54, 0.42], shoulderR: [0.46, 0.42], elbowL: [0.57, 0.48], elbowR: [0.43, 0.48], wristL: [0.53, 0.535], wristR: [0.47, 0.535],
+    hipL: [0.53, 0.585], hipR: [0.47, 0.585], kneeL: [0.545, 0.73], kneeR: [0.455, 0.73], ankleL: [0.56, 0.885], ankleR: [0.44, 0.885],
+  };
+  const picture = (wrists: number): Landmark[] => {
+    const points: Landmark[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 0 }));
+    for (const [name, at] of Object.entries(AT)) points[LM[name as keyof typeof LM]] = { x: at[0], y: at[1], z: 0, visibility: name.startsWith('wrist') ? wrists : 0.95 };
+    return points;
+  };
+  /** How far each wrist is outside its elbow (negative: toward the body). */
+  const outward = (wrists: number): number[] => {
+    const { joints } = solvePose(fitPose(picture(wrists), { aspect: 16 / 9, continuous: true })!);
+    return [joints.wristL[0] - joints.elbowL[0], joints.elbowR[0] - joints.wristR[0]];
+  };
+  it('a wrist seen unsurely still brings the forearm in to the hip; one hardly seen at all is not believed', () => {
+    for (const wrists of [0.95, 0.45, 0.3]) for (const side of outward(wrists)) expect(side, String(wrists)).toBeLessThan(-0.05);
+    for (const side of outward(0.2)) expect(side).toBeGreaterThan(0);
+  });
+});
+
 describe('M12 learning steadily from a real video (D-105) [F-M12-18]', () => {
   // At 10 frames a second (still read, D-123): the frame numbers below are tenths of a second.
   const dance = (frames: Array<Pose | null>): LearnedDance => ({ version: 1, fps: 10, startSec: 0, sourceVideoId: 'abcdefghijk', frames });

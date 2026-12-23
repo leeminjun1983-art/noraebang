@@ -151,7 +151,7 @@ export class DanceFindsService {
     const bySong = new Map<string, DanceFind[]>();
     const names = new Map(songs.map((song) => [song.song_video_id, song.title]));
     for (const row of rows) {
-      const partial = partialTitle(row.title, names.get(row.song_video_id));
+      const partial = partialTitle(row.title, names.get(row.song_video_id), row.kind === 'mv' ? 'mv' : 'dance');
       // What the program let in before it knew these words is taken back; a person's O stays.
       const undone = partial && row.by_program;
       const find: DanceFind = {
@@ -425,7 +425,7 @@ export class DanceFindsService {
         continue;
       }
       intake.added += 1;
-      if (fit === 'short' || fit === 'long' || partialTitle(video.title, song)) intake.unfit += 1;
+      if (fit === 'short' || fit === 'long' || partialTitle(video.title, song, kind)) intake.unfit += 1;
     }
     return intake;
   }
@@ -472,7 +472,7 @@ export class DanceFindsService {
     rows.sort((a, b) => Number(a.position) - Number(b.position));
     // Dances first, then music videos; of each kind, those of this very karaoke video if there are any.
     const chosen = FIND_KINDS.flatMap((kind) => {
-      const ofKind = rows.filter((row) => row.kind === kind && !(row.by_program && partialTitle(row.title, row.song)));
+      const ofKind = rows.filter((row) => row.kind === kind && !(row.by_program && partialTitle(row.title, row.song, kind)));
       // D-142: one person dancing first; of the same video uploaded twice, one.
       ofKind.sort((a, b) => Number(b.solo === true) - Number(a.solo === true) || Number(a.by_program) - Number(b.by_program));
       const once = ofKind.filter((row, i) => kind === 'mv' || !row.by_program || !ofKind.slice(0, i).some((other) => other.own === row.own && sameUpload({ title: other.title, durationSec: other.duration_sec }, { title: row.title, durationSec: row.duration_sec })));

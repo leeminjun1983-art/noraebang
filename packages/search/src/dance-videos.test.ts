@@ -203,6 +203,7 @@ describe('the music video of a song (D-139)', () => {
     expect(musicVideoQuery({ songTitle: '', artist: 'Neon Comet' })).toBeNull();
     const picked = pickMusicVideos(
       [
+        video('retro000001', 'Neon Comet - Starlit Steps (7080 버전) [MV]'),
         video('mv000000001', "Neon Comet 'Starlit Steps' M/V"),
         video('mvlabel0001', '[MV] Starlit Steps', { channelTitle: 'Neon Comet Official' }),
         video('teaser00001', 'Neon Comet - Starlit Steps MV Teaser'),
@@ -218,7 +219,7 @@ describe('the music video of a song (D-139)', () => {
       song,
       { karaokeVideoId: 'karaoke0009', excluded: () => false },
     );
-    expect(picked.map((item) => item.videoId)).toEqual(['mv000000001', 'mvlabel0001']);
+    expect(picked.map((item) => item.videoId)).toEqual(['mv000000001', 'mvlabel0001', 'retro000001']);
   });
 });
 
@@ -226,6 +227,9 @@ describe('a piece or an angle by its title (D-141)', () => {
   it('[F-M12-47] shorts, one verse, angles and the like are told, whole dances are not, and the song name does not count', () => {
     for (const title of ['Starlit Steps 1인안무 쇼츠', 'Starlit Steps 안무 1절', 'Starlit Steps 안무 1 절 거울모드', 'Starlit Steps 커버댄스 #shorts', 'Starlit Steps dance challenge', 'Starlit Steps 안무 앵글 ver.', 'Starlit Steps dance (Side Angle)', 'Starlit Steps 안무 세로 캠', 'Starlit Steps 하이라이트 안무', 'Starlit Steps 틱톡 안무', 'Starlit Steps dance first verse', 'Starlit Steps 교차편집 안무']) expect(partialTitle(title), title).toBe(true);
     for (const title of ['Starlit Steps 1인안무', 'Starlit Steps 안무 full ver.', 'Starlit Steps Dance Practice (Fix ver.)', 'Starlit Steps 안무 거울모드', 'Triangle Dance Practice', 'Angela - Starlit Steps dance', 'Starlit Steps 안무 11절기']) expect(partialTitle(title), title).toBe(false);
+    for (const title of ['아일릿 (ILLIT) - 체포하겠어 (7080 버전) [MV]', 'Starlit Steps 80년대 버전', 'Starlit Steps sped up dance', 'Starlit Steps (Acoustic Ver.) MV', 'Starlit Steps AI 커버', 'Starlit Steps remix 안무']) expect(partialTitle(title), title).toBe(true);
+    expect(partialTitle('아일릿 (ILLIT) - 체포하겠어 (7080 버전) [MV]', '', 'mv')).toBe(false);
+    for (const title of ['Starlit Steps 안무 1080p', 'Starlit Steps Dance Practice (Moving Ver.)', 'Starlit Steps MV 2080 만뷰', 'Starlit Steps 4K 60fps 안무']) expect(partialTitle(title), title).toBe(false);
     expect(partialTitle('Neon Comet - Challenge Dance Practice', 'Challenge - Neon Comet (Karaoke)')).toBe(false);
     expect(partialTitle('Neon Comet - Challenge 안무 쇼츠', 'Challenge - Neon Comet')).toBe(true);
   });

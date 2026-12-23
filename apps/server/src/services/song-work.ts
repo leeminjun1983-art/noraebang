@@ -13,7 +13,7 @@ export type WorkPriority = 1 | 2 | 3;
  */
 export const WORK_STATUSES = ['waiting', 'doing', 'motion', 'held'] as const;
 export type WorkStatus = (typeof WORK_STATUSES)[number];
-export type WorkReason = '' | 'pick_song' | 'no_karaoke' | 'no_dance' | 'no_solo' | 'check' | 'operator';
+export type WorkReason = '' | 'pick_song' | 'no_karaoke' | 'no_dance' | 'no_solo' | 'check' | 'timing' | 'operator';
 export interface WorkItem {
   id: number;
   songVideoId: string;
@@ -295,7 +295,14 @@ export class SongWorkService {
     ))[0]!;
     if (Number(count.solo) > 0) await this.set(id, 'motion');
     // One person dances, but its start could not be told by the sound: a person has a look.
-    else await this.set(id, 'held', Number(count.unsure) > 0 ? 'check' : Number(count.shown) > 0 ? 'no_solo' : 'no_dance');
+    else if (Number(count.unsure) > 0) await this.set(id, 'held', 'check');
+    else if (Number(count.shown) > 0) await this.set(id, 'held', 'no_solo');
+    else {
+      // D-145: there are dances, only none whose start is sure: not the same as nothing found.
+      const finds = (await this.finds.list()).find((song) => song.songVideoId === item.songVideoId)?.finds ?? [];
+      const open = finds.some((find) => find.kind === 'dance' && find.verdict === '' && !find.partial && !find.duplicate && find.fit !== 'short' && find.fit !== 'long' && find.look !== 'no_dancer');
+      await this.set(id, 'held', open ? 'timing' : 'no_dance');
+    }
     return this.item(id);
   }
 

@@ -126,12 +126,24 @@ const dist = (a: Vec3, b: Vec3): number => Math.hypot(a[0] - b[0], a[1] - b[1], 
 /** The observed points in the space of the rig (y up, the dancer's left at +x, toward the camera at +z), scaled to the rig's torso. */
 interface Observed {
   points: Partial<Record<FitPoint, Vec3>>;
+  /** D-146: points seen unsurely (GUESS_VISIBLE to VISIBLE) and how much they count; the others count in full. */
+  unsure: Partial<Record<FitPoint, number>>;
 }
 
+/**
+ * D-146 — a wrist behind the hip (hands on the hips) is read less surely than VISIBLE, but the
+ * estimator still places it about right. It was thrown away, so the forearm stayed as in the pose
+ * before (or the stance at the start) and pointed outward. Elbows, wrists, knees and ankles read at
+ * least this surely, inside the picture, now count for as much as they were seen. Under it (and
+ * where the second reading disagrees, SECOND_UNSURE_VISIBILITY) they are left out as before.
+ */
+const GUESS_VISIBLE = 0.25;
+const GUESSED: ReadonlySet<FitPoint> = new Set<FitPoint>(['elbowL', 'elbowR', 'wristL', 'wristR', 'kneeL', 'kneeR', 'ankleL', 'ankleR']);
+
 function observe(landmarks: readonly Landmark[], aspect: number): Observed | null {
-  const at = (index: number): Vec3 | null => {
+  const at = (index: number, least = VISIBLE): Vec3 | null => {
     const p = landmarks[index];
-    if (!p || p.visibility < VISIBLE) return null;
+    if (!p || p.visibility < least) return null;
     return [(p.x - 0.5) * aspect, -p.y, -p.z * aspect];
   };
   const hipL = at(LM.hipL);
@@ -147,9 +159,14 @@ function observe(landmarks: readonly Landmark[], aspect: number): Observed | nul
   const k = rigTorsoLength() / torso;
   const scaled = (p: Vec3): Vec3 => [(p[0] - hips[0]) * k, (p[1] - hips[1]) * k, (p[2] - hips[2]) * k];
   const points: Partial<Record<FitPoint, Vec3>> = { hips: [0, 0, 0], chest: scaled(chest) };
+  const unsure: Partial<Record<FitPoint, number>> = {};
   for (const [index, joint] of FIT_POINTS) {
-    const p = at(index);
-    if (p) points[joint] = scaled(p);
+    const sure = at(index);
+    const raw = landmarks[index];
+    const p = sure ?? (GUESSED.has(joint) && raw && raw.x >= 0 && raw.x <= 1 && raw.y >= 0 && raw.y <= 1 ? at(index, GUESS_VISIBLE) : null);
+    if (!p) continue;
+    points[joint] = scaled(p);
+    if (!sure) unsure[joint] = raw!.visibility;
   }
   for (const [index, point] of HEEL_POINTS) {
     const p = at(index);
@@ -161,7 +178,7 @@ function observe(landmarks: readonly Landmark[], aspect: number): Observed | nul
     const b = at(pinky);
     if (a && b) points[joint] = scaled(mid(a, b));
   }
-  return { points };
+  return { points, unsure };
 }
 
 let rigTorsoCache = 0;
@@ -211,7 +228,7 @@ function errorOf(pose: Pose, observed: Observed, start: Pose, bones: typeof BONE
     const dx = (rb[0] - ra[0]) / full - ox / oUnit;
     const dy = (rb[1] - ra[1]) / full - oy / oUnit;
     const dz = (rb[2] - ra[2]) / full - (ob[2] - oa[2]) / oUnit;
-    error += weight * (dx * dx + dy * dy + DEPTH_WEIGHT * dz * dz);
+    error += weight * Math.min(observed.unsure[from] ?? 1, observed.unsure[to] ?? 1) * (dx * dx + dy * dy + DEPTH_WEIGHT * dz * dz);
   }
   let stay = 0;
   for (const dof of FIT_DOFS) {

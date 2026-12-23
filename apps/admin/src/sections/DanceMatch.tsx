@@ -42,7 +42,7 @@ const whyApart = (find: DanceFind): [string, string] =>
   find.duplicate
     ? ['같은 영상이 이미 있음', 'The same video is on the list']
     : find.partial
-      ? ['쇼츠·1절·앵글', 'A short, one verse or an angle']
+      ? ['쇼츠·1절·앵글·다른 버전', 'A short, one verse, an angle or another version']
       : find.look === 'no_dancer'
         ? ['춤추는 사람이 안 보임', 'Nobody dancing in it']
         : ['길이가 맞지 않습니다', 'The length does not fit'];
@@ -211,7 +211,7 @@ export function DanceMatchSection() {
 
   const took = (intake: FindIntake, nothing: string) => {
     const parts = [intake.added > 0 ? tx(`영상 ${intake.added}개를 찾았습니다`, `${intake.added} videos found`) : nothing];
-    if (intake.unfit) parts.push(tx(`그중 쇼츠·1절·앵글이거나 길이가 안 맞는 ${intake.unfit}개는 따로 뺐습니다`, `${intake.unfit} of them set apart (shorts, one verse, angles, length)`));
+    if (intake.unfit) parts.push(tx(`그중 쇼츠·1절·앵글·다른 버전이거나 길이가 안 맞는 ${intake.unfit}개는 따로 뺐습니다`, `${intake.unfit} of them set apart (shorts, one verse, angles, length)`));
     if (intake.unplayable) parts.push(tx(`재생할 수 없는 영상 ${intake.unplayable}개`, `${intake.unplayable} not playable`));
     if (intake.known && !intake.added) parts.push(tx(`이미 있는 영상 ${intake.known}개`, `${intake.known} already here`));
     setMessage({ tone: intake.added > intake.unfit ? 'success' : 'info', text: parts.join(' · ') });
@@ -412,6 +412,8 @@ export function DanceMatchSection() {
         retried = false;
         const end = await adminApi<{ item: WorkItem; work: WorkBoard }>(`/dance/work/${item.id}/finish`, { method: 'POST', body: {} });
         setWork(end.work);
+        // What is left for a person: its dances, not the music video that was timed last.
+        if (end.item.status === 'held') open(item.songVideoId);
         said =
           end.item.status === 'motion'
             ? { tone: 'success', text: tx(`"${name}" 여기까지 끝났습니다. 다음은 왼쪽 메뉴 "댄스모션검수"에서 동작을 읽을 차례입니다.`, `"${name}" is done here. Next, its moves are read under "Dance motion review".`) }
@@ -488,6 +490,8 @@ export function DanceMatchSection() {
       <Badge tone="warning">{tx('중간부터 어긋남', 'Drifts apart')}</Badge>
     ) : item.sound === 'none' ? (
       <Badge tone="warning">{tx('소리 안 맞음', 'Sound differs')}</Badge>
+    ) : item.sound === 'guess' ? (
+      <Badge tone="warning">{tx('시간 불확실', 'Timing not sure')}</Badge>
     ) : (
       <Badge tone="neutral">{tx('확인 전', 'To check')}</Badge>
     );
@@ -784,7 +788,9 @@ export function DanceMatchSection() {
                   </Button>
                 ))}
                 <span className="text-sm tabular-nums text-muted" data-testid="match-offset" data-offset={find.offsetSec}>
-                  {tx(`맞춘 값 ${find.offsetSec > 0 ? '+' : ''}${find.offsetSec}초`, `set to ${find.offsetSec > 0 ? '+' : ''}${find.offsetSec} s`)}
+                  {find.verdict !== 'use' && find.sound !== 'sure'
+                    ? tx(`아직 확정 전 (${find.offsetSec > 0 ? '+' : ''}${find.offsetSec}초)`, `not settled yet (${find.offsetSec > 0 ? '+' : ''}${find.offsetSec} s)`)
+                    : tx(`맞춘 값 ${find.offsetSec > 0 ? '+' : ''}${find.offsetSec}초`, `set to ${find.offsetSec > 0 ? '+' : ''}${find.offsetSec} s`)}
                 </span>
                 <Button size="sm" variant="ghost" disabled={locked} onClick={() => void autoTime({ song, find })} data-testid="match-time-one">
                   {tx('소리로 맞추기', 'Time from the sound')}
@@ -852,7 +858,7 @@ export function DanceMatchSection() {
               </div>
               {unfit.length > 0 ? (
                 <details data-testid="match-unfit" data-count={unfit.length}>
-                  <summary className="gk-focusable cursor-pointer text-sm text-muted">{tx(`자동으로 뺀 영상 ${unfit.length}개 (같은 영상·쇼츠·1절·앵글·길이 안 맞음·사람 없음)`, `${unfit.length} set apart (same video, shorts, first verse, angles, length, nobody in it)`)}</summary>
+                  <summary className="gk-focusable cursor-pointer text-sm text-muted">{tx(`자동으로 뺀 영상 ${unfit.length}개 (같은 영상·쇼츠·1절·앵글·다른 버전·길이 안 맞음·사람 없음)`, `${unfit.length} set apart (same video, shorts, first verse, angles, length, nobody in it)`)}</summary>
                   <ul className="flex gap-2 overflow-x-auto pt-2">{unfit.map(card)}</ul>
                 </details>
               ) : null}

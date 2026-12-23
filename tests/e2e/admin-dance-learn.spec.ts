@@ -725,6 +725,14 @@ test.describe('Dance videos matched to karaoke songs (D-138) [M12]', () => {
         expect(box.height).toBeGreaterThanOrEqual(200);
       }
 
+      // D-145: both can be heard, to tell by ear whether they run together; a start nobody confirmed says so.
+      await expect(match.getByTestId('match-offset')).toContainText('아직 확정 전');
+      await match.getByTestId('match-both').click();
+      await expect(match.getByTestId('match-both')).toHaveAttribute('aria-pressed', 'true');
+      await expect(match.getByTestId('match-both-help')).toBeVisible();
+      expect(await page.evaluate(() => (window as unknown as { __gkFakeYT?: { secondary?: { videoId: string; muted?: boolean; destroyed?: boolean }[] } }).__gkFakeYT?.secondary?.filter((one) => !one.destroyed && one.videoId === 'fxdancecov1').map((one) => one.muted))).toEqual([false]);
+      await match.getByTestId('match-both').click();
+
       // Played together, the dance is where the song is, plus the start that was set.
       const time = (id: string) =>
         page.evaluate((videoId) => {

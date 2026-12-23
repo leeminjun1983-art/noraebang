@@ -1403,7 +1403,7 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       // The same song again is the same row.
       expect((await call('POST', '', { text: 'https://youtu.be/fxdancekar1' })).work.items).toHaveLength(3);
 
-      expect((await call('POST', `/${id}/finish`)).item).toMatchObject({ status: 'held', reason: 'no_dance' });
+      expect((await call('POST', `/${id}/finish`)).item).toMatchObject({ status: 'held', reason: 'timing' });
       const put = async (payload: object) => expect((await admin({ method: 'PUT', url: pair('fxdancecov1'), payload })).statusCode).toBe(200);
       await put({ solo: true });
       expect((await call('POST', `/${id}/finish`)).item).toMatchObject({ status: 'held', reason: 'check' });

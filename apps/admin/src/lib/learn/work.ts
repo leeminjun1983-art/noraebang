@@ -8,7 +8,7 @@ export interface WorkItem {
   sourceVideoId: string;
   priority: 1 | 2 | 3;
   status: 'waiting' | 'doing' | 'motion' | 'held';
-  reason: '' | 'pick_song' | 'no_karaoke' | 'no_dance' | 'no_solo' | 'check' | 'operator';
+  reason: '' | 'pick_song' | 'no_karaoke' | 'no_dance' | 'no_solo' | 'check' | 'timing' | 'operator';
   searched: boolean;
   done: boolean;
 }

@@ -24,6 +24,8 @@ export function PairPlayer({ songVideoId, danceVideoId, offsetSec, quiet, music 
   const follow = useRef(initialFollowState());
   const live = useRef({ offsetSec, quiet, onSongRefused });
   live.current = { offsetSec, quiet, onSongRefused };
+  /** D-145: the second one heard as well, so that a person can tell whether the two songs run together. */
+  const [both, setBoth] = useState(false);
   const [now, setNow] = useState({ playing: false, refused: false });
 
   useEffect(() => {
@@ -54,6 +56,9 @@ export function PairPlayer({ songVideoId, danceVideoId, offsetSec, quiet, music 
     song.current?.pause();
     dance.current?.load(danceVideoId);
   }, [songVideoId, danceVideoId, lang]);
+  useEffect(() => {
+    dance.current?.setSound?.(both);
+  }, [both, danceVideoId, lang]);
   useEffect(() => {
     follow.current = steadyAgain(follow.current);
   }, [offsetSec]);
@@ -114,7 +119,7 @@ export function PairPlayer({ songVideoId, danceVideoId, offsetSec, quiet, music 
           <div ref={songBox} className={frame} data-testid="match-song-player" />
         </figure>
         <figure className="flex min-w-0 flex-col gap-1">
-          <figcaption className="text-sm font-bold">{music ? tx('뮤직비디오 (소리 끔)', 'Music video (silent)') : tx('안무 영상 (소리 끔)', 'Dance video (silent)')}</figcaption>
+          <figcaption className="text-sm font-bold">{music ? (both ? tx('뮤직비디오 (소리 남)', 'Music video (heard)') : tx('뮤직비디오 (소리 끔)', 'Music video (silent)')) : both ? tx('안무 영상 (소리 남)', 'Dance video (heard)') : tx('안무 영상 (소리 끔)', 'Dance video (silent)')}</figcaption>
           <div ref={danceBox} className={frame} data-testid="match-dance-player" />
         </figure>
       </div>
@@ -126,8 +131,16 @@ export function PairPlayer({ songVideoId, danceVideoId, offsetSec, quiet, music 
         <Button size="sm" variant="ghost" disabled={quiet} onClick={() => jump(30)} data-testid="match-jump">
           {tx('30초 앞으로', 'Skip 30 s')}
         </Button>
+        <Button size="sm" variant={both ? 'primary' : 'secondary'} aria-pressed={both} disabled={quiet} onClick={() => setBoth(!both)} data-testid="match-both">
+          {both ? tx('♪ 둘 다 듣는 중', '♪ Hearing both') : tx('♪ 둘 다 소리 듣기', '♪ Hear both')}
+        </Button>
         {children}
       </div>
+      {both ? (
+        <p className="text-sm text-muted" data-testid="match-both-help">
+          {tx('두 노래가 하나처럼 겹치면 맞은 것입니다. 메아리처럼 들리면 아래 버튼으로 옮기고, 아예 다른 반주면 X를 누르세요.', 'Heard as one song: it fits. Like an echo: move it with the buttons below. Another arrangement: press X.')}
+        </p>
+      ) : null}
     </div>
   );
 }
