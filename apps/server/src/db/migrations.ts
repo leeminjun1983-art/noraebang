@@ -653,6 +653,15 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE dance_inbox ADD COLUMN IF NOT EXISTS taken_at timestamptz;
     `,
   },
+  {
+    // D-139: music videos beside the dance videos, and what the program confirmed by itself.
+    id: '035_dance_find_kinds',
+    sql: `
+      ALTER TABLE dance_finds ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'dance';
+      ALTER TABLE dance_finds ADD COLUMN IF NOT EXISTS by_program boolean NOT NULL DEFAULT false;
+      ALTER TABLE dance_find_songs ADD COLUMN IF NOT EXISTS mv_looked_at timestamptz;
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

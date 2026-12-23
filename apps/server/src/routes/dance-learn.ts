@@ -6,7 +6,7 @@ import { z } from 'zod';
 import type { ServerContext } from '../context';
 import { notFound, parseInput } from '../http/helpers';
 import { DanceInboxService, INBOX_PASTE_MAX } from '../services/dance-inbox';
-import { FIND_SOUNDS } from '../services/dance-finds';
+import { FIND_KINDS, FIND_SOUNDS } from '../services/dance-finds';
 import { LEARN_ATTEMPT_REASONS, LEARN_ATTEMPT_STATUSES } from '../services/dance-learn-queue';
 import { LINK_OFFSET_MAX, SONG_LINKS_MAX } from '../services/dance-learned';
 
@@ -162,10 +162,11 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
 
   admin.post('/api/admin/dance/finds/songs/:songVideoId/videos', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     const { songVideoId } = parseInput(SongParams, req.params);
-    const ids = DanceInboxService.videoIds(parseInput(z.object({ text: z.string().max(20_000) }), req.body).text);
+    const { text, kind } = parseInput(z.object({ text: z.string().max(20_000), kind: z.enum(FIND_KINDS).default('dance') }), req.body);
+    const ids = DanceInboxService.videoIds(text);
     if (ids.length === 0) throw new AppError('VALIDATION_ERROR', 'No video link was found', { status: 400, module: 'M12' });
     if (ids.length > INBOX_PASTE_MAX) throw new AppError('VALIDATION_ERROR', `At most ${INBOX_PASTE_MAX} links at once`, { status: 400, module: 'M12', details: { max: INBOX_PASTE_MAX } });
-    const intake = await ctx.danceFinds.paste(songVideoId, ids);
+    const intake = await ctx.danceFinds.paste(songVideoId, ids, kind);
     if (typeof intake === 'string') throw quotaRefusal(intake);
     return { intake, ...(await findList()) };
   });
@@ -177,6 +178,7 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
         offsetSec: z.number().min(-LINK_OFFSET_MAX).max(LINK_OFFSET_MAX).optional(),
         sound: z.enum(FIND_SOUNDS).optional(),
         verdict: z.enum(['', 'use', 'drop']).optional(),
+        byProgram: z.boolean().optional(),
         reasons: z.array(z.enum(FIND_REASONS)).max(FIND_REASONS.length).optional(),
         solo: z.boolean().nullable().optional(),
         look: z.enum(FIND_LOOKS).optional(),

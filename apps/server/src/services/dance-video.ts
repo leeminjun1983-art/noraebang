@@ -14,6 +14,8 @@ export interface DanceVideoCandidate {
   offsetSec?: number;
   /** D-138: that start was checked against this very karaoke video (false: against another one of the song). */
   synced?: boolean;
+  /** D-139: the song's music video instead of a dance (absent: a dance). */
+  kind?: 'dance' | 'mv';
 }
 
 export type DanceVideoReason = 'no_match' | 'unknown_song' | 'unavailable' | 'busy';

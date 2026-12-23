@@ -13,7 +13,8 @@ import { playSong, videoIdOf } from '../support/stage';
 async function openSection(page: Page, session: AdminSession): Promise<void> {
   await openAdmin(page, session);
   await page.getByTestId('admin-nav-dance').click();
-  await expect(page.getByTestId('admin-section-dance')).toBeVisible();
+  await page.getByTestId('admin-sub-dance-learn').click();
+  await expect(page.getByTestId('admin-section-dance-learn')).toBeVisible();
   // Registered choreography, characters and switches are in the settings tab.
   await page.getByTestId('dance-tab-settings').click();
   await expect(page.getByTestId('dance-list')).toBeVisible();
@@ -145,6 +146,7 @@ test.describe('Dance Coach in the dashboard [M12][M13][M14]', () => {
 
     // Remove it: the song is back to the practice moves.
     await page.getByTestId('admin-nav-dance').click();
+    await page.getByTestId('admin-sub-dance-learn').click();
     await page.getByTestId('dance-tab-settings').click();
     await page.getByTestId('dance-row-remove').click();
     await page.getByTestId('dance-row-remove-yes').click();

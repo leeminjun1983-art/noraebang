@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import {
   danceSoloQuery,
+  musicVideoQuery,
+  pickMusicVideos,
   danceVideoQuery,
   exclusionReason,
   pickDanceVideos,
@@ -540,6 +542,20 @@ export class SearchService {
       solo: request.solo === true,
     });
     return { videos, reason: null };
+  }
+
+  /** D-139 — the song's own music videos (one search); null when the day's budget is used up. */
+  async musicVideos(videoId: string): Promise<RawVideo[] | null> {
+    const { rules } = await this.config();
+    const lookup = await this.video(videoId, null, { linkFallback: false });
+    if (!lookup.known) return null;
+    const song = { songTitle: lookup.video.songTitle, artist: lookup.video.artist, durationSec: lookup.video.durationSec };
+    const query = musicVideoQuery(song);
+    if (!query) return [];
+    const max = 10;
+    const result = await this.cachedCall('dance-search', { q: query.toLowerCase(), max }, rules, this.deps.provider.cost.search, () => this.deps.provider.search({ query, regionCode: null, maxResults: max }), undefined, false);
+    if (result === 'budget') return null;
+    return pickMusicVideos(result.videos, song, { karaokeVideoId: videoId, excluded: (video) => exclusionReason(video, { country: null, rules: hardRulesOnly(rules) }) !== null || this.playbackOf(video, null, rules) === 'blocked' });
   }
 
   /** Whether a choreography video may be offered to a visitor in this country, as far as is known now. */

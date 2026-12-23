@@ -13,6 +13,8 @@ export interface DanceVideoCandidate {
   durationSec: number | null;
   /** D-138: the start the operator set (dance time = karaoke time + offsetSec); the visitor's own shift is added. */
   offsetSec: number;
+  /** D-139: a dance, or the song's music video. */
+  kind: 'dance' | 'mv';
 }
 
 /**
@@ -65,6 +67,7 @@ const sanitize = (raw: unknown): { candidates: DanceVideoCandidate[]; reason: st
         channelTitle: typeof c.channelTitle === 'string' ? c.channelTitle : '',
         durationSec: typeof c.durationSec === 'number' ? c.durationSec : null,
         offsetSec: typeof c.offsetSec === 'number' && Number.isFinite(c.offsetSec) ? c.offsetSec : 0,
+        kind: c.kind === 'mv' ? 'mv' : 'dance',
       },
     ];
   });
@@ -113,9 +116,12 @@ export const useDanceVideo = create<DanceVideoState>((set, get) => ({
   refused: (danceVideoId) => {
     const { candidates, index } = get();
     if (candidates[index]?.videoId !== danceVideoId) return;
-    // Taken off the choices: the one after it is shown, or the first when it was the last.
+    // Taken off the choices: the one after it is shown, another of its kind if there is one.
+    const kind = candidates[index]!.kind;
     const left = candidates.filter((candidate) => candidate.videoId !== danceVideoId);
-    if (left.length > 0) set({ candidates: left, index: index < left.length ? index : 0 });
+    const next = left.findIndex((candidate, i) => i >= index && candidate.kind === kind);
+    const same = next >= 0 ? next : left.findIndex((candidate) => candidate.kind === kind);
+    if (left.length > 0) set({ candidates: left, index: same >= 0 ? same : 0 });
     else set({ candidates: [], index: 0, status: 'none' });
   },
 

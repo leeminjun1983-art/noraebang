@@ -1,21 +1,16 @@
 'use client';
 
-import { PUBLISH_SCORE, combineReadings, encodeLearned, rescanStretches, type FeetSeen, type LearnedDance, type Pose } from '@gk/dance-coach';
+import { PUBLISH_SCORE, encodeLearned, type FeetSeen, type Pose } from '@gk/dance-coach';
 import { adminApi } from '../api';
 import { isMirroredVideo } from './mirrored';
 import { findTiming, type TimingOutcome } from './align';
 import { autoKeeps, outcomeCoverage, outcomeScore, reviewReason } from './choose';
+import { readDance } from './read';
 import type { LearnSession } from './session';
-import type { LearnOutcome, LearnProgress, LearnQueue, LearnQueueItem } from './types';
+import type { LearnProgress, LearnQueue, LearnQueueItem } from './types';
 
 /** D-115: at most this many dance videos of a song are looked at before one is scanned. */
 const MAX_PROBED = 4;
-
-/** D-117: a scan under the publishing score (D-118: 90) is scanned again at these speeds (the official player's), and the readings combined. */
-export const RESCAN_RATES = [0.75, 0.5] as const;
-
-/** D-117: scanning again can help only when the dancer was misread or missed, not a cut, a refusal or nobody. */
-export const rescanHelps = (outcome: LearnOutcome): boolean => outcome.kind === 'done' && !!outcome.dance && ['low_score', 'low_coverage'].includes(reviewReason(outcome));
 
 export interface AutoStatus {
   running: boolean;
@@ -146,46 +141,24 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks, f
     hooks.learning(current);
     hooks.status({ running: true, kept, review, filtered, timed, current: current.title || current.danceVideoId, note: '', dancers });
     const mirrored = await isMirroredVideo(current.danceVideoId);
-    let outcome = await session.learnVideo(current.danceVideoId, { progress: hooks.progress, pose: hooks.pose }, { mirrored });
-    if (outcome.kind === 'stopped' || !hooks.isOn()) {
-      hooks.learned();
-      break;
-    }
-    // D-117: under the publishing score because the dancer was misread or missed: scanned again,
-    // slower, and the readings made into one, until it reaches it or the speeds are used up.
-    const readings: LearnedDance[] = outcome.kind === 'done' && outcome.dance ? [outcome.dance] : [];
-    let operatorStopped = false;
-    for (const [index, maxRate] of RESCAN_RATES.entries()) {
-      if (autoKeeps(outcome) || !rescanHelps(outcome)) break;
-      hooks.status({
-        running: true,
-        kept,
-        review,
-        filtered,
-        timed,
-        current: tx(`${PUBLISH_SCORE}점이 안 돼 ${maxRate}배 속도로 다시 스캔 (${index + 2}번째): ${current.title || current.danceVideoId}`, `Under ${PUBLISH_SCORE}: scanning again at ${maxRate}× (pass ${index + 2}): ${current.title || current.danceVideoId}`),
-        note: '',
-        dancers,
-      });
-      // D-122: the stretches where the dancer was seen too little are played slower still.
-      const slow = outcome.kind === 'done' && outcome.dance ? rescanStretches(outcome.dance) : [];
-      const again = await session.learnVideo(current.danceVideoId, { progress: hooks.progress, pose: hooks.pose }, { maxRate, slow, mirrored });
-      if (again.kind === 'stopped' || !hooks.isOn()) {
-        operatorStopped = true;
-        break;
-      }
-      // A pass that does not play, sees nobody or cuts too often ends the scanning again (nothing to add).
-      if (!rescanHelps(again) && !autoKeeps(again)) break;
-      if (again.kind !== 'done' || !again.dance) break;
-      readings.push(again.dance);
-      // The best of what is known is kept: the scan so far, this pass alone, or all passes combined.
-      const combined = combineReadings(readings);
-      for (const option of [again, ...(combined ? [{ kind: 'done' as const, dance: combined.dance }] : [])]) {
-        if ((outcomeScore(option) ?? -1) > (outcomeScore(outcome) ?? -1)) outcome = option;
-      }
-    }
+    const outcome = await readDance(session, current.danceVideoId, { mirrored }, {
+      isOn: hooks.isOn,
+      progress: hooks.progress,
+      pose: hooks.pose,
+      again: (maxRate, pass) =>
+        hooks.status({
+          running: true,
+          kept,
+          review,
+          filtered,
+          timed,
+          current: tx(`${PUBLISH_SCORE}점이 안 돼 ${maxRate}배 속도로 다시 스캔 (${pass}번째): ${current.title || current.danceVideoId}`, `Under ${PUBLISH_SCORE}: scanning again at ${maxRate}× (pass ${pass}): ${current.title || current.danceVideoId}`),
+          note: '',
+          dancers,
+        }),
+    });
     hooks.learned();
-    if (operatorStopped) break;
+    if (outcome.kind === 'stopped' || !hooks.isOn()) break;
     try {
       if (autoKeeps(outcome) && outcome.kind === 'done' && outcome.dance) {
         const saved = await adminApi<{ upgrade?: { status: string; baseVideoId: string } }>(`/dance/learned/${current.danceVideoId}`, {

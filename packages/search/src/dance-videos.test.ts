@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { danceLengthFit, DANCE_VIDEO_CANDIDATES, cameraRank, danceInboxSkip, danceTitle, groupTitle, mirroredTitle, danceSoloQuery, danceVideoQuery, pickDanceVideos } from './dance-videos';
+import { danceLengthFit, DANCE_VIDEO_CANDIDATES, cameraRank, danceInboxSkip, danceTitle, groupTitle, mirroredTitle, danceSoloQuery, danceVideoQuery, musicVideoQuery, pickDanceVideos, pickMusicVideos } from './dance-videos';
 import type { RawVideo } from './types';
 
 const video = (videoId: string, title: string, extra: Partial<RawVideo> = {}): RawVideo => ({
@@ -193,5 +193,30 @@ describe('D-138 the length of a dance video against its karaoke video', () => {
     expect(danceLengthFit(600, 208)).toBe('long');
     expect(danceLengthFit(null, 208)).toBe('unknown');
     expect(danceLengthFit(200, null)).toBe('unknown');
+  });
+});
+
+describe('the music video of a song (D-139)', () => {
+  it("[F-M12-47] only the singer's released video of the whole song is taken, not a dance, a teaser, lyrics, karaoke or another song", () => {
+    expect(musicVideoQuery(song)).toBe('Neon Comet Starlit Steps official MV');
+    expect(musicVideoQuery({ songTitle: '', artist: 'Neon Comet' })).toBeNull();
+    const picked = pickMusicVideos(
+      [
+        video('mv000000001', "Neon Comet 'Starlit Steps' M/V"),
+        video('mvlabel0001', '[MV] Starlit Steps', { channelTitle: 'Neon Comet Official' }),
+        video('teaser00001', 'Neon Comet - Starlit Steps MV Teaser'),
+        video('dance000001', 'Neon Comet - Starlit Steps Dance Practice MV ver.'),
+        video('lyrics00001', 'Neon Comet - Starlit Steps MV (Lyrics)'),
+        video('karaoke0001', 'Neon Comet - Starlit Steps MV karaoke'),
+        video('other000001', 'Neon Comet - Paper Moon MV'),
+        video('unknown0001', 'Starlit Steps MV', { channelTitle: 'Someone' }),
+        video('plain000001', 'Neon Comet - Starlit Steps'),
+        video('long0000001', 'Neon Comet - Starlit Steps MV full story', { durationSec: 600 }),
+        video('blocked0001', 'Neon Comet - Starlit Steps Official MV', { embeddable: false }),
+      ],
+      song,
+      { karaokeVideoId: 'karaoke0009', excluded: () => false },
+    );
+    expect(picked.map((item) => item.videoId)).toEqual(['mv000000001', 'mvlabel0001']);
   });
 });

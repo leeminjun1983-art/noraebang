@@ -305,6 +305,9 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
   const videoStatus = useDanceVideo((state) => state.status);
   const videoCandidate = useDanceVideo((state) => (state.status === 'ready' && state.forVideoId === session.videoId ? (state.candidates[state.index] ?? null) : null));
   const videoChoices = useDanceVideo((state) => (state.status === 'ready' && state.forVideoId === session.videoId ? state.candidates : NO_VIDEOS));
+  // D-139: dances and music videos are chosen apart.
+  const videoKinds = (['dance', 'mv'] as const).filter((kind) => videoChoices.some((choice) => choice.kind === kind));
+  const videosOfKind = videoChoices.filter((choice) => choice.kind === videoCandidate?.kind);
   useEffect(() => useDanceVideo.getState().hydrate(), []);
   useEffect(() => {
     void useDanceVideo.getState().load(videoOn ? session.videoId : null, country);
@@ -360,11 +363,30 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
       <div className="flex min-w-0 flex-col">
         {/* One player per video: a late event of a refused video can never reach the next one. */}
         <DanceVideo key={`${session.videoId}>${videoCandidate.videoId}`} karaokeVideoId={session.videoId} danceVideoId={videoCandidate.videoId} startSec={videoCandidate.offsetSec} />
-        {videoChoices.length > 1 ? (
-          <div className="flex flex-col gap-1 px-3 pt-2" role="group" aria-label={t('dance.video.choose')} data-testid="dance-video-choices">
-            <span className="text-sm font-medium text-muted">{t('dance.video.choose')}</span>
+        {videoKinds.length > 1 ? (
+          <div className="flex gap-2 px-3 pt-2" role="group" aria-label={t('dance.video.kind')} data-testid="dance-video-kinds">
+            {videoKinds.map((kind) => (
+              <Button
+                key={kind}
+                size="sm"
+                variant={kind === videoCandidate.kind ? 'primary' : 'secondary'}
+                aria-pressed={kind === videoCandidate.kind}
+                onClick={() => {
+                  const first = videoChoices.find((choice) => choice.kind === kind);
+                  if (first && kind !== videoCandidate.kind) useDanceVideo.getState().choose(first.videoId);
+                }}
+                data-testid={`dance-video-kind-${kind}`}
+              >
+                {t(kind === 'mv' ? 'dance.video.kind.mv' : 'dance.video.kind.dance')}
+              </Button>
+            ))}
+          </div>
+        ) : null}
+        {videosOfKind.length > 1 ? (
+          <div className="flex flex-col gap-1 px-3 pt-2" role="group" aria-label={t(videoCandidate.kind === 'mv' ? 'dance.video.kind.mv' : 'dance.video.choose')} data-testid="dance-video-choices">
+            {videoCandidate.kind === 'mv' ? null : <span className="text-sm font-medium text-muted">{t('dance.video.choose')}</span>}
             <ul className="flex gap-2 overflow-x-auto pb-1">
-              {videoChoices.map((choice) => (
+              {videosOfKind.map((choice) => (
                 <li key={choice.videoId} className="w-44 shrink-0">
                   <button
                     type="button"

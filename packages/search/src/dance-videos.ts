@@ -77,6 +77,42 @@ export function danceSoloQuery(song: Pick<DanceSong, 'songTitle' | 'artist'>): s
   return [song.artist.trim(), title, 'dance cover 안무 커버'].filter(Boolean).join(' ').slice(0, 200);
 }
 
+/** D-139 — the provider query for a song's own music video, or null when the song has no usable name. */
+export function musicVideoQuery(song: Pick<DanceSong, 'songTitle' | 'artist'>): string | null {
+  const title = song.songTitle.trim();
+  if (tokenize(title).join('').length < 2) return null;
+  return [song.artist.trim(), title, 'official MV'].filter(Boolean).join(' ').slice(0, 200);
+}
+
+const MUSIC_VIDEO = /m\/v|\bmv\b|music\s*video|official\s*video|뮤직\s*비디오|뮤비|ミュージックビデオ|官方/i;
+/** Named like a music video, but not the video of the whole song as released. */
+const NOT_MUSIC_VIDEO = /karaoke|노래방|instrumental|\binst\b|\bmr\b|lyrics?|가사|behind|비하인드|making|메이킹|sketch|fan\s*made|\bai\b|안무|dance|댄스|choreo|live\s*clip/i;
+const MUSIC_VIDEOS = 3;
+
+/**
+ * D-139 — the provider's answers that are the song's own music video, can be played here and are
+ * about as long as the karaoke video. The singer's (or label's) own upload names the singer.
+ */
+export function pickMusicVideos(videos: readonly RawVideo[], song: DanceSong, context: { karaokeVideoId: string; excluded: (video: RawVideo) => boolean }): RawVideo[] {
+  const words = (text: string) => ` ${tokenize(text).join(' ')} `;
+  const songWords = words(song.songTitle);
+  const artistWords = words(song.artist);
+  if (songWords.trim() === '' || artistWords.trim() === '') return [];
+  const seen = new Set<string>();
+  return videos
+    .filter((video) => {
+      if (video.videoId === context.karaokeVideoId || seen.has(video.videoId)) return false;
+      const title = video.title.normalize('NFKC');
+      if (!MUSIC_VIDEO.test(title) || NOT_MUSIC_VIDEO.test(title) || UNSUITED.test(title) || COVER.test(title)) return false;
+      if (!words(title).includes(songWords)) return false;
+      if (!words(title).includes(artistWords) && !words(video.channelTitle).includes(artistWords)) return false;
+      if (video.live || video.embeddable === false || context.excluded(video) || !lengthFits(video.durationSec, song.durationSec)) return false;
+      seen.add(video.videoId);
+      return true;
+    })
+    .slice(0, MUSIC_VIDEOS);
+}
+
 /**
  * The provider's answers that are a dance video of this song and can be played here: filmed by a
  * fixed camera first, by a moving one last, otherwise in the provider's order (D-109). `excluded` tells a video this app may not show (region, embedding, live);

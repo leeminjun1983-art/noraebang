@@ -14,7 +14,7 @@ const followerStatus = (status: PlayerStatus): FollowerStatus => (status === 'pl
  * uncovered. `quiet`: both are held still (the program's own player is in use). `children`: the
  * decision, right under the videos.
  */
-export function PairPlayer({ songVideoId, danceVideoId, offsetSec, quiet, children }: { songVideoId: string; danceVideoId: string; offsetSec: number; quiet: boolean; children?: ReactNode }) {
+export function PairPlayer({ songVideoId, danceVideoId, offsetSec, quiet, music = false, children }: { songVideoId: string; danceVideoId: string; offsetSec: number; quiet: boolean; /** D-139: the second one is the song's music video. */ music?: boolean; children?: ReactNode }) {
   const tx = useTx();
   const { lang } = useAdminLang();
   const songBox = useRef<HTMLDivElement>(null);
@@ -98,7 +98,7 @@ export function PairPlayer({ songVideoId, danceVideoId, offsetSec, quiet, childr
     const lead = song.current;
     if (lead) lead.seekTo(Math.max(0, lead.getCurrentTime() + seconds));
   };
-  const frame = 'aspect-video min-h-[200px] w-full overflow-hidden rounded-skin-sm bg-black';
+  const frame = 'aspect-video max-h-[222px] min-h-[200px] w-full overflow-hidden rounded-skin-sm bg-black';
   return (
     <div className="flex flex-col gap-2" data-testid="match-pair" data-song={songVideoId} data-dance={danceVideoId} data-playing={now.playing}>
       <div className="grid gap-2 md:grid-cols-2">
@@ -107,11 +107,11 @@ export function PairPlayer({ songVideoId, danceVideoId, offsetSec, quiet, childr
           <div ref={songBox} className={frame} data-testid="match-song-player" />
         </figure>
         <figure className="flex min-w-0 flex-col gap-1">
-          <figcaption className="text-sm font-bold">{tx('안무 영상 (소리 끔)', 'Dance video (silent)')}</figcaption>
+          <figcaption className="text-sm font-bold">{music ? tx('뮤직비디오 (소리 끔)', 'Music video (silent)') : tx('안무 영상 (소리 끔)', 'Dance video (silent)')}</figcaption>
           <div ref={danceBox} className={frame} data-testid="match-dance-player" />
         </figure>
       </div>
-      {now.refused ? <Notice tone="warning">{tx('이 안무 영상은 우리 앱에서 재생할 수 없습니다. 제외해 주세요.', 'This dance video cannot be played here. Leave it out.')}</Notice> : null}
+      {now.refused ? <Notice tone="warning">{tx('이 영상은 우리 앱에서 재생할 수 없습니다. 제외해 주세요.', 'This video cannot be played here. Leave it out.')}</Notice> : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="primary" disabled={quiet} onClick={toggle} data-testid="match-play">
           {now.playing ? tx('❚❚ 둘 다 멈춤', '❚❚ Pause both') : tx('▶ 같이 재생', '▶ Play both')}

@@ -457,6 +457,33 @@ test.describe('choreography video [M12 D-095]', () => {
     }
   });
 
+  test('dance videos and the music video are chosen apart, each from its own start [F-M12-47]', async ({ page, admin, pageErrors }) => {
+    const url = '/dance/finds/songs/fxdancekar1/videos';
+    await admin.post(url, { text: 'https://youtu.be/fxdancecov1' });
+    await admin.post(url, { text: 'https://youtu.be/fxdancemv01', kind: 'mv' });
+    await admin.put(`${url}/fxdancecov1`, { verdict: 'use', offsetSec: 3 });
+    await admin.put(`${url}/fxdancemv01`, { verdict: 'use', offsetSec: 6 });
+    try {
+      await page.setViewportSize({ width: 390, height: 844 });
+      await openDance(page, { song: STARLIT });
+      await page.getByTestId('dance-video-toggle').click();
+      const video = page.getByTestId('dance-video');
+      await expect(video).toHaveAttribute('data-video-id', 'fxdancecov1');
+      await expect(page.getByTestId('dance-video-kind-dance')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.getByTestId('dance-video-choices')).toHaveCount(0);
+      expect(await horizontalOverflow(page)).toBe(0);
+      await page.getByTestId('dance-video-kind-mv').click();
+      await expect(video).toHaveAttribute('data-video-id', 'fxdancemv01');
+      await expect(video).toHaveAttribute('data-start', '6');
+      await page.getByTestId('dance-video-kind-dance').click();
+      await expect(video).toHaveAttribute('data-video-id', 'fxdancecov1');
+      expect(pageErrors).toEqual([]);
+    } finally {
+      for (const id of ['fxdancecov1', 'fxdancemv01']) await admin.put(`${url}/${id}`, { verdict: '', offsetSec: 0 });
+      await admin.delete('/dance/finds/songs/fxdancekar1');
+    }
+  });
+
   test('a song without a dance video keeps the character and says why; the operator can switch the video off [F-M12-14]', async ({ page, admin, request, server, pageErrors }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openDance(page);

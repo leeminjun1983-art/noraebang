@@ -111,7 +111,13 @@ export async function registerDanceRoutes(app: FastifyInstance, ctx: ServerConte
     if (!features.danceVideo) throw featureDisabled('danceVideo');
     // D-138: what the operator matched to the song comes instead of a search.
     const matched = await ctx.danceFinds.matched(query.videoId, query.country ?? null);
-    return reply.header('Cache-Control', 'no-store').send(matched.length > 0 ? { candidates: matched, reason: null } : await ctx.danceVideo.forVideo(query.videoId, query.country ?? null));
+    if (matched.some((item) => item.kind !== 'mv')) return reply.header('Cache-Control', 'no-store').send({ candidates: matched, reason: null });
+    // D-139: with only a music video matched, the dances are those the search finds.
+    const found = await ctx.danceVideo.forVideo(query.videoId, query.country ?? null).catch((error: unknown) => {
+      if (matched.length === 0) throw error;
+      return { candidates: [], reason: null };
+    });
+    return reply.header('Cache-Control', 'no-store').send(matched.length > 0 ? { candidates: [...found.candidates, ...matched], reason: null } : found);
   });
 }
 

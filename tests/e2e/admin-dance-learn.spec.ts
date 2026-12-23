@@ -108,6 +108,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await installFakes(page);
     await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-dance').click();
+    await page.getByTestId('admin-sub-dance-learn').click();
     const learn = page.getByTestId('dance-learn');
     await expect(learn).toBeVisible();
     // The screen is in tabs: add videos, pending review, done, settings.
@@ -242,6 +243,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await installFakes(page, 150);
     await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-dance').click();
+    await page.getByTestId('admin-sub-dance-learn').click();
     const learn = page.getByTestId('dance-learn');
     await learn.getByTestId('dance-tab-manual').click();
     await learn.getByTestId('learn-song').fill(SONG);
@@ -268,6 +270,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await installFakes(page);
     await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-dance').click();
+    await page.getByTestId('admin-sub-dance-learn').click();
     const learn = page.getByTestId('dance-learn');
     await learn.getByTestId('dance-tab-queue').click();
     await expect(learn.getByTestId('learn-queue')).toContainText('1 sung songs have no dance video looked up yet');
@@ -322,6 +325,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await installFakes(page, 0, true);
     await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-dance').click();
+    await page.getByTestId('admin-sub-dance-learn').click();
     const learn = page.getByTestId('dance-learn');
     await learn.getByTestId('learn-auto-start').click();
     const status = learn.getByTestId('learn-auto-status');
@@ -360,6 +364,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await installFakes(page, 0, false, 700);
     await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-dance').click();
+    await page.getByTestId('admin-sub-dance-learn').click();
     const learn = page.getByTestId('dance-learn');
     await learn.getByTestId('learn-auto-start').click();
     const status = learn.getByTestId('learn-auto-status');
@@ -387,6 +392,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await installFakes(page);
     await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-dance').click();
+    await page.getByTestId('admin-sub-dance-learn').click();
     const learn = page.getByTestId('dance-learn');
     await learn.getByTestId('dance-tab-manual').click();
     await learn.getByTestId('learn-song').fill('fxdancekar1');
@@ -429,6 +435,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     });
     await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-dance').click();
+    await page.getByTestId('admin-sub-dance-learn').click();
     const learn = page.getByTestId('dance-learn');
     // Only the dance video is pasted.
     await learn.getByTestId('dance-tab-manual').click();
@@ -465,6 +472,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await installFakes(page);
     await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-dance').click();
+    await page.getByTestId('admin-sub-dance-learn').click();
     const learn = page.getByTestId('dance-learn');
     // One video of a dancer's channel is scanned by hand. The catalogue of this test server is empty:
     // the songs of the channel's other videos are found by the song search (D-130).
@@ -489,6 +497,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
 
     // Entered again, the video says it was scanned before; scanning it again updates it.
     await page.getByTestId('admin-nav-dance').click();
+    await page.getByTestId('admin-sub-dance-learn').click();
     await learn.getByTestId('dance-tab-manual').click();
     await learn.getByTestId('learn-dance').fill('fxminaoth01');
     await expect(learn.getByTestId('learn-known')).toContainText('Scanned before');
@@ -507,6 +516,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await installFakes(page);
     await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-dance').click();
+    await page.getByTestId('admin-sub-dance-learn').click();
     const learn = page.getByTestId('dance-learn');
     // A paste starts the scan on its own: the tab is shared on the press, then the list is learned
     // (the song of the pasted video is found by the song search, D-130).
@@ -537,6 +547,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await presetFakeYouTube(page, { defaultDuration: 4 });
     await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-dance').click();
+    await page.getByTestId('admin-sub-dance-learn').click();
     const learn = page.getByTestId('dance-learn');
     // D-122: "① 시간 맞춤" is shown first; each step shows only its own list.
     await expect(learn.getByTestId('dance-tab-timing')).toHaveAttribute('aria-selected', 'true');
@@ -583,6 +594,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await presetFakeYouTube(page, { defaultDuration: 4 });
     await openAdmin(page, adminSession);
     await page.getByTestId('admin-nav-dance').click();
+    await page.getByTestId('admin-sub-dance-learn').click();
     const learn = page.getByTestId('dance-learn');
     await learn.getByTestId('dance-tab-done').click();
     // The merged video is only a source: one row, learned once in its own channel and once in another.
@@ -649,6 +661,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(noSong.getByTestId('inbox-no-song-row')).toHaveCount(1);
     // Now in the automatic learning's list, with the pasted ones.
     await page.getByTestId('admin-nav-dance').click();
+    await page.getByTestId('admin-sub-dance-learn').click();
     await learn.getByTestId('dance-tab-queue').click();
     await expect(learn.locator('[data-testid="learn-queue-item"][data-video-id="fxminaoth01"]')).toHaveAttribute('data-inbox', 'true');
     await expect(learn.locator('[data-testid="learn-queue-item"][data-video-id="fxdancecov1"]')).toHaveAttribute('data-inbox', 'true');
@@ -752,6 +765,15 @@ test.describe('Dance videos matched to karaoke songs (D-138) [M12]', () => {
       await match.getByTestId('match-use').click();
       await expect(item('fxdancepr01')).toHaveAttribute('data-verdict', 'use');
 
+      // D-139: the music video is chosen apart from the dances, and is not sent to the motion review.
+      await match.getByTestId('match-kind-mv').click();
+      await expect(item('fxdancecov1')).toHaveCount(0);
+      await expect(pair).toHaveAttribute('data-dance', 'fxdancemv01');
+      await expect(match.getByTestId('match-motion')).toHaveCount(0);
+      await match.getByTestId('match-use').click();
+      await expect(item('fxdancemv01')).toHaveAttribute('data-verdict', 'use');
+      await match.getByTestId('match-kind-dance').click();
+
       // Second: one person or not; the look only advises.
       await match.getByTestId('match-look').click();
       await expect(match.getByTestId('match-running')).toHaveAttribute('data-kind', 'look');
@@ -759,7 +781,11 @@ test.describe('Dance videos matched to karaoke songs (D-138) [M12]', () => {
       await item('fxdancecov1').click();
       await expect(match.getByTestId('match-solo')).toHaveAttribute('data-advice', /good|look/);
       await expect(match.getByTestId('match-checks').getByTestId('checks-row')).toHaveCount(8);
-      await match.getByTestId('match-solo-yes').click();
+      for (const id of ['match-song-player', 'match-dance-player', 'match-use', 'match-motion']) {
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await expect(match.getByTestId(id)).toBeInViewport({ ratio: 1 });
+      }
+      await match.getByTestId('match-motion').click();
       await expect(item('fxdancecov1')).toHaveAttribute('data-solo', 'true');
       await item('fxdancepr01').click();
       await expect(match.getByTestId('match-solo')).toHaveAttribute('data-advice', 'poor');
@@ -774,12 +800,76 @@ test.describe('Dance videos matched to karaoke songs (D-138) [M12]', () => {
       await expect(item('fxdancecov1')).toHaveAttribute('data-verdict', 'use');
       await expect(item('fxdancecov1')).toHaveAttribute('data-solo', 'true');
       const offered = (await (await request.get(`${server.url}/api/dance/video?videoId=fxdancekar1`)).json()) as { candidates: Array<{ videoId: string; offsetSec: number }> };
-      expect(offered.candidates.map((one) => [one.videoId, one.offsetSec]).sort()).toEqual([['fxdancecov1', 1.9], ['fxdancepr01', 0]]);
+      expect(offered.candidates.map((one) => [one.videoId, one.offsetSec]).sort()).toEqual([['fxdancecov1', 1.9], ['fxdancemv01', 0], ['fxdancepr01', 0]]);
       expect(pageErrors).toEqual([]);
     } finally {
-      for (const id of ['fxdancecov1', 'fxdancemir1', 'fxdancepr01']) await admin.put(`/dance/finds/songs/fxdancekar1/videos/${id}`, { verdict: '', offsetSec: 0, solo: null }).catch(() => undefined);
+      for (const id of ['fxdancecov1', 'fxdancemir1', 'fxdancepr01', 'fxdancemv01']) await admin.put(`/dance/finds/songs/fxdancekar1/videos/${id}`, { verdict: '', offsetSec: 0, solo: null }).catch(() => undefined);
       await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
       await admin.delete('/dance/finds/songs/zzzzzzzzzzz').catch(() => undefined);
+    }
+  });
+});
+
+test.describe('Dance motion review (D-139) [M12]', () => {
+  test('a dance of one person is read, looked at beside its moves, given to visitors, taken back and sent back [F-M12-48]', async ({ page, adminSession, admin, danceAdmin, request, server, pageErrors }) => {
+    void danceAdmin; // what this test stores is removed afterwards
+    test.setTimeout(150_000);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    await presetFakeYouTube(page, { defaultDuration: 60, durations: { fxdancecov1: 6 } });
+    await installFakes(page);
+    await openAdmin(page, adminSession);
+    const motion = page.getByTestId('dance-motion');
+    const url = '/dance/finds/songs/fxdancekar1/videos';
+    try {
+      await page.getByTestId('admin-nav-dance').click();
+      await expect(motion.getByTestId('motion-empty')).toContainText('댄스모션으로 보내기');
+      await admin.post(url, { text: 'https://youtu.be/fxdancecov1 https://youtu.be/fxdancepr01' });
+      await admin.put(`${url}/fxdancecov1`, { solo: true, offsetSec: 1.9 });
+      await page.reload();
+      const item = motion.locator('[data-testid="motion-item"][data-video-id="fxdancecov1"]');
+      await expect(item).toHaveAttribute('data-state', 'read');
+      // Only the one that was sent.
+      await expect(motion.getByTestId('motion-item')).toHaveCount(1);
+
+      await motion.getByTestId('motion-read-all').click();
+      await expect(motion.getByTestId('motion-progress')).toContainText('보이는 사람 1명', { timeout: 20_000 });
+      await expect(motion.getByTestId('motion-tool-player')).toBeInViewport({ ratio: 1 });
+      await expect(item).toHaveAttribute('data-state', 'check', { timeout: 90_000 });
+      await expect(motion.getByTestId('motion-message')).toContainText('읽기 품질');
+      await expect(motion.getByTestId('motion-reading')).toBeHidden();
+
+      // The video, its moves, the stretches and the decision fit a small laptop.
+      await expect(motion.getByTestId('motion-stretch').first()).toBeVisible();
+      await page.evaluate(() => window.scrollTo(0, 0));
+      for (const id of ['motion-video', 'motion-figure', 'motion-timeline', 'motion-ok', 'motion-no']) await expect(motion.getByTestId(id)).toBeInViewport({ ratio: 1 });
+      const box = (await motion.getByTestId('motion-video').boundingBox())!;
+      expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(200);
+      await motion.getByTestId('motion-play').click();
+      await expect(motion.getByTestId('motion-player')).toHaveAttribute('data-playing', 'true');
+      await motion.getByTestId('motion-play').click();
+
+      // Its start was not confirmed in the first step: not to be used yet.
+      await expect(motion.getByTestId('motion-block')).toContainText('안무영상검수');
+      await expect(motion.getByTestId('motion-ok')).toBeDisabled();
+      await admin.put(`${url}/fxdancecov1`, { verdict: 'use' });
+      await page.reload();
+      await motion.getByTestId('motion-ok').click();
+      await expect(item).toHaveAttribute('data-state', 'shown');
+      const served = (await (await request.get(`${server.url}/api/dance/learned?videoId=fxdancekar1`)).json()) as { sourceVideoId?: string };
+      expect(served.sourceVideoId).toBe('fxdancecov1');
+
+      await motion.getByTestId('motion-unpublish').click();
+      await expect(item).toHaveAttribute('data-state', 'check');
+      await motion.getByTestId('motion-no').click();
+      await expect(motion.getByTestId('motion-read-again')).toBeVisible();
+      await motion.getByTestId('motion-back').click();
+      await motion.getByTestId('motion-back-yes').click();
+      await expect(motion.getByTestId('motion-empty')).toBeVisible();
+      expect(pageErrors).toEqual([]);
+    } finally {
+      for (const id of ['fxdancecov1', 'fxdancepr01']) await admin.put(`${url}/${id}`, { verdict: '', offsetSec: 0, solo: null }).catch(() => undefined);
+      await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
     }
   });
 });

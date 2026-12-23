@@ -1,6 +1,6 @@
 import { LEARNED_FPS, STANCE, type LearnedDance } from '@gk/dance-coach';
 import { describe, expect, it } from 'vitest';
-import { RESCAN_RATES, rescanHelps } from '../../apps/admin/src/lib/learn/auto';
+import { RESCAN_RATES, rescanHelps } from '../../apps/admin/src/lib/learn/read';
 import { groupBySong } from '../../apps/admin/src/lib/learn/choose';
 
 const scan = (quality: NonNullable<LearnedDance['quality']>, seen = 1): LearnedDance => ({

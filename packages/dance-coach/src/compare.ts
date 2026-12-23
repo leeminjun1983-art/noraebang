@@ -183,6 +183,34 @@ export function compareLearned(fullBase: LearnedDance, fullOther: LearnedDance):
   };
 }
 
+/** The limbs in the order of LIMBS. */
+export const LIMB_NAMES = ['armL', 'legL', 'armR', 'legR'] as const;
+export type LimbName = (typeof LIMB_NAMES)[number];
+/** D-139: two readings further apart than this are not the same choreography: nothing is told from them. */
+const SAME_DANCE = { overlap: 0.5, median: 35 } as const;
+
+/**
+ * D-139 — where another video's reading of the song differs, limb by limb: for each frame of the
+ * base at QUALITY_FPS, the difference in degrees in the order of LIMB_NAMES (null where either saw
+ * nobody). Null when the two are not the same choreography, or cannot be compared.
+ */
+export function limbDifferences(fullBase: LearnedDance, fullOther: LearnedDance): Array<number[] | null> | null {
+  const base = atQualityRate(fullBase);
+  const other = atQualityRate(fullOther);
+  const alignment = base && other ? align(base, other) : null;
+  if (!base || !other || !alignment) return null;
+  const matched = matchFrames(base, alignment.frames, other.startSec, base.fps, alignment.offsetFrames, Math.round(COMPARE_LIMITS.localSec * base.fps));
+  const out = matched.map((j, i) => {
+    if (j === null) return null;
+    const [a, b] = [base.frames[i]!, alignment.frames[j]!];
+    return LIMBS.map((limb) => limb.reduce((sum, dof) => sum + Math.abs(a[dof] - b[dof]), 0) / limb.length);
+  });
+  const worst = out.flatMap((row) => (row ? [Math.max(...row)] : [])).sort((a, b) => a - b);
+  const seen = base.frames.filter(Boolean).length;
+  if (seen === 0 || worst.length / seen < SAME_DANCE.overlap || quantile(worst, 0.5) > SAME_DANCE.median) return null;
+  return out;
+}
+
 /**
  * The base's moves made surer with another video's: on the base's own time (its start against the
  * song stays checked). Where both saw the dancer and agree, the two are averaged; where they do not,
