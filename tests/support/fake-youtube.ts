@@ -136,7 +136,8 @@ export const FAKE_YOUTUBE_SCRIPT = String.raw`
   Player.prototype.cueVideoById = function (arg, start) { this.videoId = idOf(arg); this.begin(false); this.time = startOf(arg, start); };
   Player.prototype.playVideo = function () {
     if (this.destroyed || !this.videoId || /^ERR\d{3}/.test(this.videoId)) return;
-    this.userActivated = true;
+    // The app going on after its own pause is not a tap of the visitor.
+    if (this.state !== State.PAUSED) this.userActivated = true;
     if (this.state === State.ENDED) this.time = 0;
     if (this.state !== State.PLAYING) { this.setState(State.PLAYING); this.startClock(); }
   };

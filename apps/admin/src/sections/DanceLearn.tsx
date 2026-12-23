@@ -17,15 +17,18 @@ import { ChannelList } from './dance/ChannelList';
 import { ChecksTable } from './dance/ChecksTable';
 import { LearnedStep, isPublished } from './dance/LearnedStep';
 import { PasteBar } from './dance/PasteBar';
+import { ReadyStep } from './dance/ReadyStep';
 import { SongStep } from './dance/SongStep';
 import { qualityText, scoreText, upgradeText } from './dance/texts';
 import { isMirroredVideo } from '@/lib/learn/mirrored';
 
 /**
- * D-122 — the steps of the dance coach screen (design A): the review steps ① to ④, what is shown to
- * visitors, what is learned next, learning one video by hand, and the settings.
+ * D-122 — the steps of the dance coach screen (design A): split over two menus — 안무영상검수 (`videos`:
+ * which videos, which song) and 댄스모션검수 (`motion`: the review steps, what is shown to
+ * visitors, what is learned next, learning one video by hand, and the settings).
  */
-export type DanceTab = 'timing' | 'song' | 'review' | 'filtered' | 'done' | 'queue' | 'manual' | 'settings';
+export type DanceTab = 'timing' | 'song' | 'ready' | 'review' | 'filtered' | 'done' | 'queue' | 'manual' | 'settings' | 'channels';
+export type DancePart = 'videos' | 'motion';
 
 type Phase = 'idle' | 'learning' | 'learned' | 'saved';
 /** D-122: one video scanned now from a review step: its song, and the stretches to play slower. */
@@ -39,8 +42,11 @@ interface ScanPlan {
  * the dancer in the centre of the formation is followed. The result is stored for the noraebang
  * video, so every visitor's coach can dance it later.
  */
-export function DanceLearn({ settings }: { settings: (channels: ReactNode) => ReactNode }) {
-  const [tab, setTab] = useState<DanceTab>('timing');
+export function DanceLearn({ part, settings }: { part: DancePart; settings?: ReactNode }) {
+  // Each menu keeps its own open step; the scan, the player and the shared tab are one for both.
+  const [tabs, setTabs] = useState<Record<DancePart, DanceTab>>({ videos: 'song', motion: 'timing' });
+  const tab = tabs[part];
+  const setTab = (next: DanceTab) => setTabs((now) => ({ ...now, [part]: next }));
   const tx = useTx();
   const { lang } = useAdminLang();
   const [songInput, setSongInput] = useState('');
@@ -423,11 +429,11 @@ export function DanceLearn({ settings }: { settings: (channels: ReactNode) => Re
             ? ''
             : songVideoIds.length > 0
             ? tx(
-                `${song ? `'${song}' ` : ''}노래방 영상 ${songVideoIds.length}개(같은 곡의 다른 버전 포함)와 연결했습니다. 검수 대기의 "시간 맞춤 필요"에서 시작 시간을 확인하면 손님에게 공개됩니다.`,
+                `${song ? `'${song}' ` : ''}노래방 영상 ${songVideoIds.length}개(같은 곡의 다른 버전 포함)와 연결했습니다. 댄스모션검수의 "① 시간 맞춤"에서 시작 시간을 확인하면 손님에게 공개됩니다.`,
                 `Linked to ${songVideoIds.length} noraebang video(s)${song ? ` of '${song}'` : ''} (other versions of the song too). Check its start under "Start to check" in Pending review and it is shown to visitors.`,
               )
             : tx(
-                '연결한 노래방 곡이 없어 아직 손님에게 보이지 않습니다. 검수 대기의 "시간 맞춤 필요"에서 노래방 영상 링크를 넣어 연결하고 시작 시간을 확인하세요.',
+                '연결한 노래방 곡이 없어 아직 손님에게 보이지 않습니다. 댄스모션검수의 "① 시간 맞춤"에서 노래방 영상 링크를 넣어 연결하고 시작 시간을 확인하세요.',
                 'No noraebang song is linked, so visitors do not see it yet. Link a noraebang video and check its start under "Start to check" in Pending review.',
               )),
       });
@@ -474,27 +480,37 @@ export function DanceLearn({ settings }: { settings: (channels: ReactNode) => Re
   const filteredAttempts = (attempts ?? []).filter((item) => item.status === 'skipped' && !byOperator(item.reason));
   const inboxSkipped = (inbox?.items ?? []).filter((item) => item.status === 'skipped' && !byOperator(item.reason));
   const inboxNoSong = (inbox?.items ?? []).filter((item) => item.status === 'no_song');
+  const inboxReady = (inbox?.items ?? []).filter((item) => item.status === 'ready');
   // D-116: a video merged into another learned dance is not listed on its own.
   const listed = (list ?? []).filter((item) => !item.mergedInto);
   const published = listed.filter((item) => isPublished(links[item.danceVideoId]));
   const timingCount = listed.length - published.length;
-  const pendingCount = timingCount + inboxNoSong.length + reviewItems.length;
+  const pendingCount = part === 'videos' ? inboxNoSong.length : timingCount + reviewItems.length;
   // The scanning player must stay on screen while it is read (D-103), whatever step is open.
   const showPlayer = tab === 'manual' || auto.running || phase === 'learning';
   const busy = auto.running || phase === 'learning';
 
   const steps: Array<{ id: DanceTab; label: string; count?: number }> = [
-    { id: 'timing', label: tx('① 시간 맞춤', '① Start'), count: timingCount },
-    { id: 'song', label: tx('② 곡 확인', '② Song'), count: inboxNoSong.length },
-    { id: 'review', label: tx('③ 다시 볼 영상', '③ Look again'), count: reviewItems.length },
-    { id: 'filtered', label: tx('④ 자동으로 거른 영상', '④ Left out'), count: filteredAttempts.length + inboxSkipped.length },
+    ...(part === 'videos'
+      ? [
+          { id: 'song' as const, label: tx('① 곡 확인', '① Song'), count: inboxNoSong.length },
+          { id: 'ready' as const, label: tx('② 곡 찾은 영상', '② Song found'), count: inboxReady.length },
+          { id: 'filtered' as const, label: tx('③ 자동으로 거른 영상', '③ Left out'), count: filteredAttempts.length + inboxSkipped.length },
+        ]
+      : [
+          { id: 'timing' as const, label: tx('① 시간 맞춤', '① Start'), count: timingCount },
+          { id: 'review' as const, label: tx('② 다시 볼 영상', '② Look again'), count: reviewItems.length },
+        ]),
   ];
-  const others: Array<{ id: DanceTab; label: string; count?: number }> = [
-    { id: 'done', label: tx('검수 완료', 'Done'), count: published.length },
-    { id: 'queue', label: tx('익힐 차례', 'Next to learn'), count: queue?.items.length ?? 0 },
-    { id: 'manual', label: tx('직접 익히기', 'Learn by hand') },
-    { id: 'settings', label: tx('설정', 'Settings') },
-  ];
+  const others: Array<{ id: DanceTab; label: string; count?: number }> =
+    part === 'videos'
+      ? [{ id: 'channels', label: tx('등록한 채널', 'Channels'), count: inbox?.channels.length ?? 0 }]
+      : [
+          { id: 'done', label: tx('검수 완료', 'Done'), count: published.length },
+          { id: 'queue', label: tx('익힐 차례', 'Next to learn'), count: queue?.items.length ?? 0 },
+          { id: 'manual', label: tx('직접 익히기', 'Learn by hand') },
+          { id: 'settings', label: tx('설정', 'Settings') },
+        ];
   const chip = (item: { id: DanceTab; label: string; count?: number }) => {
     const selected = tab === item.id;
     return (
@@ -547,10 +563,15 @@ export function DanceLearn({ settings }: { settings: (channels: ReactNode) => Re
     <div className="flex flex-col gap-4" data-testid="dance-learn">
       {/* D-122: the box for links is there whatever step is open, and above the scan while it runs. */}
       <div className={cn(wide && showPlayer ? 'fixed inset-x-0 top-0 z-50 border-b border-line bg-surface p-3' : '')} data-testid="dance-top">
-        <PasteBar onChanged={reloadAuto} beforeAdd={prepareScan} onAdded={scanAdded} status={scanStatus} controls={autoButton} />
+        {part === 'videos' ? (
+          // Only put on the list: the scan is started in 댄스모션검수, once the video was checked.
+          <PasteBar onChanged={reloadAuto} status={busy ? scanStatus : undefined} controls={auto.running ? autoButton : undefined} />
+        ) : (
+          <PasteBar onChanged={reloadAuto} beforeAdd={prepareScan} onAdded={scanAdded} status={scanStatus} controls={autoButton} />
+        )}
       </div>
 
-      <div role="tablist" aria-label={tx('댄스 코치', 'Dance Coach')} className="flex flex-wrap items-center gap-2" data-testid="dance-tabs">
+      <div role="tablist" aria-label={part === 'videos' ? tx('안무영상검수', 'Dance video review') : tx('댄스모션검수', 'Dance motion review')} className="flex flex-wrap items-center gap-2" data-testid="dance-tabs">
         <span className="text-sm font-bold text-muted" data-testid="dance-pending-count" data-count={pendingCount}>
           {tx(`검수 대기 ${pendingCount}`, `To review ${pendingCount}`)}
         </span>
@@ -576,6 +597,7 @@ export function DanceLearn({ settings }: { settings: (channels: ReactNode) => Re
           />
         ) : null}
         {tab === 'song' ? <SongStep items={inboxNoSong} onChanged={reloadAuto} /> : null}
+        {tab === 'ready' ? <ReadyStep items={inboxReady} onChanged={reloadAuto} /> : null}
         {tab === 'review' ? <AttemptStep mode="review" attempts={reviewItems} busy={busy} onLearnNow={learnNow} onChanged={reloadAuto} /> : null}
         {tab === 'filtered' ? <AttemptStep mode="filtered" attempts={filteredAttempts} inbox={inboxSkipped} busy={busy} onLearnNow={learnNow} onChanged={reloadAuto} /> : null}
 
@@ -584,8 +606,8 @@ export function DanceLearn({ settings }: { settings: (channels: ReactNode) => Re
             <h3 id="learn-auto-title" className="font-display text-lg font-bold">{tx('자동 익히기', 'Automatic learning')}</h3>
             <p className="text-sm text-muted">
               {tx(
-                `붙여 넣은 영상과 등록한 채널의 영상을 차례로 익힙니다. 먼저 몇 군데를 미리 보고 1인 영상만 스캔합니다. ${PUBLISH_SCORE}점 이상이면 저장해 "① 시간 맞춤"으로, 곡을 모르면 "② 곡 확인"으로, 다시 스캔해도 모자라면 "③ 다시 볼 영상"으로 보냅니다. 노트북을 다시 켰다면 위의 "자동 익히기 시작"을 누르면 이어서 합니다.`,
-                `Learns the pasted videos and those of the registered channels one after another; only one person dancing is scanned. ${PUBLISH_SCORE} or more goes to "① Start", an unknown song to "② Song", still short after a rescan to "③ Look again". After restarting the laptop press "Start automatic learning" above to carry on.`,
+                `붙여 넣은 영상과 등록한 채널의 영상을 차례로 익힙니다. 먼저 몇 군데를 미리 보고 1인 영상만 스캔합니다. ${PUBLISH_SCORE}점 이상이면 저장해 "① 시간 맞춤"으로, 곡을 모르면 안무영상검수의 "① 곡 확인"으로, 다시 스캔해도 모자라면 "② 다시 볼 영상"으로 보냅니다. 노트북을 다시 켰다면 위의 "자동 익히기 시작"을 누르면 이어서 합니다.`,
+                `Learns the pasted videos and those of the registered channels one after another; only one person dancing is scanned. ${PUBLISH_SCORE} or more goes to "① Start", an unknown song to "① Song" in Dance video review, still short after a rescan to "② Look again". After restarting the laptop press "Start automatic learning" above to carry on.`,
               )}
             </p>
             {queue ? (
@@ -805,7 +827,8 @@ export function DanceLearn({ settings }: { settings: (channels: ReactNode) => Re
           </div>
         </div>
 
-        {tab === 'settings' ? settings(<ChannelList channels={inbox?.channels ?? null} onChanged={reloadAuto} />) : null}
+        {tab === 'channels' ? <ChannelList channels={inbox?.channels ?? null} onChanged={reloadAuto} /> : null}
+        {tab === 'settings' ? settings : null}
       </div>
     </div>
   );

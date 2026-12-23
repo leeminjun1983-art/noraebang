@@ -52,7 +52,7 @@ export function OverviewSection() {
               testId="overview-review-none"
               action={
                 <a className="gk-focusable inline-flex min-h-11 items-center gap-2 rounded-skin-md border border-line bg-surface-alt px-4 font-semibold text-fg hover:border-primary-text" href="#/review" data-testid="overview-review-go">
-                  {tx('검수 엔진에서 채널 등록', 'Register a channel in the review engine')}
+                  {tx('노래방영상검수에서 채널 등록', 'Register a channel in Karaoke video review')}
                 </a>
               }
             >

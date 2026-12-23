@@ -11,7 +11,7 @@ import { VideoBox, youtubeUrl } from './VideoBox';
 import { Workbench, type WorkRow } from './Workbench';
 
 /**
- * D-122 — "② 곡 확인": dance videos whose noraebang song was not found surely from the title. The
+ * D-122 — "① 곡 확인" of 안무영상검수: dance videos whose noraebang song was not found surely from the title. The
  * songs the title may name are offered at once; "비슷한 곡 더 찾기" searches the noraebang
  * catalogue with the operator's own words; a noraebang video link can be pasted. Once the song is
  * chosen the video joins the automatic learning.

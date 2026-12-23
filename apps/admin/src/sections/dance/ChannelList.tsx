@@ -6,7 +6,7 @@ import { adminApi } from '@/lib/api';
 import type { DanceChannel } from '@/lib/learn/types';
 import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
 
-/** D-113 — the registered channels of one person dancing songs (D-122: in the settings; a channel is added in the box at the top). */
+/** D-113 — the registered channels of one person dancing songs (in 안무영상검수; a channel is added in the box at the top). */
 export function ChannelList({ channels, onChanged }: { channels: DanceChannel[] | null; onChanged: () => Promise<void> }) {
   const tx = useTx();
   const { lang } = useAdminLang();

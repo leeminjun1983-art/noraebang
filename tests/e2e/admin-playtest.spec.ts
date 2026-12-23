@@ -15,7 +15,8 @@ test.describe('playback test in the dashboard [M03][M14]', () => {
   test('plays each video for a moment and notes played / refused with the player code [F-M03-10] [F-M03-07]', async ({ page, adminSession }) => {
     test.setTimeout(120_000);
     await openAdmin(page, adminSession);
-    await page.getByTestId('admin-nav-playtest').click();
+    await page.getByTestId('admin-nav-review').click();
+    await page.getByTestId('admin-sub-playtest').click();
     await page.getByTestId('playtest-source').fill(SAMPLE_CHANNEL);
     await page.getByTestId('playtest-count').selectOption('100');
     await page.getByTestId('playtest-load').click();
@@ -53,7 +54,8 @@ test.describe('playback test in the dashboard [M03][M14]', () => {
 
     // The results survive a reload of the page (kept on this device).
     await page.reload();
-    await page.getByTestId('admin-nav-playtest').click();
+    await page.getByTestId('admin-nav-review').click();
+    await page.getByTestId('admin-sub-playtest').click();
     await page.getByTestId('playtest-source').fill(SAMPLE_CHANNEL);
     await page.getByTestId('playtest-load').click();
     await expect(page.getByTestId('playtest-summary')).toHaveAttribute('data-refused', '4');
@@ -64,7 +66,8 @@ test.describe('playback test in the dashboard [M03][M14]', () => {
 
   test('a channel can be named by one of its videos; a wrong entry is explained [F-M03-10]', async ({ page, adminSession }) => {
     await openAdmin(page, adminSession);
-    await page.getByTestId('admin-nav-playtest').click();
+    await page.getByTestId('admin-nav-review').click();
+    await page.getByTestId('admin-sub-playtest').click();
     await page.getByTestId('playtest-source').fill('not a channel');
     await page.getByTestId('playtest-load').click();
     await expect(page.getByTestId('playtest-error')).toBeVisible();

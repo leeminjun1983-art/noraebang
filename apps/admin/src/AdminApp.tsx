@@ -112,18 +112,21 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
   const section = SECTIONS.find((item) => item.id === active) ?? SECTIONS[0]!;
   const Section = section.component;
-  const groups = (['service', 'content', 'operations'] as const).map((group) => ({ group, items: SECTIONS.filter((item) => item.group === group) })).filter((entry) => entry.items.length > 0);
+  // Sections with a parent are tabs on the parent's page; the side menu marks the parent.
+  const menuId = section.parent ?? section.id;
+  const family = SECTIONS.filter((item) => item.id === menuId || item.parent === menuId);
+  const groups = (['service', 'content', 'operations'] as const).map((group) => ({ group, items: SECTIONS.filter((item) => item.group === group && !item.parent) })).filter((entry) => entry.items.length > 0);
 
   // The same link list is rendered twice (phone tab row / desktop sidebar); only one is visible.
   const link = (item: AdminSection, place: 'tab' | 'nav') => (
     <a
       key={item.id}
       href={`#/${item.id}`}
-      aria-current={item.id === active ? 'page' : undefined}
+      aria-current={item.id === menuId ? 'page' : undefined}
       data-testid={`admin-${place}-${item.id}`}
       className={cn(
         'gk-focusable flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-skin-md px-3 font-semibold',
-        item.id === active ? 'bg-primary text-on-primary' : 'text-fg hover:bg-surface-alt',
+        item.id === menuId ? 'bg-primary text-on-primary' : 'text-fg hover:bg-surface-alt',
       )}
     >
       <Icon name={item.icon} />
@@ -149,7 +152,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         </div>
         {/* Phones / tablets: one scrolling row of sections. */}
         <nav aria-label={tx('관리 메뉴', 'Admin menu')} className="no-scrollbar flex gap-1 overflow-x-auto border-t border-line px-3 py-2 lg:hidden">
-          {SECTIONS.map((item) => link(item, 'tab'))}
+          {SECTIONS.filter((item) => !item.parent).map((item) => link(item, 'tab'))}
         </nav>
       </header>
       <div className="flex flex-1">
@@ -162,15 +165,36 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           ))}
         </nav>
         <main className="min-w-0 flex-1 p-3 lg:p-6" data-testid={`admin-section-${section.id}`}>
+          {family.length > 1 ? (
+            <nav aria-label={tx('이 메뉴의 화면', 'Screens of this menu')} className="mb-4 flex flex-wrap gap-2" data-testid="admin-sub">
+              {family.map((item) => {
+                const label = item.tab ?? item.title;
+                return (
+                  <a
+                    key={item.id}
+                    href={`#/${item.id}`}
+                    aria-current={item.id === section.id ? 'page' : undefined}
+                    data-testid={`admin-sub-${item.id}`}
+                    className={cn(
+                      'gk-focusable inline-flex min-h-11 items-center gap-2 rounded-skin-pill border px-4 text-sm font-semibold',
+                      item.id === section.id ? 'border-primary bg-primary text-on-primary' : 'border-line bg-surface text-fg hover:bg-surface-alt',
+                    )}
+                  >
+                    {tx(label[0], label[1])}
+                  </a>
+                );
+              })}
+            </nav>
+          ) : null}
           <ErrorBoundary
-            key={section.id}
+            key={section.keep ?? section.id}
             fallback={(error, reset) => (
               <Notice tone="danger" title={tx('이 화면을 표시하는 중 문제가 발생했습니다', 'This screen ran into a problem')} action={<Button onClick={reset}>{tx('다시 시도', 'Try again')}</Button>}>
                 {error.message}
               </Notice>
             )}
           >
-            <Section />
+            <Section sectionId={section.id} />
           </ErrorBoundary>
         </main>
       </div>

@@ -22,8 +22,8 @@ interface Row {
 }
 
 /**
- * D-122 — "③ 다시 볼 영상" (the song is known but even a slower scan stayed under the bar) and
- * "④ 자동으로 거른 영상" (left out by the title or after a short look). One video at a time: watch
+ * D-122 — "② 다시 볼 영상" of 댄스모션검수 (the song is known but even a slower scan stayed under the bar) and
+ * "③ 자동으로 거른 영상" of 안무영상검수 (left out by the title or after a short look). One video at a time: watch
  * it, then learn it now, send it back to the automatic learning, or take it off the lists for good.
  */
 export function AttemptStep({ mode, attempts, inbox = [], busy, onLearnNow, onChanged }: { mode: 'review' | 'filtered'; attempts: LearnAttempt[]; inbox?: InboxItem[]; busy: boolean; onLearnNow: (attempt: LearnAttempt) => void; onChanged: () => Promise<void> }) {

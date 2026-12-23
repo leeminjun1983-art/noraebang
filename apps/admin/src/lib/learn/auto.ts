@@ -94,7 +94,7 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks, f
     }
     if (!item) {
       note = focus
-        ? tx('넣은 영상과 그 채널에서 곡을 찾은 영상을 다 익혔습니다. 곡을 못 찾은 영상은 검수 대기의 "곡 확인 필요"에 있습니다.', 'The videos put in and those of their channels with their song found are all learned. Those without their song wait under "Song to pick".')
+        ? tx('넣은 영상과 그 채널에서 곡을 찾은 영상을 다 익혔습니다. 곡을 못 찾은 영상은 안무영상검수의 "곡 확인"에 있습니다.', 'The videos put in and those of their channels with their song found are all learned. Those without their song wait in Dance video review under "Song".')
         : tx('지금 익힐 곡이 더 없습니다.', 'Nothing more to learn for now.');
       break;
     }

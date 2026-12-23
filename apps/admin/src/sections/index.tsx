@@ -24,7 +24,13 @@ export interface AdminSection {
   /** [Korean, English] */
   title: [string, string];
   group: 'service' | 'content' | 'operations';
-  component: ComponentType;
+  /** Shown as a tab on this section's page instead of in the side menu. */
+  parent?: string;
+  /** [Korean, English] on that row of tabs, when it differs from the title. */
+  tab?: [string, string];
+  component: ComponentType<{ sectionId: string }>;
+  /** Sections with the same value share one mounted screen: a running scan goes on when switching between them. */
+  keep?: string;
 }
 
 /** Dashboard navigation. Each module adds its own section here (work order §17). */
@@ -32,11 +38,12 @@ export const SECTIONS: readonly AdminSection[] = [
   { id: 'overview', icon: 'home', title: ['서비스 상태', 'Service status'], group: 'service', component: OverviewSection },
   { id: 'features', icon: 'bolt', title: ['기능 켜기·끄기', 'Feature switches'], group: 'service', component: FeaturesSection },
   { id: 'search', icon: 'search', title: ['노래 검색', 'Song search'], group: 'content', component: SearchSection },
-  { id: 'review', icon: 'check', title: ['검수 엔진', 'Review engine'], group: 'content', component: ReviewSection },
-  { id: 'playtest', icon: 'play', title: ['재생 테스트', 'Playback test'], group: 'content', component: PlayTestSection },
-  { id: 'lyrics', icon: 'lyrics', title: ['가사', 'Lyrics'], group: 'content', component: LyricsSection },
-  { id: 'pronunciation', icon: 'globe', title: ['발음 가사', 'Pronunciation lyrics'], group: 'content', component: PronunciationSection },
-  { id: 'dance', icon: 'dance', title: ['댄스 코치', 'Dance Coach'], group: 'content', component: DanceSection },
+  { id: 'review', icon: 'check', title: ['노래방영상검수', 'Karaoke video review'], tab: ['영상 검수', 'Videos'], group: 'content', component: ReviewSection },
+  { id: 'playtest', icon: 'play', title: ['재생 테스트', 'Playback test'], group: 'content', parent: 'review', component: PlayTestSection },
+  { id: 'lyrics', icon: 'lyrics', title: ['가사', 'Lyrics'], group: 'content', parent: 'review', component: LyricsSection },
+  { id: 'pronunciation', icon: 'globe', title: ['발음 가사', 'Pronunciation lyrics'], group: 'content', parent: 'review', component: PronunciationSection },
+  { id: 'dance-videos', icon: 'play', title: ['안무영상검수', 'Dance video review'], group: 'content', component: DanceSection, keep: 'dance' },
+  { id: 'dance', icon: 'dance', title: ['댄스모션검수', 'Dance motion review'], group: 'content', component: DanceSection, keep: 'dance' },
   { id: 'rooms', icon: 'users', title: ['룸 (TV 연결·리모컨)', 'Rooms (TV link & remotes)'], group: 'content', component: RoomsSection },
   { id: 'microphone', icon: 'mic', title: ['휴대폰 마이크', 'Phone microphone'], group: 'content', component: MicrophoneSection },
   { id: 'skins', icon: 'palette', title: ['디자인 스킨', 'Design skins'], group: 'content', component: SkinsSection },

@@ -1,0 +1,38 @@
+import { openAdmin } from '../support/e2e';
+import { expect, test } from '../support/dance';
+
+test.describe('side menu: karaoke videos, dance videos, dance motion', () => {
+  test('playback test and lyrics are tabs of the karaoke video review, dance has two menus', async ({ page, adminSession, pageErrors }) => {
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    await openAdmin(page, adminSession);
+    await expect(page.getByTestId('admin-nav-review')).toHaveText('노래방영상검수');
+    await expect(page.getByTestId('admin-nav-dance-videos')).toHaveText('안무영상검수');
+    await expect(page.getByTestId('admin-nav-dance')).toHaveText('댄스모션검수');
+    for (const id of ['playtest', 'lyrics', 'pronunciation']) await expect(page.getByTestId(`admin-nav-${id}`)).toHaveCount(0);
+
+    await page.getByTestId('admin-nav-review').click();
+    await expect(page.getByTestId('admin-sub').getByRole('link')).toHaveText(['영상 검수', '재생 테스트', '가사', '발음 가사']);
+    for (const id of ['playtest', 'lyrics', 'pronunciation', 'review']) {
+      await page.getByTestId(`admin-sub-${id}`).click();
+      await expect(page.getByTestId(`admin-section-${id}`)).toBeVisible();
+      await expect(page.getByTestId('admin-nav-review')).toHaveAttribute('aria-current', 'page');
+    }
+    // An address kept from before still opens its screen.
+    await page.goto('/admin/#/lyrics');
+    await expect(page.getByTestId('admin-section-lyrics')).toBeVisible();
+
+    await page.getByTestId('admin-nav-dance-videos').click();
+    await expect(page.getByTestId('admin-sub')).toHaveCount(0);
+    await expect(page.getByTestId('dance-tabs').getByRole('tab')).toHaveText([/① 곡 확인/, /② 곡 찾은 영상/, /③ 자동으로 거른 영상/, /등록한 채널/]);
+    await expect(page.getByTestId('learn-auto-start')).toHaveCount(0);
+    await page.getByTestId('admin-nav-dance').click();
+    await expect(page.getByTestId('dance-tabs').getByRole('tab')).toHaveText([/① 시간 맞춤/, /② 다시 볼 영상/, /검수 완료/, /익힐 차례/, /직접 익히기/, /설정/]);
+    await expect(page.getByTestId('learn-auto-start')).toBeVisible();
+    // Back in the first menu its own step is still open.
+    await page.getByTestId('dance-tab-done').click();
+    await page.getByTestId('admin-nav-dance-videos').click();
+    await page.getByTestId('admin-nav-dance').click();
+    await expect(page.getByTestId('dance-tab-done')).toHaveAttribute('aria-selected', 'true');
+    expect(pageErrors).toEqual([]);
+  });
+});

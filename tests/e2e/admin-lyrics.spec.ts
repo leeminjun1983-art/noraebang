@@ -15,7 +15,8 @@ const NEON = 'Aurora Lane - Neon Skyline (Karaoke Version)';
 
 async function openSection(page: Page, session: AdminSession, section: 'lyrics' | 'pronunciation'): Promise<void> {
   await openAdmin(page, session);
-  await page.getByTestId(`admin-nav-${section}`).click();
+  await page.getByTestId('admin-nav-review').click();
+  await page.getByTestId(`admin-sub-${section}`).click();
   await expect(page.getByTestId(`admin-section-${section}`)).toBeVisible();
   await expect(page.getByTestId(section === 'lyrics' ? 'lyrics-status' : 'pron-status')).toBeVisible();
 }

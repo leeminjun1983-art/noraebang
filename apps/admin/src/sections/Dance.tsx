@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import { CHARACTERS } from '@gk/dance-characters';
 import { CHOREOGRAPHY_LIMITS, MOVES, PUBLISH_SCORE, coverageOf, coveredShare, parseChoreography, type Choreography, type ChoreographyCoverage, type ChoreographyIssue } from '@gk/dance-coach';
 import { VIDEO_ID_PATTERN, isAppError } from '@gk/shared-types';
@@ -489,8 +489,12 @@ function BlockedVideos({ blocked, reload }: { blocked: BlockedVideo[]; reload: (
 
 // ---- section ----------------------------------------------------------------------------------
 
-/** M12 / M13 — choreography data and characters (work order §17 "안무 데이터 관리", "캐릭터 관리"). */
-export function DanceSection() {
+/**
+ * Two menus on one screen, so that a scan goes on when switching between them: 안무영상검수 (which videos
+ * are used, which song each belongs to) and 댄스모션검수 (their moves read, checked and published).
+ * M12 / M13 — choreography data and characters (work order §17 "안무 데이터 관리", "캐릭터 관리").
+ */
+export function DanceSection({ sectionId }: { sectionId: string }) {
   const tx = useTx();
   const state = useAdminData<DanceOverview>('/dance');
 
@@ -504,13 +508,12 @@ export function DanceSection() {
       <span className="text-sm font-normal text-muted">{hint}</span>
     </h3>
   );
-  const settings = (channels: ReactNode) => (
+  const settings = (
     <div className="grid items-start gap-6 xl:grid-cols-2" data-testid="dance-settings">
       <div className="flex flex-col gap-4">
-      {group(1, tx('자동으로 찾고 익히기', 'Finding and learning'), tx('어떤 영상을 찾아 익힐지, 곡 이름을 어떻게 맞출지 정합니다. 채널은 맨 위 칸에 주소를 붙여 넣어 등록합니다.', 'Which videos are looked for and learned, and how song names are matched. A channel is registered by pasting its address in the box at the top.'), 'dance-settings-learn')}
+      {group(1, tx('자동으로 찾고 익히기', 'Finding and learning'), tx('어떤 영상을 찾아 익힐지, 곡 이름을 어떻게 맞출지 정합니다. 채널은 안무영상검수에서 등록하고 뺍니다.', 'Which videos are looked for and learned, and how song names are matched. Channels are registered and removed in Dance video review.'), 'dance-settings-learn')}
       <LearnSettings />
       <SecondReaderCard />
-      {channels}
       {group(2, tx('공개 기준', 'Publishing'), tx('바꿀 수 없는 규칙입니다.', 'Fixed rules.'), 'dance-settings-publish')}
       <ul className="flex list-disc flex-col gap-1 ps-5 text-sm" data-testid="dance-publish-rules">
         <li>{tx(`품질 ${PUBLISH_SCORE}점 이상인 안무만 공개할 수 있습니다. 손님 화면에 "댄스코치 스킬 N점"으로 보입니다.`, `Only dances scoring ${PUBLISH_SCORE} or more can be shown; visitors see "Dance Coach skill N".`)}</li>
@@ -617,16 +620,27 @@ export function DanceSection() {
     </div>
   );
 
+  const videos = sectionId === 'dance-videos';
   return (
-    <div className="flex flex-col gap-4" data-testid="section-dance">
-      <SectionHeader
-        title={tx('댄스 코치', 'Dance Coach')}
-        description={tx(
-          '맨 위 칸에 안무 영상 링크나 채널 주소를 붙여 넣으면 바로 익힙니다. 그다음 ①~④ 단계를 하나씩 눌러 검수하세요. 영상은 공식 플레이어로만 재생하고 화면 공유로 동작만 읽습니다(D-100).',
-          'Paste dance video links or a channel address in the box at the top and they are learned at once; then review them step by step, ① to ④. Videos play only in the official player and only the moves are read through screen sharing (D-100).',
-        )}
-      />
-      <DanceLearn settings={settings} />
+    <div className="flex flex-col gap-4" data-testid={`section-${sectionId}`}>
+      {videos ? (
+        <SectionHeader
+          title={tx('안무영상검수', 'Dance video review')}
+          description={tx(
+            '노래와 함께 보여 줄 안무 영상이 진짜 안무 영상인지, 어느 노래인지 확인합니다. 소개 영상처럼 안무가 아닌 것은 여기서 빼세요. 여기서 넣은 영상은 바로 스캔하지 않고 댄스모션검수의 "익힐 차례"에서 기다립니다.',
+            'Checks that a video shown beside a song really is its choreography, and which song it is. Take out what is not a dance here. Videos added here are not scanned at once: they wait in Dance motion review under "Next to learn".',
+          )}
+        />
+      ) : (
+        <SectionHeader
+          title={tx('댄스모션검수', 'Dance motion review')}
+          description={tx(
+            '안무영상검수에서 확인한 영상의 춤 동작을 읽어 데이터로 만듭니다. 손님이 휴대폰 카메라 앞에서 춤추면 이 데이터와 비교해 점수를 냅니다. 급하면 아래 칸에 링크를 붙여 넣어 바로 읽을 수도 있습니다. 영상은 공식 플레이어로만 재생하고 화면 공유로 동작만 읽습니다(D-100).',
+            'Reads the moves of the videos checked in Dance video review and stores them as data; visitors who dance in front of their phone camera are scored against it. Links pasted below are read at once. Videos play only in the official player and only the moves are read through screen sharing (D-100).',
+          )}
+        />
+      )}
+      <DanceLearn part={videos ? 'videos' : 'motion'} settings={settings} />
     </div>
   );
 }

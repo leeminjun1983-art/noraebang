@@ -192,7 +192,7 @@ export function ReviewSection() {
   return (
     <div>
       <SectionHeader
-        title={tx('검수 엔진', 'Review engine')}
+        title={tx('노래방영상검수', 'Karaoke video review')}
         description={tx(
           '등록한 채널의 새 영상을 하루 한 번 YouTube 공식 API로 가져오고, 나라별로 실제 플레이어에서 재생된 것만 "검수 완료"로 올립니다. 검수 완료 영상이 검색에서 먼저 나오고, 미검수는 뒤로, 거부된 것은 맨 끝으로 갑니다.',
           'New uploads of the registered channels are read once a day through the official YouTube API. A video is “verified” for a country only after a real player there played it. Verified videos come first in search, unverified ones after them, refused ones last.',
