@@ -1,7 +1,7 @@
 import { isUnfit, nextToLook, nextToTime, type DanceFind, type FindSong } from './learn/finds';
 import { motionItems, type MotionItem } from './learn/motion';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from './learn/types';
-import { workLists, type WorkBoard } from './learn/work';
+import { needsPress, workLists, type WorkBoard } from './learn/work';
 
 /**
  * D-148 — the whole site on one map: every step with its state, what is wrong and what waits for
@@ -80,7 +80,7 @@ function danceNodes({ work, finds, learned, links, attempts }: MapSources): MapN
   if (work) {
     const lists = workLists(work);
     const left = lists.waiting.length + (lists.now ? 1 : 0);
-    const held = lists.held.map((item): MapIssue => ({ tone: 'warning', name: item.name || item.sourceVideoId || item.songVideoId, text: HELD[item.reason] ?? ['확인해 주세요', 'needs a look'], href: link(page, 'held') }));
+    const held = [...lists.press, ...lists.held].map((item): MapIssue => ({ tone: 'warning', name: item.name || item.sourceVideoId || item.songVideoId, text: HELD[item.reason] ?? ['확인해 주세요', 'needs a look'], href: needsPress(item) && item.songVideoId ? link(page, 'check', item.songVideoId, 'dance') : link(page, 'held') }));
     nodes.push(node('work', ['작업할 노래', 'Songs to work on'], link(page), left > 0 ? [`${left}곡 남음`, `${left} left`] : ['남은 곡 없음', 'None left'], held, left > 0 ? 'primary' : 'neutral'));
   } else nodes.push(unread('work', ['작업할 노래', 'Songs to work on'], link(page)));
 
@@ -115,7 +115,7 @@ function danceNodes({ work, finds, learned, links, attempts }: MapSources): MapN
     nodes.push(
       node('read', ['동작 읽기', 'Reading moves'], link('dance'), toRead > 0 ? [`${toRead}개 남음`, `${toRead} left`] : ['남은 것 없음', 'None left'], of('failed').map(issue('danger', ['동작을 읽지 못함', 'its moves could not be read'])), toRead > 0 ? 'primary' : 'neutral'),
       node('check', ['동작 검사', 'Checking moves'], link('dance'), [`${of('check').length}개 확인할 것`, `${of('check').length} to check`], of('check').map(issue('warning', ['동작이 맞는지 봐 주세요', 'see whether the moves are right'])), 'neutral'),
-      node('shown', ['손님에게 보임', 'Shown to visitors'], link('dance'), count(shown, '개'), [], shown > 0 ? 'success' : 'neutral'),
+      node('shown', ['손님에게 보임', 'Shown to visitors'], link('dance', 'done'), count(shown, '개'), [], shown > 0 ? 'success' : 'neutral'),
     );
   } else nodes.push(unread('read', ['동작 읽기', 'Reading moves'], link('dance')), unread('check', ['동작 검사', 'Checking moves'], link('dance')), unread('shown', ['손님에게 보임', 'Shown to visitors'], link('dance')));
   return nodes;

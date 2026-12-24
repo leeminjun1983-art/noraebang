@@ -10,7 +10,7 @@ import { adminApi } from '@/lib/api';
 import { hashFocus } from '@/lib/focus';
 import { hearSections, hearTiming, SECTION_RATE, SongSound } from '@/lib/learn/align';
 import { inOrder, isOpen, isUnfit, minutes, nextOpen, nextToLook, nextToTime, type DanceFind, type FindIntake, type FindSong } from '@/lib/learn/finds';
-import { workLists, type WorkBoard, type WorkItem, type WorkStep } from '@/lib/learn/work';
+import { needsPress, workLists, type WorkBoard, type WorkItem, type WorkStep } from '@/lib/learn/work';
 import { LearnSession } from '@/lib/learn/session';
 import type { SongMatch } from '@/lib/learn/types';
 import { useAdminLang, useTx, type Tx } from '@/lib/tx';
@@ -170,6 +170,8 @@ export function DanceMatchSection() {
   const shown = everything.filter((task) => task.find.verdict === 'use');
   const suggested = unsentOf(all);
   const locked = busy || running !== null;
+  /** Only the operator's O is missing for the open song. */
+  const pressing = running === null && song !== null && find?.kind === 'dance' && find.verdict === '' && (work?.items.some((item) => item.songVideoId === song.songVideoId && needsPress(item)) ?? false);
 
   const patch = (inSong: string, danceVideoId: string, change: Change) =>
     setSongs(
@@ -773,6 +775,12 @@ export function DanceMatchSection() {
                 </li>
               ) : null}
             </ul>
+          ) : null}
+
+          {pressing ? (
+            <p className="rounded-skin-sm border border-primary px-3 py-2 text-sm font-semibold" data-testid="match-press">
+              {tx('이 곡은 거의 다 됐습니다. "같이 재생"과 "둘 다 소리 듣기"를 누르고, 노래와 춤이 맞으면 O를 눌러 주세요.', 'This song is nearly done. Press "Play both" and "Hear both"; if song and dance fit, press O.')}
+            </p>
           ) : null}
 
           {/* The program's own player: always in the page, seen only while it listens or looks. */}

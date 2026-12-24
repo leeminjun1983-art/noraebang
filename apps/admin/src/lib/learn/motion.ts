@@ -21,6 +21,9 @@ export interface MotionItem {
   score: number | null;
 }
 
+/** Nothing is left to do for it: visitors use its moves, by themselves or in another video's. */
+export const motionDone = (item: MotionItem): boolean => item.state === 'shown' || item.state === 'merged';
+
 const ORDER: readonly MotionState[] = ['check', 'read', 'failed', 'shown', 'merged'];
 
 export function motionItems(songs: readonly FindSong[], learned: readonly LearnedSummary[], links: Readonly<Record<string, readonly SongLinkView[]>>, attempts: readonly LearnAttempt[]): MotionItem[] {

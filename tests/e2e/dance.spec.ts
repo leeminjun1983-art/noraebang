@@ -78,9 +78,13 @@ test.describe('Dance Coach [M12]', () => {
 
     // Pausing the song pauses the coach.
     await expect(panel).toHaveAttribute('data-playing', 'false');
-    const beat = await panelNumber(page, 'data-beat');
-    await page.waitForTimeout(700);
-    expect(await panelNumber(page, 'data-beat')).toBe(beat);
+    // The jump to 1.5 s may still be on its way to the panel on a slow computer: tried again then.
+    // A coach that went on would never stand still for 700 ms, which is longer than one beat.
+    await expect(async () => {
+      const beat = await panelNumber(page, 'data-beat');
+      await page.waitForTimeout(700);
+      expect(await panelNumber(page, 'data-beat')).toBe(beat);
+    }).toPass({ timeout: 5_000 });
 
     // The coach works without a camera: it was never asked for.
     expect((await cameraState(page)).calls).toBe(0);

@@ -134,12 +134,16 @@ export function followStep(
   if (follower.rate !== main.rate && follower.rates.includes(main.rate))
     actions.push({ type: 'rate', rate: main.rate });
 
-  const running = follower.status === 'playing' || follower.status === 'buffering';
+  // A video this module paused while it was still loading stays black and keeps saying "loading"
+  // (YouTube reports it as not started): it does not run until it is asked to play again.
+  const held = follower.status === 'buffering' && state.requested === 'pause';
+  const running = !held && (follower.status === 'playing' || follower.status === 'buffering');
   if (running && !next.seenRunning) update({ seenRunning: true });
   if (shouldPlay && !running) {
     // A play request is on its way: wait for it instead of asking (and seeking) again.
     if (now - next.lastPlayAt < FOLLOW.ackMs) {
-      update({ requested: 'play' });
+      // Paused while loading: still to be asked, once the wait is over.
+      if (!held) update({ requested: 'play' });
       return { state: next, actions };
     }
     const off = Math.abs(follower.timeSec - target);
@@ -152,7 +156,7 @@ export function followStep(
     return { state: next, actions };
   }
   if (!shouldPlay) {
-    if (running && !(next.pausePending !== null && now - next.pausePending < FOLLOW.ackMs)) {
+    if ((running || held) && !(next.pausePending !== null && now - next.pausePending < FOLLOW.ackMs)) {
       actions.push({ type: 'pause' });
       update({ pausePending: now });
     }

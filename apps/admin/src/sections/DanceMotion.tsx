@@ -10,7 +10,7 @@ import { hashFocus } from '@/lib/focus';
 import { outcomeCoverage, outcomeScore, reviewReason } from '@/lib/learn/choose';
 import { drawPose } from '@/lib/learn/draw';
 import { minutes, type FindSong } from '@/lib/learn/finds';
-import { MOTION_MIN_COVERAGE, motionBlock, motionItems, type MotionItem, type MotionState } from '@/lib/learn/motion';
+import { MOTION_MIN_COVERAGE, motionBlock, motionDone, motionItems, type MotionItem, type MotionState } from '@/lib/learn/motion';
 import { readDance } from '@/lib/learn/read';
 import { LearnSession } from '@/lib/learn/session';
 import type { AttemptReason, LearnAttempt, LearnedSummary, LearnedUpgradeView, LearnProgress, SongLinkView } from '@/lib/learn/types';
@@ -66,6 +66,8 @@ export function DanceMotionSection() {
   const [message, setMessage] = useState<Message | null>(null);
   // D-148: the map names the song and the video to open.
   const [picked, setPicked] = useState<string | null>(() => (hashFocus('dance').length === 2 ? hashFocus('dance').join('>') : null));
+  /** The list open: what is left to do, or what is done (null: the one the opened video is in). */
+  const [tab, setTab] = useState<'todo' | 'done' | null>(() => (hashFocus('dance')[0] === 'done' ? 'done' : null));
   const [busy, setBusy] = useState(false);
   const [redo, setRedo] = useState(false);
   const [running, setRunning] = useState<{ text: string; key: string } | null>(null);
@@ -105,7 +107,11 @@ export function DanceMotionSection() {
   }, []);
 
   const items = useMemo(() => (data ? motionItems(data.songs, data.learned, data.links, data.attempts) : []), [data]);
-  const item = items.find((entry) => entry.key === (running?.key ?? picked)) ?? items[0] ?? null;
+  const asked = items.find((entry) => entry.key === picked);
+  const view = tab ?? (asked && motionDone(asked) ? 'done' : 'todo');
+  const lists = { todo: items.filter((entry) => !motionDone(entry)), done: items.filter(motionDone) };
+  const listed = lists[view];
+  const item = (running && items.find((entry) => entry.key === running.key)) || (listed.find((entry) => entry.key === picked) ?? listed[0] ?? null);
   const unread = items.filter((entry) => entry.state === 'read');
   const locked = busy || running !== null;
   // D-140: one sent by the program counts once a person confirmed its moves or took it back.
@@ -174,6 +180,7 @@ export function DanceMotionSection() {
     on.current = true;
     setMessage(null);
     setRedo(false);
+    setTab(motionDone(targets[0]!) ? 'done' : 'todo');
     setRunning({ key: targets[0]!.key, text: tx('준비하는 중', 'Getting ready') });
     let kept = 0;
     let done = 0;
@@ -218,12 +225,16 @@ export function DanceMotionSection() {
       const url = `/dance/learned/${target.find.danceVideoId}/songs`;
       await adminApi(url, { method: 'POST', body: { songVideoId: target.song.songVideoId } });
       await adminApi(`${url}/${target.song.songVideoId}`, { method: 'PUT', body: { offsetSec: target.find.offsetSec, timingConfirmed: true } });
-      return { tone: 'success', text: tx('이제 손님이 이 노래에서 이 동작으로 춤추고 점수를 받습니다.', 'Visitors now dance and are scored with these moves.') };
+      setTab('todo');
+      setPicked(null);
+      return { tone: 'success', text: tx('완료했습니다. "완료" 칸으로 옮겼고, 이제 손님이 이 동작으로 춤추고 점수를 받습니다.', 'Done and moved to "Done": visitors now dance and are scored with these moves.') };
     });
   const unpublish = (target: MotionItem) =>
     act(async () => {
       await adminApi(`/dance/learned/${target.find.danceVideoId}/songs/${target.song.songVideoId}`, { method: 'PUT', body: { timingConfirmed: false } });
-      return { tone: 'info', text: tx('손님에게서 내렸습니다. "검사할 것"으로 돌아갔습니다.', 'Taken from visitors; back to "To check".') };
+      setTab('todo');
+      setPicked(target.key);
+      return { tone: 'info', text: tx('손님에게서 내렸습니다. "할 일" 칸으로 돌아갔습니다.', 'Taken from visitors; back to "To do".') };
     });
   /** Not one person after all: back to 안무영상검수, and what was read from it goes. */
   const sendBack = (target: MotionItem) =>
@@ -241,6 +252,18 @@ export function DanceMotionSection() {
     <div className="flex flex-col gap-3" data-testid="dance-motion">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-display text-xl font-bold">{tx('댄스모션검수', 'Dance motion review')}</h2>
+        {items.length > 0 ? (
+          <div className="flex gap-2" role="group" aria-label={tx('보기', 'View')}>
+            {([
+              ['todo', tx('할 일', 'To do')],
+              ['done', tx('완료', 'Done')],
+            ] as const).map(([id, label]) => (
+              <Button key={id} size="sm" variant={view === id ? 'primary' : 'secondary'} aria-pressed={view === id} disabled={running !== null} onClick={() => { setTab(id); setPicked(null); setRedo(false); setMessage(null); }} data-testid={`motion-tab-${id}`} data-count={lists[id].length}>
+                {label} {lists[id].length}
+              </Button>
+            ))}
+          </div>
+        ) : null}
         <p className="min-w-60 flex-1 text-sm text-muted">{tx('혼자 추는 안무 영상의 동작을 읽어 춤 점수의 정답으로 씁니다.', 'Reads the moves of dances by one person, for the dance score to compare with.')}</p>
         {running ? (
           <Button variant="secondary" onClick={stop} data-testid="motion-stop">
@@ -269,13 +292,20 @@ export function DanceMotionSection() {
           {tx('아직 보낸 영상이 없습니다. "안무영상검수"에서 혼자 추는 영상을 골라 "댄스모션으로 보내기"를 눌러 주세요.', 'Nothing sent yet. In "Dance video review" pick a dance of one person and press "Send to motion".')}
         </p>
       ) : null}
+      {data && items.length > 0 && listed.length === 0 ? (
+        <p className={cn(card, 'py-10 text-center text-muted')} data-testid="motion-none">
+          {view === 'todo'
+            ? tx(`할 일이 없습니다. 끝난 영상 ${lists.done.length}개는 위의 "완료"에 있습니다.`, `Nothing to do. The ${lists.done.length} finished are under "Done" above.`)
+            : tx('아직 끝난 영상이 없습니다. "할 일"에서 O를 누르면 여기로 옵니다.', 'Nothing is done yet. Press O under "To do" and it comes here.')}
+        </p>
+      ) : null}
       {!data && !message ? <p className="text-muted">{tx('불러오는 중…', 'Loading…')}</p> : null}
 
       {item ? (
         <div className="grid items-start gap-3 lg:grid-cols-[12rem_minmax(0,1fr)]">
           <section className={cn(card, 'flex flex-col gap-2')} aria-label={tx('영상 목록', 'Videos')}>
             <ul className="flex max-h-[34rem] flex-col gap-1 overflow-y-auto">
-              {items.map((entry) => (
+              {listed.map((entry) => (
                 <li key={entry.key}>
                   <button type="button" disabled={running !== null} aria-pressed={entry === item} onClick={() => { setPicked(entry.key); setRedo(false); setMessage(null); }} className={cn('gk-focusable flex w-full flex-col items-start gap-1 rounded-skin-sm border px-2 py-2 text-start text-sm', entry === item ? 'border-primary bg-surface-alt' : 'border-transparent hover:bg-surface-alt')} data-testid="motion-item" data-video-id={entry.find.danceVideoId} data-state={entry.state}>
                     <span className="line-clamp-2 font-semibold" translate="no">{entry.find.title || entry.find.danceVideoId}</span>

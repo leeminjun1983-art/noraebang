@@ -28,6 +28,9 @@ export interface WorkStep extends FindIntake {
   state: 'ready' | 'held' | 'busy' | 'empty';
 }
 
+/** Everything the program can do is done: a person hears whether it fits and presses O. */
+export const needsPress = (item: WorkItem): boolean => item.status === 'held' && (item.reason === 'check' || item.reason === 'timing');
+
 /** The board's lists. A song whose moves visitors use is done, whatever is still improved. */
 export function workLists(board: WorkBoard) {
   const open = board.items.filter((item) => !item.done || item.status === 'doing' || item.status === 'waiting');
@@ -35,7 +38,8 @@ export function workLists(board: WorkBoard) {
   return {
     now,
     waiting: open.filter((item) => item.status === 'waiting' && item !== now),
-    held: open.filter((item) => item.status === 'held'),
+    press: open.filter(needsPress),
+    held: open.filter((item) => item.status === 'held' && !needsPress(item)),
     motion: open.filter((item) => item.status === 'motion'),
     done: board.items.filter((item) => !open.includes(item)),
   };

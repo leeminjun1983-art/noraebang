@@ -43,7 +43,7 @@ describe('the site map of the dashboard (D-148) [F-M14-07]', () => {
       ],
       attempts: [attempt],
     };
-    expect(nodeOf(sources, 'work')).toMatchObject({ tone: 'warning', issues: [{ name: 'Work 1', href: '#/dance-videos/held' }] });
+    expect(nodeOf(sources, 'work')).toMatchObject({ tone: 'warning', issues: [{ name: 'Work 1', href: '#/dance-videos/check/s1/dance' }] });
     expect(nodeOf(sources, 'karaoke')).toMatchObject({ tone: 'danger', issues: [{ name: 'Song s2', href: '#/dance-videos/check/s2/dance' }] });
     expect(nodeOf(sources, 'timing').issues.map((issue) => issue.href)).toEqual(['#/dance-videos/check/s3/dance']);
     expect(nodeOf(sources, 'mv').issues.map((issue) => issue.href)).toEqual(['#/dance-videos/check/s3/mv']);

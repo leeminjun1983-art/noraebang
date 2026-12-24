@@ -182,6 +182,25 @@ describe('choreography video follows the karaoke video [F-M12-14]', () => {
     expect(ended.actions).toEqual([{ type: 'seek', toSec: 50 }, { type: 'play' }]);
   });
 
+  it('a video paused while it was still loading is asked to play when its start comes (it stays black otherwise)', () => {
+    // The dance starts 1.3 s after the song: both are started by one press, the dance is still loading.
+    const early = followStep(initialFollowState(), input({ now: 0, main: { timeSec: 0.2 }, offsetSec: -1.3, follower: { status: 'buffering', timeSec: 0 } }));
+    expect(early.actions).toEqual([{ type: 'pause' }]);
+    // YouTube says nothing more about it: it goes on looking as if it were loading.
+    const due = followStep(early.state, input({ now: 1200, main: { timeSec: 1.4 }, offsetSec: -1.3, follower: { status: 'buffering', timeSec: 0 } }));
+    expect(due.actions).toEqual([{ type: 'play' }]);
+    // Asked once, then it may load in peace.
+    const loading = followStep(due.state, input({ now: 1400, main: { timeSec: 1.6 }, offsetSec: -1.3, follower: { status: 'buffering', timeSec: 0 } }));
+    expect(loading.actions).toEqual([]);
+    expect(followStep(loading.state, input({ now: 9000, main: { timeSec: 9.2 }, offsetSec: -1.3, follower: { status: 'buffering', timeSec: 0 } })).actions).toEqual([]);
+    // Paused again soon after a play request: the next one waits its turn, it is not forgotten.
+    const again = followStep(due.state, input({ now: 1600, main: { playing: false, timeSec: 1.6 }, offsetSec: -1.3, follower: { status: 'buffering', timeSec: 0 } }));
+    const soon = followStep(again.state, input({ now: 1800, main: { timeSec: 1.6 }, offsetSec: -1.3, follower: { status: 'buffering', timeSec: 0 } }));
+    expect(soon.actions).toEqual([]);
+    const later = followStep(soon.state, input({ now: 3400, main: { timeSec: 3.2 }, offsetSec: -1.3, follower: { status: 'buffering', timeSec: 0 } }));
+    expect(later.actions.map((action) => action.type)).toEqual(['seek', 'play']);
+  });
+
   it('pauses while the karaoke video is loading', () => {
     expect(followStep(following(), input({ main: { buffering: true } })).actions).toEqual([
       { type: 'pause' },

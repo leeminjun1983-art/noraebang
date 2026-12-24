@@ -895,12 +895,22 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await expect(motion.getByTestId('motion-ok')).toBeDisabled();
       await admin.put(`${url}/fxdancecov1`, { verdict: 'use' });
       await page.reload();
+      await expect(motion.getByTestId('motion-tab-todo')).toHaveAttribute('data-count', '1');
       await motion.getByTestId('motion-ok').click();
+      // Done: it leaves what is to do and is kept under "완료".
+      await expect(motion.getByTestId('motion-message')).toContainText('완료했습니다');
+      await expect(motion.getByTestId('motion-none')).toContainText('할 일이 없습니다');
+      await expect(item).toHaveCount(0);
+      await page.screenshot({ path: 'test-results/d149-motion-todo.png' });
+      await motion.getByTestId('motion-tab-done').click();
+      await expect(motion.getByTestId('motion-tab-done')).toHaveAttribute('data-count', '1');
       await expect(item).toHaveAttribute('data-state', 'shown');
+      await page.screenshot({ path: 'test-results/d149-motion-done.png' });
       const served = (await (await request.get(`${server.url}/api/dance/learned?videoId=fxdancekar1`)).json()) as { sourceVideoId?: string };
       expect(served.sourceVideoId).toBe('fxdancecov1');
 
       await motion.getByTestId('motion-unpublish').click();
+      await expect(motion.getByTestId('motion-tab-todo')).toHaveAttribute('aria-pressed', 'true');
       await expect(item).toHaveAttribute('data-state', 'check');
       await motion.getByTestId('motion-no').click();
       await expect(motion.getByTestId('motion-read-again')).toBeVisible();
@@ -941,6 +951,44 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       expect(pageErrors).toEqual([]);
     } finally {
       for (const id of ['ERR150karao', 'fxdancekar1']) await admin.delete(`/dance/finds/songs/${id}`).catch(() => undefined);
+    }
+  });
+
+  test('a song that only needs an O says so, opens at its dance and goes on once it is pressed (D-149) [F-M12-47]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    await presetFakeYouTube(page, { defaultDuration: 60 });
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const url = '/dance/finds/songs/fxdancekar1/videos';
+    try {
+      await admin.post('/dance/work', { text: 'https://youtu.be/fxdancecov1' });
+      await admin.post(url, { text: 'https://youtu.be/fxdancecov1' });
+      await admin.put(`${url}/fxdancecov1`, { solo: true, sound: 'guess', offsetSec: -1.3 });
+      const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
+      await admin.post(`/dance/work/${work.items[0]!.id}/finish`, {});
+      await openAdmin(page, adminSession);
+      await page.getByTestId('admin-nav-dance-videos').click();
+      const match = page.getByTestId('dance-match');
+      await expect(match.getByTestId('work-press')).toHaveAttribute('data-song', 'fxdancekar1');
+      await expect(match.getByTestId('work-card-press')).toHaveAttribute('data-count', '1');
+      await expect(match.getByTestId('work-card-held')).toHaveAttribute('data-count', '0');
+      await page.screenshot({ path: 'test-results/d149-press.png' });
+      await match.getByTestId('work-press-open').click();
+      await expect(match.getByTestId('match-press')).toContainText('O를 눌러 주세요');
+      await expect(match.getByTestId('match-pair')).toHaveAttribute('data-dance', 'fxdancecov1');
+      await expect(match.getByTestId('match-use')).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ path: 'test-results/d149-check.png' });
+      await match.getByTestId('match-use').click();
+      await expect(match.getByTestId('match-press')).toHaveCount(0);
+      await match.getByTestId('match-view-work').click();
+      await expect(match.getByTestId('work-card-press')).toHaveAttribute('data-count', '0');
+      await expect(match.getByTestId('work-card-motion')).toHaveAttribute('data-count', '1');
+      expect(pageErrors).toEqual([]);
+    } finally {
+      const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
+      for (const item of work.items) await admin.delete(`/dance/work/${item.id}`).catch(() => undefined);
+      await admin.put(`${url}/fxdancecov1`, { verdict: '', offsetSec: 0, solo: null, sound: '' }).catch(() => undefined);
+      await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
     }
   });
 

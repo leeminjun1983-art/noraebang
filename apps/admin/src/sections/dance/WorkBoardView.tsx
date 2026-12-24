@@ -5,7 +5,7 @@ import { Badge, Button, cn } from '@gk/ui';
 import { ConfirmButton } from '@/components/fields';
 import { LIST_BOX } from '@/components/Board';
 import { AUTO_PLAN, type FindSong } from '@/lib/learn/finds';
-import { workLists, workSteps, type StepId, type WorkBoard, type WorkItem } from '@/lib/learn/work';
+import { needsPress, workLists, workSteps, type StepId, type WorkBoard, type WorkItem } from '@/lib/learn/work';
 import { useTx } from '@/lib/tx';
 
 const STEPS: Record<StepId, [string, string]> = {
@@ -21,13 +21,13 @@ export const HELD: Record<WorkItem['reason'], [string, string]> = {
   no_karaoke: ['우리 앱에서 재생되는 노래방 영상을 찾지 못했습니다.', 'No karaoke video that plays in our app was found.'],
   no_dance: ['맞는 안무 영상을 찾지 못했습니다. 링크를 넣으면 다시 시작합니다.', 'No fitting dance video was found. Paste a link to start again.'],
   no_solo: ['1인 안무 영상을 찾지 못했습니다. 링크를 넣으면 다시 시작합니다.', 'No dance of one person was found. Paste a link to start again.'],
-  check: ['1인 안무 영상의 시간을 직접 확인해 주세요. "영상 확인"에서 O를 누르면 넘어갑니다.', 'Check the timing of the solo dance yourself: press O under "Videos".'],
-  timing: ['안무 영상은 찾았지만 노래방 영상과 시간이 맞는지 확실하지 않습니다. "영상 확인"에서 "둘 다 소리 듣기"로 들어 보고 O나 X를 눌러 주세요.', 'Dances were found, but their timing is not sure. Under "Videos" press "Hear both", then O or X.'],
+  check: ['거의 다 됐습니다. 1인 안무가 노래와 맞는지 들어 보고 O만 누르면 됩니다.', 'Nearly done: hear whether the solo dance fits the song and press O.'],
+  timing: ['안무 영상은 찾았지만 노래방 영상과 시간이 맞는지 확실하지 않습니다. "둘 다 소리 듣기"로 들어 보고 O나 X를 눌러 주세요.', 'Dances were found, but their timing is not sure. Press "Hear both", then O or X.'],
   operator: ['직접 미뤄 둔 곡입니다.', 'Put off by you.'],
 };
 const PRIORITY: Record<1 | 2 | 3, [string, string]> = { 1: ['1순위 링크', 'First: link'], 2: ['곡 목록', 'Song list'], 3: ['후순위 채널', 'Last: channel'] };
 
-type ListId = 'waiting' | 'held' | 'motion' | 'done';
+type ListId = 'press' | 'waiting' | 'held' | 'motion' | 'done';
 interface Props {
   work: WorkBoard;
   songs: readonly FindSong[];
@@ -49,9 +49,10 @@ export function WorkBoardView({ work, songs, locked, initial = null, onWork, onO
   const songOf = (item: WorkItem) => songs.find((song) => song.songVideoId === item.songVideoId) ?? null;
   const label = (item: WorkItem) => item.name || item.sourceVideoId || item.songVideoId;
   const cards: Array<{ id: ListId; title: [string, string]; count: number; hint: [string, string]; tone: string }> = [
+    { id: 'press', title: ['O 누를 곡', 'Press O'], count: lists.press.length, hint: ['듣고 O만 누르면 됨', 'Hear it, press O'], tone: lists.press.length > 0 ? 'text-primary' : '' },
     { id: 'waiting', title: ['대기', 'Waiting'], count: lists.waiting.length, hint: [`후순위 채널 곡 ${work.later.length}`, `${work.later.length} more from channels`], tone: '' },
-    { id: 'held', title: ['보류', 'On hold'], count: lists.held.length, hint: ['내가 볼 것', 'Needs you'], tone: lists.held.length > 0 ? 'text-warning' : '' },
-    { id: 'motion', title: ['댄스모션검수', 'Motion review'], count: lists.motion.length, hint: ['동작 읽을 차례', 'Moves to be read'], tone: '' },
+    { id: 'held', title: ['보류', 'On hold'], count: lists.held.length, hint: ['막힌 이유 보기', 'See why'], tone: lists.held.length > 0 ? 'text-warning' : '' },
+    { id: 'motion', title: ['댄스모션검수', 'Motion review'], count: lists.motion.length, hint: ['동작 읽고 O 누르기', 'Read the moves, press O'], tone: '' },
     { id: 'done', title: ['완료', 'Done'], count: lists.done.length, hint: [`전체 ${work.items.length}곡 중`, `of ${work.items.length}`], tone: 'text-success' },
   ];
   const row = (item: WorkItem) => (
@@ -62,8 +63,8 @@ export function WorkBoardView({ work, songs, locked, initial = null, onWork, onO
         </span>
         <Badge tone={item.priority === 1 ? 'primary' : 'neutral'}>{tx(...PRIORITY[item.priority])}</Badge>
         {item.songVideoId && songOf(item) ? (
-          <Button size="sm" variant="ghost" onClick={() => onOpen(item.songVideoId)} data-testid="work-open">
-            {tx('영상 확인', 'Videos')}
+          <Button size="sm" variant={needsPress(item) ? 'primary' : 'ghost'} onClick={() => onOpen(item.songVideoId)} data-testid="work-open">
+            {needsPress(item) ? tx('듣고 O 누르기', 'Hear it, press O') : tx('영상 확인', 'Videos')}
           </Button>
         ) : null}
         {item.status === 'waiting' ? (
@@ -127,13 +128,26 @@ export function WorkBoardView({ work, songs, locked, initial = null, onWork, onO
               ))}
             </ol>
           </>
+        ) : lists.press[0] && songOf(lists.press[0]) ? (
+          <div className="flex flex-wrap items-center gap-3" data-testid="work-press" data-song={lists.press[0].songVideoId}>
+            <div className="min-w-60 flex-1">
+              <p className="text-sm font-semibold text-muted">{tx(`O만 누르면 되는 곡 ${lists.press.length}곡`, `${lists.press.length} to press O for`)}</p>
+              <p className="break-words font-display text-2xl font-bold" translate="no">
+                {label(lists.press[0])}
+              </p>
+              <p className="text-sm text-muted">{tx(...HELD[lists.press[0].reason])}</p>
+            </div>
+            <Button variant="primary" onClick={() => onOpen(lists.press[0]!.songVideoId)} data-testid="work-press-open">
+              {tx('듣고 O 누르기', 'Hear it, press O')}
+            </Button>
+          </div>
         ) : work.later.length > 0 ? (
           <p data-testid="work-later-next">{tx(`넣은 곡을 모두 마쳤습니다. "작업 시작"을 누르면 채널에서 모은 곡 ${work.later.length}곡을 한 곡씩 이어서 합니다.`, `All songs put in are done. "Start" goes on with the ${work.later.length} songs from channels, one by one.`)}</p>
         ) : (
           <p className="text-muted" data-testid="work-none">{tx('작업할 곡이 없습니다. 위 칸에 1인 안무 영상 링크나 "가수 - 곡명"을 넣어 주세요.', 'No song to work on. Put in a link of a solo dance or "singer - song" above.')}</p>
         )}
       </section>
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
         {cards.map((card) => (
           <button key={card.id} type="button" aria-expanded={list === card.id} onClick={() => setList(list === card.id ? null : card.id)} className={cn('gk-focusable flex flex-col rounded-skin-md border bg-surface p-3 text-start hover:bg-surface-alt', list === card.id ? 'border-primary' : 'border-line')} data-testid={`work-card-${card.id}`} data-count={card.count}>
             <span className="text-sm font-semibold text-muted">{tx(...card.title)}</span>
@@ -147,6 +161,11 @@ export function WorkBoardView({ work, songs, locked, initial = null, onWork, onO
           {list === 'motion' && lists.motion.length > 0 ? (
             <a href="#/dance" className="gk-focusable text-sm font-semibold underline" data-testid="work-to-motion">
               {tx('댄스모션검수로 가서 동작 읽기', 'Go to the motion review')}
+            </a>
+          ) : null}
+          {list === 'done' && lists.done.length > 0 ? (
+            <a href="#/dance/done" className="gk-focusable text-sm font-semibold underline" data-testid="work-to-done">
+              {tx('완료된 동작 보기 (손님에게서 내릴 수도 있음)', 'See the finished moves (they can be taken from visitors there)')}
             </a>
           ) : null}
           <ul className={LIST_BOX}>
