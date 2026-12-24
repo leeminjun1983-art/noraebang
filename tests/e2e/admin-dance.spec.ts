@@ -13,10 +13,9 @@ import { playSong, videoIdOf } from '../support/stage';
 async function openSection(page: Page, session: AdminSession): Promise<void> {
   await openAdmin(page, session);
   await page.getByTestId('admin-nav-dance').click();
-  await page.getByTestId('admin-sub-dance-learn').click();
-  await expect(page.getByTestId('admin-section-dance-learn')).toBeVisible();
-  // Registered choreography, characters and switches are in the settings tab.
-  await page.getByTestId('dance-tab-settings').click();
+  // Registered choreography, characters and switches are in the settings tab; what is seldom touched is folded.
+  await page.getByTestId('motion-tab-settings').click();
+  await page.getByTestId('dance-handmade').locator('summary').click();
   await expect(page.getByTestId('dance-list')).toBeVisible();
 }
 
@@ -146,8 +145,8 @@ test.describe('Dance Coach in the dashboard [M12][M13][M14]', () => {
 
     // Remove it: the song is back to the practice moves.
     await page.getByTestId('admin-nav-dance').click();
-    await page.getByTestId('admin-sub-dance-learn').click();
-    await page.getByTestId('dance-tab-settings').click();
+    await page.getByTestId('motion-tab-settings').click();
+    await page.getByTestId('dance-handmade').locator('summary').click();
     await page.getByTestId('dance-row-remove').click();
     await page.getByTestId('dance-row-remove-yes').click();
     await expect(page.getByTestId('dance-list-empty')).toBeVisible();
@@ -173,7 +172,7 @@ test.describe('Dance Coach in the dashboard [M12][M13][M14]', () => {
     const row = page.getByTestId('dance-blocked-row');
     await expect(row).toHaveAttribute('data-id', video);
     await expect(row).toContainText('Asked by the rights holder');
-    await expect(page.getByTestId('dance-blocked-count')).toHaveText('1');
+    await expect(row).toHaveCount(1);
     expect(await support()).toBe('none');
 
     await row.getByTestId('dance-blocked-remove').click();
@@ -201,6 +200,7 @@ test.describe('Dance Coach in the dashboard [M12][M13][M14]', () => {
     await expect(page.getByTestId('dance-character-default')).toHaveValue('basic');
     await expect(page.getByTestId('dance-character-default').locator('option')).toHaveCount(4);
     await page.getByTestId('dance-character-default').selectOption('idol');
+    await page.getByTestId('dance-config-more').locator('summary').click();
     await page.getByTestId('dance-default-bpm').fill('112');
     await page.getByTestId('dance-prefer-3d').click();
     await page.getByTestId('dance-camera-model').fill('/pose/pose_landmarker_lite.task');

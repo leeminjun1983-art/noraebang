@@ -29,32 +29,19 @@ export interface AutoHooks {
   /** False once the operator stopped (or stopped sharing). */
   isOn: () => boolean;
   status: (status: AutoStatus) => void;
-  /** A video is about to be learned (the screen shows it as if entered by hand). */
-  learning: (item: LearnQueueItem) => void;
-  learned: () => void;
   progress: (progress: LearnProgress) => void;
   pose: (pose: Pose | null, feet?: FeetSeen | null) => void;
-  /** Reloads the to-do list and review box (`all`: the learned list as well). */
-  reload: (all: boolean) => Promise<void>;
+  /** Reads the lists again. */
+  reload: () => Promise<void>;
   tx: (ko: string, en: string) => string;
 }
 
-/** D-118 — what the operator just put in: these dance videos first, then their channels' other videos. */
-export interface LearnFocus {
-  videos: string[];
-  channels: string[];
-}
-
-/**
- * The next song to learn; looks up dance videos of sung songs when none is ready (search quota,
- * the operator's songs a day). With a focus, only what the operator just put in (nothing searched).
- */
-async function nextToLearn(focus?: LearnFocus): Promise<LearnQueueItem | 'busy' | null> {
-  const asked = focus ? `&videos=${encodeURIComponent(focus.videos.join(','))}&channels=${encodeURIComponent(focus.channels.join(','))}` : '';
+/** The next song to learn; looks up dance videos of sung songs when none is ready (search quota, the operator's songs a day). */
+async function nextToLearn(): Promise<LearnQueueItem | 'busy' | null> {
   for (let round = 0; round < 20; round += 1) {
-    const nextUp = await adminApi<LearnQueue>(`/dance/learn-queue?limit=1${asked}`);
+    const nextUp = await adminApi<LearnQueue>('/dance/learn-queue?limit=1');
     if (nextUp.items[0]) return nextUp.items[0];
-    if (focus || nextUp.notLookedUp.length === 0) return null;
+    if (nextUp.notLookedUp.length === 0) return null;
     const looked = await adminApi<{ looked: number; found: number; busy: boolean; left: number }>('/dance/learn-queue/lookup', { method: 'POST', body: { count: 5 } });
     if (looked.busy) return 'busy';
     if (looked.looked === 0) return null;
@@ -67,7 +54,7 @@ async function nextToLearn(focus?: LearnFocus): Promise<LearnQueueItem | 'busy' 
  * learned (D-107) and kept when good enough (D-105), or left in the review box with the reason.
  * Runs until there is nothing more, the search limit is reached or the operator stops.
  */
-export async function runAutoLearning(session: LearnSession, hooks: AutoHooks, focus?: LearnFocus): Promise<void> {
+export async function runAutoLearning(session: LearnSession, hooks: AutoHooks): Promise<void> {
   const { tx } = hooks;
   hooks.status({ running: true, kept: 0, review: 0, filtered: 0, timed: 0, current: '', note: '', dancers: null });
   let kept = 0;
@@ -78,7 +65,7 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks, f
   while (hooks.isOn()) {
     let item: LearnQueueItem | 'busy' | null;
     try {
-      item = await nextToLearn(focus);
+      item = await nextToLearn();
     } catch {
       note = tx('목록을 받지 못했습니다. 잠시 뒤 다시 시작해 주세요.', 'The list could not be loaded. Start again in a while.');
       break;
@@ -88,9 +75,7 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks, f
       break;
     }
     if (!item) {
-      note = focus
-        ? tx('넣은 영상과 그 채널에서 곡을 찾은 영상을 다 익혔습니다. 곡을 못 찾은 영상은 안무영상검수의 "곡 확인"에 있습니다.', 'The videos put in and those of their channels with their song found are all learned. Those without their song wait in Dance video review under "Song".')
-        : tx('지금 익힐 곡이 더 없습니다.', 'Nothing more to learn for now.');
+      note = tx('기다리던 영상을 모두 스캔했습니다.', 'Nothing more to learn for now.');
       break;
     }
     let current = item;
@@ -133,12 +118,11 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks, f
     if (stopped) break;
     if (!chosen) {
       hooks.status({ running: true, kept, review, filtered, timed, current: '', note: '', dancers: null });
-      await hooks.reload(false);
+      await hooks.reload();
       continue;
     }
     current = { ...item, danceVideoId: chosen.videoId, title: chosen.title };
     const dancers = 1;
-    hooks.learning(current);
     hooks.status({ running: true, kept, review, filtered, timed, current: current.title || current.danceVideoId, note: '', dancers });
     const mirrored = await isMirroredVideo(current.danceVideoId);
     const outcome = await readDance(session, current.danceVideoId, { mirrored }, {
@@ -157,7 +141,6 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks, f
           dancers,
         }),
     });
-    hooks.learned();
     if (outcome.kind === 'stopped' || !hooks.isOn()) break;
     try {
       if (autoKeeps(outcome) && outcome.kind === 'done' && outcome.dance) {
@@ -216,8 +199,8 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks, f
       break;
     }
     hooks.status({ running: true, kept, review, filtered, timed, current: '', note: '', dancers: null });
-    await hooks.reload(true);
+    await hooks.reload();
   }
   hooks.status({ running: false, kept, review, filtered, timed, current: '', note, dancers: null });
-  await hooks.reload(true);
+  await hooks.reload();
 }

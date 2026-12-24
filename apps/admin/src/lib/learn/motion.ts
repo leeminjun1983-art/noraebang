@@ -1,4 +1,5 @@
-import { PUBLISH_SCORE, scoreOf } from '@gk/dance-coach';
+import { PUBLISH_SCORE, learnedOutdated, scoreOf } from '@gk/dance-coach';
+import { mirroredTitle } from '@gk/search';
 import type { DanceFind, FindSong } from './finds';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from './types';
 
@@ -19,6 +20,10 @@ export interface MotionItem {
   learned: LearnedSummary | null;
   attempt: LearnAttempt | null;
   score: number | null;
+  /** D-154: sent on from 안무영상검수; false for one that the automatic scan (or the earlier screen) read. */
+  sent: boolean;
+  /** Its noraebang video, once linked. */
+  link: SongLinkView | null;
 }
 
 /** Nothing is left to do for it: visitors use its moves, by themselves or in another video's. */
@@ -26,25 +31,84 @@ export const motionDone = (item: MotionItem): boolean => item.state === 'shown' 
 
 const ORDER: readonly MotionState[] = ['check', 'read', 'failed', 'shown', 'merged'];
 
+const isDance = (find: DanceFind): boolean => find.kind === 'dance' && (find.verdict === 'use' || !find.partial);
+/** A video known only from its scan: nothing was said of it in 안무영상검수 yet. */
+const scannedOnly = (danceVideoId: string, title: string, offsetSec: number): DanceFind => ({
+  danceVideoId, kind: 'dance', title, channelTitle: '', durationSec: null, fit: 'unknown', mirrored: mirroredTitle(title), group: false, partial: false, duplicate: false, single: false,
+  offsetSec, sections: [], sound: '', verdict: '', byProgram: false, reasons: [], note: '', solo: null, look: null, checks: null,
+});
+
 export function motionItems(songs: readonly FindSong[], learned: readonly LearnedSummary[], links: Readonly<Record<string, readonly SongLinkView[]>>, attempts: readonly LearnAttempt[]): MotionItem[] {
-  const items = songs.flatMap((song) =>
-    song.finds
-      .filter((find) => find.kind === 'dance' && find.solo === true && find.verdict !== 'drop' && (find.verdict === 'use' || !find.partial))
-      .map((find): MotionItem => {
-        const summary = learned.find((entry) => entry.danceVideoId === find.danceVideoId) ?? null;
-        const attempt = attempts.find((entry) => entry.danceVideoId === find.danceVideoId && entry.status === 'review') ?? null;
-        const shown = (links[find.danceVideoId] ?? []).some((link) => link.songVideoId === song.songVideoId && link.timingConfirmed === true);
-        const state: MotionState = !summary ? (attempt ? 'failed' : 'read') : summary.mergedInto ? 'merged' : shown ? 'shown' : 'check';
-        return { key: `${song.songVideoId}>${find.danceVideoId}`, song, find, state, learned: summary, attempt, score: summary ? (scoreOf(summary.coverage, summary.quality)?.score ?? null) : null };
-      }),
-  );
+  const make = (song: FindSong, find: DanceFind, sent: boolean): MotionItem => {
+    const id = find.danceVideoId;
+    const summary = learned.find((entry) => entry.danceVideoId === id) ?? null;
+    const attempt = attempts.find((entry) => entry.danceVideoId === id && entry.status === 'review') ?? null;
+    const link = (links[id] ?? []).find((entry) => entry.songVideoId === song.songVideoId) ?? null;
+    const state: MotionState = !summary ? (attempt ? 'failed' : 'read') : summary.mergedInto ? 'merged' : link?.timingConfirmed === true ? 'shown' : 'check';
+    return { key: `${song.songVideoId}>${id}`, song, find, state, learned: summary, attempt, score: summary ? (scoreOf(summary.coverage, summary.quality)?.score ?? null) : null, sent, link };
+  };
+  const items = songs.flatMap((song) => song.finds.filter((find) => isDance(find) && find.solo === true && find.verdict !== 'drop').map((find) => make(song, find, true)));
+
+  // D-154: what the automatic scan read, or could not, is on the same lists, sent on or not.
+  const listed = new Set(items.map((item) => item.key));
+  const known = new Set(items.map((item) => item.find.danceVideoId));
+  const add = (danceVideoId: string, songVideoId: string, title: string, link?: SongLinkView) => {
+    const song = songs.find((entry) => entry.songVideoId === songVideoId) ?? { songVideoId, title: link?.title ?? '', durationSec: null, mvLooked: true, playable: true, finds: [] };
+    const item = make(song, song.finds.find((find) => find.danceVideoId === danceVideoId) ?? scannedOnly(danceVideoId, title, link?.offsetSec ?? 0), false);
+    // Turned down in 안무영상검수: nothing is to be done with it, unless visitors have it.
+    if (listed.has(item.key) || (item.find.verdict === 'drop' && item.state !== 'shown')) return;
+    listed.add(item.key);
+    known.add(danceVideoId);
+    items.push(item);
+  };
+  for (const entry of learned) {
+    if (entry.mergedInto) continue;
+    const own = links[entry.danceVideoId] ?? [];
+    for (const link of own.filter((one) => one.timingConfirmed === true)) add(entry.danceVideoId, link.songVideoId, entry.title, link);
+    // Not used anywhere yet: once, for the first noraebang video it can be used with.
+    for (const link of own) if (!known.has(entry.danceVideoId)) add(entry.danceVideoId, link.songVideoId, entry.title, link);
+    if (own.length === 0 && !known.has(entry.danceVideoId)) add(entry.danceVideoId, '', entry.title);
+  }
+  const read = new Set(learned.map((entry) => entry.danceVideoId));
+  for (const entry of attempts) if (entry.status === 'review' && !read.has(entry.danceVideoId) && !known.has(entry.danceVideoId)) add(entry.danceVideoId, entry.songVideoId, entry.title);
   return items.sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
 }
 
 /** Why the moves cannot be given to visitors yet (null: they can). */
-export function motionBlock(item: MotionItem): 'score' | 'timing' | null {
+export function motionBlock(item: MotionItem): 'score' | 'song' | 'timing' | null {
   if (item.score === null || item.score < PUBLISH_SCORE) return 'score';
+  if (item.song.songVideoId === '') return 'song';
   return item.find.verdict === 'use' ? null : 'timing';
+}
+
+/**
+ * D-152 — the one thing to do now:
+ *  scan    not scanned yet
+ *  rescan  the scan gave nothing good enough
+ *  song    scanned; its noraebang video is not known
+ *  timing  scanned; its start against the song is to be confirmed in 안무영상검수
+ *  finish  scanned and timed: a person says whether it is the same dance
+ *  renew   in use, but scanned an earlier way (learnedOutdated)
+ *  none    nothing
+ */
+export type MotionNext = 'scan' | 'rescan' | 'song' | 'timing' | 'finish' | 'renew' | 'none';
+export function motionNext(item: MotionItem): MotionNext {
+  if (item.state === 'read') return 'scan';
+  if (item.state === 'failed') return 'rescan';
+  if (item.state === 'check') {
+    const block = motionBlock(item);
+    return block === 'score' ? 'rescan' : (block ?? 'finish');
+  }
+  return item.state === 'shown' && learnedOutdated(item.learned?.quality) ? 'renew' : 'none';
+}
+
+/** The four steps of a video: which are behind it, and the one it is at (null: all done). */
+export function motionSteps(item: MotionItem): { done: readonly [scan: boolean, timing: boolean, same: boolean, all: boolean]; now: number | null } {
+  const all = motionDone(item);
+  const next = motionNext(item);
+  const done = [all || next === 'song' || next === 'timing' || next === 'finish', all || (item.find.verdict === 'use' && item.song.songVideoId !== ''), all, all] as const;
+  const now = done.indexOf(false);
+  return { done, now: now < 0 ? null : now };
 }
 
 /** Read with too little of the dancer seen to be worth a person's look. */

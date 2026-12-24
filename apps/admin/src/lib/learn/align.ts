@@ -159,23 +159,3 @@ export async function findTiming(
   });
   return { kind: 'found', offsetSec, sure: heard.sure, published, result };
 }
-
-/** What the operator reads about an outcome. */
-export function timingText(tx: (ko: string, en: string) => string, outcome: TimingOutcome): string {
-  switch (outcome.kind) {
-    case 'found':
-      return outcome.published
-        ? tx(`소리로 시간을 맞췄습니다 (${outcome.offsetSec}초). 확실해서 바로 공개했습니다.`, `Timed from the sound (${outcome.offsetSec} s). Sure, so it is shown to visitors now.`)
-        : outcome.sure
-          ? tx(`소리로 시간을 맞췄습니다 (${outcome.offsetSec}초). 점수가 ${PUBLISH_SCORE}점 미만이라 공개하지 않았습니다.`, `Timed from the sound (${outcome.offsetSec} s). The score is under ${PUBLISH_SCORE}, so it is not shown yet.`)
-          : tx(`소리로 찾은 시간 ${outcome.offsetSec}초를 넣어 두었습니다. 확실하지 않아 "시간 확인"을 기다립니다.`, `${outcome.offsetSec} s from the sound is filled in. Not sure, so it waits for "Start is right".`);
-    case 'unclear':
-      return tx('두 영상의 소리가 분명하게 맞지 않아 시간을 정하지 못했습니다. 직접 맞춰 주세요.', 'The two videos did not match clearly; set the start by hand.');
-    case 'no_sound':
-      return tx('공유한 탭에 소리가 없습니다. 탭을 다시 공유할 때 "탭 오디오도 공유"를 켜 주세요.', 'The shared tab has no sound. Share the tab again with "Also share tab audio" ticked.');
-    case 'unplayable':
-      return tx('영상을 재생하지 못해 시간을 맞추지 못했습니다.', 'A video did not play, so the start was not found.');
-    case 'stopped':
-      return tx('시간 맞추기를 멈췄습니다.', 'Timing stopped.');
-  }
-}

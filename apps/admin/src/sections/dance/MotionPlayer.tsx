@@ -6,6 +6,7 @@ import { createPlayerController, type PlayerController } from '@gk/youtube-playe
 import { Button, cn } from '@gk/ui';
 import { drawPose } from '@/lib/learn/draw';
 import { useAdminLang, useTx } from '@/lib/tx';
+import { CharacterView } from './CharacterView';
 import { clock } from './QualityPanel';
 
 const DRAW_MS = 50;
@@ -19,7 +20,7 @@ const REASONS: Record<ReviewReason, [string, string]> = {
 
 /**
  * D-139 — a dance video (official player, uncovered) and beside it the moves read from it as a
- * stick figure at the same moment, with the stretches to look at along the video. A mirrored video
+ * stick figure or the coach's character (D-154) at the same moment, with the stretches to look at along the video. A mirrored video
  * was turned back when it was read: here the figure is mirrored again, to look like the video.
  */
 export function MotionPlayer({ danceVideoId, dance, mirrored, stretches }: { danceVideoId: string; dance: LearnedDance | null; mirrored: boolean; stretches: readonly ReviewStretch[] }) {
@@ -30,6 +31,7 @@ export function MotionPlayer({ danceVideoId, dance, mirrored, stretches }: { dan
   const player = useRef<PlayerController | null>(null);
   const live = useRef({ dance, mirrored });
   live.current = { dance, mirrored };
+  const [character, setCharacter] = useState(false);
   const [now, setNow] = useState({ playing: false, at: 0 });
 
   useEffect(() => {
@@ -42,13 +44,16 @@ export function MotionPlayer({ danceVideoId, dance, mirrored, stretches }: { dan
     };
   }, [lang]);
   useEffect(() => player.current?.load(danceVideoId), [danceVideoId, lang]);
+  const poseNow = () => {
+    const pose = live.current.dance ? learnedPose(live.current.dance, player.current?.getCurrentTime() ?? 0) : null;
+    return pose && live.current.mirrored ? mirrorPose(pose) : pose;
+  };
   useEffect(() => {
     const timer = setInterval(() => {
       const controller = player.current;
       if (!controller) return;
       const time = controller.getCurrentTime();
-      const pose = live.current.dance ? learnedPose(live.current.dance, time) : null;
-      drawPose(figure.current, pose && live.current.mirrored ? mirrorPose(pose) : pose);
+      drawPose(figure.current, poseNow());
       const status = controller.getState().status;
       const playing = status === 'playing' || status === 'buffering';
       const at = Math.floor(time);
@@ -70,12 +75,28 @@ export function MotionPlayer({ danceVideoId, dance, mirrored, stretches }: { dan
     <div className="flex flex-col gap-2" data-testid="motion-player" data-dance={danceVideoId} data-playing={now.playing}>
       <div className="grid gap-2 md:grid-cols-2">
         <figure className="flex min-w-0 flex-col gap-1">
-          <figcaption className="text-sm font-bold">{tx('안무 영상', 'Dance video')}</figcaption>
+          <figcaption className="flex min-h-11 items-center text-sm font-bold">{tx('안무 영상', 'Dance video')}</figcaption>
           <div ref={box} className="aspect-video min-h-[200px] w-full overflow-hidden rounded-skin-sm bg-black" data-testid="motion-video" />
         </figure>
         <figure className="flex min-w-0 flex-col gap-1">
-          <figcaption className="text-sm font-bold">{tx('읽은 동작', 'Moves read')}</figcaption>
-          <canvas ref={figure} width={480} height={270} className="aspect-video min-h-[200px] w-full rounded-skin-sm border border-line bg-surface text-accent" data-testid="motion-figure" aria-label={tx('읽은 동작을 추는 막대 사람', 'Stick figure dancing the moves read')} role="img" />
+          <figcaption className="flex min-h-11 flex-wrap items-center justify-between gap-2 text-sm font-bold">
+            {tx('읽은 동작', 'Moves read')}
+            <span className="flex gap-1" role="group" aria-label={tx('읽은 동작 보기', 'Show the moves as')}>
+              {([
+                [false, tx('막대 사람', 'Stick figure')],
+                [true, tx('캐릭터로 보기', 'Character')],
+              ] as const).map(([id, label]) => (
+                <Button key={label} size="sm" variant={character === id ? 'primary' : 'secondary'} aria-pressed={character === id} onClick={() => setCharacter(id)} data-testid={id ? 'motion-as-character' : 'motion-as-figure'}>
+                  {label}
+                </Button>
+              ))}
+            </span>
+          </figcaption>
+          {character ? (
+            <CharacterView pose={poseNow} label={tx('읽은 동작을 추는 캐릭터', 'Character dancing the moves read')} className="aspect-video min-h-[200px] w-full overflow-hidden rounded-skin-sm border border-line bg-surface text-fg" />
+          ) : (
+            <canvas ref={figure} width={480} height={270} className="aspect-video min-h-[200px] w-full rounded-skin-sm border border-line bg-surface text-accent" data-testid="motion-figure" aria-label={tx('읽은 동작을 추는 막대 사람', 'Stick figure dancing the moves read')} role="img" />
+          )}
         </figure>
       </div>
       <div className="flex items-center gap-2">

@@ -7,7 +7,7 @@ import { Badge, Button, Notice, cn } from '@gk/ui';
 import { isVideoRefused } from '@gk/youtube-player';
 import { ConfirmButton } from '@/components/fields';
 import { adminApi } from '@/lib/api';
-import { hashFocus } from '@/lib/focus';
+import { hashFocus, hashTo } from '@/lib/focus';
 import { hearSections, hearTiming, SECTION_RATE, SongSound } from '@/lib/learn/align';
 import { inOrder, isOpen, isUnfit, minutes, nextOpen, nextToLook, nextToTime, type DanceFind, type FindIntake, type FindSong } from '@/lib/learn/finds';
 import { needsPress, workLists, type WorkBoard, type WorkItem, type WorkStep } from '@/lib/learn/work';
@@ -96,13 +96,13 @@ export function DanceMatchSection() {
   const [loadError, setLoadError] = useState<unknown>(null);
   /** D-144: the songs worked on one after another, and which of the two views is open. */
   const [work, setWork] = useState<WorkBoard | null>(null);
-  /** D-148: what the map asked for: `held`, or `check` with a song and a kind. */
+  /** D-148: what the map asked for: `held`, or `check` with a song and a kind. D-152: and the video 댄스모션검수 waits for. */
   const [focus] = useState(() => hashFocus('dance-videos'));
   const [view, setView] = useState<'work' | 'check'>(focus[0] === 'check' ? 'check' : 'work');
   const chain = useRef(false);
   const [chained, setChained] = useState(false);
   const [songId, setSongId] = useState<string | null>(focus[1] || null);
-  const [videoId, setVideoId] = useState<string | null>(null);
+  const [videoId, setVideoId] = useState<string | null>(focus[3] || null);
   const [kind, setKind] = useState<Kind>(focus[2] === 'mv' ? 'mv' : 'dance');
   const [message, setMessage] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
@@ -170,6 +170,8 @@ export function DanceMatchSection() {
   const shown = everything.filter((task) => task.find.verdict === 'use');
   const suggested = unsentOf(all);
   const locked = busy || running !== null;
+  /** D-152: the scanned video whose timing 댄스모션검수 waits for: the way back stays on screen. */
+  const awaited = focus[3] ? (all.find((item) => item.songVideoId === focus[1])?.finds.find((item) => item.danceVideoId === focus[3]) ?? null) : null;
   /** Only the operator's O is missing for the open song. */
   const pressing = running === null && song !== null && find?.kind === 'dance' && find.verdict === '' && (work?.items.some((item) => item.songVideoId === song.songVideoId && needsPress(item)) ?? false);
 
@@ -641,6 +643,21 @@ export function DanceMatchSection() {
         </Notice>
       ) : null}
       {loadError ? <Notice tone="danger">{failure(tx, loadError)}</Notice> : null}
+      {awaited && !running ? (
+        <Notice
+          tone={awaited.verdict === 'use' ? 'success' : 'info'}
+          testId="match-awaited"
+          actionPlacement="end"
+          title={awaited.verdict === 'use' ? tx('시간 맞추기 완료', 'Timing done') : tx('시간 맞추기: 노래와 춤이 맞는지 들어 봐 주세요', 'Timing: hear whether song and dance fit')}
+          action={
+            <Button variant={awaited.verdict === 'use' ? 'primary' : 'secondary'} disabled={locked} onClick={() => (window.location.hash = hashTo('dance', focus[1]!, awaited.danceVideoId))} data-testid="match-to-motion">
+              {awaited.verdict === 'use' ? tx('다음: 댄스모션검수에서 완료하기', 'Next: finish in the motion review') : tx('댄스모션검수로 돌아가기', 'Back to the motion review')}
+            </Button>
+          }
+        >
+          {awaited.verdict === 'use' ? null : tx('"같이 재생"과 "둘 다 소리 듣기"를 누르고, 맞으면 "O 맞아요"를 누르세요.', 'Press "Play both" and "Hear both", then "O It fits" if they do.')}
+        </Notice>
+      ) : null}
 
       {view === 'work' ? (
         <>
@@ -927,6 +944,10 @@ export function DanceMatchSection() {
           ) : null}
         </section>
       </div>
+      {/* D-154: kept out of the menu (D-142). */}
+      <a href="#/dance-inbox" className="gk-focusable inline-flex min-h-11 items-center self-start text-sm text-muted underline" data-testid="dance-inbox-link">
+        {tx('채널·링크로 모은 영상 보기', 'Videos collected from channels and links')}
+      </a>
     </div>
   );
 }
