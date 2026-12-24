@@ -369,7 +369,7 @@ export function DanceMotionSection() {
                 {item.learned && item.state !== 'merged' && learnedOutdated(item.learned.quality) ? (
                   <Notice tone="warning" testId="motion-outdated">
                     <span className="flex flex-wrap items-center gap-2">
-                      <span className="min-w-60 flex-1">{tx('고개와 빠른 동작을 고치기 전에 읽은 동작입니다. 한 번 새로 읽으면 원곡에 더 가까워집니다. 다 읽을 때까지 손님에게는 지금 동작이 나옵니다.', 'Read before the head and quick moves were put right. Reading it anew brings it closer to the original; until then visitors keep the moves of now.')}</span>
+                      <span className="min-w-60 flex-1">{tx('고개, 빠른 동작, 허리에 올린 손을 고치기 전에 읽은 동작입니다. 한 번 새로 읽으면 원곡에 더 가까워집니다. 다 읽을 때까지 손님에게는 지금 동작이 나옵니다.', 'Read before the head, quick moves and hands on the hips were put right. Reading it anew brings it closer to the original; until then visitors keep the moves of now.')}</span>
                       <Button variant="primary" size="sm" disabled={locked} onClick={() => void readAll([item])} data-testid="motion-read-anew">
                         {tx('새로 읽기', 'Read anew')}
                       </Button>

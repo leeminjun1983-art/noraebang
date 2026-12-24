@@ -146,6 +146,17 @@ interface Observed {
  * where the second reading disagrees, SECOND_UNSURE_VISIBILITY) they are left out as before.
  */
 const GUESS_VISIBLE = 0.25;
+/**
+ * D-155 — a hand on the hip can be read as hardly seen at all (3% on a real video) and still be in
+ * the right place. While its elbow is clearly seen (VISIBLE), a wrist under GUESS_VISIBLE counts
+ * for GUESS_VISIBLE, unless the second reading saw it elsewhere. Without the elbow it stays out.
+ */
+const WRISTS: ReadonlyArray<readonly [wrist: number, elbow: number]> = [
+  [LM.wristL, LM.elbowL],
+  [LM.wristR, LM.elbowR],
+];
+/** D-155: the second reading looks at every third frame only: what it said of a wrist holds this long (seconds). */
+const DISPUTE_SEC = 0.2;
 const GUESSED: ReadonlySet<FitPoint> = new Set<FitPoint>(['elbowL', 'elbowR', 'wristL', 'wristR', 'kneeL', 'kneeR', 'ankleL', 'ankleR']);
 
 function observe(landmarks: readonly Landmark[], aspect: number): Observed | null {
@@ -171,10 +182,12 @@ function observe(landmarks: readonly Landmark[], aspect: number): Observed | nul
   for (const [index, joint] of FIT_POINTS) {
     const sure = at(index);
     const raw = landmarks[index];
-    const p = sure ?? (GUESSED.has(joint) && raw && raw.x >= 0 && raw.x <= 1 && raw.y >= 0 && raw.y <= 1 ? at(index, GUESS_VISIBLE) : null);
+    const elbow = WRISTS.find(([wrist]) => wrist === index)?.[1];
+    const least = elbow !== undefined && at(elbow) && !raw?.disputed ? 0 : GUESS_VISIBLE;
+    const p = sure ?? (GUESSED.has(joint) && raw && raw.x >= 0 && raw.x <= 1 && raw.y >= 0 && raw.y <= 1 ? at(index, least) : null);
     if (!p) continue;
     points[joint] = scaled(p);
-    if (!sure) unsure[joint] = raw!.visibility;
+    if (!sure) unsure[joint] = Math.max(raw!.visibility, GUESS_VISIBLE);
   }
   for (const [index, point] of HEEL_POINTS) {
     const p = at(index);
@@ -472,8 +485,8 @@ export const QUALITY_FPS = 10;
 /** Every how many frames a dance of this frame rate is looked at for its quality figures. */
 export const qualityStep = (fps: number): number => Math.max(1, Math.round(fps / QUALITY_FPS));
 
-/** D-151: the way of reading now. Raised when a new scan of the same video is worth making. */
-export const LEARNED_READER = 2;
+/** The way of reading now (2: D-151, the head and quick moves; 3: D-155, hands on the hips). Raised when a new scan of the same video is worth making. */
+export const LEARNED_READER = 3;
 /** D-151: learned with an earlier way of reading: scanning the video again gives truer moves, whatever its score. */
 export const learnedOutdated = (quality: LearnedQuality | null | undefined): boolean => (quality?.reader ?? 1) < LEARNED_READER;
 
@@ -667,6 +680,8 @@ export class DanceRecorder {
   /** D-124: joints checked by the second reading, and those both models agreed on. */
   private secondChecked = 0;
   private secondAgreed = 0;
+  /** D-155: until when (video time) the second reading's "it is elsewhere" holds for each wrist. */
+  private readonly disputedUntil = new Map<number, number>();
   private last: Pose | null = null;
   private hipStart: number | null = null;
   private seen = 0;
@@ -722,7 +737,9 @@ export class DanceRecorder {
     if (this.tracker.switches !== switches) {
       this.depth = null;
       this.lastSec = null;
+      this.disputedUntil.clear();
     }
+    this.holdDisputes(dancer.landmarks, videoSec);
     // D-106: several dancers doing the same move as the followed one: their shared reading is
     // surer than one person's (an arm hidden or misread in one of them is outvoted).
     const group = agreeingDancers(dancers, index, aspect);
@@ -759,6 +776,17 @@ export class DanceRecorder {
     this.seen += 1;
     if (averageVisibility(dancer.landmarks) < 0.7) this.unclear += 1;
     return pose;
+  }
+
+  /** D-155: a wrist the second reading saw elsewhere is not guessed in the frames it does not look at either. */
+  private holdDisputes(landmarks: Landmark[], videoSec: number): void {
+    for (const [wrist] of WRISTS) {
+      const point = landmarks[wrist];
+      if (!point) continue;
+      if (point.disputed === true) this.disputedUntil.set(wrist, videoSec + DISPUTE_SEC);
+      else if (point.disputed === false) this.disputedUntil.delete(wrist);
+      else if (videoSec < (this.disputedUntil.get(wrist) ?? 0)) landmarks[wrist] = { ...point, disputed: true };
+    }
   }
 
   /** The pose of these points (smoothed depth, continuing from the last frame), moved across the stage as the dancer is. */
