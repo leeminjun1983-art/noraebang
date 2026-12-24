@@ -133,7 +133,7 @@ export function SongStep({ items, onChanged }: { items: InboxItem[]; onChanged: 
   return (
     <Workbench
       testId="inbox-no-song"
-      hint={tx('제목만으로 곡을 확실히 못 찾은 영상입니다. 곡을 고르면 바로 익히기 목록에 들어갑니다.', 'The song could not be told surely from the title. Pick it and the video joins the learning.')}
+      hint={tx('제목만으로 곡을 확실히 못 찾은 영상입니다. 곡을 고르면 바로 자동 스캔 목록에 들어갑니다.', 'The song could not be told surely from the title. Pick it and the video joins the learning.')}
       rows={rows}
       selected={item?.danceVideoId ?? null}
       onSelect={setSelected}

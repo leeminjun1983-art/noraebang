@@ -105,9 +105,9 @@ export function TextInput({
 export function CheckboxRow({ label, hint, checked, onChange, testId }: { label: string; hint?: string; checked: boolean; onChange: (checked: boolean) => void; testId?: string }) {
   const id = useId();
   return (
-    <div className="flex items-start gap-3 rounded-skin-md border border-line p-3">
-      <input id={id} type="checkbox" checked={checked} data-testid={testId} onChange={(event) => onChange(event.target.checked)} className="gk-focusable mt-0.5 h-6 w-6 shrink-0 cursor-pointer accent-[rgb(var(--gk-color-primary))]" />
-      <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
+    <div className="flex items-start gap-3 rounded-skin-md border border-line p-2.5">
+      <input id={id} type="checkbox" checked={checked} data-testid={testId} onChange={(event) => onChange(event.target.checked)} className="gk-focusable h-8 w-8 shrink-0 cursor-pointer accent-[rgb(var(--gk-color-primary))]" />
+      <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer py-1">
         <span className="font-semibold">{label}</span>
         {hint ? <span className="mt-0.5 block text-sm text-muted">{hint}</span> : null}
       </label>

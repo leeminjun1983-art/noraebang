@@ -1,10 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { PUBLISH_SCORE } from '@gk/dance-coach';
 import { Badge, Button } from '@gk/ui';
 import { ConfirmButton } from '@/components/fields';
 import { adminApi } from '@/lib/api';
+import { hashTo } from '@/lib/focus';
 import type { AttemptReason, InboxItem, LearnAttempt } from '@/lib/learn/types';
 import { useTx } from '@/lib/tx';
 import { inboxSkipText, reasonText } from './texts';
@@ -22,11 +22,11 @@ interface Row {
 }
 
 /**
- * D-122 — "② 다시 볼 영상" of 댄스모션검수 (the song is known but even a slower scan stayed under the bar) and
- * "③ 자동으로 거른 영상" of 안무영상검수 (left out by the title or after a short look). One video at a time: watch
- * it, then learn it now, send it back to the automatic learning, or take it off the lists for good.
+ * D-122 — "③ 자동으로 거른 영상" of 안무영상검수 (left out by the title or after a short look). One video at a
+ * time: watch it, then have it scanned all the same (D-154: it goes to 댄스모션검수), send it back
+ * to the automatic scan, or take it off the lists for good.
  */
-export function AttemptStep({ mode, attempts, inbox = [], busy, onLearnNow, onChanged }: { mode: 'review' | 'filtered'; attempts: LearnAttempt[]; inbox?: InboxItem[]; busy: boolean; onLearnNow: (attempt: LearnAttempt) => void; onChanged: () => Promise<void> }) {
+export function AttemptStep({ attempts, inbox = [], onChanged }: { attempts: LearnAttempt[]; inbox?: InboxItem[]; onChanged: () => Promise<void> }) {
   const tx = useTx();
   const all: Row[] = [
     ...attempts.map((attempt) => ({ danceVideoId: attempt.danceVideoId, songVideoId: attempt.songVideoId, title: attempt.title, reason: attempt.reason, attempt })),
@@ -42,6 +42,12 @@ export function AttemptStep({ mode, attempts, inbox = [], busy, onLearnNow, onCh
     // Left out by its title: put in again as if pasted (D-118: tried again).
     else await adminApi('/dance/inbox', { method: 'POST', body: { text: entry.danceVideoId } });
     await onChanged();
+  };
+
+  // D-154: chosen by a person, it is not looked at first and left out again: it waits there for its scan.
+  const toMotion = async (attempt: LearnAttempt) => {
+    await adminApi(`/dance/learn-attempts/${attempt.danceVideoId}`, { method: 'PUT', body: { songVideoId: attempt.songVideoId, title: attempt.title, status: 'review', reason: attempt.reason, coverage: attempt.coverage } });
+    window.location.hash = hashTo('dance', attempt.songVideoId, attempt.danceVideoId);
   };
 
   const main = row ? (
@@ -63,9 +69,7 @@ export function AttemptStep({ mode, attempts, inbox = [], busy, onLearnNow, onCh
         </div>
       ) : null}
       <p className="text-sm text-muted">
-        {mode === 'review'
-          ? tx(`천천히 다시 스캔해도 ${PUBLISH_SCORE}점이 안 된 영상입니다. 영상을 보고 "지금 직접 익히기"로 한 번 더 해 보거나, 쓸 수 없는 영상이면 "목록에서 빼기"를 누르세요. 뺀 영상은 다시 나오지 않습니다.`, `Even a slower rescan stayed under ${PUBLISH_SCORE}. Watch it, then "Learn it now" once more, or "Take off the list" if it cannot be used; it will not come back.`)
-          : tx('제목이나 짧은 미리보기로 자동으로 거른 영상입니다. 잘못 걸러졌으면 "다시 익히기 목록으로"를 누르세요.', 'Left out automatically by the title or a short look. If that was wrong, send it back to the learning.')}
+        {tx('제목이나 짧은 미리보기로 자동으로 거른 영상입니다. 잘못 걸러졌으면 "자동 스캔 목록으로"를 누르세요.', 'Left out automatically by the title or a short look. If that was wrong, send it back to the learning.')}
       </p>
     </>
   ) : (
@@ -85,14 +89,14 @@ export function AttemptStep({ mode, attempts, inbox = [], busy, onLearnNow, onCh
       />
       <span className="ms-auto" />
       <Button variant="secondary" onClick={() => void back(row)} data-testid="attempt-retry">
-        {tx('다시 익히기 목록으로', 'Back to the learning')}
+        {tx('자동 스캔 목록으로', 'Back to the learning')}
       </Button>
       <a href={youtubeUrl(row.danceVideoId)} target="_blank" rel="noopener noreferrer" className="gk-focusable inline-flex min-h-11 items-center rounded-skin-md border border-line bg-surface-alt px-4 font-semibold" data-testid="attempt-youtube">
         {tx('유튜브에서 보기', 'Open on YouTube')}
       </a>
       {row.attempt ? (
-        <Button variant="primary" disabled={busy} onClick={() => onLearnNow(row.attempt!)} data-testid="learn-review-manual">
-          {tx('지금 직접 익히기', 'Learn it now')}
+        <Button variant="primary" onClick={() => void toMotion(row.attempt!)} data-testid="learn-review-manual">
+          {tx('그래도 스캔하기', 'Scan it all the same')}
         </Button>
       ) : null}
     </>
@@ -100,8 +104,8 @@ export function AttemptStep({ mode, attempts, inbox = [], busy, onLearnNow, onCh
 
   return (
     <Workbench
-      testId={mode === 'review' ? 'learn-review' : 'learn-filtered'}
-      hint={mode === 'review' ? tx('곡은 알지만 점수가 모자란 영상입니다.', 'The song is known, the score is short.') : tx('사람 손을 기다리지 않습니다. 잘못 걸러진 것만 살리세요.', 'They wait for nobody; bring back only wrong ones.')}
+      testId="learn-filtered"
+      hint={tx('사람 손을 기다리지 않습니다. 잘못 걸러진 것만 살리세요.', 'They wait for nobody; bring back only wrong ones.')}
       rows={rows}
       selected={row?.danceVideoId ?? null}
       onSelect={setSelected}

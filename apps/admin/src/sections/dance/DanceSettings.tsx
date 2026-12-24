@@ -2,16 +2,15 @@
 
 import { useMemo, useState } from 'react';
 import { CHARACTERS } from '@gk/dance-characters';
-import { CHOREOGRAPHY_LIMITS, MOVES, PUBLISH_SCORE, coverageOf, coveredShare, parseChoreography, type Choreography, type ChoreographyCoverage, type ChoreographyIssue } from '@gk/dance-coach';
+import { CHOREOGRAPHY_LIMITS, MOVES, coverageOf, coveredShare, parseChoreography, type Choreography, type ChoreographyCoverage, type ChoreographyIssue } from '@gk/dance-coach';
 import { VIDEO_ID_PATTERN, isAppError } from '@gk/shared-types';
 import { Badge, Button, EmptyState, Notice, Panel, Switch } from '@gk/ui';
 import { CheckboxRow, ConfirmButton, NumberInput, SelectInput, TextInput, VideoIdsInput } from '@/components/fields';
-import { Facts, Group, Loadable, SectionHeader, useAdminData } from '@/components/Loadable';
+import { Facts, Group, Loadable, useAdminData } from '@/components/Loadable';
 import { SettingCard } from '@/components/SettingCard';
 import { adminApi } from '@/lib/api';
-import { DanceLearn } from './DanceLearn';
-import { LearnSettings } from './dance/LearnSettings';
-import { SecondReaderCard } from './dance/SecondReaderCard';
+import { LearnSettings } from './LearnSettings';
+import { SecondReaderCard } from './SecondReaderCard';
 import { formatDateTime, useAdminLang, useTx, type Tx } from '@/lib/tx';
 
 /** Same shapes as the server's dance service (apps/server/src/services/dance.ts). */
@@ -487,164 +486,127 @@ function BlockedVideos({ blocked, reload }: { blocked: BlockedVideo[]; reload: (
   );
 }
 
-// ---- section ----------------------------------------------------------------------------------
+// ---- the tab -----------------------------------------------------------------------------------
 
 /**
- * Two menus on one screen, so that a scan goes on when switching between them: 안무영상검수 (which videos
- * are used, which song each belongs to) and 댄스모션검수 (their moves read, checked and published).
- * M12 / M13 — choreography data and characters (work order §17 "안무 데이터 관리", "캐릭터 관리").
+ * D-154 — the "설정" tab of 댄스모션검수: what visitors see, what the automatic scan looks for, and,
+ * folded, what is seldom touched (M12 / M13, work order §17 "안무 데이터 관리", "캐릭터 관리").
  */
-export function DanceSection({ sectionId }: { sectionId: string }) {
+export function DanceSettings() {
   const tx = useTx();
   const state = useAdminData<DanceOverview>('/dance');
-
-  // D-122: the settings in the order of the work: finding and learning, publishing, what visitors
-  // see, and the hand-made choreography kept apart from the learned dances.
-  const group = (n: number, title: string, hint: string, testId: string) => (
-    <h3 className="flex flex-col gap-0.5 border-b border-line pb-2" data-testid={testId}>
-      <span className="font-display text-lg font-bold">
-        {n}. {title}
-      </span>
-      <span className="text-sm font-normal text-muted">{hint}</span>
-    </h3>
-  );
-  const settings = (
-    <div className="grid items-start gap-6 xl:grid-cols-2" data-testid="dance-settings">
-      <div className="flex flex-col gap-4">
-      {group(1, tx('자동으로 찾고 익히기', 'Finding and learning'), tx('어떤 영상을 찾아 익힐지, 곡 이름을 어떻게 맞출지 정합니다. 채널은 안무영상검수에서 등록하고 뺍니다.', 'Which videos are looked for and learned, and how song names are matched. Channels are registered and removed in Dance video review.'), 'dance-settings-learn')}
-      <LearnSettings />
-      <SecondReaderCard />
-      {group(2, tx('공개 기준', 'Publishing'), tx('바꿀 수 없는 규칙입니다.', 'Fixed rules.'), 'dance-settings-publish')}
-      <ul className="flex list-disc flex-col gap-1 ps-5 text-sm" data-testid="dance-publish-rules">
-        <li>{tx(`품질 ${PUBLISH_SCORE}점 이상인 안무만 공개할 수 있습니다. 손님 화면에 "댄스코치 스킬 N점"으로 보입니다.`, `Only dances scoring ${PUBLISH_SCORE} or more can be shown; visitors see "Dance Coach skill N".`)}</li>
-        <li>{tx('노래방 영상과 시작 시간을 맞춘 뒤 "완료 · 손님에게 공개"를 눌러야 공개됩니다. 소리로 확실히 맞춘 곡은 자동으로 공개됩니다.', 'Shown once its start is matched to the noraebang video and "Done · show to visitors" is pressed; a start found surely from the sound is shown by itself.')}</li>
-        <li>{tx('다른 채널 영상과 동작이 같으면 "검증됨"이 붙습니다.', 'A dance another channel agrees with is marked "Verified".')}</li>
-      </ul>
-      </div>
-      <div className="flex flex-col gap-4">
-      {group(3, tx('손님 화면', "Visitors' screen"), tx('손님 댄스 코치의 캐릭터와 화면입니다.', "The visitors' coach: characters and view."), 'dance-settings-visitors')}
-      <SettingCard settingKey="dance.config">
-        {({ draft, patch }) => (
-          <div className="flex flex-col gap-4">
-            <Group title={tx('캐릭터', 'Characters')} hint={tx('끈 캐릭터는 사용자에게 보이지 않습니다. 세야는 대체용이라 끌 수 없습니다.', 'A character that is off is not offered. Seya is the fallback and cannot be switched off.')} testId="dance-characters">
-              <div className="grid gap-2 sm:grid-cols-2">
-                {CHARACTERS.map((character) => (
-                  <CheckboxRow
-                    key={character.id}
-                    label={characterName(character.id, tx)}
-                    checked={character.id === 'basic' || draft.characters.enabled.includes(character.id)}
-                    onChange={(on) => {
-                      if (character.id === 'basic') return;
-                      const enabled = CHARACTERS.map((entry) => entry.id).filter((id) => id === 'basic' || (id === character.id ? on : draft.characters.enabled.includes(id)));
-                      patch({ characters: { enabled, defaultId: enabled.includes(draft.characters.defaultId) ? draft.characters.defaultId : 'basic' } });
-                    }}
-                    testId={`dance-character-${character.id}`}
-                  />
-                ))}
-              </div>
-              <SelectInput
-                label={tx('처음 보여 줄 캐릭터', 'Character shown first')}
-                hint={tx('사용자가 캐릭터를 고르기 전에 보이는 캐릭터입니다.', 'Shown until a dancer chooses one.')}
-                value={draft.characters.defaultId}
-                onChange={(defaultId) => patch({ characters: { ...draft.characters, defaultId } })}
-                options={draft.characters.enabled.map((id) => ({ value: id, label: characterName(id, tx) }))}
-                testId="dance-character-default"
+  const fold = 'gk-focusable min-h-11 cursor-pointer py-2 text-sm font-bold';
+  return (
+    <div className="flex flex-col gap-4" data-testid="dance-settings">
+      <div className="grid items-start gap-4 xl:grid-cols-2">
+        <SettingCard settingKey="dance.config" title={tx('손님 화면', "Visitors' screen")} description={tx('손님 댄스 코치에 보이는 것', 'What visitors see of the dance coach')}>
+          {({ draft, patch }) => (
+            <div className="flex flex-col gap-4">
+              <Group title={tx('캐릭터', 'Characters')} hint={tx('끈 캐릭터는 사용자에게 보이지 않습니다. 세야는 대체용이라 끌 수 없습니다.', 'A character that is off is not offered. Seya is the fallback and cannot be switched off.')} testId="dance-characters">
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {CHARACTERS.map((character) => (
+                    <CheckboxRow
+                      key={character.id}
+                      label={characterName(character.id, tx)}
+                      checked={character.id === 'basic' || draft.characters.enabled.includes(character.id)}
+                      onChange={(on) => {
+                        if (character.id === 'basic') return;
+                        const enabled = CHARACTERS.map((entry) => entry.id).filter((id) => id === 'basic' || (id === character.id ? on : draft.characters.enabled.includes(id)));
+                        patch({ characters: { enabled, defaultId: enabled.includes(draft.characters.defaultId) ? draft.characters.defaultId : 'basic' } });
+                      }}
+                      testId={`dance-character-${character.id}`}
+                    />
+                  ))}
+                </div>
+                <SelectInput
+                  label={tx('처음 보여 줄 캐릭터', 'Character shown first')}
+                  hint={tx('사용자가 캐릭터를 고르기 전에 보이는 캐릭터입니다.', 'Shown until a dancer chooses one.')}
+                  value={draft.characters.defaultId}
+                  onChange={(defaultId) => patch({ characters: { ...draft.characters, defaultId } })}
+                  options={draft.characters.enabled.map((id) => ({ value: id, label: characterName(id, tx) }))}
+                  testId="dance-character-default"
+                />
+              </Group>
+              <Switch
+                label={tx('스캔한 안무가 있는 곡만 댄스 코치 쓰기', 'Dance Coach only for songs with learned choreography')}
+                description={tx(
+                  '켜면 사용자 화면의 댄스 코치는 안무 영상을 스캔한 원래 안무만 춥니다. 스캔하지 않은 곡은 "아직 익힌 안무가 없어요"로 표시되고, 기본 연습 동작과 직접 등록한 안무는 쓰지 않습니다.',
+                  'When on, Dance Coach dances only the original choreography learned from dance videos. Other songs say that nothing was learned yet; basic practice moves and registered choreography are not used.',
+                )}
+                checked={draft.learnedOnly}
+                onChange={(learnedOnly) => patch({ learnedOnly })}
+                testId="dance-learned-only"
               />
-            </Group>
-            <Switch
-              label={tx('익힌 안무가 있는 곡만 댄스 코치 쓰기', 'Dance Coach only for songs with learned choreography')}
-              description={tx(
-                '켜면 사용자 화면의 댄스 코치는 안무 영상에서 익힌 원래 안무만 춥니다. 익히지 않은 곡은 "아직 익힌 안무가 없어요"로 표시되고, 기본 연습 동작과 직접 등록한 안무는 쓰지 않습니다.',
-                'When on, Dance Coach dances only the original choreography learned from dance videos. Other songs say that nothing was learned yet; basic practice moves and registered choreography are not used.',
-              )}
-              checked={draft.learnedOnly}
-              onChange={(learnedOnly) => patch({ learnedOnly })}
-              testId="dance-learned-only"
-            />
-            <Switch
-              label={tx('안무가 없는 곡에 기본 연습 동작 보여 주기', 'Basic practice moves for songs without choreography')}
-              description={tx('끄면 안무를 등록하지 않은 곡은 "안무 미지원"으로 표시됩니다.', 'When off, songs without registered choreography show "not supported".')}
-              checked={draft.basicPractice}
-              onChange={(basicPractice) => patch({ basicPractice })}
-              testId="dance-basic-practice"
-            />
-            <NumberInput
-              label={tx('기본 연습 동작의 처음 템포 (BPM)', 'Starting tempo of the practice moves (BPM)')}
-              hint={tx('사용자가 곡의 박자에 맞추기 전에 쓰는 값입니다.', 'Used until the dancer sets the tempo of the song.')}
-              value={draft.defaultBpm}
-              onChange={(defaultBpm) => patch({ defaultBpm })}
-              min={40}
-              max={240}
-              testId="dance-default-bpm"
-            />
-            <Switch
-              label={tx('3D 캐릭터 사용', 'Use 3D characters')}
-              description={tx('끄면 모든 기기에서 단순한 2D 화면으로 보여 줍니다. 3D를 쓸 수 없는 기기는 켜져 있어도 자동으로 2D로 바뀝니다.', 'When off, every device gets the simple 2D view. Devices without 3D switch to 2D by themselves.')}
-              checked={draft.prefer3d}
-              onChange={(prefer3d) => patch({ prefer3d })}
-              testId="dance-prefer-3d"
-            />
-            <TextInput
-              label={tx('카메라 분석 모델 파일 경로 (선택)', 'Path of the camera analysis model (optional)')}
-              hint={tx(
-                '비워 두면 모델 배포처(Google)의 공개 주소에서 받습니다. 이 서버에 파일을 올려 두었다면 그 경로를 적으세요 (예: /pose/pose_landmarker_lite.task). 다른 사이트 주소는 쓸 수 없습니다.',
-                "Empty: the model is loaded from its publisher's public address (Google). If you host the file on this server, give its path (for example /pose/pose_landmarker_lite.task). Other sites are not accepted.",
-              )}
-              value={draft.cameraModelPath}
-              onChange={(cameraModelPath) => patch({ cameraModelPath })}
-              maxLength={200}
-              mono
-              testId="dance-camera-model"
-            />
-          </div>
-        )}
-      </SettingCard>
-      {group(4, tx('손으로 만든 안무 (상·중·하)', 'Hand-made choreography (easy, medium, hard)'), tx('익힌 안무와 따로 둔 자료입니다. 손님 화면에는 난이도가 없어서, 쓰게 되면 "hard" 동작만 나옵니다.', 'Kept apart from the learned dances. Visitors have no difficulty to choose: when used, only the "hard" moves are danced.'), 'dance-settings-handmade')}
+              <Switch
+                label={tx('안무가 없는 곡에 기본 연습 동작 보여 주기', 'Basic practice moves for songs without choreography')}
+                description={tx('끄면 안무를 등록하지 않은 곡은 "안무 미지원"으로 표시됩니다.', 'When off, songs without registered choreography show "not supported".')}
+                checked={draft.basicPractice}
+                onChange={(basicPractice) => patch({ basicPractice })}
+                testId="dance-basic-practice"
+              />
+              <Switch
+                label={tx('3D 캐릭터 사용', 'Use 3D characters')}
+                description={tx('끄면 모든 기기에서 단순한 2D 화면으로 보여 줍니다. 3D를 쓸 수 없는 기기는 켜져 있어도 자동으로 2D로 바뀝니다.', 'When off, every device gets the simple 2D view. Devices without 3D switch to 2D by themselves.')}
+                checked={draft.prefer3d}
+                onChange={(prefer3d) => patch({ prefer3d })}
+                testId="dance-prefer-3d"
+              />
+              <details data-testid="dance-config-more">
+                <summary className={fold}>{tx('고급: 연습 동작 처음 템포 · 카메라 분석 모델 파일', 'Advanced: practice tempo · camera model file')}</summary>
+                <div className="flex flex-col gap-4 pt-2">
+                  <NumberInput
+                    label={tx('기본 연습 동작의 처음 템포 (BPM)', 'Starting tempo of the practice moves (BPM)')}
+                    hint={tx('사용자가 곡의 박자에 맞추기 전에 쓰는 값입니다.', 'Used until the dancer sets the tempo of the song.')}
+                    value={draft.defaultBpm}
+                    onChange={(defaultBpm) => patch({ defaultBpm })}
+                    min={40}
+                    max={240}
+                    testId="dance-default-bpm"
+                  />
+                  <TextInput
+                    label={tx('카메라 분석 모델 파일 경로 (선택)', 'Path of the camera analysis model (optional)')}
+                    hint={tx(
+                      '비워 두면 모델 배포처(Google)의 공개 주소에서 받습니다. 이 서버에 파일을 올려 두었다면 그 경로를 적으세요 (예: /pose/pose_landmarker_lite.task). 다른 사이트 주소는 쓸 수 없습니다.',
+                      "Empty: the model is loaded from its publisher's public address (Google). If you host the file on this server, give its path (for example /pose/pose_landmarker_lite.task). Other sites are not accepted.",
+                    )}
+                    value={draft.cameraModelPath}
+                    onChange={(cameraModelPath) => patch({ cameraModelPath })}
+                    maxLength={200}
+                    mono
+                    testId="dance-camera-model"
+                  />
+                </div>
+              </details>
+            </div>
+          )}
+        </SettingCard>
+        <div className="flex flex-col gap-4">
+          <LearnSettings />
+          <SecondReaderCard />
+        </div>
+      </div>
       <Loadable state={state}>
         {(overview) => (
           <>
-            <Facts
-              items={[
-                { label: tx('등록한 안무', 'Registered choreography'), value: overview.choreographies.length, testId: 'dance-count' },
-                { label: tx('연결된 영상', 'Linked videos'), value: overview.choreographies.reduce((sum, item) => sum + item.videoIds.length, 0) },
-                { label: tx('댄스 코치를 끈 영상', 'Videos switched off'), value: overview.blocked.length, testId: 'dance-blocked-count' },
-              ]}
-            />
-            <Choreographies items={overview.choreographies} reload={state.reload} />
             <BlockedVideos blocked={overview.blocked} reload={state.reload} />
+            <details className="rounded-skin-md border border-line bg-surface p-3" data-testid="dance-handmade">
+              <summary className={fold}>
+                {tx('고급: 손으로 만든 안무 등록', 'Advanced: hand-made choreography')}{' '}
+                <span className="font-normal text-muted">{tx('스캔한 안무와 따로 둔 자료입니다. 손님 화면에는 "hard" 동작만 나옵니다.', 'Kept apart from the scanned dances. Visitors get its "hard" moves only.')}</span>
+              </summary>
+              <div className="flex flex-col gap-4 pt-3">
+                <Facts
+                  items={[
+                    { label: tx('등록한 안무', 'Registered choreography'), value: overview.choreographies.length, testId: 'dance-count' },
+                    { label: tx('연결된 영상', 'Linked videos'), value: overview.choreographies.reduce((sum, item) => sum + item.videoIds.length, 0) },
+                  ]}
+                />
+                <Choreographies items={overview.choreographies} reload={state.reload} />
+              </div>
+            </details>
           </>
         )}
       </Loadable>
-      </div>
-    </div>
-  );
-
-  const videos = sectionId === 'dance-inbox';
-  return (
-    <div className="flex flex-col gap-4" data-testid={`section-${sectionId}`}>
-      {videos ? (
-        <SectionHeader
-          title={tx('채널·링크로 모은 영상', 'From channels and links')}
-          description={tx(
-            '등록한 채널이나 링크에서 가져온 영상의 노래를 찾습니다. 노래를 찾은 영상은 "노래와 짝짓기"에서 "안무 영상 자동으로 찾기"를 누르면 길이를 확인해 그 노래로 옮겨집니다.',
-            'Finds the song of videos from registered channels and links. Those with their song found move to "Match to songs", their length checked, when "Find dance videos" is pressed there.',
-          )}
-        />
-      ) : (
-        <SectionHeader
-          title={tx('댄스모션검수', 'Dance motion review')}
-          description={tx(
-            '안무영상검수에서 확인한 영상의 춤 동작을 읽어 데이터로 만듭니다. 손님이 휴대폰 카메라 앞에서 춤추면 이 데이터와 비교해 점수를 냅니다. 급하면 아래 칸에 링크를 붙여 넣어 바로 읽을 수도 있습니다. 영상은 공식 플레이어로만 재생하고 화면 공유로 동작만 읽습니다(D-100).',
-            'Reads the moves of the videos checked in Dance video review and stores them as data; visitors who dance in front of their phone camera are scored against it. Links pasted below are read at once. Videos play only in the official player and only the moves are read through screen sharing (D-100).',
-          )}
-        />
-      )}
-      {videos ? null : (
-        <a href="#/dance-inbox" className="gk-focusable inline-flex min-h-11 items-center self-start text-sm text-muted underline" data-testid="dance-inbox-link">
-          {tx('등록한 채널과 모은 영상 보기 (보관)', 'Registered channels and collected videos (kept)')}
-        </a>
-      )}
-      <DanceLearn part={videos ? 'videos' : 'motion'} settings={settings} />
     </div>
   );
 }

@@ -22,26 +22,23 @@ test.describe('side menu: karaoke videos, dance videos, dance motion', () => {
     await expect(page.getByTestId('admin-section-lyrics')).toBeVisible();
 
     await page.getByTestId('admin-nav-dance-videos').click();
-    // D-142: the collected videos are in no menu any more; the earlier screen links to them.
+    // D-142: the collected videos are in no menu any more; this screen links to them (D-154).
     await expect(page.getByTestId('dance-match')).toBeVisible();
     await expect(page.getByTestId('admin-sub-dance-inbox')).toHaveCount(0);
-    await page.getByTestId('admin-nav-dance').click();
-    await page.getByTestId('admin-sub-dance-learn').click();
     await page.getByTestId('dance-inbox-link').click();
     await expect(page.getByTestId('dance-tabs').getByRole('tab')).toHaveText([/① 곡 확인/, /② 곡 찾은 영상/, /③ 자동으로 거른 영상/, /등록한 채널/]);
-    await expect(page.getByTestId('learn-auto-start')).toHaveCount(0);
+    // D-154: the motion review is one screen, without a second one beside it.
     await page.getByTestId('admin-nav-dance').click();
-    await expect(page.getByTestId('admin-sub').getByRole('link')).toHaveText(['동작 읽고 검사', '예전 화면·설정']);
     await expect(page.getByTestId('dance-motion')).toBeVisible();
-    await page.getByTestId('admin-sub-dance-learn').click();
-    await expect(page.getByTestId('dance-tabs').getByRole('tab')).toHaveText([/① 시간 맞춤/, /② 다시 볼 영상/, /검수 완료/, /익힐 차례/, /직접 익히기/, /설정/]);
-    await expect(page.getByTestId('learn-auto-start')).toBeVisible();
-    // Back in the first menu its own step is still open.
-    await page.getByTestId('dance-tab-done').click();
-    await page.goto('/admin/#/dance-inbox');
-    await expect(page.getByTestId('admin-section-dance-inbox')).toBeVisible();
+    await expect(page.getByTestId('admin-sub')).toHaveCount(0);
+    for (const [id, name] of [['todo', '할 일'], ['done', '완료'], ['settings', '설정']] as const) await expect(page.getByTestId(`motion-tab-${id}`)).toContainText(name);
+    await expect(page.getByTestId('auto-scan')).toContainText('자동 스캔');
+    // The address of the earlier screen, and the one of the settings.
     await page.goto('/admin/#/dance-learn');
-    await expect(page.getByTestId('dance-tab-done')).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByTestId('dance-motion')).toBeVisible();
+    await page.goto('/admin/#/overview');
+    await page.goto('/admin/#/dance/settings');
+    await expect(page.getByTestId('dance-settings')).toBeVisible();
     expect(pageErrors).toEqual([]);
   });
 

@@ -360,7 +360,7 @@ for (const viewport of VIEWPORT_NAMES) {
   });
 }
 
-const ADMIN_SECTIONS = ['overview', 'map', 'features', 'search', 'review', 'playtest', 'lyrics', 'pronunciation', 'dance-videos', 'dance-inbox', 'dance', 'dance-learn', 'rooms', 'skins', 'qa', 'errors', 'usage', 'audit', 'settings'];
+const ADMIN_SECTIONS = ['overview', 'map', 'features', 'search', 'review', 'playtest', 'lyrics', 'pronunciation', 'dance-videos', 'dance-inbox', 'dance', 'dance/settings', 'rooms', 'skins', 'qa', 'errors', 'usage', 'audit', 'settings'];
 
 for (const viewport of ['phone', 'tablet', 'pc'] as ViewportName[]) {
   test.describe(`admin screens at ${viewport} size`, () => {
@@ -394,12 +394,14 @@ for (const viewport of ['phone', 'tablet', 'pc'] as ViewportName[]) {
       for (const lang of languages) {
         await useLanguage(lang);
         for (const section of ADMIN_SECTIONS) {
+          // From another screen: an address is read when its screen opens.
+          if (section.includes('/')) await page.goto('/admin/#/overview');
           await page.goto(`/admin/#/${section}`);
-          await expect(page.getByTestId(`admin-section-${section}`)).toBeVisible();
+          const shown = page.getByTestId(`admin-section-${section.split('/')[0]}`);
+          await expect(shown).toBeVisible();
           // Wait for the section's data instead of auditing a spinner.
-          // (the earlier dance screen has lines that always say what the scan does)
-          await expect(page.getByTestId(`admin-section-${section}`).locator('[role="status"]:not([data-testid="scan-status"], [data-testid="learn-auto-status"])')).toHaveCount(0);
-          await captureScreen(page, testInfo, viewport, `admin-${section}.${lang}`);
+          await expect(shown.locator('[role="status"]')).toHaveCount(0);
+          await captureScreen(page, testInfo, viewport, `admin-${section.replace('/', '-')}.${lang}`);
           for (const problem of await auditLayout(page, { touch })) problems.push(`[${section} · ${lang}] ${problem.kind}: ${problem.detail}`);
         }
       }

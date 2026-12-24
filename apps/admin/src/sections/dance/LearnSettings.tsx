@@ -22,10 +22,11 @@ export function LearnSettings() {
   return (
     <section className="flex flex-col gap-2 rounded-skin-md border border-line p-3" data-testid="learn-artists" aria-labelledby="learn-artists-title">
       <h3 id="learn-artists-title" className="font-display text-lg font-bold">
-        {tx('안무 익히기 설정', 'Learning settings')}
+        {tx('자동 스캔과 영상 찾기', 'Automatic scan and finding videos')}
       </h3>
+      <p className="text-sm text-muted">{tx('자동 스캔이 어떤 영상을 찾을지 정합니다.', 'Which videos the automatic scan looks for.')}</p>
       <TextInput
-        label={tx('먼저 익힐 가수 (쉼표로 구분, 한글·영문 표기 모두)', 'Singers learned first (comma separated, Korean and Latin spelling)')}
+        label={tx('먼저 찾을 가수 (쉼표로 구분, 한글·영문 표기 모두)', 'Singers learned first (comma separated, Korean and Latin spelling)')}
         value={artistDraft}
         onChange={setArtistText}
         multiline
@@ -46,8 +47,8 @@ export function LearnSettings() {
         disabled={!artists.meta || artists.saving}
         label={tx('1인 안무 영상 자동으로 찾기', 'Find one person dancing by itself')}
         description={tx(
-          '켜면 자동 익히기가 붙여 넣은 영상과 등록한 채널 영상 다음에, 많이 부른 곡과 먼저 익힐 가수 곡의 1인 안무 영상을 검색해 익힙니다 (곡마다 검색 1번, 100포인트). 꺼 두면 검색 한도를 쓰지 않습니다.',
-          'When on, after the pasted videos and those of the registered channels, automatic learning searches one person dancing the most sung songs and the priority singers\' songs (one search, 100 units, a song). Off: no search quota is used.',
+          '켜면 자동 스캔이 링크와 채널로 모은 영상 다음에, 많이 부른 곡과 먼저 찾을 가수 곡의 1인 안무 영상을 검색해 스캔합니다 (곡마다 검색 1번, 100포인트). 꺼 두면 검색 한도를 쓰지 않습니다.',
+          'When on, after the pasted videos and those of the registered channels, the automatic scan searches one person dancing the most sung songs and the priority singers\' songs (one search, 100 units, a song). Off: no search quota is used.',
         )}
         onChange={async (on) => {
           const value = artists.meta?.value;

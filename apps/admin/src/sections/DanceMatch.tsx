@@ -944,6 +944,10 @@ export function DanceMatchSection() {
           ) : null}
         </section>
       </div>
+      {/* D-154: kept out of the menu (D-142). */}
+      <a href="#/dance-inbox" className="gk-focusable inline-flex min-h-11 items-center self-start text-sm text-muted underline" data-testid="dance-inbox-link">
+        {tx('채널·링크로 모은 영상 보기', 'Videos collected from channels and links')}
+      </a>
     </div>
   );
 }

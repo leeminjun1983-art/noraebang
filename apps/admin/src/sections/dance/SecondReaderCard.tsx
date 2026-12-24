@@ -42,7 +42,7 @@ export function SecondReaderCard() {
   return (
     <Panel testId="second-reader">
       <div className="flex flex-col gap-3 p-4">
-        <h4 className="font-bold">{tx('두 번째 판독 (RTMW)', 'Second reading (RTMW)')}</h4>
+        <h4 className="font-bold">{tx('스캔 정확도 높이기: 두 번째 판독 (선택)', 'Surer scans: a second reading (optional)')}</h4>
         <p className="text-sm text-muted">
           {tx(
             '다른 종류의 모델로 댄서를 한 번 더 읽어, 두 모델이 같은 자리라고 본 관절은 더 정확하게, 다르게 본 관절은 앞뒤 장면으로 보정합니다. 이 노트북에서만 쓰며 그래픽카드(WebGPU)가 필요하고, 스캔이 느려집니다.',
