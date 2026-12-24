@@ -238,6 +238,8 @@ describe('M02 search API with the sample catalog', () => {
     server = await createTestServer();
     await search(server, 'amazing grace');
     const units = unitsToday(server);
+    // Units are written without holding up the search; the next server reads what is written.
+    await server.ctx.apiUsage.settled();
     const restarted = await createTestServer({ db: server.db });
     try {
       const again = await search(restarted, 'amazing grace');
@@ -251,6 +253,26 @@ describe('M02 search API with the sample catalog', () => {
     } finally {
       await restarted.app.close();
     }
+  });
+
+  it('a server that stops writes the units it has counted first, also to a slow database [F-M02-07]', async () => {
+    server = await createTestServer();
+    const db = server.db;
+    const stopping = await createTestServer({
+      db: {
+        ...db,
+        query: (async (sql: string, values?: unknown[]) => {
+          if (sql.startsWith('INSERT INTO api_usage')) await new Promise((resolve) => setTimeout(resolve, 300));
+          return db.query(sql, values);
+        }) as typeof db.query,
+      },
+    });
+    await search(stopping, 'amazing grace');
+    const units = unitsToday(stopping);
+    expect(units).toBeGreaterThan(0);
+    await stopping.app.close();
+    const rows = await db.query<{ units: number }>('SELECT COALESCE(sum(units), 0)::int AS units FROM api_usage');
+    expect(rows[0]?.units).toBe(units);
   });
 
   it('stops calling the provider when the daily budget is used up, and says so [F-M02-07]', async () => {

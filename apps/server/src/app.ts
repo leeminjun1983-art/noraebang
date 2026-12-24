@@ -201,6 +201,8 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     songWork: new SongWorkService(db, search, danceInbox, danceFinds, danceVideo, FIND_AUTO_SONGS_PER_DAY, now),
   };
   await ctx.apiUsage.warmUp();
+  // Calls counted just before a restart are written before the database is closed.
+  app.addHook('onClose', async () => ctx.apiUsage.settled());
   // Expired search answers are removed at start and on a timer, not only while people search.
   const stopSearchMaintenance = search.startMaintenance({ onError: (error) => app.log.warn({ err: error }, 'search cache clean-up failed') });
   app.addHook('onClose', async () => stopSearchMaintenance());

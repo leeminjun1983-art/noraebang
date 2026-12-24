@@ -83,9 +83,14 @@ export class ApiUsageService {
     }
   }
 
+  /** Waits until every call recorded so far is in the database. */
+  async settled(): Promise<void> {
+    await Promise.all(this.writing);
+  }
+
   async list(days = 14): Promise<ApiUsageRow[]> {
     // What was called just now is counted too, also when the database is slow to write it.
-    await Promise.all(this.writing);
+    await this.settled();
     const capped = Math.max(1, Math.min(90, Math.floor(days)));
     const since = quotaDay(this.now() - (capped - 1) * 86_400_000);
     return this.db.query<ApiUsageRow & Record<string, unknown>>(
