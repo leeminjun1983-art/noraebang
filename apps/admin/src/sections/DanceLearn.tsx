@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { DIFFICULTIES, PUBLISH_SCORE, learnedScore, scoreOf, encodeLearned, learnedCoverage, learnedPose, rescanStretches, type Difficulty, type LearnedDance } from '@gk/dance-coach';
+import { PUBLISH_SCORE, learnedScore, scoreOf, encodeLearned, learnedCoverage, learnedPose, rescanStretches, type LearnedDance } from '@gk/dance-coach';
 import { isAppError, parseYouTubeVideoId } from '@gk/shared-types';
 import { Badge, Button, Notice, cn } from '@gk/ui';
 import { TextInput } from '@/components/fields';
@@ -61,7 +61,6 @@ export function DanceLearn({ part, settings }: { part: DancePart; settings?: Rea
   const [phase, setPhase] = useState<Phase>('idle');
   const [progress, setProgress] = useState<LearnProgress>({ seconds: 0, frames: 0, people: 0, rate: 1, hidden: false });
   const [result, setResult] = useState<LearnedDance | null>(null);
-  const [difficulty, setDifficulty] = useState<Difficulty>('hard');
   const [list, setList] = useState<LearnedSummary[] | null>(null);
   const [listing, setListing] = useState<Record<string, ListingCheck[]> | null>(null);
   const [links, setLinks] = useState<Record<string, SongLinkView[]>>({});
@@ -89,8 +88,6 @@ export function DanceLearn({ part, settings }: { part: DancePart; settings?: Rea
     },
   });
   const learning = session.current;
-  const difficultyRef = useRef(difficulty);
-  difficultyRef.current = difficulty;
   // D-113: while a noraebang video plays to check the start, the moves are shifted by this much.
   const shiftRef = useRef(0);
 
@@ -396,7 +393,7 @@ export function DanceLearn({ part, settings }: { part: DancePart; settings?: Rea
     if (!dance) return;
     const id = setInterval(() => {
       const time = (session.current?.player()?.getCurrentTime() ?? 0) + shiftRef.current;
-      drawPose(preview.current, learnedPose(dance, time, difficultyRef.current));
+      drawPose(preview.current, learnedPose(dance, time));
     }, 50);
     return () => clearInterval(id);
   }, [phase, result]);
@@ -752,12 +749,7 @@ export function DanceLearn({ part, settings }: { part: DancePart; settings?: Rea
                 </div>
               ) : null}
               {phase === 'learned' || phase === 'saved' ? (
-                <div className="flex flex-wrap justify-center gap-1" role="radiogroup" aria-label={tx('난이도', 'Difficulty')}>
-                  {DIFFICULTIES.map((level) => (
-                    <Button key={level} size="sm" variant={difficulty === level ? 'primary' : 'ghost'} aria-pressed={difficulty === level} onClick={() => setDifficulty(level)} data-testid={`learn-difficulty-${level}`}>
-                      {level === 'easy' ? tx('쉬움', 'Easy') : level === 'medium' ? tx('중간', 'Medium') : tx('고난이도', 'Hard')}
-                    </Button>
-                  ))}
+                <div className="flex flex-wrap justify-center gap-1">
                   {result ? (
                     <Button size="sm" variant="secondary" onClick={() => ensurePlayer()?.load(result.sourceVideoId, { startSeconds: result.startSec })} data-testid="learn-replay">
                       {tx('다시 보기', 'Watch again')}

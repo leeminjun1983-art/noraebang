@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { STANCE, landmarksFromRig, solvePose } from '@gk/dance-coach';
+import { LM, STANCE, landmarksFromRig, solvePose } from '@gk/dance-coach';
 import { openAdmin } from '../support/e2e';
 import { expect, learnedDocument, publishLearned, test } from '../support/dance';
 import { presetFakeYouTube } from '../support/fake-youtube';
@@ -17,11 +17,13 @@ const DANCE = 'LEARNdance1';
 /** `cutEveryMs`: the shared picture cuts between two very different shots this often (D-109). */
 async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs = 0): Promise<void> {
   const shift = (points: ReturnType<typeof landmarksFromRig>, dx: number) => points.map((p) => ({ ...p, x: p.x + dx }));
-  const stance = landmarksFromRig(solvePose(STANCE), { aspect: 16 / 9, scale: 0.4 });
+  // The dancers here are small and their ears are not seen, so the shoulders give the size of the face (faceBox).
+  const seen = (points: ReturnType<typeof landmarksFromRig>) => points.map((p, i) => (i === LM.earL || i === LM.earR ? { ...p, visibility: 0 } : p));
+  const stance = seen(landmarksFromRig(solvePose(STANCE), { aspect: 16 / 9, scale: 0.4 }));
   // D-115: the centre raises and lowers the arms smoothly, once every two seconds (a clean scan scores 95 or more).
   const cycle = Array.from({ length: 20 }, (_, i) => {
     const raise = Math.round(20 + 70 * (1 - Math.cos((2 * Math.PI * i) / 20)));
-    return landmarksFromRig(solvePose({ ...STANCE, armRaiseL: raise, armRaiseR: raise }), { aspect: 16 / 9, scale: 0.4 });
+    return seen(landmarksFromRig(solvePose({ ...STANCE, armRaiseL: raise, armRaiseR: raise }), { aspect: 16 / 9, scale: 0.4 }));
   });
   await page.addInitScript(
     ({ cycle, left, right, detectMs, nobody, cutEveryMs }) => {
@@ -150,9 +152,6 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     expect(Number(await learn.getByTestId('learn-result').getAttribute('data-coverage'))).toBeGreaterThanOrEqual(60);
     expect(await page.evaluate(() => (window as unknown as { __gkLearnStats: { shares: number } }).__gkLearnStats.shares)).toBe(1);
 
-    // The three difficulties can be watched before saving.
-    await learn.getByTestId('learn-difficulty-easy').click();
-    await expect(learn.getByTestId('learn-difficulty-easy')).toHaveAttribute('aria-pressed', 'true');
     // Watched again from the start, the stick figure dances what was learned.
     await learn.getByTestId('learn-replay').click();
     await expect
@@ -852,7 +851,7 @@ test.describe('Dance videos matched to karaoke songs (D-138) [M12]', () => {
 });
 
 test.describe('Dance motion review (D-139) [M12]', () => {
-  test('a dance of one person is read, looked at beside its moves, given to visitors, taken back and sent back [F-M12-48]', async ({ page, adminSession, admin, danceAdmin, request, server, pageErrors }) => {
+  test('a dance of one person is read, looked at beside its moves, given to visitors, read anew, taken back and sent back [F-M12-48][F-M12-49]', async ({ page, adminSession, admin, danceAdmin, request, server, pageErrors }) => {
     void danceAdmin; // what this test stores is removed afterwards
     test.setTimeout(150_000);
     await page.setViewportSize({ width: 1366, height: 768 });
@@ -908,6 +907,23 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await page.screenshot({ path: 'test-results/d149-motion-done.png' });
       const served = (await (await request.get(`${server.url}/api/dance/learned?videoId=fxdancekar1`)).json()) as { sourceVideoId?: string };
       expect(served.sourceVideoId).toBe('fxdancecov1');
+
+      // D-151: read before the head and quick moves were put right: said, and read anew with one press; visitors keep the song.
+      await expect(motion.getByTestId('motion-outdated')).toHaveCount(0);
+      const { head: _head, ...earlier } = served as { head?: string; quality?: Record<string, unknown> };
+      const { reader: _reader, ...quality } = earlier.quality!;
+      await admin.put('/dance/learned/fxdancecov1', { document: { ...earlier, quality }, title: 'fxdancecov1' });
+      await page.reload();
+      await motion.getByTestId('motion-tab-done').click();
+      await expect(motion.getByTestId('motion-outdated')).toContainText('새로 읽으면');
+      await expect(item).toHaveAttribute('data-state', 'shown');
+      await page.screenshot({ path: 'test-results/d151-motion-outdated.png' });
+      await motion.getByTestId('motion-read-anew').click();
+      await expect(motion.getByTestId('motion-message')).toContainText('읽기 품질', { timeout: 60_000 });
+      await expect(motion.getByTestId('motion-outdated')).toHaveCount(0);
+      await expect(item).toHaveAttribute('data-state', 'shown');
+      const anew = (await (await request.get(`${server.url}/api/dance/learned?videoId=fxdancekar1`)).json()) as { quality?: { reader?: number } };
+      expect(anew.quality?.reader).toBe(2);
 
       await motion.getByTestId('motion-unpublish').click();
       await expect(motion.getByTestId('motion-tab-todo')).toHaveAttribute('aria-pressed', 'true');

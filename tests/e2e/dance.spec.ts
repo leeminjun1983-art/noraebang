@@ -69,8 +69,8 @@ test.describe('Dance Coach [M12]', () => {
     // long that the song is already past it.
     await pauseSong(page);
     await seekTo(page, 1.5);
-    await expect(page.getByTestId('dance-move-name')).toHaveText('Sway and clap');
-    await expect(page.getByTestId('dance-move-guide')).toContainText('clap on the next beat');
+    await expect(page.getByTestId('dance-move-name')).toHaveText('Step and turn');
+    await expect(page.getByTestId('dance-move-guide')).toContainText('turn all the way round');
     await expect(page.getByTestId('dance-next-move')).toContainText('Next:');
     const count = Number(await page.getByTestId('dance-count').getAttribute('data-count'));
     expect(count).toBeGreaterThanOrEqual(1);
@@ -135,7 +135,7 @@ test.describe('Dance Coach [M12]', () => {
     await expect(page.getByTestId('dance-controls')).toBeHidden();
     await expect(page.getByTestId('dance-controls-toggle')).toHaveAttribute('aria-expanded', 'false');
     await page.getByTestId('dance-controls-toggle').click();
-    await expect(page.getByTestId('dance-difficulty')).toBeVisible();
+    await expect(page.getByTestId('dance-character')).toBeVisible();
 
     // The lyrics are one tab away, and the coach comes back with its tab.
     await page.getByTestId('nav-lyrics').click();
@@ -144,36 +144,6 @@ test.describe('Dance Coach [M12]', () => {
     await page.getByTestId('nav-dance').click();
     await expect(danceStage(page)).toBeVisible();
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
-    expect(pageErrors).toEqual([]);
-  });
-
-  test('easy, medium and hard are different moves, not the same moves at another speed [S16][F-M12-02]', async ({ page, pageErrors }) => {
-    await openDance(page);
-    await pauseSong(page);
-    await seekTo(page, 1);
-    const panel = dancePanel(page);
-    const seen: Record<string, { move: string | null; complexity: number; rate: number }> = {};
-    for (const level of ['easy', 'medium', 'hard']) {
-      await option(page, 'dance-difficulty', level).click();
-      await expect(panel).toHaveAttribute('data-difficulty', level);
-      await expect(option(page, 'dance-difficulty', level)).toHaveAttribute('aria-checked', 'true');
-      const previous = level === 'medium' ? seen.easy?.move : level === 'hard' ? seen.medium?.move : '';
-      await expect.poll(() => moveOf(page)).not.toBe(previous ?? '');
-      seen[level] = { move: await moveOf(page), complexity: await panelNumber(page, 'data-complexity'), rate: (await fakePlayerState(page))?.rate ?? 0 };
-    }
-    // The same place in the song has another move at each level …
-    expect(new Set([seen.easy!.move, seen.medium!.move, seen.hard!.move]).size).toBe(3);
-    // … the moves get harder (more of the body, more changes per beat) …
-    expect(seen.medium!.complexity).toBeGreaterThan(seen.easy!.complexity * 1.2);
-    expect(seen.hard!.complexity).toBeGreaterThan(seen.medium!.complexity * 1.2);
-    // … and the video plays at the same speed throughout.
-    expect([seen.easy!.rate, seen.medium!.rate, seen.hard!.rate]).toEqual([1, 1, 1]);
-    await expect(page.getByTestId('dance-difficulty-note')).toContainText('Full-body');
-
-    // The level is kept: after a reload the coach opens at the same level.
-    await page.reload();
-    await page.getByTestId('dance-toggle').click();
-    await expect(dancePanel(page)).toHaveAttribute('data-difficulty', 'hard');
     expect(pageErrors).toEqual([]);
   });
 
@@ -320,7 +290,7 @@ test.describe('Dance Coach [M12]', () => {
     await expect(page.getByTestId('dance-tempo-fixed')).toContainText('120 BPM');
     await expect(page.getByTestId('dance-tempo')).toHaveCount(0);
     await expect(page.getByTestId('dance-basic-note')).toHaveCount(0);
-    await expect(page.getByTestId('dance-move-name')).toHaveText(/Point to the side/);
+    await expect(page.getByTestId('dance-move-name')).toHaveText(/Spin and point/);
 
     // Part of the song.
     await page.getByTestId('dance-close').click();
@@ -684,7 +654,7 @@ test.describe('dance characters [M13]', () => {
     // Held in the first move, also on a slow computer.
     await pauseSong(page);
     await seekTo(page, 1.5);
-    await expect(page.getByTestId('dance-move-name')).toHaveText('Sway and clap');
+    await expect(page.getByTestId('dance-move-name')).toHaveText('Step and turn');
     // Something is drawn: the 2D picture changes with the character.
     await page.waitForTimeout(200);
     const basic = (await stage.screenshot()).toString('base64');
@@ -926,7 +896,7 @@ test.describe('camera motion analysis [M12 §16]', () => {
 });
 
 test.describe('learned choreography [M12 D-104]', () => {
-  test('only songs with learned choreography are danced; they are marked in lists, the coach follows the video time and shows its skill score [F-M12-17][F-M12-32]', async ({ page, admin, danceAdmin, pageErrors }) => {
+  test('only songs with learned choreography are danced; they are marked in lists, the coach follows the video time and shows its skill score; there is no difficulty to choose [S16][F-M12-02][F-M12-17][F-M12-32]', async ({ page, admin, danceAdmin, pageErrors }) => {
     void danceAdmin; // what this test learns is removed afterwards
     await installFakeCamera(page);
     await installFakePoseEngine(page);
@@ -965,6 +935,8 @@ test.describe('learned choreography [M12 D-104]', () => {
     await expect(page.getByTestId('dance-skill-score')).toHaveAttribute('data-score', '100');
     await expect(page.getByTestId('dance-skill-score')).toHaveText('Dance coach skill 100');
     await expect(danceStage(page)).toBeVisible();
+    // D-151: the original choreography only, no easier versions.
+    await expect(panel.getByRole('radio', { name: /easy|medium|hard/i })).toHaveCount(0);
     // No made-up parts, moves or tempo for learned choreography.
     await expect(page.getByTestId('dance-sections')).toHaveCount(0);
     await expect(page.getByTestId('dance-tempo')).toHaveCount(0);
@@ -1040,7 +1012,7 @@ test.describe('songs the coach can dance [M12 D-105]', () => {
 });
 
 roomTest.describe('Dance Coach on the TV [M07]', () => {
-  roomTest('a phone remote switches Dance Coach on for the TV and sets its difficulty and character [F-M07-07]', async ({ page: tv, admin, openDevice, pageErrors, deviceErrors }) => {
+  roomTest('a phone remote switches Dance Coach on for the TV and sets its character [F-M07-07]', async ({ page: tv, admin, openDevice, pageErrors, deviceErrors }) => {
     // The TV dances learned choreography too (D-104).
     const learnedVideo = await videoIdOf(tv, DANCE_SONG.query, DANCE_SONG.title);
     await admin.put(`/dance/learned/${learnedVideo}`, { document: learnedDocument(learnedVideo) });
@@ -1067,7 +1039,7 @@ async function tvRemoteDance(tv: Page, openDevice: OpenDevice, pageErrors: strin
   // The remote has no character of its own: it sets the screen.
   await phone.getByTestId('open-screen-settings').click();
   await expect(phone.getByTestId('screen-dance')).toHaveAttribute('aria-checked', 'false');
-  await expect(phone.getByTestId('screen-dance-difficulty')).toHaveCount(0);
+  await expect(phone.getByTestId('screen-dance-character')).toHaveCount(0);
   await phone.getByTestId('screen-dance').click();
   const panel = tv.getByTestId('dance-panel');
   await expect(panel).toHaveAttribute('data-status', 'ready');
@@ -1080,16 +1052,14 @@ async function tvRemoteDance(tv: Page, openDevice: OpenDevice, pageErrors: strin
   await expect(tv.getByTestId('tv-queue')).toBeVisible();
   expect(await tv.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
 
-  await phone.getByTestId('screen-dance-difficulty').locator('[data-value="hard"]').click();
-  await expect(panel).toHaveAttribute('data-difficulty', 'hard');
   await phone.getByTestId('screen-dance-character').selectOption('robot');
   await expect(tv.getByTestId('dance-stage')).toHaveAttribute('data-character', 'robot');
   await phone.getByTestId('screen-skin').selectOption({ index: 1 });
   await expect.poll(() => tv.evaluate(() => document.documentElement.getAttribute('data-skin'))).not.toBeNull();
 
   // Changed on the TV itself, the remote follows.
-  await tv.getByTestId('dance-difficulty').locator('[data-value="medium"]').click();
-  await expect(phone.getByTestId('screen-dance-difficulty').locator('[data-value="medium"]')).toHaveAttribute('aria-checked', 'true');
+  await tv.getByTestId('dance-character').selectOption('ninja');
+  await expect(phone.getByTestId('screen-dance-character')).toHaveValue('ninja');
 
   // And off again.
   await phone.getByTestId('screen-dance').click();

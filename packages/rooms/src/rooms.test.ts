@@ -317,20 +317,20 @@ describe('M08 room commands [F-M08-04][F-M08-05]', () => {
   it('display changes keep valid values only', () => {
     const { record, mina } = room();
     const next = run(record, [mina, { type: 'display', patch: { lyricsMode: 'pronunciation', lyricsTarget: 'katakana', skin: 'neon-night' } }]);
-    expect(next.display).toEqual({ lyricsMode: 'pronunciation', lyricsTarget: 'katakana', skin: 'neon-night', dance: false, danceDifficulty: 'easy', danceCharacter: null });
+    expect(next.display).toEqual({ lyricsMode: 'pronunciation', lyricsTarget: 'katakana', skin: 'neon-night', dance: false, danceCharacter: null });
     const odd = run(next, [mina, { type: 'display', patch: { lyricsMode: 'loud' as never, lyricsTarget: 'runes' as never, skin: '../../etc' } }]);
     expect(odd).toBe(next);
-    expect(run(next, [mina, { type: 'display', patch: { skin: null, lyricsTarget: null } }]).display).toEqual({ lyricsMode: 'pronunciation', lyricsTarget: null, skin: null, dance: false, danceDifficulty: 'easy', danceCharacter: null });
+    expect(run(next, [mina, { type: 'display', patch: { skin: null, lyricsTarget: null } }]).display).toEqual({ lyricsMode: 'pronunciation', lyricsTarget: null, skin: null, dance: false, danceCharacter: null });
   });
 
   it('[F-M07-07] the dance coach of the screen is switched on and set from a remote', () => {
     const { record, mina } = room();
-    const on = run(record, [mina, { type: 'display', patch: { dance: true, danceDifficulty: 'hard', danceCharacter: 'robot' } }]);
-    expect(on.display).toMatchObject({ dance: true, danceDifficulty: 'hard', danceCharacter: 'robot', lyricsMode: record.display.lyricsMode });
+    const on = run(record, [mina, { type: 'display', patch: { dance: true, danceCharacter: 'robot' } }]);
+    expect(on.display).toMatchObject({ dance: true, danceCharacter: 'robot', lyricsMode: record.display.lyricsMode });
     expect(on.rev).toBe(record.rev + 1);
     // values that make no sense change nothing
-    expect(run(on, [mina, { type: 'display', patch: { dance: 'yes' as never, danceDifficulty: 'impossible' as never, danceCharacter: '../x' } }])).toBe(on);
-    expect(run(on, [mina, { type: 'display', patch: { danceCharacter: null, dance: false } }]).display).toMatchObject({ dance: false, danceDifficulty: 'hard', danceCharacter: null });
+    expect(run(on, [mina, { type: 'display', patch: { dance: 'yes' as never, danceCharacter: '../x' } }])).toBe(on);
+    expect(run(on, [mina, { type: 'display', patch: { danceCharacter: null, dance: false } }]).display).toMatchObject({ dance: false, danceCharacter: null });
   });
 
   it('counts every accepted change and never changes the record it was given', () => {
@@ -376,7 +376,7 @@ describe('M08 stored rooms and messages are read forgivingly [F-M08-06]', () => 
     expect(read.members.map((member) => member.name)).toEqual(['TV']);
     expect(read.rev).toBe(0);
     expect(read.queue).toEqual(createQueueState());
-    expect(read.display).toEqual({ lyricsMode: 'both', lyricsTarget: null, skin: null, dance: false, danceDifficulty: 'easy', danceCharacter: null });
+    expect(read.display).toEqual({ lyricsMode: 'both', lyricsTarget: null, skin: null, dance: false, danceCharacter: null });
     expect(read.permissions).toEqual(DEFAULT_GUEST_PERMISSIONS);
     expect(read.nextMemberNo).toBe(2);
     expect(sanitizeRecord(null, ROOM_ID)).toBeNull();

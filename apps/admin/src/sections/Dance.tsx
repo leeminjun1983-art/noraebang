@@ -499,7 +499,7 @@ export function DanceSection({ sectionId }: { sectionId: string }) {
   const state = useAdminData<DanceOverview>('/dance');
 
   // D-122: the settings in the order of the work: finding and learning, publishing, what visitors
-  // see, and the hand-made choreography kept for the difficulty levels.
+  // see, and the hand-made choreography kept apart from the learned dances.
   const group = (n: number, title: string, hint: string, testId: string) => (
     <h3 className="flex flex-col gap-0.5 border-b border-line pb-2" data-testid={testId}>
       <span className="font-display text-lg font-bold">
@@ -599,7 +599,7 @@ export function DanceSection({ sectionId }: { sectionId: string }) {
           </div>
         )}
       </SettingCard>
-      {group(4, tx('손으로 만든 안무 (상·중·하)', 'Hand-made choreography (easy, medium, hard)'), tx('난이도별로 나중에 쓸 안무입니다. 익힌 안무와 따로 둡니다.', 'Kept for the difficulty levels, apart from the learned dances.'), 'dance-settings-handmade')}
+      {group(4, tx('손으로 만든 안무 (상·중·하)', 'Hand-made choreography (easy, medium, hard)'), tx('익힌 안무와 따로 둔 자료입니다. 손님 화면에는 난이도가 없어서, 쓰게 되면 "hard" 동작만 나옵니다.', 'Kept apart from the learned dances. Visitors have no difficulty to choose: when used, only the "hard" moves are danced.'), 'dance-settings-handmade')}
       <Loadable state={state}>
         {(overview) => (
           <>
@@ -610,7 +610,6 @@ export function DanceSection({ sectionId }: { sectionId: string }) {
                 { label: tx('댄스 코치를 끈 영상', 'Videos switched off'), value: overview.blocked.length, testId: 'dance-blocked-count' },
               ]}
             />
-            {/* Kept for the difficulty levels (상·중·하) the operator will use later. */}
             <Choreographies items={overview.choreographies} reload={state.reload} />
             <BlockedVideos blocked={overview.blocked} reload={state.reload} />
           </>

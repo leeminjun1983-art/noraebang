@@ -152,7 +152,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M07-04', '§9.2', '연결이 끊기면 다시 접속해 서버의 현재 상태를 반영한다', 'After a disconnect the client reconnects and applies the server state', 'critical'),
   f('F-M07-05', '§3.1', 'TV 리모컨(방향키)으로 포커스를 이동해 조작할 수 있다', 'The TV remote (arrow keys) moves focus between controls'),
   f('F-M07-06', '§9.2', '추측하기 어려운 룸 토큰을 쓰고 룸이 끝나면 무효화한다', 'Room tokens are unguessable and invalidated when the room ends', 'security'),
-  f('F-M07-07', '§9.1', '리모컨에서 댄스 난이도·캐릭터·스킨을 바꿀 수 있다 (허용된 경우)', 'The remote can change dance difficulty, character and skin when permitted'),
+  f('F-M07-07', '§9.1', '리모컨에서 댄스 코치 켜기·캐릭터·스킨을 바꿀 수 있다 (허용된 경우)', 'The remote can switch Dance Coach on and change its character and the skin when permitted'),
   f('F-M07-08', '§3.1', 'TV 화면은 큰 글씨와 분명한 포커스 표시를 사용한다', 'The TV layout uses large type and a clear focus indicator'),
 
   // ---- M08 룸 ----------------------------------------------------------------------------
@@ -188,7 +188,7 @@ export const FEATURES: readonly FeatureInfo[] = [
 
   // ---- M12 댄스 코치 ---------------------------------------------------------------------
   f('F-M12-01', '§14.1', '화면을 뮤직비디오·가사·댄스 캐릭터·조작 버튼 영역으로 나눈다', 'Split screen: video, lyrics, dance character, controls'),
-  f('F-M12-02', '§14.2', '초급·중급·고급은 속도가 아니라 동작 구성 자체가 다르다', 'Easy / medium / hard differ in the moves themselves, not just speed', 'critical'),
+  f('F-M12-02', '§14.2', '난이도를 고르지 않는다: 익힌 원곡 안무를 다리·회전까지 그대로 춘다 (D-151 사용자 결정, 작업지시서 §14.2 대체)', 'No difficulty to choose: the learned original choreography is danced in full, legs and turns included (D-151, replaces §14.2)', 'critical'),
   f('F-M12-03', '§14.3', '구간 반복과 시작 위치 선택', 'Section repeat and start position'),
   f('F-M12-04', '§14.3', '동작별 안내 표시', 'Per-move guidance'),
   f('F-M12-05', '§14.3', '거울 보기', 'Mirror view'),
@@ -201,10 +201,10 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M12-12', '§16', '분석 결과는 참고용임을 알리고 카메라 영상을 서버에 저장하지 않는다', 'Results are marked as reference only and camera video never reaches the server', 'security'),
   f('F-M12-13', '§16', '카메라가 없어도 댄스 코치를 쓸 수 있다', 'Dance Coach works without a camera'),
   f('F-M12-14', '§14.1', '노래의 안무 영상을 두 번째 YouTube 플레이어로 띄우고, 사용자가 재생하면 노래방 영상에 맞춰 자동으로 싱크한다', "The song's choreography video plays in a second YouTube player that the user starts and that then follows the karaoke video"),
-  f('F-M12-15', '§14.1', '운영자 화면에서 안무 영상(공식 플레이어, 이 탭 화면 공유)의 센터 댄서 동작(손목 포함)을 익혀 안무 영상 기준으로 저장하고, 난이도별 동작을 만든다 (시험판, D-100·D-101)', 'The coach learns the moves of the centre dancer of a dance video on the operator\'s screen (official player, this tab shared), stores them per dance video and derives the difficulties (trial, D-100, D-101)'),
+  f('F-M12-15', '§14.1', '운영자 화면에서 안무 영상(공식 플레이어, 이 탭 화면 공유)의 센터 댄서 동작(손목 포함)을 익혀 안무 영상 기준으로 저장한다 (시험판, D-100·D-101)', 'The coach learns the moves of the centre dancer of a dance video on the operator\'s screen (official player, this tab shared), and stores them per dance video (trial, D-100, D-101)'),
   f('F-M12-16', '§14.1', '많이 부른 노래부터 안무 영상을 자동으로 이어서 익히고, 댄서가 잘 보인 곡은 저장, 나머지는 운영자 확인 목록에 남긴다 (D-102)', 'Automatic learning goes through the dance videos of the most sung songs, saves what saw the dancer well and leaves the rest for the operator to check (D-102)'),
   f('F-M12-17', '§14.1', '댄스 코치는 원곡 안무를 익힌 노래만 추고(익히지 않은 곡은 그렇게 안내), 검색·예약 목록에 "댄스" 표시를 하며, 시작 시점은 ±0.1·±1초 버튼으로 맞춘다 (D-104)', 'Dance Coach dances only songs whose original choreography was learned (others say so), marks them "Dance" in search and queue lists, and its start is shifted with ±0.1 s / ±1 s buttons (D-104)'),
-  f('F-M12-18', '§14.1', '안무를 익힐 때 깊이 값 흔들림을 줄이고 앞 장면에서 이어 맞추며(정면 우선), 저장·재생 전에 튀는 값을 걸러 내고, 흔들림·사람 바뀜·안 보임 비율을 기록해 기준을 넘으면 자동 저장하지 않고 검토로 보낸다 (D-105). 여러 명이 같은 동작을 하면 그들의 공통 자세로 맞추고, 잘못 잡힌 장면은 버리고 이어 채운다 (D-106)', 'Learning steadies depth, continues from the previous frame (facing front first), drops spikes before saving and playing, and records jitter, dancer switches and unclear share; automatic learning sends results over the limits to review instead of saving them (D-105). Several dancers doing the same move are read together, and misread frames are dropped and filled in (D-106)'),
+  f('F-M12-18', '§14.1', '안무를 익힐 때 깊이 값 흔들림을 줄이고 앞 장면에서 이어 맞추며(정면 우선), 저장 전에 튀는 값을 걸러 내고, 흔들림·사람 바뀜·안 보임 비율을 기록해 기준을 넘으면 자동 저장하지 않고 검토로 보낸다 (D-105). 여러 명이 같은 동작을 하면 그들의 공통 자세로 맞추고, 잘못 잡힌 장면은 버리고 이어 채운다 (D-106)', 'Learning steadies depth, continues from the previous frame (facing front first), drops spikes before saving, and records jitter, dancer switches and unclear share; automatic learning sends results over the limits to review instead of saving them (D-105). Several dancers doing the same move are read together, and misread frames are dropped and filled in (D-106)'),
   f('F-M12-19', '§14.1', '댄스 탭에 "댄스 코치 가능한 노래"(원곡 안무를 익힌 노래방 영상, 곡마다 하나) 목록을 보이고 바로 재생·예약할 수 있으며, 노래가 재생 중이면 목록은 접혀 있다 (D-105)', 'The dance tab lists the songs Dance Coach can dance (learned noraebang videos, one per song) to play or reserve; while a song plays the list is folded (D-105)'),
   f('F-M12-20', '§14.1', '자동 익히기는 원곡 안무 영상 외에 1인 안무 영상(커버)도 한 번 더 찾고(좌우 반전 영상 제외), 후보마다 잠깐 재생해 사람 수를 세어 가장 적은 영상(같으면 1인 영상)을 익힌다 (D-107)', 'Automatic learning also looks for one person dancing the song (covers, mirrored ones left out), counts the dancers in each candidate for a moment and learns the one with the fewest (one person first on a tie) (D-107)'),
   f('F-M12-21', '§14.1', '안무 영상은 고정 카메라(연습 영상·고정캠)를 먼저, 뮤직비디오·무대·무빙 버전은 뒤에 고르고, 익히는 중 카메라 앵글이 바뀌면 바뀐 직후 자세는 버리고 너무 자주 바뀌면 검수로 보낸다. 저장 전 떨림은 One Euro 필터로 줄인다 (D-109)', 'Choreography videos filmed by a fixed camera come first, music videos, stages and moving versions last; while learning, poses right after a camera cut are dropped, too many cuts send the video to review, and jitter is filtered (One Euro) before storing (D-109)'),
@@ -235,6 +235,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M12-46', '§16', '카메라 점수는 모든 휴대폰이 노래의 같은 순간(노래 1초에 2번)에 찍은 사진으로만 내고, 사진마다 찍은 순간의 노래 위치를 붙여 순서대로 빠짐없이 읽는다. 휴대폰은 시험 읽기로 빠름·중간·느림으로 나뉘고 빠를수록 사이 사진을 더 읽어 실시간 힌트에만 쓴다. 점수는 동작만으로 내고, 박자는 말(맞음·약간·많이 늦음/빠름)로만 알리며 확실하지 않으면 "판단 어려움"으로 둔다 (D-136)', 'The camera score counts only pictures taken at the same moments of the song on every phone (two per song second); each picture carries the place of the song when it was taken and all are read in turn. Phones are sorted fast/medium/slow by trial readings and faster ones read more in-between pictures for live hints only. The score comes from the moves alone; timing is told as a word and as "not sure" when it cannot be told (D-136)'),
   f('F-M12-47', '§14.1', '안무영상검수: 노래방 영상마다 길이가 맞는 안무 영상(가수 본인·커버)을 자동으로 찾아 짝짓고(쇼츠·1절·모음은 따로 뺌), 두 영상을 같이 재생해 시작 시간을 맞춘 뒤 운영자가 O로 확인한 것만 손님이 골라 같이 볼 수 있다. 그중 혼자 추는 영상은 춤 점수용으로 표시한다 (D-138)', 'Dance video review: for each karaoke video, dance videos of its length (the singer or covers) are found and matched (shorts, first verses and medleys set apart), both are played together to set the start, and visitors choose among those the operator confirmed. Those of one person are marked for the dance score (D-138)'),
   f('F-M12-48', '§14.1', '댄스모션검수: 안무영상검수에서 보낸 1인 안무 영상의 동작을 차례로 읽고, 영상과 읽은 동작을 나란히 재생하며 의심 구간(안 보임·잘 안 보임·떨림·다른 영상과 다름)을 5초 단위로 이유와 함께 보여 준다. 사람이 O를 눌러야 점수에 쓰이고, X면 의심 구간을 천천히 다시 읽어 나을 때만 바꾼다 (D-139)', 'Dance motion review: the moves of the one-person dances sent on from the dance video review are read one after another; the video and the moves play side by side, with the doubtful five-second stretches (not seen, seen unsurely, shaking, another video differs) and why. They are used for the score only after a person presses O; X reads the doubtful stretches again, slower, and replaces them only when better (D-139)'),
+  f('F-M12-49', '§14.1', '스캔은 코와 귀로 고개 방향을 읽어 앞을 보는 사람을 앞을 보는 것으로 익히고(예전에 익힌 곡은 읽을 때 고개를 바로잡음), 1초에 두 번 오가는 빠른 동작도 남긴다 (D-151)', 'The scan reads where the head points from the nose and the ears, so a person looking ahead is learned as looking ahead (dances learned earlier are set level when read), and moves that go there and back twice a second are kept (D-151)'),
 
   // ---- M13 캐릭터 ------------------------------------------------------------------------
   f('F-M13-01', '§15', '아이돌·로봇·닌자·귀여운 동물·기본 댄서 캐릭터를 고를 수 있다', 'Choose idol, robot, ninja, cute animal or basic dancer'),
@@ -318,7 +319,7 @@ export const SCENARIOS: readonly ScenarioInfo[] = [
   { id: 'S13', title: { ko: '여러 사용자 동시 예약', en: 'Concurrent reservations' } },
   { id: 'S14', title: { ko: '스킨 변경', en: 'Change the skin' } },
   { id: 'S15', title: { ko: '댄스 코치 실행', en: 'Run Dance Coach' } },
-  { id: 'S16', title: { ko: '난이도 변경', en: 'Change the difficulty' } },
+  { id: 'S16', title: { ko: '원곡 안무 그대로 추기 (난이도 없음)', en: 'Dance the original choreography (no difficulty)' } },
   { id: 'S17', title: { ko: '캐릭터 변경', en: 'Change the character' } },
   { id: 'S18', title: { ko: '관리자 로그인', en: 'Admin sign-in' } },
   { id: 'S19', title: { ko: '관리자 설정 변경', en: 'Change an admin setting' } },

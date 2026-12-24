@@ -93,7 +93,7 @@ export function CheckView({ songVideoId, danceVideoId, offsetSec, dance }: { son
     if (!moves) return null;
     const lead = song ? main.current : follower.current;
     const at = (lead?.getCurrentTime() ?? 0) + (song ? shift : 0);
-    return learnedPose(moves, at, 'hard');
+    return learnedPose(moves, at);
   };
   useEffect(() => {
     const element = characterBox.current;

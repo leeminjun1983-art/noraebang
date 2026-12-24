@@ -1,4 +1,4 @@
-import { DEFAULT_PROPORTIONS, solvePose, type Joint, type Pose, type Proportions, type RigState } from './rig';
+import { DEFAULT_PROPORTIONS, facePoints, solvePose, type Joint, type Pose, type Proportions, type RigState } from './rig';
 
 /**
  * M12 / §16 — comparing the dancer in front of the camera with the coach.
@@ -58,7 +58,6 @@ export const LM = {
 } as const;
 
 const RIG_LANDMARKS: ReadonlyArray<readonly [index: number, joint: Joint]> = [
-  [LM.nose, 'head'],
   [LM.shoulderL, 'shoulderL'],
   [LM.shoulderR, 'shoulderR'],
   [LM.elbowL, 'elbowL'],
@@ -103,6 +102,11 @@ export function landmarksFromRig(state: RigState, options: { aspect?: number; sc
   const points: Landmark[] = Array.from({ length: LANDMARK_COUNT }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 0 }));
   for (const [index, joint] of RIG_LANDMARKS) {
     const [x, y, z] = state.joints[joint];
+    points[index] = { x: 0.5 + (x * scale) / aspect, y: floorY - y * scale, z: (-z * scale) / aspect, visibility: 1 };
+  }
+  // D-151: the face as an estimator sees it: the tip of the nose and the ears, not the middle of the head.
+  const face = facePoints(state);
+  for (const [index, [x, y, z]] of [[LM.nose, face.nose], [LM.earL, face.earL], [LM.earR, face.earR]] as const) {
     points[index] = { x: 0.5 + (x * scale) / aspect, y: floorY - y * scale, z: (-z * scale) / aspect, visibility: 1 };
   }
   return points;

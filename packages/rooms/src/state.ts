@@ -173,7 +173,7 @@ const done = (record: RoomRecord, patch: Partial<RoomRecord>, effects: RoomEffec
 const unchanged = (record: RoomRecord, effects: RoomEffect[] = []): RoomCommandResult => ({ ok: true, record, effects });
 
 export const sameDisplay = (a: RoomDisplay, b: RoomDisplay): boolean =>
-  a.lyricsMode === b.lyricsMode && a.lyricsTarget === b.lyricsTarget && a.skin === b.skin && a.dance === b.dance && a.danceDifficulty === b.danceDifficulty && a.danceCharacter === b.danceCharacter;
+  a.lyricsMode === b.lyricsMode && a.lyricsTarget === b.lyricsTarget && a.skin === b.skin && a.dance === b.dance && a.danceCharacter === b.danceCharacter;
 const samePermissions = (a: GuestPermissions, b: GuestPermissions): boolean => a.playback === b.playback && a.queueOrder === b.queueOrder && a.display === b.display;
 
 /** Apply one command of a member. Rights are checked first; a refused command changes nothing. */
