@@ -1,7 +1,7 @@
 import { sectionOffset, type AudioSample, type ScanChecks } from '@gk/dance-coach';
 import { describe, expect, it } from 'vitest';
 import { hearSections, hearTiming, SongSound } from '../../apps/admin/src/lib/learn/align';
-import { motionBlock, motionItems } from '../../apps/admin/src/lib/learn/motion';
+import { motionBlock, motionItems, motionNext, motionSteps } from '../../apps/admin/src/lib/learn/motion';
 import { AUTO_PLAN, inOrder, isUnfit, nextToLook, nextToTime, type DanceFind, type FindSong } from '../../apps/admin/src/lib/learn/finds';
 import { KIDS_DANCE_DRAFT, workLists, workSteps, type WorkItem } from '../../apps/admin/src/lib/learn/work';
 import type { LearnSession } from '../../apps/admin/src/lib/learn/session';
@@ -183,6 +183,13 @@ describe('D-139 what the dance motion review lists', () => {
   it('[F-M12-48] not to be used without its start confirmed, or read too poorly', () => {
     const block = (id: string) => motionBlock(items.find((item) => item.find.danceVideoId === id)!);
     expect([block('toCheck'), block('untimed'), block('weak')]).toEqual([null, 'timing', 'score']);
+  });
+  it('[F-M12-50] says the one thing to do now, and which steps are behind (D-152)', () => {
+    expect(items.map((item) => [item.find.danceVideoId, motionNext(item), motionSteps(item).now])).toEqual([['toCheck', 'finish', 2], ['untimed', 'timing', 1], ['weak', 'rescan', 0], ['new', 'scan', 0], ['bad', 'rescan', 0], ['shown', 'renew', null], ['merged', 'none', null]]);
+    const shown = items.find((item) => item.state === 'shown')!;
+    expect(motionNext({ ...shown, learned: { ...shown.learned!, quality: { ...shown.learned!.quality!, reader: 2 } } })).toBe('none');
+    // Timed before it is scanned: that step counts already.
+    expect(motionSteps(items.find((item) => item.state === 'read')!).done).toEqual([false, true, false, false]);
   });
 
   it('[F-M12-47] the board shows one song now, what is on hold and what is done; its steps follow the videos (D-144)', () => {

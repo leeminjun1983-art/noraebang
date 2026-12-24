@@ -1,4 +1,4 @@
-import { PUBLISH_SCORE, scoreOf } from '@gk/dance-coach';
+import { PUBLISH_SCORE, learnedOutdated, scoreOf } from '@gk/dance-coach';
 import type { DanceFind, FindSong } from './finds';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from './types';
 
@@ -45,6 +45,35 @@ export function motionItems(songs: readonly FindSong[], learned: readonly Learne
 export function motionBlock(item: MotionItem): 'score' | 'timing' | null {
   if (item.score === null || item.score < PUBLISH_SCORE) return 'score';
   return item.find.verdict === 'use' ? null : 'timing';
+}
+
+/**
+ * D-152 — the one thing to do now:
+ *  scan    not scanned yet
+ *  rescan  the scan gave nothing good enough
+ *  timing  scanned; its start against the song is to be confirmed in 안무영상검수
+ *  finish  scanned and timed: a person says whether it is the same dance
+ *  renew   in use, but scanned before D-151
+ *  none    nothing
+ */
+export type MotionNext = 'scan' | 'rescan' | 'timing' | 'finish' | 'renew' | 'none';
+export function motionNext(item: MotionItem): MotionNext {
+  if (item.state === 'read') return 'scan';
+  if (item.state === 'failed') return 'rescan';
+  if (item.state === 'check') {
+    const block = motionBlock(item);
+    return block === 'score' ? 'rescan' : block === 'timing' ? 'timing' : 'finish';
+  }
+  return item.state === 'shown' && learnedOutdated(item.learned?.quality) ? 'renew' : 'none';
+}
+
+/** The four steps of a video: which are behind it, and the one it is at (null: all done). */
+export function motionSteps(item: MotionItem): { done: readonly [scan: boolean, timing: boolean, same: boolean, all: boolean]; now: number | null } {
+  const all = motionDone(item);
+  const next = motionNext(item);
+  const done = [all || next === 'timing' || next === 'finish', all || item.find.verdict === 'use', all, all] as const;
+  const now = done.indexOf(false);
+  return { done, now: now < 0 ? null : now };
 }
 
 /** Read with too little of the dancer seen to be worth a person's look. */

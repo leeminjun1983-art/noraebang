@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { LM, STANCE, landmarksFromRig, solvePose } from '@gk/dance-coach';
-import { openAdmin } from '../support/e2e';
+import { horizontalOverflow, openAdmin } from '../support/e2e';
 import { expect, learnedDocument, publishLearned, test } from '../support/dance';
 import { presetFakeYouTube } from '../support/fake-youtube';
 
@@ -851,7 +851,7 @@ test.describe('Dance videos matched to karaoke songs (D-138) [M12]', () => {
 });
 
 test.describe('Dance motion review (D-139) [M12]', () => {
-  test('a dance of one person is read, looked at beside its moves, given to visitors, read anew, taken back and sent back [F-M12-48][F-M12-49]', async ({ page, adminSession, admin, danceAdmin, request, server, pageErrors }) => {
+  test('a dance of one person is read, looked at beside its moves, given to visitors, read anew, taken back and sent back; what to do next is always there to press [F-M12-48][F-M12-49][F-M12-50]', async ({ page, adminSession, admin, danceAdmin, request, server, pageErrors }) => {
     void danceAdmin; // what this test stores is removed afterwards
     test.setTimeout(150_000);
     await page.setViewportSize({ width: 1366, height: 768 });
@@ -872,17 +872,19 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       // Only the one that was sent.
       await expect(motion.getByTestId('motion-item')).toHaveCount(1);
 
-      await motion.getByTestId('motion-read-all').click();
+      const next = motion.getByTestId('motion-next');
+      await expect(next).toHaveAttribute('data-next', 'scan');
+      await motion.getByTestId('motion-scan').click();
       await expect(motion.getByTestId('motion-progress')).toContainText('보이는 사람 1명', { timeout: 20_000 });
       await expect(motion.getByTestId('motion-tool-player')).toBeInViewport({ ratio: 1 });
       await expect(item).toHaveAttribute('data-state', 'check', { timeout: 90_000 });
-      await expect(motion.getByTestId('motion-message')).toContainText('읽기 품질');
+      await expect(motion.getByTestId('motion-message')).toContainText('방금 스캔이 끝나');
       await expect(motion.getByTestId('motion-reading')).toBeHidden();
 
       // The video, its moves, the stretches and the decision fit a small laptop.
       await expect(motion.getByTestId('motion-stretch').first()).toBeVisible();
       await page.evaluate(() => window.scrollTo(0, 0));
-      for (const id of ['motion-video', 'motion-figure', 'motion-timeline', 'motion-ok', 'motion-no']) await expect(motion.getByTestId(id)).toBeInViewport({ ratio: 1 });
+      for (const id of ['motion-next', 'motion-to-timing', 'motion-scan', 'motion-video', 'motion-figure', 'motion-timeline']) await expect(motion.getByTestId(id)).toBeInViewport({ ratio: 1 });
       const box = (await motion.getByTestId('motion-video').boundingBox())!;
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(200);
       await motion.getByTestId('motion-play').click();
@@ -890,10 +892,28 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await motion.getByTestId('motion-play').click();
 
       // Its start was not confirmed in the first step: not to be used yet.
-      await expect(motion.getByTestId('motion-block')).toContainText('안무영상검수');
-      await expect(motion.getByTestId('motion-ok')).toBeDisabled();
-      await admin.put(`${url}/fxdancecov1`, { verdict: 'use' });
-      await page.reload();
+      await expect(next).toHaveAttribute('data-next', 'timing');
+      await expect(motion.getByTestId('motion-next-title')).toContainText('스캔 완료');
+      await expect(motion.getByTestId('motion-ok')).toHaveCount(0);
+      await page.screenshot({ path: 'test-results/d152-1-scanned.png' });
+      await motion.getByTestId('motion-to-timing').click();
+      const match = page.getByTestId('dance-match');
+      await expect(match.getByTestId('match-pair')).toHaveAttribute('data-dance', 'fxdancecov1');
+      await expect(match.getByTestId('match-to-motion')).toHaveText('댄스모션검수로 돌아가기');
+      await match.getByTestId('match-use').click();
+      await expect(match.getByTestId('match-awaited')).toContainText('시간 맞추기 완료');
+      await page.screenshot({ path: 'test-results/d152-2-timed.png' });
+      await match.getByTestId('match-to-motion').click();
+      await expect(next).toHaveAttribute('data-next', 'finish');
+      await expect(motion.getByTestId('motion-ok')).toBeEnabled();
+      for (const [name, width, height] of [['pc', 1440, 900], ['phone', 412, 915], ['small', 360, 740]] as const) {
+        await page.setViewportSize({ width, height });
+        for (const id of ['motion-ok', 'motion-scan']) await expect(motion.getByTestId(id)).toBeVisible();
+        expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+        await motion.getByTestId('motion-next').scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `test-results/d152-3-finish-${name}.png` });
+      }
+      await page.setViewportSize({ width: 1366, height: 768 });
       await expect(motion.getByTestId('motion-tab-todo')).toHaveAttribute('data-count', '1');
       await motion.getByTestId('motion-ok').click();
       // Done: it leaves what is to do and is kept under "완료".
@@ -909,18 +929,19 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       expect(served.sourceVideoId).toBe('fxdancecov1');
 
       // D-151: read before the head and quick moves were put right: said, and read anew with one press; visitors keep the song.
-      await expect(motion.getByTestId('motion-outdated')).toHaveCount(0);
+      await expect(next).toHaveAttribute('data-next', 'none');
       const { head: _head, ...earlier } = served as { head?: string; quality?: Record<string, unknown> };
       const { reader: _reader, ...quality } = earlier.quality!;
       await admin.put('/dance/learned/fxdancecov1', { document: { ...earlier, quality }, title: 'fxdancecov1' });
       await page.reload();
       await motion.getByTestId('motion-tab-done').click();
-      await expect(motion.getByTestId('motion-outdated')).toContainText('새로 읽으면');
+      await expect(next).toHaveAttribute('data-next', 'renew');
+      await expect(motion.getByTestId('motion-renew-count')).toContainText('다시 스캔 1');
       await expect(item).toHaveAttribute('data-state', 'shown');
-      await page.screenshot({ path: 'test-results/d151-motion-outdated.png' });
-      await motion.getByTestId('motion-read-anew').click();
-      await expect(motion.getByTestId('motion-message')).toContainText('읽기 품질', { timeout: 60_000 });
-      await expect(motion.getByTestId('motion-outdated')).toHaveCount(0);
+      await page.screenshot({ path: 'test-results/d152-4-renew.png' });
+      await motion.getByTestId('motion-scan').click();
+      await expect(motion.getByTestId('motion-message')).toContainText('방금 스캔이 끝나', { timeout: 60_000 });
+      await expect(next).toHaveAttribute('data-next', 'none');
       await expect(item).toHaveAttribute('data-state', 'shown');
       const anew = (await (await request.get(`${server.url}/api/dance/learned?videoId=fxdancekar1`)).json()) as { quality?: { reader?: number } };
       expect(anew.quality?.reader).toBe(2);
@@ -928,8 +949,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await motion.getByTestId('motion-unpublish').click();
       await expect(motion.getByTestId('motion-tab-todo')).toHaveAttribute('aria-pressed', 'true');
       await expect(item).toHaveAttribute('data-state', 'check');
-      await motion.getByTestId('motion-no').click();
-      await expect(motion.getByTestId('motion-read-again')).toBeVisible();
+      await expect(motion.getByTestId('motion-scan')).toHaveText('다시 스캔');
       await motion.getByTestId('motion-back').click();
       await motion.getByTestId('motion-back-yes').click();
       await expect(motion.getByTestId('motion-empty')).toBeVisible();

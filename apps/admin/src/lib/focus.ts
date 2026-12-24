@@ -14,6 +14,9 @@ const parts = (hash: string): string[] =>
       }
     });
 
+/** The address of a section, with what to open on it. */
+export const hashTo = (...to: readonly string[]): string => `#/${to.map(encodeURIComponent).join('/')}`;
+
 export const hashSection = (hash: string): string => parts(hash)[0] ?? '';
 /** What to open on `section`; [] when the address names another one, or nothing. */
 export function hashFocus(section?: string): string[] {

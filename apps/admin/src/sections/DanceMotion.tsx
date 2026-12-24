@@ -10,12 +10,13 @@ import { hashFocus } from '@/lib/focus';
 import { outcomeCoverage, outcomeScore, reviewReason } from '@/lib/learn/choose';
 import { drawPose } from '@/lib/learn/draw';
 import { minutes, type FindSong } from '@/lib/learn/finds';
-import { MOTION_MIN_COVERAGE, motionBlock, motionDone, motionItems, type MotionItem, type MotionState } from '@/lib/learn/motion';
+import { MOTION_MIN_COVERAGE, motionDone, motionItems, motionNext, type MotionItem, type MotionNext } from '@/lib/learn/motion';
 import { readDance } from '@/lib/learn/read';
 import { LearnSession } from '@/lib/learn/session';
 import type { AttemptReason, LearnAttempt, LearnedSummary, LearnedUpgradeView, LearnProgress, SongLinkView } from '@/lib/learn/types';
 import { useAdminLang, useTx, type Tx } from '@/lib/tx';
 import { ChecksTable } from './dance/ChecksTable';
+import { MotionNextStep } from './dance/MotionNextStep';
 import { MotionPlayer } from './dance/MotionPlayer';
 import { clock } from './dance/QualityPanel';
 
@@ -27,12 +28,19 @@ interface Data {
   attempts: LearnAttempt[];
 }
 
-const STATES: Record<MotionState, { ko: string; en: string; tone: 'success' | 'warning' | 'danger' | 'primary' | 'neutral' }> = {
-  check: { ko: '검사할 것', en: 'To check', tone: 'warning' },
-  read: { ko: '동작 읽기 전', en: 'To read', tone: 'neutral' },
-  failed: { ko: '읽지 못함', en: 'Not read', tone: 'danger' },
-  shown: { ko: '손님이 쓰는 중', en: 'In use', tone: 'success' },
-  merged: { ko: '다른 영상에 합쳐짐', en: 'Merged', tone: 'primary' },
+type StateBadge = { ko: string; en: string; tone: 'success' | 'warning' | 'danger' | 'primary' | 'neutral' };
+/** D-152: the list says what is to be done with each video, not only that something is. */
+const TODO: Record<Exclude<MotionNext, 'none'>, StateBadge> = {
+  scan: { ko: '스캔 전', en: 'To scan', tone: 'neutral' },
+  rescan: { ko: '다시 스캔 필요', en: 'Scan again', tone: 'danger' },
+  timing: { ko: '시간 맞추기 필요', en: 'To time', tone: 'warning' },
+  finish: { ko: '확인하고 완료', en: 'Check and finish', tone: 'primary' },
+  renew: { ko: '다시 스캔 필요', en: 'Scan again', tone: 'warning' },
+};
+const badgeOf = (item: MotionItem): StateBadge => {
+  const next = motionNext(item);
+  if (next !== 'none') return TODO[next];
+  return item.state === 'merged' ? { ko: '다른 영상에 합쳐짐', en: 'Merged', tone: 'primary' } : { ko: '손님이 쓰는 중', en: 'In use', tone: 'success' };
 };
 const FAILED: Partial<Record<AttemptReason, [string, string]>> = {
   unplayable: ['영상이 재생되지 않았습니다.', 'The video did not play.'],
@@ -56,8 +64,8 @@ const failure = (tx: Tx, error: unknown): Message => ({ tone: 'danger', text: tx
 /**
  * D-139 — 댄스모션검수, the second step: the dance videos of one person sent on from
  * 안무영상검수. Their moves are read by the program one after another; a person watches the video
- * beside the moves, looking at the places the program doubts, and gives them to visitors (O) or has
- * them read again (X). The start against the song is the one already set in the first step.
+ * beside the moves, looking at the places the program doubts, and gives them to visitors or has
+ * them read again. What to do now stands above the video (D-152). The start against the song is the one already set in the first step.
  */
 export function DanceMotionSection() {
   const tx = useTx();
@@ -69,7 +77,6 @@ export function DanceMotionSection() {
   /** The list open: what is left to do, or what is done (null: the one the opened video is in). */
   const [tab, setTab] = useState<'todo' | 'done' | null>(() => (hashFocus('dance')[0] === 'done' ? 'done' : null));
   const [busy, setBusy] = useState(false);
-  const [redo, setRedo] = useState(false);
   const [running, setRunning] = useState<{ text: string; key: string } | null>(null);
   const [progress, setProgress] = useState<LearnProgress | null>(null);
   const [dance, setDance] = useState<LearnedDance | null>(null);
@@ -111,6 +118,7 @@ export function DanceMotionSection() {
   const view = tab ?? (asked && motionDone(asked) ? 'done' : 'todo');
   const lists = { todo: items.filter((entry) => !motionDone(entry)), done: items.filter(motionDone) };
   const listed = lists[view];
+  const renew = lists.done.filter((entry) => motionNext(entry) === 'renew').length;
   const item = (running && items.find((entry) => entry.key === running.key)) || (listed.find((entry) => entry.key === picked) ?? listed[0] ?? null);
   const unread = items.filter((entry) => entry.state === 'read');
   const locked = busy || running !== null;
@@ -148,7 +156,6 @@ export function DanceMotionSection() {
       setMessage(failure(tx, error));
     } finally {
       setBusy(false);
-      setRedo(false);
     }
   };
 
@@ -160,7 +167,7 @@ export function DanceMotionSection() {
       isOn: () => on.current,
       progress: setProgress,
       pose: (pose: Pose | null, feet?: FeetSeen | null) => drawPose(figure.current, pose, feet),
-      again: (rate, pass) => setRunning({ key: target.key, text: tx(`${pass}번째 읽는 중 (${rate}배 속도로 더 천천히) · ${name}`, `Reading, pass ${pass} (${rate}×) · ${name}`) }),
+      again: (rate, pass) => setRunning({ key: target.key, text: tx(`${pass}번째 스캔 중 (${rate}배 속도로 더 천천히) · ${name}`, `Reading, pass ${pass} (${rate}×) · ${name}`) }),
     });
     if (outcome.kind === 'stopped') return null;
     const read = outcome.kind === 'done' ? outcome.dance : null;
@@ -173,15 +180,14 @@ export function DanceMotionSection() {
     const score = outcomeScore(outcome) ?? 0;
     // D-151: moves read the earlier way give way to any reading good enough for visitors, also one scoring a little less.
     const needed = target.score !== null && learnedOutdated(target.learned?.quality) ? Math.min(target.score, PUBLISH_SCORE) : target.score;
-    if (needed !== null && score < needed) return { kept: false, text: tx(`다시 읽은 것(${score}점)이 전보다 나빠서 전에 읽은 것(${target.score}점)을 그대로 두었습니다.`, `This reading (${score}) is worse than the one before (${target.score}), which was kept.`) };
+    if (needed !== null && score < needed) return { kept: false, text: tx(`다시 스캔한 것(${score}점)이 전보다 나빠서 전에 스캔한 것(${target.score}점)을 그대로 두었습니다.`, `This reading (${score}) is worse than the one before (${target.score}), which was kept.`) };
     const saved = await adminApi<{ upgrade?: LearnedUpgradeView }>(`/dance/learned/${find.danceVideoId}`, { method: 'PUT', body: { document: encodeLearned(read), title: find.title, songVideoIds: [song.songVideoId] } });
-    return { kept: true, text: saved.upgrade?.status === 'merged' ? tx('같은 노래의 다른 영상과 동작이 같아 하나로 합쳤습니다.', 'The same moves as another video of the song: merged with it.') : tx(`읽기 품질 ${score}점입니다. 재생해 보고 O나 X를 눌러 주세요.`, `Reading quality ${score}. Play it and press O or X.`) };
+    return { kept: true, text: saved.upgrade?.status === 'merged' ? tx('같은 노래의 다른 영상과 동작이 같아 하나로 합쳤습니다.', 'The same moves as another video of the song: merged with it.') : tx(`방금 스캔이 끝나 저장했습니다 (품질 ${score}점).`, `Just scanned and stored (quality ${score}).`) };
   };
   const readAll = async (targets: MotionItem[], slow: Array<{ fromSec: number; toSec: number }> = []) => {
     if (on.current || targets.length === 0) return;
     on.current = true;
     setMessage(null);
-    setRedo(false);
     setTab(motionDone(targets[0]!) ? 'done' : 'todo');
     setRunning({ key: targets[0]!.key, text: tx('준비하는 중', 'Getting ready') });
     let kept = 0;
@@ -200,15 +206,15 @@ export function DanceMotionSection() {
         if (!on.current) break;
         setProgress(null);
         setPicked(target.key);
-        setRunning({ key: target.key, text: tx(`동작 읽는 중 ${index + 1}/${targets.length} · ${target.find.title || target.find.danceVideoId}`, `Reading ${index + 1}/${targets.length} · ${target.find.title || target.find.danceVideoId}`) });
+        setRunning({ key: target.key, text: tx(`동작 스캔 중 ${index + 1}/${targets.length} · ${target.find.title || target.find.danceVideoId}`, `Reading ${index + 1}/${targets.length} · ${target.find.title || target.find.danceVideoId}`) });
         const result = await readOne(target, slow);
         if (!result) break;
         done += 1;
         if (result.kept) kept += 1;
-        said = { tone: result.kept ? 'success' : 'warning', text: targets.length === 1 ? result.text : tx(`${done}개를 읽었고 ${kept}개는 검사할 수 있습니다. 하나씩 재생해 보고 O나 X를 눌러 주세요.`, `${done} read, ${kept} to check. Play each and press O or X.`) };
+        said = { tone: result.kept ? 'success' : 'warning', text: targets.length === 1 ? result.text : tx(`스캔이 끝났습니다. ${done}개 가운데 ${kept}개를 저장했습니다. 하나씩 눌러 다음 할 일을 해 주세요.`, `Scanning is done: ${kept} of ${done} stored. Open each for what comes next.`) };
         await load();
       }
-      said ??= { tone: 'info', text: tx('읽기를 멈췄습니다. 다 읽은 것만 저장됩니다.', 'Stopped. Only what was read to the end is stored.') };
+      said ??= { tone: 'info', text: tx('스캔을 멈췄습니다. 끝까지 스캔한 것만 저장됩니다.', 'Stopped. Only what was read to the end is stored.') };
     } catch (error) {
       said = failure(tx, error);
     } finally {
@@ -248,7 +254,6 @@ export function DanceMotionSection() {
     });
 
   const card = 'rounded-skin-md border border-line bg-surface p-3';
-  const block = item ? motionBlock(item) : null;
   const base = item?.learned?.mergedInto ? items.find((entry) => entry.find.danceVideoId === item.learned?.mergedInto) : null;
   return (
     <div className="flex flex-col gap-3" data-testid="dance-motion">
@@ -260,8 +265,9 @@ export function DanceMotionSection() {
               ['todo', tx('할 일', 'To do')],
               ['done', tx('완료', 'Done')],
             ] as const).map(([id, label]) => (
-              <Button key={id} size="sm" variant={view === id ? 'primary' : 'secondary'} aria-pressed={view === id} disabled={running !== null} onClick={() => { setTab(id); setPicked(null); setRedo(false); setMessage(null); }} data-testid={`motion-tab-${id}`} data-count={lists[id].length}>
+              <Button key={id} size="sm" variant={view === id ? 'primary' : 'secondary'} aria-pressed={view === id} disabled={running !== null} onClick={() => { setTab(id); setPicked(null); setMessage(null); }} data-testid={`motion-tab-${id}`} data-count={lists[id].length}>
                 {label} {lists[id].length}
+                {id === 'done' && renew > 0 ? <span data-testid="motion-renew-count">{tx(`· 다시 스캔 ${renew}`, `· ${renew} to rescan`)}</span> : null}
               </Button>
             ))}
           </div>
@@ -271,9 +277,9 @@ export function DanceMotionSection() {
           <Button variant="secondary" onClick={stop} data-testid="motion-stop">
             {tx('■ 멈추기', '■ Stop')}
           </Button>
-        ) : (
-          <Button variant="primary" disabled={locked || unread.length === 0} onClick={() => void readAll(unread)} data-testid="motion-read-all" data-count={unread.length}>
-            {tx(`동작 읽기 시작 (${unread.length})`, `Read the moves (${unread.length})`)}
+        ) : unread.length === 0 ? null : (
+          <Button variant={unread.length > 1 ? 'primary' : 'secondary'} disabled={locked} onClick={() => void readAll(unread)} data-testid="motion-read-all" data-count={unread.length}>
+            {tx(`스캔 안 한 영상 모두 스캔 (${unread.length})`, `Scan all not scanned (${unread.length})`)}
           </Button>
         )}
       </div>
@@ -298,7 +304,7 @@ export function DanceMotionSection() {
         <p className={cn(card, 'py-10 text-center text-muted')} data-testid="motion-none">
           {view === 'todo'
             ? tx(`할 일이 없습니다. 끝난 영상 ${lists.done.length}개는 위의 "완료"에 있습니다.`, `Nothing to do. The ${lists.done.length} finished are under "Done" above.`)
-            : tx('아직 끝난 영상이 없습니다. "할 일"에서 O를 누르면 여기로 옵니다.', 'Nothing is done yet. Press O under "To do" and it comes here.')}
+            : tx('아직 끝난 영상이 없습니다. "할 일"에서 "완료하기"를 누르면 여기로 옵니다.', 'Nothing is done yet. Press "Finish" under "To do" and it comes here.')}
         </p>
       ) : null}
       {!data && !message ? <p className="text-muted">{tx('불러오는 중…', 'Loading…')}</p> : null}
@@ -309,10 +315,10 @@ export function DanceMotionSection() {
             <ul className="flex max-h-[34rem] flex-col gap-1 overflow-y-auto">
               {listed.map((entry) => (
                 <li key={entry.key}>
-                  <button type="button" disabled={running !== null} aria-pressed={entry === item} onClick={() => { setPicked(entry.key); setRedo(false); setMessage(null); }} className={cn('gk-focusable flex w-full flex-col items-start gap-1 rounded-skin-sm border px-2 py-2 text-start text-sm', entry === item ? 'border-primary bg-surface-alt' : 'border-transparent hover:bg-surface-alt')} data-testid="motion-item" data-video-id={entry.find.danceVideoId} data-state={entry.state}>
+                  <button type="button" disabled={running !== null} aria-pressed={entry === item} onClick={() => { setPicked(entry.key); setMessage(null); }} className={cn('gk-focusable flex w-full flex-col items-start gap-1 rounded-skin-sm border px-2 py-2 text-start text-sm', entry === item ? 'border-primary bg-surface-alt' : 'border-transparent hover:bg-surface-alt')} data-testid="motion-item" data-video-id={entry.find.danceVideoId} data-state={entry.state}>
                     <span className="line-clamp-2 font-semibold" translate="no">{entry.find.title || entry.find.danceVideoId}</span>
                     <span className="line-clamp-1 text-xs text-muted" translate="no">{entry.song.title}</span>
-                    <Badge tone={STATES[entry.state].tone}>{tx(STATES[entry.state].ko, STATES[entry.state].en)}</Badge>
+                    <Badge tone={badgeOf(entry).tone}>{tx(badgeOf(entry).ko, badgeOf(entry).en)}</Badge>
                   </button>
                 </li>
               ))}
@@ -338,65 +344,27 @@ export function DanceMotionSection() {
 
             {running ? null : (
               <>
+                <MotionNextStep
+                  item={item}
+                  into={base?.find.title || item.learned?.mergedInto || ''}
+                  failed={item.attempt ? tx(...(FAILED[item.attempt.reason] ?? FAILED.no_dancer!)) : ''}
+                  locked={locked}
+                  ready={dance !== null}
+                  onScan={() => void readAll([item], learnedOutdated(item.learned?.quality) ? [] : doubtfulTimes(review?.stretches ?? []))}
+                  onFinish={() => void publish(item)}
+                  onUnpublish={() => void unpublish(item)}
+                />
                 <MotionPlayer key={item.find.danceVideoId} danceVideoId={item.find.danceVideoId} dance={dance} mirrored={item.find.mirrored} stretches={review?.stretches ?? []} />
-                <div className={cn(card, 'flex flex-wrap items-center gap-2 py-2')} data-testid="motion-actions" data-state={item.state} data-block={item.state === 'check' ? (block ?? '') : ''}>
-                  {item.state === 'read' || item.state === 'failed' ? (
-                    <>
-                      <span className="flex-1 text-sm">{item.state === 'failed' ? tx(...(FAILED[item.attempt!.reason] ?? FAILED.no_dancer!)) : tx('아직 동작을 읽지 않았습니다.', 'Its moves are not read yet.')}</span>
-                      <Button variant="primary" disabled={locked} onClick={() => void readAll([item])} data-testid="motion-read-one">
-                        {item.state === 'failed' ? tx('다시 읽기', 'Read again') : tx('이 영상 읽기', 'Read this one')}
-                      </Button>
-                    </>
-                  ) : item.state === 'merged' ? (
-                    <span className="flex-1 text-sm">{tx(`같은 춤이라 "${base?.find.title || item.learned?.mergedInto}"의 동작을 더 정확하게 하는 데 쓰였습니다.`, `The same dance: it made the moves of "${base?.find.title || item.learned?.mergedInto}" surer.`)}</span>
-                  ) : item.state === 'shown' ? (
-                    <>
-                      <span className="flex-1 text-sm text-success">{tx('손님이 이 동작으로 점수를 받고 있습니다.', 'Visitors are scored with these moves.')}</span>
-                      <Button variant="secondary" disabled={locked} onClick={() => void unpublish(item)} data-testid="motion-unpublish">{tx('손님에게서 내리기', 'Take from visitors')}</Button>
-                    </>
-                  ) : (
-                    <Button className="flex-1" variant="primary" disabled={locked || block !== null || !dance} onClick={() => void publish(item)} data-testid="motion-ok">
-                      {tx('O 같은 춤이에요, 점수에 쓰기', 'O The same dance, use it')}
-                    </Button>
-                  )}
-                  {item.learned && item.state !== 'merged' ? (
-                    <Button className={item.state === 'check' ? 'flex-1' : ''} variant="secondary" aria-expanded={redo} disabled={locked} onClick={() => setRedo(!redo)} data-testid="motion-no">
-                      {tx('X 틀린 곳이 있어요', 'X Something is wrong')}
-                    </Button>
-                  ) : null}
-                  <ConfirmButton key={item.key} label={tx('목록에서 빼기', 'Take off the list')} confirmLabel={item.learned ? tx('정말 빼기 (읽은 동작 지움)', 'Really (deletes the moves)') : tx('정말 빼기', 'Really')} onConfirm={() => void sendBack(item)} disabled={locked} testId="motion-back" />
-                </div>
-                {item.learned && item.state !== 'merged' && learnedOutdated(item.learned.quality) ? (
-                  <Notice tone="warning" testId="motion-outdated">
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span className="min-w-60 flex-1">{tx('고개와 빠른 동작을 고치기 전에 읽은 동작입니다. 한 번 새로 읽으면 원곡에 더 가까워집니다. 다 읽을 때까지 손님에게는 지금 동작이 나옵니다.', 'Read before the head and quick moves were put right. Reading it anew brings it closer to the original; until then visitors keep the moves of now.')}</span>
-                      <Button variant="primary" size="sm" disabled={locked} onClick={() => void readAll([item])} data-testid="motion-read-anew">
-                        {tx('새로 읽기', 'Read anew')}
-                      </Button>
-                    </span>
-                  </Notice>
-                ) : null}
-                {redo ? (
-                  <div className={cn(card, 'flex flex-wrap items-center gap-2 text-sm')} data-testid="motion-redo">
-                    <span className="flex-1">{tx('노란 구간은 절반 속도로 천천히 다시 읽고, 전보다 나을 때만 바꿉니다. 여러 명이 추는 영상이면 "목록에서 빼기"를 눌러 주세요.', 'The yellow stretches are read again at half speed, and replaced only when better. If several people dance, take it off the list.')}</span>
-                    <Button variant="primary" size="sm" disabled={locked} onClick={() => void readAll([item], doubtfulTimes(review?.stretches ?? []))} data-testid="motion-read-again">
-                      {tx('다시 읽기', 'Read again')}
-                    </Button>
-                  </div>
-                ) : null}
-                {item.state === 'check' && block ? (
-                  <Notice tone="warning" testId="motion-block">
-                    {block === 'score'
-                      ? tx(`읽기 품질이 ${item.score ?? '-'}점입니다. ${PUBLISH_SCORE}점이 넘어야 점수에 쓸 수 있습니다. "X 틀린 곳이 있어요"를 눌러 다시 읽거나 다른 영상을 써 주세요.`, `The reading quality is ${item.score ?? '-'}; ${PUBLISH_SCORE} is needed. Press X to read it again, or use another video.`)
-                      : tx('먼저 "안무영상검수"에서 이 영상의 시간을 맞추고 O를 눌러 주세요.', 'First time this video in "Dance video review" and press O there.')}
-                  </Notice>
-                ) : null}
                 {item.learned && review ? (
                   <p className="text-sm text-muted" data-testid="motion-facts" data-score={item.score ?? ''} data-compared={review.compared}>
                     {tx(`읽기 품질 ${item.score ?? '-'}점 (영상이 얼마나 잘 읽혔는지이며, 춤이 맞다는 뜻은 아닙니다) · `, `Reading quality ${item.score ?? '-'} (how well it was read, not that the dance is right) · `)}
                     {review.compared > 0 ? tx(`같은 노래의 다른 영상 ${review.compared}개와 비교함`, `compared with ${review.compared} other video(s) of the song`) : tx('비교할 다른 영상이 아직 없음', 'no other video of the song to compare with')}
                   </p>
                 ) : null}
+                <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
+                  <span className="min-w-60 flex-1">{tx('여러 명이 추거나 쓰지 않을 영상이면 목록에서 뺍니다.', 'Several people in it, or not wanted: take it off the list.')}</span>
+                  <ConfirmButton key={item.key} label={tx('목록에서 빼기', 'Take off the list')} confirmLabel={item.learned ? tx('정말 빼기 (읽은 동작 지움)', 'Really (deletes the moves)') : tx('정말 빼기', 'Really')} onConfirm={() => void sendBack(item)} disabled={locked} testId="motion-back" />
+                </div>
                 {(item.learned?.quality?.checks ?? item.attempt?.checks ?? item.find.checks) ? (
                   <details className={card}>
                     <summary className="gk-focusable cursor-pointer text-sm font-bold">{tx('영상 상태표 (인원·각도·화질·조명·의상·카메라)', 'Check sheet (people, angle, picture, light, clothes, camera)')}</summary>
