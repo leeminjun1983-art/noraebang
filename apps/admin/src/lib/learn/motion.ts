@@ -88,7 +88,7 @@ export function motionBlock(item: MotionItem): 'score' | 'song' | 'timing' | nul
  *  song    scanned; its noraebang video is not known
  *  timing  scanned; its start against the song is to be confirmed in 안무영상검수
  *  finish  scanned and timed: a person says whether it is the same dance
- *  renew   in use, but scanned before D-151
+ *  renew   in use, but scanned an earlier way (learnedOutdated)
  *  none    nothing
  */
 export type MotionNext = 'scan' | 'rescan' | 'song' | 'timing' | 'finish' | 'renew' | 'none';

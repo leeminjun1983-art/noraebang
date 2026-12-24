@@ -21,6 +21,8 @@ export interface Landmark {
   z: number;
   /** 0 – 1: how sure the estimator is that the point can be seen. */
   visibility: number;
+  /** D-155: the second reading saw this joint elsewhere (true) or not (false); absent when it did not look. */
+  disputed?: boolean;
 }
 
 export const LANDMARK_COUNT = 33;

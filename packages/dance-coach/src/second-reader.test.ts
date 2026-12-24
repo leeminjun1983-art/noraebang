@@ -44,6 +44,8 @@ describe('D-124 second reading of the dancer (RTMW) [F-M12-39]', () => {
     expect(checked).toBe(SECOND_PAIRS.length - 1);
     expect(agreed).toBe(SECOND_PAIRS.length - 2);
     expect(landmarks[LM.wristL]!.visibility).toBe(SECOND_UNSURE_VISIBILITY);
+    expect(landmarks[LM.wristL]!.disputed).toBe(true);
+    expect(landmarks[LM.elbowL]!.disputed).toBe(false);
     expect(landmarks[LM.wristL]!.x).toBe(mine[LM.wristL]!.x);
     expect(landmarks[LM.elbowL]!.x).toBeCloseTo(mine[LM.elbowL]!.x + 0.001);
     expect(landmarks[LM.kneeR]).toEqual(mine[LM.kneeR]);

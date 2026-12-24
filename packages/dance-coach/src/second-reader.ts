@@ -147,6 +147,7 @@ export function refineWithSecond(landmarks: readonly Landmark[], second: readonl
     if (!p || !q || q.score < SECOND_MIN_SCORE) continue;
     checked += 1;
     const d = Math.hypot((p.x - q.x) * aspect, p.y - q.y) / torso;
+    p.disputed = d >= SECOND_DISAGREE;
     if (d <= SECOND_AGREE) {
       agreed += 1;
       p.x = (p.x + q.x) / 2;
