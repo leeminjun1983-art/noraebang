@@ -338,6 +338,9 @@ for (const viewport of VIEWPORT_NAMES) {
         try {
           for (const { locale, skin } of SCREEN_COMBINATIONS) {
             await page.goto(`/${locale}/`);
+            // Cleared where the app does not run: the song of the round before goes on in the page above,
+            // and what it writes after the clearing (a refused video) would change this round.
+            await page.goto('/api/health');
             await useSkin(page, skin);
             await page.goto(`/${locale}${screen.path}`);
             await expect(page.getByTestId(screen.ready)).toBeVisible();

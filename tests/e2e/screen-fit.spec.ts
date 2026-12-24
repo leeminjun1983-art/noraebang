@@ -108,10 +108,18 @@ test.describe('phone', () => {
     for (const locale of LOCALE_CODES) {
       await page.goto(`/${locale}/`);
       await expect(page.getByTestId('bottom-nav')).toBeVisible();
-      const labels = await page.getByTestId('bottom-nav').locator('.gk-nav-label').evaluateAll((els) =>
-        els.map((el) => ({ text: el.textContent ?? '', wide: el.scrollWidth > el.clientWidth + 1, tall: el.scrollHeight > el.clientHeight + 1 })),
-      );
-      for (const label of labels) if (label.wide || label.tall) cut.push(`${locale}: ${label.text}`);
+      // The phone's own font, and a wide one: how much room a word takes differs from phone to phone.
+      for (const font of ['', 'Verdana, "DejaVu Sans", sans-serif']) {
+        const labels = await page.getByTestId('bottom-nav').locator('.gk-nav-label').evaluateAll(
+          (els, family) =>
+            els.map((el) => {
+              (el as HTMLElement).style.fontFamily = family;
+              return { text: el.textContent ?? '', wide: el.scrollWidth > el.clientWidth + 1, tall: el.scrollHeight > el.clientHeight + 1 };
+            }),
+          font,
+        );
+        for (const label of labels) if (label.wide || label.tall) cut.push(`${locale}${font ? ' (wide font)' : ''}: ${label.text}`);
+      }
     }
     expect(cut, cut.join('\n')).toEqual([]);
   });
