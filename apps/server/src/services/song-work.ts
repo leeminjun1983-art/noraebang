@@ -235,6 +235,9 @@ export class SongWorkService {
       song = await this.setSong(item.id, found);
     }
     await this.finds.addSong(song);
+    // D-153: the ordinary backing track before anything is timed against another version.
+    const standard = await this.finds.toStandard(song);
+    if (standard) song = await this.setSong(item.id, standard);
     if (!(await this.finds.plays(song))) {
       const other = await this.finds.swap(song);
       if (other === 'busy') return answer('busy');

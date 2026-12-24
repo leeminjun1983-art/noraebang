@@ -1401,6 +1401,141 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     expect((await list()).map((song) => [song.songVideoId, song.playable, song.finds.length])).toEqual([['LINKsongKY1', true, 2]]);
   });
 
+  describe('the ordinary backing track first (D-153)', () => {
+    const DANCE = 'fxdancecov1';
+    const review = (s: TestServer, id: string, version: string, { channel = 'UCky', song = 'noneofmybusiness|itzy', sec = 200 as number | null, more = '' } = {}) =>
+      s.db.query(
+        `INSERT INTO review_videos (video_id, channel_id, title, song_key, version, duration_sec, added_at, checked_at, gone_at) VALUES ($1, $2, $3, $4, $5, $6, now(), now(), ${more === 'gone' ? 'now()' : 'NULL'})`,
+        [id, channel, `${version === 'standard' ? '' : '[멜로디제거] '}None of My Business - ITZY`, `${channel}|${song}`, version, sec],
+      );
+    /** A song timed, confirmed, scanned and published against the melody-removed video. */
+    const worked = async (s: TestServer, { offset = 3.5, verdict = 'use', confirmed = true } = {}) => {
+      await s.db.query("INSERT INTO dance_find_songs (song_video_id, title, duration_sec, added_at, read_at, mv_looked_at) VALUES ('nomelody001', 'x', 200, now(), now(), now())");
+      await s.db.query("INSERT INTO dance_finds (song_video_id, dance_video_id, source, title, duration_sec, fit, offset_sec, sound, verdict, solo) VALUES ('nomelody001', $1, 'link', 'Dance', 199, 'fits', $2, 'sure', $3, true)", [DANCE, offset, verdict]);
+      await s.db.query("INSERT INTO learned_choreography (dance_video_id, title, data, frames, coverage) VALUES ($1, '', '{\"kept\":true}', 7, 0.9)", [DANCE]);
+      await s.db.query("INSERT INTO learned_song_links (dance_video_id, song_video_id, auto, offset_sec, timing_confirmed) VALUES ($1, 'nomelody001', false, $2, $3)", [DANCE, offset, confirmed]);
+      await s.db.query("INSERT INTO dance_inbox (dance_video_id, source, title, song_video_id, status, added_at, read_at) VALUES ($1, 'link', '', 'nomelody001', 'ready', now(), now())", [DANCE]);
+      await s.db.query("INSERT INTO song_work (song_video_id, status, searched_at, added_at, updated_at) VALUES ('nomelody001', 'motion', now(), now(), now())");
+    };
+    const state = async (s: TestServer) => ({
+      links: await s.db.query('SELECT song_video_id AS song, offset_sec AS start, timing_confirmed AS shown FROM learned_song_links ORDER BY 1'),
+      finds: await s.db.query('SELECT song_video_id AS song, offset_sec AS start, verdict, solo FROM dance_finds ORDER BY 1'),
+      listed: (await s.db.query<{ id: string }>('SELECT song_video_id AS id FROM dance_find_songs WHERE NOT hidden')).map((row) => row.id),
+      inbox: (await s.db.query<{ id: string }>('SELECT song_video_id AS id FROM dance_inbox')).map((row) => row.id),
+      work: await s.db.query('SELECT song_video_id AS song, status FROM song_work'),
+      scan: await s.db.query('SELECT data, frames FROM learned_choreography'),
+    });
+
+    it('[F-M12-51] the same channel’s ordinary version takes over with the start, the confirmation, what visitors see and the scan', async () => {
+      const s = await start();
+      await review(s, 'nomelody001', 'no_melody');
+      await worked(s);
+      const before = await state(s);
+      expect(await s.ctx.danceFinds.standardFirst()).toBe(0);
+      expect(await state(s)).toEqual(before);
+
+      await review(s, 'standard001', 'standard', { sec: 201 });
+      expect(await s.ctx.danceFinds.standardFirst()).toBe(1);
+      expect(await state(s)).toEqual({
+        links: [{ song: 'standard001', start: 3.5, shown: true }],
+        finds: [{ song: 'standard001', start: 3.5, verdict: 'use', solo: true }],
+        listed: ['standard001'],
+        inbox: ['standard001'],
+        work: [{ song: 'standard001', status: 'motion' }],
+        scan: [{ data: { kept: true }, frames: 7 }],
+      });
+      // Visitors of either version still get the dance and its start.
+      for (const id of ['standard001', 'nomelody001']) {
+        expect(await s.ctx.learned.learnedOffset(id), id).toBe(3.5);
+        expect([...(await s.ctx.learned.learnedAmong([id]))], id).toEqual([id]);
+      }
+      expect(await s.ctx.danceFinds.standardFirst()).toBe(0);
+    });
+
+    it('[F-M12-51] a song on both lists keeps what was decided, whichever video it was decided for', async () => {
+      const s = await start();
+      await review(s, 'nomelody001', 'no_melody');
+      await review(s, 'standard001', 'standard');
+      await worked(s);
+      await s.db.query("INSERT INTO dance_find_songs (song_video_id, title, duration_sec, added_at, read_at) VALUES ('standard001', 'y', 200, now(), now())");
+      await s.db.query("INSERT INTO dance_finds (song_video_id, dance_video_id, source, fit) VALUES ('standard001', $1, 'search', 'fits')", [DANCE]);
+      await s.db.query("INSERT INTO learned_song_links (dance_video_id, song_video_id, auto) VALUES ($1, 'standard001', true)", [DANCE]);
+      await s.db.query("INSERT INTO song_work (song_video_id, status, added_at, updated_at) VALUES ('standard001', 'waiting', now(), now())");
+      expect(await s.ctx.danceFinds.standardFirst()).toBe(1);
+      expect(await state(s)).toMatchObject({
+        links: [{ song: 'standard001', start: 3.5, shown: true }],
+        finds: [{ song: 'standard001', start: 3.5, verdict: 'use' }],
+        work: [{ song: 'standard001', status: 'motion' }],
+      });
+      // Both timed: the ordinary version's own start stays.
+      await s.db.query("INSERT INTO learned_song_links (dance_video_id, song_video_id, offset_sec, timing_confirmed) VALUES ($1, 'nomelody001', 9, true)", [DANCE]);
+      expect(await s.ctx.danceFinds.standardFirst()).toBe(1);
+      expect((await state(s)).links).toEqual([{ song: 'standard001', start: 3.5, shown: true }]);
+    });
+
+    it('[F-M12-51] a backing track that needs a new start only takes over a song without one', async () => {
+      const s = await start();
+      await review(s, 'nomelody001', 'no_melody');
+      await review(s, 'otherchan01', 'standard', { channel: 'UCother' });
+      await review(s, 'otherlength', 'standard', { sec: 230 });
+      await worked(s);
+      const before = await state(s);
+      expect(await s.ctx.danceFinds.standardFirst()).toBe(0);
+      expect(await state(s)).toEqual(before);
+      await s.db.query("UPDATE dance_finds SET verdict = '', offset_sec = 0");
+      await s.db.query('UPDATE learned_song_links SET timing_confirmed = false, offset_sec = 0');
+      expect(await s.ctx.danceFinds.standardFirst()).toBe(1);
+      expect(await state(s)).toMatchObject({ links: [{ song: 'otherlength', start: 0, shown: false }], finds: [{ song: 'otherlength', verdict: '' }], scan: before.scan });
+      expect((await s.db.query<{ sound: string; fit: string }>('SELECT sound, fit FROM dance_finds'))[0]!.sound).toBe('');
+    });
+
+    it('[F-M12-51] an ordinary version that is gone, refused or of another song is not taken', async () => {
+      const s = await start();
+      await review(s, 'nomelody001', 'no_melody');
+      await review(s, 'gonevideo01', 'standard', { more: 'gone' });
+      await review(s, 'refusedvid1', 'standard');
+      await s.db.query("INSERT INTO review_results (video_id, country, verdict, source, at) VALUES ('refusedvid1', 'KR', 'refused', 'operator', now())");
+      await review(s, 'othersinger', 'standard', { channel: 'UCother', song: 'noneofmybusiness|someoneelse' });
+      await worked(s, { offset: 0, verdict: '', confirmed: false });
+      expect(await s.ctx.danceFinds.standardFirst()).toBe(0);
+    });
+
+    it('[F-M12-51] a new dance video: the ordinary version of the lists, else one search for it, else the other version', async () => {
+      const s = await start();
+      const TITLE = 'Neon Comet - Starlit Steps dance cover';
+      const inbox = (id: string) => s.db.query("INSERT INTO dance_inbox (dance_video_id, source, title, status, added_at, read_at) VALUES ($1, 'link', $2, 'no_song', now(), now())", [id, TITLE]);
+      const song = async (id: string) => (await s.db.query<{ song_video_id: string; status: string }>('SELECT song_video_id, status FROM dance_inbox WHERE dance_video_id = $1', [id]))[0];
+      await s.db.query("INSERT INTO review_videos (video_id, channel_id, title, song_key, version, added_at, checked_at) VALUES ('nomelody001', 'UCky', '[멜로디제거] Starlit Steps - Neon Comet', 'UCky|starlitsteps|neoncomet', 'no_melody', now(), now())");
+      // The search's only ordinary one is from a channel nobody vouched for: the reviewed video stays.
+      await inbox('fxstandard1');
+      expect(await s.ctx.danceInbox.rematch()).toBe(1);
+      expect(await song('fxstandard1')).toEqual({ song_video_id: 'nomelody001', status: 'ready' });
+      expect((await s.db.query("SELECT 1 FROM dance_inbox WHERE dance_video_id = 'fxstandard1' AND song_searches = 1")).length).toBe(1);
+      // From a trusted channel it is taken.
+      const rules = await s.ctx.settings.get('search.rules');
+      expect((await setSetting(s, 'search.rules', { ...rules, trustedChannels: [...rules.trustedChannels, { match: 'id', value: 'UCfxsamplekar', countries: [] }] })).statusCode).toBe(200);
+      await inbox('fxstandard2');
+      expect(await s.ctx.danceInbox.rematch()).toBe(1);
+      expect(await song('fxstandard2')).toEqual({ song_video_id: 'fxdancekar1', status: 'ready' });
+      // On the lists: no search.
+      await s.db.query("INSERT INTO review_videos (video_id, channel_id, title, song_key, version, added_at, checked_at) VALUES ('standard001', 'UCky', 'Starlit Steps - Neon Comet', 'UCky|starlitsteps|neoncomet', 'standard', now(), now())");
+      await inbox('fxstandard3');
+      expect(await s.ctx.danceInbox.rematch()).toBe(1);
+      expect(await song('fxstandard3')).toEqual({ song_video_id: 'standard001', status: 'ready' });
+      expect((await s.db.query("SELECT 1 FROM dance_inbox WHERE dance_video_id = 'fxstandard3' AND song_searched_at IS NULL")).length).toBe(1);
+    });
+
+    it('[F-M12-51] a song whose turn comes is worked on with its ordinary version', async () => {
+      const s = await start();
+      const admin = await s.admin();
+      await review(s, 'nomelody001', 'no_melody');
+      await review(s, 'standard001', 'standard');
+      await s.db.query("INSERT INTO song_work (song_video_id, status, searched_at, added_at, updated_at) VALUES ('nomelody001', 'waiting', now(), now(), now())");
+      const answer = (await admin({ method: 'POST', url: '/api/admin/dance/work/step', payload: {} })).json() as { step: { item: { songVideoId: string } } };
+      expect(answer.step).toMatchObject({ state: 'ready', item: { songVideoId: 'standard001', status: 'doing' } });
+    });
+  });
+
   describe('one song after another (D-144)', () => {
     const work = '/api/admin/dance/work';
     interface Item { id: number; songVideoId: string; name: string; sourceVideoId: string; priority: number; status: string; reason: string; searched: boolean; done: boolean }
