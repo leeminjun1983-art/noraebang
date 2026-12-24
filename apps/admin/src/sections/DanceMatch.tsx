@@ -303,7 +303,7 @@ export function DanceMatchSection() {
 
   const noSound: [string, string] = ['공유한 탭에 소리가 없습니다. 이 화면을 새로고침한 뒤 다시 누르고, 공유 창에서 "탭 오디오도 공유"를 켜 주세요.', 'The shared tab has no sound. Reload this page, press again and tick "Also share tab audio".'];
   /** The start of one video found from its sound; a sure one is shown to visitors at once (D-139). */
-  const timeOne = async ({ song: target, find: video }: Task, sound: SongSound): Promise<'sure' | 'unsure' | 'unplayable' | 'song_unplayable' | 'no_sound' | 'stopped'> => {
+  const timeOne = async ({ song: target, find: video }: Task, sound: SongSound): Promise<'sure' | 'unsure' | 'kept' | 'unplayable' | 'song_unplayable' | 'no_sound' | 'stopped'> => {
     const heard = await hearTiming(tool(), { danceVideoId: video.danceVideoId, songVideoId: target.songVideoId, danceSeconds: video.durationSec ?? target.durationSec ?? 180, songSeconds: target.durationSec }, () => undefined, sound);
     if (heard.kind === 'stopped' || !on.current) return 'stopped';
     if (heard.kind === 'unplayable' && heard.song) {
@@ -312,6 +312,9 @@ export function DanceMatchSection() {
     }
     if (heard.kind === 'no_sound' || heard.kind === 'unplayable') return heard.kind;
     const sure = heard.kind === 'found' && heard.sure;
+    // D-155: visitors go on with the start they have; only a sure answer replaces it.
+    const shown = latest.current.find((item) => item.songVideoId === target.songVideoId)?.finds.find((item) => item.danceVideoId === video.danceVideoId) ?? video;
+    if (!sure && shown.verdict === 'use') return 'kept';
     await save(
       target.songVideoId,
       video.danceVideoId,
@@ -473,6 +476,7 @@ export function DanceMatchSection() {
       const sound = new SongSound(tool(), task.song.songVideoId);
       const answer = await timeOne(task, sound);
       if (answer === 'unsure' && task.find.kind === 'mv') return partsText(await partsOne(task, sound));
+      if (answer === 'kept') return { tone: 'info', text: tx('소리만으로는 확실하지 않아, 맞춰 둔 시간과 손님 공개를 그대로 두었습니다.', 'The sound alone is not sure, so the start you set stays and visitors still get it.') };
       if (answer === 'no_sound') return { tone: 'warning', text: tx(...noSound) };
       if (answer === 'sure') return { tone: 'success', text: tx('시간이 확실히 맞아 손님에게 보입니다.', 'Timed surely and shown to visitors.') };
       if (answer === 'song_unplayable') return { tone: 'warning', text: tx('노래방 영상이 재생되지 않아 맞출 수 없습니다.', 'The karaoke video did not play, so nothing can be timed.') };

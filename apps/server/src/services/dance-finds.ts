@@ -548,6 +548,9 @@ export class DanceFindsService {
   /** What the operator (or the look, or the sound) says of one video of a song. */
   async change(songVideoId: string, danceVideoId: string, change: FindChange): Promise<boolean> {
     const at = new Date(this.now()).toISOString();
+    // D-155: what the sound only guesses never replaces a start visitors have.
+    const guess = change.verdict === undefined && (change.sound === 'guess' || change.sound === 'drift' || change.sound === 'none');
+    if (guess && (await this.db.query("SELECT 1 FROM dance_finds WHERE song_video_id = $1 AND dance_video_id = $2 AND verdict = 'use'", [songVideoId, danceVideoId])).length > 0) return true;
     const rows = await this.db.query(
       `UPDATE dance_finds SET offset_sec = COALESCE($3::real, offset_sec), sound = COALESCE($4::text, sound), sections = COALESCE($10::jsonb, sections),
               verdict = COALESCE($5::text, verdict),
@@ -561,7 +564,7 @@ export class DanceFindsService {
     if (rows.length === 0) return false;
     // D-139: the moves read from it start where it starts, and are not used once it is left out or
     // no longer meant for the motion review.
-    if (change.offsetSec !== undefined) await this.db.query('UPDATE learned_song_links SET offset_sec = $3::real WHERE song_video_id = $1 AND dance_video_id = $2', [songVideoId, danceVideoId, change.offsetSec]);
+    if (change.offsetSec !== undefined) await this.db.query('UPDATE learned_song_links SET offset_sec = $3::real WHERE song_video_id = $1 AND dance_video_id = $2 AND NOT ($4::boolean AND timing_confirmed)', [songVideoId, danceVideoId, change.offsetSec, guess]);
     if (change.verdict === 'drop') await this.db.query('UPDATE learned_song_links SET timing_confirmed = false WHERE song_video_id = $1 AND dance_video_id = $2', [songVideoId, danceVideoId]);
     if (change.solo !== undefined && change.solo !== true) await this.db.query('UPDATE learned_song_links SET timing_confirmed = false WHERE dance_video_id = $1', [danceVideoId]);
     // About the video itself, whichever song it is matched to.

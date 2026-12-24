@@ -780,6 +780,68 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     }
   });
 
+  test('a karaoke video that stays black after play is said, with why, and plays when tried again (D-155) [F-M12-53]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    await presetFakeYouTube(page, { defaultDuration: 200 });
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    try {
+      await admin.put('/dance/finds/songs/STUCKkaraok', {});
+      await admin.post('/dance/finds/songs/STUCKkaraok/videos', { text: 'https://youtu.be/fxdancecov1' });
+      await openAdmin(page, adminSession);
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await page.getByTestId('admin-nav-dance-videos').click();
+      const match = page.getByTestId('dance-match');
+      await match.getByTestId('match-view-check').click();
+      await match.locator('[data-testid="match-song"][data-video-id="STUCKkaraok"]').click();
+      const pair = match.getByTestId('match-pair');
+      const trouble = match.getByTestId('match-song-trouble');
+      await expect(pair.locator('[data-video-id="STUCKkaraok"]')).toHaveAttribute('data-state', '5');
+      await expect(trouble).toHaveCount(0);
+      await match.getByTestId('match-play').click();
+      await expect(trouble).toHaveAttribute('data-trouble', 'blocked', { timeout: 10_000 });
+      await expect(match.getByTestId('match-dance-trouble')).toHaveCount(0);
+      for (const [name, width, height] of [['phone', 390, 844], ['pc', 1366, 768]] as const) {
+        await page.setViewportSize({ width, height });
+        await trouble.scrollIntoViewIfNeeded();
+        await expect(match.getByTestId('match-song-trouble-retry')).toBeVisible();
+        expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+        await page.screenshot({ path: `test-results/d155-${name}.png` });
+      }
+      await match.getByTestId('match-song-trouble-retry').click();
+      await expect(pair).toHaveAttribute('data-playing', 'true');
+      await expect(trouble).toHaveCount(0);
+      expect(pageErrors).toEqual([]);
+    } finally {
+      await admin.delete('/dance/finds/songs/STUCKkaraok').catch(() => undefined);
+    }
+  });
+
+  test('a dance video that stays black after play in the motion review is said the same way, and plays when tried again (D-155) [F-M12-53]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    await admin.put('/dance/learned/STUCKdance1', { document: learnedDocument('STUCKdance1', { seconds: 2 }), title: 'Stuck dance' });
+    await publishLearned(admin, 'STUCKdance1', 'STUCKsongs1');
+    await presetFakeYouTube(page, { defaultDuration: 200 });
+    const motion = await openMotion(page, adminSession);
+    await motion.getByTestId('motion-tab-done').click();
+    await motion.getByTestId('motion-item').filter({ hasText: 'Stuck dance' }).click();
+    await expect(motion.getByTestId('motion-player')).toHaveAttribute('data-dance', 'STUCKdance1');
+    await expect(motion.locator('[data-video-id="STUCKdance1"][data-state="5"]')).toHaveCount(1);
+    await motion.getByTestId('motion-play').click();
+    const trouble = motion.getByTestId('motion-trouble');
+    await expect(trouble).toHaveAttribute('data-trouble', 'blocked', { timeout: 10_000 });
+    for (const [name, width, height] of [['phone', 390, 844], ['pc', 1366, 768]] as const) {
+      await page.setViewportSize({ width, height });
+      await trouble.scrollIntoViewIfNeeded();
+      await expect(motion.getByTestId('motion-trouble-retry')).toBeVisible();
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+      await page.screenshot({ path: `test-results/d155-motion-${name}.png` });
+    }
+    await motion.getByTestId('motion-trouble-retry').click();
+    await expect(motion.getByTestId('motion-player')).toHaveAttribute('data-playing', 'true');
+    await expect(trouble).toHaveCount(0);
+    expect(pageErrors).toEqual([]);
+  });
+
   test('a song that only needs an O says so, opens at its dance and goes on once it is pressed (D-149) [F-M12-47]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     await presetFakeYouTube(page, { defaultDuration: 60 });

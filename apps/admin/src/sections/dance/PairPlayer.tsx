@@ -4,7 +4,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { sectionOffset, type TimeSection } from '@gk/dance-coach';
 import { createPlayerController, followStep, initialFollowState, isVideoRefused, steadyAgain, type FollowerStatus, type PlayerController, type PlayerStatus } from '@gk/youtube-player';
 import { Button, Notice } from '@gk/ui';
+import { troubleWatch, type Trouble } from '@/lib/learn/trouble';
 import { useAdminLang, useTx } from '@/lib/tx';
+import { TroubleNotice } from './PlayerTrouble';
 
 const FOLLOW_MS = 200;
 const followerStatus = (status: PlayerStatus): FollowerStatus => (status === 'playing' || status === 'paused' || status === 'buffering' || status === 'ended' || status === 'cued' ? status : 'other');
@@ -28,7 +30,7 @@ export function PairPlayer({ songVideoId, danceVideoId, offsetSec, sections = []
   const section = useRef(0);
   /** D-145: the second one heard as well, so that a person can tell whether the two songs run together. */
   const [both, setBoth] = useState(false);
-  const [now, setNow] = useState({ playing: false, refused: false });
+  const [now, setNow] = useState<{ playing: boolean; songTrouble: Trouble | null; danceTrouble: Trouble | null }>({ playing: false, songTrouble: null, danceTrouble: null });
 
   useEffect(() => {
     if (!songBox.current || !danceBox.current) return;
@@ -71,6 +73,8 @@ export function PairPlayer({ songVideoId, danceVideoId, offsetSec, sections = []
   }, [quiet]);
 
   useEffect(() => {
+    const watchSong = troubleWatch();
+    const watchDance = troubleWatch();
     const timer = setInterval(() => {
       const lead = song.current;
       const other = dance.current;
@@ -78,8 +82,11 @@ export function PairPlayer({ songVideoId, danceVideoId, offsetSec, sections = []
       const leadStatus = lead.getState().status;
       const status = other.getState().status;
       const playing = leadStatus === 'playing' || leadStatus === 'buffering';
-      const refused = status === 'error';
-      setNow((before) => (before.playing === playing && before.refused === refused ? before : { playing, refused }));
+      const songTrouble = watchSong(lead.getState(), performance.now());
+      // The dance waits for the karaoke video to start: only what its player reports is said of it.
+      const seen = watchDance(other.getState(), performance.now());
+      const danceTrouble = seen === 'blocked' || seen === 'slow' ? null : seen;
+      setNow((before) => (before.playing === playing && before.songTrouble === songTrouble && before.danceTrouble === danceTrouble ? before : { playing, songTrouble, danceTrouble }));
       if (live.current.quiet || status === 'error' || status === 'idle') return;
       const songSec = lead.getCurrentTime();
       const shift = sectionOffset(live.current.sections, songSec);
@@ -114,6 +121,12 @@ export function PairPlayer({ songVideoId, danceVideoId, offsetSec, sections = []
     song.current?.play();
     dance.current?.play();
   };
+  /** Loaded anew and started: a player that stays black after a play that did not take gets a fresh start. */
+  const retrySong = () => {
+    song.current?.retry();
+    song.current?.play();
+    dance.current?.play();
+  };
   const jump = (seconds: number) => {
     const lead = song.current;
     if (lead) lead.seekTo(Math.max(0, lead.getCurrentTime() + seconds));
@@ -131,7 +144,12 @@ export function PairPlayer({ songVideoId, danceVideoId, offsetSec, sections = []
           <div ref={danceBox} className={frame} data-testid="match-dance-player" />
         </figure>
       </div>
-      {now.refused ? <Notice tone="warning">{tx('이 영상은 우리 앱에서 재생할 수 없습니다. 제외해 주세요.', 'This video cannot be played here. Leave it out.')}</Notice> : null}
+      {now.songTrouble && !quiet ? <TroubleNotice trouble={now.songTrouble} name={tx('노래방 영상', 'The karaoke video')} onRetry={retrySong} testId="match-song-trouble" /> : null}
+      {now.danceTrouble === 'refused' ? (
+        <Notice tone="warning">{tx('이 영상은 우리 앱에서 재생할 수 없습니다. 제외해 주세요.', 'This video cannot be played here. Leave it out.')}</Notice>
+      ) : now.danceTrouble && !quiet ? (
+        <TroubleNotice trouble={now.danceTrouble} name={music ? tx('뮤직비디오 영상', 'The music video') : tx('안무 영상', 'The dance video')} onRetry={() => dance.current?.retry()} testId="match-dance-trouble" />
+      ) : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="primary" disabled={quiet} onClick={toggle} data-testid="match-play">
           {now.playing ? tx('❚❚ 둘 다 멈춤', '❚❚ Pause both') : tx('▶ 같이 재생', '▶ Play both')}

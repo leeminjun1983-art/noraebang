@@ -713,6 +713,14 @@ describe('M12 learned links outlive the search results; unlinking; the start of 
     expect(await links()).toMatchObject({ offsetSec: -3.5, timingConfirmed: true });
     expect(await offset('songKY00001')).toBe(-3.5);
     expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}/songs/songKY00001`, payload: {} })).statusCode).toBe(400);
+    // D-155 [F-M12-53]: a start the program is not sure of leaves a shown dance as it is; before that it is filled in.
+    const guess = () => admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}/songs/songKY00001`, payload: { offsetSec: 7, keepShown: true } });
+    expect((await guess()).statusCode).toBe(200);
+    expect(await links()).toMatchObject({ offsetSec: -3.5, timingConfirmed: true });
+    await admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}/songs/songKY00001`, payload: { timingConfirmed: false } });
+    await guess();
+    expect(await links()).toMatchObject({ offsetSec: 7, timingConfirmed: false });
+    await admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}/songs/songKY00001`, payload: { offsetSec: -3.5, timingConfirmed: true } });
     // The dance video itself and other songs have no shift.
     expect(await offset(dance)).toBe(0);
     for (const bad of [500, 'x', null]) expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}/songs/songKY00001`, payload: { offsetSec: bad } })).statusCode).toBe(400);
@@ -1399,6 +1407,29 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     expect((await list())[0]).toMatchObject({ songVideoId: 'fxdancekar1', playable: false });
     expect((await admin({ method: 'POST', url: `${url}/songs/fxdancekar1/swap`, payload: { link: 'https://youtu.be/LINKsongKY1' } })).json()).toMatchObject({ swapped: 'LINKsongKY1' });
     expect((await list()).map((song) => [song.songVideoId, song.playable, song.finds.length])).toEqual([['LINKsongKY1', true, 2]]);
+  });
+
+  it('[F-M12-53] what the sound only guesses does not change a dance visitors have; a sure start and a person do (D-155)', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    await admin({ method: 'POST', url: `${url}/songs/fxdancekar1/videos`, payload: { text: 'https://youtu.be/fxdancecov1' } });
+    await s.db.query("INSERT INTO learned_choreography (dance_video_id, title, data, frames, coverage) VALUES ('fxdancecov1', '', '{}', 0, 0)");
+    await s.db.query("INSERT INTO learned_song_links (dance_video_id, song_video_id, offset_sec, timing_confirmed) VALUES ('fxdancecov1', 'fxdancekar1', 2, true)");
+    const put = async (payload: object) => expect((await admin({ method: 'PUT', url: pair('fxdancecov1'), payload })).statusCode).toBe(200);
+    const now = async () => [
+      ...(await s.db.query('SELECT offset_sec AS start, sound, verdict FROM dance_finds')),
+      ...(await s.db.query('SELECT offset_sec AS start, timing_confirmed AS shown FROM learned_song_links')),
+    ];
+    // Not confirmed here yet: the guess is filled in, but the moves visitors have keep their start.
+    await put({ offsetSec: 9, sound: 'guess' });
+    expect(await now()).toEqual([{ start: 9, sound: 'guess', verdict: '' }, { start: 2, shown: true }]);
+    await put({ offsetSec: 2, verdict: 'use' });
+    for (const sound of ['guess', 'drift', 'none']) await put({ offsetSec: 9, sound });
+    expect(await now()).toEqual([{ start: 2, sound: 'guess', verdict: 'use' }, { start: 2, shown: true }]);
+    await put({ offsetSec: 3, sound: 'sure' });
+    expect(await now()).toEqual([{ start: 3, sound: 'sure', verdict: 'use' }, { start: 3, shown: true }]);
+    await put({ offsetSec: 4 });
+    expect(await now()).toEqual([{ start: 4, sound: 'sure', verdict: 'use' }, { start: 4, shown: true }]);
   });
 
   describe('the ordinary backing track first (D-153)', () => {
