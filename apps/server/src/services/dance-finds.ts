@@ -97,6 +97,8 @@ const REFRESH_MS = 25 * DAY_MS;
 const KEEP_MS = 29 * DAY_MS;
 /** A song without a karaoke video that plays is looked for again after this long. */
 const SWAP_AGAIN_MS = 7 * DAY_MS;
+/** D-153: two versions of a song in one channel run alike when their lengths differ by this much at most. */
+const SAME_LENGTH_SEC = 2;
 /** Songs matched automatically a day: three searches each at most (300 units), so the visitors' search keeps most of the budget. */
 export const FIND_AUTO_SONGS_PER_DAY = 12;
 /** A karaoke video shorter or longer than this is not one song. */
@@ -264,6 +266,115 @@ export class DanceFindsService {
       await tx.query("UPDATE dance_inbox SET song_video_id = $2 WHERE song_video_id = $1 AND status = 'ready'", [songVideoId, next]);
     });
     return next;
+  }
+
+  /**
+   * D-153 — the ordinary backing track for what is linked to another version of the song (melody
+   * removed, chorus, another key): the same channel's first, then another registered channel's.
+   * Read from the review catalogue only. The same channel's runs alike (D-105), so the start and
+   * what was decided go with it. For any other the start has to be set anew, so a song that has a
+   * start already is left as it is. Returns the new video, or null when nothing was changed.
+   */
+  async toStandard(songVideoId: string): Promise<string | null> {
+    const options = await this.db.query<{ video_id: string; title: string; channel_id: string; channel_title: string; alike: boolean }>(
+      `SELECT n.video_id, n.title, n.channel_id, COALESCE(c.title, '') AS channel_title,
+              n.song_key = r.song_key AND (n.duration_sec IS NULL OR r.duration_sec IS NULL OR abs(n.duration_sec - r.duration_sec) <= ${SAME_LENGTH_SEC}) AS alike
+         FROM review_videos r
+         JOIN review_videos n ON n.version = 'standard' AND n.song_key <> ''
+              AND (n.song_key = r.song_key OR (split_part(r.song_key, '|', 3) <> '' AND substr(n.song_key, strpos(n.song_key, '|') + 1) = substr(r.song_key, strpos(r.song_key, '|') + 1)))
+         LEFT JOIN review_channels c ON c.channel_id = n.channel_id
+         LEFT JOIN review_results v ON v.video_id = n.video_id AND v.country = 'KR'
+        WHERE r.video_id = $1 AND r.version <> 'standard' AND r.song_key <> ''
+          AND n.gone_at IS NULL AND n.embeddable IS NOT FALSE AND n.live = false AND v.verdict IS DISTINCT FROM 'refused'
+          AND NOT EXISTS (SELECT 1 FROM dance_blocked_videos b WHERE b.video_id = n.video_id)
+        ORDER BY alike DESC, (n.song_key = r.song_key) DESC, (v.verdict IS NOT DISTINCT FROM 'verified') DESC, n.rank, n.video_id LIMIT 20`,
+      [songVideoId],
+    );
+    for (const option of options) {
+      if (!(await this.search.karaokePlays({ videoId: option.video_id, title: option.title, channelId: option.channel_id, channelTitle: option.channel_title }))) continue;
+      if (!option.alike && (await this.hasStart(songVideoId))) return null;
+      await this.moveSong(songVideoId, option.video_id, option.alike);
+      return option.video_id;
+    }
+    return null;
+  }
+
+  /** A start was set or confirmed for a dance against this karaoke video. */
+  private async hasStart(songVideoId: string): Promise<boolean> {
+    const rows = await this.db.query(
+      `SELECT 1 FROM learned_song_links WHERE song_video_id = $1 AND (timing_confirmed OR offset_sec <> 0)
+       UNION ALL SELECT 1 FROM dance_finds WHERE song_video_id = $1 AND (verdict = 'use' OR offset_sec <> 0) LIMIT 1`,
+      [songVideoId],
+    );
+    return rows.length > 0;
+  }
+
+  /** Everything linked to one karaoke video goes to another of the same song; `alike`: with its start and what was decided. */
+  private async moveSong(from: string, to: string, alike: boolean): Promise<void> {
+    await this.db.tx(async (tx) => {
+      const listed = await tx.query('SELECT 1 FROM dance_find_songs WHERE song_video_id = $1 AND NOT hidden', [from]);
+      if (listed.length > 0) {
+        // Its title and length are the catalogue's, as old as they were read there (30 days at most).
+        await tx.query(
+          `INSERT INTO dance_find_songs (song_video_id, title, duration_sec, added_at, read_at, channel_id, channel_title, mv_looked_at, solo_looked_at)
+           SELECT r.video_id, left(r.title, 200), r.duration_sec, o.added_at, r.checked_at, r.channel_id, left(COALESCE(c.title, ''), 200), o.mv_looked_at, o.solo_looked_at
+             FROM review_videos r LEFT JOIN review_channels c ON c.channel_id = r.channel_id, dance_find_songs o
+            WHERE r.video_id = $2 AND o.song_video_id = $1
+           ON CONFLICT (song_video_id) DO UPDATE SET hidden = false, mv_looked_at = COALESCE(dance_find_songs.mv_looked_at, EXCLUDED.mv_looked_at), solo_looked_at = COALESCE(dance_find_songs.solo_looked_at, EXCLUDED.solo_looked_at)`,
+          [from, to],
+        );
+        // Of a dance on both lists, the one something was decided for stays (the new video's first).
+        await tx.query(
+          `DELETE FROM dance_finds n USING dance_finds o WHERE n.song_video_id = $2 AND o.song_video_id = $1 AND o.dance_video_id = n.dance_video_id
+              AND n.verdict = '' AND n.offset_sec = 0 AND (o.verdict <> '' OR o.offset_sec <> 0)`,
+          [from, to],
+        );
+        const finds = await tx.query<{ id: string; duration_sec: number | null; karaoke_sec: number | null }>(
+          `SELECT f.dance_video_id AS id, f.duration_sec, s.duration_sec AS karaoke_sec FROM dance_finds f, dance_find_songs s
+            WHERE f.song_video_id = $1 AND s.song_video_id = $2 AND NOT EXISTS (SELECT 1 FROM dance_finds n WHERE n.song_video_id = $2 AND n.dance_video_id = f.dance_video_id)`,
+          [from, to],
+        );
+        for (const find of finds)
+          await tx.query(
+            `UPDATE dance_finds SET song_video_id = $2, fit = CASE WHEN $4::boolean THEN fit ELSE $5 END, sound = CASE WHEN $4::boolean THEN sound ELSE '' END,
+                    sections = CASE WHEN $4::boolean THEN sections ELSE '[]' END WHERE song_video_id = $1 AND dance_video_id = $3`,
+            [from, to, find.id, alike, danceLengthFit(find.duration_sec, find.karaoke_sec)],
+          );
+        await tx.query('UPDATE dance_find_songs SET hidden = true WHERE song_video_id = $1', [from]);
+      }
+      // The new video's own link stays when its start was set; otherwise it takes over the old one's.
+      await tx.query(
+        `INSERT INTO learned_song_links AS l (dance_video_id, song_video_id, auto, offset_sec, timing_confirmed, linked_at)
+         SELECT dance_video_id, $2, auto, offset_sec, timing_confirmed, linked_at FROM learned_song_links WHERE song_video_id = $1 AND dance_video_id <> $2
+         ON CONFLICT (dance_video_id, song_video_id) DO UPDATE SET auto = l.auto AND EXCLUDED.auto, offset_sec = EXCLUDED.offset_sec, timing_confirmed = EXCLUDED.timing_confirmed
+           WHERE NOT l.timing_confirmed AND (EXCLUDED.timing_confirmed OR l.offset_sec = 0)`,
+        [from, to],
+      );
+      await tx.query('DELETE FROM learned_song_links WHERE song_video_id = $1 AND dance_video_id <> $2', [from, to]);
+      await tx.query('UPDATE learn_attempts SET song_video_id = $2 WHERE song_video_id = $1', [from, to]);
+      await tx.query("UPDATE dance_inbox SET song_video_id = $2, song_label = COALESCE((SELECT left(title, 200) FROM review_videos WHERE video_id = $2), song_label) WHERE song_video_id = $1 AND status = 'ready'", [from, to]);
+      // One row a song on the work list: the one further on stays.
+      await tx.query(
+        `DELETE FROM song_work WHERE song_video_id IN ($1, $2) AND id <> (SELECT id FROM song_work WHERE song_video_id IN ($1, $2)
+            ORDER BY (status = 'doing') DESC, (status = 'motion') DESC, (searched_at IS NOT NULL) DESC, priority, id LIMIT 1)`,
+        [from, to],
+      );
+      await tx.query('UPDATE song_work SET song_video_id = $2 WHERE song_video_id = $1', [from, to]);
+    });
+  }
+
+  /** D-153 — every dance linked to another version gets the ordinary one the catalogue has by now. Returns how many songs changed. */
+  async standardFirst(): Promise<number> {
+    const rows = await this.db.query<{ id: string }>(
+      `SELECT r.video_id AS id FROM review_videos r WHERE r.version <> 'standard' AND r.song_key <> '' AND r.video_id IN (
+         SELECT song_video_id FROM dance_find_songs WHERE NOT hidden
+         UNION SELECT song_video_id FROM learned_song_links
+         UNION SELECT song_video_id FROM dance_inbox WHERE status = 'ready'
+         UNION SELECT song_video_id FROM song_work) ORDER BY r.video_id`,
+    );
+    let changed = 0;
+    for (const row of rows) if (await this.toStandard(row.id)) changed += 1;
+    return changed;
   }
 
   /** What was not looked for with the song's dances: its music video, and one person dancing it (D-142). */
@@ -535,6 +646,7 @@ export class DanceFindsService {
   startMaintenance(onError?: (error: unknown) => void): () => void {
     const run = (): void => {
       this.refresh().catch((error: unknown) => onError?.(error));
+      this.standardFirst().catch((error: unknown) => onError?.(error));
     };
     run();
     const timer = setInterval(run, 3_600_000);

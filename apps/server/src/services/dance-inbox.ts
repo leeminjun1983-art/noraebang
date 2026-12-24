@@ -1,4 +1,4 @@
-import { danceInboxSkip, danceTitleWords, mirroredTitle, parseSongInfo, partialTitle, scoreSongMatch, tokenize, type NameAliases, type RawVideo } from '@gk/search';
+import { danceInboxSkip, danceTitleWords, mirroredTitle, parseSongInfo, partialTitle, scoreSongMatch, tokenize, songVersion, type NameAliases, type RawVideo } from '@gk/search';
 import { AppError, isVideoId, type Video } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { LearnedLibrary, SongMatch } from './dance-learned';
@@ -361,12 +361,12 @@ export class DanceInboxService {
    * put together, so a song both name is one song.
    */
   rankSongs(danceTitle: string, aliases: NameAliases, results: readonly Video[], limit: number, known: readonly SongMatch[] = []): { matches: SongMatch[]; karaoke: number } {
-    const groups = new Map<string, Omit<SongMatch, 'videos'> & { picks: Array<{ videoId: string; title: string; channelTitle: string; rank: number; score: number; order: number }> }>();
+    const groups = new Map<string, Omit<SongMatch, 'videos'> & { picks: Array<{ videoId: string; title: string; channelTitle: string; rank: number; score: number; order: number; standard: boolean }> }>();
     let karaoke = 0;
     const parts = danceTitleParts(danceTitle);
     for (const match of known) {
       const key = songKey(match.songTitle, match.artist, match.artistFound, parts);
-      const picks = match.videos.map((video, order) => ({ ...video, rank: -1, score: match.score, order: order - 1000 }));
+      const picks = match.videos.map((video, order) => ({ ...video, rank: -1, score: match.score, order: order - 1000, standard: songVersion(video.title) === 'standard' }));
       const group = groups.get(key);
       if (!group) groups.set(key, { songTitle: match.songTitle, artist: match.artist, score: match.score, artistFound: match.artistFound, picks });
       else group.picks.push(...picks.filter((pick) => !group.picks.some((have) => have.videoId === pick.videoId)));
@@ -385,7 +385,7 @@ export class DanceInboxService {
       // D-132: one song however a channel writes it ("SOLO(MR)", "SOLO 노래방", "제니 _ SOLO (-1키)"):
       // when the singer of the dance title is found, the song's own words decide; otherwise the singer too.
       const key = songKey(video.songTitle, video.artist, score.artist, parts);
-      const pick = { videoId: video.videoId, title: video.title, channelTitle: video.channelTitle, rank: (video.trusted ? 0 : 2) + (video.version ? 1 : 0), score: score.score, order: karaoke };
+      const pick = { videoId: video.videoId, title: video.title, channelTitle: video.channelTitle, rank: (video.trusted ? 0 : 2) + (video.version ? 1 : 0), score: score.score, order: karaoke, standard: video.trusted === true && songVersion(video.title) === 'standard' };
       const group = groups.get(key);
       if (!group) {
         groups.set(key, { songTitle: video.songTitle, artist: video.artist, score: score.score, artistFound: score.artist, picks: [pick] });
@@ -431,11 +431,12 @@ export class DanceInboxService {
       .slice(0, limit)
       .map(({ picks, ...match }) => ({
         ...match,
-        // The reviewed channels' videos first; then those matching as well as the song's best (so a
+        // D-153: the ordinary backing track of a reviewed or trusted channel before any other version.
+        // Then the reviewed channels' videos; then those matching as well as the song's best (so a
         // video of another song read into the same words never leads); trusted channels, the ordinary
         // version, then search order.
         videos: [...picks]
-          .sort((a, b) => Number(b.rank < 0) - Number(a.rank < 0) || Number(b.score === match.score) - Number(a.score === match.score) || a.rank - b.rank || b.score - a.score || a.order - b.order)
+          .sort((a, b) => Number(b.standard && (b.rank < 0 || b.score === match.score)) - Number(a.standard && (a.rank < 0 || a.score === match.score)) || Number(b.rank < 0) - Number(a.rank < 0) || Number(b.score === match.score) - Number(a.score === match.score) || a.rank - b.rank || b.score - a.score || a.order - b.order)
           .slice(0, 10)
           .map(({ videoId, title, channelTitle }) => ({ videoId, title, channelTitle })),
       }));
@@ -445,6 +446,8 @@ export class DanceInboxService {
   /**
    * D-130: the catalogue first; when it names nothing, the song search — once per video a week at
    * most and while the day's searches last. `searched` says the search was asked.
+   * D-153: it is asked too when the catalogue has the song only in another version (melody removed
+   * ...); that one is linked when the search has no ordinary one either.
    */
   private async matchSong(title: string, aliases: NameAliases, budget: { searches: number }, searchedAt: string | Date | null = null): Promise<{ song: string | null; searched: boolean; miss: SongMiss | ''; searches: number; detail: string; label: string }> {
     // D-133: the reviewed channels' lists, read several ways (both orders, one song however written,
@@ -452,13 +455,21 @@ export class DanceInboxService {
     const catalogue = await this.search.playableSongs(await this.learned.songsForDance(title, 5, aliases));
     const listed = this.rankSongs(title, aliases, [], 3, catalogue).matches;
     const found = surestSong(listed);
+    const label = found ? (listed[0]?.videos[0]?.title ?? '') : '';
+    const settled = found !== null && songVersion(label) === 'standard';
     const recent = searchedAt !== null && new Date(searchedAt).getTime() > this.now() - SONG_RESEARCH_MS;
-    if (found || budget.searches <= 0 || recent) return { song: found, searched: false, miss: '', searches: 0, detail: '', label: found ? (listed[0]?.videos[0]?.title ?? '') : '' };
+    if (settled || budget.searches <= 0 || recent) return { song: found, searched: false, miss: '', searches: 0, detail: '', label };
     // One search; its answers and the lists' are weighed together.
     const answer = await this.trySearchSongs(title, aliases, 3, catalogue);
     // Not searched (nothing to search, quota used up, provider down): not counted, tried again later.
-    if (!answer) return { song: null, searched: false, miss: '', searches: 0, detail: '', label: '' };
+    if (!answer) return { song: found, searched: false, miss: '', searches: 0, detail: '', label };
     budget.searches -= 1;
+    if (found) {
+      // The song is known: only its ordinary version is taken from the search.
+      const best = answer.matches.find((match) => match.videos.some((video) => video.videoId === found))?.videos[0];
+      const better = best && songVersion(best.title) === 'standard' ? best : { videoId: found, title: label };
+      return { song: better.videoId, searched: true, miss: '', searches: 1, detail: '', label: better.title };
+    }
     const song = surestSong(answer.matches);
     // D-133: the two best songs, for the public status (which songs it could not tell apart).
     const detail = song ? '' : answer.matches.slice(0, 2).map((match) => `${match.songTitle} / ${match.artist} (${match.score}${match.artistFound ? ', singer' : ''})`).join(' | ').slice(0, 300);
