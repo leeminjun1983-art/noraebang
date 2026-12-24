@@ -5,8 +5,10 @@ import { learnedPose, mirrorPose, type LearnedDance, type LimbName, type ReviewR
 import { createPlayerController, type PlayerController } from '@gk/youtube-player';
 import { Button, cn } from '@gk/ui';
 import { drawPose } from '@/lib/learn/draw';
+import { troubleWatch, type Trouble } from '@/lib/learn/trouble';
 import { useAdminLang, useTx } from '@/lib/tx';
 import { CharacterView } from './CharacterView';
+import { TroubleNotice } from './PlayerTrouble';
 import { clock } from './QualityPanel';
 
 const DRAW_MS = 50;
@@ -32,7 +34,7 @@ export function MotionPlayer({ danceVideoId, dance, mirrored, stretches }: { dan
   const live = useRef({ dance, mirrored });
   live.current = { dance, mirrored };
   const [character, setCharacter] = useState(false);
-  const [now, setNow] = useState({ playing: false, at: 0 });
+  const [now, setNow] = useState<{ playing: boolean; at: number; trouble: Trouble | null }>({ playing: false, at: 0, trouble: null });
 
   useEffect(() => {
     if (!box.current) return;
@@ -49,6 +51,7 @@ export function MotionPlayer({ danceVideoId, dance, mirrored, stretches }: { dan
     return pose && live.current.mirrored ? mirrorPose(pose) : pose;
   };
   useEffect(() => {
+    const watch = troubleWatch();
     const timer = setInterval(() => {
       const controller = player.current;
       if (!controller) return;
@@ -57,7 +60,8 @@ export function MotionPlayer({ danceVideoId, dance, mirrored, stretches }: { dan
       const status = controller.getState().status;
       const playing = status === 'playing' || status === 'buffering';
       const at = Math.floor(time);
-      setNow((before) => (before.playing === playing && before.at === at ? before : { playing, at }));
+      const trouble = watch(controller.getState(), performance.now());
+      setNow((before) => (before.playing === playing && before.at === at && before.trouble === trouble ? before : { playing, at, trouble }));
     }, DRAW_MS);
     return () => clearInterval(timer);
   }, []);
@@ -99,6 +103,17 @@ export function MotionPlayer({ danceVideoId, dance, mirrored, stretches }: { dan
           )}
         </figure>
       </div>
+      {now.trouble ? (
+        <TroubleNotice
+          trouble={now.trouble}
+          name={tx('안무 영상', 'The dance video')}
+          onRetry={() => {
+            player.current?.retry();
+            player.current?.play();
+          }}
+          testId="motion-trouble"
+        />
+      ) : null}
       <div className="flex items-center gap-2">
         <Button variant="secondary" onClick={() => (now.playing ? player.current?.pause() : player.current?.play())} data-testid="motion-play">
           {now.playing ? tx('❚❚ 멈춤', '❚❚ Pause') : tx('▶ 같이 재생', '▶ Play both')}

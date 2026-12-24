@@ -212,7 +212,7 @@ export class LearnedLibrary {
    * Sets where the learned moves start against one linked noraebang video (seconds, at most ±120)
    * and/or whether the operator checked it (D-113: only checked links are shown to visitors).
    */
-  async setLink(danceVideoId: string, songVideoId: string, change: { offsetSec?: number; timingConfirmed?: boolean }): Promise<boolean> {
+  async setLink(danceVideoId: string, songVideoId: string, change: { offsetSec?: number; timingConfirmed?: boolean; /** D-156: changes nothing for a dance shown to visitors. */ keepShown?: boolean }): Promise<boolean> {
     // D-115: only a scan scoring PUBLISH_SCORE or more is published after one video.
     if (change.timingConfirmed === true) {
       const score = await this.score(danceVideoId);
@@ -223,12 +223,13 @@ export class LearnedLibrary {
     const value = change.offsetSec === undefined ? null : Math.round(Math.max(-LINK_OFFSET_MAX, Math.min(LINK_OFFSET_MAX, change.offsetSec)) * 10) / 10;
     const rows = await this.db.query(
       // A changed start that was not checked with it is no longer checked (it was not seen yet).
-      `UPDATE learned_song_links SET offset_sec = COALESCE($3::real, offset_sec),
-              timing_confirmed = CASE WHEN $4::boolean IS NOT NULL THEN $4::boolean
+      `UPDATE learned_song_links SET offset_sec = CASE WHEN $5::boolean AND timing_confirmed THEN offset_sec ELSE COALESCE($3::real, offset_sec) END,
+              timing_confirmed = CASE WHEN $5::boolean AND timing_confirmed THEN true
+                                      WHEN $4::boolean IS NOT NULL THEN $4::boolean
                                       WHEN $3::real IS NOT NULL AND $3::real <> offset_sec THEN false
                                       ELSE timing_confirmed END
         WHERE dance_video_id = $1 AND song_video_id = $2 RETURNING song_video_id`,
-      [danceVideoId, songVideoId, value, change.timingConfirmed ?? null],
+      [danceVideoId, songVideoId, value, change.timingConfirmed ?? null, change.keepShown === true],
     );
     return rows.length > 0;
   }

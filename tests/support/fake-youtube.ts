@@ -12,6 +12,7 @@ import type { BrowserContext, Page } from '@playwright/test';
  * Special video ids understood by the fake:
  *   ERR002xxxxx / ERR005… / ERR100… / ERR101… / ERR150… / ERR153…  → onError with that code
  *   BLOCKEDxxxx  → autoplay is "blocked": stays UNSTARTED until playVideo() follows a user click
+ *   STUCKxxxxxx  → the first playVideo() does not take (black, UNSTARTED); once cued again it plays
  * Every other id plays; the duration is 8 seconds unless `window.__gkFakeYT.durations[id]` is set
  * (or `presetFakeYouTube` gave another default before the page loaded).
  * `window.__gkFakeYT.finish()` ends the current video immediately.
@@ -133,9 +134,10 @@ export const FAKE_YOUTUBE_SCRIPT = String.raw`
   function idOf(arg) { return typeof arg === 'string' ? arg : (arg && arg.videoId) || ''; }
   function startOf(arg, second) { return typeof arg === 'object' && arg ? Number(arg.startSeconds || 0) : Number(second || 0); }
   Player.prototype.loadVideoById = function (arg, start) { this.videoId = idOf(arg); this.begin(true); this.time = startOf(arg, start); };
-  Player.prototype.cueVideoById = function (arg, start) { this.videoId = idOf(arg); this.begin(false); this.time = startOf(arg, start); };
+  Player.prototype.cueVideoById = function (arg, start) { this.recued = true; this.videoId = idOf(arg); this.begin(false); this.time = startOf(arg, start); };
   Player.prototype.playVideo = function () {
     if (this.destroyed || !this.videoId || /^ERR\d{3}/.test(this.videoId)) return;
+    if (/^STUCK/.test(this.videoId) && !this.recued) { this.setState(State.UNSTARTED); return; }
     // The app going on after its own pause is not a tap of the visitor.
     if (this.state !== State.PAUSED) this.userActivated = true;
     if (this.state === State.ENDED) this.time = 0;
