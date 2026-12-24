@@ -54,7 +54,7 @@ export function MotionNextStep({ item, into, failed, locked, ready, onScan, onSo
           : next === 'finish'
             ? [scanned, tx('같이 재생해 보고 같은 춤이면 "완료하기", 다르면 "다시 스캔"을 누르세요.', 'Play both: press "Finish" if it is the same dance, "Scan again" if not.')]
             : next === 'renew'
-              ? [tx('완료됐지만 다시 스캔해 주세요', 'Done, but please scan again'), tx('고개와 빠른 동작을 고치기 전에 스캔했습니다. 다시 스캔하는 동안에도 손님은 지금 동작을 씁니다.', 'Scanned before the head and quick moves were put right. Visitors keep these moves meanwhile.')]
+              ? [tx('완료됐지만 다시 스캔해 주세요', 'Done, but please scan again'), tx('고개, 빠른 동작, 허리에 올린 손을 고치기 전에 스캔했습니다. 다시 스캔하는 동안에도 손님은 지금 동작을 씁니다.', 'Scanned before the head, quick moves and hands on the hips were put right. Visitors keep these moves meanwhile.')]
               : next === 'none'
                 ? [tx('✓ 모두 완료', '✓ All done'), tx('손님이 이 동작으로 춤추고 점수를 받고 있습니다.', 'Visitors dance and are scored with these moves.')]
                 : item.state === 'failed'
@@ -77,7 +77,7 @@ export function MotionNextStep({ item, into, failed, locked, ready, onScan, onSo
         <div className="min-w-60 flex-1">
           <p className="text-lg font-bold" data-testid="motion-next-title">{title}</p>
           <p className="text-sm text-muted">{hint}</p>
-          {earlier ? <p className="text-sm text-warning" data-testid="motion-earlier">{tx('고개와 빠른 동작을 고치기 전에 스캔한 동작입니다. 다시 스캔하면 더 정확해집니다.', 'Scanned before the head and quick moves were put right: scanning again makes it closer.')}</p> : null}
+          {earlier ? <p className="text-sm text-warning" data-testid="motion-earlier">{tx('고개, 빠른 동작, 허리에 올린 손을 고치기 전에 스캔한 동작입니다. 다시 스캔하면 더 정확해집니다.', 'Scanned before the head, quick moves and hands on the hips were put right: scanning again makes it closer.')}</p> : null}
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
           {next === 'song' ? (

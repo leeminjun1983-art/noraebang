@@ -1,4 +1,4 @@
-import { sectionOffset, type AudioSample, type ScanChecks } from '@gk/dance-coach';
+import { LEARNED_READER, sectionOffset, type AudioSample, type ScanChecks } from '@gk/dance-coach';
 import { describe, expect, it } from 'vitest';
 import { hearSections, hearTiming, SongSound } from '../../apps/admin/src/lib/learn/align';
 import { motionBlock, motionItems, motionNext, motionSteps } from '../../apps/admin/src/lib/learn/motion';
@@ -187,7 +187,7 @@ describe('D-139 what the dance motion review lists', () => {
   it('[F-M12-50] says the one thing to do now, and which steps are behind (D-152)', () => {
     expect(items.map((item) => [item.find.danceVideoId, motionNext(item), motionSteps(item).now])).toEqual([['toCheck', 'finish', 2], ['untimed', 'timing', 1], ['weak', 'rescan', 0], ['new', 'scan', 0], ['bad', 'rescan', 0], ['shown', 'renew', null], ['toCheck', 'renew', null], ['merged', 'none', null]]);
     const shown = items.find((item) => item.state === 'shown')!;
-    expect(motionNext({ ...shown, learned: { ...shown.learned!, quality: { ...shown.learned!.quality!, reader: 2 } } })).toBe('none');
+    expect(motionNext({ ...shown, learned: { ...shown.learned!, quality: { ...shown.learned!.quality!, reader: LEARNED_READER } } })).toBe('none');
     // Timed before it is scanned: that step counts already.
     expect(motionSteps(items.find((item) => item.state === 'read')!).done).toEqual([false, true, false, false]);
   });

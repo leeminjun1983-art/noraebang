@@ -734,7 +734,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await expect(next).toHaveAttribute('data-next', 'none');
       await expect(item).toHaveAttribute('data-state', 'shown');
       const anew = (await (await request.get(`${server.url}/api/dance/learned?videoId=fxdancekar1`)).json()) as { quality?: { reader?: number } };
-      expect(anew.quality?.reader).toBe(2);
+      expect(anew.quality?.reader).toBe(3);
 
       await motion.getByTestId('motion-unpublish').click();
       await expect(motion.getByTestId('motion-tab-todo')).toHaveAttribute('aria-pressed', 'true');

@@ -1,5 +1,5 @@
 import { DOFS, mirrorPose, type Dof, type Pose } from './rig';
-import { QUALITY_FPS, jitterOf, learnedOutdated, qualityStep, type LearnedDance, type LearnedQuality } from './learned';
+import { QUALITY_FPS, jitterOf, qualityStep, type LearnedDance, type LearnedQuality } from './learned';
 import { learnedScore } from './quality';
 import { detailShare } from './detail';
 
@@ -227,7 +227,7 @@ export function mergeLearned(
   // D-123: two readings are merged frame by frame only at the same rate (an old one learned at 10 is not merged into one at 30).
   if (base.fps !== other.fps) return null;
   // D-151: nor is one read the earlier way, its quick moves smoothed away, averaged into one read the way of now.
-  if (learnedOutdated(base.quality) !== learnedOutdated(other.quality)) return null;
+  if ((base.quality?.reader ?? 1) !== (other.quality?.reader ?? 1)) return null;
   const fps = base.fps;
   const frames = comparison.mirrored ? other.frames.map((pose) => (pose ? mirrorPose(pose) : null)) : other.frames;
   const offsetFrames = Math.round(comparison.offsetSec * fps);

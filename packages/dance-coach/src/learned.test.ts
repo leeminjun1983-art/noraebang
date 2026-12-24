@@ -251,9 +251,45 @@ describe('hands on the hips (D-146) [F-M12-15]', () => {
     const { joints } = solvePose(fitPose(picture(wrists), { aspect: 16 / 9, continuous: true })!);
     return [joints.wristL[0] - joints.elbowL[0], joints.elbowR[0] - joints.wristR[0]];
   };
-  it('a wrist seen unsurely still brings the forearm in to the hip; one hardly seen at all is not believed', () => {
-    for (const wrists of [0.95, 0.45, 0.3]) for (const side of outward(wrists)) expect(side, String(wrists)).toBeLessThan(-0.05);
-    for (const side of outward(0.2)) expect(side).toBeGreaterThan(0);
+  it('a wrist seen unsurely, or hardly at all, still brings the forearm in to the hip while its elbow is clear (D-155)', () => {
+    for (const wrists of [0.95, 0.45, 0.3, 0.2, 0.03, 0]) for (const side of outward(wrists)) expect(side, String(wrists)).toBeLessThan(-0.05);
+  });
+
+  it('a wrist hardly seen is not believed when its elbow is unclear or the second reading saw it elsewhere (D-155)', () => {
+    const forearm = (change: (points: Landmark[]) => void): number => {
+      const points = picture(0.03);
+      change(points);
+      const { joints } = solvePose(fitPose(points, { aspect: 16 / 9, continuous: true })!);
+      return joints.wristL[0] - joints.elbowL[0];
+    };
+    expect(forearm((points) => { points[LM.elbowL] = { ...points[LM.elbowL]!, visibility: 0.4 }; })).toBeGreaterThan(0);
+    expect(forearm((points) => { points[LM.wristL] = { ...points[LM.wristL]!, disputed: true }; })).toBeGreaterThan(0);
+  });
+
+  it('what is stored has both hands on the hips, as read from a real first picture; a disputed wrist stays out between second readings (D-155)', () => {
+    // The joints of a dancer with both hands on the hips, as pose_landmarker_heavy read them: [x, y, z, visibility].
+    const READ: Partial<Record<keyof typeof LM, [number, number, number, number]>> = {
+      nose: [0.486, 0.331, -0.281, 1], shoulderL: [0.516, 0.406, -0.084, 1], shoulderR: [0.448, 0.406, -0.088, 1], elbowL: [0.556, 0.455, 0.026, 0.863], elbowR: [0.407, 0.467, -0.003, 0.579],
+      wristL: [0.527, 0.512, 0.081, 0.283], wristR: [0.443, 0.529, 0.038, 0.028], hipL: [0.505, 0.584, 0.002, 1], hipR: [0.463, 0.586, -0.002, 1], kneeL: [0.523, 0.736, -0.006, 0.944], kneeR: [0.447, 0.738, 0.009, 0.906],
+      ankleL: [0.546, 0.872, 0.069, 0.979], ankleR: [0.425, 0.875, 0.074, 0.986], heelL: [0.545, 0.892, 0.069, 0.722], heelR: [0.43, 0.895, 0.074, 0.766], footL: [0.552, 0.92, -0.056, 0.971], footR: [0.413, 0.92, -0.048, 0.973],
+    };
+    const points: Landmark[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 0 }));
+    for (const [name, [x, y, z, visibility]] of Object.entries(READ)) points[LM[name as keyof typeof LM]] = { x, y, z, visibility };
+    /** How far the right wrist is outside its elbow in every stored frame. */
+    const stored = (disputed: (i: number) => boolean | undefined): number[] => {
+      const recorder = new DanceRecorder();
+      for (let i = 0; i < 30; i += 1) {
+        const said = disputed(i);
+        recorder.add(i / LEARNED_FPS, [points.map((p, k) => (k === LM.wristR && said !== undefined ? { ...p, disputed: said } : p))], 885 / 497);
+      }
+      return recorder.finish('abcdefghijk')!.frames.map((pose) => {
+        const { joints } = solvePose(pose!);
+        return joints.elbowR[0] - joints.wristR[0];
+      });
+    };
+    for (const side of stored(() => undefined)) expect(side).toBeLessThan(-0.05);
+    for (const side of stored((i) => (i % 3 === 0 ? false : undefined))) expect(side).toBeLessThan(-0.05);
+    for (const side of stored((i) => (i % 3 === 0 ? true : undefined))) expect(side).toBeGreaterThan(0);
   });
 });
 
