@@ -51,7 +51,7 @@ pnpm qa --quick        # GitHub에서 배포 전에 도는 검사와 같음
 
 - e2e 시험은 빌드된 화면으로 돌기 때문에 앱을 고치면 먼저 `pnpm build`.
 - Windows PC에서만 실패하는 것으로 알려진 시험: 단위 1개(`layout-media`), 통합 4개(operations 1, review 1, rooms 2). GitHub에서는 통과함.
-- 매일 03:00(한국 시간)에 GitHub의 "Full QA"가 전체 시험을 돌림.
+- 매주 월요일 03:00(한국 시간)에 GitHub의 "Full QA"가 전체 시험을 돌림.
 
 ## 5. 배포 방법
 

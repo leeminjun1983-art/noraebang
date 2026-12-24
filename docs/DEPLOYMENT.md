@@ -227,7 +227,7 @@ docker compose up -d --build
 1. 빠른 검수 `pnpm qa --quick`(타입 검사·코드 규칙·단위·통합(PostgreSQL) 전체·빌드·핵심 브라우저 시나리오: `foundation`, `karaoke`(검색·재생·예약), `navigation`(홈·뒤로)) 후 `pnpm qa:gate`. 실행한 테스트가 하나라도 실패하면 배포를 막고, 이번에 돌리지 않은 핵심·보안 항목은 경고로만 남깁니다. 보고서는 실행 결과에 첨부됩니다.
 2. 컨테이너 이미지를 만들고 띄워서 healthy가 되는지와 화면이 열리는지 확인.
 
-전체 검수(`pnpm qa`: 모든 브라우저 시나리오와 17개 언어 화면 검사)는 `.github/workflows/full-qa.yml`이 매일 03:00(한국 시간)과 Actions 화면에서 직접 실행할 때 돌립니다. 푸시 때는 돌지 않고, 실패하면 Actions 화면과 첨부 보고서에 남습니다. 다만 이 검사가 마침 배포를 기다리는 커밋에서 돌면 Render가 그 결과까지 기다릴 수 있습니다(GitHub 검사는 커밋 단위).
+전체 검수(`pnpm qa`: 모든 브라우저 시나리오와 17개 언어 화면 검사)는 `.github/workflows/full-qa.yml`이 매주 월요일 03:00(한국 시간, D-150)과 Actions 화면에서 직접 실행할 때 돌립니다. 푸시 때는 돌지 않고, 실패하면 Actions 화면과 첨부 보고서에 남습니다. 다만 이 검사가 마침 배포를 기다리는 커밋에서 돌면 Render가 그 결과까지 기다릴 수 있습니다(GitHub 검사는 커밋 단위).
 
 검수 작업에는 운영 의존성의 알려진 취약점 검사(`pnpm audit --prod --audit-level high`)도 들어 있습니다.
 

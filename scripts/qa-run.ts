@@ -5,7 +5,7 @@
  *   pnpm qa            type check → lint → unit + integration tests → production build →
  *                      browser tests (e2e + screen checks) → reports
  *   pnpm qa --quick    the same, but only the core browser scenarios (QUICK_BROWSER_SPECS):
- *                      the check CI runs before a deploy (D-098). The full run stays the daily one.
+ *                      the check CI runs before a deploy (D-098). The full run is weekly (D-150).
  *   pnpm qa:docs       only regenerate docs/REQUIREMENTS.md and docs/DEVICE_TESTS.md
  *
  * Output:
