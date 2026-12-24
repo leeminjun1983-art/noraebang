@@ -231,7 +231,7 @@ describe('tracks', () => {
 });
 
 describe('practice routine', () => {
-  it('[F-M12-02] differs between the difficulties in the moves themselves, not in speed', () => {
+  it('[F-M12-01] hand-made practice moves differ between the levels in the moves themselves, not in speed', () => {
     const [easy, medium, hard] = DIFFICULTIES.map((difficulty) => practiceTimeline(difficulty)) as [ReturnType<typeof practiceTimeline>, ReturnType<typeof practiceTimeline>, ReturnType<typeof practiceTimeline>];
     // the same length on the same beats: nothing is made harder by playing it faster
     expect(easy.beats).toBe(64);

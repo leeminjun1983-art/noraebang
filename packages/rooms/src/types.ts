@@ -49,17 +49,13 @@ export interface RoomDisplay {
   lyricsTarget: TargetScript | null;
   /** Skin of the screen; null = the operator's default. */
   skin: string | null;
-  /** Dance Coach on the screen (work order §9.1 "댄스 난이도 변경", "캐릭터 변경"). */
+  /** Dance Coach on the screen (work order §9.1 "캐릭터 변경"; D-151: no difficulty). */
   dance: boolean;
-  danceDifficulty: RoomDanceDifficulty;
   /** Character of the dance coach; null = the operator's default. */
   danceCharacter: string | null;
 }
 
-export const ROOM_DANCE_DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
-export type RoomDanceDifficulty = (typeof ROOM_DANCE_DIFFICULTIES)[number];
-
-export const DEFAULT_ROOM_DISPLAY: RoomDisplay = Object.freeze({ lyricsMode: 'both', lyricsTarget: null, skin: null, dance: false, danceDifficulty: 'easy', danceCharacter: null });
+export const DEFAULT_ROOM_DISPLAY: RoomDisplay = Object.freeze({ lyricsMode: 'both', lyricsTarget: null, skin: null, dance: false, danceCharacter: null });
 
 /**
  * The invitation of a room: a code to type and an unguessable token for the QR code. Every member

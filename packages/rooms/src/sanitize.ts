@@ -4,14 +4,12 @@ import { MEMBER_ID_PATTERN, ROOM_CODE_PATTERN, ROOM_ID_PATTERN, ROOM_TOKEN_PATTE
 import {
   DEFAULT_GUEST_PERMISSIONS,
   DEFAULT_ROOM_DISPLAY,
-  ROOM_DANCE_DIFFICULTIES,
   ROOM_DEVICES,
   ROOM_LIMITS,
   ROOM_LYRICS_MODES,
   ROOM_PLAYBACK_STATUSES,
   ROOM_ROLES,
   type GuestPermissions,
-  type RoomDanceDifficulty,
   type RoomDevice,
   type RoomDisplay,
   type RoomLyricsMode,
@@ -52,7 +50,6 @@ export function sanitizeDisplay(raw: unknown, base: RoomDisplay = DEFAULT_ROOM_D
     skin: r.skin === null ? null : typeof r.skin === 'string' && SKIN_ID_PATTERN.test(r.skin) ? r.skin : base.skin,
     // Rooms saved before the dance coach existed have none of these: they get the defaults.
     dance: typeof r.dance === 'boolean' ? r.dance : base.dance,
-    danceDifficulty: ROOM_DANCE_DIFFICULTIES.includes(r.danceDifficulty as RoomDanceDifficulty) ? (r.danceDifficulty as RoomDanceDifficulty) : base.danceDifficulty,
     danceCharacter: r.danceCharacter === null ? null : typeof r.danceCharacter === 'string' && SKIN_ID_PATTERN.test(r.danceCharacter) ? r.danceCharacter : base.danceCharacter,
   };
 }

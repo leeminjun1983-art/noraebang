@@ -47,7 +47,7 @@ export function MotionPlayer({ danceVideoId, dance, mirrored, stretches }: { dan
       const controller = player.current;
       if (!controller) return;
       const time = controller.getCurrentTime();
-      const pose = live.current.dance ? learnedPose(live.current.dance, time, 'hard') : null;
+      const pose = live.current.dance ? learnedPose(live.current.dance, time) : null;
       drawPose(figure.current, pose && live.current.mirrored ? mirrorPose(pose) : pose);
       const status = controller.getState().status;
       const playing = status === 'playing' || status === 'buffering';

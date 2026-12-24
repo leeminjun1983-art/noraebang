@@ -4,9 +4,6 @@ import { readJson, STORAGE_KEYS, writeJson, type KeyValueStore } from './storage
 export const LYRICS_MODES = ['original', 'pronunciation', 'both', 'hidden'] as const;
 export type LyricsMode = (typeof LYRICS_MODES)[number];
 
-export const DANCE_DIFFICULTIES = ['easy', 'medium', 'hard'] as const;
-export type DanceDifficulty = (typeof DANCE_DIFFICULTIES)[number];
-
 export interface LyricsPrefs {
   mode: LyricsMode;
   /** Multiplier of the base lyric size (0.7 – 2.0). */
@@ -24,7 +21,6 @@ export interface LyricsPrefs {
 }
 
 export interface DancePrefs {
-  difficulty: DanceDifficulty;
   /** Chosen character id; null = operator default. Kept across songs (work order §15). */
   characterId: string | null;
   mirror: boolean;
@@ -61,7 +57,7 @@ export const DEFAULT_PREFS: UserPrefs = Object.freeze({
   nickname: '',
   preferredVersion: 'standard',
   lyrics: Object.freeze({ mode: 'both', fontScale: 1, lineHeight: 1.5, bgOpacity: 0.85, highlightColor: null, pronScale: 0.8, target: null }),
-  dance: Object.freeze({ difficulty: 'easy', characterId: null, mirror: true, speed: 1, video: false, crew: null }),
+  dance: Object.freeze({ characterId: null, mirror: true, speed: 1, video: false, crew: null }),
 }) as UserPrefs;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -104,7 +100,6 @@ export function sanitizePrefs(raw: unknown): UserPrefs {
       target: TARGET_SCRIPTS.includes(lyrics.target as TargetScript) ? (lyrics.target as TargetScript) : null,
     },
     dance: {
-      difficulty: oneOf(dance.difficulty, DANCE_DIFFICULTIES, d.dance.difficulty),
       characterId: str(dance.characterId, 40),
       mirror: typeof dance.mirror === 'boolean' ? dance.mirror : d.dance.mirror,
       speed: num(dance.speed, 0.5, 1.25, d.dance.speed),

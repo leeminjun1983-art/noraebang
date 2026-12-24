@@ -6,7 +6,6 @@ import {
   NO_DANCE_INFO,
   addTap,
   changeBpm,
-  cleanLearned,
   decodeLearned,
   learnedScore,
   emptyProgress,
@@ -63,7 +62,7 @@ interface DanceState {
   /** One tap on the beat. Returns the tempo once enough taps came in. */
   tap: (videoId: string, tap: Tap) => Tempo | null;
   setRepeat: (sectionIndex: number | null) => void;
-  /** Start counting for a timeline (a new song, another difficulty). */
+  /** Start counting for a timeline (a new song). */
   trackProgress: (key: string, timeline: DanceTimeline) => void;
   mark: (timeline: DanceTimeline, songBeat: number) => void;
   resetProgress: (timeline: DanceTimeline) => void;
@@ -109,9 +108,9 @@ export const useDance = create<DanceState>((set, get) => ({
     try {
       const learned = decodeLearned(await api<unknown>(`/api/dance/learned?videoId=${encodeURIComponent(videoId)}`));
       if (get().videoId !== videoId) return;
-      // D-105: cleaned again here, so what was learned before the clean-up was added dances steadily too.
+      // D-151: danced as it is stored; cleaning it once more here took the quick moves away.
       // D-118: the score is that of the moves as stored (the same number the operator sees).
-      if (learned) set({ status: 'ready', info, learned: cleanLearned(learned), skillScore: learnedScore(learned)?.score ?? null });
+      if (learned) set({ status: 'ready', info, learned, skillScore: learnedScore(learned)?.score ?? null });
       else set({ status: 'ready', info: NO_DANCE_INFO });
     } catch {
       if (get().videoId === videoId) set({ status: 'offline', info: unanswered() });

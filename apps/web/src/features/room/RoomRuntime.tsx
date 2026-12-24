@@ -175,14 +175,13 @@ function useScreenDuties(): void {
       if (mine.lyricsTarget !== room.lyricsTarget) patch.lyricsTarget = mine.lyricsTarget;
       if (mine.skin !== room.skin) patch.skin = mine.skin;
       if (mine.dance !== room.dance) patch.dance = mine.dance;
-      if (mine.danceDifficulty !== room.danceDifficulty) patch.danceDifficulty = mine.danceDifficulty;
       if (mine.danceCharacter !== room.danceCharacter) patch.danceCharacter = mine.danceCharacter;
       void useRoom.getState().send({ type: 'display', patch });
     };
     const stopPrefs = usePrefs.subscribe((next, previous) => {
       const a = next.prefs;
       const b = previous.prefs;
-      if (a.lyrics.mode === b.lyrics.mode && a.lyrics.target === b.lyrics.target && a.skin === b.skin && a.dance.difficulty === b.dance.difficulty && a.dance.characterId === b.dance.characterId) return;
+      if (a.lyrics.mode === b.lyrics.mode && a.lyrics.target === b.lyrics.target && a.skin === b.skin && a.dance.characterId === b.dance.characterId) return;
       tellRoom();
     });
     // Dance mode switched on or off on this screen.

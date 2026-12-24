@@ -2,7 +2,7 @@
 
 import './dance.css';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { DIFFICULTIES, MOVES, TAPS_NEEDED, summarizeProgress, type Difficulty, type TimelineMove, type TimelineSection } from '@gk/dance-coach';
+import { MOVES, TAPS_NEEDED, summarizeProgress, type TimelineMove, type TimelineSection } from '@gk/dance-coach';
 import { crewCharacters, resolveCharacter, type StageNotice } from '@gk/dance-characters';
 import type { MessageKey } from '@gk/i18n';
 import { Badge, Button, EmptyState, Icon, Notice, Segmented, SelectField, Spinner, Switch, cn } from '@gk/ui';
@@ -463,16 +463,6 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
       </>
     );
   } else {
-    const difficulty = (
-      <Segmented<Difficulty>
-        label={t('dance.difficulty')}
-        value={prefs.difficulty}
-        size={compact ? 'sm' : 'md'}
-        testId="dance-difficulty"
-        options={DIFFICULTIES.map((value) => ({ value, label: t.raw(`dance.difficulty.${value}`) }))}
-        onChange={(next) => updateDance({ difficulty: next })}
-      />
-    );
     const crewChoice = (
       <Segmented
         label={t('dance.crew')}
@@ -568,7 +558,6 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
 
         {compact ? (
           <div className="flex flex-col gap-2 px-3 pb-3 pt-2" data-testid="dance-controls">
-            {difficulty}
             {character}
           </div>
         ) : (
@@ -586,13 +575,6 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
               <Icon name={controlsOpen ? 'chevronDown' : 'chevronRight'} aria-hidden="true" />
             </button>
             <div id="gk-dance-controls" className={cn('flex flex-col gap-4 pt-1', !controlsOpen && 'max-md:hidden')} data-testid="dance-controls" data-open={controlsOpen}>
-              <div className="flex flex-col gap-1.5">
-                <span className="text-sm font-medium text-muted">{t('dance.difficulty')}</span>
-                {difficulty}
-                <p className="text-sm text-muted" data-testid="dance-difficulty-note">
-                  {t.raw(`dance.difficulty.${prefs.difficulty}Desc`)}
-                </p>
-              </div>
               {videoToggle}
               {character}
               {videoOn && videoCandidate ? null : (
@@ -653,7 +635,6 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
       data-status={session.status}
       data-support={hasSong ? support : undefined}
       data-source={learned ? 'learned' : timeline?.source}
-      data-difficulty={prefs.difficulty}
       data-complexity={timeline?.complexity.score}
       data-playing={live.playing}
       data-move={live.move?.ref ?? ''}

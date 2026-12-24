@@ -1,6 +1,5 @@
-import { DOF_LIMITS, DOFS, STANCE, clampDof, isDof, solvePose, type Dof, type Joint, type Pose } from './rig';
+import { DEFAULT_PROPORTIONS, DOF_LIMITS, DOFS, FACE, STANCE, clampDof, facePoints, isDof, solvePose, type Dof, type Joint, type Pose } from './rig';
 import { LM, type Landmark } from './scoring';
-import type { Difficulty } from './routines';
 import type { Vec3 } from './math';
 import { oneEuroBoth } from './scene';
 import { readScanChecks, type ScanChecks } from './checks';
@@ -11,8 +10,7 @@ import { detailShare, partsSeen, readDetailTrack, smoothDetail, FACE_VALUES, HAN
  * player, D-100). Each frame of the video gives the joint points of every dancer; the dancer in
  * the centre of the formation is followed, and the rig pose that best explains those points is
  * found by fitting the coach's own body to them. The result is a list of poses at a fixed rate,
- * from which the three difficulties are derived (easy: arms and upper body; medium: the legs
- * softened; hard: everything).
+ * danced as it is: there are no easier versions of it (D-151).
  */
 
 // ---- Fitting one frame ----------------------------------------------------------------------------
@@ -33,10 +31,16 @@ const FIT_POINTS: ReadonlyArray<readonly [index: number, joint: Joint]> = [
   [LM.ankleR, 'ankleR'],
   [LM.footL, 'toeL'],
   [LM.footR, 'toeR'],
-  [LM.nose, 'head'],
 ];
 
-type FitPoint = Joint | 'hips' | 'chest' | 'heelL' | 'heelR';
+type FitPoint = Joint | 'hips' | 'chest' | 'heelL' | 'heelR' | 'nose' | 'ears' | 'earL' | 'earR';
+
+/** D-151: the face; the rig's own points for it are `facePoints` (its `head` joint is the middle of the skull, which nobody sees). */
+const FACE_POINTS: ReadonlyArray<readonly [index: number, point: 'nose' | 'earL' | 'earR']> = [
+  [LM.nose, 'nose'],
+  [LM.earL, 'earL'],
+  [LM.earR, 'earR'],
+];
 
 /** D-119: the heels, read from the picture; the rig has none, so they are placed on the foot's line (heelOf). */
 const HEEL_POINTS: ReadonlyArray<readonly [index: number, point: 'heelL' | 'heelR']> = [
@@ -97,7 +101,11 @@ const BONES: ReadonlyArray<readonly [from: FitPoint, to: FitPoint, weight: numbe
   ['hipR', 'hipL', 1, true],
   ['shoulderR', 'shoulderL', 1.2, true],
   ['hips', 'chest', 1.5],
-  ['chest', 'head', 0.5],
+  ['chest', 'nose', 0.5],
+  // The face (D-151): from between the ears to the nose is where the dancer looks, whatever the
+  // length of the neck; the line through the ears is how the head tilts.
+  ['ears', 'nose', 1],
+  ['earR', 'earL', 0.5, true],
 ];
 
 /** Body parts moved by the fit; the position of the whole body is measured separately. */
@@ -172,6 +180,11 @@ function observe(landmarks: readonly Landmark[], aspect: number): Observed | nul
     const p = at(index);
     if (p) points[point] = scaled(p);
   }
+  for (const [index, point] of FACE_POINTS) {
+    const p = at(index);
+    if (p) points[point] = scaled(p);
+  }
+  if (points.earL && points.earR) points.ears = mid(points.earL, points.earR);
   // The hand: between the knuckles of the index and little fingers.
   for (const [index, pinky, joint] of [[LM.indexL, LM.pinkyL, 'handL'], [LM.indexR, LM.pinkyR, 'handR']] as const) {
     const a = at(index);
@@ -191,8 +204,10 @@ function rigTorsoLength(): number {
 }
 
 function rigPoints(pose: Pose): Record<FitPoint, Vec3> {
-  const j = solvePose(pose).joints;
-  return { ...j, hips: mid(j.hipL, j.hipR), chest: mid(j.shoulderL, j.shoulderR), heelL: heelOf(j.ankleL, j.toeL), heelR: heelOf(j.ankleR, j.toeR) };
+  const state = solvePose(pose);
+  const j = state.joints;
+  const face = facePoints(state);
+  return { ...j, ...face, ears: mid(face.earL, face.earR), hips: mid(j.hipL, j.hipR), chest: mid(j.shoulderL, j.shoulderR), heelL: heelOf(j.ankleL, j.toeL), heelR: heelOf(j.ankleR, j.toeR) };
 }
 
 /** An angle in (-180, 180]. */
@@ -227,7 +242,9 @@ function errorOf(pose: Pose, observed: Observed, start: Pose, bones: typeof BONE
     const oUnit = directionOnly ? Math.hypot(ox, oy) / (Math.hypot(rb[0] - ra[0], rb[1] - ra[1]) / full || 1) : Math.max(full, Math.hypot(ox, oy));
     const dx = (rb[0] - ra[0]) / full - ox / oUnit;
     const dy = (rb[1] - ra[1]) / full - oy / oUnit;
-    const dz = (rb[2] - ra[2]) / full - (ob[2] - oa[2]) / oUnit;
+    // The estimator puts the nose several times too far in front of the ears: only the direction is used (D-151).
+    const oz = (ob[2] - oa[2]) / oUnit;
+    const dz = (rb[2] - ra[2]) / full - (from === 'ears' ? Math.max(-1, Math.min(1, oz)) : oz);
     error += weight * Math.min(observed.unsure[from] ?? 1, observed.unsure[to] ?? 1) * (dx * dx + dy * dy + DEPTH_WEIGHT * dz * dz);
   }
   let stay = 0;
@@ -455,6 +472,11 @@ export const QUALITY_FPS = 10;
 /** Every how many frames a dance of this frame rate is looked at for its quality figures. */
 export const qualityStep = (fps: number): number => Math.max(1, Math.round(fps / QUALITY_FPS));
 
+/** D-151: the way of reading now. Raised when a new scan of the same video is worth making. */
+export const LEARNED_READER = 2;
+/** D-151: learned with an earlier way of reading: scanning the video again gives truer moves, whatever its score. */
+export const learnedOutdated = (quality: LearnedQuality | null | undefined): boolean => (quality?.reader ?? 1) < LEARNED_READER;
+
 /**
  * D-105 — how well the learning went, for the operator and for automatic learning:
  *  jitter          average back-and-forth of the arms and legs between frames, in degrees, before
@@ -481,6 +503,8 @@ export interface LearnedQuality {
   repaired?: number | undefined;
   /** D-124: of the joints checked by the second reading (RTMW), the share both models put in the same place (absent when it was off). */
   second?: number | undefined;
+  /** D-151: which way of reading made it (LEARNED_READER; absent before D-151: quick moves were smoothed away and the head was read wrongly). */
+  reader?: number | undefined;
   /** D-135: the check sheet of the video (people, body, size, light, angle, clothes, picture, cuts; absent before D-135). */
   checks?: ScanChecks | undefined;
 }
@@ -814,6 +838,7 @@ export class DanceRecorder {
       grouped: Math.round((this.grouped / Math.max(1, this.seen)) * 1000) / 1000,
       dropped: Math.round((this.dropped / Math.max(1, this.seen + this.dropped)) * 1000) / 1000,
       cutsPerMin: Math.round((this.cuts / minutes) * 10) / 10,
+      reader: LEARNED_READER,
     };
     // D-124: a limb seen unsurely in a frame takes its angles from the surely seen frames around it.
     const seenRaw: Array<number[] | null> = [];
@@ -921,15 +946,21 @@ export function smoothLearned(dance: LearnedDance): LearnedDance {
   return { ...dance, frames };
 }
 
-/** The clean-up window: 0.5 s, about the shortest real move of a dance (D-123: in frames of the dance's own rate, an odd number). */
-const CLEAN_WINDOW_SEC = 0.5;
+/**
+ * The clean-up window (D-123: in frames of the dance's own rate, an odd number of at least three).
+ * D-151: 0.17 s, five frames at 30 a second. It was 0.5 s, which takes a move away as soon as it
+ * goes there and back within a second: an arm waving twice a second stood still. Longer
+ * misreadings are caught where they are read (SPIKE_DEGREES) and where a part was seen unsurely
+ * (repairUnsure).
+ */
+const CLEAN_WINDOW_SEC = 0.17;
 
 /**
- * D-105 — clean learned motion before it is stored and again before it is danced (what was
- * learned earlier is cleaned too): the turn is made continuous (no jump from 179° to -179°, no
- * flip to the back for a frame or two), and every value is the median of the 0.5 s around it, so
- * a reading that differs from its neighbours for a frame or two is dropped and the motion of the
- * frames beside it is kept. Real moves longer than that stay.
+ * D-105 — clean learned motion, once, before it is stored (D-151: no longer again before it is
+ * danced): the turn is made continuous (no jump from 179° to -179°, no flip to the back for a
+ * frame or two), and every value is the median of the moment around it (CLEAN_WINDOW_SEC), so a
+ * reading that differs from its neighbours for a frame or two is dropped and the motion of the
+ * frames beside it is kept.
  */
 export function cleanLearned(dance: LearnedDance): LearnedDance {
   const frames = dance.frames;
@@ -945,7 +976,7 @@ export function cleanLearned(dance: LearnedDance): LearnedDance {
     turns.push(value);
     previous = value;
   }
-  const half = Math.floor((Math.round(CLEAN_WINDOW_SEC * dance.fps) | 1) / 2);
+  const half = Math.max(1, Math.floor((Math.round(CLEAN_WINDOW_SEC * dance.fps) | 1) / 2));
   const out = frames.map((pose, i) => {
     if (!pose) return null;
     const next = {} as Record<Dof, number>;
@@ -1057,6 +1088,8 @@ export interface StoredLearnedDance {
   sourceVideoId: string;
   dofs: readonly string[];
   frames: Array<number[] | null>;
+  /** D-151: how the head was read. Absent: the nose was taken for the middle of the head (levelHead). */
+  head?: 'face';
   quality?: LearnedQuality;
   /** D-123: the details, one list per frame (see LearnedDance). */
   seen?: Array<number[] | null>;
@@ -1072,6 +1105,7 @@ export function encodeLearned(dance: LearnedDance): StoredLearnedDance {
     startSec: dance.startSec,
     sourceVideoId: dance.sourceVideoId,
     dofs: DOFS,
+    head: 'face',
     frames: dance.frames.map((pose) => (pose ? DOFS.map((dof) => pose[dof]) : null)),
     ...(dance.quality ? { quality: dance.quality } : {}),
     ...(dance.seen ? { seen: dance.seen } : {}),
@@ -1098,6 +1132,7 @@ export function readLearnedQuality(raw: unknown): LearnedQuality | undefined {
   const second = number(q.second, 1);
   const face = number(q.face, 1);
   const checks = readScanChecks(q.checks);
+  const reader = number(q.reader, 1000);
   return {
     jitter,
     switchesPerMin,
@@ -1110,6 +1145,31 @@ export function readLearnedQuality(raw: unknown): LearnedQuality | undefined {
     ...(second === null ? {} : { second }),
     ...(face === null ? {} : { face }),
     ...(checks ? { checks } : {}),
+    ...(reader === null ? {} : { reader }),
+  };
+}
+
+/**
+ * D-151 — a pose learned while the nose was taken for the middle of the head, which made everyone
+ * look down by some 45°: what the picture showed is worked back and read again with the nose in
+ * its place. Where the head was turned was never read (the ears were not looked at), so a nose
+ * beside the neck is shared between a turn and a tilt. Only a new scan reads the head itself.
+ */
+export function levelHead(pose: Pose): Pose {
+  const { frames } = solvePose(pose);
+  const degrees = 180 / Math.PI;
+  const unit = (value: number) => Math.max(-1, Math.min(1, value));
+  const [, up, forward] = FACE.nose;
+  const reach = Math.hypot(up, forward);
+  // How high the point taken for the middle of the head stood above the neck gives the nod.
+  const down = Math.acos(unit((DEFAULT_PROPORTIONS.head * frames.head[4]) / reach)) - Math.atan2(forward, up);
+  // How far beside the neck it was, seen from the chest.
+  const beside = DEFAULT_PROPORTIONS.head * (frames.chest[0] * frames.head[1] + frames.chest[3] * frames.head[4] + frames.chest[6] * frames.head[7]);
+  return {
+    ...pose,
+    headNod: clampDof('headNod', down * degrees - pose.bend),
+    headTurn: clampDof('headTurn', Math.asin(unit(beside / 2 / forward)) * degrees),
+    headTilt: clampDof('headTilt', Math.asin(unit(beside / 2 / up)) * degrees),
   };
 }
 
@@ -1141,7 +1201,7 @@ export function decodeLearned(raw: unknown): LearnedDance | null {
       if (typeof value !== 'number' || !Number.isFinite(value)) return null;
       pose[names[i]!] = clampDof(names[i]!, value);
     }
-    frames.push(pose);
+    frames.push(r.head === 'face' ? pose : levelHead(pose));
   }
   const quality = readLearnedQuality(r.quality);
   // D-123: a detail track that is not well formed is left out (the moves still read).
@@ -1163,39 +1223,14 @@ export function decodeLearned(raw: unknown): LearnedDance | null {
   };
 }
 
-// ---- Playing it back at three difficulties ----------------------------------------------------
-
-const ARM_AND_UPPER: ReadonlySet<Dof> = new Set<Dof>([
-  'armRaiseL', 'armSwingL', 'armTwistL', 'elbowL',
-  'armRaiseR', 'armSwingR', 'armTwistR', 'elbowR',
-  'wristBendL', 'wristSideL', 'wristBendR', 'wristSideR',
-  'lean', 'bend', 'twist', 'headTurn', 'headNod', 'headTilt', 'hipSway',
-]);
-const LEG_DOFS: ReadonlySet<Dof> = new Set<Dof>(['legLiftL', 'legSpreadL', 'kneeL', 'legLiftR', 'legSpreadR', 'kneeR', 'footTurnL', 'footPointL', 'footTurnR', 'footPointR']);
-
-/** Moving average over a window of frames (seconds), skipping frames where nobody was seen. */
-function smoothAt(dance: LearnedDance, index: number, dof: Dof, windowSec: number): number | null {
-  const half = Math.round((windowSec * dance.fps) / 2);
-  let sum = 0;
-  let n = 0;
-  for (let k = Math.max(0, index - half); k <= Math.min(dance.frames.length - 1, index + half); k += 1) {
-    const pose = dance.frames[k];
-    if (!pose) continue;
-    sum += pose[dof];
-    n += 1;
-  }
-  return n ? sum / n : null;
-}
+// ---- Playing it back ----------------------------------------------------------------------------
 
 /**
- * The coach's pose at a time of the video, for a difficulty (work order §14.2, D-052: the
- * difficulties differ in what moves, not in speed). Hard: the learned moves as they are. Medium:
- * the same, with the legs and the travel across the stage toned down and the motion a little
- * smoothed. Easy: the arms and the upper body of the original, the legs standing in the dance
- * stance, no turning or travelling. Null before the first and after the last learned frame, and
- * where nobody was seen.
+ * The coach's pose at a time of the video: the learned moves as they are (D-151: the easier
+ * versions, which left out the legs and the turns, are gone). Null before the first and after the
+ * last learned frame, and where nobody was seen.
  */
-export function learnedPose(dance: LearnedDance, videoSec: number, difficulty: Difficulty): Pose | null {
+export function learnedPose(dance: LearnedDance, videoSec: number): Pose | null {
   const at = (videoSec - dance.startSec) * dance.fps;
   if (!(at >= 0) || at > dance.frames.length - 1) return null;
   const i = Math.floor(at);
@@ -1204,25 +1239,8 @@ export function learnedPose(dance: LearnedDance, videoSec: number, difficulty: D
   const b = dance.frames[Math.min(dance.frames.length - 1, i + 1)] ?? a;
   if (!a || !b) return null;
   const pose = {} as Record<Dof, number>;
-  for (const dof of DOFS) {
-    const exact = a[dof] + (b[dof] - a[dof]) * t;
-    if (difficulty === 'hard') {
-      pose[dof] = exact;
-      continue;
-    }
-    if (difficulty === 'medium') {
-      const smooth = smoothAt(dance, i, dof, 0.3) ?? exact;
-      if (LEG_DOFS.has(dof)) pose[dof] = STANCE[dof] + (smooth - STANCE[dof]) * 0.5;
-      else if (dof === 'rootX') pose[dof] = smooth * 0.5;
-      else if (dof === 'rootY' || dof === 'rootZ') pose[dof] = 0;
-      else pose[dof] = smooth;
-      continue;
-    }
-    // Easy.
-    if (ARM_AND_UPPER.has(dof)) pose[dof] = smoothAt(dance, i, dof, 0.5) ?? exact;
-    else pose[dof] = STANCE[dof];
-  }
-  for (const dof of DOFS) pose[dof] = Math.min(DOF_LIMITS[dof][1], Math.max(DOF_LIMITS[dof][0], pose[dof]));
+  // From 179° to -179° is a step of 2°, not once round.
+  for (const dof of DOFS) pose[dof] = dof === 'turn' ? wrapAngle(a.turn + wrapAngle(b.turn - a.turn) * t) : clampDof(dof, a[dof] + (b[dof] - a[dof]) * t);
   return pose;
 }
 

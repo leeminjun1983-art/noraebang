@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PUBLISH_SCORE, cleanLearned, decodeLearned, doubtfulTimes, encodeLearned, findAdvice, findAgreement, oneDancer, reviewDance, type FeetSeen, type LearnedDance, type Pose } from '@gk/dance-coach';
+import { PUBLISH_SCORE, decodeLearned, doubtfulTimes, encodeLearned, findAdvice, findAgreement, learnedOutdated, oneDancer, reviewDance, type FeetSeen, type LearnedDance, type Pose } from '@gk/dance-coach';
 import { isAppError } from '@gk/shared-types';
 import { Badge, Button, Notice, cn } from '@gk/ui';
 import { ConfirmButton } from '@/components/fields';
@@ -48,7 +48,7 @@ const fetchLearned = async (danceVideoId: string): Promise<LearnedDance | null> 
   const answer = (await fetch(`${API_BASE}/api/dance/learned?videoId=${encodeURIComponent(danceVideoId)}`, { cache: 'no-store' })).json() as Promise<unknown>;
   const dance = decodeLearned(await answer);
   // The answer falls back to a linked dance: only this video's own moves are looked at.
-  return dance && dance.sourceVideoId === danceVideoId ? cleanLearned(dance) : null;
+  return dance && dance.sourceVideoId === danceVideoId ? dance : null;
 };
 
 const failure = (tx: Tx, error: unknown): Message => ({ tone: 'danger', text: tx(`하지 못했습니다. 잠시 뒤 다시 해 주세요. (${isAppError(error) ? error.message : String(error)})`, `It did not work. Try again in a while. (${isAppError(error) ? error.message : String(error)})`) });
@@ -171,7 +171,9 @@ export function DanceMotionSection() {
       return { kept: false, text: tx(...(FAILED[reason] ?? FAILED.no_dancer!)) };
     }
     const score = outcomeScore(outcome) ?? 0;
-    if (target.score !== null && score < target.score) return { kept: false, text: tx(`다시 읽은 것(${score}점)이 전보다 나빠서 전에 읽은 것(${target.score}점)을 그대로 두었습니다.`, `This reading (${score}) is worse than the one before (${target.score}), which was kept.`) };
+    // D-151: moves read the earlier way give way to any reading good enough for visitors, also one scoring a little less.
+    const needed = target.score !== null && learnedOutdated(target.learned?.quality) ? Math.min(target.score, PUBLISH_SCORE) : target.score;
+    if (needed !== null && score < needed) return { kept: false, text: tx(`다시 읽은 것(${score}점)이 전보다 나빠서 전에 읽은 것(${target.score}점)을 그대로 두었습니다.`, `This reading (${score}) is worse than the one before (${target.score}), which was kept.`) };
     const saved = await adminApi<{ upgrade?: LearnedUpgradeView }>(`/dance/learned/${find.danceVideoId}`, { method: 'PUT', body: { document: encodeLearned(read), title: find.title, songVideoIds: [song.songVideoId] } });
     return { kept: true, text: saved.upgrade?.status === 'merged' ? tx('같은 노래의 다른 영상과 동작이 같아 하나로 합쳤습니다.', 'The same moves as another video of the song: merged with it.') : tx(`읽기 품질 ${score}점입니다. 재생해 보고 O나 X를 눌러 주세요.`, `Reading quality ${score}. Play it and press O or X.`) };
   };
@@ -364,6 +366,16 @@ export function DanceMotionSection() {
                   ) : null}
                   <ConfirmButton key={item.key} label={tx('목록에서 빼기', 'Take off the list')} confirmLabel={item.learned ? tx('정말 빼기 (읽은 동작 지움)', 'Really (deletes the moves)') : tx('정말 빼기', 'Really')} onConfirm={() => void sendBack(item)} disabled={locked} testId="motion-back" />
                 </div>
+                {item.learned && item.state !== 'merged' && learnedOutdated(item.learned.quality) ? (
+                  <Notice tone="warning" testId="motion-outdated">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="min-w-60 flex-1">{tx('고개와 빠른 동작을 고치기 전에 읽은 동작입니다. 한 번 새로 읽으면 원곡에 더 가까워집니다. 다 읽을 때까지 손님에게는 지금 동작이 나옵니다.', 'Read before the head and quick moves were put right. Reading it anew brings it closer to the original; until then visitors keep the moves of now.')}</span>
+                      <Button variant="primary" size="sm" disabled={locked} onClick={() => void readAll([item])} data-testid="motion-read-anew">
+                        {tx('새로 읽기', 'Read anew')}
+                      </Button>
+                    </span>
+                  </Notice>
+                ) : null}
                 {redo ? (
                   <div className={cn(card, 'flex flex-wrap items-center gap-2 text-sm')} data-testid="motion-redo">
                     <span className="flex-1">{tx('노란 구간은 절반 속도로 천천히 다시 읽고, 전보다 나을 때만 바꿉니다. 여러 명이 추는 영상이면 "목록에서 빼기"를 눌러 주세요.', 'The yellow stretches are read again at half speed, and replaced only when better. If several people dance, take it off the list.')}</span>

@@ -16,6 +16,7 @@ import {
   timelinePose,
   type DanceSupport,
   type DanceTimeline,
+  type Difficulty,
   type LearnedDance,
   type Pose,
   type RepeatRange,
@@ -32,6 +33,9 @@ import { playingEntry, useSession } from '@/state/session';
 const POLL_MS = 200;
 /** Practice speeds offered when the video supports them (work order §14.3). */
 export const PRACTICE_SPEEDS = [0.5, 0.75, 1, 1.25] as const;
+
+/** D-151: no difficulty to choose: hand-made and practice moves are danced in full too. */
+const FULL_DANCE: Difficulty = 'hard';
 
 export interface DanceLive {
   playing: boolean;
@@ -96,7 +100,6 @@ export function useDanceSession(active: boolean): DanceSession {
   const loadedFor = useDance((state) => state.videoId);
   const savedTempo = useDance((state) => (videoId ? (state.tempos[videoId] ?? null) : null));
   const repeat = useDance((state) => state.repeat);
-  const difficulty = usePrefs((state) => state.prefs.dance.difficulty);
   const speed = usePrefs((state) => state.prefs.dance.speed);
   const defaultBpm = useConfig((state) => state.config.dance.defaultBpm);
   const clock = useRef(new PlaybackClock()).current;
@@ -122,14 +125,14 @@ export function useDanceSession(active: boolean): DanceSession {
   const shiftSec = Math.round((ownShiftSec + (learned ? (info.learnedOffsetSec ?? 0) : 0)) * 100) / 100;
   const timeline = useMemo<DanceTimeline | null>(() => {
     if (!videoId || support === 'none' || learned) return null;
-    return choreography ? choreographyTimeline(choreography, difficulty) : practiceTimeline(difficulty);
-  }, [videoId, support, choreography, difficulty, learned]);
+    return choreography ? choreographyTimeline(choreography, FULL_DANCE) : practiceTimeline(FULL_DANCE);
+  }, [videoId, support, choreography, learned]);
   const tempo = useMemo<Tempo>(
     () => (choreography ? { bpm: choreography.bpm, firstBeatSec: choreography.firstBeatSec } : (savedTempo ?? { bpm: defaultBpm, firstBeatSec: 0 })),
     [choreography, savedTempo, defaultBpm],
   );
 
-  // What is counted as practised belongs to one song at one difficulty.
+  // What is counted as practised belongs to one song.
   useEffect(() => {
     if (timeline && videoId) useDance.getState().trackProgress(`${videoId}:${timeline.source}:${timeline.difficulty}`, timeline);
   }, [timeline, videoId]);
@@ -138,8 +141,8 @@ export function useDanceSession(active: boolean): DanceSession {
   timelineRef.current = timeline;
   const tempoRef = useRef(tempo);
   tempoRef.current = tempo;
-  const learnedRef = useRef({ learned, shiftSec, difficulty });
-  learnedRef.current = { learned, shiftSec, difficulty };
+  const learnedRef = useRef({ learned, shiftSec });
+  learnedRef.current = { learned, shiftSec };
 
   // The stretch of the video that is repeated: fixed when the repeat is switched on.
   const range = useRef<RepeatRange | null>(null);
@@ -240,7 +243,7 @@ export function useDanceSession(active: boolean): DanceSession {
         const own = learnedRef.current;
         if (own.learned) {
           const sec = clock.now(performance.now()) + own.shiftSec;
-          return { pose: learnedPose(own.learned, sec, own.difficulty) ?? STANCE, stamp: sec };
+          return { pose: learnedPose(own.learned, sec) ?? STANCE, stamp: sec };
         }
         const line = timelineRef.current;
         if (!line) return { pose: STANCE, stamp: -1 };
@@ -250,7 +253,7 @@ export function useDanceSession(active: boolean): DanceSession {
       beatsPerSecond: () => (tempoRef.current.bpm / 60) * clock.speed,
       poseAt: (cue) => {
         const own = learnedRef.current;
-        if (own.learned) return learnedPose(own.learned, cue, own.difficulty) ?? STANCE;
+        if (own.learned) return learnedPose(own.learned, cue) ?? STANCE;
         const line = timelineRef.current;
         return line ? timelinePose(line, cue) : STANCE;
       },

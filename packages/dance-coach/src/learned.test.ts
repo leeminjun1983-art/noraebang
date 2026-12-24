@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { DOFS, STANCE, solvePose, type Pose } from './rig';
+import { DOFS, FACE, STANCE, solvePose, type Pose } from './rig';
 import { LM, landmarksFromRig, type Landmark } from './scoring';
-import { CentreTracker, DanceRecorder, agreeingDancers, LEARNED_FPS, cleanLearned, decodeLearned, dancersOf, encodeLearned, feetSeen, fitPose, heelOf, jitterOf, learnedCoverage, learnedPose, learnedQualityOk, type LearnedDance } from './learned';
+import { CentreTracker, DanceRecorder, agreeingDancers, LEARNED_FPS, cleanLearned, decodeLearned, dancersOf, encodeLearned, feetSeen, fitPose, heelOf, jitterOf, learnedCoverage, learnedPose, learnedQualityOk, levelHead, learnedOutdated, LEARNED_READER, type LearnedDance } from './learned';
 import { getMove } from './moves';
+import { combineReadings, mergeLearned } from './compare';
 import { CUT_SHARE, CUT_THRESHOLD, CutDetector, contentChange, hsvOf, oneEuroBoth } from './scene';
 import { trackPose, buildTrack } from './motion';
 
@@ -217,22 +218,20 @@ describe('M12 learning choreography from a dance video [F-M12-15]', () => {
     expect(wild.frames[0]!.elbowL).toBe(150);
   });
 
-  it('three difficulties from the same learned moves: easy keeps the arms and stands still, hard is the original', () => {
+  it('is danced as it was learned, legs and turns included; the shortest way round from one frame to the next [F-M12-02]', () => {
     const recorder = new DanceRecorder();
-    for (let i = 0; i < 20; i += 1) recorder.add(i / 10, [pointsOf({ ...STANCE, armRaiseL: 150, kneeL: 60, legLiftL: 40 })], ASPECT);
+    for (let i = 0; i < 20; i += 1) recorder.add(i / 10, [pointsOf({ ...STANCE, armRaiseL: 150, kneeL: 60, legLiftL: 40, turn: 30 })], ASPECT);
     const dance = recorder.finish('abcdefghijk')!;
-    const hard = learnedPose(dance, 1, 'hard')!;
-    const medium = learnedPose(dance, 1, 'medium')!;
-    const easy = learnedPose(dance, 1, 'easy')!;
-    expect(hard.armRaiseL).toBeGreaterThan(130);
-    expect(easy.armRaiseL).toBeGreaterThan(130);
-    expect(Math.abs(hard.kneeL - 60)).toBeLessThan(15);
-    expect(easy.kneeL).toBe(STANCE.kneeL);
-    expect(easy.legLiftL).toBe(STANCE.legLiftL);
-    expect(medium.kneeL).toBeGreaterThan(easy.kneeL);
-    expect(medium.kneeL).toBeLessThan(hard.kneeL);
+    const pose = learnedPose(dance, 1)!;
+    for (const dof of DOFS) expect(pose[dof], dof).toBeCloseTo(dance.frames[30]![dof], 5);
+    expect(pose.armRaiseL).toBeGreaterThan(130);
+    expect(Math.abs(pose.kneeL - 60)).toBeLessThan(15);
+    expect(Math.abs(pose.turn - 30)).toBeLessThan(15);
     // Outside the learned part: nothing to show.
-    expect(learnedPose(dance, 10, 'hard')).toBeNull();
+    expect(learnedPose(dance, 10)).toBeNull();
+    // Between 179° and -179° the coach does not spin round.
+    const back = { ...dance, frames: [{ ...STANCE, turn: 179 }, { ...STANCE, turn: -179 }] };
+    expect(Math.abs(learnedPose(back, dance.startSec + 0.5 / LEARNED_FPS)!.turn)).toBeGreaterThan(178);
   });
 });
 
@@ -266,7 +265,6 @@ describe('M12 learning steadily from a real video (D-105) [F-M12-18]', () => {
     const frames: Pose[] = Array.from({ length: 30 }, (_, i) => ({ ...STANCE, armRaiseL: i >= 15 && i < 22 ? 150 : 20 }));
     frames[5] = { ...frames[5]!, armRaiseL: 170 };
     frames[9] = { ...frames[9]!, kneeL: 120 };
-    frames[10] = { ...frames[10]!, kneeL: 120 };
     const clean = cleanLearned(dance(frames)).frames as Pose[];
     expect(clean[5]!.armRaiseL).toBe(20);
     expect(clean[9]!.kneeL).toBe(STANCE.kneeL);
@@ -474,5 +472,93 @@ describe('camera cuts in the picture (D-109) [F-M12-21]', () => {
     // Nearly grey pixels have an unsteady hue: it counts for little (hue 60 against 120 here).
     const tint = (kind: number) => picture(() => (kind === 0 ? [120, 121, 120] : [120, 120, 121]));
     expect(contentChange(hsvOf(tint(0)), hsvOf(tint(1)), 64).average).toBeLessThan(2);
+  });
+});
+
+describe('the head and quick moves as in the video (D-151) [F-M12-49]', () => {
+  /** How far a pose looks down (+) or up (-), in degrees. */
+  const lookingDown = (pose: Pose): number => (Math.asin(solvePose(pose).frames.head[7]) * 180) / Math.PI;
+  // Nose, ears, shoulders and hips of people in photographs as the estimator (pose_landmarker_heavy)
+  // read them, [x, y, z] in a square picture. Made from people, not from the coach's own body: a
+  // picture drawn from the rig cannot show that the rig puts something in the wrong place.
+  const PEOPLE = [
+    { who: 'a footballer facing the camera', points: { nose: [0.603, 0.092, -0.434], earL: [0.641, 0.089, -0.214], earR: [0.577, 0.089, -0.2], shoulderL: [0.696, 0.188, -0.144], shoulderR: [0.536, 0.193, -0.088], hipL: [0.683, 0.435, -0.004], hipR: [0.584, 0.435, 0.003] } },
+    { who: 'a tennis player', points: { nose: [0.416, 0.198, -0.848], earL: [0.549, 0.205, -0.541], earR: [0.439, 0.178, -0.362], shoulderL: [0.704, 0.439, -0.294], shoulderR: [0.345, 0.431, -0.109], hipL: [0.608, 0.987, 0.004], hipR: [0.386, 0.975, -0.005] } },
+    { who: 'a boy eating', points: { nose: [0.52, 0.249, -0.756], earL: [0.61, 0.234, -0.144], earR: [0.39, 0.204, -0.339], shoulderL: [0.64, 0.508, 0.179], shoulderR: [0.218, 0.475, -0.195], hipL: [0.56, 1.062, 0.135], hipR: [0.291, 1.095, -0.135] } },
+    { who: 'a boy on a ramp', points: { nose: [0.577, 0.365, -0.402], earL: [0.605, 0.35, -0.291], earR: [0.569, 0.358, -0.223], shoulderL: [0.652, 0.409, -0.199], shoulderR: [0.564, 0.408, -0.098], hipL: [0.632, 0.569, -0.025], hipR: [0.583, 0.567, 0.025] } },
+    { who: 'a woman from the side', points: { nose: [0.491, 0.345, 0.094], earL: [0.462, 0.336, 0.12], earR: [0.464, 0.338, -0.039], shoulderL: [0.392, 0.392, 0.19], shoulderR: [0.481, 0.407, -0.15], hipL: [0.333, 0.567, 0.099], hipR: [0.388, 0.585, -0.099] } },
+  ] as const;
+  const read = (person: (typeof PEOPLE)[number]['points']): Landmark[] => {
+    const points: Landmark[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 0 }));
+    for (const [name, [x, y, z]] of Object.entries(person)) points[LM[name as keyof typeof LM]] = { x, y, z, visibility: 0.99 };
+    return points;
+  };
+
+  it('people looking ahead are read as looking ahead, not at the floor', () => {
+    for (const { who, points } of PEOPLE) {
+      let pose: Pose | undefined;
+      for (let i = 0; i < 5; i += 1) pose = fitPose(read(points), { start: pose, aspect: 1, continuous: true })!;
+      // Before D-151 each of them was 37 to 53 degrees off, nearly all of them looking down.
+      expect(Math.abs(lookingDown(pose!)), who).toBeLessThan(12);
+    }
+  });
+
+  it('a nod, a look to the side and a tilt of the head are read', () => {
+    const errors: string[] = [];
+    let worst = 0;
+    for (const [dof, value] of [['headNod', 30], ['headNod', -20], ['headTurn', 45], ['headTurn', -45], ['headTilt', 20], ['headTilt', -20]] as const) {
+      const fitted = fitPose(pointsOf({ ...STANCE, [dof]: value }), { aspect: ASPECT })!;
+      // Where the face points and how the head tilts; the neck and the body may share a turn.
+      const now: readonly number[] = solvePose(fitted).frames.head;
+      const truth: readonly number[] = solvePose({ ...STANCE, [dof]: value }).frames.head;
+      for (const column of [1, 2]) {
+        const cos = [0, 3, 6].reduce((sum, row) => sum + now[row + column]! * truth[row + column]!, 0);
+        errors.push(`${dof} ${value} axis ${column}: ${Math.round((Math.acos(Math.min(1, cos)) * 180) / Math.PI)}`);
+        worst = Math.max(worst, (Math.acos(Math.min(1, cos)) * 180) / Math.PI);
+      }
+    }
+    expect(worst, errors.join(', ')).toBeLessThan(15);
+  });
+
+  it('what was learned while the nose was taken for the middle of the head is set level when it is read, once', () => {
+    // Someone looking ahead, as stored before: the nose in front of the neck read as a head bent forward.
+    const old: Pose = { ...STANCE, bend: 17, headNod: 30 };
+    expect(lookingDown(old)).toBeGreaterThan(40);
+    expect(Math.abs(lookingDown(levelHead(old)))).toBeLessThan(8);
+    const stored = encodeLearned({ version: 1, fps: LEARNED_FPS, startSec: 0, sourceVideoId: 'abcdefghijk', frames: [old, old] });
+    const { head, ...before } = stored;
+    expect(head).toBe('face');
+    const level = decodeLearned(before)!;
+    expect(Math.abs(lookingDown(level.frames[0]!))).toBeLessThan(8);
+    expect(level.frames[0]).toMatchObject({ armRaiseL: old.armRaiseL, kneeL: old.kneeL, bend: old.bend });
+    // Stored again it is left alone.
+    expect(decodeLearned(encodeLearned(level))!.frames[0]!.headNod).toBeCloseTo(level.frames[0]!.headNod, 5);
+    expect(FACE.nose[2]).toBeGreaterThan(0);
+  });
+
+  it('a dance read the earlier way is known, and is not averaged into one read the way of now', () => {
+    const recorder = new DanceRecorder();
+    for (let i = 0; i < 90; i += 1) recorder.add(i / LEARNED_FPS, [pointsOf({ ...STANCE, armRaiseL: 70 - 50 * Math.cos(i / 10) })], ASPECT);
+    const now = decodeLearned(encodeLearned(recorder.finish('abcdefghijk')!))!;
+    expect(learnedOutdated(now.quality)).toBe(false);
+    const { reader, ...quality } = now.quality!;
+    expect(reader).toBe(LEARNED_READER);
+    const earlier: LearnedDance = { ...now, quality };
+    expect(learnedOutdated(earlier.quality)).toBe(true);
+    expect(mergeLearned(now, now)).not.toBeNull();
+    expect(mergeLearned(now, earlier)).toBeNull();
+    expect(learnedOutdated(combineReadings([now, now])!.dance.quality)).toBe(false);
+  });
+
+  it('an arm waving twice a second still waves after the scan', () => {
+    const range = (period: number): number => {
+      const recorder = new DanceRecorder();
+      for (let i = 0; i < 120; i += 1) recorder.add(i / LEARNED_FPS, [pointsOf({ ...STANCE, armRaiseL: 70 - 50 * Math.cos((2 * Math.PI * i) / LEARNED_FPS / period), elbowL: 5 })], ASPECT);
+      const values = recorder.finish('abcdefghijk')!.frames.slice(30, 90).map((pose) => pose!.armRaiseL);
+      return Math.max(...values) - Math.min(...values);
+    };
+    // Of 100 degrees. Before D-151: 58 and 0.
+    expect(range(1)).toBeGreaterThan(85);
+    expect(range(0.5)).toBeGreaterThan(60);
   });
 });

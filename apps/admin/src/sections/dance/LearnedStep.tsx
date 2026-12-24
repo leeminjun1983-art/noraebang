@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { PUBLISH_SCORE, cleanLearned, decodeLearned, scoreOf, type LearnedDance } from '@gk/dance-coach';
+import { PUBLISH_SCORE, decodeLearned, scoreOf, type LearnedDance } from '@gk/dance-coach';
 import { isAppError, parseYouTubeVideoId } from '@gk/shared-types';
 import { Badge, Button, Notice } from '@gk/ui';
 import { ConfirmButton } from '@/components/fields';
@@ -78,7 +78,7 @@ export function LearnedStep({
       .then((response) => response.json())
       .then((body: unknown) => {
         const decoded = decodeLearned(body);
-        if (live && decoded) setDance(cleanLearned(decoded));
+        if (live && decoded) setDance(decoded);
       })
       .catch(() => undefined);
     return () => {

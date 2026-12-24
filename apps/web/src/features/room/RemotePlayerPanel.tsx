@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { QueueEntry } from '@gk/queue';
-import { ROOM_DANCE_DIFFICULTIES, ROOM_LYRICS_MODES, type RoomDanceDifficulty, type RoomDisplay, type RoomLyricsMode } from '@gk/rooms';
+import { ROOM_LYRICS_MODES, type RoomDisplay, type RoomLyricsMode } from '@gk/rooms';
 import { TARGET_SCRIPTS, formatDuration, isTargetScript } from '@gk/shared-types';
 import { Button, Dialog, EmptyState, Notice, Panel, Segmented, SelectField, Switch } from '@gk/ui';
 import { useT } from '@/i18n/I18nProvider';
@@ -51,7 +51,7 @@ function RemoteProgress({ entry }: { entry: QueueEntry }) {
 /**
  * How the screen of the room shows the songs (work order §9.1 "가사 모드 변경", "스킨 변경"):
  * lyrics mode, the script of the pronunciation lyrics, the skin, and Dance Coach with its
- * difficulty and character (§14, §15). The phone keeps its own
+ * character (§15). The phone keeps its own
  * settings for its own lyrics view.
  */
 function ScreenSettingsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -108,28 +108,16 @@ function ScreenSettingsDialog({ open, onClose }: { open: boolean; onClose: () =>
               <div className="flex flex-col gap-3 border-t border-line pt-4" data-testid="screen-dance-section">
                 <Switch checked={display.dance} label={t('remote.screenDance')} testId="screen-dance" onChange={(dance) => change({ dance })} />
                 {display.dance ? (
-                  <>
-                    <div className="flex flex-col gap-1.5">
-                      <span className="text-sm font-medium text-muted">{t('dance.difficulty')}</span>
-                      <Segmented<RoomDanceDifficulty>
-                        label={t('dance.difficulty')}
-                        value={display.danceDifficulty}
-                        options={ROOM_DANCE_DIFFICULTIES.map((value) => ({ value, label: t.raw(`dance.difficulty.${value}`) }))}
-                        testId="screen-dance-difficulty"
-                        onChange={(danceDifficulty) => change({ danceDifficulty })}
-                      />
-                    </div>
-                    <SelectField
-                      label={t('remote.screenDanceCharacter')}
-                      value={display.danceCharacter ?? ''}
-                      data-testid="screen-dance-character"
-                      options={[
-                        { value: '', label: t('remote.screenDanceCharacterDefault') },
-                        ...characters.map((id) => ({ value: id, label: t.raw(`dance.character.${id}`, undefined, id) })),
-                      ]}
-                      onChange={(event) => change({ danceCharacter: event.target.value || null })}
-                    />
-                  </>
+                  <SelectField
+                    label={t('remote.screenDanceCharacter')}
+                    value={display.danceCharacter ?? ''}
+                    data-testid="screen-dance-character"
+                    options={[
+                      { value: '', label: t('remote.screenDanceCharacterDefault') },
+                      ...characters.map((id) => ({ value: id, label: t.raw(`dance.character.${id}`, undefined, id) })),
+                    ]}
+                    onChange={(event) => change({ danceCharacter: event.target.value || null })}
+                  />
                 ) : null}
               </div>
             ) : null}

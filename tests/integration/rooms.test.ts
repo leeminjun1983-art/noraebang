@@ -433,7 +433,7 @@ describe('M07 remote control of the screen [F-M07-02]', () => {
     expect(skipped.ok && shown.ok).toBe(true);
     const state = await tv.untilRev(shown.ok ? shown.rev : 0);
     expect(state.queue.current?.video.videoId).toBe(song(2).videoId);
-    expect(state.display).toEqual({ lyricsMode: 'pronunciation', lyricsTarget: 'hangul', skin: 'neon-night', dance: false, danceDifficulty: 'easy', danceCharacter: null });
+    expect(state.display).toEqual({ lyricsMode: 'pronunciation', lyricsTarget: 'hangul', skin: 'neon-night', dance: false, danceCharacter: null });
   });
 });
 

@@ -362,6 +362,19 @@ export function solvePose(pose: Pose, p: Proportions = DEFAULT_PROPORTIONS): Rig
   };
 }
 
+/**
+ * D-151 — where the tip of the nose and the ears are on the rig's head, measured from the joint of
+ * the neck in the frame of the head (up, forward, to the side; an average adult face at the rig's
+ * torso length). An estimator reports the nose and the ears, never the middle of the skull: the
+ * nose read as the rig's `head` joint made a person looking straight ahead a coach looking down.
+ */
+export const FACE = Object.freeze({ nose: [0, 0.055, 0.07] as Vec3, ear: [0.044, 0.067, 0.005] as Vec3 });
+
+export function facePoints(state: RigState): { nose: Vec3; earL: Vec3; earR: Vec3 } {
+  const on = (point: Vec3): Vec3 => add(state.joints.neck, apply(state.frames.head, point));
+  return { nose: on(FACE.nose), earL: on(FACE.ear), earR: on(mirrorVec(FACE.ear)) };
+}
+
 const SIDE_JOINTS: ReadonlyArray<readonly [Joint, Joint]> = [
   ['shoulderL', 'shoulderR'],
   ['elbowL', 'elbowR'],

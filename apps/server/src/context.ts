@@ -48,7 +48,7 @@ export interface ServerContext {
   lyrics: LyricsService;
   pronunciation: PronunciationService;
   rooms: RoomService;
-  /** What the dance coach offers for a video; choreography the operator wrote (kept for difficulty levels); videos switched off. */
+  /** What the dance coach offers for a video; choreography the operator wrote (kept apart from the learned dances); videos switched off. */
   dance: DanceService;
   /** Choreography learned from dance videos and its links to noraebang videos (D-100 – D-111). */
   learned: LearnedLibrary;
