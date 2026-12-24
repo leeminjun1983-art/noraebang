@@ -235,7 +235,7 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 ### M19 배포·버전 — F-M19-01~06
 - `GET /api/health`, `GET /api/version`(버전·코드 버전·빌드 시각·소스 지문). 운영 환경에서 필수 설정이 없으면 시작하지 않습니다. DB 구조 변경은 시작할 때 자동 적용합니다.
 - 컨테이너: `Dockerfile`(빌드 단계 → 서버 실행에 필요한 것만 담은 실행 단계, 일반 사용자 권한, 상태 점검, `/app/data` 볼륨), `docker-compose.yml`(앱 + PostgreSQL). 저장소의 폴더 구조를 이미지 안에서도 유지해 서버가 화면 파일과 검수 보고서를 같은 상대 경로에서 찾습니다. 소스 지문은 git 없이 계산하므로 이미지 안에서도 같은 값이 나옵니다.
-- 자동 검사: `.github/workflows/ci.yml`(푸시마다, 배포 조건) — 빠른 검수(`pnpm qa --quick`) → 배포 차단 검사(`pnpm qa:gate`) → 이미지 빌드·실행 확인. `.github/workflows/full-qa.yml`(매일·수동) — 전체 검수(`pnpm qa`) → `pnpm qa:gate`(D-098). `tests/unit/deploy-config.test.ts`가 이 파일들이 저장소와 어긋나지 않는지(Node·pnpm 버전, 비밀값 미포함, 지문 대상 파일 누락 없음, DB 비밀번호 기본값 없음) 검사합니다.
+- 자동 검사: `.github/workflows/ci.yml`(푸시마다, 배포 조건) — 빠른 검수(`pnpm qa --quick`) → 배포 차단 검사(`pnpm qa:gate`) → 이미지 빌드·실행 확인. `.github/workflows/full-qa.yml`(매주·수동) — 전체 검수(`pnpm qa`) → `pnpm qa:gate`(D-098, D-150). `tests/unit/deploy-config.test.ts`가 이 파일들이 저장소와 어긋나지 않는지(Node·pnpm 버전, 비밀값 미포함, 지문 대상 파일 누락 없음, DB 비밀번호 기본값 없음) 검사합니다.
 
 ## 6. 서버
 

@@ -1,13 +1,13 @@
 # The full QA: every browser scenario and screen check, as `pnpm qa`, then the deploy gate (D-098).
-# It runs once a day and when started by hand ("Run workflow" on the Actions page). It does not run on
+# It runs once a week (D-150) and when started by hand ("Run workflow" on the Actions page). It does not run on
 # pushes, so it never holds up a deploy; a failure shows on the Actions page and in the kept report.
 # What blocks a deploy is ci.yml (the quick QA and the container check).
 name: Full QA
 
 on:
   schedule:
-    # Every day at 18:00 UTC (03:00 in Korea).
-    - cron: "0 18 * * *"
+    # Every Sunday at 18:00 UTC (Monday 03:00 in Korea).
+    - cron: "0 18 * * 0"
   workflow_dispatch:
 
 permissions:

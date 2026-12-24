@@ -48,7 +48,7 @@ export interface EvaluateInput {
   /**
    * `quick`: the pre-deploy run of CI with a few core browser scenarios (D-098). Every test that
    * ran must pass as always; features whose tests were not part of the run are only warned about,
-   * since the full run (daily and on demand) covers them.
+   * since the full run (weekly and on demand, D-150) covers them.
    */
   scope?: QaScope;
 }
@@ -228,7 +228,7 @@ export function evaluateGate(input: GateInput): GateResult {
   if (external > 0) warnings.push(`외부 서비스·계약이 필요한 항목 ${external}개 / ${external} item(s) need an external service or contract`);
   const device = input.items.filter((item) => item.status === 'needs_device').length;
   if (device > 0) warnings.push(`실제 기기 확인이 남은 항목 ${device}개 / ${device} item(s) still need a real-device check`);
-  if (skipped > 0) warnings.push(`빠른 검사라 테스트를 돌리지 않은 핵심·보안 항목 ${skipped}개 (매일 전체 검사에서 확인) / ${skipped} core or security item(s) not run in the quick check (covered by the daily full run)`);
+  if (skipped > 0) warnings.push(`빠른 검사라 테스트를 돌리지 않은 핵심·보안 항목 ${skipped}개 (매주 전체 검사에서 확인) / ${skipped} core or security item(s) not run in the quick check (covered by the weekly full run)`);
   if (input.unknownTags.length > 0) warnings.push(`등록되지 않은 번호가 테스트 제목에 있음 / Unknown ids in test titles: ${input.unknownTags.join(', ')}`);
 
   return { ok: blockers.length === 0, blockers, warnings };

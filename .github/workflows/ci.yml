@@ -1,7 +1,7 @@
 # Runs the quick QA (`pnpm qa --quick`: types, lint, every unit and integration test, the build and the
 # core browser scenarios) on every push and pull request, then the deploy gate. Render deploys a commit
 # only after these checks pass (render.yaml, autoDeployTrigger: checksPass). The full QA with every
-# browser scenario and screen check runs daily and on demand in full-qa.yml (D-098).
+# browser scenario and screen check runs weekly and on demand in full-qa.yml (D-098, D-150).
 # No secrets are needed: search uses the built-in sample catalog and the video player is a test double.
 name: CI
 
