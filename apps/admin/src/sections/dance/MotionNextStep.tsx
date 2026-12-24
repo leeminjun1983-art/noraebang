@@ -1,0 +1,115 @@
+'use client';
+
+import { useState, type ReactNode } from 'react';
+import { PUBLISH_SCORE, learnedOutdated } from '@gk/dance-coach';
+import { parseYouTubeVideoId } from '@gk/shared-types';
+import { Button, cn } from '@gk/ui';
+import { motionNext, motionSteps, type MotionItem, type MotionNext } from '@/lib/learn/motion';
+import { useTx } from '@/lib/tx';
+
+const STEPS: ReadonlyArray<[string, string]> = [
+  ['동작 스캔', 'Scan'],
+  ['시간 맞추기', 'Timing'],
+  ['같은 춤인지 확인', 'Same dance?'],
+  ['완료', 'Done'],
+];
+const EDGE: Record<MotionNext, string> = { scan: 'border-primary', rescan: 'border-danger', song: 'border-primary', timing: 'border-primary', finish: 'border-primary', renew: 'border-warning', none: 'border-success' };
+
+/**
+ * D-152 — above the video: what is finished, and the one thing to do now as a large button. A scan
+ * that has ended says so here, with the next step and "scan again" side by side.
+ */
+export function MotionNextStep({ item, into, failed, locked, ready, onScan, onSong, onTiming, onFinish, onUnpublish }: {
+  item: MotionItem;
+  /** The video its moves were merged into. */
+  into: string;
+  /** Why nothing came out of its scan. */
+  failed: string;
+  locked: boolean;
+  /** The moves are loaded, so that they can be looked at. */
+  ready: boolean;
+  onScan: () => void;
+  /** Its noraebang video, for one scanned without it. */
+  onSong: (songVideoId: string) => void;
+  onTiming: () => void;
+  onFinish: () => void;
+  onUnpublish: () => void;
+}) {
+  const tx = useTx();
+  const [songLink, setSongLink] = useState('');
+  const songId = parseYouTubeVideoId(songLink.trim());
+  const next = motionNext(item);
+  const steps = motionSteps(item);
+  const score = item.score ?? '-';
+  const scanned = tx(`✓ 스캔 완료 (품질 ${score}점)`, `✓ Scan done (quality ${score})`);
+  const [title, hint]: [string, ReactNode] =
+    item.state === 'merged'
+      ? [tx('✓ 모두 완료', '✓ All done'), tx(`같은 춤이라 "${into}"의 동작을 더 정확하게 하는 데 쓰였습니다.`, `The same dance: it made the moves of "${into}" surer.`)]
+      : next === 'scan'
+        ? [tx('아직 스캔하지 않았습니다', 'Not scanned yet'), tx('누르면 화면 공유 창이 뜹니다. "이 탭"을 골라 주세요.', 'A sharing window opens: pick "this tab".')]
+        : next === 'song'
+          ? [scanned, tx('어느 노래의 춤인지 아직 모릅니다. 노래방 영상 링크를 넣어 주세요.', 'Its song is not known yet: enter the link of its noraebang video.')]
+        : next === 'timing'
+          ? [scanned, tx('다음은 노래와 춤의 시작 시간을 맞출 차례입니다. 스캔이 이상하면 다시 스캔하세요.', 'Next, the dance is timed to the song. Scan again if the moves look wrong.')]
+          : next === 'finish'
+            ? [scanned, tx('같이 재생해 보고 같은 춤이면 "완료하기", 다르면 "다시 스캔"을 누르세요.', 'Play both: press "Finish" if it is the same dance, "Scan again" if not.')]
+            : next === 'renew'
+              ? [tx('완료됐지만 다시 스캔해 주세요', 'Done, but please scan again'), tx('고개와 빠른 동작을 고치기 전에 스캔했습니다. 다시 스캔하는 동안에도 손님은 지금 동작을 씁니다.', 'Scanned before the head and quick moves were put right. Visitors keep these moves meanwhile.')]
+              : next === 'none'
+                ? [tx('✓ 모두 완료', '✓ All done'), tx('손님이 이 동작으로 춤추고 점수를 받고 있습니다.', 'Visitors dance and are scored with these moves.')]
+                : item.state === 'failed'
+                  ? [tx('쓸 수 있는 동작이 나오지 않았습니다', 'The scan gave nothing usable'), failed]
+                  : [tx(`스캔은 끝났지만 품질이 부족합니다 (${score}점)`, `Scanned, but not well enough (${score})`), tx(`${PUBLISH_SCORE}점부터 쓸 수 있습니다. 다시 스캔하거나 다른 영상을 써 주세요.`, `${PUBLISH_SCORE} is needed. Scan again, or use another video.`)];
+  // Not in the way of using them: these moves were good enough before D-151 too.
+  const earlier = (next === 'song' || next === 'timing' || next === 'finish') && learnedOutdated(item.learned?.quality);
+
+  const mustScan = next === 'scan' || next === 'rescan' || next === 'renew';
+  return (
+    <section className={cn('flex flex-col gap-2 rounded-skin-md border-2 bg-surface p-3', EDGE[next])} aria-label={tx('지금 할 일', 'What to do now')} data-testid="motion-next" data-next={next} data-state={item.state}>
+      <ol className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" data-testid="motion-steps">
+        {STEPS.map((step, index) => (
+          <li key={step[1]} aria-current={steps.now === index ? 'step' : undefined} data-done={steps.done[index]} className={cn(steps.done[index] ? 'text-success' : steps.now === index ? 'font-bold text-fg' : 'text-muted')}>
+            {steps.done[index] ? '✓' : steps.now === index ? '▶' : index + 1} {tx(...step)}
+          </li>
+        ))}
+      </ol>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="min-w-60 flex-1">
+          <p className="text-lg font-bold" data-testid="motion-next-title">{title}</p>
+          <p className="text-sm text-muted">{hint}</p>
+          {earlier ? <p className="text-sm text-warning" data-testid="motion-earlier">{tx('고개와 빠른 동작을 고치기 전에 스캔한 동작입니다. 다시 스캔하면 더 정확해집니다.', 'Scanned before the head and quick moves were put right: scanning again makes it closer.')}</p> : null}
+        </div>
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+          {next === 'song' ? (
+            <form className="flex w-full flex-wrap gap-2" onSubmit={(event) => { event.preventDefault(); if (songId && songId !== item.find.danceVideoId) onSong(songId); }}>
+              <input value={songLink} onChange={(event) => setSongLink(event.target.value)} placeholder={tx('노래방 영상 링크', 'Noraebang video link')} aria-label={tx('노래방 영상 링크', 'Noraebang video link')} className="gk-focusable min-h-11 min-w-0 flex-1 rounded-skin-sm border border-line bg-canvas px-2 text-fg" data-testid="motion-song-link" />
+              <Button type="submit" size="lg" variant="primary" disabled={locked || !songId || songId === item.find.danceVideoId} data-testid="motion-song-save">
+                {tx('노래 연결', 'Link the song')}
+              </Button>
+            </form>
+          ) : null}
+          {next === 'timing' ? (
+            <Button className="flex-1 whitespace-nowrap" size="lg" variant="primary" disabled={locked} onClick={onTiming} data-testid="motion-to-timing">
+              {tx('다음: 시간 맞추기', 'Next: timing')}
+            </Button>
+          ) : null}
+          {next === 'finish' ? (
+            <Button className="flex-1 whitespace-nowrap" size="lg" variant="primary" disabled={locked || !ready} onClick={onFinish} data-testid="motion-ok">
+              {tx('완료하기 (같은 춤)', 'Finish (same dance)')}
+            </Button>
+          ) : null}
+          {item.state === 'merged' ? null : (
+            <Button className="flex-1 whitespace-nowrap" size="lg" variant={mustScan ? 'primary' : 'secondary'} disabled={locked} onClick={onScan} data-testid="motion-scan">
+              {next === 'scan' ? tx('스캔 시작', 'Start the scan') : tx('다시 스캔', 'Scan again')}
+            </Button>
+          )}
+          {item.state === 'shown' ? (
+            <Button className="flex-1 whitespace-nowrap" size="lg" variant="secondary" disabled={locked} onClick={onUnpublish} data-testid="motion-unpublish">
+              {tx('손님에게서 내리기', 'Take from visitors')}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    </section>
+  );
+}

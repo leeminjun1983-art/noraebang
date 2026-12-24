@@ -96,8 +96,12 @@ function LoginScreen({ state, onLoggedIn, onRetry }: { state: AuthState; onLogge
   );
 }
 
+/** D-154: the earlier dance screen is part of 댄스모션검수 now; its address still leads there. */
+const MOVED: Readonly<Record<string, string>> = { 'dance-learn': 'dance' };
+
 function sectionFromHash(): string {
-  const id = hashSection(window.location.hash);
+  const asked = hashSection(window.location.hash);
+  const id = MOVED[asked] ?? asked;
   return SECTIONS.some((section) => section.id === id) ? id : SECTIONS[0]!.id;
 }
 
@@ -200,7 +204,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             </nav>
           ) : null}
           <ErrorBoundary
-            key={section.keep ?? section.id}
+            key={section.id}
             fallback={(error, reset) => (
               <Notice tone="danger" title={tx('이 화면을 표시하는 중 문제가 발생했습니다', 'This screen ran into a problem')} action={<Button onClick={reset}>{tx('다시 시도', 'Try again')}</Button>}>
                 {error.message}

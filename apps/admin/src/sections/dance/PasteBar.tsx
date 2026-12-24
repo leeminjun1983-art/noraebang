@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { isAppError } from '@gk/shared-types';
 import { Button, Notice } from '@gk/ui';
 import { adminApi } from '@/lib/api';
@@ -39,25 +39,11 @@ const failure = (tx: Tx, error: unknown): string => {
   return tx(`넣지 못했어요. 잠시 뒤 다시 해 주세요. (${isAppError(error) ? error.message : String(error)})`, `Could not add it. Try again in a moment. (${isAppError(error) ? error.message : String(error)})`);
 };
 
-
 /**
- * D-122 — the one box at the top of the dance coach, there whatever is open and while a scan runs:
- * dance video links (many at once) or a channel address. What is put in is scanned at once (D-118).
+ * D-122 — the box at the top of the collected videos, there whatever step is open: dance video links
+ * (many at once) or a channel address. What is put in waits for the automatic scan (D-154).
  */
-export function PasteBar({
-  onChanged,
-  beforeAdd,
-  onAdded,
-  status,
-  controls,
-}: {
-  onChanged: () => Promise<void>;
-  /** Called on the press itself (asking to share the tab needs the operator's press). */
-  beforeAdd?: () => void;
-  onAdded?: (focus: { videos: string[]; channels: string[] }) => void;
-  status?: ReactNode;
-  controls?: ReactNode;
-}) {
+export function PasteBar({ onChanged }: { onChanged: () => Promise<void> }) {
   const tx = useTx();
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -66,7 +52,6 @@ export function PasteBar({
   const add = async () => {
     const value = text.trim();
     if (!value) return;
-    beforeAdd?.();
     setBusy(true);
     setMessage(null);
     try {
@@ -75,13 +60,11 @@ export function PasteBar({
         setMessage({ tone: 'success', text: `${tx('채널 등록', 'Channel registered')} ${added.channel.title || added.channel.channelId}: ${intakeText(tx, added.intake)}` });
         setText('');
         await onChanged();
-        onAdded?.({ videos: [], channels: [added.channel.channelId] });
       } else {
-        const { intake, videoIds } = await adminApi<{ intake: InboxIntake; videoIds?: string[] }>('/dance/inbox', { method: 'POST', body: { text: value } });
+        const { intake } = await adminApi<{ intake: InboxIntake }>('/dance/inbox', { method: 'POST', body: { text: value } });
         setMessage({ tone: intake.added > 0 ? 'success' : 'info', text: intakeText(tx, intake) });
         setText('');
         await onChanged();
-        onAdded?.({ videos: videoIds ?? [], channels: [] });
       }
     } catch (error) {
       setMessage({ tone: 'danger', text: failure(tx, error) });
@@ -119,10 +102,6 @@ export function PasteBar({
         <Button variant="primary" disabled={!text.trim() || busy} onClick={() => void add()} data-testid="inbox-links-add">
           {busy ? tx('넣는 중…', 'Adding…') : tx('넣기', 'Add')}
         </Button>
-        <div className="flex min-w-0 flex-[1_1_20rem] flex-wrap items-center justify-end gap-2">
-          {status}
-          {controls}
-        </div>
       </div>
       {message ? (
         <Notice tone={message.tone} testId="inbox-message">

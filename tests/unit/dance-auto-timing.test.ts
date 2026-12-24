@@ -1,11 +1,11 @@
 import { sectionOffset, type AudioSample, type ScanChecks } from '@gk/dance-coach';
 import { describe, expect, it } from 'vitest';
 import { hearSections, hearTiming, SongSound } from '../../apps/admin/src/lib/learn/align';
-import { motionBlock, motionItems } from '../../apps/admin/src/lib/learn/motion';
+import { motionBlock, motionItems, motionNext, motionSteps } from '../../apps/admin/src/lib/learn/motion';
 import { AUTO_PLAN, inOrder, isUnfit, nextToLook, nextToTime, type DanceFind, type FindSong } from '../../apps/admin/src/lib/learn/finds';
 import { KIDS_DANCE_DRAFT, workLists, workSteps, type WorkItem } from '../../apps/admin/src/lib/learn/work';
 import type { LearnSession } from '../../apps/admin/src/lib/learn/session';
-import type { LearnAttempt, LearnedSummary } from '../../apps/admin/src/lib/learn/types';
+import type { LearnAttempt, LearnedSummary, SongLinkView } from '../../apps/admin/src/lib/learn/types';
 
 function random(seed: number): () => number {
   let s = seed >>> 0;
@@ -178,11 +178,40 @@ describe('D-139 what the dance motion review lists', () => {
   );
 
   it('[F-M12-48] only the one-person dances sent on, what needs a person first', () => {
-    expect(items.map((item) => [item.find.danceVideoId, item.state])).toEqual([['toCheck', 'check'], ['untimed', 'check'], ['weak', 'check'], ['new', 'read'], ['bad', 'failed'], ['shown', 'shown'], ['merged', 'merged']]);
+    expect(items.map((item) => [item.find.danceVideoId, item.state])).toEqual([['toCheck', 'check'], ['untimed', 'check'], ['weak', 'check'], ['new', 'read'], ['bad', 'failed'], ['shown', 'shown'], ['toCheck', 'shown'], ['merged', 'merged']]);
   });
   it('[F-M12-48] not to be used without its start confirmed, or read too poorly', () => {
     const block = (id: string) => motionBlock(items.find((item) => item.find.danceVideoId === id)!);
     expect([block('toCheck'), block('untimed'), block('weak')]).toEqual([null, 'timing', 'score']);
+  });
+  it('[F-M12-50] says the one thing to do now, and which steps are behind (D-152)', () => {
+    expect(items.map((item) => [item.find.danceVideoId, motionNext(item), motionSteps(item).now])).toEqual([['toCheck', 'finish', 2], ['untimed', 'timing', 1], ['weak', 'rescan', 0], ['new', 'scan', 0], ['bad', 'rescan', 0], ['shown', 'renew', null], ['toCheck', 'renew', null], ['merged', 'none', null]]);
+    const shown = items.find((item) => item.state === 'shown')!;
+    expect(motionNext({ ...shown, learned: { ...shown.learned!, quality: { ...shown.learned!.quality!, reader: 2 } } })).toBe('none');
+    // Timed before it is scanned: that step counts already.
+    expect(motionSteps(items.find((item) => item.state === 'read')!).done).toEqual([false, true, false, false]);
+  });
+
+  it('[F-M12-52] what the automatic scan read is on the same lists, once, whether it was sent on or not (D-154)', () => {
+    const link = (songVideoId: string, extra: Partial<SongLinkView> = {}): SongLinkView => ({ songVideoId, auto: true, title: `${songVideoId} title`, ...extra });
+    const try_ = (danceVideoId: string, extra: Partial<LearnAttempt> = {}): LearnAttempt => ({ ...attempt, danceVideoId, ...extra });
+    const all = motionItems(
+      songs,
+      [learned('auto', { title: 'AUTO 거울모드' }), learned('unlinked'), learned('used'), learned('source', { mergedInto: 'used' }), learned('unsaid'), learned('out'), learned('toCheck')],
+      { auto: [link('a', { offsetSec: 2.5 }), link('b')], used: [link('a', { timingConfirmed: true }), link('b', { timingConfirmed: true }), link('c')], unsaid: [link('song')], out: [link('song')], toCheck: [link('song'), link('a')] },
+      [try_('tried'), try_('left', { status: 'skipped' }), try_('auto')],
+    );
+    const extra = all.filter((item) => !item.sent);
+    expect(extra.map((item) => [item.key, item.state, motionNext(item)])).toEqual([
+      ['a>auto', 'check', 'timing'],
+      ['>unlinked', 'check', 'song'],
+      ['song>unsaid', 'check', 'finish'],
+      ['song>tried', 'failed', 'rescan'],
+      ['a>used', 'shown', 'renew'],
+      ['b>used', 'shown', 'renew'],
+    ]);
+    expect(extra[0]!.find).toMatchObject({ offsetSec: 2.5, mirrored: true });
+    expect(extra[0]!.song.title).toBe('a title');
   });
 
   it('[F-M12-47] the board shows one song now, what is on hold and what is done; its steps follow the videos (D-144)', () => {
