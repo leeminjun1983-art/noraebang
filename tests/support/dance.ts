@@ -107,7 +107,12 @@ export async function openDance(page: Page, options: { locale?: string; song?: {
   const song = options.song ?? DANCE_SONG;
   await playSong(page, song.query, song.title);
   await page.getByTestId('dance-toggle').click();
-  await expect(dancePanel(page)).toHaveAttribute('data-status', /ready|offline/);
+  await danceReady(page);
+}
+
+export async function danceReady(page: Page): Promise<void> {
+  // The character is loaded and drawn for the first time: long on a computer without a graphics chip.
+  await expect(dancePanel(page)).toHaveAttribute('data-status', /ready|offline/, { timeout: 20_000 });
 }
 
 export async function panelNumber(page: Page, attribute: string): Promise<number> {

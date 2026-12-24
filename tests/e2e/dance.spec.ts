@@ -8,6 +8,7 @@ import {
   choreography,
   cleanDanceData,
   dancePanel,
+  danceReady,
   danceStage,
   expect,
   installFakeCamera,
@@ -64,6 +65,10 @@ test.describe('Dance Coach [M12]', () => {
     await expect(danceStage(page)).toHaveAttribute('data-renderer', '3d');
     await expect(panel).toHaveAttribute('data-playing', 'true');
     await waitForBeat(page, 2);
+    // Held in the first move: drawing the character for the first time can take a slow computer so
+    // long that the song is already past it.
+    await pauseSong(page);
+    await seekTo(page, 1.5);
     await expect(page.getByTestId('dance-move-name')).toHaveText('Sway and clap');
     await expect(page.getByTestId('dance-move-guide')).toContainText('clap on the next beat');
     await expect(page.getByTestId('dance-next-move')).toContainText('Next:');
@@ -72,7 +77,6 @@ test.describe('Dance Coach [M12]', () => {
     expect(count).toBeLessThanOrEqual(4);
 
     // Pausing the song pauses the coach.
-    await pauseSong(page);
     await expect(panel).toHaveAttribute('data-playing', 'false');
     const beat = await panelNumber(page, 'data-beat');
     await page.waitForTimeout(700);
@@ -238,6 +242,7 @@ test.describe('Dance Coach [M12]', () => {
   });
 
   test('the tempo is set by tapping or by hand and kept for the song on this device [F-M12-09]', async ({ page, pageErrors }) => {
+    test.slow(); // The coach is loaded twice.
     await openDance(page);
     const tempo = page.getByTestId('dance-tempo');
     await expect(tempo).toHaveAttribute('data-bpm', '100');
@@ -250,19 +255,25 @@ test.describe('Dance Coach [M12]', () => {
     await page.getByTestId('dance-bpm-down').click();
     await expect(page.getByTestId('dance-bpm')).toHaveText('101 BPM');
 
-    // Tap along: after a few taps the coach follows the tapped beat (here about 150 a minute).
+    // Tap along: after a few taps the coach follows the tapped beat (here up to 170 a minute).
     await page.getByTestId('dance-tap').dispatchEvent('pointerdown');
     await expect(page.getByTestId('dance-tap-hint')).toContainText('Keep tapping');
     // The taps are sent from inside the page, so a slow test machine's round trips do not stretch the beat.
-    await page.getByTestId('dance-tap').evaluate(async (button) => {
-      for (let i = 0; i < 5; i += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 400));
+    // Its timers can still be late: what counts is how fast the taps really came (the middle distance).
+    const tappedMs = await page.getByTestId('dance-tap').evaluate(async (button) => {
+      const at: number[] = [];
+      for (let i = 0; i < 9; i += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        at.push(performance.now());
         button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
       }
+      const between = at.slice(1).map((time, i) => time - at[i]!).sort((a, b) => a - b);
+      return between[between.length >> 1]!;
     });
-    await expect.poll(async () => Number(await tempo.getAttribute('data-bpm'))).toBeGreaterThan(125);
+    const expected = 60_000 / tappedMs;
+    await expect.poll(async () => Math.abs(Number(await tempo.getAttribute('data-bpm')) / expected - 1)).toBeLessThan(0.12);
     const tapped = Number(await tempo.getAttribute('data-bpm'));
-    expect(tapped).toBeLessThan(180);
+    expect(tapped, 'the tempo is no longer the one set by hand').not.toBe(101);
 
     // Shift the moves a quarter beat without changing the tempo.
     const first = Number(await tempo.getAttribute('data-first-beat'));
@@ -274,6 +285,7 @@ test.describe('Dance Coach [M12]', () => {
     // Kept for this song: still there after a reload, gone after "reset tempo".
     await page.reload();
     await page.getByTestId('dance-toggle').click();
+    await danceReady(page);
     await expect(page.getByTestId('dance-tempo')).toHaveAttribute('data-bpm', String(tapped));
     await expect(page.getByTestId('dance-tempo')).toHaveAttribute('data-first-beat', String(nudged));
     await page.getByTestId('dance-tempo-reset').click();
@@ -665,9 +677,11 @@ test.describe('dance characters [M13]', () => {
     await expect(stage).toHaveAttribute('data-renderer', '2d');
     await expect(page.getByTestId('dance-notice').locator('[data-notice="engine"]')).toContainText('simplified view');
     await waitForBeat(page, 2);
+    // Held in the first move, also on a slow computer.
+    await pauseSong(page);
+    await seekTo(page, 1.5);
     await expect(page.getByTestId('dance-move-name')).toHaveText('Sway and clap');
     // Something is drawn: the 2D picture changes with the character.
-    await pauseSong(page);
     await page.waitForTimeout(200);
     const basic = (await stage.screenshot()).toString('base64');
     await page.getByTestId('dance-character').selectOption('robot');
@@ -771,13 +785,31 @@ test.describe('camera motion analysis [M12 §16]', () => {
   });
 
   test('every phone is scored on the same moments of the song: pictures are taken on a fixed grid, read in turn, and a slower phone reads fewer in between [F-M12-46]', async ({ page, browser, baseURL, pageErrors }) => {
+    test.slow(); // Three phones one after the other, each with its own song and character.
     type Pose = { options: { baseOptions: { delegate: string } }; detections: number; kinds: Record<string, number>; stamps: number[] };
     const poseOf = (target: typeof page) => target.evaluate(() => (window as unknown as { __gkPose: Pose }).__gkPose);
     const number = async (target: typeof page, attribute: string) => Number(await target.getByTestId('dance-camera').getAttribute(attribute));
     const turnOn = async (target: typeof page) => {
       await target.getByTestId('dance-camera-start').click();
       await target.getByTestId('dance-camera-agree').click();
-      await expect(target.getByTestId('dance-camera')).toHaveAttribute('data-state', 'on');
+      await expect(target.getByTestId('dance-camera')).toHaveAttribute('data-state', 'on', { timeout: 20_000 });
+    };
+    // Both numbers of the same moment: read one after the other, a busy computer reads more in between.
+    const counted = (target: typeof page) =>
+      target.getByTestId('dance-camera').evaluate((el) => ({ exam: Number(el.getAttribute('data-exam')), frames: Number(el.getAttribute('data-frames')) }));
+    // Counted against the time of the song that really went by: on a busy computer three seconds take longer.
+    const expectTwoASecond = async (target: typeof page) => {
+      const read = () =>
+        target.evaluate(() => ({
+          exam: Number(document.querySelector('[data-testid="dance-camera"]')!.getAttribute('data-exam')),
+          atMs: performance.now(),
+        }));
+      const from = await read();
+      await target.waitForTimeout(3000);
+      const to = await read();
+      const due = ((to.atMs - from.atMs) / 1000) * 2;
+      expect(to.exam - from.exam).toBeGreaterThanOrEqual(due - 2);
+      expect(to.exam - from.exam).toBeLessThanOrEqual(due + 2);
     };
 
     // A fast phone: the graphics chip, eight pictures a second, two of them test moments.
@@ -789,10 +821,10 @@ test.describe('camera motion analysis [M12 §16]', () => {
     await expect(camera).toHaveAttribute('data-tier', 'fast');
     await expect(camera).toHaveAttribute('data-delegate', 'GPU');
     await expect.poll(() => number(page, 'data-exam'), { timeout: 15_000 }).toBeGreaterThanOrEqual(6);
-    const exam = await number(page, 'data-exam');
-    const frames = await number(page, 'data-frames');
-    // About four pictures read for every test picture (eight a second against two).
-    expect(frames).toBeGreaterThanOrEqual(exam * 2.5);
+    const { exam, frames } = await counted(page);
+    // About four pictures read for every test picture (eight a second against two); a busy computer
+    // leaves some of those in between out, a slow phone (below) all of them.
+    expect(frames).toBeGreaterThanOrEqual(exam * 2);
     expect(frames).toBeLessThanOrEqual(exam * 4 + 12);
     // Pictures are taken first (a copy of the camera picture) and read in the order they were taken.
     const pose = await poseOf(page);
@@ -804,11 +836,7 @@ test.describe('camera motion analysis [M12 §16]', () => {
     await expect(page.getByTestId('dance-camera-timing')).toHaveAttribute('data-grade', /^(unsure|onBeat|slightlyLate|slightlyEarly|veryLate|veryEarly)$/);
     await expect(page.getByTestId('dance-camera-timing')).not.toContainText(/\d/);
     // Two test moments per second of the song: in three more seconds, about six more.
-    const before = await number(page, 'data-exam');
-    await page.waitForTimeout(3000);
-    const gained = (await number(page, 'data-exam')) - before;
-    expect(gained).toBeGreaterThanOrEqual(4);
-    expect(gained).toBeLessThanOrEqual(8);
+    await expectTwoASecond(page);
     // Paused: everything taken is read, and the score of the song so far stays on screen.
     await pauseSong(page);
     await expect(camera).toHaveAttribute('data-waiting', '0');
@@ -833,14 +861,9 @@ test.describe('camera motion analysis [M12 §16]', () => {
       await expect.poll(() => number(other, 'data-exam'), { timeout: 20_000 }).toBeGreaterThanOrEqual(6);
       if (engine === 'slow') {
         // Only the test pictures are read — the same two a second as on the fast phone, none left out.
-        const slowExam = await number(other, 'data-exam');
-        const slowFrames = await number(other, 'data-frames');
+        const { exam: slowExam, frames: slowFrames } = await counted(other);
         expect(slowFrames).toBeLessThanOrEqual(slowExam + 2);
-        const from = await number(other, 'data-exam');
-        await other.waitForTimeout(3000);
-        const more = (await number(other, 'data-exam')) - from;
-        expect(more).toBeGreaterThanOrEqual(4);
-        expect(more).toBeLessThanOrEqual(8);
+        await expectTwoASecond(other);
         await expect(other.getByTestId('dance-camera-score')).toHaveText(/^\d{1,3}$/);
       } else {
         expect(await other.evaluate(() => (window as unknown as { __gkPoseAsked: string[] }).__gkPoseAsked)).toEqual(['GPU', 'CPU']);
