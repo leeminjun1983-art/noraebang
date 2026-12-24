@@ -713,7 +713,7 @@ describe('M12 learned links outlive the search results; unlinking; the start of 
     expect(await links()).toMatchObject({ offsetSec: -3.5, timingConfirmed: true });
     expect(await offset('songKY00001')).toBe(-3.5);
     expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}/songs/songKY00001`, payload: {} })).statusCode).toBe(400);
-    // D-155 [F-M12-53]: a start the program is not sure of leaves a shown dance as it is; before that it is filled in.
+    // D-156 [F-M12-53]: a start the program is not sure of leaves a shown dance as it is; before that it is filled in.
     const guess = () => admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}/songs/songKY00001`, payload: { offsetSec: 7, keepShown: true } });
     expect((await guess()).statusCode).toBe(200);
     expect(await links()).toMatchObject({ offsetSec: -3.5, timingConfirmed: true });
@@ -1409,7 +1409,7 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     expect((await list()).map((song) => [song.songVideoId, song.playable, song.finds.length])).toEqual([['LINKsongKY1', true, 2]]);
   });
 
-  it('[F-M12-53] what the sound only guesses does not change a dance visitors have; a sure start and a person do (D-155)', async () => {
+  it('[F-M12-53] what the sound only guesses does not change a dance visitors have; a sure start and a person do (D-156)', async () => {
     const s = await start();
     const admin = await s.admin();
     await admin({ method: 'POST', url: `${url}/songs/fxdancekar1/videos`, payload: { text: 'https://youtu.be/fxdancecov1' } });

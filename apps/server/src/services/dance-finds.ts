@@ -548,7 +548,7 @@ export class DanceFindsService {
   /** What the operator (or the look, or the sound) says of one video of a song. */
   async change(songVideoId: string, danceVideoId: string, change: FindChange): Promise<boolean> {
     const at = new Date(this.now()).toISOString();
-    // D-155: what the sound only guesses never replaces a start visitors have.
+    // D-156: what the sound only guesses never replaces a start visitors have.
     const guess = change.verdict === undefined && (change.sound === 'guess' || change.sound === 'drift' || change.sound === 'none');
     if (guess && (await this.db.query("SELECT 1 FROM dance_finds WHERE song_video_id = $1 AND dance_video_id = $2 AND verdict = 'use'", [songVideoId, danceVideoId])).length > 0) return true;
     const rows = await this.db.query(

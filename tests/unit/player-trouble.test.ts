@@ -2,7 +2,7 @@ import { mapPlayerError, apiLoadError } from '@gk/youtube-player';
 import { describe, expect, it } from 'vitest';
 import { SLOW_MS, troubleWatch } from '../../apps/admin/src/lib/learn/trouble';
 
-describe('D-155 why a video does not play', () => {
+describe('D-156 why a video does not play', () => {
   it('[F-M12-53] refused, not loaded, failed and not started are told apart; a playing or waiting one is no trouble', () => {
     const say = (state: Parameters<ReturnType<typeof troubleWatch>>[0]) => troubleWatch()(state, 0);
     for (const code of [2, 100, 101, 150]) expect(say({ status: 'error', error: mapPlayerError(code) })).toBe('refused');

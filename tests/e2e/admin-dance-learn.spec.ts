@@ -780,7 +780,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     }
   });
 
-  test('a karaoke video that stays black after play is said, with why, and plays when tried again (D-155) [F-M12-53]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+  test('a karaoke video that stays black after play is said, with why, and plays when tried again (D-156) [F-M12-53]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     await presetFakeYouTube(page, { defaultDuration: 200 });
     await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
@@ -816,7 +816,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     }
   });
 
-  test('a dance video that stays black after play in the motion review is said the same way, and plays when tried again (D-155) [F-M12-53]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+  test('a dance video that stays black after play in the motion review is said the same way, and plays when tried again (D-156) [F-M12-53]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     await admin.put('/dance/learned/STUCKdance1', { document: learnedDocument('STUCKdance1', { seconds: 2 }), title: 'Stuck dance' });
     await publishLearned(admin, 'STUCKdance1', 'STUCKsongs1');

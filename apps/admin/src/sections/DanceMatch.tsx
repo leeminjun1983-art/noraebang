@@ -312,7 +312,7 @@ export function DanceMatchSection() {
     }
     if (heard.kind === 'no_sound' || heard.kind === 'unplayable') return heard.kind;
     const sure = heard.kind === 'found' && heard.sure;
-    // D-155: visitors go on with the start they have; only a sure answer replaces it.
+    // D-156: visitors go on with the start they have; only a sure answer replaces it.
     const shown = latest.current.find((item) => item.songVideoId === target.songVideoId)?.finds.find((item) => item.danceVideoId === video.danceVideoId) ?? video;
     if (!sure && shown.verdict === 'use') return 'kept';
     await save(

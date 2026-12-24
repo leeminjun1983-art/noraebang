@@ -143,7 +143,7 @@ export async function hearSections(session: LearnSession, input: { videoId: stri
  * D-120 — the start of a learned dance found from the sound, and saved.
  * `score`: the dance's score; only a sure answer for a dance at the publishing score or more checks
  * the start (shown to visitors); otherwise the offset is filled in for the operator to check, unless
- * visitors have the dance already: its start stays then (D-155).
+ * visitors have the dance already: its start stays then (D-156).
  */
 export async function findTiming(
   session: LearnSession,

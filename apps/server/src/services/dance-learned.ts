@@ -212,7 +212,7 @@ export class LearnedLibrary {
    * Sets where the learned moves start against one linked noraebang video (seconds, at most ±120)
    * and/or whether the operator checked it (D-113: only checked links are shown to visitors).
    */
-  async setLink(danceVideoId: string, songVideoId: string, change: { offsetSec?: number; timingConfirmed?: boolean; /** D-155: changes nothing for a dance shown to visitors. */ keepShown?: boolean }): Promise<boolean> {
+  async setLink(danceVideoId: string, songVideoId: string, change: { offsetSec?: number; timingConfirmed?: boolean; /** D-156: changes nothing for a dance shown to visitors. */ keepShown?: boolean }): Promise<boolean> {
     // D-115: only a scan scoring PUBLISH_SCORE or more is published after one video.
     if (change.timingConfirmed === true) {
       const score = await this.score(danceVideoId);

@@ -1,6 +1,6 @@
 import { isVideoRefused, type PlayerState } from '@gk/youtube-player';
 
-/** Why a video that was asked to play does not (D-155). */
+/** Why a video that was asked to play does not (D-156). */
 export type Trouble = 'refused' | 'offline' | 'failed' | 'blocked' | 'slow';
 
 /** Loading longer than this after play was pressed is said on screen. */

@@ -67,7 +67,7 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
   admin.put('/api/admin/dance/learned/:danceVideoId/songs/:songVideoId', async (req) => {
     const { danceVideoId, songVideoId } = parseInput(z.object({ danceVideoId: VideoId, songVideoId: VideoId }), req.params);
     // D-113: `timingConfirmed` — the operator checked where the moves start (only then shown to visitors).
-    // D-155: `keepShown` — a start the program is not sure of: a dance visitors have keeps its own.
+    // D-156: `keepShown` — a start the program is not sure of: a dance visitors have keeps its own.
     const body = parseInput(
       z
         .object({ offsetSec: z.number().min(-LINK_OFFSET_MAX).max(LINK_OFFSET_MAX).optional(), timingConfirmed: z.boolean().optional(), keepShown: z.boolean().optional() })
