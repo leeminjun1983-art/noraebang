@@ -47,6 +47,12 @@ export function soloTitle(title: string): boolean {
   return SINGLE.test(text) && !GROUP.test(text);
 }
 
+/** D-167: a dance of its own set to the song (line dance, zumba), not the song's choreography. A word of the song's own name does not count. */
+const OWN_STEPS = /라인\s*댄스|\bline\s*dance|줌바|zumba/i;
+export function ownSteps(title: string, song = ''): boolean {
+  return OWN_STEPS.test(title.normalize('NFKC')) && !OWN_STEPS.test(song.normalize('NFKC'));
+}
+
 /** How far apart the lengths of two uploads of one video may be: a title card cut, the last second gone. */
 const SAME_SEC = 2;
 const PRACTICE = /practice|연습/i;

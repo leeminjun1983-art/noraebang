@@ -10,7 +10,7 @@ import { hashFocus, hashTo } from '@/lib/focus';
 import { runAutoLearning, type AutoStatus } from '@/lib/learn/auto';
 import { drawPose } from '@/lib/learn/draw';
 import { type FindIntake, type FindSong } from '@/lib/learn/finds';
-import { motionDone, motionItems, motionNext, type MotionItem, type MotionNext } from '@/lib/learn/motion';
+import { motionDone, motionItems, motionNext, startGuessed, type MotionItem, type MotionNext } from '@/lib/learn/motion';
 import { findProblems, lookedFor, nextDance, severalPeople, slowStretches, type DanceProblem, type Fix, type ProblemBoard } from '@/lib/learn/problems';
 import { scanItem } from '@/lib/learn/scan';
 import { LearnSession, type FollowQuestion } from '@/lib/learn/session';
@@ -495,6 +495,8 @@ export function DanceMotionSection() {
   const publish = (target: MotionItem) =>
     act(async () => {
       const url = `/dance/learned/${target.find.danceVideoId}/songs`;
+      // D-167: heard here together with the moves: that is the O of 안무영상검수.
+      if (startGuessed(target)) await adminApi(`/dance/finds/songs/${target.song.songVideoId}/videos/${target.find.danceVideoId}`, { method: 'PUT', body: { verdict: 'use' } });
       await adminApi(url, { method: 'POST', body: { songVideoId: target.song.songVideoId } });
       await adminApi(`${url}/${target.song.songVideoId}`, { method: 'PUT', body: { offsetSec: target.find.offsetSec, timingConfirmed: true } });
       await adminApi(`/dance/problems/${target.find.danceVideoId}`, { method: 'DELETE' });
@@ -673,6 +675,7 @@ export function DanceMotionSection() {
                   tries={tries}
                   shown={motionDone(item)}
                   locked={locked}
+                  hear={startGuessed(item)}
                   onRefused={(which, code) => playerRefused(item, which, code)}
                   onFix={(problem, how, link, at) => void fix(item, problem, how, link, at)}
                 />

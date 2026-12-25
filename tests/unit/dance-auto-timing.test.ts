@@ -1,8 +1,8 @@
 import { LEARNED_READER, sectionOffset, type AudioSample, type ScanChecks } from '@gk/dance-coach';
 import { describe, expect, it } from 'vitest';
 import { hearSections, hearTiming, SongSound } from '../../apps/admin/src/lib/learn/align';
-import { motionBlock, motionItems, motionNext, motionSteps } from '../../apps/admin/src/lib/learn/motion';
-import { AUTO_PLAN, inOrder, isUnfit, nextForOne, nextToLook, nextToTime, type DanceFind, type FindSong } from '../../apps/admin/src/lib/learn/finds';
+import { motionBlock, motionItems, motionNext, motionSteps, startGuessed } from '../../apps/admin/src/lib/learn/motion';
+import { AUTO_PLAN, inOrder, isUnfit, guessToScan, nextForOne, nextToLook, nextToTime, type DanceFind, type FindSong } from '../../apps/admin/src/lib/learn/finds';
 import { KIDS_DANCE_DRAFT, nextWaiting, workLists, workSteps, type WorkItem } from '../../apps/admin/src/lib/learn/work';
 import type { LearnSession } from '../../apps/admin/src/lib/learn/session';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from '../../apps/admin/src/lib/learn/types';
@@ -225,9 +225,10 @@ describe('D-139 what the dance motion review lists', () => {
     expect(next(make({}, {}, mv))).toBe('look v0');
     // Alone: timed at once, the others are not looked at.
     expect(next(make({ solo: true }, {}, mv))).toBe('time v0');
-    // Its start is not sure: the next one is looked at; after three such the rest is left.
+    // Its start is not sure: the next one is looked at; after three such the rest is left (D-167: with a guessed one, on to the music video).
     expect(next(make({ solo: true, sound: 'guess' }, {}, mv))).toBe('look v1');
-    expect(next(make({ solo: true, sound: 'guess' }, { solo: true, sound: 'none' }, { solo: true, sound: 'drift' }, {}, mv))).toBe(null);
+    expect(next(make({ solo: true, sound: 'none' }, { solo: true, sound: 'none' }, { solo: true, sound: 'drift' }, {}, mv))).toBe(null);
+    expect(next(make({ solo: true, sound: 'guess' }, { solo: true, sound: 'none' }, { solo: true, sound: 'drift' }, {}, mv))).toBe('time mv');
     // One dance is there: the music video, then nothing more.
     expect(next(make({ solo: true, verdict: 'use' }, {}, mv))).toBe('time mv');
     expect(next(make({ solo: true, verdict: 'use' }, {}, { ...mv, verdict: 'use' }))).toBe(null);
@@ -239,6 +240,28 @@ describe('D-139 what the dance motion review lists', () => {
     expect(next(make({ look: 'not_solo' }, { group: true }))).toBe('time v0');
     expect(next(make({ look: 'not_solo', verdict: 'use' }, { group: true }))).toBe(null);
     expect(next({ ...make({}), playable: false })).toBe(null);
+  });
+
+  it('[F-M12-62] a guessed start is scanned when no sure one is left, a line dance only when nothing else is; both are confirmed at the end (D-167)', () => {
+    const songOf = (...finds: DanceFind[]): FindSong => ({ ...songs[0]!, finds });
+    const open = (id: string, extra: Partial<DanceFind> = {}) => find(id, { verdict: '', byProgram: false, sound: '', solo: null, look: null, ...extra });
+    const guess = open('g', { solo: true, sound: 'guess' });
+    const line = open('line', { solo: true, sound: 'guess', avoid: true });
+    expect(guessToScan(songOf(line, guess))?.danceVideoId).toBe('g');
+    expect(guessToScan(songOf(line))?.danceVideoId).toBe('line');
+    expect(guessToScan(songOf(line, guess), new Set(['g']))?.danceVideoId).toBe('line');
+    // A sure one is there; the sound does not fit; several people: nothing to guess with.
+    for (const other of [[guess, find('sure')], [open('n', { solo: true, sound: 'none' })], [open('d', { solo: true, sound: 'drift' })], [open('m', { look: 'not_solo', sound: 'guess' })]]) expect(guessToScan(songOf(...other))).toBeNull();
+    expect(guessToScan({ ...songOf(guess), playable: false })).toBeNull();
+    // The others are looked at before a line dance is timed or settled for.
+    expect(nextForOne(songOf(open('line', { solo: true, avoid: true }), open('x')))).toMatchObject({ step: 'look', find: { danceVideoId: 'x' } });
+    expect(nextForOne(songOf(line, open('x')))).toMatchObject({ step: 'look', find: { danceVideoId: 'x' } });
+    expect(nextForOne(songOf(open('line', { solo: true, avoid: true }), guess))).toBeNull();
+
+    const [item] = motionItems([songOf(guess)], [learned('g')], {}, []);
+    expect([startGuessed(item!), motionNext(item!), motionSteps(item!).done]).toEqual([true, 'finish', [true, false, false, false]]);
+    const [drifts] = motionItems([songOf(open('d', { solo: true, sound: 'drift' }))], [learned('d')], {}, []);
+    expect(motionNext(drifts!)).toBe('timing');
   });
 
   it('[F-M12-47] the board shows one song now, what is on hold and what is done; its steps follow the videos (D-144)', () => {

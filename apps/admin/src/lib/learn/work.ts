@@ -1,4 +1,4 @@
-import { isAlone, type FindIntake, type FindSong } from './finds';
+import { isAlone, isGuess, type FindIntake, type FindSong } from './finds';
 
 /** Same shapes as the server's song work service (apps/server/src/services/song-work.ts), D-144. */
 export interface WorkItem {
@@ -55,7 +55,7 @@ export function workSteps(item: WorkItem, song: FindSong | null): Array<{ id: St
   const shown = (song?.finds ?? []).filter((find) => find.verdict === 'use');
   return [
     { id: 'karaoke', done: item.songVideoId !== '' && (song?.playable ?? false) },
-    { id: 'dance', done: item.done || shown.some((find) => find.kind === 'dance' && isAlone(find)) },
+    { id: 'dance', done: item.done || shown.some((find) => find.kind === 'dance' && isAlone(find)) || (song?.finds ?? []).some(isGuess) },
     { id: 'mv', done: shown.some((find) => find.kind === 'mv') },
     { id: 'scan', done: item.done || (item.scanned && item.reason !== 'no_moves') },
     { id: 'done', done: item.done },

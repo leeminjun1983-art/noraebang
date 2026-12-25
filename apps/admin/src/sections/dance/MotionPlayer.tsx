@@ -33,7 +33,7 @@ const moving = (status: PlayerStatus | undefined): boolean => status === 'playin
  * karaoke video at its start; without one that plays, it goes by itself. A mirrored video was turned
  * back when it was read: the figure is mirrored again to look like the video, the character is not.
  */
-export function MotionPlayer({ songVideoId, danceVideoId, offsetSec, sections, dance, mirrored, stretches, found, tries, shown, locked, onRefused, onFix }: {
+export function MotionPlayer({ songVideoId, danceVideoId, offsetSec, sections, dance, mirrored, stretches, found, tries, shown, locked, hear = false, onRefused, onFix }: {
   /** '' when its song is not known. */
   songVideoId: string;
   danceVideoId: string;
@@ -47,6 +47,8 @@ export function MotionPlayer({ songVideoId, danceVideoId, offsetSec, sections, d
   /** Visitors have it. */
   shown: boolean;
   locked: boolean;
+  /** D-167: whether the two run together is to be heard: both sound until one is switched off. */
+  hear?: boolean;
   /** A video that does not play inside this site. */
   onRefused: (which: 'song' | 'dance', code: string) => void;
   /** `at`: the second of the dance video on screen. */
@@ -63,6 +65,7 @@ export function MotionPlayer({ songVideoId, danceVideoId, offsetSec, sections, d
   const live = useRef({ dance, mirrored, offsetSec, sections, onRefused });
   live.current = { dance, mirrored, offsetSec, sections, onRefused };
   const [now, setNow] = useState<{ playing: boolean; at: number; songTrouble: Trouble | null; trouble: Trouble | null }>({ playing: false, at: 0, songTrouble: null, trouble: null });
+  const [both, setBoth] = useState(hear);
   /** The karaoke video, unless there is none or it is refused: then the dance goes by itself. */
   const lead = () => (song.current && song.current.getState().status !== 'error' ? song.current : null);
 
@@ -92,6 +95,9 @@ export function MotionPlayer({ songVideoId, danceVideoId, offsetSec, sections, d
       first?.destroy();
     };
   }, [lang, songVideoId, danceVideoId]);
+  useEffect(() => {
+    if (hear && songVideoId !== '') player.current?.setSound?.(both);
+  }, [hear, both, lang, songVideoId, danceVideoId]);
   useEffect(() => {
     follow.current = steadyAgain(follow.current);
   }, [offsetSec]);
@@ -150,13 +156,19 @@ export function MotionPlayer({ songVideoId, danceVideoId, offsetSec, sections, d
     };
   }, []);
 
+  /** On the press itself: before the player is ready it cannot be switched on. */
+  const sound = () => {
+    if (hear && songVideoId !== '') player.current?.setSound?.(both);
+  };
   const toggle = () => {
+    sound();
     for (const controller of [lead(), player.current]) {
       if (now.playing) controller?.pause();
       else controller?.play();
     }
   };
   const playFrom = (seconds: number) => {
+    sound();
     const main = lead();
     // The part of the song this moment of the dance belongs to.
     const guess = seconds - offsetSec;
@@ -180,6 +192,11 @@ export function MotionPlayer({ songVideoId, danceVideoId, offsetSec, sections, d
         <Button variant="secondary" onClick={toggle} data-testid="motion-play">
           {now.playing ? tx('❚❚ 멈춤', '❚❚ Pause') : tx('▶ 네 화면 같이 재생', '▶ Play all four')}
         </Button>
+        {hear && songVideoId ? (
+          <Button variant="secondary" aria-pressed={both} onClick={() => setBoth(!both)} data-testid="motion-both">
+            {both ? tx('♪ 둘 다 듣는 중', '♪ Hearing both') : tx('♪ 둘 다 소리 듣기', '♪ Hear both')}
+          </Button>
+        ) : null}
         {/* Five seconds each: the coloured ones are to be looked at. */}
         <div className="flex h-11 min-w-0 flex-1 gap-px" role="group" aria-label={tx('구간별 상태 (누르면 그곳부터 재생)', 'Stretches (press to play from there)')} data-testid="motion-timeline" data-count={stretches.length} data-doubtful={doubtful.length}>
           {stretches.map((stretch) => (

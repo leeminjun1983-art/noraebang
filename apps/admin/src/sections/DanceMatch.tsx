@@ -10,8 +10,8 @@ import { adminApi } from '@/lib/api';
 import { hashFocus, hashTo } from '@/lib/focus';
 import { hearSections, hearTiming, SECTION_RATE, SongSound } from '@/lib/learn/align';
 import { drawPose } from '@/lib/learn/draw';
-import { inOrder, isOpen, isUnfit, minutes, nextForOne, nextOpen, nextToLook, nextToTime, type DanceFind, type FindIntake, type FindSong } from '@/lib/learn/finds';
-import { motionDone, motionItems, motionNext, type MotionItem } from '@/lib/learn/motion';
+import { guessToScan, inOrder, isAlone, isOpen, isUnfit, minutes, nextForOne, nextOpen, nextToLook, nextToTime, type DanceFind, type FindIntake, type FindSong } from '@/lib/learn/finds';
+import { motionDone, motionItems, motionNext, startGuessed, type MotionItem } from '@/lib/learn/motion';
 import { scanItem } from '@/lib/learn/scan';
 import { handOver, needsPress, nextWaiting, workLists, type StepId, type WorkBoard, type WorkItem, type WorkStep } from '@/lib/learn/work';
 import { LearnSession } from '@/lib/learn/session';
@@ -530,12 +530,15 @@ export function DanceMatchSection() {
       for (const task of target ? unsentOf([target]) : []) await save(id, task.find.danceVideoId, { solo: true });
       await sending.current.catch(() => undefined);
 
-      const items = (await itemsNow()).filter((item) => !skip.has(item.find.danceVideoId));
+      // D-167: no start is sure: the best guess is scanned, and heard at the end together with its moves.
+      const guess = guessToScan(songNow(), skip);
+      if (guess && guess.solo === null) await save(id, guess.danceVideoId, { solo: true });
+      const items = (await itemsNow()).filter((item) => !skip.has(item.find.danceVideoId) && (item.find.verdict !== '' || !startGuessed(item) || item.find.danceVideoId === guess?.danceVideoId));
       const ready = items.find((item) => motionNext(item) === 'finish');
       if (ready) return { kind: 'ready', item: ready };
       // Scanned before, not well enough: another video, unless scans have got better since.
       const poor = items.filter((item) => motionNext(item) === 'rescan' && !learnedOutdated(item.learned?.quality));
-      const toScan = items.find((item) => !poor.includes(item) && item.sent && item.find.verdict === 'use' && ['scan', 'rescan'].includes(motionNext(item)));
+      const toScan = items.find((item) => !poor.includes(item) && item.sent && (item.find.verdict === 'use' || item.find.danceVideoId === guess?.danceVideoId) && ['scan', 'rescan'].includes(motionNext(item)));
       if (!toScan) {
         if (poor.length === 0) return finished ? { kind: 'finished' } : { kind: 'blocked', scan: failed };
         for (const item of poor) skip.add(item.find.danceVideoId);
@@ -613,7 +616,7 @@ export function DanceMatchSection() {
           board = end.work;
           setWork(board);
           if (whole.kind === 'ready') {
-            handOver(`${passed.length > 0 ? `${told()} · ` : ''}${tx(`"${name}" 스캔까지 끝났습니다. 춤을 보고 괜찮으면 "완료하기"를 눌러 주세요.`, `"${name}" is scanned. Look at the dance and press "Finish" if it is right.`)}`);
+            handOver(`${passed.length > 0 ? `${told()} · ` : ''}${tx(...((startGuessed(whole.item) ? [`"${name}" 스캔까지 끝났습니다. 이제 한 번만 확인하면 됩니다.`, `"${name}" is scanned. One check is left.`] : [`"${name}" 스캔까지 끝났습니다. 춤을 보고 괜찮으면 "완료하기"를 눌러 주세요.`, `"${name}" is scanned. Look at the dance and press "Finish" if it is right.`]) as [string, string]))}`);
             window.location.hash = hashTo('dance', whole.item.song.songVideoId, whole.item.find.danceVideoId);
             return null;
           }
@@ -672,17 +675,18 @@ export function DanceMatchSection() {
   const decide = (target: DanceFind, change: Change, goOn?: string | null) =>
     act(async () => {
       if (!song) return;
-      await save(song.songVideoId, target.danceVideoId, change);
+      const waits = change.verdict === 'use' || change.solo ? work?.items.find((item) => item.songVideoId === song.songVideoId && item.status === 'held') : undefined;
+      // One person dances in it: with the O it is also the one to scan.
+      await save(song.songVideoId, target.danceVideoId, waits && change.verdict === 'use' && target.kind === 'dance' && target.solo === null && isAlone(target) ? { ...change, solo: true } : change);
       setDropping(false);
       if (change.verdict === 'use') setMessage({ tone: 'success', text: tx('확인했습니다. 이제 손님이 이 노래에서 이 영상을 고를 수 있습니다.', 'Done: visitors can now choose this video beside the song.') });
       if (change.solo) setMessage({ tone: 'success', text: tx('댄스모션검수로 보냈습니다. 왼쪽 메뉴 "댄스모션검수"에서 동작을 읽습니다.', 'Sent on: its moves are read in "Dance motion review".') });
       // A song on hold goes on by itself once a dance of one person is confirmed.
-      const held = change.verdict === 'use' || change.solo ? work?.items.find((item) => item.songVideoId === song.songVideoId && item.status === 'held') : undefined;
-      if (held) {
-        setWork((await adminApi<{ work: WorkBoard }>(`/dance/work/${held.id}/finish`, { method: 'POST', body: {} })).work);
+      if (waits) {
+        setWork((await adminApi<{ work: WorkBoard }>(`/dance/work/${waits.id}/finish`, { method: 'POST', body: {} })).work);
         setMessage({ tone: 'success', text: tx('확인했습니다. 위의 "이 곡 작업"을 누르면 모션 스캔까지 이어서 합니다.', 'Done. Press "Work on this song" above to go on to its scan.') });
       }
-      const next = goOn !== undefined ? goOn : change.verdict ? nextOpen(ofKind, target.danceVideoId) : null;
+      const next = goOn !== undefined ? goOn : change.verdict === 'drop' ? nextOpen(ofKind, target.danceVideoId) : null;
       if (next) setVideoId(next);
     });
   const sendAll = () =>
@@ -979,7 +983,9 @@ export function DanceMatchSection() {
 
           {pressing ? (
             <p className="rounded-skin-sm border border-primary px-3 py-2 text-sm font-semibold" data-testid="match-press">
-              {tx('이 곡은 거의 다 됐습니다. "같이 재생"과 "둘 다 소리 듣기"를 누르고, 노래와 춤이 맞으면 O를 눌러 주세요.', 'This song is nearly done. Press "Play both" and "Hear both"; if song and dance fit, press O.')}
+              {guessToScan(song)
+                ? tx('O·X는 누르지 않아도 됩니다. 위의 "이 곡 작업"을 누르면 스캔까지 하고, 박자는 마지막에 한 번만 확인합니다.', 'No O or X needed. Press "Work on this song" above: it is scanned, and you check the timing once at the end.')
+                : tx('"같이 재생"과 "둘 다 소리 듣기"를 누르세요. 박자가 맞으면 O, 안 맞으면 X를 누르세요. O를 누른 뒤 위의 "이 곡 작업"을 누르면 스캔을 합니다.', 'Press "Play both" and "Hear both". In time: O, if not: X. After the O, "Work on this song" above scans it.')}
             </p>
           ) : null}
 
