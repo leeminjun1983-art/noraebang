@@ -68,9 +68,9 @@ export interface CharacterSpec {
 const DEFAULT_BUILD: CharacterBuild = { arm: 0.033, leg: 0.045, torso: 0.085, depth: 0.06, neck: 0.026, hand: 0.036, foot: 0.036 };
 
 /**
- * The Vesper cast (D-092, drawn as in an animation since D-166): five adult stage performers. The ids are the storage keys of the five
- * character slots (saved choices, rooms and the operator's list keep working); the names shown
- * are the performers' names. Each slot has a rigged 3D model (model3d.ts); these entries are the
+ * The ten performers (D-166), each with a face, hair and clothes of their own. The five ids
+ * of D-092 are storage keys (saved choices, rooms and the operator's list keep working); the names
+ * shown are the performers' names. Each has a rigged 3D model (model3d.ts); these entries are the
  * matching 2D figures, used when 3D is not available.
  */
 const SLIM: Proportions = { ...DEFAULT_PROPORTIONS, legUpper: 0.245, legLower: 0.245, torso: 0.29, shoulderWidth: 0.28, hipWidth: 0.145, head: 0.082 };
@@ -78,11 +78,11 @@ const BROAD: Proportions = { ...DEFAULT_PROPORTIONS, legUpper: 0.245, legLower: 
 const SLIM_BUILD: CharacterBuild = { ...DEFAULT_BUILD, arm: 0.029, leg: 0.04, torso: 0.076, hand: 0.032 };
 const BROAD_BUILD: CharacterBuild = { ...DEFAULT_BUILD, arm: 0.033, leg: 0.044, torso: 0.088, hand: 0.035 };
 
-/** Seya, centre vocal: violet twin tails, pearl bolero, amethyst flares, gold trim. Also what is shown when another character cannot be used (§15). */
+/** Seya: violet twin tails with black bows, a wink and a grin, white hooded jacket. Also what is shown when another character cannot be used (§15). */
 const BASIC: CharacterSpec = {
   id: 'basic',
   proportions: SLIM,
-  colors: { skin: '#efbcaa', hair: '#63428c', top: '#fff6f1', bottom: '#7955b3', shoes: '#e7ccfa', accent: '#e6b75c', eye: '#6a3bb0' },
+  colors: { skin: '#fee6d3', hair: '#a67cbc', top: '#fcfbfd', bottom: '#dedbe8', shoes: '#a87ad0', accent: '#8a5cb8', eye: '#7a3fc0' },
   build: SLIM_BUILD,
   head: 'round',
   torso: 'round',
@@ -92,12 +92,26 @@ const BASIC: CharacterSpec = {
   extras: ['bangs'],
 };
 
-/** Veyr, leader: sapphire coat with frost-blue lapels, ivory trousers. */
+/** Veyr: layered navy hair with two pins, cool eyes, denim jacket. */
 const IDOL: CharacterSpec = {
   id: 'idol',
   proportions: BROAD,
-  colors: { skin: '#e6af93', hair: '#303d66', top: '#386cc4', bottom: '#f3dfbd', shoes: '#465271', accent: '#6889c8', eye: '#3a8fd0' },
+  colors: { skin: '#fee6d3', hair: '#364258', top: '#6388ac', bottom: '#3a3d48', shoes: '#f4f4f6', accent: '#fbfbfd', eye: '#4a78a4' },
   build: BROAD_BUILD,
+  head: 'round',
+  torso: 'round',
+  sleeves: 'long',
+  trousers: 'long',
+  eyes: 'big',
+  extras: ['bangs'],
+};
+
+/** Haru: straight black hair cut level, red kimono top with a sash. */
+const HARU: CharacterSpec = {
+  id: 'haru',
+  proportions: SLIM,
+  colors: { skin: '#fee6d3', hair: '#34302f', top: '#c83038', bottom: '#4a2430', shoes: '#f4efe8', accent: '#3a2a4c', eye: '#4a2a1e' },
+  build: SLIM_BUILD,
   head: 'round',
   torso: 'round',
   sleeves: 'long',
@@ -106,26 +120,12 @@ const IDOL: CharacterSpec = {
   extras: ['bangs', 'scarf'],
 };
 
-/** Tavi, street dance: sleeveless tangerine racing vest, graphite trousers, copper ponytail. */
-const ROBOT: CharacterSpec = {
-  id: 'robot',
-  proportions: SLIM,
-  colors: { skin: '#ca8968', hair: '#8f442d', top: '#f88434', bottom: '#525965', shoes: '#ff9b4a', accent: '#d8e6ed', eye: '#7a4a20' },
-  build: SLIM_BUILD,
-  head: 'round',
-  torso: 'round',
-  sleeves: 'none',
-  trousers: 'long',
-  eyes: 'big',
-  extras: ['bangs', 'headband'],
-};
-
-/** Onel, main dance: seafoam denim jacket over a white knit, indigo denim, honey curls. */
+/** Onel: curly light brown bob, big round eyes, laughing, yellow knit. */
 const NINJA: CharacterSpec = {
   id: 'ninja',
-  proportions: BROAD,
-  colors: { skin: '#eab993', hair: '#b97c36', top: '#65c9af', bottom: '#466f9f', shoes: '#dce8e1', accent: '#a4b7c5', eye: '#6a4a2a' },
-  build: BROAD_BUILD,
+  proportions: SLIM,
+  colors: { skin: '#fee6d3', hair: '#c4925c', top: '#f8d468', bottom: '#86a3c4', shoes: '#f7f5f2', accent: '#dcae3c', eye: '#a0561c' },
+  build: SLIM_BUILD,
   head: 'round',
   torso: 'round',
   sleeves: 'long',
@@ -134,11 +134,67 @@ const NINJA: CharacterSpec = {
   extras: ['bangs'],
 };
 
-/** Nyra, rap: short cherry jacket, black pleated skirt over tights, silver bob with a red strand. */
+/** Nyra: long silver hair with a braid, calm half-closed eyes, black zip jacket. */
 const ANIMAL: CharacterSpec = {
   id: 'animal',
   proportions: SLIM,
-  colors: { skin: '#f0c0b5', hair: '#c9c9db', top: '#c83d50', bottom: '#454253', shoes: '#9e3c50', accent: '#d04458', eye: '#b03050' },
+  colors: { skin: '#fee6d3', hair: '#d6d4da', top: '#3a3a42', bottom: '#4a4b56', shoes: '#33343c', accent: '#b9bac4', eye: '#8682ba' },
+  build: SLIM_BUILD,
+  head: 'round',
+  torso: 'round',
+  sleeves: 'long',
+  trousers: 'long',
+  eyes: 'big',
+  extras: ['bangs'],
+};
+
+/** Bella: blond waves tied up with a red ribbon, sharp golden eyes, red leather jacket. */
+const BELLA: CharacterSpec = {
+  id: 'bella',
+  proportions: SLIM,
+  colors: { skin: '#fee6d3', hair: '#ecd08e', top: '#bc2832', bottom: '#34323a', shoes: '#8e1c26', accent: '#2f2b33', eye: '#b0761a' },
+  build: SLIM_BUILD,
+  head: 'round',
+  torso: 'round',
+  sleeves: 'long',
+  trousers: 'long',
+  eyes: 'big',
+  extras: ['bangs'],
+};
+
+/** Tavi: short tousled red-brown hair, tanned, a wide grin, orange running vest. */
+const ROBOT: CharacterSpec = {
+  id: 'robot',
+  proportions: SLIM,
+  colors: { skin: '#dc9f76', hair: '#a04c30', top: '#fa8b3c', bottom: '#3c4966', shoes: '#fa9a50', accent: '#2f3c5c', eye: '#8f5220' },
+  build: SLIM_BUILD,
+  head: 'round',
+  torso: 'round',
+  sleeves: 'none',
+  trousers: 'long',
+  eyes: 'big',
+  extras: ['bangs'],
+};
+
+/** Mori: dark green hair tied over one shoulder, round glasses, green cardigan. */
+const MORI: CharacterSpec = {
+  id: 'mori',
+  proportions: SLIM,
+  colors: { skin: '#fee6d3', hair: '#2a4c48', top: '#3a7a58', bottom: '#d8c8ae', shoes: '#7a5238', accent: '#fdfaf4', eye: '#3a7a42' },
+  build: SLIM_BUILD,
+  head: 'round',
+  torso: 'round',
+  sleeves: 'long',
+  trousers: 'long',
+  eyes: 'big',
+  extras: ['bangs'],
+};
+
+/** Cherry: pink bob with two braids and bows, large eyes, wide collar and pink dress. */
+const CHERRY: CharacterSpec = {
+  id: 'cherry',
+  proportions: SLIM,
+  colors: { skin: '#fee6d3', hair: '#f2a4b8', top: '#f4b0c0', bottom: '#fbf4f6', shoes: '#d8748c', accent: '#e294a8', eye: '#c04a72' },
   build: SLIM_BUILD,
   head: 'round',
   torso: 'round',
@@ -148,25 +204,11 @@ const ANIMAL: CharacterSpec = {
   extras: ['bangs', 'skirt'],
 };
 
-/** Haru (D-166): short black bob, white knit, light blue jeans. */
-const HARU: CharacterSpec = {
-  id: 'haru',
-  proportions: SLIM,
-  colors: { skin: '#fee6d3', hair: '#2e2d31', top: '#fbfaf8', bottom: '#86a3c4', shoes: '#f7f5f2', accent: '#dfdfe9', eye: '#8c4f2c' },
-  build: SLIM_BUILD,
-  head: 'round',
-  torso: 'round',
-  sleeves: 'long',
-  trousers: 'long',
-  eyes: 'big',
-  extras: ['bangs'],
-};
-
-/** Rena (D-166): long brown hair, cream jacket over a black shirt, dark jeans. */
+/** Rena: long auburn waves parted at the side, earrings, beige coat over a black shirt. */
 const RENA: CharacterSpec = {
   id: 'rena',
   proportions: SLIM,
-  colors: { skin: '#fee6d3', hair: '#4b3029', top: '#f0e9dc', bottom: '#4c566e', shoes: '#f7f5f2', accent: '#3a3842', eye: '#8c4f2c' },
+  colors: { skin: '#fee6d3', hair: '#70403a', top: '#e6d8bf', bottom: '#3c3a44', shoes: '#5c2f28', accent: '#6a4a34', eye: '#702a24' },
   build: SLIM_BUILD,
   head: 'round',
   torso: 'round',
@@ -177,8 +219,8 @@ const RENA: CharacterSpec = {
 };
 
 export const BASIC_CHARACTER_ID = 'basic';
-/** In the order they are offered: Seya, Veyr, Tavi, Onel, Nyra (D-092), Haru, Rena (D-166). */
-export const CHARACTERS: readonly CharacterSpec[] = Object.freeze([BASIC, IDOL, ROBOT, NINJA, ANIMAL, HARU, RENA]);
+/** In the order they are offered, which is the order of the picture they follow (D-166). */
+export const CHARACTERS: readonly CharacterSpec[] = Object.freeze([BASIC, IDOL, HARU, NINJA, ANIMAL, BELLA, ROBOT, MORI, CHERRY, RENA]);
 export const CHARACTER_IDS: readonly string[] = CHARACTERS.map((character) => character.id);
 export const BASIC_CHARACTER: CharacterSpec = BASIC;
 

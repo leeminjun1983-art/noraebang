@@ -250,7 +250,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M12-52', '§14.1', '댄스모션검수는 한 화면이다: 할 일, 설정(끝난 것은 "완성된 댄스곡" 메뉴, D-158). 할 일 위의 "자동 스캔"을 켜면 스캔 안 한 할 일부터, 이어서 채널·링크로 모은 영상을 차례로 스캔하고, 예전에 스캔한 안무도 같은 목록에 나온다. 읽은 동작은 막대 사람이나 캐릭터로 보고, 자주 안 쓰는 것은 "자세히 보기"와 "고급"에 접는다 (D-154)', 'The dance motion review is one screen: to do and settings (what is done is in "Finished dance songs", D-158). "Automatic scan" above the list reads what is not scanned there first, then the videos collected from channels and links; dances scanned earlier are on the same lists. The moves are seen as a stick figure or a character, and what is seldom needed is folded (D-154)'),
 
   // ---- M13 캐릭터 ------------------------------------------------------------------------
-  f('F-M13-01', '§15', '아이돌·로봇·닌자·귀여운 동물·기본 댄서 캐릭터와 하루·레나(D-166)를 고를 수 있다', 'Choose idol, robot, ninja, cute animal or basic dancer, or Haru or Rena (D-166)'),
+  f('F-M13-01', '§15', '얼굴·머리·옷이 서로 다른 캐릭터 열 명(작업지시서의 다섯 자리와 D-166의 다섯)을 고를 수 있다', 'Choose from ten characters with faces, hair and clothes of their own (the five of the work order and five of D-166)'),
   f('F-M13-02', '§15', '외형과 동작 데이터를 분리하고 공통 뼈대·동작 인터페이스를 쓴다', 'Appearance is separate from motion data; a common rig and animation interface'),
   f('F-M13-03', '§15', '선택한 캐릭터는 곡이 바뀌어도 유지되고 설정에서 초기화할 수 있다', 'The chosen character persists across songs and can be reset'),
   f('F-M13-04', '§15', '캐릭터를 불러오지 못하면 기본 캐릭터로 대체한다', 'A character that fails to load is replaced by the basic one'),

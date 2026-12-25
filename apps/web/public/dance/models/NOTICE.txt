@@ -1,12 +1,13 @@
 Dance coach character models
 
-Seya (basic.glb), Veyr (idol.glb), Tavi (robot.glb), Onel (ninja.glb), Nyra (animal.glb),
-Haru (haru.glb) and Rena (rena.glb).
+Seya (basic.glb), Veyr (idol.glb), Haru (haru.glb), Onel (ninja.glb), Nyra (animal.glb),
+Bella (bella.glb), Tavi (robot.glb), Mori (mori.glb), Cherry (cherry.glb) and Rena (rena.glb).
 
 Made for this project from these VRoid sample models by pixiv Inc., whose files state the
-license CC0: HairSample_Female and HairSample_Male, and the hair of AvatarSample_D_Darkness.
+license CC0: HairSample_Female and HairSample_Male, and the scalp and the hair texture of AvatarSample_D_Darkness.
 Taken from https://opengameart.org/content/vroid-studio-cc0-models
-Bodies, faces, eyes, hair and clothes were reshaped and repainted. None of them shows a real
+Bodies, faces, eyes and clothes were reshaped and repainted; hair styles, collars, bows,
+glasses and other additions were made for this project. None of them shows a real
 person. The joint names and hierarchy are those of the "KayKit Adventurers 2.0" skeleton
 (Rogue rig) by Kay Lousberg, also released under CC0:
 https://kaylousberg.itch.io/kaykit-adventurers

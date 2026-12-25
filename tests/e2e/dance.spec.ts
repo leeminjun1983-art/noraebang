@@ -517,12 +517,12 @@ test.describe('dance characters [M13]', () => {
   // These tests are about the coach before D-104: practice routine and registered choreography.
   test.beforeEach(async ({ admin }) => useLegacyDance(admin));
 
-  test('seven characters to choose from; the choice stays when the song changes and is reset in the settings [S17][F-M13-01][F-M13-03]', async ({ page, pageErrors }) => {
+  test('ten characters to choose from; the choice stays when the song changes and is reset in the settings [S17][F-M13-01][F-M13-03]', async ({ page, pageErrors }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openDance(page);
     const select = page.getByTestId('dance-character');
     const stage = danceStage(page);
-    expect((await select.locator('option').allTextContents()).sort()).toEqual(['Haru', 'Nyra', 'Onel', 'Rena', 'Seya', 'Tavi', 'Veyr']);
+    expect((await select.locator('option').allTextContents()).sort()).toEqual(['Bella', 'Cherry', 'Haru', 'Mori', 'Nyra', 'Onel', 'Rena', 'Seya', 'Tavi', 'Veyr']);
     await expect(stage).toHaveAttribute('data-character', 'basic');
 
     // Every character is drawn by the same stage and dances the same move.
@@ -530,14 +530,14 @@ test.describe('dance characters [M13]', () => {
     await pauseSong(page);
     const move = await moveOf(page);
     const pictures = new Set<string>();
-    for (const id of ['idol', 'robot', 'ninja', 'animal', 'haru', 'rena', 'basic']) {
+    for (const id of ['idol', 'haru', 'ninja', 'animal', 'bella', 'robot', 'mori', 'cherry', 'rena', 'basic']) {
       await select.selectOption(id);
       await expect(stage).toHaveAttribute('data-character', id);
       await expect(stage).toHaveAttribute('data-renderer', '3d');
       await page.waitForTimeout(250);
       pictures.add((await stage.screenshot()).toString('base64'));
     }
-    expect(pictures.size).toBe(7);
+    expect(pictures.size).toBe(10);
     expect(await moveOf(page)).toBe(move);
     await expect(page.getByTestId('dance-notice')).toHaveCount(0);
 

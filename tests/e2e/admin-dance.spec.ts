@@ -186,7 +186,7 @@ test.describe('Dance Coach in the dashboard [M12][M13][M14]', () => {
   test('characters and dance settings are managed, validated and restored to their defaults [F-M14-10][F-M14-04][F-M13-01]', async ({ page, request, server, adminSession, admin }) => {
     void admin; // settings are reset after the test
     const config = async () => ((await (await request.get(`${server.url}/api/config`)).json()) as { dance: { characters: { enabled: string[]; defaultId: string }; defaultBpm: number; prefer3d: boolean; cameraModelPath: string } }).dance;
-    expect((await config()).characters.enabled).toHaveLength(7);
+    expect((await config()).characters.enabled).toHaveLength(10);
 
     await openSection(page, adminSession);
     // The basic dancer is the fallback and cannot be taken away.
@@ -198,7 +198,7 @@ test.describe('Dance Coach in the dashboard [M12][M13][M14]', () => {
     // Taking the standard character away falls back to the basic dancer.
     await page.getByTestId('dance-character-ninja').uncheck();
     await expect(page.getByTestId('dance-character-default')).toHaveValue('basic');
-    await expect(page.getByTestId('dance-character-default').locator('option')).toHaveCount(6);
+    await expect(page.getByTestId('dance-character-default').locator('option')).toHaveCount(9);
     await page.getByTestId('dance-character-default').selectOption('idol');
     await page.getByTestId('dance-config-more').locator('summary').click();
     await page.getByTestId('dance-default-bpm').fill('112');
@@ -206,7 +206,7 @@ test.describe('Dance Coach in the dashboard [M12][M13][M14]', () => {
     await page.getByTestId('dance-camera-model').fill('/pose/pose_landmarker_lite.task');
     await page.getByTestId('setting-dance.config-save').click();
     await expect(page.getByTestId('setting-dance.config-saved')).toBeVisible();
-    expect(await config()).toMatchObject({ characters: { enabled: ['basic', 'idol', 'robot', 'animal', 'haru', 'rena'], defaultId: 'idol' }, defaultBpm: 112, prefer3d: false, cameraModelPath: '/pose/pose_landmarker_lite.task' });
+    expect(await config()).toMatchObject({ characters: { enabled: ['basic', 'idol', 'haru', 'animal', 'bella', 'robot', 'mori', 'cherry', 'rena'], defaultId: 'idol' }, defaultBpm: 112, prefer3d: false, cameraModelPath: '/pose/pose_landmarker_lite.task' });
 
     // The model may only come from this site: another host is refused and nothing changes.
     await page.getByTestId('dance-camera-model').fill('//evil.example/model.task');
@@ -222,7 +222,7 @@ test.describe('Dance Coach in the dashboard [M12][M13][M14]', () => {
     await page.getByTestId('dance-toggle').click();
     await expect(danceStage(page)).toHaveAttribute('data-character', 'idol');
     await expect(danceStage(page)).toHaveAttribute('data-renderer', '2d');
-    await expect(page.getByTestId('dance-character').locator('option')).toHaveCount(6);
+    await expect(page.getByTestId('dance-character').locator('option')).toHaveCount(9);
     await expect(page.getByTestId('dance-tempo')).toHaveAttribute('data-bpm', '112');
 
     // Back to the defaults, recorded in the history.
