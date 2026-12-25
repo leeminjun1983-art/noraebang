@@ -22,6 +22,8 @@ export interface WorkIntake {
   unknown: number;
   unusable: number;
   channels: string[];
+  /** D-158: titles of songs put in that have their dance already. */
+  finished?: string[];
 }
 export interface WorkStep extends FindIntake {
   item: WorkItem | null;

@@ -978,6 +978,45 @@ describe('M12 the same song learned from more dance videos (D-116)', () => {
     expect(await votes('COUNTfirst1')).toMatchObject({ scanned: 1, videos: 1 });
   });
 
+  it('[F-M12-56][F-M12-57] finished songs are one entry each with the operator\'s groups; the same song from another channel is put together with it, or kept apart', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    const video = (id: string, channel: string, title: string, key: string) => s.db.query("INSERT INTO review_videos (video_id, channel_id, title, song_key, version, added_at, checked_at) VALUES ($1, $2, $3, $4, 'standard', now(), now())", [id, channel, title, key]);
+    await video('DONEsongKY1', 'UCky', 'Starlit Steps - Neon Comet', 'UCky|neoncomet|starlitsteps');
+    await video('DONEsongTJ1', 'UCtj', 'Neon Comet - Starlit Steps', 'UCtj|neoncomet|starlitsteps');
+    await video('DONEsongXX1', 'UCxx', 'Neon Comet - Starlit Steps', 'UCxx|starlitsteps|neoncomet');
+    await video('DONEother01', 'UCky', 'Neon Comet', 'UCky|neoncomet|');
+    const finish = async (dance: string, song: string) => {
+      await admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}`, payload: { document: doc(dance, (t) => poseAt(t), 10), songVideoIds: [song] } });
+      expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}/songs/${song}`, payload: { timingConfirmed: true } })).statusCode).toBe(200);
+    };
+    await finish('DONEdance01', 'DONEsongKY1');
+    type Songs = { songs: Array<{ key: string; songVideoIds: string[]; tags: string[] }>; again: Array<{ songVideoId: string; key: string }> };
+    const list = async () => (await admin({ method: 'GET', url: '/api/admin/dance/songs' })).json() as Songs;
+    expect(await list()).toMatchObject({ songs: [{ key: 'neoncomet|starlitsteps', songVideoIds: ['DONEsongKY1'], tags: [] }], again: [] });
+
+    // Two channels' videos of it and one with the title alone (which may be another song) are put on the list.
+    for (const id of ['DONEsongTJ1', 'DONEsongXX1', 'DONEother01']) await s.db.query("INSERT INTO dance_find_songs (song_video_id, title) VALUES ($1, '')", [id]);
+    await s.db.query("INSERT INTO dance_finds (song_video_id, dance_video_id, source, offset_sec, verdict) VALUES ('DONEsongTJ1', 'DONEdance02', 'link', 4, 'use')");
+    expect((await list()).again).toMatchObject([{ songVideoId: 'DONEsongTJ1', key: 'neoncomet|starlitsteps' }, { songVideoId: 'DONEsongXX1', key: 'neoncomet|starlitsteps' }]);
+
+    const merged = await admin({ method: 'POST', url: '/api/admin/dance/songs/again/DONEsongTJ1', payload: { same: true } });
+    expect(merged.json()).toMatchObject({ into: 'DONEsongKY1', again: [{ songVideoId: 'DONEsongXX1' }] });
+    // Its dance is to be timed against the finished song's karaoke video; what visitors have stays.
+    expect(await s.db.query("SELECT song_video_id, offset_sec, verdict FROM dance_finds WHERE dance_video_id = 'DONEdance02'")).toEqual([{ song_video_id: 'DONEsongKY1', offset_sec: 0, verdict: '' }]);
+    expect(await s.db.query("SELECT timing_confirmed FROM learned_song_links WHERE dance_video_id = 'DONEdance01'")).toEqual([{ timing_confirmed: true }]);
+    expect((await admin({ method: 'POST', url: '/api/admin/dance/songs/again/DONEsongXX1', payload: { same: false } })).json()).toMatchObject({ into: null, again: [] });
+    expect((await admin({ method: 'POST', url: '/api/admin/dance/songs/again/DONEother01', payload: { same: true } })).statusCode).toBe(404);
+
+    // Finished in another channel as well: still one entry.
+    await finish('DONEdance03', 'DONEsongXX1');
+    expect((await list()).songs).toMatchObject([{ songVideoIds: ['DONEsongKY1', 'DONEsongXX1'] }]);
+    const tag = (keys: string[], on: boolean) => admin({ method: 'PUT', url: '/api/admin/dance/songs/tags', payload: { keys, tag: ' 아이돌 ', on } });
+    expect((await tag(['neoncomet|starlitsteps', 'nothing|here'], true)).json()).toMatchObject({ songs: [{ tags: ['아이돌'] }] });
+    expect(await s.db.query('SELECT count(*)::int AS n FROM dance_song_tags')).toEqual([{ n: 1 }]);
+    expect((await tag(['neoncomet|starlitsteps'], false)).json()).toMatchObject({ songs: [{ tags: [] }] });
+  });
+
   it('[F-M12-54] a person says the video is mirrored: what was read is turned round once, and it is read so from then on', async () => {
     const s = await start();
     const admin = await s.admin();

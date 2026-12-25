@@ -12,8 +12,10 @@ import { hearSections, hearTiming, SECTION_RATE, SongSound } from '@/lib/learn/a
 import { inOrder, isOpen, isUnfit, minutes, nextOpen, nextToLook, nextToTime, type DanceFind, type FindIntake, type FindSong } from '@/lib/learn/finds';
 import { needsPress, workLists, type WorkBoard, type WorkItem, type WorkStep } from '@/lib/learn/work';
 import { LearnSession } from '@/lib/learn/session';
+import type { DoneSongs } from '@/lib/learn/songs';
 import type { SongMatch } from '@/lib/learn/types';
 import { useAdminLang, useTx, type Tx } from '@/lib/tx';
+import { AgainSongs } from './dance/AgainSongs';
 import { ChecksTable } from './dance/ChecksTable';
 import { PairPlayer } from './dance/PairPlayer';
 import { youtubeUrl } from './dance/VideoBox';
@@ -129,7 +131,14 @@ export function DanceMatchSection() {
       },
     }));
 
+  /** D-158: finished songs that came in once more. */
+  const [done, setDone] = useState<DoneSongs | null>(null);
   useEffect(() => {
+    // Asked again whenever songs were put in or worked on.
+    if (work) adminApi<DoneSongs>('/dance/songs').then(setDone, () => undefined);
+  }, [work]);
+
+  const load = () => {
     adminApi<{ songs: FindSong[] }>('/dance/finds')
       .then((answer) => {
         latest.current = answer.songs;
@@ -140,6 +149,9 @@ export function DanceMatchSection() {
         setLoadError(error);
       });
     adminApi<{ work: WorkBoard }>('/dance/work').then((answer) => setWork(answer.work), setLoadError);
+  };
+  useEffect(() => {
+    load();
     return () => {
       on.current = false;
       session.current?.dispose();
@@ -663,6 +675,16 @@ export function DanceMatchSection() {
         </Notice>
       ) : null}
 
+      {done && !running ? (
+        <AgainSongs
+          data={done}
+          disabled={locked}
+          onAnswered={(now) => {
+            setDone(now);
+            load();
+          }}
+        />
+      ) : null}
       {view === 'work' ? (
         <>
           <WorkPaste onAdded={setWork} disabled={locked} />

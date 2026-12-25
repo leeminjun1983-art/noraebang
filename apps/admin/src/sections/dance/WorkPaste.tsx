@@ -24,6 +24,7 @@ export function WorkPaste({ onAdded, disabled = false, elsewhere = false }: { on
       if (intake.unknown) parts.push(tx(`${intake.unknown}개는 어떤 노래인지 몰라 "보류"를 봐 주세요`, `${intake.unknown} whose song is not known: see "On hold"`));
       if (intake.unusable) parts.push(tx(`${intake.unusable}개는 쓸 수 없는 영상입니다(쇼츠·1절·강좌·재생 불가)`, `${intake.unusable} cannot be used (shorts, one verse, lessons, not playable)`));
       if (intake.channels.length) parts.push(tx(`채널 "${intake.channels.join(', ')}"의 다른 춤 영상은 맨 뒤 순서로 쌓아 둡니다`, `Other dances of "${intake.channels.join(', ')}" wait at the end`));
+      if (intake.finished?.length) parts.push(tx(`이미 완성된 노래가 있습니다: ${intake.finished.join(', ')}. "완성된 댄스곡"에서 합칠 수 있습니다`, `Finished already: ${intake.finished.join(', ')}. Put them together in "Finished dance songs"`));
       setSaid({ tone: intake.songs + intake.again > 0 ? 'success' : 'warning', text: `${parts.join('. ')}.` });
       setText('');
       onAdded?.(work);

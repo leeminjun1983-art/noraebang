@@ -362,6 +362,15 @@ export class DanceFindsService {
     return rows.length > 0;
   }
 
+  /** D-158 — the same song came in once more with another karaoke video: its dances go to the one that is finished, to be timed there. */
+  async mergeSong(from: string, to: string): Promise<void> {
+    await this.addSong(to);
+    // Its starts belong to the other karaoke video.
+    await this.db.query("UPDATE dance_finds SET offset_sec = 0, sections = '[]', sound = '', by_program = false, verdict = CASE WHEN verdict = 'drop' THEN 'drop' ELSE '' END WHERE song_video_id = $1", [from]);
+    await this.db.query('UPDATE learned_song_links SET offset_sec = 0, timing_confirmed = false WHERE song_video_id = $1', [from]);
+    await this.moveSong(from, to, false);
+  }
+
   /** Everything linked to one karaoke video goes to another of the same song; `alike`: with its start and what was decided. */
   private async moveSong(from: string, to: string, alike: boolean): Promise<void> {
     await this.db.tx(async (tx) => {

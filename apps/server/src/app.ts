@@ -31,6 +31,7 @@ import { DanceService } from './services/dance';
 import { SongWorkService } from './services/song-work';
 import { DanceFindsService, FIND_AUTO_SONGS_PER_DAY } from './services/dance-finds';
 import { DanceProblemsService } from './services/dance-problems';
+import { DanceSongsService } from './services/dance-songs';
 import { DanceInboxService } from './services/dance-inbox';
 import { LearnQueueService } from './services/dance-learn-queue';
 import { LearnedLibrary } from './services/dance-learned';
@@ -200,6 +201,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     danceVideo,
     danceFinds,
     danceProblems: new DanceProblemsService(db),
+    danceSongs: new DanceSongsService(db, danceFinds),
     songWork: new SongWorkService(db, search, danceInbox, danceFinds, danceVideo, FIND_AUTO_SONGS_PER_DAY, now),
   };
   await ctx.apiUsage.warmUp();

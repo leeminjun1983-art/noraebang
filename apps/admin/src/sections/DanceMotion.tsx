@@ -41,7 +41,7 @@ interface Data {
   /** D-157: what is wrong, over all songs (null: could not be read). */
   board: ProblemBoard | null;
 }
-type Tab = 'todo' | 'done' | 'settings';
+type Tab = 'todo' | 'settings';
 const AUTO_OFF: AutoStatus = { running: false, kept: 0, review: 0, filtered: 0, timed: 0, current: '', note: '', dancers: null };
 /** From this many videos on, the list has a search box. */
 const SEARCH_FROM = 10;
@@ -97,8 +97,8 @@ export function DanceMotionSection() {
   const [message, setMessage] = useState<Message | null>(null);
   // D-148: the map names the song and the video to open.
   const [picked, setPicked] = useState<string | null>(() => (hashFocus('dance').length === 2 ? hashFocus('dance').join('>') : null));
-  /** The list open: what is left to do, or what is done (null: the one the opened video is in). */
-  const [tab, setTab] = useState<Tab | null>(() => (['done', 'settings'] as const).find((id) => id === hashFocus('dance')[0]) ?? null);
+  /** The list open (null: the one the opened video is in). */
+  const [tab, setTab] = useState<Tab | null>(() => (hashFocus('dance')[0] === 'settings' ? 'settings' : null));
   const [query, setQuery] = useState('');
   const [auto, setAuto] = useState<AutoStatus>(AUTO_OFF);
   const [busy, setBusy] = useState(false);
@@ -139,6 +139,8 @@ export function DanceMotionSection() {
     return loaded;
   };
   useEffect(() => {
+    // The earlier address of what is done.
+    if (hashFocus('dance')[0] === 'done') window.location.replace(hashTo('dance-songs'));
     load().catch((error: unknown) => setMessage(failure(tx, error)));
     return () => {
       on.current = false;
@@ -149,9 +151,10 @@ export function DanceMotionSection() {
 
   const items = useMemo(() => (data ? itemsOf(data) : []), [data]);
   const asked = items.find((entry) => entry.key === picked);
-  const view = tab ?? (asked && motionDone(asked) ? 'done' : 'todo');
+  // D-158: what is done is listed in "완성된 댄스곡"; one of them is opened here with its song's other videos.
+  const view = tab === 'settings' ? tab : asked && motionDone(asked) && tab !== 'todo' ? 'done' : 'todo';
   const lists = { todo: items.filter((entry) => !motionDone(entry)), done: items.filter(motionDone) };
-  const listed = view === 'settings' ? [] : lists[view];
+  const listed = view === 'settings' ? [] : view === 'todo' ? lists.todo : lists.done.filter((entry) => entry.song.songVideoId === asked?.song.songVideoId);
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const matching = listed.filter((entry) => words.every((word) => `${entry.find.title} ${entry.song.title} ${entry.find.danceVideoId}`.toLowerCase().includes(word)));
   const renew = lists.done.filter((entry) => motionNext(entry) === 'renew').length;
@@ -256,7 +259,8 @@ export function DanceMotionSection() {
     if (on.current || targets.length === 0) return;
     on.current = true;
     setMessage(null);
-    setTab(motionDone(targets[0]!) ? 'done' : 'todo');
+    setTab(motionDone(targets[0]!) ? null : 'todo');
+    setPicked(targets[0]!.key);
     setRunning({ key: targets[0]!.key, text: tx('준비하는 중', 'Getting ready') });
     let kept = 0;
     let done = 0;
@@ -495,7 +499,7 @@ export function DanceMotionSection() {
       await adminApi(`/dance/problems/${target.find.danceVideoId}`, { method: 'DELETE' });
       setTab('todo');
       setPicked(null);
-      return { tone: 'success', text: tx('완료했습니다. "완료" 칸으로 옮겼고, 이제 손님이 이 동작으로 춤추고 점수를 받습니다.', 'Done and moved to "Done": visitors now dance and are scored with these moves.') };
+      return { tone: 'success', text: tx('완료했습니다. "완성된 댄스곡"으로 옮겼고, 이제 손님이 이 동작으로 춤추고 점수를 받습니다.', 'Done and moved to "Finished dance songs": visitors now dance and are scored with these moves.') };
     });
   const unpublish = (target: MotionItem) =>
     act(async () => {
@@ -533,14 +537,16 @@ export function DanceMotionSection() {
           <div className="flex flex-wrap gap-2" role="group" aria-label={tx('보기', 'View')}>
             {([
               ['todo', tx('할 일', 'To do')],
-              ['done', tx('완료', 'Done')],
               ['settings', tx('설정', 'Settings')],
             ] as const).map(([id, label]) => (
-              <Button key={id} size="sm" variant={view === id ? 'primary' : 'secondary'} aria-pressed={view === id} disabled={running !== null} onClick={() => { setTab(id); setPicked(null); setQuery(''); setMessage(null); }} data-testid={`motion-tab-${id}`} data-count={id === 'settings' ? undefined : lists[id].length}>
-                {label} {id === 'settings' ? null : lists[id].length}
-                {id === 'done' && renew > 0 ? <span data-testid="motion-renew-count">{tx(`· 다시 스캔 ${renew}`, `· ${renew} to rescan`)}</span> : null}
+              <Button key={id} size="sm" variant={view === id ? 'primary' : 'secondary'} aria-pressed={view === id} disabled={running !== null} onClick={() => { setTab(id); setPicked(null); setQuery(''); setMessage(null); }} data-testid={`motion-tab-${id}`} data-count={id === 'settings' ? undefined : lists.todo.length}>
+                {label} {id === 'settings' ? null : lists.todo.length}
               </Button>
             ))}
+            <Button size="sm" variant={view === 'done' ? 'primary' : 'secondary'} disabled={locked} onClick={() => (window.location.hash = hashTo('dance-songs'))} data-testid="motion-to-songs" data-count={lists.done.length}>
+              {view === 'done' ? tx('◀ 완성된 댄스곡', '◀ Finished songs') : tx('완성된 댄스곡', 'Finished songs')}
+              {renew > 0 ? <span data-testid="motion-renew-count">{tx(`· 다시 스캔 ${renew}`, `· ${renew} to rescan`)}</span> : null}
+            </Button>
           </div>
         ) : null}
         <p className="min-w-60 flex-1 text-sm text-muted">{tx('혼자 추는 안무 영상의 동작을 읽어 춤 점수의 정답으로 씁니다.', 'Reads the moves of dances by one person, for the dance score to compare with.')}</p>
@@ -597,9 +603,7 @@ export function DanceMotionSection() {
       ) : null}
       {data && items.length > 0 && listed.length === 0 && view !== 'settings' && !running ? (
         <p className={cn(card, 'py-10 text-center text-muted')} data-testid="motion-none">
-          {view === 'todo'
-            ? tx(`할 일이 없습니다. 끝난 영상 ${lists.done.length}개는 위의 "완료"에 있습니다.`, `Nothing to do. The ${lists.done.length} finished are under "Done" above.`)
-            : tx('아직 끝난 영상이 없습니다. "할 일"에서 "완료하기"를 누르면 여기로 옵니다.', 'Nothing is done yet. Press "Finish" under "To do" and it comes here.')}
+          {tx(`할 일이 없습니다. 끝난 영상 ${lists.done.length}개는 "완성된 댄스곡"에 있습니다.`, `Nothing to do. The ${lists.done.length} finished are in "Finished dance songs".`)}
         </p>
       ) : null}
       {!data && !message ? <p className="text-muted">{tx('불러오는 중…', 'Loading…')}</p> : null}

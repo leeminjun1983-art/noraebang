@@ -6,6 +6,7 @@ import { AuditSection } from './Audit';
 import { DanceInboxSection } from './DanceInbox';
 import { DanceMotionSection } from './DanceMotion';
 import { DanceMatchSection } from './DanceMatch';
+import { DanceSongsSection } from './DanceSongs';
 import { ErrorsSection } from './Errors';
 import { FeaturesSection } from './Features';
 import { LyricsSection } from './Lyrics';
@@ -50,6 +51,7 @@ export const SECTIONS: readonly AdminSection[] = [
   { id: 'dance-videos', icon: 'play', title: ['안무영상검수', 'Dance video review'], tab: ['노래와 짝짓기', 'Match to songs'], group: 'content', component: DanceMatchSection },
   { id: 'dance-inbox', icon: 'play', title: ['채널·링크로 모은 영상', 'From channels and links'], group: 'content', parent: 'dance-videos', hidden: true, component: DanceInboxSection },
   { id: 'dance', icon: 'dance', title: ['댄스모션검수', 'Dance motion review'], group: 'content', component: DanceMotionSection },
+  { id: 'dance-songs', icon: 'star', title: ['완성된 댄스곡', 'Finished dance songs'], group: 'content', component: DanceSongsSection },
   { id: 'rooms', icon: 'users', title: ['룸 (TV 연결·리모컨)', 'Rooms (TV link & remotes)'], group: 'content', component: RoomsSection },
   { id: 'microphone', icon: 'mic', title: ['휴대폰 마이크', 'Phone microphone'], group: 'content', component: MicrophoneSection },
   { id: 'skins', icon: 'palette', title: ['디자인 스킨', 'Design skins'], group: 'content', component: SkinsSection },

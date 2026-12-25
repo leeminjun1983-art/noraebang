@@ -735,6 +735,21 @@ export const MIGRATIONS: readonly Migration[] = [
       UPDATE learned_choreography SET first_learned_at = learned_at WHERE first_learned_at IS NULL;
     `,
   },
+  {
+    // D-158: the operator's own groups of finished dance songs (by the song, not its video), and
+    // karaoke videos a person said are another song than the finished one they look like.
+    id: '041_dance_songs',
+    sql: `
+      CREATE TABLE IF NOT EXISTS dance_song_tags (
+        song_key text NOT NULL,
+        tag text NOT NULL,
+        PRIMARY KEY (song_key, tag)
+      );
+      CREATE TABLE IF NOT EXISTS dance_songs_apart (
+        song_video_id text PRIMARY KEY
+      );
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {
