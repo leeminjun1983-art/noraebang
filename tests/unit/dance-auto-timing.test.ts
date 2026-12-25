@@ -127,8 +127,28 @@ describe('D-141 less to listen to', () => {
 
   it('[F-M12-47] one person dancing comes first on the list and is looked at first (D-142)', () => {
     const finds = songOf([{ verdict: 'use' }, { verdict: 'drop', solo: true }, { single: true }, { look: '', checks: one }, { look: 'not_solo', single: true }]).finds;
-    expect(inOrder(finds).map((find) => find.danceVideoId)).toEqual(['v3', 'v2', 'v0', 'v4', 'v1']);
+    expect(inOrder(finds, 200).map((find) => find.danceVideoId)).toEqual(['v3', 'v2', 'v0', 'v4', 'v1']);
     expect(nextToLook(songOf([{}, { mirrored: true, single: true }]))?.danceVideoId).toBe('v1');
+  });
+
+  it('[F-M12-64] of the dances, the one as long as the karaoke video is taken first, then the closest; not known: last (D-169)', () => {
+    // The karaoke video is 200 s long.
+    const looked = (finds: Array<Partial<DanceFind>>) => {
+      const now = songOf(finds);
+      const order: string[] = [];
+      for (let next = nextForOne(now); next?.step === 'look'; next = nextForOne(now)) {
+        order.push(next.find.danceVideoId);
+        next.find.look = 'not_solo';
+      }
+      return order;
+    };
+    expect(looked([{ durationSec: null, fit: 'unknown' }, { durationSec: 240 }, { durationSec: 190 }, { durationSec: 204 }, { durationSec: 196 }])).toEqual(['v3', 'v4', 'v2', 'v1', 'v0']);
+    // Still before it: one person by the title, the operator's own link; after it: a camera that moves, a channel often wrong.
+    expect(looked([{}, { durationSec: 230, given: true }, { durationSec: 240, single: true }])).toEqual(['v2', 'v1', 'v0']);
+    expect(looked([{ title: 'Song Performance Video' }, { avoid: true }, { durationSec: 230, title: 'Song Dance Practice' }])).toEqual(['v2', 'v0', 'v1']);
+    const alone = songOf([{ solo: true, durationSec: 230 }, { solo: true, durationSec: 203 }, { durationSec: 200 }]);
+    expect(nextForOne(alone)).toMatchObject({ step: 'time', find: { danceVideoId: 'v1' } });
+    expect(inOrder(alone.finds, 200).map((find) => find.danceVideoId)).toEqual(['v1', 'v0', 'v2']);
   });
 
   it('[F-M12-47] nothing is looked at or timed for a karaoke video that does not play here (D-143)', () => {

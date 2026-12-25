@@ -21,6 +21,8 @@ export interface DanceFind {
   title: string;
   channelTitle: string;
   durationSec: number | null;
+  /** D-169: the operator gave its link for this song (not one collected from a channel). */
+  given: boolean;
   /** Its length against the karaoke video's. */
   fit: DanceLengthFit;
   mirrored: boolean;
@@ -97,6 +99,8 @@ type Refusal = 'budget' | 'not_configured' | 'paused';
 const DAY_MS = 24 * 3_600_000;
 /** YouTube API data may be kept 30 days at most: read again after 25 days, cleared after 29. */
 const REFRESH_MS = 25 * DAY_MS;
+/** D-169: a video whose length is not known is asked about again after this long: short ones cannot be told without it. */
+const NO_LENGTH_MS = 6 * 3_600_000;
 const KEEP_MS = 29 * DAY_MS;
 /** A song without a karaoke video that plays is looked for again after this long. */
 const SWAP_AGAIN_MS = 7 * DAY_MS;
@@ -152,13 +156,14 @@ export class DanceFindsService {
       `SELECT s.song_video_id, COALESCE(NULLIF(s.channel_id, ''), r.channel_id, '') AS channel_id, s.channel_title, s.mv_looked_at IS NOT NULL AS mv_looked, COALESCE(NULLIF(s.title, ''), r.title, '') AS title, s.duration_sec
          FROM dance_find_songs s LEFT JOIN review_videos r ON r.video_id = s.song_video_id WHERE NOT s.hidden ORDER BY s.added_at DESC, s.song_video_id`,
     );
-    const rows = await this.db.query<{ song_video_id: string; dance_video_id: string; kind: string; by_program: boolean; title: string; channel_title: string; duration_sec: number | null; fit: string; mirrored: boolean; is_group: boolean; offset_sec: number; sections: unknown; sound: string; verdict: string; reasons: string[]; note: string; solo: boolean | null; look: string | null; checks: unknown }>(
-      `SELECT f.song_video_id, f.dance_video_id, f.kind, f.by_program, f.title, f.channel_title, f.duration_sec, f.fit, COALESCE(m.mirrored, f.mirrored) AS mirrored, f.is_group, f.offset_sec, f.sections, f.sound, f.verdict, f.reasons, f.note, f.solo, f.look, f.checks
-         FROM dance_finds f LEFT JOIN dance_mirrors m ON m.dance_video_id = f.dance_video_id ORDER BY f.position, f.dance_video_id`,
+    const rows = await this.db.query<{ song_video_id: string; dance_video_id: string; kind: string; by_program: boolean; title: string; channel_title: string; duration_sec: number | null; mirrored: boolean; is_group: boolean; offset_sec: number; sections: unknown; sound: string; verdict: string; reasons: string[]; note: string; solo: boolean | null; look: string | null; checks: unknown; given: boolean }>(
+      `SELECT f.song_video_id, f.dance_video_id, f.kind, f.by_program, f.title, f.channel_title, f.duration_sec, f.source = 'link' AND i.source IS DISTINCT FROM 'channel' AS given, COALESCE(m.mirrored, f.mirrored) AS mirrored, f.is_group, f.offset_sec, f.sections, f.sound, f.verdict, f.reasons, f.note, f.solo, f.look, f.checks
+         FROM dance_finds f LEFT JOIN dance_mirrors m ON m.dance_video_id = f.dance_video_id LEFT JOIN dance_inbox i ON i.dance_video_id = f.dance_video_id ORDER BY f.position, f.dance_video_id`,
     );
     const avoided = await avoidedChannels(this.db);
     const bySong = new Map<string, DanceFind[]>();
     const names = new Map(songs.map((song) => [song.song_video_id, song.title]));
+    const lengths = new Map(songs.map((song) => [song.song_video_id, song.duration_sec]));
     for (const row of rows) {
       const partial = partialTitle(row.title, names.get(row.song_video_id), row.kind === 'mv' ? 'mv' : 'dance');
       // What the program let in before it knew these words is taken back; a person's O stays.
@@ -169,7 +174,9 @@ export class DanceFindsService {
         title: row.title,
         channelTitle: row.channel_title,
         durationSec: row.duration_sec,
-        fit: ['fits', 'short', 'long'].includes(row.fit) ? (row.fit as DanceLengthFit) : 'unknown',
+        // D-169: from the lengths known now; what was stored when one of them was missing would let short ones through for good.
+        fit: danceLengthFit(row.duration_sec, lengths.get(row.song_video_id) ?? null),
+        given: row.given,
         mirrored: row.mirrored,
         // D-167: a line dance is taken only when nothing else is left.
         avoid: avoided.has(row.channel_title) || (row.kind !== 'mv' && ownSteps(row.title, names.get(row.song_video_id))),
@@ -609,6 +616,7 @@ export class DanceFindsService {
          VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10, $11, $12)
          ON CONFLICT (song_video_id, dance_video_id) DO UPDATE SET title = EXCLUDED.title, channel_title = EXCLUDED.channel_title, duration_sec = EXCLUDED.duration_sec,
            region = EXCLUDED.region, fit = EXCLUDED.fit, read_at = EXCLUDED.read_at,
+           source = CASE WHEN EXCLUDED.source = 'link' THEN 'link' ELSE dance_finds.source END,
            kind = CASE WHEN EXCLUDED.source = 'link' THEN EXCLUDED.kind ELSE dance_finds.kind END
          RETURNING (xmax = 0) AS fresh`,
         [songVideoId, video.videoId, source, clean(video.title), clean(video.channelTitle), video.durationSec, regionOf(video), fit, mirroredTitle(video.title), groupTitle(video.title), at, kind],
@@ -702,11 +710,12 @@ export class DanceFindsService {
   /** Reads again what YouTube says of the videos in use before it is too old, and clears the rest in time. */
   async refresh(): Promise<void> {
     const old = new Date(this.now() - REFRESH_MS).toISOString();
+    const missing = new Date(this.now() - NO_LENGTH_MS).toISOString();
     const rows = await this.db.query<{ id: string }>(
       `SELECT DISTINCT id FROM (
-         SELECT dance_video_id AS id FROM dance_finds WHERE read_at < $1 AND verdict <> 'drop'
-         UNION SELECT song_video_id FROM dance_find_songs WHERE read_at < $1 AND NOT hidden) AS v LIMIT 500`,
-      [old],
+         SELECT dance_video_id AS id FROM dance_finds WHERE (read_at < $1 OR (duration_sec IS NULL AND read_at < $2)) AND verdict <> 'drop'
+         UNION SELECT song_video_id FROM dance_find_songs WHERE (read_at < $1 OR (duration_sec IS NULL AND read_at < $2)) AND NOT hidden) AS v LIMIT 500`,
+      [old, missing],
     );
     try {
       for (let i = 0; i < rows.length; i += PROVIDER_PAGE) {

@@ -1,4 +1,5 @@
 import { oneDancer, type FindLook, type FindReason, type FindVerdict, type ScanChecks, type TimeSection } from '@gk/dance-coach';
+import { cameraRank, lengthGap } from '@gk/search';
 
 /** Same shapes as the server's dance finds service (apps/server/src/services/dance-finds.ts), D-138. */
 export interface DanceFind {
@@ -10,6 +11,8 @@ export interface DanceFind {
   durationSec: number | null;
   fit: 'fits' | 'short' | 'long' | 'unknown';
   mirrored: boolean;
+  /** D-169: the operator gave its link for this song. */
+  given?: boolean;
   /** D-157: its channel's dance videos were wrong several times: taken last. */
   avoid?: boolean;
   group: boolean;
@@ -61,10 +64,13 @@ export const isOpen = (find: DanceFind): boolean => find.verdict === '' && !isUn
 const alone = (find: DanceFind): number => (find.solo === true || (find.solo === null && oneDancer(find.look, find.checks)) ? 0 : find.look === null && find.single ? 1 : 2);
 /** One person first, then the most promising: shown to visitors, sound matched, waiting, left out. */
 const rank = (find: DanceFind): number => (find.verdict === 'use' ? 0 : find.verdict === 'drop' ? 4 : find.sound === 'sure' ? 1 : find.sound === 'none' || find.sound === 'drift' ? 3 : 2);
-export const inOrder = (finds: readonly DanceFind[]): DanceFind[] => finds.filter((find) => !isUnfit(find)).sort((a, b) => Number(a.verdict === 'drop') - Number(b.verdict === 'drop') || alone(a) - alone(b) || rank(a) - rank(b));
+/** D-169: the operator's own link first, then the dance as long as the karaoke video. A music video is not told by its length. */
+const closest = (songSec: number | null) => (a: DanceFind, b: DanceFind): number =>
+  a.kind !== 'dance' || b.kind !== 'dance' ? 0 : Number(b.given ?? false) - Number(a.given ?? false) || Number(cameraRank(a.title) === 2) - Number(cameraRank(b.title) === 2) || lengthGap(a.durationSec, songSec) - lengthGap(b.durationSec, songSec);
+export const inOrder = (finds: readonly DanceFind[], songSec: number | null): DanceFind[] => finds.filter((find) => !isUnfit(find)).sort((a, b) => Number(a.verdict === 'drop') - Number(b.verdict === 'drop') || alone(a) - alone(b) || rank(a) - rank(b) || closest(songSec)(a, b));
 
 /** The next video of the song to decide on; null when none is left. */
-export const nextOpen = (finds: readonly DanceFind[], after: string): string | null => inOrder(finds).find((find) => isOpen(find) && find.danceVideoId !== after)?.danceVideoId ?? null;
+export const nextOpen = (finds: readonly DanceFind[], after: string, songSec: number | null): string | null => inOrder(finds, songSec).find((find) => isOpen(find) && find.danceVideoId !== after)?.danceVideoId ?? null;
 
 /** "3:28" */
 export const minutes = (seconds: number | null): string => (seconds === null ? '-' : `${Math.floor(Math.round(seconds) / 60)}:${String(Math.round(seconds) % 60).padStart(2, '0')}`);
@@ -78,8 +84,8 @@ export const AUTO_PLAN = { solo: 3, other: 2, mv: 1, misses: 2, looks: 8 } as co
 type Sort = 'solo' | 'other' | 'mv';
 const SORTS: readonly Sort[] = ['solo', 'other', 'mv'];
 const sortOf = (find: DanceFind): Sort => (find.kind === 'mv' ? 'mv' : oneDancer(find.look, find.checks) ? 'solo' : 'other');
-/** Channels often wrong last (D-157); one person by the title first; mirrored videos last: mostly the same dance again. */
-export const plainFirst = (finds: DanceFind[]): DanceFind[] => finds.sort((a, b) => Number(a.avoid ?? false) - Number(b.avoid ?? false) || Number(b.single) - Number(a.single) || Number(a.mirrored) - Number(b.mirrored));
+/** Channels often wrong last (D-157); one person by the title first; then the closest in length (D-169, a moving camera after the others); mirrored videos last: mostly the same dance again. */
+export const plainFirst = (finds: DanceFind[], songSec: number | null): DanceFind[] => finds.sort((a, b) => Number(a.avoid ?? false) - Number(b.avoid ?? false) || Number(b.single) - Number(a.single) || closest(songSec)(a, b) || Number(a.mirrored) - Number(b.mirrored));
 
 /** The next dance of the song to look at for one dancer; null when enough is known. A group by its title is not looked at. */
 export function nextToLook(song: FindSong): DanceFind | null {
@@ -87,7 +93,7 @@ export function nextToLook(song: FindSong): DanceFind | null {
   const dances = song.finds.filter((find) => find.kind === 'dance' && find.verdict !== 'drop' && !isUnfit(find));
   if (dances.filter((find) => sortOf(find) === 'solo').length >= AUTO_PLAN.solo) return null;
   if (song.finds.filter((find) => find.kind === 'dance' && find.look !== null).length >= AUTO_PLAN.looks) return null;
-  return plainFirst(dances.filter((find) => find.look === null && !find.group))[0] ?? null;
+  return plainFirst(dances.filter((find) => find.look === null && !find.group), song.durationSec)[0] ?? null;
 }
 
 /** The next video of the song to time by its sound; null when enough are shown or too many did not match. */
@@ -99,7 +105,7 @@ export function nextToTime(song: FindSong, skip: ReadonlySet<string> = new Set()
     const open = finds.filter(isOpen);
     const waits = (find: DanceFind) => find.sound === '' || find.sound === 'sure';
     if (open.filter((find) => !waits(find)).length >= AUTO_PLAN.misses) continue;
-    const next = plainFirst(open.filter((find) => waits(find) && !skip.has(find.danceVideoId)))[0];
+    const next = plainFirst(open.filter((find) => waits(find) && !skip.has(find.danceVideoId)), song.durationSec)[0];
     if (next) return next;
   }
   return null;
@@ -114,7 +120,7 @@ export function guessToScan(song: FindSong | null, skip: ReadonlySet<string> = n
   if (!song?.playable) return null;
   const finds = song.finds.filter((find) => !skip.has(find.danceVideoId));
   if (finds.some((find) => find.kind === 'dance' && find.verdict === 'use' && isAlone(find))) return null;
-  return plainFirst(finds.filter(isGuess))[0] ?? null;
+  return plainFirst(finds.filter(isGuess), song.durationSec)[0] ?? null;
 }
 /** D-165: of one song, this many dances of one person (or music videos) whose sound did not settle the start are tried. */
 export const ONE_MISSES = 3;
@@ -131,7 +137,7 @@ export function nextForOne(song: FindSong, skip: ReadonlySet<string> = new Set()
   const waits = (find: DanceFind) => isOpen(find) && (find.sound === '' || find.sound === 'sure');
   const missed = (finds: DanceFind[]) => finds.filter((find) => isOpen(find) && !waits(find)).length;
   const time = (finds: DanceFind[], misses: number) => {
-    const find = missed(finds) < misses ? plainFirst(finds.filter(waits))[0] : undefined;
+    const find = missed(finds) < misses ? plainFirst(finds.filter(waits), song.durationSec)[0] : undefined;
     return find ? { step: 'time' as const, find } : null;
   };
   const dances = usable.filter((find) => find.kind === 'dance');
@@ -143,7 +149,7 @@ export function nextForOne(song: FindSong, skip: ReadonlySet<string> = new Set()
       const tier = dances.filter((find) => (find.avoid ?? false) === last);
       const own = tries ? time(tier.filter(isAlone), ONE_MISSES) : null;
       if (own) return own;
-      const toLook = tries && looked < AUTO_PLAN.looks ? plainFirst(tier.filter((find) => find.look === null && find.solo === null && !find.group))[0] : undefined;
+      const toLook = tries && looked < AUTO_PLAN.looks ? plainFirst(tier.filter((find) => find.look === null && find.solo === null && !find.group), song.durationSec)[0] : undefined;
       if (toLook) return { step: 'look', find: toLook };
       if (tier.some(isGuess)) break;
     }
