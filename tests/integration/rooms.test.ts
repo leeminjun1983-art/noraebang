@@ -931,6 +931,9 @@ describe('M09 microphone connection set-up through the room [F-M09-05]', () => {
     const features = (await admin({ method: 'GET', url: '/api/admin/settings/features' })).json() as { value: Record<string, boolean> };
     await setSetting(server, 'features', { ...features.value, microphone: false });
     mina.send({ t: 'signal', to: room.memberId, kind: 'mic-offer', data: 'x' });
+    // The offer travels on its own connection: answered after it, the ping says that it has arrived.
+    mina.send({ t: 'ping' });
+    await mina.until(() => mina.of('pong').length === 1, 'the pong');
     await setSetting(server, 'features', { ...features.value, microphone: true });
     mina.send({ t: 'signal', to: room.memberId, kind: 'mic-stop', data: 'marker' });
     await tv.until(() => tv.of('signal').length >= 1, 'the marker');
