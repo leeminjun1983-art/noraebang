@@ -4,6 +4,7 @@ import { STANCE, completePose, mirrorRig, solvePose, type RigState } from '@gk/d
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
+import { createLively } from './anime3d';
 import { CHARACTERS } from './definitions';
 import { CHARACTER_MODELS, createRetarget, hasCharacterModel, unpackGlb } from './model3d';
 
@@ -29,7 +30,7 @@ const worldOf = (scene: THREE.Object3D, name: string) => {
 const direction = (rig: RigState, from: keyof RigState['joints'], to: keyof RigState['joints']) =>
   new THREE.Vector3(...rig.joints[to]).sub(new THREE.Vector3(...rig.joints[from])).normalize();
 
-describe('rigged 3D models of the five characters [F-M13-01] [F-M13-02]', () => {
+describe('rigged 3D models of the characters [F-M13-01] [F-M13-02]', () => {
   it('every character has a model, and its texture is taken out of the file (no blob: fetch)', async () => {
     for (const spec of CHARACTERS) {
       expect(hasCharacterModel(spec.id)).toBe(true);
@@ -81,18 +82,18 @@ describe('rigged 3D models of the five characters [F-M13-01] [F-M13-02]', () => 
     for (const spec of CHARACTERS) {
       const { scene } = await load(spec.id);
       const retarget = createRetarget(THREE, scene, CHARACTER_MODELS[spec.id]!);
-      let mesh: THREE.SkinnedMesh | undefined;
+      const meshes: THREE.SkinnedMesh[] = [];
       scene.traverse((node) => {
-        if ((node as THREE.SkinnedMesh).isSkinnedMesh) mesh = node as THREE.SkinnedMesh;
+        if ((node as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(node as THREE.SkinnedMesh);
       });
       const lowest = () => {
-        const position = mesh!.geometry.getAttribute('position');
         const point = new THREE.Vector3();
         let min = Infinity;
-        for (let i = 0; i < position.count; i++) {
-          mesh!.getVertexPosition(i, point);
-          point.applyMatrix4(mesh!.matrixWorld);
-          min = Math.min(min, point.y);
+        for (const mesh of meshes) {
+          for (let i = 0; i < mesh.geometry.getAttribute('position').count; i++) {
+            mesh.getVertexPosition(i, point);
+            min = Math.min(min, point.applyMatrix4(mesh.matrixWorld).y);
+          }
         }
         return min;
       };
@@ -135,5 +136,37 @@ describe('rigged 3D models of the five characters [F-M13-01] [F-M13-02]', () => 
     expect(up.y - restShoulder.y).toBeGreaterThan(0.02);
     expect(up.distanceTo(restShoulder)).toBeLessThan(0.15);
     expect(worldOf(scene, 'hand.l').y).toBeGreaterThan(worldOf(scene, 'head').y);
+  });
+
+  it('the dancers blink and smile, and their hair swings after the head without leaving it (D-166)', async () => {
+    for (const spec of CHARACTERS) {
+      const { scene } = await load(spec.id);
+      const faces: number[][] = [];
+      let hair: THREE.Object3D | undefined;
+      scene.traverse((node) => {
+        const mesh = node as THREE.SkinnedMesh;
+        if (mesh.isSkinnedMesh) expect(mesh.geometry.hasAttribute('_kind')).toBe(true);
+        if (mesh.morphTargetInfluences) faces.push(mesh.morphTargetInfluences);
+        if (node.name === 'hair') hair = node;
+      });
+      expect(faces.length).toBeGreaterThan(0);
+      const retarget = createRetarget(THREE, scene, CHARACTER_MODELS[spec.id]!);
+      const lively = createLively(THREE, scene)!;
+      let blinked = 0;
+      let swung = 0;
+      for (let i = 0; i < 240; i++) {
+        retarget.pose({ rig: solvePose(completePose({ lean: 25 * Math.sin(i / 6) }), spec.proportions), proportions: spec.proportions });
+        lively.step(1 / 30);
+        blinked = Math.max(blinked, faces[0]![0]!);
+        expect(faces.every((face) => face[0] === faces[0]![0])).toBe(true);
+        const turn = hair!.quaternion.angleTo(new THREE.Quaternion());
+        expect(Number.isFinite(turn)).toBe(true);
+        expect(turn).toBeLessThan(0.75);
+        swung = Math.max(swung, turn);
+      }
+      expect(blinked).toBeGreaterThan(0.8);
+      expect(swung).toBeGreaterThan(0.1);
+    }
+    expect(createLively(THREE, new THREE.Group())).toBeNull();
   });
 });

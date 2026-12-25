@@ -6,7 +6,7 @@ import { DEFAULT_PROPORTIONS, type Proportions } from '@gk/dance-coach';
  * positions of the common rig, so every character can dance every move, and a new character is
  * one more entry in this file.
  *
- * All five characters are original designs. None of them shows a real
+ * None of the characters shows a real
  * person (work order §15 "실제 유명인의 얼굴이나 모습을 허가 없이 복제하지 않는다").
  */
 
@@ -68,7 +68,7 @@ export interface CharacterSpec {
 const DEFAULT_BUILD: CharacterBuild = { arm: 0.033, leg: 0.045, torso: 0.085, depth: 0.06, neck: 0.026, hand: 0.036, foot: 0.036 };
 
 /**
- * The Vesper cast (D-092): five adult stage performers. The ids are the storage keys of the five
+ * The Vesper cast (D-092, drawn as in an animation since D-166): five adult stage performers. The ids are the storage keys of the five
  * character slots (saved choices, rooms and the operator's list keep working); the names shown
  * are the performers' names. Each slot has a rigged 3D model (model3d.ts); these entries are the
  * matching 2D figures, used when 3D is not available.
@@ -78,7 +78,7 @@ const BROAD: Proportions = { ...DEFAULT_PROPORTIONS, legUpper: 0.245, legLower: 
 const SLIM_BUILD: CharacterBuild = { ...DEFAULT_BUILD, arm: 0.029, leg: 0.04, torso: 0.076, hand: 0.032 };
 const BROAD_BUILD: CharacterBuild = { ...DEFAULT_BUILD, arm: 0.033, leg: 0.044, torso: 0.088, hand: 0.035 };
 
-/** Seya, centre vocal: pearl satin bolero, amethyst flares, gold trim. Also what is shown when another character cannot be used (§15). */
+/** Seya, centre vocal: violet twin tails, pearl bolero, amethyst flares, gold trim. Also what is shown when another character cannot be used (§15). */
 const BASIC: CharacterSpec = {
   id: 'basic',
   proportions: SLIM,
@@ -92,7 +92,7 @@ const BASIC: CharacterSpec = {
   extras: ['bangs'],
 };
 
-/** Veyr, leader: sapphire officer coat with frost-blue edges, ivory trousers. */
+/** Veyr, leader: sapphire coat with frost-blue lapels, ivory trousers. */
 const IDOL: CharacterSpec = {
   id: 'idol',
   proportions: BROAD,
@@ -106,7 +106,7 @@ const IDOL: CharacterSpec = {
   extras: ['bangs', 'scarf'],
 };
 
-/** Tavi, street dance: sleeveless tangerine racing vest, graphite cargo trousers, copper hair. */
+/** Tavi, street dance: sleeveless tangerine racing vest, graphite trousers, copper ponytail. */
 const ROBOT: CharacterSpec = {
   id: 'robot',
   proportions: SLIM,
@@ -134,7 +134,7 @@ const NINJA: CharacterSpec = {
   extras: ['bangs'],
 };
 
-/** Nyra, rap: cherry patent moto jacket, black pleated skort over tights, silver bob. */
+/** Nyra, rap: short cherry jacket, black pleated skirt over tights, silver bob with a red strand. */
 const ANIMAL: CharacterSpec = {
   id: 'animal',
   proportions: SLIM,
@@ -148,9 +148,37 @@ const ANIMAL: CharacterSpec = {
   extras: ['bangs', 'skirt'],
 };
 
+/** Haru (D-166): short black bob, white knit, light blue jeans. */
+const HARU: CharacterSpec = {
+  id: 'haru',
+  proportions: SLIM,
+  colors: { skin: '#fee6d3', hair: '#2e2d31', top: '#fbfaf8', bottom: '#86a3c4', shoes: '#f7f5f2', accent: '#dfdfe9', eye: '#8c4f2c' },
+  build: SLIM_BUILD,
+  head: 'round',
+  torso: 'round',
+  sleeves: 'long',
+  trousers: 'long',
+  eyes: 'big',
+  extras: ['bangs'],
+};
+
+/** Rena (D-166): long brown hair, cream jacket over a black shirt, dark jeans. */
+const RENA: CharacterSpec = {
+  id: 'rena',
+  proportions: SLIM,
+  colors: { skin: '#fee6d3', hair: '#4b3029', top: '#f0e9dc', bottom: '#4c566e', shoes: '#f7f5f2', accent: '#3a3842', eye: '#8c4f2c' },
+  build: SLIM_BUILD,
+  head: 'round',
+  torso: 'round',
+  sleeves: 'long',
+  trousers: 'long',
+  eyes: 'big',
+  extras: ['bangs'],
+};
+
 export const BASIC_CHARACTER_ID = 'basic';
-/** In the order they are offered: Seya, Veyr, Tavi, Onel, Nyra (D-092). */
-export const CHARACTERS: readonly CharacterSpec[] = Object.freeze([BASIC, IDOL, ROBOT, NINJA, ANIMAL]);
+/** In the order they are offered: Seya, Veyr, Tavi, Onel, Nyra (D-092), Haru, Rena (D-166). */
+export const CHARACTERS: readonly CharacterSpec[] = Object.freeze([BASIC, IDOL, ROBOT, NINJA, ANIMAL, HARU, RENA]);
 export const CHARACTER_IDS: readonly string[] = CHARACTERS.map((character) => character.id);
 export const BASIC_CHARACTER: CharacterSpec = BASIC;
 

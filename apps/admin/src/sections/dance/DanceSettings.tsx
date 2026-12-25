@@ -49,6 +49,8 @@ const CHARACTER_NAMES: Record<string, [string, string]> = {
   robot: ['타비', 'Tavi'],
   ninja: ['오넬', 'Onel'],
   animal: ['나이라', 'Nyra'],
+  haru: ['하루', 'Haru'],
+  rena: ['레나', 'Rena'],
 };
 const characterName = (id: string, tx: Tx) => (CHARACTER_NAMES[id] ? tx(CHARACTER_NAMES[id][0], CHARACTER_NAMES[id][1]) : id);
 

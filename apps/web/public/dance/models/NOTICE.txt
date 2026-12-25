@@ -1,10 +1,14 @@
-Dance coach character models (basic.glb, idol.glb, robot.glb, ninja.glb, animal.glb)
+Dance coach character models
 
-The Vesper cast: Seya (basic), Veyr (idol), Tavi (robot), Onel (ninja) and Nyra (animal).
-Original character meshes, textures and styling made for this project. None of them shows a
-real person. They are skinned to the joint names and hierarchy of the "KayKit Adventurers 2.0"
-skeleton (Rogue rig) by Kay Lousberg, which is released under the Creative Commons Zero
-(CC0 1.0) license:
+Seya (basic.glb), Veyr (idol.glb), Tavi (robot.glb), Onel (ninja.glb), Nyra (animal.glb),
+Haru (haru.glb) and Rena (rena.glb).
+
+Made for this project from these VRoid sample models by pixiv Inc., whose files state the
+license CC0: HairSample_Female and HairSample_Male, and the hair of AvatarSample_D_Darkness.
+Taken from https://opengameart.org/content/vroid-studio-cc0-models
+Bodies, faces, eyes, hair and clothes were reshaped and repainted. None of them shows a real
+person. The joint names and hierarchy are those of the "KayKit Adventurers 2.0" skeleton
+(Rogue rig) by Kay Lousberg, also released under CC0:
 https://kaylousberg.itch.io/kaykit-adventurers
 https://creativecommons.org/publicdomain/zero/1.0/
 

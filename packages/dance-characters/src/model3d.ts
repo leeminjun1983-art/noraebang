@@ -1,14 +1,15 @@
 import { bodyHeight, type Mat3, type Proportions, type RigState, type Vec3 } from '@gk/dance-coach';
 import type * as Three from 'three';
+import { createLively, drawnInk, drawnPaint } from './anime3d';
 
 /**
- * M13 — rigged 3D models of the five characters (glTF, one skin of 23 bones shared by all five).
+ * M13 — rigged 3D models of the characters (glTF, one skin with the same 23 bones in all of them).
  * The dance itself still comes from the common rig (@gk/dance-coach): each frame, the bones of
  * the model are turned so that every limb points where the rig's limb points. The models keep
  * their own (big-head) proportions; only directions are copied.
  *
- * Models: the original Vesper cast (D-092) on the CC0 "KayKit Adventurers" skeleton (Kay Lousberg), see
- * apps/web/public/dance/models/NOTICE.txt.
+ * Models (D-166): made from CC0 VRoid samples, drawn as in an animation (anime3d.ts), on the bone
+ * names of the CC0 "KayKit Adventurers" skeleton (D-092). See apps/web/public/dance/models/NOTICE.txt.
  */
 
 /**
@@ -28,26 +29,17 @@ export interface ShoulderLift {
 /** The five performers share adult proportions (about 1.7–1.9 model units tall), so one shrug fits all. */
 const PERFORMER: ShoulderLift = Object.freeze({ overheadOut: 0.03, overheadUp: 0.05, headOut: 0.02, across: [-0.01, 0.02, 0.06] as Vec3 });
 
-/** How the characters are lit and outlined (D-162: as in a webtoon). */
+/** How the simple shapes are lit while a model loads (the models bring their own shading, anime3d.ts). */
 export interface CharacterLook {
-  /** Tones of the shading (2 or more). */
-  toonSteps: number;
-  /** Brightness of the darkest tone, 0–1. */
-  shadow: number;
   ambient: number;
   key: number;
   keyDirection: Vec3;
-  /** Thickness of the outline (model units; a body is about 1.8 tall). */
-  outline: number;
-  outlineColor: string;
-  /** Strength of the light edge. */
-  rim: number;
 }
 
-export const CHARACTER_LOOK: CharacterLook = Object.freeze({ toonSteps: 3, shadow: 0.58, ambient: 0.78, key: 1.32, keyDirection: [-0.36, 0.48, 0.8] as Vec3, outline: 0.008, outlineColor: '#2c263c', rim: 0.48 });
+export const CHARACTER_LOOK: CharacterLook = Object.freeze({ ambient: 0.78, key: 1.32, keyDirection: [-0.36, 0.48, 0.8] as Vec3 });
 
 /** Changes whenever the model files change, so browsers do not pair a cached old model with new parameters. Add it to the model URL. */
-export const CHARACTER_MODEL_VERSION = 'vesper-3';
+export const CHARACTER_MODEL_VERSION = 'anime-1';
 
 export const CHARACTER_MODELS: Readonly<Record<string, ShoulderLift>> = Object.freeze({
   basic: PERFORMER,
@@ -55,6 +47,8 @@ export const CHARACTER_MODELS: Readonly<Record<string, ShoulderLift>> = Object.f
   robot: PERFORMER,
   ninja: PERFORMER,
   animal: PERFORMER,
+  haru: PERFORMER,
+  rena: PERFORMER,
 });
 
 
@@ -339,49 +333,37 @@ export async function loadCharacterModel(THREE: ThreeModule, url: string, id: st
     texture.anisotropy = 4;
     texture.needsUpdate = true;
   }
-  const look = CHARACTER_LOOK;
-  const tones = Uint8Array.from({ length: look.toonSteps }, (_, i) => Math.round(255 * (look.shadow + ((1 - look.shadow) * i) / (look.toonSteps - 1))));
-  const ramp = new THREE.DataTexture(tones, look.toonSteps, 1, THREE.RedFormat);
-  ramp.minFilter = THREE.NearestFilter;
-  ramp.magFilter = THREE.NearestFilter;
-  ramp.needsUpdate = true;
-  const meshes: Three.Mesh[] = [];
   const materials: Three.Material[] = [];
   const geometries: Three.BufferGeometry[] = [];
   const skeletons = new Set<Three.Skeleton>();
+  const drawn: Three.SkinnedMesh[] = [];
+  const overlays = new Set<Three.Mesh>();
   gltf.scene.traverse((node) => {
     const mesh = node as Three.Mesh;
     if (!mesh.isMesh) return;
+    // See-through parts (lashes, brows, irises) are marked in the file.
+    if ((mesh.material as Three.Material).transparent) overlays.add(mesh);
     for (const old of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) old.dispose();
-    const paint = new THREE.MeshToonMaterial({ map: texture, side: THREE.DoubleSide, gradientMap: ramp });
-    // A light edge, as from a stage lamp behind the dancer.
-    paint.onBeforeCompile = (shader) => {
-      shader.uniforms.rim = { value: look.rim };
-      shader.fragmentShader = shader.fragmentShader
-        .replace('void main() {', 'uniform float rim;\nvoid main() {')
-        .replace('#include <opaque_fragment>', 'float edge = smoothstep(0.62, 0.86, 1.0 - abs(dot(normalize(normal), normalize(vViewPosition))));\noutgoingLight += diffuseColor.rgb * edge * rim * max(0.0, normal.y * 0.5 + 0.5);\n#include <opaque_fragment>');
-    };
+    const paint = drawnPaint(THREE, texture, overlays.has(mesh));
     mesh.material = paint;
     mesh.frustumCulled = false;
     materials.push(paint);
-    meshes.push(mesh);
     geometries.push(mesh.geometry);
     const skinned = node as Three.SkinnedMesh;
-    if (skinned.isSkinnedMesh) skeletons.add(skinned.skeleton);
+    if (!skinned.isSkinnedMesh) return;
+    skeletons.add(skinned.skeleton);
+    if (!overlays.has(mesh)) drawn.push(skinned);
   });
-  // The outline: the same mesh a little thicker, seen from inside, drawn in a dark colour.
-  const ink = new THREE.MeshBasicMaterial({ color: new THREE.Color(look.outlineColor), side: THREE.BackSide });
-  ink.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normal * ${look.outline.toFixed(5)};`);
-  };
-  materials.push(ink);
-  for (const mesh of meshes) {
-    const skinned = mesh as Three.SkinnedMesh;
-    if (!skinned.isSkinnedMesh) continue;
-    const edge = new THREE.SkinnedMesh(skinned.geometry, ink);
-    edge.bind(skinned.skeleton, skinned.bindMatrix);
+  // The outline: the same mesh a little thicker, seen from inside.
+  const line = drawnInk(THREE, texture);
+  materials.push(line);
+  for (const mesh of drawn) {
+    const edge = new THREE.SkinnedMesh(mesh.geometry, line);
+    edge.bind(mesh.skeleton, mesh.bindMatrix);
     edge.frustumCulled = false;
-    skinned.parent!.add(edge);
+    // The outline of the face blinks and smiles with it.
+    edge.morphTargetInfluences = mesh.morphTargetInfluences;
+    mesh.parent!.add(edge);
   }
   const release = () => {
     for (const geometry of geometries) geometry.dispose();
@@ -389,7 +371,6 @@ export async function loadCharacterModel(THREE: ThreeModule, url: string, id: st
     // The bone texture of a skinned mesh is not freed with its geometry or material.
     for (const skeleton of skeletons) skeleton.dispose();
     texture?.dispose();
-    ramp.dispose();
     (texture?.image as ImageBitmap | undefined)?.close?.();
   };
   let retarget: ReturnType<typeof createRetarget>;
@@ -399,6 +380,8 @@ export async function loadCharacterModel(THREE: ThreeModule, url: string, id: st
     release();
     throw error;
   }
+  const lively = createLively(THREE, gltf.scene);
+  let before = performance.now();
   const holder = new THREE.Group();
   holder.add(gltf.scene);
   let size = -1;
@@ -411,6 +394,9 @@ export async function loadCharacterModel(THREE: ThreeModule, url: string, id: st
         size = height;
       }
       retarget.pose(input);
+      const now = performance.now();
+      lively?.step((now - before) / 1000);
+      before = now;
     },
     dispose: release,
   };

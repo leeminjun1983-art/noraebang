@@ -416,6 +416,8 @@
   "dance.character.robot": "タヴィ",
   "dance.character.ninja": "オネル",
   "dance.character.animal": "ナイラ",
+  "dance.character.haru": "ハル",
+  "dance.character.rena": "レナ",
   "dance.character.basic": "セヤ",
   "dance.character.fallback": "キャラクターを読み込めませんでした。セヤに切り替えました。",
   "dance.mirror": "ミラー表示",
