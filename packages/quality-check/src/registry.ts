@@ -154,6 +154,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M07-06', '§9.2', '추측하기 어려운 룸 토큰을 쓰고 룸이 끝나면 무효화한다', 'Room tokens are unguessable and invalidated when the room ends', 'security'),
   f('F-M07-07', '§9.1', '리모컨에서 댄스 코치 켜기·캐릭터·스킨을 바꿀 수 있다 (허용된 경우)', 'The remote can switch Dance Coach on and change its character and the skin when permitted'),
   f('F-M07-08', '§3.1', 'TV 화면은 큰 글씨와 분명한 포커스 표시를 사용한다', 'The TV layout uses large type and a clear focus indicator'),
+  f('F-M07-09', '§9.1, §12', '휴대폰 홈에서 TV와 차에 연결하는 방법을 순서대로 알려 주고, TV의 숫자를 바로 입력할 수 있으며, 휴대폰이 스스로 TV 화면이 되지 않는다. TV에는 짧은 주소(/tv)만 치면 된다', 'The phone home explains step by step how to connect a TV or a car, takes the code of the TV, and never turns into the TV by itself; the TV needs only the short address /tv'),
 
   // ---- M08 룸 ----------------------------------------------------------------------------
   f('F-M08-01', '§10', '룸 생성, QR·코드로 참여, 닉네임 입력', 'Create a room, join by QR or code, enter a nickname', 'critical'),

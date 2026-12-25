@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import fastifyStatic from '@fastify/static';
 import { DEFAULT_LOCALE, LOCALE_CODES, isLocaleCode, matchLocale, parseAcceptLanguage } from '@gk/i18n';
-import type { FastifyInstance, FastifyReply } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { Env } from '../env';
 
 export interface StaticDirs {
@@ -60,15 +60,19 @@ export async function registerStatic(app: FastifyInstance, dirs: StaticDirs): Pr
       setHeaders: (reply, path) => setCacheHeaders(reply, path),
     });
 
-    // "/" → the visitor's language. A saved choice (cookie) wins over the browser language.
-    app.get('/', async (req, reply) => {
+    // To the visitor's language. A saved choice (cookie) wins over the browser language.
+    const toLocale = (page: '' | 'tv/') => async (req: FastifyRequest, reply: FastifyReply) => {
       const cookieLocale = (req.cookies as Record<string, string | undefined> | undefined)?.gk_locale;
       const locale = isLocaleCode(cookieLocale)
         ? cookieLocale
         : matchLocale(parseAcceptLanguage(req.headers['accept-language']), LOCALE_CODES, DEFAULT_LOCALE);
       const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-      return reply.header('Cache-Control', 'no-store').header('Vary', 'Accept-Language, Cookie').redirect(`/${locale}/${query}`, 302);
-    });
+      return reply.header('Cache-Control', 'no-store').header('Vary', 'Accept-Language, Cookie').redirect(`/${locale}/${page}${query}`, 302);
+    };
+    app.get('/', toLocale(''));
+    // The address people type on a TV or a laptop.
+    app.get('/tv', toLocale('tv/'));
+    app.get('/tv/', toLocale('tv/'));
   }
 
   app.setNotFoundHandler(async (req, reply) => {

@@ -67,8 +67,14 @@ for (const viewport of VIEWPORT_NAMES) {
         await tv.goto(`/${locale}/`);
         await useSkin(tv, skin);
         await tv.goto(`/${locale}/tv/`);
-        await expect(tv.getByTestId('tv-start-button')).toBeVisible();
         await expect(tv.locator('html')).toHaveAttribute('data-skin', skin);
+        if (viewport === 'phone') {
+          // A phone is told where this page belongs first; using it as the screen is a choice (F-M07-09).
+          await expect(tv.getByTestId('tv-on-phone')).toBeVisible();
+          await check(state, 'tv-on-phone', combination);
+          await tv.getByTestId('tv-use-phone').click();
+        }
+        await expect(tv.getByTestId('tv-start-button')).toBeVisible();
         await check(state, 'tv-start', combination);
 
         // The room is opened: the invitation fills the screen.

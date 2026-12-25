@@ -10,6 +10,7 @@ import { AppHeader } from '@/shell/AppHeader';
 import { useConfig, useFeature } from '@/state/config';
 import { usePrefs } from '@/state/prefs';
 import { useRoom } from '@/state/room';
+import { takeJoinCode } from '@/lib/join-code';
 import { roomClosedKey, roomErrorKey } from '@/lib/room-messages';
 
 /** After these the invitation that brought the phone here is not offered again. */
@@ -49,14 +50,14 @@ function ClosedNotice() {
 }
 
 /** The form a phone sees before it is in a room: the code (unless a QR code brought it here) and a name. */
-function JoinForm({ link }: { link: InviteLink | null }) {
+function JoinForm({ link, typedCode }: { link: InviteLink | null; typedCode: string }) {
   const t = useT();
   const starting = useRoom((state) => state.phase === 'starting');
   const failure = useRoom((state) => state.failure);
   const saved = usePrefs((state) => state.prefs.nickname);
   const hydrated = usePrefs((state) => state.hydrated);
   const [name, setName] = useState('');
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState(typedCode);
   const [codeError, setCodeError] = useState(false);
 
   // The name from the settings, once they are read (the field starts empty like the server's page).
@@ -144,21 +145,34 @@ export function RemoteScreen() {
   const phase = useRoom((state) => state.phase);
   const connection = useRoom((state) => state.connection);
   const [link, setLink] = useState<InviteLink | null>(null);
+  /** The code typed on the start screen a moment ago. */
+  const [typed, setTyped] = useState('');
   const [checked, setChecked] = useState(false);
 
   useEffect(() => {
     const room = useRoom.getState();
     const hasPlace = room.init('remote');
     const invite = takeInviteFromAddress();
+    const code = takeJoinCode();
     if (invite) {
       setLink(invite);
       // A phone that has been in a room scans again: it gets its place back without being asked anything.
       if (hasPlace) void room.join({ link: invite, name: usePrefs.getState().prefs.nickname });
+    } else if (code) {
+      setTyped(code);
     } else if (hasPlace) {
       room.resume();
     }
     setChecked(true);
   }, []);
+
+  // Straight in with that code, once the name of the settings is read. A code that leads nowhere
+  // stays in the form below, with the reason.
+  const hydrated = usePrefs((state) => state.hydrated);
+  useEffect(() => {
+    if (typed && hydrated) void useRoom.getState().join({ code: typed, name: cleanNickname(usePrefs.getState().prefs.nickname) || t('room.defaultName') });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typed, hydrated]);
 
   // The link no longer leads anywhere (the room ended, or the host renewed the invitation), or this
   // phone is out of the room (it left, or the host removed it): the code on the screen is the way in.
@@ -192,7 +206,7 @@ export function RemoteScreen() {
         ) : (
           <>
             <ClosedNotice />
-            <JoinForm link={link} />
+            <JoinForm link={link} typedCode={typed} />
           </>
         )}
         <p className="border-t border-line pt-4 text-sm text-muted">

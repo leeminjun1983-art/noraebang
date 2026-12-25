@@ -98,6 +98,29 @@ describe('M18 secrets stay on the server [F-M18-07]', () => {
 });
 
 describe('M19 serving the exported apps [F-M19-01]', () => {
+  it('the short address /tv opens the TV screen in the language of the visitor [F-M07-09]', async () => {
+    const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const webDir = mkdtempSync(join(tmpdir(), 'gk-web-'));
+    writeFileSync(join(webDir, 'index.html'), '<!doctype html><title>app</title>');
+    const server = await createTestServer({ env: { STATIC_WEB_DIR: webDir } });
+    try {
+      const open = (url: string, headers: Record<string, string>) => server.app.inject({ method: 'GET', url, headers });
+      for (const url of ['/tv', '/tv/']) {
+        const korean = await open(url, { 'accept-language': 'ko-KR,ko;q=0.9' });
+        expect(korean.statusCode, url).toBe(302);
+        expect(korean.headers.location, url).toBe('/ko/tv/');
+        expect(korean.headers['cache-control']).toBe('no-store');
+      }
+      expect((await open('/tv', { 'accept-language': 'ko-KR', cookie: 'gk_locale=ja' })).headers.location).toBe('/ja/tv/');
+      expect((await open('/', { 'accept-language': 'ko-KR' })).headers.location).toBe('/ko/');
+    } finally {
+      await server.close();
+      rmSync(webDir, { recursive: true, force: true });
+    }
+  });
+
   it('sends pre-compressed files when the browser supports them and never lets pages go stale', async () => {
     const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs');
     const { tmpdir } = await import('node:os');

@@ -6,7 +6,7 @@ import { Button, Icon, cn, type IconName } from '@gk/ui';
 import { AdSlot } from '@/components/AdSlot';
 import { SongCard, Thumbnail, songTitle, useSongActions } from '@/components/SongCard';
 import { useT } from '@/i18n/I18nProvider';
-import { RoomDialog } from '@/features/room/RoomDialog';
+import { ConnectDialog, type ConnectKind } from '@/components/ConnectDialog';
 import { useFeature, useSearchCountry } from '@/state/config';
 import { useLibrary } from '@/state/library';
 import { useLocale } from '@/i18n/I18nProvider';
@@ -121,24 +121,32 @@ interface Tile {
   onClick: () => void;
 }
 
+/** Two rows of three. The lyrics come last: they also have a tab below, so they give way first. */
+const TILES_ON_HOME = 6;
+
 /** Big buttons into everything the app does, so home is never one step from nowhere. */
 function HomeTiles({ withDance }: { withDance: boolean }) {
   const t = useT();
   const libraryOn = useFeature('favorites');
   const lyricsOn = useFeature('lyrics');
   const roomsOn = useFeature('rooms');
+  const carOn = useFeature('carMode');
   const inRoom = useRoom((state) => state.phase === 'active');
   const waiting = useSession((state) => state.queue.items.length + (parkedEntry(state) ? 1 : 0));
-  const [roomOpen, setRoomOpen] = useState(false);
+  const [connect, setConnect] = useState<ConnectKind | null>(null);
+  const close = () => setConnect(null);
 
-  const tiles: Tile[] = [
+  const all: Tile[] = [
     { id: 'search', icon: 'search', label: t('home.tile.search'), primary: true, onClick: () => openSearch() },
     { id: 'queue', icon: 'queue', label: t('nav.queue'), badge: waiting, onClick: () => go('queue') },
     ...(withDance ? [{ id: 'dance', icon: 'dance' as const, label: t('nav.dance.short'), onClick: () => go('dance') }] : []),
     ...(libraryOn ? [{ id: 'library', icon: 'star' as const, label: t('nav.library'), onClick: () => go('library') }] : []),
-    ...(roomsOn && !inRoom ? [{ id: 'together', icon: 'tv' as const, label: t('home.tile.together'), onClick: () => setRoomOpen(true) }] : []),
+    ...(roomsOn && !inRoom ? [{ id: 'together', icon: 'tv' as const, label: t('connect.tv.title'), onClick: () => setConnect('tv') }] : []),
+    // The car plays the songs of this phone, not those of a room.
+    ...(carOn && !inRoom ? [{ id: 'car', icon: 'car' as const, label: t('connect.car.title'), onClick: () => setConnect('car') }] : []),
     ...(lyricsOn ? [{ id: 'lyrics', icon: 'lyrics' as const, label: t('nav.lyrics'), onClick: () => go('lyrics') }] : []),
   ];
+  const tiles = all.slice(0, TILES_ON_HOME);
 
   return (
     <nav aria-label={t('home.tiles')} data-testid="home-tiles">
@@ -165,8 +173,8 @@ function HomeTiles({ withDance }: { withDance: boolean }) {
           </li>
         ))}
       </ul>
-      {/* Mounted while a room is made, so its invitation (QR code) stays on screen. */}
-      {roomsOn ? <RoomDialog open={roomOpen} onClose={() => setRoomOpen(false)} kind="stage" /> : null}
+      <ConnectDialog kind="tv" open={connect === 'tv'} onClose={close} />
+      <ConnectDialog kind="car" open={connect === 'car'} onClose={close} />
     </nav>
   );
 }
