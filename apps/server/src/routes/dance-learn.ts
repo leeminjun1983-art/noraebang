@@ -8,6 +8,7 @@ import { notFound, parseInput } from '../http/helpers';
 import { DanceInboxService, INBOX_PASTE_MAX } from '../services/dance-inbox';
 import { FIND_KINDS, FIND_SOUNDS } from '../services/dance-finds';
 import { DANCE_PROBLEMS } from '../services/dance-problems';
+import { TAG_MAX } from '../services/dance-songs';
 import { LEARN_ATTEMPT_REASONS, LEARN_ATTEMPT_STATUSES } from '../services/dance-learn-queue';
 import { LINK_OFFSET_MAX, SONG_LINKS_MAX } from '../services/dance-learned';
 
@@ -86,6 +87,24 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     if (before !== mirrored) await ctx.learned.turnRound(danceVideoId);
     await ctx.settings.recordAudit(actor, 'dance.mirrored', danceVideoId, { after: { mirrored } });
     return { ok: true };
+  });
+
+  // D-158: the finished dance songs, one entry a song, with the operator's groups; songs that came in once more.
+  const doneSongs = async () => ctx.danceSongs.list();
+  admin.get('/api/admin/dance/songs', doneSongs);
+  admin.put('/api/admin/dance/songs/tags', async (req) => {
+    const body = parseInput(z.object({ keys: z.array(z.string().min(1).max(500)).min(1).max(500), tag: z.string().trim().min(1).max(TAG_MAX), on: z.boolean() }), req.body);
+    await ctx.danceSongs.tag(body.keys, body.tag, body.on);
+    await ctx.settings.recordAudit(actor, 'dance.song_tag', body.tag, { after: { songs: body.keys.length, on: body.on } });
+    return doneSongs();
+  });
+  admin.post('/api/admin/dance/songs/again/:songVideoId', async (req) => {
+    const { songVideoId } = parseInput(z.object({ songVideoId: VideoId }), req.params);
+    const { same } = parseInput(z.object({ same: z.boolean() }), req.body);
+    const into = same ? await ctx.danceSongs.merge(songVideoId) : null;
+    if (!same) await ctx.danceSongs.apart(songVideoId);
+    await ctx.settings.recordAudit(actor, 'dance.song_again', songVideoId, { note: into ?? 'apart' });
+    return { into, ...(await doneSongs()) };
   });
 
   // D-129: whether the dance video is mirrored: what is learned from it is turned back before saving.
@@ -194,11 +213,15 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
   admin.get('/api/admin/dance/work', board);
   admin.post('/api/admin/dance/work', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     const { text, song } = parseInput(z.object({ text: z.string().trim().min(1).max(20_000), song: z.literal(true).optional() }), req.body);
+    const before = new Set((await ctx.songWork.board()).items.map((item) => item.songVideoId));
     // `song`: the video is the karaoke video of a listed song, whatever its title says.
     const intake = await (song ? ctx.songWork.addSong(text) : ctx.songWork.add(text));
     if (typeof intake === 'string') throw quotaRefusal(intake);
     await ctx.settings.recordAudit(actor, 'dance.work_add', '', { after: intake });
-    return { intake, ...(await board()) };
+    const now = await board();
+    // D-158: songs put in that have their dance already.
+    const finished = await ctx.danceSongs.againOf(now.work.items.filter((item) => item.id > 0 && !before.has(item.songVideoId)).map((item) => item.songVideoId));
+    return { intake: { ...intake, finished }, ...now };
   });
   admin.post('/api/admin/dance/work/step', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const { id } = parseInput(z.object({ id: z.number().int().positive().optional() }), req.body);

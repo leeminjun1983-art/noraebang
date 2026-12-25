@@ -164,8 +164,8 @@ export function WorkBoardView({ work, songs, locked, initial = null, onWork, onO
             </a>
           ) : null}
           {list === 'done' && lists.done.length > 0 ? (
-            <a href="#/dance/done" className="gk-focusable text-sm font-semibold underline" data-testid="work-to-done">
-              {tx('완료된 동작 보기 (손님에게서 내릴 수도 있음)', 'See the finished moves (they can be taken from visitors there)')}
+            <a href="#/dance-songs" className="gk-focusable text-sm font-semibold underline" data-testid="work-to-done">
+              {tx('완성된 댄스곡에서 보기', 'See them in "Finished dance songs"')}
             </a>
           ) : null}
           <ul className={LIST_BOX}>

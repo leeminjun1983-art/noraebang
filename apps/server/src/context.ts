@@ -6,6 +6,7 @@ import type { ApiUsageService } from './services/api-usage';
 import type { DanceService } from './services/dance';
 import type { SongWorkService } from './services/song-work';
 import type { DanceProblemsService } from './services/dance-problems';
+import type { DanceSongsService } from './services/dance-songs';
 import type { DanceFindsService } from './services/dance-finds';
 import type { DanceInboxService } from './services/dance-inbox';
 import type { LearnQueueService } from './services/dance-learn-queue';
@@ -62,6 +63,7 @@ export interface ServerContext {
   songWork: SongWorkService;
   /** D-157: what was wrong with a dance, and what became of it. */
   danceProblems: DanceProblemsService;
+  danceSongs: DanceSongsService;
   /** Choreography videos found for a song (D-095). */
   danceVideo: DanceVideoService;
 }

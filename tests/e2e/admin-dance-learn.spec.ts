@@ -124,6 +124,12 @@ async function lookAt(page: Page, name: string): Promise<void> {
   await page.setViewportSize(before);
 }
 
+/** D-158: the finished song (the only one) opened from its menu in the motion review. */
+async function openFinished(page: Page): Promise<void> {
+  await page.getByTestId('motion-to-songs').click();
+  await page.getByTestId('songs-open').click();
+}
+
 async function openMotion(page: Page, session: AdminSession): Promise<Locator> {
   await openAdmin(page, session);
   await page.getByTestId('admin-nav-dance').click();
@@ -195,7 +201,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
       await expect(motion.getByTestId('motion-next')).toHaveAttribute('data-next', 'finish');
       await expect(motion.getByTestId('motion-item')).toHaveCount(1);
       await motion.getByTestId('motion-ok').click();
-      await expect(motion.getByTestId('motion-tab-done')).toHaveAttribute('data-count', '1');
+      await expect(motion.getByTestId('motion-to-songs')).toHaveAttribute('data-count', '1');
 
       // What every visitor's coach reads: the centre dancer's arms go up and down.
       const served = await request.get(`${server.url}/api/dance/learned?videoId=${song}`);
@@ -352,7 +358,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await presetFakeYouTube(page, { defaultDuration: 4 });
     const motion = await openMotion(page, adminSession);
     await expect(motion.getByTestId('motion-tab-todo')).toHaveAttribute('data-count', '1');
-    await expect(motion.getByTestId('motion-tab-done')).toHaveAttribute('data-count', '12');
+    await expect(motion.getByTestId('motion-to-songs')).toHaveAttribute('data-count', '12');
     const next = motion.getByTestId('motion-next');
     await expect(next).toHaveAttribute('data-next', 'song');
     await lookAt(page, 'song');
@@ -360,16 +366,20 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await motion.getByTestId('motion-song-save').click();
     await expect(next).toHaveAttribute('data-next', 'timing');
 
-    await motion.getByTestId('motion-tab-done').click();
+    // D-158: what is done has its own menu; the earlier address leads there.
+    await page.goto('/admin/#/overview');
+    await page.goto('/admin/#/dance/done');
+    const finished = page.getByTestId('dance-songs');
+    await expect(finished.getByTestId('songs-row')).toHaveCount(12);
+    await finished.getByTestId('songs-search').fill('starlit');
+    await expect(finished.getByTestId('songs-row')).toHaveCount(1);
+    await finished.getByTestId('songs-open').click();
     await expect(motion.getByTestId('auto-scan')).toHaveCount(0);
-    await expect(motion.getByTestId('motion-item')).toHaveCount(12);
-    await motion.getByTestId('motion-search').fill('starlit');
     await expect(motion.getByTestId('motion-item')).toHaveCount(1);
-    await motion.getByTestId('motion-item').click();
     await expect(motion.getByTestId('motion-player')).toHaveAttribute('data-dance', 'PAGEdance07');
     await expect(motion.getByTestId('motion-unpublish')).toBeVisible();
 
-    // The settings are the third tab, and an address of their own; the earlier screen's address leads here.
+    // The settings are the second tab, and an address of their own; the earlier screen's address leads here.
     await motion.getByTestId('motion-tab-settings').click();
     await expect(motion.getByTestId('learn-artists')).toBeVisible();
     await expect(motion.getByTestId('dance-list')).toBeHidden();
@@ -389,7 +399,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     expect(saved.upgrade).toMatchObject({ status: 'merged', baseVideoId: 'fxdancepr01' });
     await presetFakeYouTube(page, { defaultDuration: 4 });
     const motion = await openMotion(page, adminSession);
-    await motion.getByTestId('motion-tab-done').click();
+    await openFinished(page);
     // The merged video is only a source: one row, learned once in its own channel and once in another.
     await expect(motion.getByTestId('motion-item')).toHaveCount(1);
     await expect(motion.getByTestId('motion-item')).toHaveAttribute('data-video-id', 'fxdancepr01');
@@ -702,13 +712,13 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await page.setViewportSize({ width: 1366, height: 768 });
       await expect(motion.getByTestId('motion-tab-todo')).toHaveAttribute('data-count', '1');
       await motion.getByTestId('motion-ok').click();
-      // Done: it leaves what is to do and is kept under "완료".
+      // Done: it leaves what is to do and is kept under "완성된 댄스곡".
       await expect(motion.getByTestId('motion-message')).toContainText('완료했습니다');
       await expect(motion.getByTestId('motion-none')).toContainText('할 일이 없습니다');
       await expect(item).toHaveCount(0);
       await page.screenshot({ path: 'test-results/d149-motion-todo.png' });
-      await motion.getByTestId('motion-tab-done').click();
-      await expect(motion.getByTestId('motion-tab-done')).toHaveAttribute('data-count', '1');
+      await expect(motion.getByTestId('motion-to-songs')).toHaveAttribute('data-count', '1');
+      await openFinished(page);
       await expect(item).toHaveAttribute('data-state', 'shown');
       await page.screenshot({ path: 'test-results/d149-motion-done.png' });
       const served = (await (await request.get(`${server.url}/api/dance/learned?videoId=fxdancekar1`)).json()) as { sourceVideoId?: string };
@@ -720,7 +730,6 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       const { reader: _reader, ...quality } = earlier.quality!;
       await admin.put('/dance/learned/fxdancecov1', { document: { ...earlier, quality }, title: 'fxdancecov1' });
       await page.reload();
-      await motion.getByTestId('motion-tab-done').click();
       await expect(next).toHaveAttribute('data-next', 'renew');
       await expect(motion.getByTestId('motion-renew-count')).toContainText('다시 스캔 1');
       await expect(item).toHaveAttribute('data-state', 'shown');
@@ -887,14 +896,87 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     }
   });
 
+  test('finished songs are found, put into groups and told apart by what can get better; the same song from another channel is put together with it [F-M12-56][F-M12-57]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    for (const [i, id] of ['DONEdance01', 'DONEdance02', 'DONEdance03'].entries()) {
+      const { quality, ...document } = learnedDocument(id, { seconds: 2 }) as { quality?: Record<string, unknown> };
+      await admin.put(`/dance/learned/${id}`, { document: { ...document, ...(quality ? { quality: { ...quality, reader: i === 2 ? undefined : 3 } } : {}) }, title: `Dance ${i + 1}` });
+      await publishLearned(admin, id, `DONEsongs0${i + 1}`);
+    }
+    try {
+      await openAdmin(page, adminSession);
+      await page.getByTestId('admin-nav-dance-songs').click();
+      const songs = page.getByTestId('dance-songs');
+      const row = songs.getByTestId('songs-row');
+      await expect(row).toHaveCount(3);
+      const better = await songs.locator('[data-testid="songs-row"]:not([data-upgrade="none"])').count();
+      await expect(songs.getByTestId('songs-show-upgrade')).toHaveAttribute('data-count', String(better));
+      await songs.getByTestId('songs-show-latest').click();
+      await expect(row).toHaveCount(3 - better);
+
+      await songs.getByTestId('songs-group-new').click();
+      await expect(songs.getByTestId('songs-group-save')).toBeDisabled();
+      await songs.getByTestId('songs-group-name').fill('아이돌');
+      await songs.getByTestId('songs-tick').nth(0).check();
+      await songs.getByTestId('songs-tick').nth(1).check();
+      await songs.getByTestId('songs-group-save').click();
+      await expect(row).toHaveCount(2);
+      await expect(row.first()).toContainText('아이돌');
+      // Renamed, with one song fewer.
+      await songs.getByTestId('songs-group-change').click();
+      await songs.getByTestId('songs-group-name').fill('빠른 춤');
+      await songs.getByTestId('songs-tick').nth(1).uncheck();
+      await songs.getByTestId('songs-group-save').click();
+      await expect(row).toHaveCount(1);
+      await expect(row).toContainText('빠른 춤');
+      await expect(songs.getByTestId('songs-tag').locator('option')).toHaveCount(3);
+      for (const [name, width, height] of [['pc', 1440, 900], ['laptop', 1366, 768], ['phone', 360, 740]] as const) {
+        await page.setViewportSize({ width, height });
+        expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+        await page.screenshot({ path: `test-results/d158-${name}.png` });
+      }
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await songs.getByTestId('songs-group-change').click();
+      await songs.getByTestId('songs-group-delete').click();
+      await songs.getByRole('button', { name: '지우기 (노래는 남습니다)' }).click();
+      await expect(songs.getByTestId('songs-tag').locator('option')).toHaveCount(2);
+
+      // The server finds the same song by its title and singer (integration tests); here its notice is answered on both screens.
+      const now = await admin.get<{ songs: Array<{ key: string }> }>('/dance/songs');
+      const again = (id: string) => ({ songVideoId: id, title: 'Neon Comet - Starlit Steps', channelTitle: 'TJ', key: now.songs[0]!.key });
+      let left = [again('AGAINsong01'), again('AGAINsong02')];
+      await page.route('**/api/admin/dance/songs', (route) => route.fulfill({ json: { ...now, again: left } }));
+      const sent: unknown[] = [];
+      await page.route('**/api/admin/dance/songs/again/*', (route) => {
+        const body = route.request().postDataJSON() as { same: boolean };
+        sent.push([route.request().url().split('/').pop(), body.same]);
+        left = left.slice(1);
+        return route.fulfill({ json: { ...now, again: left, into: body.same ? 'DONEsongs01' : null } });
+      });
+      await page.reload();
+      await expect(songs.getByTestId('again-song')).toHaveCount(2);
+      await page.screenshot({ path: 'test-results/d158-again.png' });
+      await songs.getByTestId('again-merge').first().click();
+      await expect(songs.getByTestId('again-merged')).toContainText('합쳤습니다');
+      await expect(songs.getByTestId('again-song')).toHaveCount(1);
+      await page.getByTestId('admin-nav-dance-videos').click();
+      await page.getByTestId('dance-match').getByTestId('again-apart').click();
+      await expect(page.getByTestId('again-song')).toHaveCount(0);
+      expect(sent).toEqual([['AGAINsong01', true], ['AGAINsong02', false]]);
+      expect(pageErrors).toEqual([]);
+    } finally {
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+    }
+  });
+
   test('a dance video that stays black after play in the motion review is said the same way, and plays when tried again (D-156) [F-M12-53]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     await admin.put('/dance/learned/STUCKdance1', { document: learnedDocument('STUCKdance1', { seconds: 2 }), title: 'Stuck dance' });
     await publishLearned(admin, 'STUCKdance1', 'PLAYSsongs1');
     await presetFakeYouTube(page, { defaultDuration: 200 });
     const motion = await openMotion(page, adminSession);
-    await motion.getByTestId('motion-tab-done').click();
-    await motion.getByTestId('motion-item').filter({ hasText: 'Stuck dance' }).click();
+    await openFinished(page);
     await expect(motion.getByTestId('motion-player')).toHaveAttribute('data-dance', 'STUCKdance1');
     await expect(motion.locator('[data-video-id="STUCKdance1"][data-state="5"]')).toHaveCount(1);
     await motion.getByTestId('motion-play').click();

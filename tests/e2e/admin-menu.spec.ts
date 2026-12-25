@@ -31,7 +31,7 @@ test.describe('side menu: karaoke videos, dance videos, dance motion', () => {
     await page.getByTestId('admin-nav-dance').click();
     await expect(page.getByTestId('dance-motion')).toBeVisible();
     await expect(page.getByTestId('admin-sub')).toHaveCount(0);
-    for (const [id, name] of [['todo', '할 일'], ['done', '완료'], ['settings', '설정']] as const) await expect(page.getByTestId(`motion-tab-${id}`)).toContainText(name);
+    for (const [id, name] of [['todo', '할 일'], ['settings', '설정']] as const) await expect(page.getByTestId(`motion-tab-${id}`)).toContainText(name);
     await expect(page.getByTestId('auto-scan')).toContainText('자동 스캔');
     // The address of the earlier screen, and the one of the settings.
     await page.goto('/admin/#/dance-learn');
