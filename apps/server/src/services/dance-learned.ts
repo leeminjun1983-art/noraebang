@@ -339,7 +339,7 @@ export class LearnedLibrary {
           AND NOT EXISTS (SELECT 1 FROM dance_blocked_videos b WHERE b.video_id = f.song_video_id)
         ORDER BY p.learned_at DESC, f.song_video_id`,
     );
-    const names = await karaokeNames(this.db, others.map((row) => ({ title: row.title, channelTitle: row.channel_title, songKey: null })));
+    const names = await karaokeNames(this.db, others.map((row) => ({ videoId: row.video_id, title: row.title, channelTitle: row.channel_title, songKey: null })));
     for (const [index, row] of others.entries()) {
       const name = names[index]!;
       const song = songKey({ channelId: '-', ...name }).slice(2) || `video:${row.video_id}`;

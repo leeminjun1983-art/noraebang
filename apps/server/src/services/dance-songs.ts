@@ -60,7 +60,7 @@ export class DanceSongsService {
     const rows = await this.db.query<Row>(
       `SELECT s.id, ${TITLES} FROM (SELECT song_video_id AS id, min(linked_at) AS at FROM learned_song_links WHERE timing_confirmed GROUP BY 1) s ${JOINS} ORDER BY s.at, s.id`,
     );
-    const names = await karaokeNames(this.db, rows.map((row) => ({ title: row.title, channelTitle: row.channel_title, songKey: row.song_key })));
+    const names = await karaokeNames(this.db, rows.map((row) => ({ videoId: row.id, title: row.title, channelTitle: row.channel_title, songKey: row.song_key })));
     const songs = new Map<string, DoneSong>();
     for (const [index, row] of rows.entries()) {
       const own = keyOf(row);
