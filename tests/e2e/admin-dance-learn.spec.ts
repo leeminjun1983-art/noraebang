@@ -767,6 +767,10 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       // All four on a PC, and the dance follows the karaoke video at its start.
       for (const id of ['panel-song', 'panel-dance', 'motion-play', 'panel-motion', 'panel-character']) await expect(motion.getByTestId(id)).toBeVisible();
       await expect(motion.getByTestId('song-videos')).toHaveAttribute('data-scanned', '1');
+      // A yellow part of the bar is said in the panel of the moves too.
+      const doubtful = Number(await motion.getByTestId('motion-timeline').getAttribute('data-doubtful'));
+      const flagged = await motion.getByTestId('panel-motion').getAttribute('data-found');
+      if (doubtful > 0 || flagged) await expect(motion.getByTestId('panel-motion-state')).toContainText('▲');
       // On a small laptop too.
       await page.setViewportSize({ width: 1366, height: 768 });
       for (const id of ['motion-song', 'motion-video', 'motion-figure', 'motion-character']) await expect(motion.getByTestId(id)).toBeInViewport({ ratio: 1 });

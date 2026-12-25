@@ -426,28 +426,38 @@ export class LearnedLibrary {
    */
   vote(danceVideoId: string, apply = false): Promise<LearnedVotes | null> {
     return this.serial(async () => {
-      const read = async (ids: readonly string[]) =>
-        this.db.query<{ id: string; data: unknown; merged_into: string; shown: boolean }>(
-          'SELECT l.dance_video_id AS id, l.data, l.merged_into, EXISTS (SELECT 1 FROM learned_song_links p WHERE p.dance_video_id = l.dance_video_id AND p.timing_confirmed) AS shown FROM learned_choreography l WHERE l.dance_video_id = ANY($1::text[])',
-          [ids],
-        );
-      let row = (await read([danceVideoId]))[0];
-      if (row?.merged_into) row = (await read([row.merged_into]))[0];
-      const base = row && decodeLearned(row.data);
-      if (!row || !base) return null;
-      const ids = (await this.sameSong(row.id, true)).slice(0, VOTE_VIDEOS_MAX);
-      const kept = await read(ids);
-      const others = ids.flatMap((id) => decodeLearned(kept.find((one) => one.id === id)?.data) ?? []);
-      const result = voteLearned(base, others);
-      const write = result.corrected > 0 && (apply || !row.shown);
-      const votes: LearnedVotes = { scanned: others.length + 1, videos: result.videos, corrected: result.corrected, split: result.split, pending: result.corrected > 0 && !write };
-      if (write) {
-        const json = JSON.stringify(encodeLearned(result.dance));
-        if (json.length <= LEARNED_LIMITS.maxBytes) await this.db.query('UPDATE learned_choreography SET data = $2::jsonb WHERE dance_video_id = $1', [row.id, json]);
-      }
-      await this.db.query('UPDATE learned_choreography SET votes = $2::jsonb WHERE dance_video_id = $1', [row.id, JSON.stringify(votes)]);
+      const votes = await this.voteOne(danceVideoId, apply);
+      // One more video of the song counts for its other dances as well.
+      if (votes) await this.voteAll(await this.sameSong(danceVideoId));
       return votes;
     });
+  }
+  private async voteAll(danceVideoIds: readonly string[]): Promise<void> {
+    for (const id of danceVideoIds.slice(0, VOTE_VIDEOS_MAX)) await this.voteOne(id, false);
+  }
+
+  private async voteOne(danceVideoId: string, apply: boolean): Promise<LearnedVotes | null> {
+    const read = async (ids: readonly string[]) =>
+      this.db.query<{ id: string; data: unknown; merged_into: string; shown: boolean }>(
+        'SELECT l.dance_video_id AS id, l.data, l.merged_into, EXISTS (SELECT 1 FROM learned_song_links p WHERE p.dance_video_id = l.dance_video_id AND p.timing_confirmed) AS shown FROM learned_choreography l WHERE l.dance_video_id = ANY($1::text[])',
+        [ids],
+      );
+    let row = (await read([danceVideoId]))[0];
+    if (row?.merged_into) row = (await read([row.merged_into]))[0];
+    const base = row && decodeLearned(row.data);
+    if (!row || !base) return null;
+    const ids = (await this.sameSong(row.id, true)).slice(0, VOTE_VIDEOS_MAX);
+    const kept = await read(ids);
+    const others = ids.flatMap((id) => decodeLearned(kept.find((one) => one.id === id)?.data) ?? []);
+    const result = voteLearned(base, others);
+    const write = result.corrected > 0 && (apply || !row.shown);
+    const votes: LearnedVotes = { scanned: others.length + 1, videos: result.videos, corrected: result.corrected, split: result.split, pending: result.corrected > 0 && !write };
+    if (write) {
+      const json = JSON.stringify(encodeLearned(result.dance));
+      if (json.length <= LEARNED_LIMITS.maxBytes) await this.db.query('UPDATE learned_choreography SET data = $2::jsonb WHERE dance_video_id = $1', [row.id, json]);
+    }
+    await this.db.query('UPDATE learned_choreography SET votes = $2::jsonb WHERE dance_video_id = $1', [row.id, JSON.stringify(votes)]);
+    return votes;
   }
 
   /** D-157 — the stored moves with left and right swapped: the dance video turned out to be mirrored, or not to be. */
@@ -694,11 +704,19 @@ export class LearnedLibrary {
   }
 
   async removeLearned(danceVideoId: string): Promise<boolean> {
-    return this.serial(() => this.db.tx(async (tx) => {
+    return this.serial(async () => {
+      const others = await this.sameSong(danceVideoId, true);
+      const removed = await this.removeOne(danceVideoId);
+      if (removed) await this.voteAll(others);
+      return removed;
+    });
+  }
+  private removeOne(danceVideoId: string): Promise<boolean> {
+    return this.db.tx(async (tx) => {
       // D-116: what was merged into it stands on its own again.
       await tx.query("UPDATE learned_choreography SET merged_into = '', compare = NULL WHERE merged_into = $1", [danceVideoId]);
       await tx.query('UPDATE learned_choreography SET verified_with = array_remove(verified_with, $1) WHERE $1 = ANY(verified_with)', [danceVideoId]);
       return (await tx.query('DELETE FROM learned_choreography WHERE dance_video_id = $1 RETURNING dance_video_id', [danceVideoId])).length > 0;
-    }));
+    });
   }
 }

@@ -964,6 +964,20 @@ describe('M12 the same song learned from more dance videos (D-116)', () => {
     expect(after.firstLearnedAt).toBe(before.firstLearnedAt);
   });
 
+  it('[F-M12-55] another dance scanned for the song, or taken off, is counted at the videos scanned before too', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    const save = (id: string, at: (t: number) => Pose) => admin({ method: 'PUT', url: `/api/admin/dance/learned/${id}`, payload: { document: doc(id, at), songVideoIds: ['COUNTsong01'] } });
+    const votes = async (id: string) => ((await admin({ method: 'GET', url: '/api/admin/dance/learned' })).json() as { learned: Array<{ danceVideoId: string; votes: { scanned: number; videos: number } | null }> }).learned.find((one) => one.danceVideoId === id)!.votes;
+    await save('COUNTfirst1', (t) => poseAt(t));
+    // Another dance altogether: not merged with the first.
+    await save('COUNTother1', (t) => ({ ...poseAt(t), armRaiseL: -20, armSwingL: 140, armTwistL: 90, elbowL: 150, armRaiseR: -20, armSwingR: 140, armTwistR: 90, elbowR: 150 }));
+    expect(await votes('COUNTfirst1')).toMatchObject({ scanned: 2, videos: 1 });
+    expect(await votes('COUNTother1')).toMatchObject({ scanned: 2, videos: 1 });
+    expect((await admin({ method: 'DELETE', url: '/api/admin/dance/learned/COUNTother1' })).statusCode).toBe(200);
+    expect(await votes('COUNTfirst1')).toMatchObject({ scanned: 1, videos: 1 });
+  });
+
   it('[F-M12-54] a person says the video is mirrored: what was read is turned round once, and it is read so from then on', async () => {
     const s = await start();
     const admin = await s.admin();

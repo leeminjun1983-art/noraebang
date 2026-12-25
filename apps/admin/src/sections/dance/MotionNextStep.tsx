@@ -19,7 +19,7 @@ const EDGE: Record<MotionNext, string> = { scan: 'border-primary', rescan: 'bord
  * D-152 — above the video: what is finished, and the one thing to do now as a large button. A scan
  * that has ended says so here, with the next step and "scan again" side by side.
  */
-export function MotionNextStep({ item, into, failed, found, locked, ready, onScan, onSong, onTiming, onFinish, onUnpublish }: {
+export function MotionNextStep({ item, into, failed, found, doubts, locked, ready, onScan, onSong, onTiming, onFinish, onUnpublish }: {
   item: MotionItem;
   /** The video its moves were merged into. */
   into: string;
@@ -27,6 +27,8 @@ export function MotionNextStep({ item, into, failed, found, locked, ready, onSca
   failed: string;
   /** How many things the program found wrong in the four panels. */
   found: number;
+  /** Yellow stretches in the bar. */
+  doubts: number;
   locked: boolean;
   /** The moves are loaded, so that they can be looked at. */
   ready: boolean;
@@ -56,6 +58,8 @@ export function MotionNextStep({ item, into, failed, found, locked, ready, onSca
           : next === 'finish'
             ? found > 0
               ? [tx(`자동 검사: 고칠 곳 ${found}군데`, `Checked: ${found} to put right`), tx('▲ 표시가 프로그램이 찾은 문제입니다. 더 보이는 문제가 있으면 그 칸의 버튼을 누르세요.', '▲ marks what the program found. Press the button of anything else you see.')]
+              : doubts > 0
+                ? [tx(`자동 검사: 볼 곳 ${doubts}군데`, `Checked: ${doubts} to look at`), tx('노란 칸을 눌러 그곳을 재생해 보고, 괜찮으면 "완료하기", 이상하면 그 칸의 버튼을 누르세요.', 'Press the yellow part to play it: "Finish" if it is right, or the button of what is wrong.')]
               : [scanned, tx('프로그램이 찾은 이상은 없습니다. 재생해 보고 괜찮으면 "완료하기", 이상하면 그 칸의 버튼을 누르세요.', 'Nothing was found. Play it: press "Finish" if it is right, or the button of what is wrong.')]
             : next === 'renew'
               ? [tx('완료됐지만 다시 스캔해 주세요', 'Done, but please scan again'), tx('고개, 빠른 동작, 허리에 올린 손을 고치기 전에 스캔했습니다. 다시 스캔하는 동안에도 손님은 지금 동작을 씁니다.', 'Scanned before the head, quick moves and hands on the hips were put right. Visitors keep these moves meanwhile.')]

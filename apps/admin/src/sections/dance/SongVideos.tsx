@@ -55,7 +55,11 @@ export function SongVideos({ item, items, hasNext, locked, onOpen, onMore, onLin
                 : tx(`다수와 다른 ${percent(votes.corrected)}%를 다수의 동작으로 고쳤습니다.`, `${percent(votes.corrected)}% was put right by the others.`)
               : tx('다수와 다른 곳이 없습니다.', 'Nothing differs from the others.')) +
             (votes.split > 0 ? tx(` 영상마다 달라 사람이 볼 곳 ${percent(votes.split)}%.`, ` ${percent(votes.split)}% differs in every video: look yourself.`) : '')
-          : tx(`같은 안무 영상이 ${VOTE_FROM}개면 2개 이상 같은 동작을 맞는 동작으로 봅니다. ${Math.max(1, missing)}개 더 필요합니다.`, `With ${VOTE_FROM} of the same dance, what two or more show is taken as right. ${Math.max(1, missing)} more needed.`)}
+          : (votes && votes.scanned > votes.videos
+              ? votes.videos === 1
+                ? tx('다른 영상은 이 영상과 춤이 달라 비교에 쓰지 않았습니다. ', 'The other videos show another dance and are not counted. ')
+                : tx(`스캔한 ${votes.scanned}개 중 ${votes.videos}개만 춤이 같습니다. `, `Only ${votes.videos} of the ${votes.scanned} show the same dance. `)
+              : '') + tx(`춤이 같은 영상이 ${VOTE_FROM}개 되면 그중 2개 이상이 같은 동작을 맞는 동작으로 씁니다. ${Math.max(1, missing)}개 더 스캔해 주세요.`, `With ${VOTE_FROM} videos of the same dance, what two or more show is taken as right. Scan ${Math.max(1, missing)} more.`)}
       </p>
       {votes?.pending ? (
         <Button size="sm" variant="primary" disabled={locked} onClick={() => onVote(base.find.danceVideoId)} data-testid="song-vote">
@@ -64,8 +68,9 @@ export function SongVideos({ item, items, hasNext, locked, onOpen, onMore, onLin
       ) : null}
       {item.song.songVideoId ? (
         <>
+          {hasNext ? null : <p className="text-xs text-muted">{tx('찾아 둔 다른 영상이 없어, 누르면 유튜브에서 먼저 찾습니다.', 'No other video is known: it is looked for on YouTube first.')}</p>}
           <Button size="sm" variant="secondary" disabled={locked} onClick={onMore} data-testid="song-more">
-            {hasNext ? tx('다른 안무 영상 스캔', 'Scan another video') : tx('안무 영상 더 찾기', 'Look for more videos')}
+            {tx('다른 안무 영상 스캔', 'Scan another video')}
           </Button>
           <form className="flex gap-1" onSubmit={(event) => { event.preventDefault(); if (linked) { setLink(''); onLink(linked); } }}>
             <input value={link} onChange={(event) => setLink(event.target.value)} placeholder={tx('안무 영상 링크', 'Dance video link')} aria-label={tx('스캔할 안무 영상 링크', 'Link of a dance video to scan')} className="gk-focusable min-h-9 min-w-0 flex-1 rounded-skin-sm border border-line bg-canvas px-2 text-fg" data-testid="song-link" />

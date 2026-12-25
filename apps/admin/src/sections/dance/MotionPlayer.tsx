@@ -224,7 +224,7 @@ export function MotionPlayer({ songVideoId, danceVideoId, offsetSec, sections, d
         ) : undefined}>
           <div ref={box} className={video} data-testid="motion-video" />
         </ProblemPanel>
-        <ProblemPanel id="motion" {...panel} locked={locked || !dance} note={unread}>
+        <ProblemPanel id="motion" {...panel} locked={locked || !dance} note={unread} look={dance && doubtful.length > 0 ? tx(`볼 곳 ${doubtful.length}군데 ${clock(doubtful[0]!.fromSec)}`, `${doubtful.length} to look at ${clock(doubtful[0]!.fromSec)}`) : undefined}>
           <canvas ref={figure} width={480} height={270} className={cn(picture, 'text-accent')} data-testid="motion-figure" aria-label={tx('읽은 동작을 추는 막대 사람', 'Stick figure dancing the moves read')} role="img" />
         </ProblemPanel>
         <ProblemPanel id="character" {...panel} locked={locked || !dance} note={unread ?? (mirrored ? tx('좌우 반대 영상이라 바로잡음', 'Mirrored video, turned back') : undefined)}>

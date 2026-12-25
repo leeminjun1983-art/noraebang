@@ -649,6 +649,7 @@ export function DanceMotionSection() {
                   into={base?.find.title || item.learned?.mergedInto || ''}
                   failed={item.attempt ? failedText(tx, item.attempt.reason) : ''}
                   found={found.length}
+                  doubts={review?.stretches.filter((stretch) => stretch.reasons.length > 0).length ?? 0}
                   locked={locked}
                   ready={dance !== null}
                   onScan={() => void readAll([item], learnedOutdated(item.learned?.quality) ? [] : doubtfulTimes(review?.stretches ?? []))}

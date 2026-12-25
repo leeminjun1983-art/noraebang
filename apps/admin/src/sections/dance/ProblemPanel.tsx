@@ -49,7 +49,7 @@ const FIXES: Record<Fix, { what: [string, string]; go: [string, string] }> = {
  * D-157 — one of the four panels: its picture, what the program found wrong in it, and a button
  * for each thing that can be. A press says what will happen; a second one does it.
  */
-export function ProblemPanel({ id, found, tries, shown, locked, note, bottom, onFix, children }: {
+export function ProblemPanel({ id, found, tries, shown, locked, note, look, bottom, onFix, children }: {
   id: PanelId;
   found: readonly FoundProblem[];
   /** How often something was done about it. */
@@ -59,6 +59,8 @@ export function ProblemPanel({ id, found, tries, shown, locked, note, bottom, on
   locked: boolean;
   /** Instead of "nothing found". */
   note?: string;
+  /** Not enough for a problem, but to be looked at: said like one. */
+  look?: string;
   /** Said below the picture. */
   bottom?: ReactNode;
   onFix: (problem: DanceProblem, fix: Fix, link: string) => void;
@@ -78,7 +80,7 @@ export function ProblemPanel({ id, found, tries, shown, locked, note, bottom, on
     <section className={cn('flex min-w-0 flex-col gap-1.5 rounded-skin-md border bg-surface p-2', first ? 'border-warning' : 'border-line')} aria-label={tx(...PANEL_NAMES[id])} data-testid={`panel-${id}`} data-found={mine.map((one) => one.problem).join(' ')}>
       <h4 className="flex items-center justify-between gap-2 text-sm font-bold">
         <span className="whitespace-nowrap">{['song', 'dance', 'motion', 'character'].indexOf(id) + 1}. {tx(...PANEL_NAMES[id])}</span>
-        <span className={cn('truncate text-xs', first ? 'text-warning' : 'text-muted')} data-testid={`panel-${id}-state`}>{first ? `▲ ${state}` : (note ?? tx('찾은 이상 없음', 'Nothing found'))}</span>
+        <span className={cn('truncate text-xs', first || look ? 'text-warning' : 'text-muted')} data-testid={`panel-${id}-state`}>{first ? `▲ ${state}` : look ? `▲ ${look}` : (note ?? tx('찾은 이상 없음', 'Nothing found'))}</span>
       </h4>
       {children}
       {bottom}
