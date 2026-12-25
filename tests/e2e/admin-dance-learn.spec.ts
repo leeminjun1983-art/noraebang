@@ -1277,8 +1277,13 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await page.screenshot({ path: 'test-results/d144-work.png' });
 
       // The tab is shared without sound: the song stays the one being worked on.
+      // A test before this one on the same server may have had the quick look already: it is not made twice.
+      const step = page.waitForResponse((response) => response.url().endsWith('/dance/work/step'));
       await match.getByTestId('work-start').click();
-      await expect(match.getByTestId('match-running')).toHaveAttribute('data-kind', 'look', { timeout: 30_000 });
+      const { songs } = (await (await step).json()) as { songs: Array<{ songVideoId: string; finds: Array<{ danceVideoId: string; look: string | null }> }> };
+      const looked = songs.find((song) => song.songVideoId === 'fxdancekar1')!.finds.some((find) => find.danceVideoId === 'fxdancecov1' && find.look !== null);
+      if (!looked) await expect(match.getByTestId('match-running')).toHaveAttribute('data-kind', 'look', { timeout: 30_000 });
+      else await expect(match.getByTestId('match-message')).toBeVisible({ timeout: 60_000 });
       await expect(match.getByTestId('match-running')).toBeHidden({ timeout: 120_000 });
       await expect(match.getByTestId('match-message')).toContainText('탭 오디오도 공유');
       await match.getByTestId('match-view-work').click();
@@ -1324,7 +1329,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await match.getByTestId('work-start').click();
       await expect(match.getByTestId('match-message')).toContainText('멈췄습니다', { timeout: 60_000 });
       await match.getByTestId('match-view-check').click();
-      await expect(match.getByTestId('work-start')).toContainText('이 곡 작업');
+      await expect(match.getByTestId('work-start')).toContainText('이 곡부터 작업');
       await expect(match.getByTestId('work-start')).toHaveAttribute('data-song', 'fxdancekar1');
       await page.screenshot({ path: 'test-results/d165-check.png' });
       await lookAt(page, 'check-one');
@@ -1354,20 +1359,73 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await openAdmin(page, adminSession);
       await page.getByTestId('admin-nav-dance-videos').click();
       const match = page.getByTestId('dance-match');
-      const through = match.getByTestId('work-through');
+      const through = match.getByTestId('work-start');
       await expect(through).toHaveAttribute('data-count', '2');
+      await expect(through).toContainText('외 1곡');
       await page.screenshot({ path: 'test-results/d168-start.png' });
       await lookAt(page, 'work-through');
       await through.click();
       await expect(match.getByTestId('match-running')).toHaveAttribute('data-kind', 'scan', { timeout: 60_000 });
-      const said = match.getByTestId('match-message');
-      await expect(said).toContainText('1곡을 스캔까지 마쳤습니다', { timeout: 200_000 });
+      // Nothing is left: the scanned dance is opened, with what became of the others.
+      const said = page.getByTestId('dance-motion').getByTestId('motion-message');
+      await expect(said).toContainText('스캔까지 끝났습니다', { timeout: 200_000 });
       await expect(said).toContainText('"No Such Singer - No Such Song" 보류');
-      await match.getByTestId('match-view-work').click();
+      await page.getByTestId('admin-nav-dance-videos').click();
       await expect(match.getByTestId('work-card-motion')).toHaveAttribute('data-count', '1');
       // Waiting for the operator's look: not taken up again.
-      await expect(through).toHaveCount(0);
+      await expect(match.getByTestId('work-through')).toHaveCount(0);
       await page.screenshot({ path: 'test-results/d168-done.png' });
+      expect(pageErrors).toEqual([]);
+    } finally {
+      const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
+      for (const { id } of work.items) await admin.delete(`/dance/work/${id}`).catch(() => undefined);
+      await admin.delete('/dance/learned/fxdancecov1').catch(() => undefined);
+      for (const id of ['fxdancecov1', 'fxdancepr01', 'fxdancemir1', 'fxdancemv01']) await admin.put(`${url}/${id}`, { verdict: '', offsetSec: 0, solo: null, sound: '' }).catch(() => undefined);
+      await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
+    }
+  });
+
+  test('after a song is scanned the next one follows by itself, whichever button was pressed, and a server that is away for a moment does not stop it (D-170) [F-M12-65]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    test.setTimeout(300_000);
+    void danceAdmin;
+    await presetFakeYouTube(page, { defaultDuration: 60 });
+    await installFakes(page);
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const url = '/dance/finds/songs/fxdancekar1/videos';
+    try {
+      // Put in first and searched for already, so that only the scan is left (the test browser shares no sound).
+      await admin.post('/dance/work', { text: 'https://youtu.be/fxdancecov1' });
+      await admin.post('/dance/work/step', {});
+      const { songs } = await admin.get<{ songs: Array<{ songVideoId: string; finds: Array<{ danceVideoId: string }> }> }>('/dance/finds');
+      for (const find of songs.find((song) => song.songVideoId === 'fxdancekar1')!.finds) await admin.put(`${url}/${find.danceVideoId}`, find.danceVideoId === 'fxdancecov1' ? { verdict: 'use', solo: true } : { verdict: 'drop', reasons: ['same'] });
+      await admin.post('/dance/work', { text: 'No Such Singer - No Such Song' });
+      await openAdmin(page, adminSession);
+      await page.getByTestId('admin-nav-dance-videos').click();
+      const match = page.getByTestId('dance-match');
+      const start = match.getByTestId('work-start');
+      await expect(start).toContainText('외 1곡');
+      await expect(start).toHaveAttribute('data-song', 'fxdancekar1');
+      // A restart while the scanned song is being told of: the call is made again.
+      let away = 0;
+      await page.route('**/api/admin/dance/learned/fxdancecov1', async (route) => {
+        if (route.request().method() !== 'PUT' || away > 0) return route.fallback();
+        away += 1;
+        return route.fulfill({ status: 503, body: '' });
+      });
+      await start.click();
+      await expect(match.getByTestId('match-running')).toHaveAttribute('data-kind', 'scan', { timeout: 60_000 });
+      await expect(match.getByTestId('match-running')).toContainText('서버 연결을 기다리는 중', { timeout: 150_000 });
+      await page.screenshot({ path: 'test-results/d170-away.png' });
+      // Nothing is left: the scanned dance is opened, with what became of the others.
+      const said = page.getByTestId('dance-motion').getByTestId('motion-message');
+      await expect(said).toContainText('스캔까지 끝났습니다', { timeout: 200_000 });
+      await expect(said).toContainText('"No Such Singer - No Such Song" 보류');
+      await page.getByTestId('admin-nav-dance-videos').click();
+      await expect(match.getByTestId('work-card-motion')).toHaveAttribute('data-count', '1');
+      // Waiting for the operator's look: not taken up again.
+      await expect(match.getByTestId('work-through')).toHaveCount(0);
+      await page.screenshot({ path: 'test-results/d170-done.png' });
       expect(pageErrors).toEqual([]);
     } finally {
       const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
