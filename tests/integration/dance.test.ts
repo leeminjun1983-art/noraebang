@@ -1040,6 +1040,16 @@ describe('M12 the same song learned from more dance videos (D-116)', () => {
     expect((await named())[1]).toEqual(['만트라', '제니(JENNIE)']);
     expect(await visitors()).toContainEqual(['NAMEsong002', '만트라', '제니(JENNIE)']);
 
+    // The way of one channel's titles that has the singer first (as on the live site).
+    await finish('NAMEdance03', 'NAMEsong003', '소연(SOYEON)(Narr.기안84) - 퇴사하는날 / 노래방 / 가사 / MR');
+    expect((await named())[2]).toEqual(['퇴사하는날', '소연(SOYEON)(Narr.기안84)']);
+    // Unknown to the catalogue: the song's dance and music videos name the singer first.
+    await finish('NAMEdance04', 'NAMEsong004', '우기(YUQI) - 프리크 [노래방]');
+    expect((await named())[3]).toEqual(['우기(YUQI)', '프리크']);
+    await s.db.query("INSERT INTO dance_finds (song_video_id, dance_video_id, source, title) VALUES ('NAMEsong004', 'NAMEmvideo4', 'link', 'YUQI - 프리크 (Official Video)')");
+    expect((await named())[3]).toEqual(['프리크', '우기(YUQI)']);
+    for (const n of [3, 4]) await admin({ method: 'PUT', url: `/api/admin/dance/learned/NAMEdance0${n}/songs/NAMEsong00${n}`, payload: { timingConfirmed: false } });
+
     // Switched off for the coach, or not confirmed any more: not on the visitors' list.
     await s.db.query("INSERT INTO dance_blocked_videos (video_id) VALUES ('NAMEsong002')");
     await admin({ method: 'PUT', url: '/api/admin/dance/learned/NAMEdance01/songs/NAMEsong001', payload: { timingConfirmed: false } });
