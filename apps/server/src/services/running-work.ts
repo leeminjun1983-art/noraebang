@@ -1,0 +1,36 @@
+/**
+ * D-166 — which programs work right now, in the windows of the operator. Each window says so again
+ * and again; one that is silent is forgotten, so nothing is shown as running that is not. In memory
+ * only: after a restart the windows say it again.
+ */
+export const RUNNING_STEPS = ['review', 'dance', 'timing', 'scan'] as const;
+export interface RunningWork {
+  step: (typeof RUNNING_STEPS)[number];
+  name: string;
+}
+
+/** A window in the background may speak only once a minute (browsers slow its timers). */
+const SILENT_MS = 75_000;
+const MAX_STRETCHES = 20;
+
+export class RunningWorkService {
+  private readonly stretches = new Map<string, RunningWork & { at: number }>();
+
+  constructor(private readonly now: () => number) {}
+
+  /** `id` names one stretch of work in one window; null: it has ended. */
+  say(id: string, work: RunningWork | null): void {
+    this.stretches.delete(id);
+    if (!work) return;
+    this.stretches.set(id, { ...work, at: this.now() });
+    for (const oldest of this.stretches.keys()) {
+      if (this.stretches.size <= MAX_STRETCHES) break;
+      this.stretches.delete(oldest);
+    }
+  }
+
+  list(): RunningWork[] {
+    for (const [id, { at }] of this.stretches) if (this.now() - at > SILENT_MS) this.stretches.delete(id);
+    return [...this.stretches.values()].map(({ step, name }) => ({ step, name }));
+  }
+}

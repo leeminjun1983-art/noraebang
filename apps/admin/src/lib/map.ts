@@ -2,6 +2,7 @@ import { SKINS } from '@gk/themes';
 import { isUnfit, nextToLook, nextToTime, type DanceFind, type FindSong } from './learn/finds';
 import { motionItems, type MotionItem } from './learn/motion';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from './learn/types';
+import type { Running } from './running';
 import { needsPress, workLists, type WorkBoard } from './learn/work';
 
 /**
@@ -47,6 +48,8 @@ export interface MapSources {
   attempts: LearnAttempt[] | null;
   /** D-164: what visitors have switched on, and the skin they see first. */
   visitors: { dance: boolean; microphone: boolean; ads: boolean; skin: string } | null;
+  /** D-166: what programs work at right now, in the operator's windows. */
+  running: Running[] | null;
 }
 
 /** From this share of the day's search budget on, it is said that it runs low. */

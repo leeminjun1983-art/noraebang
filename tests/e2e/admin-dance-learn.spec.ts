@@ -162,6 +162,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
       await expect(motion.getByTestId('motion-live-checks')).toHaveAttribute('data-pictures', /^[1-9]/);
       // D-114: it fills the window while it scans.
       await expect(motion).toHaveAttribute('data-wide', 'true');
+      await expect.poll(async () => (await admin.get<{ running: Array<{ step: string }> }>('/running')).running.map((one) => one.step)).toEqual(['scan']);
       await page.screenshot({ path: 'test-results/d154-scanning.png' });
       await expect(status).toHaveAttribute('data-running', 'false', { timeout: 60_000 });
       await expect(status).toHaveAttribute('data-kept', '1');
@@ -600,7 +601,11 @@ test.describe('Dance videos matched to karaoke songs (D-138) [M12]', () => {
       // D-141); then the timing, which says that the shared tab has no sound.
       await match.getByTestId('match-auto-time').click();
       await expect(match.getByTestId('match-running')).toHaveAttribute('data-kind', 'look');
+      // D-166: the live board of another window hears that it works, and that it has ended.
+      const working = async () => (await admin.get<{ running: Array<{ step: string }> }>('/running')).running.map((one) => one.step);
+      await expect.poll(working).toEqual([expect.stringMatching(/^(dance|timing)$/)]);
       await expect(match.getByTestId('match-running')).toBeHidden({ timeout: 120_000 });
+      await expect.poll(working).toEqual([]);
       await expect(match.getByTestId('match-message')).toContainText('탭 오디오도 공유');
       await expect(match.locator('[data-testid="match-song"][data-video-id="fxdancekar1"]')).toContainText('예비');
       await item('fxdancecov1').click();

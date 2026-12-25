@@ -6,6 +6,7 @@ import { cn } from '@gk/ui';
 import { EMPTY_STATIONS, HOLDS, STEPS, factoryLine, tankLevel, type FactoryLine, type Hold, type Station, type StepId } from '@/lib/board';
 import { buildMap, countIssues, type MapNode, type MapSources, type MapTone } from '@/lib/map';
 import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
+import { useSiteMap } from './map-context';
 import './factory.css';
 
 type Text = [string, string];
@@ -21,16 +22,18 @@ const HOLD: Record<Hold, { ink: string; label: Text }> = {
   you: { ink: INK.warning, label: ['내가 볼 것', 'For you'] },
   waiting: { ink: INK.primary, label: ['차례 기다림', 'Waiting'] },
 };
-const KEY: Array<[MapTone, string, string]> = [['success', '정상', 'Fine'], ['primary', '차례 기다림', 'Waiting'], ['warning', '내가 볼 것', 'For you'], ['danger', '막힘', 'Stuck'], ['neutral', '없음·꺼짐', 'Nothing, off']];
+const KEY: Array<[MapTone, string, string]> = [['success', '돌아감·정상', 'Running, fine'], ['primary', '시작을 기다림', 'To be started'], ['warning', '내가 볼 것', 'For you'], ['danger', '막힘', 'Stuck'], ['neutral', '쉬는 중·꺼짐', 'Idle, off']];
 
 /** Drawing units: the first machine, from one to the next (also in factory.css), the top of the belt. */
 const FIRST = 150;
 const STEP = 215;
 const BELT = 440;
 const STAGE = FIRST + STEPS.length * STEP;
-/** Songs named in the box beside the mouse, and drawn on one piece of belt. */
+/** Songs named in the box beside the mouse; crates on the belt before and behind a machine that runs. */
 const NAMED = 6;
-const RIDING = 4;
+const RIDING = 2;
+/** While the board is seen, who works is asked this often. */
+const ASK_MS = 10_000;
 
 /** The size at which `text` fits into `width`: Hangul is about as wide as it is high, Latin half of that. */
 const fitted = (text: string, width: number, size: number) => Math.min(size, width / [...text].reduce((sum, char) => sum + (char > '\u1100' ? 0.95 : 0.6), 0));
@@ -39,6 +42,8 @@ interface Tip {
   title: Text;
   rows: Array<{ name: string; text: Text; ink: string }>;
   note?: Text;
+  /** Whether the machine runs, or why not. */
+  state?: Text | null;
 }
 
 function Crate({ x, y, ink, size = 32, dancer = false }: { x: number; y: number; ink: string; size?: number; dancer?: boolean }) {
@@ -71,6 +76,18 @@ function Gear({ x, y, ink, turns }: { x: number; y: number; ink: string; turns: 
       </g>
     </g>
   );
+}
+
+/** Asks who works while the board is open and seen. */
+function useRunningWatch() {
+  const { askRunning } = useSiteMap();
+  useEffect(() => {
+    void askRunning();
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void askRunning();
+    }, ASK_MS);
+    return () => clearInterval(timer);
+  }, [askRunning]);
 }
 
 /** What is seen at work in the window of each machine. */
@@ -127,15 +144,18 @@ const ROOM = ['server', 'rooms', 'errors', 'microphone', 'skins', 'ads'];
 
 /**
  * D-164 — 전체 현황판: dance songs ride a belt through five machines to the stage of the visitors.
- * What did not get through lies in the bins under its machine. The belt moves where songs have
- * passed; it does not say that a program is at work this moment.
+ * What did not get through lies in the bins under its machine. D-166: only a machine that a program
+ * works at this moment moves, with the belt at it; the others stand still and say why.
  */
 export function Factory({ sources }: { sources: MapSources }) {
   const tx = useTx();
+  useRunningWatch();
   const [tip, setTip] = useState<{ tip: Tip; at: DOMRect } | null>(null);
   const line: FactoryLine | null = factoryLine(sources);
   const nodes = new Map(buildMap(sources).flatMap((lane) => lane.nodes).map((node) => [node.id, node]));
   const stations = line?.stations ?? EMPTY_STATIONS;
+  /** Karaoke videos are being played one after another in the review. */
+  const reviewing = sources.running?.some((one) => one.step === 'review') ?? false;
   const danceOn = sources.visitors?.dance !== false;
 
   /** A link of the drawing; the mouse or the keyboard on it opens its box. */
@@ -165,6 +185,9 @@ export function Factory({ sources }: { sources: MapSources }) {
   const machine = (station: Station, i: number) => {
     const x = FIRST + i * STEP;
     const ink = INK[station.tone];
+    const runs = station.state === 'running';
+    const [top, below] = station.sign ? [tx(station.sign[0][0], station.sign[1][0]), tx(station.sign[0][1], station.sign[1][1])] : ['', ''];
+    const word = runs ? tx('돌아가는 중', 'Running') : station.state === 'stopped' ? tx('■ 멈춤', '■ Stopped') : station.state === 'idle' ? tx('쉬는 중', 'Idle') : tx('모름', 'Not known');
     const bins = HOLDS.map((hold) => ({ hold, songs: station.held.filter((song) => song.hold === hold) })).filter((bin) => bin.songs.length > 0);
     // Up to three bins of one machine share its place.
     const width = bins.length > 2 ? 64 : bins.length > 1 ? 94 : 150;
@@ -172,22 +195,37 @@ export function Factory({ sources }: { sources: MapSources }) {
     const row = Math.floor((width - 14) / 21);
     return (
       <g key={station.id}>
-        <a {...spot(station.href, station.id, tx(...station.title), heldTip(station, HOLDS))} data-tone={station.tone} data-passed={station.passed}>
+        <a {...spot(station.href, station.id, `${tx(...station.title)}: ${word} ${runs ? station.now : `${top} ${below}`}`.trim(), { ...heldTip(station, HOLDS), state: runs ? [`돌아가는 중${station.now && ` · ${station.now}`}`, `Running${station.now && ` · ${station.now}`}`] : station.sign && [station.sign[0].join(' '), station.sign[1].join(' ')] })} data-tone={station.tone} data-passed={station.passed} data-state={station.state}>
           <rect x={x - 52} y="246" width="18" height="14" rx="3" fill={ink} />
-          <circle cx={x - 43} cy="246" r="11" fill={ink} className={station.tone === 'danger' || station.tone === 'warning' ? 'f-blink' : undefined} />
+          <circle cx={x - 43} cy="246" r="11" fill={ink} className={runs ? 'f-blink' : undefined} />
+          {runs ? (
+            <>
+              <rect x={x - 66} y="196" width="132" height="30" rx="15" fill={ink} />
+              <text x={x} y="217" fontSize="16" fontWeight="700" textAnchor="middle" fill={CANVAS}>{word}</text>
+            </>
+          ) : null}
           <rect className="f-body" x={x - 68} y="260" width="136" height="188" rx="16" fill={SURFACE} stroke={ink} strokeWidth="3" />
           <text x={x} y="286" fontSize={fitted(tx(...station.title), 120, 19)} fontWeight="700" textAnchor="middle" fill={FG}>
             {tx(...station.title)}
           </text>
           <rect x={x - 56} y="296" width="112" height="72" rx="10" fill={CANVAS} />
-          <g transform={`translate(${x} 332)`}>{WINDOWS[station.id]}</g>
+          {runs ? (
+            <g transform={`translate(${x} 332)`}>{WINDOWS[station.id]}</g>
+          ) : (
+            <g fontWeight="700" textAnchor="middle">
+              <rect x={x - 56} y="296" width="112" height="24" rx="8" fill={ink} />
+              <text x={x} y="314" fontSize="16" fill={CANVAS}>{word}</text>
+              <text x={x} y="340" fontSize={fitted(top, 106, 14)} fill={FG}>{top}</text>
+              <text x={x} y="359" fontSize={fitted(below, 106, 14)} fill={FG}>{below}</text>
+            </g>
+          )}
           <text x={x - 54} y="405" fontSize="28" fontWeight="700" fill={FG}>
             {line ? station.passed : '–'}
             <tspan fontSize="14" fontWeight="500" fill={MUTED} dx="3">
               {tx('곡 통과', 'through')}
             </tspan>
           </text>
-          <Gear x={x + 46} y={396} ink={MUTED} turns={station.passed > 0} />
+          <Gear x={x + 46} y={396} ink={runs ? INK.success : LINE} turns={runs} />
           <path d={`M${x - 50} 434H${x + 50}`} stroke={LINE} strokeWidth="6" strokeLinecap="round" strokeDasharray="10 8" />
         </a>
         {bins.map(({ hold, songs }, j) => {
@@ -232,7 +270,7 @@ export function Factory({ sources }: { sources: MapSources }) {
 
           {/* The tanks: what the line is fed from. */}
           <path d={`M70 164H1195M70 164V${BELT - 10}`} fill="none" stroke={LINE} strokeWidth="16" strokeLinejoin="round" />
-          <path className="f-pipe" d={`M1195 164H70V${BELT - 10}`} fill="none" stroke={MUTED} strokeWidth="5" />
+          <path className={reviewing ? 'f-pipe' : undefined} d={`M1195 164H70V${BELT - 10}`} fill="none" stroke={reviewing ? INK.success : MUTED} strokeWidth="5" strokeDasharray="4 14" strokeLinecap="round" opacity={reviewing ? 1 : 0.5} />
           {TANKS.map((id, i) => {
             const node = nodes.get(id)!;
             const x = 100 + i * 262;
@@ -245,20 +283,30 @@ export function Factory({ sources }: { sources: MapSources }) {
                 <rect x={x + 6} y={132 - fill} width="78" height={fill} rx={Math.min(12, fill / 2)} fill={ink} opacity="0.5" />
                 <text x={x + 102} y="84" fontSize={fitted(tx(...node.title), 152, 17)} fontWeight="700" fill={FG}>{tx(...node.title)}</text>
                 <text x={x + 102} y="108" fontSize={fitted(tx(...node.value), 152, 15)} fontWeight="600" fill={ink}>{tx(...node.value)}</text>
+                {id === 'review' && reviewing ? <text x={x + 102} y="130" fontSize="14" fontWeight="700" fill={INK.success}>{tx('돌아가는 중', 'Running')}</text> : null}
               </a>
             );
           })}
 
-          {/* The belt, and the songs on it: more of them where more got through. */}
+          {/* The belt moves, with songs on it, only at a machine that runs. */}
           <rect x="40" y={BELT} width={STAGE - 20} height="20" rx="10" fill={CANVAS} stroke={LINE} strokeWidth="3" />
-          <path className={total > 0 ? 'f-belt' : undefined} d={`M52 ${BELT + 10}H${STAGE + 8}`} stroke={MUTED} strokeWidth="5" strokeDasharray="14 10" />
+          <path d={`M52 ${BELT + 10}H${STAGE + 8}`} stroke={LINE} strokeWidth="5" strokeDasharray="14 10" />
           {stations.map((station, i) => {
-            const riding = station.passed > 0 ? Math.ceil((station.passed / stations[0]!.passed) * RIDING) : 0;
-            return Array.from({ length: riding }, (_, k) => (
-              <g key={`${station.id}${k}`} className="f-crate" style={{ '--f-wait': `${-9 * (k / riding + i * 0.23 + 0.4)}s` } as CSSProperties}>
-                <Crate x={FIRST + i * STEP} y={BELT - 1} ink={INK.success} dancer={i > 2} />
+            if (station.state !== 'running') return null;
+            const x = FIRST + i * STEP;
+            return (
+              <g key={station.id} data-testid="factory-moving">
+                <path d={`M${x - STEP} ${BELT + 10}H${x + STEP}`} stroke={CANVAS} strokeWidth="8" />
+                <path className="f-belt" d={`M${x - STEP} ${BELT + 10}H${x + STEP}`} stroke={INK.success} strokeWidth="5" />
+                {[x - STEP, x].flatMap((from) =>
+                  Array.from({ length: RIDING }, (_, k) => (
+                    <g key={`${from}${k}`} className="f-crate" style={{ '--f-wait': `${-9 * (k / RIDING + 0.45)}s` } as CSSProperties}>
+                      <Crate x={from} y={BELT - 1} ink={INK.success} dancer={i > 2} />
+                    </g>
+                  )),
+                )}
               </g>
-            ));
+            );
           })}
           {stations.map(machine)}
 
@@ -268,15 +316,15 @@ export function Factory({ sources }: { sources: MapSources }) {
             {finished > 0 && danceOn ? (
               <>
                 <path d={`M${stage - 40} 292L${stage - 70} 412H${stage + 10}zM${stage + 48} 292L${stage - 2} 412H${stage + 78}z`} fill={INK.warning} opacity="0.13" />
-                <g className="f-hop"><Dancer x={stage - 28} y={380} ink={FG} size={1.45} /></g>
-                <g className="f-hop" style={{ animationDelay: '-0.3s' }}><Dancer x={stage + 38} y={380} ink={INK.success} size={1.45} /></g>
+                <g><Dancer x={stage - 28} y={380} ink={FG} size={1.45} /></g>
+                <g><Dancer x={stage + 38} y={380} ink={INK.success} size={1.45} /></g>
               </>
             ) : (
               <text x={stage + 4} y="350" fontSize="16" textAnchor="middle" fill={MUTED}>{!line ? tx('불러오지 못함', 'Not read') : danceOn ? tx('아직 없음', 'None yet') : tx('춤 기능 꺼짐', 'Dancing is off')}</text>
             )}
             <rect x={stage - 74} y="412" width="156" height="12" rx="4" fill={color('primary')} />
-            {[-56, -28, 0, 28, 56].map((dx, i) => (
-              <circle key={dx} cx={stage + 4 + dx} cy="446" r="8" fill={LINE} className={finished > 0 && danceOn ? 'f-hop' : undefined} style={{ animationDelay: `${-i * 0.17}s` }} />
+            {[-56, -28, 0, 28, 56].map((dx) => (
+              <circle key={dx} cx={stage + 4 + dx} cy="446" r="8" fill={LINE} />
             ))}
             <text x={stage + 4} y="506" fontSize="34" fontWeight="700" textAnchor="middle" fill={FG}>{line ? tx(`${finished}곡`, String(finished)) : '–'}</text>
             <text x={stage + 4} y="530" fontSize="15" textAnchor="middle" fill={MUTED}>{tx(`${total}곡 중 완성`, `of ${total} finished`)}</text>
@@ -291,7 +339,7 @@ export function Factory({ sources }: { sources: MapSources }) {
             return (
               <a key={id} {...spot(node.href, id, `${tx(...node.title)}: ${tx(...node.value)}`, nodeTip(node))} data-tone={node.tone}>
                 <rect className="f-body" x={x} y="652" width="196" height="64" rx="12" fill={SURFACE} stroke={node.tone === 'success' ? LINE : INK[node.tone]} strokeWidth="2" />
-                <Gear x={x + 34} y={684} ink={INK[node.tone]} turns={node.tone === 'success'} />
+                <Gear x={x + 34} y={684} ink={INK[node.tone]} turns={id === 'server' ? node.tone === 'success' : id === 'rooms' && (sources.rooms?.total ?? 0) > 0} />
                 <text x={x + 62} y="680" fontSize={fitted(tx(...node.title), 128, 16)} fontWeight="700" fill={FG}>{tx(...node.title)}</text>
                 <text x={x + 62} y="702" fontSize={fitted(tx(...node.value), 128, 14)} fontWeight="600" fill={INK[node.tone]}>{tx(...node.value)}</text>
               </a>
@@ -301,6 +349,20 @@ export function Factory({ sources }: { sources: MapSources }) {
       </div>
       {tip ? <TipBox {...tip} /> : null}
     </div>
+  );
+}
+
+/** How many machines run, stand still and have nothing to do. */
+export function MachineCount({ sources }: { sources: MapSources }) {
+  const tx = useTx();
+  const stations = factoryLine(sources)?.stations;
+  if (!stations || !sources.running) return <span className="font-bold text-muted" data-testid="factory-count">{tx('기계 상태를 불러오지 못함', 'Machines not read')}</span>;
+  const n = (state: Station['state']) => stations.filter((station) => station.state === state).length;
+  const [runs, stopped, idle] = [n('running'), n('stopped'), n('idle')];
+  return (
+    <span className={cn('rounded-skin-pill border px-3 py-1 text-sm font-bold', runs > 0 ? 'border-success text-success' : stopped > 0 ? 'border-danger text-danger' : 'border-line text-muted')} data-testid="factory-count" data-running={runs} data-stopped={stopped}>
+      {[runs > 0 ? tx(`돌아가는 기계 ${runs}대`, `${runs} running`) : tx('돌아가는 기계 없음', 'None running'), stopped > 0 ? tx(`멈춘 기계 ${stopped}대`, `${stopped} stopped`) : '', idle > 0 ? tx(`쉬는 기계 ${idle}대`, `${idle} idle`) : ''].filter(Boolean).join(' · ')}
+    </span>
   );
 }
 
@@ -318,6 +380,7 @@ function TipBox({ tip, at }: { tip: Tip; at: DOMRect }) {
   return (
     <div ref={ref} style={{ left, top, width: TIP_WIDTH }} className="pointer-events-none fixed z-50 rounded-skin-md border-2 border-primary bg-canvas p-3 text-sm shadow-skin-lg" data-testid="factory-tip">
       <p className="font-display text-base font-bold">{tx(...tip.title)}</p>
+      {tip.state ? <p className="text-muted">{tx(...tip.state)}</p> : null}
       <ul className="mt-1">
         {tip.rows.map((row, i) => (
           <li key={i} className="flex justify-between gap-3 border-t border-line py-1.5">
@@ -379,6 +442,7 @@ export function FactoryPop({ sources, readAt, children }: { sources: MapSources 
             <div className="fixed bottom-3 end-3 start-64 top-[4.25rem] z-40 flex flex-col gap-3 overflow-y-auto rounded-skin-lg border-2 border-primary bg-canvas p-4 shadow-skin-lg" data-testid="factory-pop">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
                 <p className="font-display text-xl font-bold">{tx('전체 현황판', 'Live board')}</p>
+                <MachineCount sources={sources} />
                 {issues.danger > 0 ? <span className="font-bold text-danger">{tx(`문제 ${issues.danger}`, `${issues.danger} wrong`)}</span> : null}
                 {issues.warning > 0 ? <span className="font-bold text-warning">{tx(`내가 볼 것 ${issues.warning}`, `${issues.warning} for you`)}</span> : null}
                 {issues.danger + issues.warning === 0 ? <span className="font-bold text-success">{tx('문제 없음', 'Nothing wrong')}</span> : null}

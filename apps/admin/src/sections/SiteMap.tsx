@@ -1,9 +1,10 @@
 'use client';
 
 import { Badge, Button, Icon, Spinner, cn } from '@gk/ui';
-import { Factory } from '@/components/Factory';
+import { Factory, MachineCount } from '@/components/Factory';
 import { SectionHeader } from '@/components/Loadable';
-import { DOTS, useSiteMap } from '@/components/SiteMap';
+import { DOTS } from '@/components/SiteMap';
+import { useSiteMap } from '@/components/map-context';
 import { countIssues, type MapNode, type MapTone } from '@/lib/map';
 import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
 
@@ -104,6 +105,9 @@ export function SiteMapSection() {
           {/* D-164: the factory needs a wide screen; on a phone the boxes below say the same. */}
           {sources ? (
             <div className="hidden lg:block">
+              <div className="mb-2">
+                <MachineCount sources={sources} />
+              </div>
               <Factory sources={sources} />
             </div>
           ) : null}
