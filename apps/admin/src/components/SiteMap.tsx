@@ -4,19 +4,21 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Icon, cn } from '@gk/ui';
 import { adminApi } from '@/lib/api';
 import { buildMap, countIssues, type MapLane, type MapSources, type MapTone } from '@/lib/map';
-import { useTx } from '@/lib/tx';
+import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
+import { LiveBoard } from './LiveBoard';
 
 /** Read again at most this often while moving between screens, and this often by itself. */
 const FRESH_MS = 15_000;
 const EVERY_MS = 3 * 60_000;
 
 interface MapValue {
+  sources: MapSources | null;
   lanes: MapLane[] | null;
   readAt: number | null;
   loading: boolean;
   reload: () => Promise<void>;
 }
-const MapContext = createContext<MapValue>({ lanes: null, readAt: null, loading: false, reload: async () => undefined });
+const MapContext = createContext<MapValue>({ sources: null, lanes: null, readAt: null, loading: false, reload: async () => undefined });
 export const useSiteMap = () => useContext(MapContext);
 
 /** One request for everything; when it fails, the map says that nothing could be read. */
@@ -26,6 +28,7 @@ const readSources = (): Promise<MapSources> => adminApi<MapSources>('/map').catc
 /** D-148 — keeps the map's state for the side menu and the map itself; `active` is the open screen. */
 export function SiteMapProvider({ active, children }: { active: string; children: ReactNode }) {
   const [lanes, setLanes] = useState<MapLane[] | null>(null);
+  const [read, setRead] = useState<MapSources | null>(null);
   const [readAt, setReadAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const last = useRef(0);
@@ -35,6 +38,7 @@ export function SiteMapProvider({ active, children }: { active: string; children
     setLoading(true);
     const sources = await readSources();
     if (!live.current) return;
+    setRead(sources);
     setLanes(buildMap(sources));
     setReadAt(Date.now());
     setLoading(false);
@@ -53,7 +57,7 @@ export function SiteMapProvider({ active, children }: { active: string; children
   useEffect(() => {
     if (active === 'map' || Date.now() - last.current > FRESH_MS) void reload();
   }, [active, reload]);
-  const value = useMemo(() => ({ lanes, readAt, loading, reload }), [lanes, readAt, loading, reload]);
+  const value = useMemo(() => ({ sources: read, lanes, readAt, loading, reload }), [read, lanes, readAt, loading, reload]);
   return <MapContext.Provider value={value}>{children}</MapContext.Provider>;
 }
 
@@ -62,9 +66,17 @@ export const DOTS: Record<MapTone, string> = { danger: 'bg-danger', warning: 'bg
 /** Always at the top of the side menu: how many things need the operator, and the map in small. */
 export function SiteMapLink({ current }: { current: boolean }) {
   const tx = useTx();
-  const { lanes } = useSiteMap();
+  const { lang } = useAdminLang();
+  const { sources, lanes, readAt } = useSiteMap();
+  const [open, setOpen] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const turn = (to: boolean) => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setOpen(to), to ? 120 : 250);
+  };
   const issues = lanes ? countIssues(lanes) : null;
   return (
+    <div onPointerEnter={() => turn(true)} onPointerLeave={() => turn(false)}>
     <a
       href="#/map"
       aria-current={current ? 'page' : undefined}
@@ -93,5 +105,11 @@ export function SiteMapLink({ current }: { current: boolean }) {
         </span>
       ))}
     </a>
+    {open && sources ? (
+      <div className="fixed bottom-3 end-3 start-64 top-[4.5rem] z-40 overflow-y-auto rounded-skin-lg border-2 border-primary bg-canvas p-4 shadow-skin-lg" data-testid="live-board-pop">
+        <LiveBoard sources={sources} readAt={readAt ? formatDateTime(readAt, lang) : ''} />
+      </div>
+    ) : null}
+    </div>
   );
 }
