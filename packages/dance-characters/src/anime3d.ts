@@ -51,7 +51,10 @@ export function drawnPaint(THREE: ThreeModule, map: Three.Texture | null, overla
         if (vKind > 0.5 && vKind < 1.5) {
           float around = atan(vPlace.x, vPlace.z + 0.02);
           float strands = sin(around * 23.0) * 0.55 + sin(around * 57.0 + 1.3) * 0.45;
-          float band = smoothstep(0.013, 0.003, abs(vPlace.y - 1.712 + strands * 0.012)) * smoothstep(-0.05, 0.25, strands) * smoothstep(0.2, 0.55, facing.z);
+          // A few jagged patches at different heights: an even ring would look like a wig.
+          float patches = smoothstep(-0.55, 0.15, sin(around * 6.1 + 0.9) + 0.45 * sin(around * 13.0));
+          float height = 1.722 + 0.012 * sin(around * 2.6 + 0.5);
+          float band = smoothstep(0.016, 0.004, abs(vPlace.y - height + strands * 0.014)) * smoothstep(-0.05, 0.25, strands) * smoothstep(0.2, 0.55, facing.z) * patches;
           outgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.35 + vec3(0.17, 0.16, 0.18), band * 0.7);
         }
         #include <opaque_fragment>`,
