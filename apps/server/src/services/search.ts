@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
+  danceOtherQuery,
   danceSoloQuery,
   musicVideoQuery,
   pickMusicVideos,
@@ -269,6 +270,18 @@ export class SearchService {
       this.noteFailure(error);
       throw error;
     }
+  }
+
+  /** D-168 — whether the program may spend this much by itself: a part of the day's budget is kept for visitors and the operator. */
+  async spare(cost: number, share: number): Promise<boolean> {
+    const { rules } = await this.config();
+    const { provider, apiUsage, now } = this.deps;
+    if (!provider.configured || (this.paused && this.paused.until > now())) return false;
+    return apiUsage.unitsToday(provider.id) + cost <= rules.dailyUnitBudget * share;
+  }
+
+  get searchCost(): number {
+    return this.deps.provider.cost.search;
   }
 
   get providerInfo(): { id: string; configured: boolean; uploadsPageCost: number; videosCost: number } {
@@ -543,7 +556,7 @@ export class SearchService {
    * reports are not applied here — see `danceVideoAllowed`, applied whenever candidates are served.
    * Throws when the provider is unavailable.
    */
-  async danceVideos(request: { videoId: string; admit: (kind: 'title' | 'search') => boolean; solo?: boolean }): Promise<{ videos: RawVideo[]; reason: 'unknown_song' | 'budget' | 'limit' | null }> {
+  async danceVideos(request: { videoId: string; admit: (kind: 'title' | 'search') => boolean; solo?: boolean; /** D-168: asked in other words. */ other?: boolean }): Promise<{ videos: RawVideo[]; reason: 'unknown_song' | 'budget' | 'limit' | null }> {
     const { rules } = await this.config();
     let limited = false;
     const admit = (kind: 'title' | 'search') => () => {
@@ -554,7 +567,7 @@ export class SearchService {
     const lookup = await this.video(request.videoId, null, { admit: admit('title'), linkFallback: false });
     const song = { songTitle: lookup.video.songTitle, artist: lookup.video.artist, durationSec: lookup.video.durationSec };
     // D-107: `solo` looks for one person dancing it (covers), not the practice video.
-    const query = request.solo ? danceSoloQuery(song) : danceVideoQuery(song);
+    const query = request.other ? danceOtherQuery(song) : request.solo ? danceSoloQuery(song) : danceVideoQuery(song);
     // Without the provider's title the song is not known yet: "not now", not "no such song".
     if (!query) return { videos: [], reason: lookup.known ? 'unknown_song' : limited ? 'limit' : 'budget' };
     const max = 15;

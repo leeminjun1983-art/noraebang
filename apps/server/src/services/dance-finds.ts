@@ -61,6 +61,8 @@ export interface FindSong {
   mvLooked: boolean;
   /** D-143: false when its karaoke video is known not to play inside this site. */
   playable: boolean;
+  /** D-168: what the program tried by itself for what the song lacks, and did not help. */
+  tried: RepairStep[];
   finds: DanceFind[];
 }
 
@@ -92,6 +94,10 @@ export interface FindChange {
   look?: FindLook;
   checks?: ScanChecks | null;
 }
+
+/** D-168 — the ways the program puts a song right, in the order they are tried. */
+export const REPAIR_STEPS = ['swap', 'swap_words', 'find', 'find_words'] as const;
+export type RepairStep = (typeof REPAIR_STEPS)[number];
 
 type Refusal = 'budget' | 'not_configured' | 'paused';
 const DAY_MS = 24 * 3_600_000;
@@ -144,7 +150,7 @@ export class DanceFindsService {
     private readonly danceVideo: DanceVideoService,
     private readonly now: () => number = () => Date.now(),
     /** D-143: another karaoke video of the song (by the title of one that does not play here). */
-    private readonly findPlayable: (title: string, channelTitle: string) => Promise<string | 'busy' | null> = async () => null,
+    private readonly findPlayable: (title: string, channelTitle: string, search?: boolean) => Promise<string | 'busy' | null> = async () => null,
   ) {}
 
   async list(): Promise<FindSong[]> {
@@ -156,6 +162,9 @@ export class DanceFindsService {
       `SELECT f.song_video_id, f.dance_video_id, f.kind, f.by_program, f.title, f.channel_title, f.duration_sec, f.fit, COALESCE(m.mirrored, f.mirrored) AS mirrored, f.is_group, f.offset_sec, f.sections, f.sound, f.verdict, f.reasons, f.note, f.solo, f.look, f.checks
          FROM dance_finds f LEFT JOIN dance_mirrors m ON m.dance_video_id = f.dance_video_id ORDER BY f.position, f.dance_video_id`,
     );
+    const tried = new Map<string, RepairStep[]>();
+    for (const row of await this.db.query<{ song_video_id: string; step: RepairStep }>('SELECT song_video_id, step FROM dance_repairs WHERE NOT failed AND again_at > $1 ORDER BY tried_at', [new Date(this.now()).toISOString()]))
+      tried.set(row.song_video_id, [...(tried.get(row.song_video_id) ?? []), row.step]);
     const avoided = await avoidedChannels(this.db);
     const bySong = new Map<string, DanceFind[]>();
     const names = new Map(songs.map((song) => [song.song_video_id, song.title]));
@@ -201,7 +210,7 @@ export class DanceFindsService {
       const dances = finds.filter((find) => find.kind === 'dance');
       const both = new Set(dances.filter((find) => namesSongAndSinger(find, name)));
       if (both.size >= NAMED_ENOUGH) for (const find of dances) if (!both.has(find)) find.avoid = true;
-      out.push({ songVideoId: song.song_video_id, title: song.title, durationSec: song.duration_sec, mvLooked: song.mv_looked, playable, finds });
+      out.push({ songVideoId: song.song_video_id, title: song.title, durationSec: song.duration_sec, mvLooked: song.mv_looked, playable, tried: tried.get(song.song_video_id) ?? [], finds });
     }
     return out;
   }
@@ -258,10 +267,10 @@ export class DanceFindsService {
    * one, or one looked for. The dances found stay with the song, to be timed anew; the old karaoke
    * video is hidden, not deleted. Returns the new video, or null when there is none.
    */
-  async swap(songVideoId: string, chosen?: string): Promise<string | 'busy' | null> {
+  async swap(songVideoId: string, chosen?: string, search = true): Promise<string | 'busy' | null> {
     const song = (await this.db.query<{ title: string; channel_title: string }>("SELECT COALESCE(NULLIF(s.title, ''), r.title, '') AS title, s.channel_title FROM dance_find_songs s LEFT JOIN review_videos r ON r.video_id = s.song_video_id WHERE s.song_video_id = $1", [songVideoId]))[0];
     if (!song) return null;
-    const next = chosen ?? (await this.findPlayable(song.title, song.channel_title));
+    const next = chosen ?? (await this.findPlayable(song.title, song.channel_title, search));
     if (next === 'busy') return 'busy';
     await this.db.query('UPDATE dance_find_songs SET swap_looked_at = $2 WHERE song_video_id = $1', [songVideoId, new Date(this.now()).toISOString()]);
     if (!next || next === songVideoId) return null;
@@ -464,6 +473,14 @@ export class DanceFindsService {
     const intake = await this.put(songVideoId, song.duration_sec, 'search', found.videos);
     await this.db.query('UPDATE dance_find_songs SET solo_looked_at = $2 WHERE song_video_id = $1', [songVideoId, new Date(this.now()).toISOString()]);
     return { ...intake, busy: false };
+  }
+
+  /** D-168 — dances of the song asked for in other words (one search); `busy`: not now. */
+  async findOther(songVideoId: string): Promise<FindIntake & { busy: boolean }> {
+    const karaokeSec = await this.addSong(songVideoId);
+    const found = await this.search.danceVideos({ videoId: songVideoId, admit: () => true, solo: true, other: true }).catch((error: unknown) => (error instanceof AppError && error.status === 404 ? { videos: [], reason: null } : null));
+    if (!found || found.reason === 'budget' || found.reason === 'limit') return { ...none(), busy: true };
+    return { ...(await this.put(songVideoId, karaokeSec, 'search', found.videos)), busy: false };
   }
 
   /** D-139 — the song's music video: one search a month at most. */

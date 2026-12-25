@@ -1545,6 +1545,89 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     expect((await list()).map((song) => [song.songVideoId, song.playable, song.finds.length])).toEqual([['LINKsongKY1', true, 2]]);
   });
 
+  describe('stuck songs of the list are put right by the server itself (D-168)', () => {
+    const listed = (s: TestServer, id: string, title: string, { at = 'now()', channel = 'TJ노래방' } = {}) =>
+      s.db.query(`INSERT INTO dance_find_songs (song_video_id, title, channel_title, duration_sec, added_at, read_at) VALUES ($1, $2, $3, 208, ${at}, now())`, [id, title, channel]);
+    const STARLIT = '[TJ노래방] Starlit Steps - Neon Comet / TJ Karaoke';
+    const NOBODY = '[TJ노래방] No Such Song - No Such Singer / TJ Karaoke';
+    const ids = async (s: TestServer) => (await s.ctx.danceFinds.list()).map((song) => song.songVideoId).sort();
+    const units = (s: TestServer) => s.ctx.apiUsage.unitsToday('fixture');
+
+    it('[F-M12-63] a karaoke video that does not play is changed; a song nothing helps is tried each way once and left to the operator; no song is added', async () => {
+      const s = await start();
+      await listed(s, 'tjkaraoke01', STARLIT);
+      await listed(s, 'tjkaraoke02', NOBODY);
+      await s.db.query("INSERT INTO song_work (song_video_id, status, reason, searched_at, added_at, updated_at) VALUES ('tjkaraoke02', 'waiting', '', now(), now(), now()), ('tjkaraoke01', 'held', 'no_karaoke', now(), now(), now())");
+      // The work list's order: the song waiting there first.
+      expect(await s.ctx.danceRepair.step()).toEqual({ songVideoId: 'tjkaraoke02', step: 'swap', helped: false });
+      expect(await s.ctx.danceRepair.step()).toEqual({ songVideoId: 'tjkaraoke02', step: 'swap_words', helped: false });
+      expect(await s.ctx.danceRepair.step()).toEqual({ songVideoId: 'fxdancekar1', step: 'swap', helped: true });
+      expect(await ids(s)).toEqual(['fxdancekar1', 'tjkaraoke02']);
+      expect((await s.ctx.songWork.board()).items.find((item) => item.songVideoId === 'fxdancekar1')).toMatchObject({ status: 'waiting', reason: '' });
+      // Now it has a karaoke video, its dances are looked for.
+      expect(await s.ctx.danceRepair.step()).toEqual({ songVideoId: 'fxdancekar1', step: 'find', helped: true });
+      const before = units(s);
+      expect(await s.ctx.danceRepair.step()).toBeNull();
+      expect(await s.ctx.danceRepair.step()).toBeNull();
+      expect(units(s)).toBe(before);
+      expect(await ids(s)).toEqual(['fxdancekar1', 'tjkaraoke02']);
+      expect((await s.ctx.danceFinds.list()).find((song) => song.songVideoId === 'tjkaraoke02')).toMatchObject({ playable: false, tried: ['swap', 'swap_words'] });
+      // A week later it is tried again.
+      await s.db.query('UPDATE dance_repairs SET again_at = now()');
+      expect(await s.ctx.danceRepair.step()).toMatchObject({ songVideoId: 'tjkaraoke02', step: 'swap' });
+    });
+
+    it('[F-M12-63] what was put off, is worked on or was settled by a person is left alone; switched off, nothing is done', async () => {
+      const s = await start();
+      await listed(s, 'tjkaraoke01', STARLIT);
+      await s.db.query("INSERT INTO song_work (song_video_id, status, reason, added_at, updated_at) VALUES ('tjkaraoke01', 'held', 'operator', now(), now())");
+      expect(await s.ctx.danceRepair.step()).toBeNull();
+      await s.db.query("UPDATE song_work SET status = 'doing', reason = ''");
+      expect(await s.ctx.danceRepair.step()).toBeNull();
+      await s.db.query("UPDATE song_work SET status = 'motion'");
+      // Its channel is only thought to refuse: a person's O stays, until the player surely refuses it.
+      await s.db.query("INSERT INTO dance_finds (song_video_id, dance_video_id, source, title, duration_sec, fit, verdict, by_program) VALUES ('tjkaraoke01', 'fxdancecov1', 'link', 'x', 208, 'fits', 'use', false)");
+      expect(await s.ctx.danceRepair.step()).toBeNull();
+      const admin = await s.admin();
+      expect((await admin({ method: 'POST', url: `${url}/songs/tjkaraoke01/refused`, payload: { code: 'PLAYER_EMBED_BLOCKED' } })).statusCode).toBe(200);
+      expect((await setSetting(s, 'dance.learn', { autoRepair: false })).statusCode).toBe(200);
+      expect(await s.ctx.danceRepair.step()).toBeNull();
+      expect((await setSetting(s, 'dance.learn', {})).statusCode).toBe(200);
+      expect(await s.ctx.danceRepair.step()).toEqual({ songVideoId: 'fxdancekar1', step: 'swap', helped: true });
+    });
+
+    it('[F-M12-63] 30% of the day’s searches are kept: past that only the reviewed channels’ lists are asked, and the rest waits', async () => {
+      const s = await start();
+      await listed(s, 'tjkaraoke01', STARLIT, { at: "now() - interval '1 hour'" });
+      await listed(s, 'tjkaraoke02', '[TJ노래방] Moonlit Road - Paper Kite / TJ Karaoke');
+      await s.db.query("INSERT INTO review_videos (video_id, channel_id, title, song_key, version, added_at, checked_at) VALUES ('standard001', 'UCky', 'Moonlit Road - Paper Kite', 'UCky|moonlitroad|paperkite', 'standard', now(), now())");
+      const rules = await s.ctx.settings.get('search.rules');
+      expect((await setSetting(s, 'search.rules', { ...rules, dailyUnitBudget: 1000 })).statusCode).toBe(200);
+      await s.ctx.apiUsage.record('fixture', 'search.list', 650, true);
+      expect(await s.ctx.danceRepair.step()).toEqual({ songVideoId: 'standard001', step: 'swap', helped: true });
+      expect(await s.ctx.danceRepair.step()).toBeNull();
+      expect(units(s)).toBeLessThanOrEqual(700);
+      expect(await s.db.query('SELECT 1 FROM dance_repairs')).toHaveLength(0);
+      // The next day there are searches again.
+      expect((await setSetting(s, 'search.rules', { ...rules, dailyUnitBudget: 9000 })).statusCode).toBe(200);
+      const steps = [];
+      for (let step = await s.ctx.danceRepair.step(); step; step = await s.ctx.danceRepair.step()) steps.push(step);
+      expect(steps).toContainEqual({ songVideoId: 'fxdancekar1', step: 'swap', helped: true });
+      expect(await ids(s)).toEqual(['fxdancekar1', 'standard001']);
+    });
+
+    it('[F-M12-63] many songs nothing helps are told in the error log, once a day', async () => {
+      const s = await start();
+      for (let i = 0; i < 5; i += 1) {
+        await listed(s, `tjkaraoke1${i}`, NOBODY);
+        await s.db.query("INSERT INTO dance_repairs (song_video_id, step, tried_at, again_at) SELECT $1, step, now(), now() + interval '1 day' FROM unnest(ARRAY['swap', 'swap_words']) step", [`tjkaraoke1${i}`]);
+      }
+      expect(await s.ctx.danceRepair.step()).toBeNull();
+      expect(await s.ctx.danceRepair.step()).toBeNull();
+      expect((await s.ctx.errorLog.list()).filter((entry) => entry.code === 'DANCE_REPAIR_STUCK')).toHaveLength(1);
+    });
+  });
+
   it('[F-M12-53] what the sound only guesses does not change a dance visitors have; a sure start and a person do (D-156)', async () => {
     const s = await start();
     const admin = await s.admin();

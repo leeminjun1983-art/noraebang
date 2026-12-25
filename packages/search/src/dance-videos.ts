@@ -127,6 +127,13 @@ export function danceSoloQuery(song: Pick<DanceSong, 'songTitle' | 'artist'>): s
   return [song.artist.trim(), title, '1인안무 dance cover'].filter(Boolean).join(' ').slice(0, 200);
 }
 
+/** D-168 — the same in other words, for a song whose first two searches brought nothing that fits. */
+export function danceOtherQuery(song: Pick<DanceSong, 'songTitle' | 'artist'>): string | null {
+  const title = song.songTitle.trim();
+  if (tokenize(title).join('').length < 2) return null;
+  return [title, song.artist.trim(), '커버댄스 솔로 full cover dance'].filter(Boolean).join(' ').slice(0, 200);
+}
+
 /** D-139 — the provider query for a song's own music video, or null when the song has no usable name. */
 export function musicVideoQuery(song: Pick<DanceSong, 'songTitle' | 'artist'>): string | null {
   const title = song.songTitle.trim();

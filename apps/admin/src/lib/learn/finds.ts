@@ -40,6 +40,8 @@ export interface FindSong {
   mvLooked: boolean;
   /** D-143: false when its karaoke video does not play inside this site: nothing can be timed to it. */
   playable: boolean;
+  /** D-168: what the program tried by itself for what the song lacks, and did not help. */
+  tried?: Array<'swap' | 'swap_words' | 'find' | 'find_words'>;
   finds: DanceFind[];
 }
 export interface FindIntake {
