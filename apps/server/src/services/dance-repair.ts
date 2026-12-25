@@ -1,12 +1,15 @@
 import { oneDancer } from '@gk/dance-coach';
 import type { Db } from '../db';
-import type { DanceFind, DanceFindsService, FindSong, RepairStep } from './dance-finds';
+import type { DanceFind, DanceFindsService, FindSong } from './dance-finds';
 import type { DanceInboxService } from './dance-inbox';
 import type { ErrorLogService } from './error-log';
 import type { SearchService } from './search';
 
 /** What a song of the list lacks that the server can look for without the operator's laptop. */
 export type RepairNeed = 'karaoke' | 'dance' | 'solo';
+export type RepairStep = 'swap' | 'swap_words' | 'find' | 'find_words';
+/** queued: the server will do it; given_up: every way was tried, the operator is needed. */
+export type RepairState = 'queued' | 'given_up';
 /** The ways to put it right, in order; when none helped, the song is for the operator. */
 export const REPAIR_WAYS: Record<RepairNeed, readonly RepairStep[]> = { karaoke: ['swap', 'swap_words'], dance: ['find', 'find_words'], solo: ['find', 'find_words'] };
 
@@ -75,32 +78,12 @@ export class DanceRepairService {
   }
 
   private async next(): Promise<{ songVideoId: string; step: RepairStep; helped: boolean } | null> {
-    const { db, finds, search } = this.deps;
+    const { db, search } = this.deps;
     const now = this.deps.now();
-    const at = new Date(now).toISOString();
-    const listed = await finds.list();
-    const work = new Map(
-      (await db.query<{ song_video_id: string; status: string; reason: string; busy: boolean }>("SELECT song_video_id, status, reason, status = 'doing' AND updated_at > $1 AS busy FROM song_work WHERE song_video_id <> '' ORDER BY priority, id", [new Date(now - HANDS_OFF_MS).toISOString()])).map((row, order) => [row.song_video_id, { ...row, order }]),
-    );
-    const tried = new Set((await db.query<{ key: string }>("SELECT song_video_id || ' ' || step AS key FROM dance_repairs WHERE again_at > $1", [at])).map((row) => row.key));
-    const shown = new Set((await db.query<{ id: string }>('SELECT DISTINCT song_video_id AS id FROM learned_song_links WHERE timing_confirmed')).map((row) => row.id));
-    const turn = (song: FindSong) => work.get(song.songVideoId)?.order ?? Number.MAX_SAFE_INTEGER;
-    let stuck = 0;
-    for (const song of [...listed].sort((a, b) => turn(a) - turn(b))) {
+    const plan = await this.plan();
+    for (const { song, step } of plan) {
+      if (!step) continue;
       const id = song.songVideoId;
-      const need = repairNeed(song);
-      const job = work.get(id);
-      // Put off by the operator, or in the laptop's hands now.
-      if (!need || job?.busy || (job?.status === 'held' && job.reason === 'operator')) continue;
-      if (need !== 'karaoke' && shown.has(id)) continue;
-      // What a person settled is not undone on the word of one visitor or for the channel's name.
-      const settled = shown.has(id) || song.finds.some((find) => find.verdict === 'use' && !find.byProgram);
-      if (need === 'karaoke' && settled && !this.deps.refused(id)) continue;
-      const step = REPAIR_WAYS[need].find((way) => !tried.has(`${id} ${way}`));
-      if (!step) {
-        stuck += 1;
-        continue;
-      }
       const spare = await search.spare(SEARCHES[step] * search.searchCost + LOOKUPS, REPAIR_SHARE);
       if (spare) this.outOfSearches.delete(id);
       // The reviewed channels' lists cost nothing: these are asked all the same, once.
@@ -120,11 +103,47 @@ export class DanceRepairService {
       if (!helped) await this.remember(id, step, now, AGAIN_MS[step], false);
       const target = typeof answer === 'string' ? answer : id;
       // Held for want of what is there now: its turn comes again.
-      if (helped) await db.query("UPDATE song_work SET status = 'waiting', reason = '', updated_at = $2 WHERE song_video_id = $1 AND status = 'held' AND reason IN ('no_karaoke', 'no_dance', 'no_solo')", [target, at]);
+      if (helped) await db.query("UPDATE song_work SET status = 'waiting', reason = '', updated_at = $2 WHERE song_video_id = $1 AND status = 'held' AND reason IN ('no_karaoke', 'no_dance', 'no_solo')", [target, new Date(now).toISOString()]);
       return { songVideoId: target, step, helped };
     }
+    const stuck = plan.filter((entry) => entry.step === null).length;
     if (stuck >= REPEATED_FROM) await this.tell(stuck, now);
     return null;
+  }
+
+  /** For the live board: what becomes of each song that lacks something. Empty while it is switched off. */
+  async states(): Promise<Record<string, RepairState>> {
+    if (!(await this.deps.enabled())) return {};
+    return Object.fromEntries((await this.plan()).map(({ song, step }) => [song.songVideoId, step ? 'queued' : 'given_up']));
+  }
+
+  /** The songs that lack something, in the order of the work list, with what is to be tried next (null: everything was). */
+  private async plan(): Promise<Array<{ song: FindSong; step: RepairStep | null }>> {
+    const { db, finds } = this.deps;
+    const now = this.deps.now();
+    const at = new Date(now).toISOString();
+    const listed = await finds.list();
+    const work = new Map(
+      (await db.query<{ song_video_id: string; status: string; reason: string; busy: boolean }>("SELECT song_video_id, status, reason, status = 'doing' AND updated_at > $1 AS busy FROM song_work WHERE song_video_id <> '' ORDER BY priority, id", [new Date(now - HANDS_OFF_MS).toISOString()])).map((row, order) => [row.song_video_id, { ...row, order }]),
+    );
+    const tried = new Set((await db.query<{ key: string }>("SELECT song_video_id || ' ' || step AS key FROM dance_repairs WHERE again_at > $1", [at])).map((row) => row.key));
+    const shown = new Set((await db.query<{ id: string }>('SELECT DISTINCT song_video_id AS id FROM learned_song_links WHERE timing_confirmed')).map((row) => row.id));
+    const turn = (song: FindSong) => work.get(song.songVideoId)?.order ?? Number.MAX_SAFE_INTEGER;
+    const plan: Array<{ song: FindSong; step: RepairStep | null }> = [];
+    for (const song of [...listed].sort((a, b) => turn(a) - turn(b))) {
+      const id = song.songVideoId;
+      const need = repairNeed(song);
+      const job = work.get(id);
+      // Put off by the operator, or in the laptop's hands now.
+      if (!need || job?.busy || (job?.status === 'held' && job.reason === 'operator')) continue;
+      if (need !== 'karaoke' && shown.has(id)) continue;
+      // What a person settled is not undone on the word of one visitor or for the channel's name.
+      const settled = shown.has(id) || song.finds.some((find) => find.verdict === 'use' && !find.byProgram);
+      if (need === 'karaoke' && settled && !this.deps.refused(id)) continue;
+      const step = REPAIR_WAYS[need].find((way) => !tried.has(`${id} ${way}`));
+      plan.push({ song, step: step ?? null });
+    }
+    return plan;
   }
 
   /** The new karaoke video's id, whether it helped, or `busy` when there was no search left. */

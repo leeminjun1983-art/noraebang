@@ -18,9 +18,12 @@ export type Hold = 'stuck' | 'you' | 'waiting';
 export const HOLDS: readonly Hold[] = ['stuck', 'you', 'waiting'];
 
 /** What a machine that stands still waits for. */
-type Why = 'unplayable' | 'unlisted' | 'start' | 'off' | 'not_found' | 'hear' | 'failed' | 'rescan' | 'scan' | 'no_solo' | 'finish' | 'several';
+type Why = 'changing' | 'finding' | 'no_karaoke' | 'unplayable' | 'unlisted' | 'start' | 'off' | 'not_found' | 'hear' | 'failed' | 'rescan' | 'scan' | 'no_solo' | 'finish' | 'several';
 /** On the sign of the machine, in two lines. */
 const WHY: Record<Why, (n: number) => Sign> = {
+  changing: (n) => [[`${n}곡 서버가`, '영상 바꿀 차례'], [`${n} songs: to be`, 'changed by itself']],
+  finding: (n) => [[`${n}곡 서버가`, '안무 찾을 차례'], [`${n} songs: to be`, 'searched by itself']],
+  no_karaoke: (n) => [[`${n}곡 재생되는`, '영상 못 찾음'], [`${n} songs: none`, 'that plays']],
   unplayable: (n) => [[`영상 ${n}곡이`, '재생 안 됨'], [`${n} videos`, 'do not play']],
   unlisted: (n) => [[`${n}곡이 작업`, '목록에 없음'], [`${n} songs not on`, 'the work list']],
   start: (n) => [[`${n}곡 작업 시작`, '눌러야 함'], [`${n} songs wait`, 'for "Start"']],
@@ -76,7 +79,10 @@ export const EMPTY_STATIONS: readonly Station[] = STEPS.map((id) => ({ id, title
 type Place = { at: StepId; hold: Hold; text: Text; why: Why; item?: MotionItem } | null;
 
 /** Where the song is; null: visitors have it. */
-function placeOf(song: FindSong, items: readonly MotionItem[], work: WorkItem | undefined, listed: boolean): Place {
+function placeOf(song: FindSong, items: readonly MotionItem[], work: WorkItem | undefined, listed: boolean, repair: 'queued' | 'given_up' | undefined): Place {
+  // D-168: what the server puts right by itself waits for its turn; what it could not is for the operator.
+  if (!song.playable && repair === 'queued') return { at: 'karaoke', hold: 'waiting', text: ['자동으로 바꿀 차례', 'to be changed by itself'], why: 'changing' };
+  if (!song.playable && repair === 'given_up') return { at: 'karaoke', hold: 'you', text: ['재생되는 영상 못 찾음, 링크 필요', 'none that plays was found: paste a link'], why: 'no_karaoke' };
   if (!song.playable) return { at: 'karaoke', hold: 'stuck', text: ['재생 안 됨', 'does not play'], why: 'unplayable' };
   if (items.some((item) => item.state === 'shown')) return null;
 
@@ -84,6 +90,8 @@ function placeOf(song: FindSong, items: readonly MotionItem[], work: WorkItem | 
   const reason = work?.status === 'held' ? work.reason : '';
   if (dances.length === 0 && items.length === 0) {
     if (reason === 'operator') return { at: 'dance', hold: 'you', text: ['직접 미뤄 둠', 'put off by you'], why: 'off' };
+    if (repair === 'queued') return { at: 'dance', hold: 'waiting', text: ['자동으로 찾을 차례', 'to be searched by itself'], why: 'finding' };
+    if (repair === 'given_up') return { at: 'dance', hold: 'you', text: ['안무 영상 못 찾음, 링크 필요', 'no dance found: paste a link'], why: 'not_found' };
     return reason === 'no_dance' || reason === 'no_solo' ? { at: 'dance', hold: 'you', text: ['못 찾음', 'not found'], why: 'not_found' } : { at: 'dance', hold: 'waiting', text: listed ? ['찾을 차례', 'to be found'] : ['작업 목록에 없음', 'not on the work list'], why: listed ? 'start' : 'unlisted' };
   }
 
@@ -107,13 +115,14 @@ function placeOf(song: FindSong, items: readonly MotionItem[], work: WorkItem | 
   const scan = next('scan');
   if (scan) return { at: 'scan', hold: 'waiting', text: ['스캔할 차례', 'to be scanned'], why: 'scan', item: scan };
   if (guess) return { at: 'scan', hold: 'waiting', text: ['스캔할 차례', 'to be scanned'], why: 'scan' };
+  if (repair === 'queued') return { at: 'scan', hold: 'waiting', text: ['1인 안무 자동으로 찾을 차례', 'solo dance to be searched by itself'], why: 'finding' };
   return reason === 'no_solo' || nextToLook(song) === null
     ? { at: 'scan', hold: 'you', text: ['1인 안무 없음', 'no dance of one'], why: 'no_solo' }
     : { at: 'scan', hold: 'waiting', text: ['1인 안무 찾을 차례', 'one dancer to be found'], why: 'start' };
 }
 
 /** null when something it is made from could not be read. */
-export function factoryLine({ finds, learned, links, attempts, work, running }: MapSources): FactoryLine | null {
+export function factoryLine({ finds, learned, links, attempts, work, running, repairs }: MapSources): FactoryLine | null {
   if (!finds || !learned || !links || !attempts) return null;
   const items = motionItems(finds, learned, links, attempts);
   const songs = new Map(finds.map((song) => [song.songVideoId, song]));
@@ -127,7 +136,7 @@ export function factoryLine({ finds, learned, links, attempts, work, running }: 
     const entry = work?.items.find((item) => item.songVideoId === id);
     // "작업 시작" takes the songs of the list, then those collected from channels. Not read: not said to be missing.
     const listed = !work || entry?.status === 'waiting' || entry?.status === 'doing' || work.later.some((item) => item.songVideoId === id);
-    const place = placeOf(song, items.filter((item) => item.song.songVideoId === id), entry, listed);
+    const place = placeOf(song, items.filter((item) => item.song.songVideoId === id), entry, listed, repairs?.[id]);
     const name = song.title || id;
     if (!place) finished.push(name);
     else {

@@ -14,7 +14,7 @@ const FRESH_MS = 15_000;
 const EVERY_MS = 3 * 60_000;
 
 /** One request for everything; when it fails, the map says that nothing could be read. */
-const UNREAD: MapSources = { status: null, search: null, review: null, pronunciation: null, rooms: null, work: null, finds: null, learned: null, links: null, attempts: null, visitors: null, running: null };
+const UNREAD: MapSources = { status: null, search: null, review: null, pronunciation: null, rooms: null, work: null, finds: null, learned: null, links: null, attempts: null, repairs: null, visitors: null, running: null };
 const readSources = (): Promise<MapSources> => adminApi<MapSources>('/map').catch(() => UNREAD);
 
 /** D-148 — keeps the map's state for the side menu and the map itself; `active` is the open screen. */

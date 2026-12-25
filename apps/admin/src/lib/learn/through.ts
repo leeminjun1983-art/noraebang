@@ -1,0 +1,29 @@
+import { learnedOutdated } from '@gk/dance-coach';
+import { guessToScan, nextForOne, type FindSong } from './finds';
+import { motionDone, motionItems, motionNext, type MotionItem } from './motion';
+import type { LearnAttempt, LearnedSummary, SongLinkView } from './types';
+import type { WorkBoard } from './work';
+
+/** Tried and not good enough, and scans have not got better since: another video is needed, not the same again. */
+export const poorScan = (item: MotionItem): boolean => motionNext(item) === 'rescan' && !(item.learned && learnedOutdated(item.learned.quality));
+
+/**
+ * D-168 — the listed songs that the program on the operator's screen can take further (look, time,
+ * scan), those the operator put in first. Left out: finished, waiting for a person's look, put off,
+ * and those for which nothing is left to try here.
+ */
+export function leftToDo(songs: readonly FindSong[], read: { learned: readonly LearnedSummary[]; links: Readonly<Record<string, readonly SongLinkView[]>>; attempts: readonly LearnAttempt[]; work: WorkBoard }): string[] {
+  const items = motionItems(songs, read.learned, read.links, read.attempts);
+  const order = new Map(read.work.items.map((item, index) => [item.songVideoId, item.reason === 'operator' ? -1 : index]));
+  const place = (song: FindSong) => order.get(song.songVideoId) ?? Number.MAX_SAFE_INTEGER;
+  const open = songs.filter((song) => {
+    if (!song.playable || place(song) < 0) return false;
+    const own = items.filter((item) => item.song.songVideoId === song.songVideoId);
+    if (own.some((item) => motionDone(item) || motionNext(item) === 'finish')) return false;
+    const scan = own.filter((item) => ['scan', 'rescan'].includes(motionNext(item)));
+    const poor = scan.filter((item) => poorScan(item));
+    const skip = new Set(poor.map((item) => item.find.danceVideoId));
+    return scan.some((item) => !poor.includes(item) && item.sent && item.find.verdict === 'use') || guessToScan(song, skip) !== null || nextForOne(song, skip)?.find.kind === 'dance';
+  });
+  return open.sort((a, b) => place(a) - place(b)).map((song) => song.songVideoId);
+}

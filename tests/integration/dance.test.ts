@@ -1578,9 +1578,10 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       expect(await s.ctx.danceRepair.step()).toBeNull();
       expect(units(s)).toBe(before);
       expect(await ids(s)).toEqual(['fxdancekar1', 'tjkaraoke02']);
-      expect((await s.ctx.danceFinds.list()).find((song) => song.songVideoId === 'tjkaraoke02')).toMatchObject({ playable: false, tried: ['swap', 'swap_words'] });
+      expect(await s.ctx.danceRepair.states()).toEqual({ tjkaraoke02: 'given_up' });
       // A week later it is tried again.
       await s.db.query('UPDATE dance_repairs SET again_at = now()');
+      expect(await s.ctx.danceRepair.states()).toEqual({ tjkaraoke02: 'queued' });
       expect(await s.ctx.danceRepair.step()).toMatchObject({ songVideoId: 'tjkaraoke02', step: 'swap' });
     });
 
@@ -1880,6 +1881,24 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       expect(((await admin({ method: 'POST', url: work, payload: { text: 'tjkaraoke01', song: true } })).json() as Work).work.items[0]).toMatchObject({ songVideoId: 'tjkaraoke01', priority: 1 });
       const step = ((await admin({ method: 'POST', url: `${work}/step`, payload: {} })).json() as Work).step;
       expect(step).toMatchObject({ state: 'ready', item: { songVideoId: 'fxdancekar1', status: 'doing' } });
+    });
+
+    it('[F-M12-63] a listed song taken up by the run through all comes after those put in, and costs no search (D-168)', async () => {
+      const s = await start();
+      const admin = await s.admin();
+      await admin({ method: 'POST', url: `${url}/songs/fxdancekar1/videos`, payload: { text: 'https://youtu.be/fxdancecov1' } });
+      const takeUp = async (id: string) => (await admin({ method: 'POST', url: `${work}/listed`, payload: { songVideoId: id } })) as { statusCode: number; json: () => Work & { id: number } };
+      const first = (await takeUp('fxdancekar1')).json();
+      expect(first.work.items).toEqual([expect.objectContaining({ id: first.id, songVideoId: 'fxdancekar1', priority: 3, status: 'waiting', searched: true })]);
+      const before = s.ctx.apiUsage.unitsToday('fixture');
+      expect(((await admin({ method: 'POST', url: `${work}/step`, payload: { id: first.id } })).json() as Work).step).toMatchObject({ state: 'ready', added: 0 });
+      expect(s.ctx.apiUsage.unitsToday('fixture')).toBe(before);
+      // On hold: taken up again as it is; put off by the operator or not on the list: never.
+      await s.db.query("UPDATE song_work SET status = 'held', reason = 'no_solo'");
+      expect((await takeUp('fxdancekar1')).json().work.items).toEqual([expect.objectContaining({ status: 'waiting', reason: '' })]);
+      await s.db.query("UPDATE song_work SET status = 'held', reason = 'operator'");
+      expect((await takeUp('fxdancekar1')).statusCode).toBe(404);
+      expect((await takeUp('fxdancekar9')).statusCode).toBe(404);
     });
   });
 

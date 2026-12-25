@@ -4,6 +4,7 @@ import type { DanceFind, FindSong } from '../../apps/admin/src/lib/learn/finds';
 import type { LearnAttempt, LearnedSummary } from '../../apps/admin/src/lib/learn/types';
 import type { WorkItem } from '../../apps/admin/src/lib/learn/work';
 import { HOLDS, factoryLine, tankLevel } from '../../apps/admin/src/lib/board';
+import { leftToDo } from '../../apps/admin/src/lib/learn/through';
 import { buildMap, countIssues, type MapSources } from '../../apps/admin/src/lib/map';
 
 const find = (danceVideoId: string, extra: Partial<DanceFind> = {}): DanceFind => ({ danceVideoId, kind: 'dance', title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: 'sure', verdict: 'use', byProgram: true, reasons: [], note: '', solo: null, look: '', checks: null, ...extra });
@@ -20,6 +21,7 @@ const fine: MapSources = {
   learned: [],
   links: {},
   attempts: [],
+  repairs: {},
   visitors: { dance: true, microphone: true, ads: false, skin: 'premium-dark' },
   running: [],
 };
@@ -169,5 +171,38 @@ describe('the factory of the site map (D-164) [F-M14-07]', () => {
 
   it('switches of the visitors: on, off, and the skin by its name', () => {
     expect([nodeOf(fine, 'microphone').value[1], nodeOf(fine, 'ads').value[1], nodeOf(fine, 'ads').tone, nodeOf(fine, 'skins').value[1]]).toEqual(['On', 'Off', 'neutral', 'Premium Dark']);
+  });
+
+});
+
+describe('stuck songs that are put right by themselves (D-168) [F-M12-63]', () => {
+  const sources: MapSources = { ...fine, finds: [song('a1', [], { playable: false }), song('a2', [], { playable: false }), song('a3', [], { playable: false }), song('b1', []), song('b2', [])], repairs: { a1: 'queued', a2: 'given_up', b1: 'queued', b2: 'given_up' } };
+  it('one the server will change waits for its turn; only one it could not change is for the operator', () => {
+    const [karaoke, dance] = factoryLine(sources)!.stations;
+    expect(karaoke!.held.map((held) => [held.id, held.hold, held.why])).toEqual([['a3', 'stuck', 'unplayable'], ['a2', 'you', 'no_karaoke'], ['a1', 'waiting', 'changing']]);
+    expect(dance!.held.map((held) => [held.id, held.hold, held.why])).toEqual([['b2', 'you', 'not_found'], ['b1', 'waiting', 'finding']]);
+    expect(nodeOf(sources, 'karaoke').issues.map((issue) => [issue.name, issue.tone])).toEqual([['Song a2', 'warning'], ['Song a3', 'danger']]);
+    expect(nodeOf({ ...sources, finds: [song('a1', [], { playable: false })] }, 'karaoke')).toMatchObject({ tone: 'primary', issues: [] });
+  });
+});
+
+describe('one press for all stuck songs (D-168) [F-M12-63]', () => {
+  const ONE = { solo: true } as const;
+  it('takes what the screen can take further, the operator’s songs first; leaves out what is finished, waits for a person, is put off or has nothing left', () => {
+    const songs = [
+      song('silent', [find('a', ONE)], { playable: false }),
+      song('toscan', [find('b', ONE)]),
+      song('totime', [find('c', { ...ONE, verdict: '', sound: '' })]),
+      song('guessed', [find('d', { ...ONE, verdict: '', sound: 'guess' })]),
+      song('tolook', [find('e', { verdict: '', sound: '', look: null })]),
+      song('nothing', [find('f', { verdict: '', sound: 'none', look: 'not_solo' })]),
+      song('empty', []),
+      song('putoff', [find('g', ONE)]),
+      song('failed', [find('h', ONE)]),
+      song('other', [find('i', ONE), find('j', { ...ONE, verdict: '', sound: '' })]),
+    ];
+    const attempt = (danceVideoId: string, songVideoId: string): LearnAttempt => ({ danceVideoId, songVideoId, title: '', status: 'review', reason: 'low_score', coverage: 0, triedAt: '' });
+    const work = { items: [item(1, { songVideoId: 'guessed', status: 'held', reason: 'check' }), item(2, { songVideoId: 'putoff', status: 'held', reason: 'operator' })], later: [] };
+    expect(leftToDo(songs, { learned: [], links: {}, attempts: [attempt('h', 'failed'), attempt('i', 'other')], work })).toEqual(['guessed', 'toscan', 'totime', 'tolook', 'other']);
   });
 });

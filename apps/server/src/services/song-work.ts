@@ -197,6 +197,19 @@ export class SongWorkService {
     return { songs: fresh ? 1 : 0, again: id && !fresh ? 1 : 0, unknown: 0, unusable: id ? 0 : 1, channels: [] };
   }
 
+  /**
+   * D-168 — a song of the list taken up by the program itself, after those the operator put in and
+   * with what was found for it: no search. Null for one put off by the operator, or not listed.
+   */
+  async takeUp(songVideoId: string): Promise<number | null> {
+    const listed = await this.db.query('SELECT 1 FROM dance_find_songs WHERE song_video_id = $1 AND NOT hidden', [songVideoId]);
+    const row = (await this.db.query<{ id: string | number; reason: string }>('SELECT id, reason FROM song_work WHERE song_video_id = $1 ORDER BY id LIMIT 1', [songVideoId]))[0];
+    if (listed.length === 0 || row?.reason === 'operator') return null;
+    if (!row) await this.enqueue({ song: songVideoId, priority: 3 });
+    const rows = await this.db.query<{ id: string | number }>("UPDATE song_work SET status = 'waiting', reason = '', searched_at = COALESCE(searched_at, $2), updated_at = $2 WHERE song_video_id = $1 RETURNING id", [songVideoId, this.at()]);
+    return rows[0] ? Number(rows[0].id) : null;
+  }
+
   private async item(id: number): Promise<WorkItem | null> {
     return (await this.board()).items.find((entry) => entry.id === id) ?? null;
   }

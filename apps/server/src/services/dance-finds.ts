@@ -61,8 +61,6 @@ export interface FindSong {
   mvLooked: boolean;
   /** D-143: false when its karaoke video is known not to play inside this site. */
   playable: boolean;
-  /** D-168: what the program tried by itself for what the song lacks, and did not help. */
-  tried: RepairStep[];
   finds: DanceFind[];
 }
 
@@ -94,10 +92,6 @@ export interface FindChange {
   look?: FindLook;
   checks?: ScanChecks | null;
 }
-
-/** D-168 — the ways the program puts a song right, in the order they are tried. */
-export const REPAIR_STEPS = ['swap', 'swap_words', 'find', 'find_words'] as const;
-export type RepairStep = (typeof REPAIR_STEPS)[number];
 
 type Refusal = 'budget' | 'not_configured' | 'paused';
 const DAY_MS = 24 * 3_600_000;
@@ -162,9 +156,6 @@ export class DanceFindsService {
       `SELECT f.song_video_id, f.dance_video_id, f.kind, f.by_program, f.title, f.channel_title, f.duration_sec, f.fit, COALESCE(m.mirrored, f.mirrored) AS mirrored, f.is_group, f.offset_sec, f.sections, f.sound, f.verdict, f.reasons, f.note, f.solo, f.look, f.checks
          FROM dance_finds f LEFT JOIN dance_mirrors m ON m.dance_video_id = f.dance_video_id ORDER BY f.position, f.dance_video_id`,
     );
-    const tried = new Map<string, RepairStep[]>();
-    for (const row of await this.db.query<{ song_video_id: string; step: RepairStep }>('SELECT song_video_id, step FROM dance_repairs WHERE NOT failed AND again_at > $1 ORDER BY tried_at', [new Date(this.now()).toISOString()]))
-      tried.set(row.song_video_id, [...(tried.get(row.song_video_id) ?? []), row.step]);
     const avoided = await avoidedChannels(this.db);
     const bySong = new Map<string, DanceFind[]>();
     const names = new Map(songs.map((song) => [song.song_video_id, song.title]));
@@ -211,7 +202,7 @@ export class DanceFindsService {
       const dances = finds.filter((find) => find.kind === 'dance');
       const both = new Set(dances.filter((find) => namesSongAndSinger(find, name)));
       if (both.size >= NAMED_ENOUGH) for (const find of dances) if (!both.has(find)) find.avoid = true;
-      out.push({ songVideoId: song.song_video_id, title: song.title, durationSec: song.duration_sec, mvLooked: song.mv_looked, playable, tried: tried.get(song.song_video_id) ?? [], finds });
+      out.push({ songVideoId: song.song_video_id, title: song.title, durationSec: song.duration_sec, mvLooked: song.mv_looked, playable, finds });
     }
     return out;
   }

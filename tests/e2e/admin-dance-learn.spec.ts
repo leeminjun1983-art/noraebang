@@ -1335,4 +1335,44 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
     }
   });
+
+  test('one press goes through all stuck songs: the operator’s first, then those of the list that nobody put in, without stopping at the first that is scanned (D-168) [F-M12-63]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    test.setTimeout(300_000);
+    void danceAdmin;
+    await presetFakeYouTube(page, { defaultDuration: 60 });
+    await installFakes(page);
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const url = '/dance/finds/songs/fxdancekar1/videos';
+    try {
+      await admin.post(url, { text: 'https://youtu.be/fxdancecov1' });
+      const { songs } = await admin.get<{ songs: Array<{ songVideoId: string; finds: Array<{ danceVideoId: string }> }> }>('/dance/finds');
+      for (const find of songs.find((song) => song.songVideoId === 'fxdancekar1')!.finds) await admin.put(`${url}/${find.danceVideoId}`, find.danceVideoId === 'fxdancecov1' ? { verdict: 'use', solo: true } : { verdict: 'drop', reasons: ['same'] });
+      await admin.post('/dance/work', { text: 'No Such Singer - No Such Song' });
+      await openAdmin(page, adminSession);
+      await page.getByTestId('admin-nav-dance-videos').click();
+      const match = page.getByTestId('dance-match');
+      const through = match.getByTestId('work-through');
+      await expect(through).toHaveAttribute('data-count', '2');
+      await page.screenshot({ path: 'test-results/d168-start.png' });
+      await lookAt(page, 'work-through');
+      await through.click();
+      await expect(match.getByTestId('match-running')).toHaveAttribute('data-kind', 'scan', { timeout: 60_000 });
+      const said = match.getByTestId('match-message');
+      await expect(said).toContainText('1곡을 스캔까지 마쳤습니다', { timeout: 200_000 });
+      await expect(said).toContainText('"No Such Singer - No Such Song" 보류');
+      await match.getByTestId('match-view-work').click();
+      await expect(match.getByTestId('work-card-motion')).toHaveAttribute('data-count', '1');
+      // Waiting for the operator's look: not taken up again.
+      await expect(through).toHaveCount(0);
+      await page.screenshot({ path: 'test-results/d168-done.png' });
+      expect(pageErrors).toEqual([]);
+    } finally {
+      const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
+      for (const { id } of work.items) await admin.delete(`/dance/work/${id}`).catch(() => undefined);
+      await admin.delete('/dance/learned/fxdancecov1').catch(() => undefined);
+      for (const id of ['fxdancecov1', 'fxdancepr01', 'fxdancemir1', 'fxdancemv01']) await admin.put(`${url}/${id}`, { verdict: '', offsetSec: 0, solo: null, sound: '' }).catch(() => undefined);
+      await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
+    }
+  });
 });

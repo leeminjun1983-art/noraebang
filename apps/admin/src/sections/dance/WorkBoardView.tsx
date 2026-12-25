@@ -27,7 +27,7 @@ export const HELD: Record<WorkItem['reason'], [string, string]> = {
   operator: ['직접 미뤄 둔 곡입니다.', 'Put off by you.'],
 };
 const GOES_ON: [string, string] = ['O·X는 누르지 않아도 됩니다. 먼저 스캔하고, 박자는 마지막에 한 번만 확인합니다.', 'No O or X needed: it is scanned first, and you check the timing once at the end.'];
-const PRIORITY: Record<1 | 2 | 3, [string, string]> = { 1: ['1순위 링크', 'First: link'], 2: ['곡 목록', 'Song list'], 3: ['후순위 채널', 'Last: channel'] };
+const PRIORITY: Record<1 | 2 | 3, [string, string]> = { 1: ['1순위 링크', 'First: link'], 2: ['곡 목록', 'Song list'], 3: ['후순위', 'Last'] };
 
 type ListId = 'press' | 'waiting' | 'held' | 'motion' | 'done';
 interface Props {
