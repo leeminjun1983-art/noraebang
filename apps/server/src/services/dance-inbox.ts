@@ -188,9 +188,9 @@ export class DanceInboxService {
     return DanceInboxService.videoIds(text);
   }
 
-  /** D-129: the video's title said it is mirrored (kept after the title itself is cleared). */
+  /** D-129: the video's title said it is mirrored (kept after the title itself is cleared), or a person did (D-157). */
   async mirrored(danceVideoId: string): Promise<boolean> {
-    const rows = await this.db.query<{ mirrored: boolean }>('SELECT mirrored FROM dance_inbox WHERE dance_video_id = $1', [danceVideoId]);
+    const rows = await this.db.query<{ mirrored: boolean }>('SELECT mirrored FROM (SELECT mirrored, 0 AS o FROM dance_mirrors WHERE dance_video_id = $1 UNION ALL SELECT mirrored, 1 FROM dance_inbox WHERE dance_video_id = $1) m ORDER BY o LIMIT 1', [danceVideoId]);
     return rows[0]?.mirrored === true;
   }
 

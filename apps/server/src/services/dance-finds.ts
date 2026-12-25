@@ -4,6 +4,7 @@ import { AppError, isVideoId } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { DanceVideoCandidate, DanceVideoService } from './dance-video';
 import { artistMatcher } from './dance-learn-queue';
+import { avoidedChannels, moveProblems } from './dance-problems';
 import type { SearchService } from './search';
 
 /** What the sound of the two videos said of the start ('': not listened to; 'guess': found, not surely; 'drift': right at first, not later on; 'none': no match; 'parts': matched section by section, D-147). */
@@ -23,6 +24,8 @@ export interface DanceFind {
   /** Its length against the karaoke video's. */
   fit: DanceLengthFit;
   mirrored: boolean;
+  /** D-157: its channel's dance videos were wrong several times: the automatic choice takes it last. */
+  avoid: boolean;
   /** The title says that more than one person dances. */
   group: boolean;
   /** D-141: the title says shorts, one verse, an angle...: left out unless a person chose it. */
@@ -150,9 +153,10 @@ export class DanceFindsService {
          FROM dance_find_songs s LEFT JOIN review_videos r ON r.video_id = s.song_video_id WHERE NOT s.hidden ORDER BY s.added_at DESC, s.song_video_id`,
     );
     const rows = await this.db.query<{ song_video_id: string; dance_video_id: string; kind: string; by_program: boolean; title: string; channel_title: string; duration_sec: number | null; fit: string; mirrored: boolean; is_group: boolean; offset_sec: number; sections: unknown; sound: string; verdict: string; reasons: string[]; note: string; solo: boolean | null; look: string | null; checks: unknown }>(
-      `SELECT song_video_id, dance_video_id, kind, by_program, title, channel_title, duration_sec, fit, mirrored, is_group, offset_sec, sections, sound, verdict, reasons, note, solo, look, checks
-         FROM dance_finds ORDER BY position, dance_video_id`,
+      `SELECT f.song_video_id, f.dance_video_id, f.kind, f.by_program, f.title, f.channel_title, f.duration_sec, f.fit, COALESCE(m.mirrored, f.mirrored) AS mirrored, f.is_group, f.offset_sec, f.sections, f.sound, f.verdict, f.reasons, f.note, f.solo, f.look, f.checks
+         FROM dance_finds f LEFT JOIN dance_mirrors m ON m.dance_video_id = f.dance_video_id ORDER BY f.position, f.dance_video_id`,
     );
+    const avoided = await avoidedChannels(this.db);
     const bySong = new Map<string, DanceFind[]>();
     const names = new Map(songs.map((song) => [song.song_video_id, song.title]));
     for (const row of rows) {
@@ -167,6 +171,7 @@ export class DanceFindsService {
         durationSec: row.duration_sec,
         fit: ['fits', 'short', 'long'].includes(row.fit) ? (row.fit as DanceLengthFit) : 'unknown',
         mirrored: row.mirrored,
+        avoid: avoided.has(row.channel_title),
         group: row.is_group,
         partial,
         duplicate: false,
@@ -264,6 +269,7 @@ export class DanceFindsService {
       await tx.query('UPDATE dance_find_songs SET hidden = true WHERE song_video_id = $1', [songVideoId]);
       await tx.query('UPDATE song_work SET song_video_id = $2 WHERE song_video_id = $1 AND NOT EXISTS (SELECT 1 FROM song_work WHERE song_video_id = $2)', [songVideoId, next]);
       await tx.query("UPDATE dance_inbox SET song_video_id = $2 WHERE song_video_id = $1 AND status = 'ready'", [songVideoId, next]);
+      await moveProblems(tx, songVideoId, next);
     });
     return next;
   }
@@ -297,6 +303,53 @@ export class DanceFindsService {
       return option.video_id;
     }
     return null;
+  }
+
+  /**
+   * D-157 — the operator wants the ordinary backing track for this song, whatever it takes: as
+   * toStandard; failing that, another channel's from the catalogue, or one looked for, with the
+   * start to be set anew. What visitors have stays with the old one until the new one is finished.
+   */
+  async wantStandard(songVideoId: string): Promise<{ swapped: string | null; retime: boolean } | 'busy'> {
+    const alike = await this.toStandard(songVideoId);
+    if (alike) return { swapped: alike, retime: false };
+    const rows = await this.db.query<{ video_id: string; title: string; channel_id: string; channel_title: string }>(
+      `SELECT n.video_id, n.title, n.channel_id, COALESCE(c.title, '') AS channel_title
+         FROM review_videos r JOIN review_videos n ON n.version = 'standard' AND n.video_id <> r.video_id
+              AND split_part(r.song_key, '|', 3) <> '' AND substr(n.song_key, strpos(n.song_key, '|') + 1) = substr(r.song_key, strpos(r.song_key, '|') + 1)
+         LEFT JOIN review_channels c ON c.channel_id = n.channel_id
+         LEFT JOIN review_results v ON v.video_id = n.video_id AND v.country = 'KR'
+        WHERE r.video_id = $1 AND n.gone_at IS NULL AND n.embeddable IS NOT FALSE AND n.live = false AND v.verdict IS DISTINCT FROM 'refused'
+          AND NOT EXISTS (SELECT 1 FROM dance_blocked_videos b WHERE b.video_id = n.video_id)
+        ORDER BY (v.verdict IS NOT DISTINCT FROM 'verified') DESC, n.rank, n.video_id LIMIT 20`,
+      [songVideoId],
+    );
+    for (const row of rows) {
+      if (!(await this.search.karaokePlays({ videoId: row.video_id, title: row.title, channelId: row.channel_id, channelTitle: row.channel_title }))) continue;
+      return { swapped: (await this.swap(songVideoId, row.video_id)) as string | null, retime: true };
+    }
+    const title = (await this.db.query<{ title: string; channel_title: string }>('SELECT title, channel_title FROM dance_find_songs WHERE song_video_id = $1', [songVideoId]))[0];
+    const found = title ? await this.findPlayable(title.title, title.channel_title) : null;
+    if (found === 'busy') return 'busy';
+    // The search may know the song only in another version too: then it stays as it is.
+    if (!found || (await this.db.query("SELECT 1 FROM review_videos WHERE video_id = $1 AND version <> 'standard'", [found])).length > 0) return { swapped: null, retime: false };
+    return { swapped: (await this.swap(songVideoId, found)) as string | null, retime: true };
+  }
+
+  /** Mirrored, as a person said, or as the title does. */
+  async isMirrored(danceVideoId: string): Promise<boolean> {
+    const rows = await this.db.query<{ mirrored: boolean }>(
+      `SELECT mirrored FROM (SELECT mirrored, 0 AS o FROM dance_mirrors WHERE dance_video_id = $1
+         UNION ALL SELECT bool_or(mirrored), 1 FROM (SELECT mirrored FROM dance_finds WHERE dance_video_id = $1 UNION ALL SELECT mirrored FROM dance_inbox WHERE dance_video_id = $1) t) m
+        WHERE mirrored IS NOT NULL ORDER BY o LIMIT 1`,
+      [danceVideoId],
+    );
+    return rows[0]?.mirrored === true;
+  }
+
+  /** D-157 — a person said whether the dance video is mirrored; the title is not asked any more. */
+  async setMirrored(danceVideoId: string, mirrored: boolean): Promise<void> {
+    await this.db.query('INSERT INTO dance_mirrors (dance_video_id, mirrored) VALUES ($1, $2) ON CONFLICT (dance_video_id) DO UPDATE SET mirrored = EXCLUDED.mirrored', [danceVideoId, mirrored]);
   }
 
   /** A start was set or confirmed for a dance against this karaoke video. */
@@ -360,6 +413,7 @@ export class DanceFindsService {
         [from, to],
       );
       await tx.query('UPDATE song_work SET song_video_id = $2 WHERE song_video_id = $1', [from, to]);
+      await moveProblems(tx, from, to);
     });
   }
 
@@ -567,6 +621,8 @@ export class DanceFindsService {
     if (change.offsetSec !== undefined) await this.db.query('UPDATE learned_song_links SET offset_sec = $3::real WHERE song_video_id = $1 AND dance_video_id = $2 AND NOT ($4::boolean AND timing_confirmed)', [songVideoId, danceVideoId, change.offsetSec, guess]);
     if (change.verdict === 'drop') await this.db.query('UPDATE learned_song_links SET timing_confirmed = false WHERE song_video_id = $1 AND dance_video_id = $2', [songVideoId, danceVideoId]);
     if (change.solo !== undefined && change.solo !== true) await this.db.query('UPDATE learned_song_links SET timing_confirmed = false WHERE dance_video_id = $1', [danceVideoId]);
+    // D-157: nothing is left to put right in a video that is not used.
+    if (change.verdict === 'drop' || change.solo === false) await this.db.query('UPDATE dance_problems SET fixed_at = now(), updated_at = now() WHERE dance_video_id = $1 AND fixed_at IS NULL', [danceVideoId]);
     // About the video itself, whichever song it is matched to.
     if (change.solo !== undefined) await this.db.query('UPDATE dance_finds SET solo = $2 WHERE dance_video_id = $1', [danceVideoId, change.solo]);
     if (change.look !== undefined) await this.db.query('UPDATE dance_finds SET look = $2, checks = $3::jsonb, looked_at = $4 WHERE dance_video_id = $1', [danceVideoId, change.look, change.checks ? JSON.stringify(change.checks) : null, at]);

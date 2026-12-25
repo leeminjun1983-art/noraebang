@@ -13,6 +13,7 @@ import { drawPose } from '@/lib/learn/draw';
 import { minutes, type FindIntake, type FindSong } from '@/lib/learn/finds';
 import { isMirroredVideo } from '@/lib/learn/mirrored';
 import { MOTION_MIN_COVERAGE, motionDone, motionItems, motionNext, type MotionItem, type MotionNext } from '@/lib/learn/motion';
+import { findProblems, lookedFor, nextDance, slowStretches, type DanceProblem, type Fix, type ProblemBoard } from '@/lib/learn/problems';
 import { readDance } from '@/lib/learn/read';
 import { LearnSession } from '@/lib/learn/session';
 import type { AttemptReason, LearnAttempt, LearnedSummary, LearnedUpgradeView, LearnProgress, LearnQueue, ListingCheck, SongLinkView } from '@/lib/learn/types';
@@ -23,7 +24,9 @@ import { DanceSettings } from './dance/DanceSettings';
 import { MotionDetails } from './dance/MotionDetails';
 import { MotionNextStep } from './dance/MotionNextStep';
 import { MotionPlayer } from './dance/MotionPlayer';
+import { ProblemList } from './dance/ProblemList';
 import { clock } from './dance/QualityPanel';
+import { SongVideos } from './dance/SongVideos';
 import { reasonText } from './dance/texts';
 
 type Message = { tone: 'info' | 'success' | 'warning' | 'danger'; text: string };
@@ -35,6 +38,8 @@ interface Data {
   /** What the automatic scan takes next, and what visitors are listed (null: could not be read). */
   queue: LearnQueue | null;
   listing: Record<string, ListingCheck[]> | null;
+  /** D-157: what is wrong, over all songs (null: could not be read). */
+  board: ProblemBoard | null;
 }
 type Tab = 'todo' | 'done' | 'settings';
 const AUTO_OFF: AutoStatus = { running: false, kept: 0, review: 0, filtered: 0, timed: 0, current: '', note: '', dancers: null };
@@ -74,6 +79,8 @@ const fetchLearned = async (danceVideoId: string): Promise<LearnedDance | null> 
   return dance && dance.sourceVideoId === danceVideoId ? dance : null;
 };
 
+const itemsOf = (data: Data): MotionItem[] => motionItems(data.songs, data.learned, data.links, data.attempts);
+
 const failure = (tx: Tx, error: unknown): Message => ({ tone: 'danger', text: tx(`하지 못했습니다. 잠시 뒤 다시 해 주세요. (${isAppError(error) ? error.message : String(error)})`, `It did not work. Try again in a while. (${isAppError(error) ? error.message : String(error)})`) });
 
 /**
@@ -98,7 +105,11 @@ export function DanceMotionSection() {
   const [running, setRunning] = useState<{ text: string; key: string } | null>(null);
   const [progress, setProgress] = useState<LearnProgress | null>(null);
   const [dance, setDance] = useState<LearnedDance | null>(null);
+  /** The stored moves were changed without a new scan: loaded again. */
+  const [turned, setTurned] = useState(0);
   const [others, setOthers] = useState<LearnedDance[]>([]);
+  /** The videos of the open one that its players were refused. */
+  const [refused, setRefused] = useState<{ key: string; song?: boolean; dance?: boolean }>({ key: '' });
   const on = useRef(false);
   const box = useRef<HTMLDivElement | null>(null);
   const figure = useRef<HTMLCanvasElement | null>(null);
@@ -113,16 +124,19 @@ export function DanceMotionSection() {
       },
     }));
 
-  const load = async () => {
-    const [finds, learned, links, attempts, queue, listing] = await Promise.all([
+  const load = async (): Promise<Data> => {
+    const [finds, learned, links, attempts, queue, listing, board] = await Promise.all([
       adminApi<{ songs: FindSong[] }>('/dance/finds'),
       adminApi<{ learned: LearnedSummary[] }>('/dance/learned'),
       adminApi<{ links: Record<string, SongLinkView[]> }>('/dance/learned-links'),
       adminApi<{ attempts: LearnAttempt[] }>('/dance/learn-attempts'),
       adminApi<LearnQueue>(`/dance/learn-queue?limit=${QUEUE_SHOWN}`).catch(() => null),
       adminApi<{ listing: Record<string, ListingCheck[]> }>('/dance/learned-listing').then((answer) => answer.listing, () => null),
+      adminApi<ProblemBoard>('/dance/problems').catch(() => null),
     ]);
-    setData({ songs: finds.songs, learned: learned.learned, links: links.links, attempts: attempts.attempts, queue, listing });
+    const loaded: Data = { songs: finds.songs, learned: learned.learned, links: links.links, attempts: attempts.attempts, queue, listing, board };
+    setData(loaded);
+    return loaded;
   };
   useEffect(() => {
     load().catch((error: unknown) => setMessage(failure(tx, error)));
@@ -133,15 +147,15 @@ export function DanceMotionSection() {
     };
   }, []);
 
-  const items = useMemo(() => (data ? motionItems(data.songs, data.learned, data.links, data.attempts) : []), [data]);
+  const items = useMemo(() => (data ? itemsOf(data) : []), [data]);
   const asked = items.find((entry) => entry.key === picked);
   const view = tab ?? (asked && motionDone(asked) ? 'done' : 'todo');
   const lists = { todo: items.filter((entry) => !motionDone(entry)), done: items.filter(motionDone) };
   const listed = view === 'settings' ? [] : lists[view];
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const found = listed.filter((entry) => words.every((word) => `${entry.find.title} ${entry.song.title} ${entry.find.danceVideoId}`.toLowerCase().includes(word)));
+  const matching = listed.filter((entry) => words.every((word) => `${entry.find.title} ${entry.song.title} ${entry.find.danceVideoId}`.toLowerCase().includes(word)));
   const renew = lists.done.filter((entry) => motionNext(entry) === 'renew').length;
-  const item = (running && items.find((entry) => entry.key === running.key)) || (listed.find((entry) => entry.key === picked) ?? found[0] ?? null);
+  const item = (running && items.find((entry) => entry.key === running.key)) || (listed.find((entry) => entry.key === picked) ?? matching[0] ?? null);
   const reading = running ? items.find((entry) => entry.key === running.key)?.find.durationSec : null;
   const length = reading ? ` / ${minutes(reading)}` : '';
   const unread = items.filter((entry) => entry.state === 'read');
@@ -166,8 +180,25 @@ export function DanceMotionSection() {
     return () => {
       live = false;
     };
-  }, [openId, version, siblings]);
+  }, [openId, version, siblings, turned]);
   const review = useMemo(() => (dance ? reviewDance(dance, others) : null), [dance, others]);
+
+  // D-157: what the program finds wrong in the open one, kept on the server until it is finished.
+  const found = useMemo(() => (item ? findProblems(item, review, refused.key === item.key ? refused : {}) : []), [item, review, refused]);
+  const judged = item && !motionDone(item) && !running && (review !== null || !item.learned) ? `${item.key} ${version} ${found.map((one) => one.problem).join(' ')}` : '';
+  useEffect(() => {
+    if (!judged || !item) return;
+    void adminApi<ProblemBoard>(`/dance/problems/${item.find.danceVideoId}`, { method: 'PUT', body: { songVideoId: item.song.songVideoId, found: found.map((one) => one.problem), looked: lookedFor(review) } }).then(
+      (board) => setData((before) => before && { ...before, board }),
+      () => undefined,
+    );
+  }, [judged]);
+  const tries = (problem: DanceProblem) => data?.board?.open.find((one) => one.problem === problem && one.danceVideoId === item?.find.danceVideoId && one.songVideoId === item.song.songVideoId)?.tries ?? 0;
+  const playerRefused = (target: MotionItem, which: 'song' | 'dance', code: string) => {
+    setRefused((before) => ({ ...(before.key === target.key ? before : {}), key: target.key, [which]: true }));
+    // Known from now on, everywhere (D-143).
+    if (which === 'song') void adminApi(`/dance/finds/songs/${target.song.songVideoId}/refused`, { method: 'POST', body: { code } }).catch(() => undefined);
+  };
 
   const act = async (work: () => Promise<Message | null>) => {
     setBusy(true);
@@ -177,7 +208,7 @@ export function DanceMotionSection() {
       await load();
       setMessage(said);
     } catch (error) {
-      setMessage(failure(tx, error));
+      setMessage(isAppError(error) && error.code === 'DANCE_QUOTA_EXCEEDED' ? overQuota : failure(tx, error));
     } finally {
       setBusy(false);
     }
@@ -206,7 +237,13 @@ export function DanceMotionSection() {
     // D-151: moves read the earlier way give way to any reading good enough for visitors, also one scoring a little less.
     const needed = target.score !== null && learnedOutdated(target.learned?.quality) ? Math.min(target.score, PUBLISH_SCORE) : target.score;
     if (needed !== null && score < needed) return { kept: false, text: tx(`다시 스캔한 것(${score}점)이 전보다 나빠서 전에 스캔한 것(${target.score}점)을 그대로 두었습니다.`, `This reading (${score}) is worse than the one before (${target.score}), which was kept.`) };
-    const saved = await adminApi<{ upgrade?: LearnedUpgradeView }>(`/dance/learned/${find.danceVideoId}`, { method: 'PUT', body: { document: encodeLearned(read), title: find.title, songVideoIds: song.songVideoId ? [song.songVideoId] : [] } });
+    const saved = await adminApi<LearnedSummary & { upgrade?: LearnedUpgradeView }>(`/dance/learned/${find.danceVideoId}`, { method: 'PUT', body: { document: encodeLearned(read), title: find.title, songVideoIds: song.songVideoId ? [song.songVideoId] : [] } });
+    // D-157: looked through at once, also when nobody opens it.
+    if (saved.upgrade?.status !== 'merged' && !motionDone(target)) {
+      const seen = reviewDance(read, []);
+      const now = findProblems({ ...target, learned: saved, attempt: null }, seen).map((one) => one.problem);
+      await adminApi(`/dance/problems/${find.danceVideoId}`, { method: 'PUT', body: { songVideoId: song.songVideoId, found: now, looked: lookedFor(seen) } }).catch(() => undefined);
+    }
     return { kept: true, text: saved.upgrade?.status === 'merged' ? tx('같은 노래의 다른 영상과 동작이 같아 하나로 합쳤습니다.', 'The same moves as another video of the song: merged with it.') : tx(`방금 스캔이 끝나 저장했습니다 (품질 ${score}점).`, `Just scanned and stored (quality ${score}).`) };
   };
   /** Shares the tab and loads the reader; what to tell the operator when it cannot. */
@@ -282,7 +319,9 @@ export function DanceMotionSection() {
         status: (status) => say({ ...status, running: true, kept: before.kept + status.kept, review: before.review + status.review }),
         progress: setProgress,
         pose: (pose, feet) => drawPose(figure.current, pose, feet),
-        reload: load,
+        reload: async () => {
+          await load();
+        },
         tx,
       });
     } catch (error) {
@@ -306,6 +345,13 @@ export function DanceMotionSection() {
       setPicked(`${songVideoId}>${target.find.danceVideoId}`);
       return { tone: 'success', text: tx('노래를 연결했습니다. 다음은 시작 시간을 맞출 차례입니다.', 'The song is linked. Next, its start is timed.') };
     });
+  /** Puts a video only the scan knows on its song's list; false when it does not play here. */
+  const putOnList = async ({ song, find }: MotionItem): Promise<boolean> => {
+    if (song.finds.includes(find)) return true;
+    const { intake } = await adminApi<{ intake: FindIntake }>(`/dance/finds/songs/${song.songVideoId}/videos`, { method: 'POST', body: { text: find.danceVideoId } });
+    return intake.added + intake.known > 0;
+  };
+  const overQuota: Message = { tone: 'warning', text: tx('오늘 유튜브에 물어볼 수 있는 횟수를 다 썼습니다. 오후 5시가 지나 다시 눌러 주세요.', "Today's YouTube budget is used up. Try again tomorrow.") };
   /** Timed in 안무영상검수; a video only the automatic scan knows is put on the song's list there first (D-154). */
   const toTiming = async (target: MotionItem) => {
     const { song, find } = target;
@@ -313,17 +359,13 @@ export function DanceMotionSection() {
       setBusy(true);
       setMessage(null);
       try {
-        const videos = `/dance/finds/songs/${song.songVideoId}/videos`;
-        if (!song.finds.includes(find)) {
-          const { intake } = await adminApi<{ intake: FindIntake }>(videos, { method: 'POST', body: { text: find.danceVideoId } });
-          if (intake.added + intake.known === 0) {
-            setMessage({ tone: 'warning', text: tx('이 안무 영상은 지금 우리 사이트에서 재생되지 않아 시간을 맞출 수 없습니다. 목록에서 빼고 다른 영상을 써 주세요.', 'This dance video does not play inside this site now, so it cannot be timed. Take it off and use another one.') });
-            return;
-          }
+        if (!(await putOnList(target))) {
+          setMessage({ tone: 'warning', text: tx('이 안무 영상은 지금 우리 사이트에서 재생되지 않아 시간을 맞출 수 없습니다. 목록에서 빼고 다른 영상을 써 주세요.', 'This dance video does not play inside this site now, so it cannot be timed. Take it off and use another one.') });
+          return;
         }
-        await adminApi(`${videos}/${find.danceVideoId}`, { method: 'PUT', body: { solo: true, ...(find.offsetSec === 0 ? {} : { offsetSec: find.offsetSec }) } });
+        await adminApi(`/dance/finds/songs/${song.songVideoId}/videos/${find.danceVideoId}`, { method: 'PUT', body: { solo: true, ...(find.offsetSec === 0 ? {} : { offsetSec: find.offsetSec }) } });
       } catch (error) {
-        setMessage(isAppError(error) && error.code === 'DANCE_QUOTA_EXCEEDED' ? { tone: 'warning', text: tx('오늘 유튜브에 물어볼 수 있는 횟수를 다 썼습니다. 오후 5시가 지나 다시 눌러 주세요.', "Today's YouTube budget is used up. Try again tomorrow.") } : failure(tx, error));
+        setMessage(isAppError(error) && error.code === 'DANCE_QUOTA_EXCEEDED' ? overQuota : failure(tx, error));
         return;
       } finally {
         setBusy(false);
@@ -332,11 +374,125 @@ export function DanceMotionSection() {
     window.location.hash = hashTo('dance-videos', 'check', song.songVideoId, 'dance', find.danceVideoId);
   };
 
+  /** What the song's videos were scanned or tried already: not offered as the next one. */
+  const tried = new Set([...(data?.learned ?? []), ...(data?.attempts ?? [])].map((one) => one.danceVideoId));
+  /** Sends one more dance video of the song on to be scanned, looked for on YouTube when none is known; its item, or null. */
+  const sendNext = async (songVideoId: string, song: FindSong | undefined, skip: string): Promise<MotionItem | null> => {
+    const known = new Set([...tried, skip]);
+    const next =
+      (song ? nextDance(song, known) : null) ??
+      (await adminApi<{ songs: FindSong[] }>(`/dance/finds/songs/${songVideoId}/search`, { method: 'POST', body: {} }).then((answer) => {
+        const found = answer.songs.find((one) => one.songVideoId === songVideoId);
+        return found ? nextDance(found, known) : null;
+      }));
+    if (!next) return null;
+    return sendOn(songVideoId, next.danceVideoId);
+  };
+  const sendOn = async (songVideoId: string, danceVideoId: string): Promise<MotionItem | null> => {
+    await adminApi(`/dance/finds/songs/${songVideoId}/videos/${danceVideoId}`, { method: 'PUT', body: { solo: true } });
+    return itemsOf(await load()).find((one) => one.key === `${songVideoId}>${danceVideoId}`) ?? null;
+  };
+  /** Another dance video of the song: `before` is done first, then it is scanned, at once if the tab is shared. */
+  const another = async (target: MotionItem, find: () => Promise<MotionItem | null>, before?: () => Promise<void>) => {
+    if (on.current) return;
+    setBusy(true);
+    setMessage(null);
+    let next: MotionItem | null = null;
+    try {
+      // The sharing window only opens right after a press: asked first when there surely is something to scan.
+      if (nextDance(target.song, new Set([...tried, target.find.danceVideoId])) && !tool().shared) await tool().share();
+      await before?.();
+      next = await find();
+      if (!next) await load();
+      setTab(null);
+      setPicked(next?.key ?? null);
+      setMessage(
+        next
+          ? { tone: 'info', text: tx('같은 노래의 다른 안무 영상을 올렸습니다. "스캔 시작"을 눌러 주세요.', 'Another dance video of the song is ready. Press "Start the scan".') }
+          : { tone: 'warning', text: tx('이 노래의 다른 안무 영상을 찾지 못했습니다. 왼쪽 "이 곡에서 스캔한 영상" 칸에 안무 영상 링크를 넣어 주세요.', 'No other dance video of this song was found. Enter a link on the left.') },
+      );
+    } catch (error) {
+      setMessage(isAppError(error) && error.code === 'DANCE_QUOTA_EXCEEDED' ? overQuota : failure(tx, error));
+    } finally {
+      setBusy(false);
+    }
+    if (next && tool().shared) await readAll([next]);
+  };
+  const scanLink = (target: MotionItem, danceVideoId: string) => {
+    const songId = target.song.songVideoId;
+    return another(target, async () => {
+      const { intake } = await adminApi<{ intake: FindIntake }>(`/dance/finds/songs/${songId}/videos`, { method: 'POST', body: { text: danceVideoId } });
+      return intake.added + intake.known > 0 ? sendOn(songId, danceVideoId) : null;
+    });
+  };
+  /** The dance video itself is no good: off the song's list for the reason pressed, with what was read from it. */
+  const leaveOut = async (target: MotionItem, problem: DanceProblem) => {
+    const { song, find } = target;
+    if (!song.songVideoId || !(await putOnList(target))) {
+      await adminApi(`/dance/exclude/${find.danceVideoId}`, { method: 'POST', body: { songVideoId: song.songVideoId, title: find.title.slice(0, 300) } });
+      return;
+    }
+    if (target.learned) await adminApi(`/dance/learned/${find.danceVideoId}`, { method: 'DELETE' });
+    await adminApi(`/dance/learn-attempts/${find.danceVideoId}`, { method: 'PUT', body: { songVideoId: song.songVideoId, title: find.title.slice(0, 200), status: 'skipped', reason: 'operator', coverage: 0 } });
+    const body = problem === 'dance_unplayable' || problem === 'dance_other' ? { verdict: 'drop', reasons: ['other'] } : { solo: false };
+    await adminApi(`/dance/finds/songs/${song.songVideoId}/videos/${find.danceVideoId}`, { method: 'PUT', body });
+  };
+  /** D-157 — a problem was pressed: kept, and put right as far as the program can. */
+  const fix = async (target: MotionItem, problem: DanceProblem, how: Fix, link: string, at: number) => {
+    const { song, find } = target;
+    const songUrl = `/dance/finds/songs/${song.songVideoId}`;
+    const keep = (fixed = false) => adminApi(`/dance/problems/${find.danceVideoId}`, { method: 'POST', body: { songVideoId: song.songVideoId, problem, fixed } });
+    if (how === 'timing') {
+      await keep().catch(() => undefined);
+      return toTiming(target);
+    }
+    if (how === 'rescan') {
+      // Not waited for: the sharing window only opens right after a press.
+      void keep().catch(() => undefined);
+      const doubts = learnedOutdated(target.learned?.quality) ? [] : doubtfulTimes(review?.stretches ?? []);
+      // Fingers and face were hardly read anywhere: all of it slower.
+      return readAll([target], problem === 'motion_detail' ? slowStretches([], 0) : slowStretches(doubts, at));
+    }
+    if (how === 'nextDance') {
+      const wrongVideo = problem.startsWith('dance_') && !motionDone(target);
+      return another(target, () => sendNext(song.songVideoId, song.finds.length > 0 ? song : undefined, find.danceVideoId), async () => {
+        await keep();
+        if (wrongVideo) await leaveOut(target, problem);
+      });
+    }
+    return act(async () => {
+      if (how === 'mirror') {
+        if (song.songVideoId) await putOnList(target);
+        const { mirrored } = await adminApi<{ mirrored: boolean }>(`/dance/mirrored?videoId=${find.danceVideoId}`);
+        await adminApi(`/dance/mirrored/${find.danceVideoId}`, { method: 'PUT', body: { mirrored: !mirrored } });
+        await keep(true);
+        setTurned((count) => count + 1);
+        return { tone: 'success', text: tx('왼쪽과 오른쪽을 바꿨습니다. 이 영상은 다음에 스캔해도 이렇게 읽습니다.', 'Left and right are swapped, for later scans of this video too.') };
+      }
+      await putOnList(target);
+      await keep();
+      const answer = await adminApi<{ swapped: string | null; retime?: boolean; others?: number }>(`${songUrl}/${how === 'standard' ? 'standard' : 'swap'}`, { method: 'POST', body: how === 'songLink' ? { link } : {} });
+      if (!answer.swapped) return { tone: 'warning', text: tx('바꿀 노래방 영상을 찾지 못했습니다. "다른 노래"를 눌러 맞는 영상 링크를 넣어 주세요.', 'No karaoke video to change to was found. Press "Another song" and enter a link.') };
+      setTab(null);
+      setPicked(`${answer.swapped}>${find.danceVideoId}`);
+      const alike = how === 'standard' && answer.retime === false;
+      const others = answer.others ? tx(` 같은 문제가 있던 다른 곡 ${answer.others}개도 고쳤습니다.`, ` ${answer.others} other song(s) with the same trouble too.`) : '';
+      return { tone: 'success', text: (alike ? tx('일반 반주로 바꿨습니다. 시작 시간은 그대로입니다.', 'Changed to the ordinary backing track; the start stays.') : tx('노래방 영상을 바꿨습니다. 다음은 시작 시간을 맞출 차례입니다.', 'The karaoke video is changed. Next, its start is timed.')) + others };
+    });
+  };
+  const vote = (danceVideoId: string) =>
+    act(async () => {
+      await adminApi(`/dance/learned/${danceVideoId}/vote`, { method: 'POST', body: {} });
+      setTurned((count) => count + 1);
+      return { tone: 'success', text: tx('다른 영상 다수가 추는 동작으로 고쳤습니다.', 'Put right by what most of the videos show.') };
+    });
+
   const publish = (target: MotionItem) =>
     act(async () => {
       const url = `/dance/learned/${target.find.danceVideoId}/songs`;
       await adminApi(url, { method: 'POST', body: { songVideoId: target.song.songVideoId } });
       await adminApi(`${url}/${target.song.songVideoId}`, { method: 'PUT', body: { offsetSec: target.find.offsetSec, timingConfirmed: true } });
+      await adminApi(`/dance/problems/${target.find.danceVideoId}`, { method: 'DELETE' });
       setTab('todo');
       setPicked(null);
       return { tone: 'success', text: tx('완료했습니다. "완료" 칸으로 옮겼고, 이제 손님이 이 동작으로 춤추고 점수를 받습니다.', 'Done and moved to "Done": visitors now dance and are scored with these moves.') };
@@ -394,7 +550,7 @@ export function DanceMotionSection() {
           </Button>
         ) : null}
       </div>
-      {data && view === 'todo' && (!running || auto.running) ? <AutoScanBar status={auto} unread={unread} queue={data.queue} locked={locked} onStart={() => void autoScan(unread)} onStop={stop} /> : null}
+      {data && view === 'todo' && (!running || auto.running) ? <AutoScanBar status={auto} unread={unread} queue={data.queue} locked={locked} tight={listed.length > 0} onStart={() => void autoScan(unread)} onStop={stop} /> : null}
       {running?.text ? (
         <p className="truncate rounded-skin-sm border border-primary px-3 py-2 text-sm font-semibold" role="status" data-testid="motion-running">
           {running.text}
@@ -432,6 +588,7 @@ export function DanceMotionSection() {
         </div>
       </div>
 
+      {view === 'settings' && !running && data?.board ? <ProblemList board={data.board} /> : null}
       {view === 'settings' && !running ? <DanceSettings /> : null}
       {data && items.length === 0 && view !== 'settings' && !running ? (
         <p className={cn(card, 'py-10 text-center text-muted')} data-testid="motion-empty">
@@ -449,12 +606,13 @@ export function DanceMotionSection() {
 
       {listed.length > 0 && !running ? (
         <div className="grid items-start gap-3 lg:grid-cols-[12rem_minmax(0,1fr)]">
+          <div className="flex min-w-0 flex-col gap-3">
           <section className={cn(card, 'flex flex-col gap-2')} aria-label={tx('영상 목록', 'Videos')}>
             {listed.length >= SEARCH_FROM ? (
               <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={tx('제목으로 찾기', 'Find by title')} aria-label={tx('제목으로 찾기', 'Find by title')} className="gk-focusable min-h-11 w-full rounded-skin-sm border border-line bg-canvas px-2 text-fg" data-testid="motion-search" />
             ) : null}
-            <ul className="flex max-h-[34rem] flex-col gap-1 overflow-y-auto">
-              {found.map((entry) => (
+            <ul className="flex max-h-[24rem] flex-col gap-1 overflow-y-auto">
+              {matching.map((entry) => (
                 <li key={entry.key}>
                   <button type="button" aria-pressed={entry === item} onClick={() => { setPicked(entry.key); setMessage(null); }} className={cn('gk-focusable flex w-full flex-col items-start gap-1 rounded-skin-sm border px-2 py-2 text-start text-sm', entry === item ? 'border-primary bg-surface-alt' : 'border-transparent hover:bg-surface-alt')} data-testid="motion-item" data-video-id={entry.find.danceVideoId} data-state={entry.state}>
                     <span className="line-clamp-2 font-semibold" translate="no">{entry.find.title || entry.find.danceVideoId}</span>
@@ -467,6 +625,21 @@ export function DanceMotionSection() {
             {agreement.total > 0 ? <p className="text-xs text-muted" data-testid="motion-agreement">{tx(`혼자 추는지 자동 판정이 맞은 수: ${agreement.agree}/${agreement.total}`, `The program was right on one dancer: ${agreement.agree}/${agreement.total}`)}</p> : null}
           </section>
 
+          {item?.learned || item?.attempt ? (
+            <SongVideos
+              key={`videos ${item.song.songVideoId}`}
+              item={item}
+              items={items}
+              hasNext={nextDance(item.song, new Set([...tried, item.find.danceVideoId])) !== null}
+              locked={locked}
+              onOpen={(one) => { setTab(null); setPicked(one.key); setMessage(null); }}
+              onMore={() => void another(item, () => sendNext(item.song.songVideoId, item.song.finds.length > 0 ? item.song : undefined, item.find.danceVideoId))}
+              onLink={(id) => void scanLink(item, id)}
+              onVote={(id) => void vote(id)}
+            />
+          ) : null}
+          </div>
+
           <section className="flex min-w-0 flex-col gap-2" aria-label={tx('동작 검사', 'Check the moves')}>
             {item === null ? <p className="text-muted">{tx('찾는 영상이 없습니다.', 'No video matches.')}</p> : (
               <>
@@ -475,6 +648,8 @@ export function DanceMotionSection() {
                   item={item}
                   into={base?.find.title || item.learned?.mergedInto || ''}
                   failed={item.attempt ? failedText(tx, item.attempt.reason) : ''}
+                  found={found.length}
+                  doubts={review?.stretches.filter((stretch) => stretch.reasons.length > 0).length ?? 0}
                   locked={locked}
                   ready={dance !== null}
                   onScan={() => void readAll([item], learnedOutdated(item.learned?.quality) ? [] : doubtfulTimes(review?.stretches ?? []))}
@@ -483,7 +658,22 @@ export function DanceMotionSection() {
                   onFinish={() => void publish(item)}
                   onUnpublish={() => void unpublish(item)}
                 />
-                <MotionPlayer key={`player ${item.key}`} danceVideoId={item.find.danceVideoId} dance={dance} mirrored={item.find.mirrored} stretches={review?.stretches ?? []} />
+                <MotionPlayer
+                  key={`player ${item.key}`}
+                  songVideoId={item.song.songVideoId}
+                  danceVideoId={item.find.danceVideoId}
+                  offsetSec={item.find.offsetSec}
+                  sections={item.find.sections}
+                  dance={dance}
+                  mirrored={item.find.mirrored}
+                  stretches={review?.stretches ?? []}
+                  found={found}
+                  tries={tries}
+                  shown={motionDone(item)}
+                  locked={locked}
+                  onRefused={(which, code) => playerRefused(item, which, code)}
+                  onFix={(problem, how, link, at) => void fix(item, problem, how, link, at)}
+                />
                 {item.learned && review ? (
                   <p className="text-sm text-muted" data-testid="motion-facts" data-score={item.score ?? ''} data-compared={review.compared}>
                     {tx(`읽기 품질 ${item.score ?? '-'}점 (영상이 얼마나 잘 읽혔는지이며, 춤이 맞다는 뜻은 아닙니다) · `, `Reading quality ${item.score ?? '-'} (how well it was read, not that the dance is right) · `)}

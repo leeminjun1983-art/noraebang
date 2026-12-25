@@ -1,4 +1,4 @@
-import { PUBLISH_SCORE, compareLearned, decodeLearned, encodeLearned, learnedCoverage, learnedScore, LEARNED_LIMITS, mergeLearned, readLearnedQuality, type LearnedComparison, type LearnedDance, type LearnedQuality, type StoredLearnedDance } from '@gk/dance-coach';
+import { PUBLISH_SCORE, compareLearned, decodeLearned, encodeLearned, learnedCoverage, learnedScore, LEARNED_LIMITS, mergeLearned, mirrorLearned, readLearnedQuality, voteLearned, type LearnedComparison, type LearnedDance, type LearnedQuality, type StoredLearnedDance } from '@gk/dance-coach';
 import { danceTitleWords, parseSongInfo, scoreSongMatch, toVideo, type NameAliases, type RawVideo } from '@gk/search';
 import { AppError, isVideoId, type Video } from '@gk/shared-types';
 import type { Db } from '../db';
@@ -67,8 +67,24 @@ export interface LearnedSummary {
   otherChannels: number;
   /** D-116: merged into this learned dance video ('' when not); kept only as a source. */
   mergedInto: string;
+  /** D-157: how often this video was scanned, and when for the first time. */
+  scans: number;
+  firstLearnedAt: string;
+  votes: LearnedVotes | null;
   /** D-116: the last comparison with another learned dance of the song (null: none yet). */
   compare: LearnedCompare | null;
+}
+
+/** D-157 — what the scanned videos of the song say together of one dance. */
+export interface LearnedVotes {
+  /** Videos of the song scanned, this one included; of these, how many show the same choreography. */
+  scanned: number;
+  videos: number;
+  /** Share of the dance put right by the others, and share in which they do not agree either. */
+  corrected: number;
+  split: number;
+  /** Not put right yet, as visitors have the dance: the operator is asked. */
+  pending: boolean;
 }
 
 /** D-116 — a comparison with another learned dance video of the same song. */
@@ -87,6 +103,8 @@ export interface LearnedUpgrade {
 
 /** At most this many other learned dances of a song are compared with a new one. */
 const UPGRADE_COMPARE_MAX = 5;
+/** D-157: at most this many other videos of the song have a say. */
+const VOTE_VIDEOS_MAX = 6;
 
 /**
  * D-113 — the links shown to visitors: a noraebang video and a learned dance video whose start the
@@ -106,11 +124,14 @@ type SummaryRow = {
   merged_into: string;
   compare: unknown;
   same_channel: number | string;
+  scans: number;
+  first_learned_at: Date | null;
+  votes: LearnedVotes | null;
   /** D-123: frames per second of the stored moves (10 before D-123, 30 since). */
   fps: number | string | null;
 };
 /** Columns of a learned dance for its summary (`l` is learned_choreography). */
-const SUMMARY_COLUMNS = `l.dance_video_id, l.title, l.frames, (l.data->>'fps') AS fps, l.coverage, l.learned_at, l.data->'quality' AS quality, l.channel_id, l.verified_with, l.merged_into, l.compare,
+const SUMMARY_COLUMNS = `l.dance_video_id, l.title, l.frames, (l.data->>'fps') AS fps, l.coverage, l.learned_at, l.data->'quality' AS quality, l.channel_id, l.verified_with, l.merged_into, l.compare, l.scans, l.first_learned_at, l.votes,
   (SELECT count(*) FROM learned_choreography m WHERE m.dance_video_id = ANY(l.verified_with) AND m.channel_id = l.channel_id) AS same_channel`;
 
 const readCompare = (raw: unknown): LearnedCompare | null => {
@@ -135,6 +156,9 @@ const toSummary = (row: SummaryRow): LearnedSummary => {
     sameChannel: 1 + same,
     otherChannels: Math.max(0, row.verified_with.length - same),
     mergedInto: row.merged_into,
+    scans: row.scans,
+    firstLearnedAt: (row.first_learned_at ?? row.learned_at).toISOString(),
+    votes: row.votes,
     compare: readCompare(row.compare),
   };
 };
@@ -376,6 +400,76 @@ export class LearnedLibrary {
     return run;
   }
 
+  /** The other learned dances of the same song (by the noraebang video, or the song in another channel), surest first. */
+  private async sameSong(danceVideoId: string, mergedToo = false): Promise<string[]> {
+    const rows = await this.db.query<{ dance_video_id: string }>(
+      `WITH mine AS (
+         SELECT s.song_video_id AS vid, CASE WHEN strpos(r.song_key, '|') > 0 THEN substr(r.song_key, strpos(r.song_key, '|') + 1) ELSE '' END AS song
+           FROM learned_song_links s LEFT JOIN review_videos r ON r.video_id = s.song_video_id
+          WHERE s.dance_video_id = $1)
+       SELECT l.dance_video_id FROM learned_choreography l
+        WHERE l.dance_video_id <> $1 AND (l.merged_into = '' OR $2::boolean)
+          AND EXISTS (
+            SELECT 1 FROM learned_song_links o LEFT JOIN review_videos r2 ON r2.video_id = o.song_video_id
+             WHERE o.dance_video_id = l.dance_video_id
+               AND EXISTS (SELECT 1 FROM mine m WHERE m.vid = o.song_video_id OR (m.song <> '' AND strpos(r2.song_key, '|') > 0 AND m.song = substr(r2.song_key, strpos(r2.song_key, '|') + 1))))
+        ORDER BY EXISTS (SELECT 1 FROM learned_song_links p WHERE p.dance_video_id = l.dance_video_id AND p.timing_confirmed) DESC, cardinality(l.verified_with) DESC, l.learned_at DESC, l.dance_video_id
+        LIMIT 50`,
+      [danceVideoId, mergedToo],
+    );
+    return rows.map((row) => row.dance_video_id);
+  }
+
+  /**
+   * D-157 — what most of the song's videos show, for the dance this video went into. A dance
+   * visitors have is only told what it would change (`pending`) until the operator asks (`apply`).
+   */
+  vote(danceVideoId: string, apply = false): Promise<LearnedVotes | null> {
+    return this.serial(async () => {
+      const votes = await this.voteOne(danceVideoId, apply);
+      // One more video of the song counts for its other dances as well.
+      if (votes) await this.voteAll(await this.sameSong(danceVideoId));
+      return votes;
+    });
+  }
+  private async voteAll(danceVideoIds: readonly string[]): Promise<void> {
+    for (const id of danceVideoIds.slice(0, VOTE_VIDEOS_MAX)) await this.voteOne(id, false);
+  }
+
+  private async voteOne(danceVideoId: string, apply: boolean): Promise<LearnedVotes | null> {
+    const read = async (ids: readonly string[]) =>
+      this.db.query<{ id: string; data: unknown; merged_into: string; shown: boolean }>(
+        'SELECT l.dance_video_id AS id, l.data, l.merged_into, EXISTS (SELECT 1 FROM learned_song_links p WHERE p.dance_video_id = l.dance_video_id AND p.timing_confirmed) AS shown FROM learned_choreography l WHERE l.dance_video_id = ANY($1::text[])',
+        [ids],
+      );
+    let row = (await read([danceVideoId]))[0];
+    if (row?.merged_into) row = (await read([row.merged_into]))[0];
+    const base = row && decodeLearned(row.data);
+    if (!row || !base) return null;
+    const ids = (await this.sameSong(row.id, true)).slice(0, VOTE_VIDEOS_MAX);
+    const kept = await read(ids);
+    const others = ids.flatMap((id) => decodeLearned(kept.find((one) => one.id === id)?.data) ?? []);
+    const result = voteLearned(base, others);
+    const write = result.corrected > 0 && (apply || !row.shown);
+    const votes: LearnedVotes = { scanned: others.length + 1, videos: result.videos, corrected: result.corrected, split: result.split, pending: result.corrected > 0 && !write };
+    if (write) {
+      const json = JSON.stringify(encodeLearned(result.dance));
+      if (json.length <= LEARNED_LIMITS.maxBytes) await this.db.query('UPDATE learned_choreography SET data = $2::jsonb WHERE dance_video_id = $1', [row.id, json]);
+    }
+    await this.db.query('UPDATE learned_choreography SET votes = $2::jsonb WHERE dance_video_id = $1', [row.id, JSON.stringify(votes)]);
+    return votes;
+  }
+
+  /** D-157 — the stored moves with left and right swapped: the dance video turned out to be mirrored, or not to be. */
+  async turnRound(danceVideoId: string): Promise<boolean> {
+    return this.serial(async () => {
+      const dance = decodeLearned((await this.db.query<{ data: unknown }>('SELECT data FROM learned_choreography WHERE dance_video_id = $1', [danceVideoId]))[0]?.data);
+      if (!dance) return false;
+      await this.db.query('UPDATE learned_choreography SET data = $2::jsonb WHERE dance_video_id = $1', [danceVideoId, JSON.stringify(encodeLearned(mirrorLearned(dance)))]);
+      return true;
+    });
+  }
+
   private async upgrade(danceVideoId: string): Promise<LearnedUpgrade> {
     type Row = { dance_video_id: string; data: unknown; channel_id: string; verified_with: string[]; published: boolean };
     const load = async (ids: readonly string[]) =>
@@ -385,24 +479,10 @@ export class LearnedLibrary {
            FROM learned_choreography l WHERE l.dance_video_id = ANY($1::text[])`,
         [ids],
       );
-    const others = await this.db.query<{ dance_video_id: string }>(
-      `WITH mine AS (
-         SELECT s.song_video_id AS vid, CASE WHEN strpos(r.song_key, '|') > 0 THEN substr(r.song_key, strpos(r.song_key, '|') + 1) ELSE '' END AS song
-           FROM learned_song_links s LEFT JOIN review_videos r ON r.video_id = s.song_video_id
-          WHERE s.dance_video_id = $1)
-       SELECT l.dance_video_id FROM learned_choreography l
-        WHERE l.dance_video_id <> $1 AND l.merged_into = ''
-          AND EXISTS (
-            SELECT 1 FROM learned_song_links o LEFT JOIN review_videos r2 ON r2.video_id = o.song_video_id
-             WHERE o.dance_video_id = l.dance_video_id
-               AND EXISTS (SELECT 1 FROM mine m WHERE m.vid = o.song_video_id OR (m.song <> '' AND strpos(r2.song_key, '|') > 0 AND m.song = substr(r2.song_key, strpos(r2.song_key, '|') + 1))))
-        ORDER BY EXISTS (SELECT 1 FROM learned_song_links p WHERE p.dance_video_id = l.dance_video_id AND p.timing_confirmed) DESC, cardinality(l.verified_with) DESC, l.learned_at DESC, l.dance_video_id
-        LIMIT 50`,
-      [danceVideoId],
-    );
+    const others = await this.sameSong(danceVideoId);
     const selfRows = await load([danceVideoId]);
     if (!selfRows[0]) return { status: 'alone', baseVideoId: danceVideoId, compare: null };
-    const candidates = await load(others.map((row) => row.dance_video_id));
+    const candidates = await load(others);
     const decoded = new Map<string, LearnedDance>();
     const dance = (row: Row) => {
       if (!decoded.has(row.dance_video_id)) {
@@ -611,10 +691,10 @@ export class LearnedLibrary {
       // Those merged into the old scan stand on their own again; upgradeWith compares them anew.
       await tx.query("UPDATE learned_choreography SET merged_into = '' WHERE merged_into = $1", [danceVideoId]);
       return tx.query<SummaryRow>(
-        `INSERT INTO learned_choreography AS l (dance_video_id, title, data, frames, coverage, learned_at, channel_id) VALUES ($1, $2, $3::jsonb, $4, $5, now(), $6)
+        `INSERT INTO learned_choreography AS l (dance_video_id, title, data, frames, coverage, learned_at, channel_id, first_learned_at) VALUES ($1, $2, $3::jsonb, $4, $5, now(), $6, now())
          ON CONFLICT (dance_video_id) DO UPDATE SET title = EXCLUDED.title, data = EXCLUDED.data, frames = EXCLUDED.frames, coverage = EXCLUDED.coverage, learned_at = now(),
            channel_id = CASE WHEN EXCLUDED.channel_id <> '' THEN EXCLUDED.channel_id ELSE l.channel_id END,
-           verified_with = '{}', merged_into = '', compare = NULL
+           verified_with = '{}', merged_into = '', compare = NULL, scans = l.scans + 1, votes = NULL
          RETURNING ${SUMMARY_COLUMNS}`,
         [danceVideoId, name, json, dance.frames.length, coverage, channel],
       );
@@ -624,11 +704,19 @@ export class LearnedLibrary {
   }
 
   async removeLearned(danceVideoId: string): Promise<boolean> {
-    return this.serial(() => this.db.tx(async (tx) => {
+    return this.serial(async () => {
+      const others = await this.sameSong(danceVideoId, true);
+      const removed = await this.removeOne(danceVideoId);
+      if (removed) await this.voteAll(others);
+      return removed;
+    });
+  }
+  private removeOne(danceVideoId: string): Promise<boolean> {
+    return this.db.tx(async (tx) => {
       // D-116: what was merged into it stands on its own again.
       await tx.query("UPDATE learned_choreography SET merged_into = '', compare = NULL WHERE merged_into = $1", [danceVideoId]);
       await tx.query('UPDATE learned_choreography SET verified_with = array_remove(verified_with, $1) WHERE $1 = ANY(verified_with)', [danceVideoId]);
       return (await tx.query('DELETE FROM learned_choreography WHERE dance_video_id = $1 RETURNING dance_video_id', [danceVideoId])).length > 0;
-    }));
+    });
   }
 }

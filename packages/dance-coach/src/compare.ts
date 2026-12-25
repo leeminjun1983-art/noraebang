@@ -46,7 +46,7 @@ export interface LearnedComparison {
 }
 
 /** The limbs, each judged on its own: a whole arm doing something else must show, not be averaged away by the rest. */
-const LIMBS: ReadonlyArray<readonly Dof[]> = ['L', 'R'].flatMap((side) => [
+export const LIMB_DOFS: ReadonlyArray<readonly Dof[]> = ['L', 'R'].flatMap((side) => [
   COMPARED.filter((dof) => dof.startsWith('arm') || dof.startsWith('elbow')).filter((dof) => dof.endsWith(side)),
   COMPARED.filter((dof) => dof.startsWith('leg') || dof.startsWith('knee')).filter((dof) => dof.endsWith(side)),
 ]);
@@ -54,7 +54,7 @@ const LIMBS: ReadonlyArray<readonly Dof[]> = ['L', 'R'].flatMap((side) => [
 /** How far apart two poses are: the average difference of the angles of the limb that differs most, in degrees. */
 const difference = (a: Pose, b: Pose): number => {
   let worst = 0;
-  for (const limb of LIMBS) {
+  for (const limb of LIMB_DOFS) {
     let sum = 0;
     for (const dof of limb) sum += Math.abs(a[dof] - b[dof]);
     worst = Math.max(worst, sum / limb.length);
@@ -183,11 +183,11 @@ export function compareLearned(fullBase: LearnedDance, fullOther: LearnedDance):
   };
 }
 
-/** The limbs in the order of LIMBS. */
+/** The limbs in the order of LIMB_DOFS. */
 export const LIMB_NAMES = ['armL', 'legL', 'armR', 'legR'] as const;
 export type LimbName = (typeof LIMB_NAMES)[number];
 /** D-139: two readings further apart than this are not the same choreography: nothing is told from them. */
-const SAME_DANCE = { overlap: 0.5, median: 35 } as const;
+export const SAME_DANCE = { overlap: 0.5, median: 35 } as const;
 
 /**
  * D-139 — where another video's reading of the song differs, limb by limb: for each frame of the
@@ -203,7 +203,7 @@ export function limbDifferences(fullBase: LearnedDance, fullOther: LearnedDance)
   const out = matched.map((j, i) => {
     if (j === null) return null;
     const [a, b] = [base.frames[i]!, alignment.frames[j]!];
-    return LIMBS.map((limb) => limb.reduce((sum, dof) => sum + Math.abs(a[dof] - b[dof]), 0) / limb.length);
+    return LIMB_DOFS.map((limb) => limb.reduce((sum, dof) => sum + Math.abs(a[dof] - b[dof]), 0) / limb.length);
   });
   const worst = out.flatMap((row) => (row ? [Math.max(...row)] : [])).sort((a, b) => a - b);
   const seen = base.frames.filter(Boolean).length;

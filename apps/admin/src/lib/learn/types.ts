@@ -29,6 +29,19 @@ export interface LearnedSummary {
   mergedInto?: string;
   /** D-116: the last comparison with another learned dance of the song. */
   compare?: LearnedCompareView | null;
+  /** D-157: how often this video was scanned, since when, and what the song's videos say together. */
+  scans?: number;
+  firstLearnedAt?: string;
+  votes?: LearnedVotesView | null;
+}
+
+/** D-157 — what the scanned videos of a song say together of one dance. */
+export interface LearnedVotesView {
+  scanned: number;
+  videos: number;
+  corrected: number;
+  split: number;
+  pending: boolean;
 }
 
 /** D-116 — a comparison with another learned dance of the same song. */

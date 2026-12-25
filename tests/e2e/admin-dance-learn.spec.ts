@@ -167,16 +167,12 @@ test.describe('Choreography learned from a dance video [M12]', () => {
       await expect(motion.getByTestId('motion-next')).toHaveAttribute('data-next', 'timing');
       expect((await request.get(`${server.url}/api/dance/learned?videoId=${song}`)).status()).toBe(404);
 
-      // The moves as a stick figure, or as the coach's character.
+      // The moves as a stick figure and as the coach's character.
       const drawn = (canvas: HTMLCanvasElement) => canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data.some((value, i) => i % 4 === 3 && value > 0);
       await motion.getByTestId('motion-play').click();
       await expect.poll(() => motion.getByTestId('motion-figure').evaluate(drawn)).toBe(true);
-      await motion.getByTestId('motion-as-character').click();
-      await expect(motion.getByTestId('motion-figure')).toHaveCount(0);
       await expect.poll(() => motion.getByTestId('motion-character').locator('canvas').evaluate(drawn)).toBe(true);
       await lookAt(page, 'todo');
-      await motion.getByTestId('motion-as-figure').click();
-      await expect(motion.getByTestId('motion-character')).toHaveCount(0);
 
       // Folded: the score's parts, fingers and face, the check sheet, YouTube and the visitors' list.
       const details = motion.getByTestId('motion-details');
@@ -674,7 +670,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       // The video, its moves, the stretches and the decision fit a small laptop.
       await expect(motion.getByTestId('motion-stretch').first()).toBeVisible();
       await page.evaluate(() => window.scrollTo(0, 0));
-      for (const id of ['motion-next', 'motion-to-timing', 'motion-scan', 'motion-video', 'motion-figure', 'motion-timeline']) await expect(motion.getByTestId(id)).toBeInViewport({ ratio: 1 });
+      for (const id of ['motion-next', 'motion-to-timing', 'motion-scan', 'motion-song', 'motion-video', 'motion-timeline']) await expect(motion.getByTestId(id)).toBeInViewport({ ratio: 1 });
       const box = (await motion.getByTestId('motion-video').boundingBox())!;
       expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(200);
       await motion.getByTestId('motion-play').click();
@@ -750,6 +746,81 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     }
   });
 
+  test('four panels play at the same moment, each with its problems to press; a press puts it right or goes on to another dance video, and what is left is listed (D-157) [F-M12-54][F-M12-55]', async ({ page, adminSession, admin, danceAdmin, request, server, pageErrors }) => {
+    void danceAdmin;
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    await presetFakeYouTube(page, { defaultDuration: 60 });
+    const url = '/dance/finds/songs/fxdancekar1/videos';
+    const motion = page.getByTestId('dance-motion');
+    const item = (id: string) => motion.locator(`[data-testid="motion-item"][data-video-id="${id}"]`);
+    const stored = async () => (await (await request.get(`${server.url}/api/dance/learned?videoId=fxdancecov1`)).json()) as { dofs: string[]; frames: Array<number[] | null> };
+    try {
+      await admin.post(url, { text: 'https://youtu.be/fxdancecov1 https://youtu.be/fxdancepr01' });
+      await admin.put(`${url}/fxdancecov1`, { solo: true, offsetSec: 1.9, verdict: 'use' });
+      await admin.put('/dance/learned/fxdancecov1', { document: learnedDocument('fxdancecov1', { seconds: 20 }), title: 'Starlit Steps cover', songVideoIds: ['fxdancekar1'] });
+      await openAdmin(page, adminSession);
+      await page.getByTestId('admin-nav-dance').click();
+      await expect(item('fxdancecov1')).toHaveAttribute('data-state', 'check');
+
+      // All four on a PC, and the dance follows the karaoke video at its start.
+      for (const id of ['panel-song', 'panel-dance', 'motion-play', 'panel-motion', 'panel-character']) await expect(motion.getByTestId(id)).toBeVisible();
+      await expect(motion.getByTestId('song-videos')).toHaveAttribute('data-scanned', '1');
+      // A yellow part of the bar is said in the panel of the moves too.
+      const doubtful = Number(await motion.getByTestId('motion-timeline').getAttribute('data-doubtful'));
+      const flagged = await motion.getByTestId('panel-motion').getAttribute('data-found');
+      if (doubtful > 0 || flagged) await expect(motion.getByTestId('panel-motion-state')).toContainText('▲');
+      // On a small laptop too.
+      await page.setViewportSize({ width: 1366, height: 768 });
+      for (const id of ['motion-song', 'motion-video', 'motion-figure', 'motion-character']) await expect(motion.getByTestId(id)).toBeInViewport({ ratio: 1 });
+      for (const id of ['motion-song', 'motion-video']) {
+        const size = (await motion.getByTestId(id).boundingBox())!;
+        expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(200);
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await motion.getByTestId('motion-play').click();
+      await expect(motion.getByTestId('motion-player')).toHaveAttribute('data-playing', 'true');
+      await page.waitForTimeout(1500);
+      await page.screenshot({ path: 'test-results/d157-four.png' });
+      await motion.getByTestId('motion-play').click();
+      await expect(motion.getByTestId('motion-player')).toHaveAttribute('data-playing', 'false');
+
+      // Left and right swapped: said first, done with the second press, and kept.
+      const before = await admin.get<{ mirrored: boolean }>('/dance/mirrored?videoId=fxdancecov1');
+      const was = await stored();
+      await motion.getByTestId('problem-character_mirrored').click();
+      await expect(motion.getByTestId('problem-fix')).toHaveAttribute('data-fix', 'mirror');
+      await motion.getByTestId('problem-go').click();
+      await expect(motion.getByTestId('motion-message')).toContainText('왼쪽과 오른쪽을 바꿨습니다');
+      expect((await admin.get<{ mirrored: boolean }>('/dance/mirrored?videoId=fxdancecov1')).mirrored).toBe(!before.mirrored);
+      const left = was.dofs.indexOf('armRaiseL');
+      const right = was.dofs.indexOf('armRaiseR');
+      const turned = await stored();
+      const at = was.frames.findIndex((frame) => frame && Math.abs((frame[left] ?? 0) - (frame[right] ?? 0)) > 5);
+      if (at >= 0) expect(turned.frames[at]![left]).toBeCloseTo(was.frames[at]![right]!, 0);
+
+      // Several people in it: off the list, and the song's next dance video comes up to be scanned.
+      await motion.getByTestId('problem-dance_many').click();
+      await expect(motion.getByTestId('problem-fix')).toContainText('다음 안무 영상');
+      await motion.getByTestId('problem-go').click();
+      await expect(item('fxdancepr01')).toHaveAttribute('aria-pressed', 'true', { timeout: 20_000 });
+      await expect(item('fxdancecov1')).toHaveCount(0);
+      const finds = await admin.get<{ songs: Array<{ songVideoId: string; finds: Array<{ danceVideoId: string; solo: boolean | null }> }> }>('/dance/finds');
+      expect(finds.songs.find((one) => one.songVideoId === 'fxdancekar1')!.finds.find((one) => one.danceVideoId === 'fxdancecov1')!.solo).toBe(false);
+
+      await motion.getByTestId('motion-tab-settings').click();
+      await expect(motion.locator('[data-testid="problem-kind"][data-problem="character_mirrored"]')).toHaveAttribute('data-fixed', '1');
+      await expect(motion.locator('[data-testid="problem-kind"][data-problem="dance_many"]')).toBeVisible();
+      await page.screenshot({ path: 'test-results/d157-left.png' });
+      expect(pageErrors).toEqual([]);
+    } finally {
+      await admin.put('/dance/mirrored/fxdancecov1', { mirrored: false }).catch(() => undefined);
+      for (const id of ['fxdancecov1', 'fxdancepr01']) await admin.put(`${url}/${id}`, { verdict: '', offsetSec: 0, solo: null }).catch(() => undefined);
+      await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
+    }
+  });
+
   test('a karaoke video that does not play here is kept apart and changed for another one (D-143) [F-M12-47]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     await presetFakeYouTube(page, { defaultDuration: 200 });
@@ -819,7 +890,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
   test('a dance video that stays black after play in the motion review is said the same way, and plays when tried again (D-156) [F-M12-53]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     await admin.put('/dance/learned/STUCKdance1', { document: learnedDocument('STUCKdance1', { seconds: 2 }), title: 'Stuck dance' });
-    await publishLearned(admin, 'STUCKdance1', 'STUCKsongs1');
+    await publishLearned(admin, 'STUCKdance1', 'PLAYSsongs1');
     await presetFakeYouTube(page, { defaultDuration: 200 });
     const motion = await openMotion(page, adminSession);
     await motion.getByTestId('motion-tab-done').click();

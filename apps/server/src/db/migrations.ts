@@ -708,6 +708,33 @@ export const MIGRATIONS: readonly Migration[] = [
     id: '039_dance_find_sections',
     sql: `ALTER TABLE dance_finds ADD COLUMN IF NOT EXISTS sections jsonb NOT NULL DEFAULT '[]';`,
   },
+  {
+    // D-157: what was wrong with a dance and what became of it; which videos a person said are
+    // mirrored; how often and since when a video was scanned, and what the song's videos agree on.
+    id: '040_dance_problems',
+    sql: `
+      CREATE TABLE IF NOT EXISTS dance_problems (
+        song_video_id text NOT NULL DEFAULT '',
+        dance_video_id text NOT NULL,
+        problem text NOT NULL,
+        by_person boolean NOT NULL DEFAULT false,
+        tries integer NOT NULL DEFAULT 0,
+        fixed_at timestamptz,
+        found_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (song_video_id, dance_video_id, problem)
+      );
+      CREATE INDEX IF NOT EXISTS dance_problems_video_idx ON dance_problems (dance_video_id);
+      CREATE TABLE IF NOT EXISTS dance_mirrors (
+        dance_video_id text PRIMARY KEY,
+        mirrored boolean NOT NULL
+      );
+      ALTER TABLE learned_choreography ADD COLUMN IF NOT EXISTS scans integer NOT NULL DEFAULT 1;
+      ALTER TABLE learned_choreography ADD COLUMN IF NOT EXISTS first_learned_at timestamptz;
+      ALTER TABLE learned_choreography ADD COLUMN IF NOT EXISTS votes jsonb;
+      UPDATE learned_choreography SET first_learned_at = learned_at WHERE first_learned_at IS NULL;
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

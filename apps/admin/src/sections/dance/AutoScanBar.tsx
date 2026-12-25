@@ -13,12 +13,14 @@ export const QUEUE_SHOWN = 50;
  * D-154 — the automatic scan as one row: off or on, how many videos wait, and one button. What is
  * under "할 일" and not scanned comes first, then the videos collected from links and channels.
  */
-export function AutoScanBar({ status, unread, queue, locked, onStart, onStop }: {
+export function AutoScanBar({ status, unread, queue, locked, tight, onStart, onStop }: {
   status: AutoStatus;
   unread: readonly MotionItem[];
   /** null: not loaded, or it could not be. */
   queue: LearnQueue | null;
   locked: boolean;
+  /** A video is open below: with nothing to scan, the room is left to its four panels (D-157). */
+  tight: boolean;
   onStart: () => void;
   onStop: () => void;
 }) {
@@ -30,6 +32,7 @@ export function AutoScanBar({ status, unread, queue, locked, onStart, onStop }: 
   const toFind = queue?.notLookedUp.length ?? 0;
   const count = `${waiting}${more ? tx('개 이상', '+') : tx('개', '')}`;
   const did = status.kept + status.review + (status.filtered ?? 0) > 0;
+  if (tight && !status.running && !did && waiting + toFind === 0) return null;
   return (
     <section className="flex flex-col gap-2 rounded-skin-md border border-line bg-surface p-3" aria-label={tx('자동 스캔', 'Automatic scan')} data-testid="auto-scan" data-waiting={waiting}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">

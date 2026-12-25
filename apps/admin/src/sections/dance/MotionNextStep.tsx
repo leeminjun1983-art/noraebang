@@ -10,7 +10,7 @@ import { useTx } from '@/lib/tx';
 const STEPS: ReadonlyArray<[string, string]> = [
   ['동작 스캔', 'Scan'],
   ['시간 맞추기', 'Timing'],
-  ['같은 춤인지 확인', 'Same dance?'],
+  ['동작 확인', 'Check the moves'],
   ['완료', 'Done'],
 ];
 const EDGE: Record<MotionNext, string> = { scan: 'border-primary', rescan: 'border-danger', song: 'border-primary', timing: 'border-primary', finish: 'border-primary', renew: 'border-warning', none: 'border-success' };
@@ -19,12 +19,16 @@ const EDGE: Record<MotionNext, string> = { scan: 'border-primary', rescan: 'bord
  * D-152 — above the video: what is finished, and the one thing to do now as a large button. A scan
  * that has ended says so here, with the next step and "scan again" side by side.
  */
-export function MotionNextStep({ item, into, failed, locked, ready, onScan, onSong, onTiming, onFinish, onUnpublish }: {
+export function MotionNextStep({ item, into, failed, found, doubts, locked, ready, onScan, onSong, onTiming, onFinish, onUnpublish }: {
   item: MotionItem;
   /** The video its moves were merged into. */
   into: string;
   /** Why nothing came out of its scan. */
   failed: string;
+  /** How many things the program found wrong in the four panels. */
+  found: number;
+  /** Yellow stretches in the bar. */
+  doubts: number;
   locked: boolean;
   /** The moves are loaded, so that they can be looked at. */
   ready: boolean;
@@ -44,7 +48,7 @@ export function MotionNextStep({ item, into, failed, locked, ready, onScan, onSo
   const scanned = tx(`✓ 스캔 완료 (품질 ${score}점)`, `✓ Scan done (quality ${score})`);
   const [title, hint]: [string, ReactNode] =
     item.state === 'merged'
-      ? [tx('✓ 모두 완료', '✓ All done'), tx(`같은 춤이라 "${into}"의 동작을 더 정확하게 하는 데 쓰였습니다.`, `The same dance: it made the moves of "${into}" surer.`)]
+      ? [tx('✓ 모두 완료', '✓ All done'), tx(`"${into}"와 동작이 같아 그 동작을 더 정확하게 하는 데 쓰였습니다.`, `The same moves: it made the moves of "${into}" surer.`)]
       : next === 'scan'
         ? [tx('아직 스캔하지 않았습니다', 'Not scanned yet'), tx('누르면 화면 공유 창이 뜹니다. "이 탭"을 골라 주세요.', 'A sharing window opens: pick "this tab".')]
         : next === 'song'
@@ -52,7 +56,11 @@ export function MotionNextStep({ item, into, failed, locked, ready, onScan, onSo
         : next === 'timing'
           ? [scanned, tx('다음은 노래와 춤의 시작 시간을 맞출 차례입니다. 스캔이 이상하면 다시 스캔하세요.', 'Next, the dance is timed to the song. Scan again if the moves look wrong.')]
           : next === 'finish'
-            ? [scanned, tx('같이 재생해 보고 같은 춤이면 "완료하기", 다르면 "다시 스캔"을 누르세요.', 'Play both: press "Finish" if it is the same dance, "Scan again" if not.')]
+            ? found > 0
+              ? [tx(`자동 검사: 고칠 곳 ${found}군데`, `Checked: ${found} to put right`), tx('▲ 표시가 프로그램이 찾은 문제입니다. 더 보이는 문제가 있으면 그 칸의 버튼을 누르세요.', '▲ marks what the program found. Press the button of anything else you see.')]
+              : doubts > 0
+                ? [tx(`자동 검사: 볼 곳 ${doubts}군데`, `Checked: ${doubts} to look at`), tx('노란 칸을 눌러 그곳을 재생해 보고, 괜찮으면 "완료하기", 이상하면 그 칸의 버튼을 누르세요.', 'Press the yellow part to play it: "Finish" if it is right, or the button of what is wrong.')]
+              : [scanned, tx('프로그램이 찾은 이상은 없습니다. 재생해 보고 괜찮으면 "완료하기", 이상하면 그 칸의 버튼을 누르세요.', 'Nothing was found. Play it: press "Finish" if it is right, or the button of what is wrong.')]
             : next === 'renew'
               ? [tx('완료됐지만 다시 스캔해 주세요', 'Done, but please scan again'), tx('고개, 빠른 동작, 허리에 올린 손을 고치기 전에 스캔했습니다. 다시 스캔하는 동안에도 손님은 지금 동작을 씁니다.', 'Scanned before the head, quick moves and hands on the hips were put right. Visitors keep these moves meanwhile.')]
               : next === 'none'
@@ -76,7 +84,8 @@ export function MotionNextStep({ item, into, failed, locked, ready, onScan, onSo
       <div className="flex flex-wrap items-center gap-2">
         <div className="min-w-60 flex-1">
           <p className="text-lg font-bold" data-testid="motion-next-title">{title}</p>
-          <p className="text-sm text-muted">{hint}</p>
+          {/* On a low window all four panels are to fit below. */}
+          <p className={cn('text-sm text-muted', next === 'finish' && '[@media(max-height:820px)]:hidden')}>{hint}</p>
           {earlier ? <p className="text-sm text-warning" data-testid="motion-earlier">{tx('고개, 빠른 동작, 허리에 올린 손을 고치기 전에 스캔한 동작입니다. 다시 스캔하면 더 정확해집니다.', 'Scanned before the head, quick moves and hands on the hips were put right: scanning again makes it closer.')}</p> : null}
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
@@ -94,8 +103,8 @@ export function MotionNextStep({ item, into, failed, locked, ready, onScan, onSo
             </Button>
           ) : null}
           {next === 'finish' ? (
-            <Button className="flex-1 whitespace-nowrap" size="lg" variant="primary" disabled={locked || !ready} onClick={onFinish} data-testid="motion-ok">
-              {tx('완료하기 (같은 춤)', 'Finish (same dance)')}
+            <Button className="flex-1 whitespace-nowrap" size="lg" variant={found > 0 ? 'secondary' : 'primary'} disabled={locked || !ready} onClick={onFinish} data-testid="motion-ok">
+              {found > 0 ? tx('그래도 완료하기', 'Finish all the same') : tx('완료하기', 'Finish')}
             </Button>
           ) : null}
           {item.state === 'merged' ? null : (

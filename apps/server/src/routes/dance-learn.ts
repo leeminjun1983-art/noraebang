@@ -7,6 +7,7 @@ import type { ServerContext } from '../context';
 import { notFound, parseInput } from '../http/helpers';
 import { DanceInboxService, INBOX_PASTE_MAX } from '../services/dance-inbox';
 import { FIND_KINDS, FIND_SOUNDS } from '../services/dance-finds';
+import { DANCE_PROBLEMS } from '../services/dance-problems';
 import { LEARN_ATTEMPT_REASONS, LEARN_ATTEMPT_STATUSES } from '../services/dance-learn-queue';
 import { LINK_OFFSET_MAX, SONG_LINKS_MAX } from '../services/dance-learned';
 
@@ -36,8 +37,55 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     const linked = await ctx.learned.linkSongs(danceVideoId, body.songVideoIds ?? [], body.autoLinked === true);
     // D-116: compared with the song's other learned dances; merged when they agree.
     const upgrade = await ctx.learned.upgradeWith(danceVideoId);
+    // D-157: with three videos or more, what most of them show.
+    const votes = await ctx.learned.vote(danceVideoId);
     await ctx.settings.recordAudit(actor, 'dance.learn', danceVideoId, { after: { title: saved.title, seconds: saved.seconds, coverage: saved.coverage, songVideoIds: body.songVideoIds ?? [], upgrade: upgrade.status, base: upgrade.baseVideoId } });
-    return { ...saved, linked, upgrade };
+    return { ...saved, linked, upgrade, votes };
+  });
+
+  // D-157: the operator lets the song's other videos put right a dance visitors have.
+  admin.post('/api/admin/dance/learned/:danceVideoId/vote', async (req) => {
+    const { danceVideoId } = parseInput(z.object({ danceVideoId: VideoId }), req.params);
+    const votes = await ctx.learned.vote(danceVideoId, true);
+    if (!votes) throw notFound('Nothing was learned from this video');
+    await ctx.settings.recordAudit(actor, 'dance.learn_vote', danceVideoId, { after: votes });
+    return { votes };
+  });
+
+  // D-157: what the program found wrong with a dance, what the operator pressed, and what is left.
+  const Problem = z.enum(DANCE_PROBLEMS);
+  const PairParams = z.object({ danceVideoId: VideoId });
+  const songOrNone = z.string().regex(VIDEO_ID_PATTERN).or(z.literal('')).default('');
+  admin.get('/api/admin/dance/problems', async () => ctx.danceProblems.board());
+  admin.put('/api/admin/dance/problems/:danceVideoId', async (req) => {
+    const { danceVideoId } = parseInput(PairParams, req.params);
+    const body = parseInput(z.object({ songVideoId: songOrNone, found: z.array(Problem).max(DANCE_PROBLEMS.length), looked: z.array(Problem).max(DANCE_PROBLEMS.length) }), req.body);
+    await ctx.danceProblems.found(body.songVideoId, danceVideoId, body.found, body.looked);
+    return ctx.danceProblems.board();
+  });
+  admin.post('/api/admin/dance/problems/:danceVideoId', async (req) => {
+    const { danceVideoId } = parseInput(PairParams, req.params);
+    const body = parseInput(z.object({ songVideoId: songOrNone, problem: Problem, fixed: z.boolean().default(false) }), req.body);
+    const tries = await ctx.danceProblems.pressed(body.songVideoId, danceVideoId, body.problem, body.fixed);
+    await ctx.settings.recordAudit(actor, 'dance.problem', danceVideoId, { note: body.songVideoId, after: { problem: body.problem, tries } });
+    return { tries };
+  });
+
+  // The operator finished the dance: what was said of it is behind it.
+  admin.delete('/api/admin/dance/problems/:danceVideoId', async (req) => {
+    await ctx.danceProblems.settled(parseInput(PairParams, req.params).danceVideoId);
+    return { ok: true };
+  });
+
+  // D-157: a person says that the dance video is mirrored, or that it is not: what was read from it is turned round.
+  admin.put('/api/admin/dance/mirrored/:danceVideoId', async (req) => {
+    const { danceVideoId } = parseInput(PairParams, req.params);
+    const { mirrored } = parseInput(z.object({ mirrored: z.boolean() }), req.body);
+    const before = await ctx.danceFinds.isMirrored(danceVideoId);
+    await ctx.danceFinds.setMirrored(danceVideoId, mirrored);
+    if (before !== mirrored) await ctx.learned.turnRound(danceVideoId);
+    await ctx.settings.recordAudit(actor, 'dance.mirrored', danceVideoId, { after: { mirrored } });
+    return { ok: true };
   });
 
   // D-129: whether the dance video is mirrored: what is learned from it is turned back before saving.
@@ -206,6 +254,15 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     if (swapped === 'busy') throw quotaRefusal('budget');
     if (swapped) await ctx.settings.recordAudit(actor, 'dance.find_song_swap', songVideoId, { note: swapped });
     return { swapped, ...(await findList()) };
+  });
+
+  // D-157: the ordinary backing track in place of another version; other songs with the same trouble are put right at once.
+  admin.post('/api/admin/dance/finds/songs/:songVideoId/standard', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+    const { songVideoId } = parseInput(SongParams, req.params);
+    const answer = await ctx.danceFinds.wantStandard(songVideoId);
+    if (answer === 'busy') throw quotaRefusal('budget');
+    if (answer.swapped) await ctx.settings.recordAudit(actor, 'dance.find_song_swap', songVideoId, { note: answer.swapped });
+    return { ...answer, others: await ctx.danceFinds.standardFirst(), ...(await findList()) };
   });
 
   admin.post('/api/admin/dance/finds/songs/:songVideoId/search', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
