@@ -223,6 +223,12 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     const finished = await ctx.danceSongs.againOf(now.work.items.filter((item) => item.id > 0 && !before.has(item.songVideoId)).map((item) => item.songVideoId));
     return { intake: { ...intake, finished }, ...now };
   });
+  // D-168: the run through all stuck songs takes up one of the list.
+  admin.post('/api/admin/dance/work/listed', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
+    const id = await ctx.songWork.takeUp(parseInput(z.object({ songVideoId: VideoId }), req.body).songVideoId);
+    if (id === null) throw notFound('This song is not on the list');
+    return { id, ...(await board()) };
+  });
   admin.post('/api/admin/dance/work/step', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const { id } = parseInput(z.object({ id: z.number().int().positive().optional() }), req.body);
     const step = await ctx.songWork.step(id);

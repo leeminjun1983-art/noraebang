@@ -750,6 +750,20 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    // D-168: what the program tried by itself for a song that is stuck, so that it is not done over and over.
+    id: '042_dance_repairs',
+    sql: `
+      CREATE TABLE IF NOT EXISTS dance_repairs (
+        song_video_id text NOT NULL,
+        step text NOT NULL,
+        failed boolean NOT NULL DEFAULT false,
+        tried_at timestamptz NOT NULL,
+        again_at timestamptz NOT NULL,
+        PRIMARY KEY (song_video_id, step)
+      );
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

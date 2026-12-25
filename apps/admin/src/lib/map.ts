@@ -46,6 +46,8 @@ export interface MapSources {
   learned: LearnedSummary[] | null;
   links: Record<string, SongLinkView[]> | null;
   attempts: LearnAttempt[] | null;
+  /** D-168: songs the server puts right by itself: still to do, or every way tried. */
+  repairs: Record<string, 'queued' | 'given_up'> | null;
   /** D-164: what visitors have switched on, and the skin they see first. */
   visitors: { dance: boolean; microphone: boolean; ads: boolean; skin: string } | null;
   /** D-166: what programs work at right now, in the operator's windows. */
@@ -80,7 +82,7 @@ const unread = (id: string, title: Text, href: string): MapNode => ({ id, title,
 /** Heard by the program, but only a person can say whether it fits. */
 export const unsure = (find: DanceFind) => find.verdict === '' && !isUnfit(find) && find.sound !== '' && find.sound !== 'sure';
 
-function danceNodes({ work, finds, learned, links, attempts }: MapSources): MapNode[] {
+function danceNodes({ work, finds, learned, links, attempts, repairs }: MapSources): MapNode[] {
   const nodes: MapNode[] = [];
   const page = 'dance-videos';
 
@@ -97,8 +99,16 @@ function danceNodes({ work, finds, learned, links, attempts }: MapSources): MapN
     const usable = (song: FindSong, kind: 'dance' | 'mv') => song.finds.filter((find) => find.kind === kind && !isUnfit(find));
     const shown = (song: FindSong, kind: 'dance' | 'mv') => song.finds.some((find) => find.kind === kind && find.verdict === 'use');
 
-    const silent = finds.filter((song) => !song.playable).map((song): MapIssue => ({ tone: 'danger', name: nameOf(song), text: ['노래방 영상이 재생 안 됨', 'its karaoke video does not play'], href: at(song, 'dance') }));
-    nodes.push(node('karaoke', ['노래방 영상', 'Karaoke videos'], link(page, 'check'), count(playable.length), silent, playable.length > 0 ? 'success' : 'neutral'));
+    // D-168: one the server is going to change needs nobody.
+    const changing = finds.some((song) => !song.playable && repairs?.[song.songVideoId] === 'queued');
+    const silent = finds
+      .filter((song) => !song.playable && repairs?.[song.songVideoId] !== 'queued')
+      .map((song): MapIssue =>
+        repairs?.[song.songVideoId] === 'given_up'
+          ? { tone: 'warning', name: nameOf(song), text: ['재생되는 노래방 영상을 못 찾음, 링크 필요', 'no karaoke video that plays was found: paste a link'], href: at(song, 'dance') }
+          : { tone: 'danger', name: nameOf(song), text: ['노래방 영상이 재생 안 됨', 'its karaoke video does not play'], href: at(song, 'dance') },
+      );
+    nodes.push(node('karaoke', ['노래방 영상', 'Karaoke videos'], link(page, 'check'), count(playable.length), silent, changing ? 'primary' : playable.length > 0 ? 'success' : 'neutral'));
 
     // One line for each song and kind: nothing of it is shown yet and the program could not tell.
     const doubt = (kind: 'dance' | 'mv') => playable.filter((song) => !shown(song, kind) && usable(song, kind).some(unsure) && (kind === 'mv' || !guessToScan(song))).map((song): MapIssue => ({ tone: 'warning', name: nameOf(song), text: ['시간이 맞는지 들어 보고 O·X', 'hear whether it fits, then O or X'], href: at(song, kind) }));

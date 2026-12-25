@@ -144,7 +144,7 @@ export class DanceFindsService {
     private readonly danceVideo: DanceVideoService,
     private readonly now: () => number = () => Date.now(),
     /** D-143: another karaoke video of the song (by the title of one that does not play here). */
-    private readonly findPlayable: (title: string, channelTitle: string) => Promise<string | 'busy' | null> = async () => null,
+    private readonly findPlayable: (title: string, channelTitle: string, search?: boolean) => Promise<string | 'busy' | null> = async () => null,
   ) {}
 
   async list(): Promise<FindSong[]> {
@@ -259,10 +259,10 @@ export class DanceFindsService {
    * one, or one looked for. The dances found stay with the song, to be timed anew; the old karaoke
    * video is hidden, not deleted. Returns the new video, or null when there is none.
    */
-  async swap(songVideoId: string, chosen?: string): Promise<string | 'busy' | null> {
+  async swap(songVideoId: string, chosen?: string, search = true): Promise<string | 'busy' | null> {
     const song = (await this.db.query<{ title: string; channel_title: string }>("SELECT COALESCE(NULLIF(s.title, ''), r.title, '') AS title, s.channel_title FROM dance_find_songs s LEFT JOIN review_videos r ON r.video_id = s.song_video_id WHERE s.song_video_id = $1", [songVideoId]))[0];
     if (!song) return null;
-    const next = chosen ?? (await this.findPlayable(song.title, song.channel_title));
+    const next = chosen ?? (await this.findPlayable(song.title, song.channel_title, search));
     if (next === 'busy') return 'busy';
     await this.db.query('UPDATE dance_find_songs SET swap_looked_at = $2 WHERE song_video_id = $1', [songVideoId, new Date(this.now()).toISOString()]);
     if (!next || next === songVideoId) return null;
@@ -465,6 +465,14 @@ export class DanceFindsService {
     const intake = await this.put(songVideoId, song.duration_sec, 'search', found.videos);
     await this.db.query('UPDATE dance_find_songs SET solo_looked_at = $2 WHERE song_video_id = $1', [songVideoId, new Date(this.now()).toISOString()]);
     return { ...intake, busy: false };
+  }
+
+  /** D-168 — dances of the song asked for in other words (one search); `busy`: not now. */
+  async findOther(songVideoId: string): Promise<FindIntake & { busy: boolean }> {
+    const karaokeSec = await this.addSong(songVideoId);
+    const found = await this.search.danceVideos({ videoId: songVideoId, admit: () => true, solo: true, other: true }).catch((error: unknown) => (error instanceof AppError && error.status === 404 ? { videos: [], reason: null } : null));
+    if (!found || found.reason === 'budget' || found.reason === 'limit') return { ...none(), busy: true };
+    return { ...(await this.put(songVideoId, karaokeSec, 'search', found.videos)), busy: false };
   }
 
   /** D-139 — the song's music video: one search a month at most. */

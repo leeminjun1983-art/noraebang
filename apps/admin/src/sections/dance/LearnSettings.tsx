@@ -62,6 +62,26 @@ export function LearnSettings() {
         }}
         testId="learn-search-sung"
       />
+      <Switch
+        checked={artists.meta?.value.autoRepair ?? true}
+        disabled={!artists.meta || artists.saving}
+        label={tx('막힌 곡 스스로 고치기', 'Put stuck songs right by itself')}
+        description={tx(
+          '목록에 있는 곡만 고칩니다. 재생 안 되는 노래방 영상은 재생되는 영상으로 바꾸고, 안무 영상이 없으면 다시 찾습니다. 하루 검색 한도의 70%까지만 쓰고 나머지는 손님 검색에 남깁니다.',
+          "Only songs on the list: a karaoke video that does not play is changed for one that does, and dance videos are looked for again. It uses at most 70% of the day's searches; the rest is for visitors.",
+        )}
+        onChange={async (on) => {
+          const value = artists.meta?.value;
+          if (!value) return;
+          const ok = await adminApi('/settings/dance.learn', { method: 'PUT', body: { value: { ...value, autoRepair: on } } }).then(
+            () => true,
+            () => false,
+          );
+          setFailed(!ok);
+          await artists.reload();
+        }}
+        testId="learn-auto-repair"
+      />
       {/* D-117: how many songs a day are looked for (the default daily budget is 10,000 units). */}
       <label className="flex flex-wrap items-center gap-2 text-sm">
         <span>{tx('하루에 찾을 곡 수', 'Songs looked for a day')}</span>
@@ -118,10 +138,11 @@ export function LearnSettings() {
               .split('\n')
               .map((line) => line.trim())
               .filter(Boolean);
-            const searchSungSongs = artists.meta?.value.searchSungSongs ?? false;
-            const autoFindSongsPerDay = artists.meta?.value.autoFindSongsPerDay ?? 50;
-            artists.setDraft({ priorityArtists: list, nameAliases: aliases, searchSungSongs, autoFindSongsPerDay });
-            const ok = await adminApi('/settings/dance.learn', { method: 'PUT', body: { value: { priorityArtists: list, nameAliases: aliases, searchSungSongs, autoFindSongsPerDay } } }).then(
+            if (!artists.meta) return;
+            // Everything else of the setting stays as it is.
+            const value = { ...artists.meta.value, priorityArtists: list, nameAliases: aliases };
+            artists.setDraft(value);
+            const ok = await adminApi('/settings/dance.learn', { method: 'PUT', body: { value } }).then(
               () => true,
               () => false,
             );

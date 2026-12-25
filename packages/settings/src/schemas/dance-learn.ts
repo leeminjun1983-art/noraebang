@@ -72,6 +72,8 @@ export const DanceLearnConfigSchema = z.object({
    * quota units, a song: 50 songs use half of the default daily budget of 10,000 units).
    */
   autoFindSongsPerDay: z.number().int().min(1).max(200).default(50),
+  /** D-168: songs on the list that are stuck are put right by the server itself (another karaoke video, more dance videos). */
+  autoRepair: z.boolean().default(true),
 });
 
 export type DanceLearnConfig = z.output<typeof DanceLearnConfigSchema>;

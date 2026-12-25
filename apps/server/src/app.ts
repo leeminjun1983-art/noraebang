@@ -29,6 +29,7 @@ import { ApiUsageService } from './services/api-usage';
 import { ErrorLogService } from './services/error-log';
 import { DanceService } from './services/dance';
 import { SongWorkService } from './services/song-work';
+import { DanceRepairService } from './services/dance-repair';
 import { DanceFindsService, FIND_AUTO_SONGS_PER_DAY } from './services/dance-finds';
 import { DanceProblemsService } from './services/dance-problems';
 import { DanceSongsService } from './services/dance-songs';
@@ -156,7 +157,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   const learned = new LearnedLibrary(db);
   const danceVideo = new DanceVideoService(db, search);
   const danceInbox = new DanceInboxService(db, search, learned, async () => parseAliasLines((await settings.get('dance.learn')).nameAliases), now);
-  const danceFinds = new DanceFindsService(db, search, danceVideo, now, (title, channelTitle) => danceInbox.playableSong(title, channelTitle));
+  const danceFinds = new DanceFindsService(db, search, danceVideo, now, (title, channelTitle, search) => danceInbox.playableSong(title, channelTitle, search));
   const ctx: ServerContext = {
     env,
     build,
@@ -201,6 +202,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     danceVideo,
     danceFinds,
     danceProblems: new DanceProblemsService(db),
+    danceRepair: new DanceRepairService({ db, search, finds: danceFinds, inbox: danceInbox, errorLog, enabled: async () => (await settings.get('dance.learn')).autoRepair, refused: (id) => playback.own(id, 'KR') === 'blocked', now }),
     danceSongs: new DanceSongsService(db, danceFinds),
     songWork: new SongWorkService(db, search, danceInbox, danceFinds, danceVideo, FIND_AUTO_SONGS_PER_DAY, now),
   };
@@ -218,6 +220,8 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   const stopSuggestMaintenance = ctx.suggest.startMaintenance((error) => app.log.warn({ err: error }, 'search suggestion clean-up failed'));
   const stopDanceVideoMaintenance = ctx.danceVideo.startMaintenance((error) => app.log.warn({ err: error }, 'dance video clean-up failed'));
   const stopDanceFindsMaintenance = ctx.danceFinds.startMaintenance((error) => app.log.warn({ err: error }, 'dance finds clean-up failed'));
+  // Tests take its steps themselves: on a timer it would add videos to the songs they are working with.
+  const stopDanceRepair = env.NODE_ENV === 'test' ? () => undefined : ctx.danceRepair.startMaintenance((error) => app.log.warn({ err: error }, 'putting a stuck dance song right failed'));
   const stopDanceInboxMaintenance = ctx.danceInbox.startMaintenance((error) => app.log.warn({ err: error }, 'dance channel reading failed'));
   // The review engine reads its channels at start (a sleeping server wakes up as a new process) and hourly.
   await ctx.review.load().catch((error: unknown) => app.log.warn({ err: error }, 'review data could not be read at start'));
@@ -230,6 +234,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     stopDanceVideoMaintenance();
     stopDanceFindsMaintenance();
     stopDanceInboxMaintenance();
+    stopDanceRepair();
   });
 
   // ---- Security middleware --------------------------------------------------------------

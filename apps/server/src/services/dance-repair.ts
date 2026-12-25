@@ -1,0 +1,190 @@
+import { oneDancer } from '@gk/dance-coach';
+import type { Db } from '../db';
+import type { DanceFind, DanceFindsService, FindSong } from './dance-finds';
+import type { DanceInboxService } from './dance-inbox';
+import type { ErrorLogService } from './error-log';
+import type { SearchService } from './search';
+
+/** What a song of the list lacks that the server can look for without the operator's laptop. */
+export type RepairNeed = 'karaoke' | 'dance' | 'solo';
+export type RepairStep = 'swap' | 'swap_words' | 'find' | 'find_words';
+/** queued: the server will do it; given_up: every way was tried, the operator is needed. */
+export type RepairState = 'queued' | 'given_up';
+/** The ways to put it right, in order; when none helped, the song is for the operator. */
+export const REPAIR_WAYS: Record<RepairNeed, readonly RepairStep[]> = { karaoke: ['swap', 'swap_words'], dance: ['find', 'find_words'], solo: ['find', 'find_words'] };
+
+const DAY_MS = 24 * 3_600_000;
+/** What did not help is tried again only after this long: new videos may be there by then. */
+const AGAIN_MS: Record<RepairStep, number> = { swap: 7 * DAY_MS, swap_words: 7 * DAY_MS, find: 30 * DAY_MS, find_words: 30 * DAY_MS };
+/** After an error (not an empty answer): the same step again. */
+const AFTER_ERROR_MS = 6 * 3_600_000;
+/** Searches a step makes at most. */
+const SEARCHES: Record<RepairStep, number> = { swap: 1, swap_words: 1, find: 3, find_words: 1 };
+/** Titles and lengths read beside the searches, 1 unit each. */
+const LOOKUPS = 5;
+/** Of the day's search budget the program uses at most this share by itself; the rest is for visitors and the operator. */
+export const REPAIR_SHARE = 0.7;
+const EVERY_MS = 2 * 60_000;
+/** A song the operator's laptop works on is left alone this long after its last step. */
+const HANDS_OFF_MS = 3_600_000;
+/** From this many songs nothing helped, it is more than those songs: it goes to the error log, once a day. */
+export const REPEATED_FROM = 5;
+
+/** Can be timed beside the song, as far as is known. */
+const usable = (find: DanceFind) => find.kind === 'dance' && find.verdict !== 'drop' && (find.verdict === 'use' || (!find.partial && !find.duplicate && find.fit !== 'short' && find.fit !== 'long' && find.look !== 'no_dancer'));
+const alone = (find: DanceFind) => find.solo === true || (find.solo === null && oneDancer(find.look, find.checks));
+
+/** null: nothing the server could do. A dance nobody looked at yet may be of one person: the laptop looks first. */
+export function repairNeed(song: Pick<FindSong, 'playable' | 'finds'>): RepairNeed | null {
+  if (!song.playable) return 'karaoke';
+  const dances = song.finds.filter(usable);
+  if (dances.length === 0) return 'dance';
+  return dances.some((find) => alone(find) || (find.look === null && find.solo === null && !find.group)) ? null : 'solo';
+}
+
+/**
+ * D-168 — puts the stuck songs of the operator's list right by itself, one at a time while the
+ * server is awake: first the songs of the work list, in its order. It never adds a song. What was
+ * tried is kept, so the same thing is not done over and over; what is left is the operator's.
+ */
+export class DanceRepairService {
+  private running = false;
+  /** Songs that wait for tomorrow's searches: not asked again before there are some. */
+  private readonly outOfSearches = new Set<string>();
+
+  constructor(
+    private readonly deps: {
+      db: Db;
+      search: SearchService;
+      finds: DanceFindsService;
+      inbox: DanceInboxService;
+      errorLog: ErrorLogService;
+      enabled: () => Promise<boolean>;
+      /** The player surely refused this karaoke video in Korea (not only a guess). */
+      refused: (videoId: string) => boolean;
+      now: () => number;
+    },
+  ) {}
+
+  /** Puts one song right, or finds out that this way does not help. Null when nothing is to be done now. */
+  async step(): Promise<{ songVideoId: string; step: RepairStep; helped: boolean } | null> {
+    if (this.running || !(await this.deps.enabled())) return null;
+    this.running = true;
+    try {
+      return await this.next();
+    } finally {
+      this.running = false;
+    }
+  }
+
+  private async next(): Promise<{ songVideoId: string; step: RepairStep; helped: boolean } | null> {
+    const { db, search } = this.deps;
+    const now = this.deps.now();
+    const plan = await this.plan();
+    for (const { song, step } of plan) {
+      if (!step) continue;
+      const id = song.songVideoId;
+      const spare = await search.spare(SEARCHES[step] * search.searchCost + LOOKUPS, REPAIR_SHARE);
+      if (spare) this.outOfSearches.delete(id);
+      // The reviewed channels' lists cost nothing: these are asked all the same, once.
+      else if (step !== 'swap' || this.outOfSearches.has(id)) continue;
+      let answer: string | boolean | 'busy';
+      try {
+        answer = await this.apply(song, step, spare);
+      } catch (error) {
+        await this.remember(id, step, now, AFTER_ERROR_MS, true);
+        throw error;
+      }
+      if (answer === 'busy') {
+        this.outOfSearches.add(id);
+        continue;
+      }
+      const helped = answer !== false;
+      if (!helped) await this.remember(id, step, now, AGAIN_MS[step], false);
+      const target = typeof answer === 'string' ? answer : id;
+      // Held for want of what is there now: its turn comes again.
+      if (helped) await db.query("UPDATE song_work SET status = 'waiting', reason = '', updated_at = $2 WHERE song_video_id = $1 AND status = 'held' AND reason IN ('no_karaoke', 'no_dance', 'no_solo')", [target, new Date(now).toISOString()]);
+      return { songVideoId: target, step, helped };
+    }
+    const stuck = plan.filter((entry) => entry.step === null).length;
+    if (stuck >= REPEATED_FROM) await this.tell(stuck, now);
+    return null;
+  }
+
+  /** For the live board: what becomes of each song that lacks something. Empty while it is switched off. */
+  async states(): Promise<Record<string, RepairState>> {
+    if (!(await this.deps.enabled())) return {};
+    return Object.fromEntries((await this.plan()).map(({ song, step }) => [song.songVideoId, step ? 'queued' : 'given_up']));
+  }
+
+  /** The songs that lack something, in the order of the work list, with what is to be tried next (null: everything was). */
+  private async plan(): Promise<Array<{ song: FindSong; step: RepairStep | null }>> {
+    const { db, finds } = this.deps;
+    const now = this.deps.now();
+    const at = new Date(now).toISOString();
+    const listed = await finds.list();
+    const work = new Map(
+      (await db.query<{ song_video_id: string; status: string; reason: string; busy: boolean }>("SELECT song_video_id, status, reason, status = 'doing' AND updated_at > $1 AS busy FROM song_work WHERE song_video_id <> '' ORDER BY priority, id", [new Date(now - HANDS_OFF_MS).toISOString()])).map((row, order) => [row.song_video_id, { ...row, order }]),
+    );
+    const tried = new Set((await db.query<{ key: string }>("SELECT song_video_id || ' ' || step AS key FROM dance_repairs WHERE again_at > $1", [at])).map((row) => row.key));
+    const shown = new Set((await db.query<{ id: string }>('SELECT DISTINCT song_video_id AS id FROM learned_song_links WHERE timing_confirmed')).map((row) => row.id));
+    const turn = (song: FindSong) => work.get(song.songVideoId)?.order ?? Number.MAX_SAFE_INTEGER;
+    const plan: Array<{ song: FindSong; step: RepairStep | null }> = [];
+    for (const song of [...listed].sort((a, b) => turn(a) - turn(b))) {
+      const id = song.songVideoId;
+      const need = repairNeed(song);
+      const job = work.get(id);
+      // Put off by the operator, or in the laptop's hands now.
+      if (!need || job?.busy || (job?.status === 'held' && job.reason === 'operator')) continue;
+      if (need !== 'karaoke' && shown.has(id)) continue;
+      // What a person settled is not undone on the word of one visitor or for the channel's name.
+      const settled = shown.has(id) || song.finds.some((find) => find.verdict === 'use' && !find.byProgram);
+      if (need === 'karaoke' && settled && !this.deps.refused(id)) continue;
+      const step = REPAIR_WAYS[need].find((way) => !tried.has(`${id} ${way}`));
+      plan.push({ song, step: step ?? null });
+    }
+    return plan;
+  }
+
+  /** The new karaoke video's id, whether it helped, or `busy` when there was no search left. */
+  private async apply(song: FindSong, step: RepairStep, spare: boolean): Promise<string | boolean | 'busy'> {
+    const { finds, inbox } = this.deps;
+    const id = song.songVideoId;
+    if (step === 'swap') return (await finds.swap(id, undefined, spare)) ?? false;
+    if (step === 'swap_words') {
+      const row = (await this.deps.db.query<{ title: string; channel_title: string }>('SELECT title, channel_title FROM dance_find_songs WHERE song_video_id = $1', [id]))[0];
+      const other = await inbox.playableSongOther(row?.title || song.title, row?.channel_title ?? '');
+      return other === 'busy' ? other : other ? ((await finds.swap(id, other)) ?? false) : false;
+    }
+    const { busy } = step === 'find' ? await finds.find(id) : await finds.findOther(id);
+    const now = (await finds.list()).find((entry) => entry.songVideoId === id);
+    if (now && repairNeed(now) === null) return true;
+    return busy ? 'busy' : false;
+  }
+
+  private async remember(songVideoId: string, step: RepairStep, now: number, forMs: number, failed: boolean): Promise<void> {
+    await this.deps.db.query(
+      `INSERT INTO dance_repairs (song_video_id, step, failed, tried_at, again_at) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (song_video_id, step) DO UPDATE SET failed = EXCLUDED.failed, tried_at = EXCLUDED.tried_at, again_at = EXCLUDED.again_at`,
+      [songVideoId, step, failed, new Date(now).toISOString(), new Date(now + forMs).toISOString()],
+    );
+  }
+
+  /** Many songs nothing helps: perhaps the way itself is wrong, which only a change of the program puts right. */
+  private async tell(songs: number, now: number): Promise<void> {
+    const code = 'DANCE_REPAIR_STUCK';
+    const told = await this.deps.db.query('SELECT 1 FROM error_log WHERE code = $1 AND at > $2 LIMIT 1', [code, new Date(now - DAY_MS).toISOString()]);
+    if (told.length === 0) await this.deps.errorLog.record({ source: 'server', level: 'warn', module: 'M12', code, message: `${songs} dance songs could not be put right by any of the automatic ways`, context: { songs } });
+  }
+
+  startMaintenance(onError?: (error: unknown) => void): () => void {
+    const timer = setInterval(() => {
+      this.step().catch((error: unknown) => {
+        onError?.(error);
+        void this.deps.errorLog.record({ source: 'server', level: 'warn', module: 'M12', code: 'DANCE_REPAIR_FAILED', message: error instanceof Error ? error.message : String(error) });
+      });
+    }, EVERY_MS);
+    timer.unref();
+    return () => clearInterval(timer);
+  }
+}

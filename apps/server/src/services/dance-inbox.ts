@@ -331,18 +331,29 @@ export class DanceInboxService {
    * D-143 — a karaoke video of the same song that plays here, for one that does not: from the
    * reviewed channels' lists, else one song search. `busy`: it could not be searched for now.
    */
-  async playableSong(title: string, channelTitle: string): Promise<string | 'busy' | null> {
+  async playableSong(title: string, channelTitle: string, search = true): Promise<string | 'busy' | null> {
     const info = parseSongInfo(title, channelTitle);
     const name = [info.artist, info.songTitle].filter(Boolean).join(' - ');
     if (!info.songTitle) return null;
-    return this.songOf(name);
+    return this.songOf(name, search ? 1 : 0);
+  }
+
+  /** D-168 — the same, searched for in other words than songOf does; `busy`: not now. */
+  async playableSongOther(title: string, channelTitle: string): Promise<string | 'busy' | null> {
+    const info = parseSongInfo(title, channelTitle);
+    const name = [info.artist, info.songTitle].filter(Boolean).join(' - ');
+    const aliases = await this.aliases();
+    const words = danceTitleWords(name, aliases).slice(0, 6).join(' ').slice(0, 100);
+    if (!info.songTitle || !words) return null;
+    const results = await this.search.karaokeForSong(words, 'karaoke 반주 MR');
+    return results ? surestSong(this.rankSongs(name, aliases, results, 3).matches) : 'busy';
   }
 
   /** D-144 — the karaoke video of the song a title or a name ("singer - song") tells; `busy`: it could not be searched for now. */
-  async songOf(name: string): Promise<string | 'busy' | null> {
+  async songOf(name: string, searches = 1): Promise<string | 'busy' | null> {
     const aliases = await this.aliases();
     if (danceTitleWords(name, aliases).length === 0) return null;
-    const answer = await this.matchSong(name, aliases, { searches: 1 });
+    const answer = await this.matchSong(name, aliases, { searches });
     return answer.song ?? (answer.searched ? null : 'busy');
   }
 
