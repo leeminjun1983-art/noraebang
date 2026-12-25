@@ -1054,6 +1054,47 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     }
   });
 
+  test('a finished dance is watched with its song in its own row, without anything to decide (D-171) [F-M12-66]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    for (const n of [1, 2]) {
+      await admin.put(`/dance/learned/WATCHdance${n}`, { document: learnedDocument(`WATCHdance${n}`, { seconds: 8 }), title: `Dance ${n}` });
+      await publishLearned(admin, `WATCHdance${n}`, `WATCHsongs${n}`);
+    }
+    await presetFakeYouTube(page, { defaultDuration: 200 });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openAdmin(page, adminSession);
+    await page.getByTestId('admin-nav-dance-songs').click();
+    const row = (n: number) => page.getByTestId('songs-row').filter({ hasText: `WATCHsongs${n}` });
+    await expect(row(1).getByTestId('songs-watch')).toHaveText('▶ 춤 확인');
+    await row(1).getByTestId('songs-watch').click();
+    const player = page.getByTestId('motion-player');
+    await expect(player).toHaveAttribute('data-dance', 'WATCHdance1');
+    await expect(player).toHaveAttribute('data-song', 'WATCHsongs1');
+    // It starts by itself, the dance after the song.
+    await expect(player).toHaveAttribute('data-playing', 'true');
+    await expect(player.locator('[data-video-id="WATCHdance1"][data-state="1"]')).toHaveCount(1);
+    for (const id of ['song', 'dance', 'motion', 'character']) await expect(player.getByTestId(`panel-${id}`)).toBeVisible();
+    await expect(player.getByRole('group', { name: '문제 고르기' })).toHaveCount(0);
+    await expect(player.getByTestId('motion-timeline')).toHaveCount(0);
+    await expect(player.getByTestId('motion-play')).toHaveText('❚❚ 멈춤');
+    for (const [name, width, height] of [['phone', 360, 740], ['laptop', 1366, 768], ['pc', 1440, 900]] as const) {
+      await page.setViewportSize({ width, height });
+      await player.scrollIntoViewIfNeeded();
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+      await page.screenshot({ path: `test-results/d171-${name}.png` });
+    }
+    await player.getByTestId('motion-play').click();
+    await expect(player).toHaveAttribute('data-playing', 'false');
+    // Another song: only one plays.
+    await row(2).getByTestId('songs-watch').click();
+    await expect(player).toHaveCount(1);
+    await expect(player).toHaveAttribute('data-dance', 'WATCHdance2');
+    await row(2).getByTestId('songs-watch').click();
+    await expect(player).toHaveCount(0);
+    expect(pageErrors).toEqual([]);
+  });
+
   test('finished songs are found, put into groups and told apart by what can get better; the same song from another channel is put together with it [F-M12-56][F-M12-57]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));

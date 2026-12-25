@@ -1017,6 +1017,35 @@ describe('M12 the same song learned from more dance videos (D-116)', () => {
     expect((await tag(['neoncomet|starlitsteps'], false)).json()).toMatchObject({ songs: [{ tags: [] }] });
   });
 
+  it('[F-M12-66] title and singer are told apart whichever a channel puts first, and a finished song of a channel that is not registered is on the visitors\' list', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    const finish = async (dance: string, song: string, title: string) => {
+      await admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}`, payload: { document: doc(dance, (t) => poseAt(t), 10), songVideoIds: [song] } });
+      expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}/songs/${song}`, payload: { timingConfirmed: true } })).statusCode).toBe(200);
+      await s.db.query("INSERT INTO dance_find_songs (song_video_id, title, channel_id, channel_title, duration_sec, read_at) VALUES ($1, $2, 'UCother', 'Some Channel', 180, now()) ON CONFLICT (song_video_id) DO UPDATE SET title = EXCLUDED.title, channel_title = EXCLUDED.channel_title", [song, title]);
+    };
+    const named = async () => ((await admin({ method: 'GET', url: '/api/admin/dance/songs' })).json() as { songs: Array<{ title: string; artist: string }> }).songs.map((song) => [song.title, song.artist]);
+    const visitors = async () => ((await s.app.inject({ method: 'GET', url: '/api/dance/songs' })).json() as { songs: Array<{ videoId: string; songTitle: string; artist: string }> }).songs.map((song) => [song.videoId, song.songTitle, song.artist]);
+
+    // Korean, and nothing in it says karaoke: the song comes first.
+    await finish('NAMEdance01', 'NAMEsong001', '퇴사할게여 - 소연(SOYEON)(Narr.기안84)');
+    expect(await named()).toEqual([['퇴사할게여', '소연(SOYEON)(Narr.기안84)']]);
+    expect(await visitors()).toEqual([['NAMEsong001', '퇴사할게여', '소연(SOYEON)(Narr.기안84)']]);
+
+    // A karaoke channel that puts the singer first: the catalogue's other songs of the singer tell.
+    await finish('NAMEdance02', 'NAMEsong002', '제니(JENNIE) - 만트라 [노래방]');
+    expect((await named())[1]).toEqual(['제니(JENNIE)', '만트라']);
+    await s.db.query("INSERT INTO review_videos (video_id, channel_id, title, song_key, version, added_at, checked_at) VALUES ('NAMElisted1', 'UCky', '솔로 - 제니(JENNIE)', 'UCky|솔로|제니jennie', 'standard', now(), now())");
+    expect((await named())[1]).toEqual(['만트라', '제니(JENNIE)']);
+    expect(await visitors()).toContainEqual(['NAMEsong002', '만트라', '제니(JENNIE)']);
+
+    // Switched off for the coach, or not confirmed any more: not on the visitors' list.
+    await s.db.query("INSERT INTO dance_blocked_videos (video_id) VALUES ('NAMEsong002')");
+    await admin({ method: 'PUT', url: '/api/admin/dance/learned/NAMEdance01/songs/NAMEsong001', payload: { timingConfirmed: false } });
+    expect(await visitors()).toEqual([]);
+  });
+
   it('[F-M12-54] a person says the video is mirrored: what was read is turned round once, and it is read so from then on', async () => {
     const s = await start();
     const admin = await s.admin();

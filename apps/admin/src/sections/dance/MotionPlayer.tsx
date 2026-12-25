@@ -51,11 +51,12 @@ export function MotionPlayer({ songVideoId, danceVideoId, offsetSec, sections, d
   hear?: boolean;
   /** A video that does not play inside this site. */
   onRefused: (which: 'song' | 'dance', code: string) => void;
-  /** `at`: the second of the dance video on screen. */
-  onFix: (problem: DanceProblem, fix: Fix, link: string, at: number) => void;
+  /** `at`: the second of the dance video on screen. Left out: a finished dance is only watched (D-171), and starts by itself. */
+  onFix?: (problem: DanceProblem, fix: Fix, link: string, at: number) => void;
 }) {
   const tx = useTx();
   const { lang } = useAdminLang();
+  const watch = onFix === undefined;
   const songBox = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const figure = useRef<HTMLCanvasElement>(null);
@@ -76,7 +77,7 @@ export function MotionPlayer({ songVideoId, danceVideoId, offsetSec, sections, d
         container,
         locale: lang,
         muted: which === 'dance' && songVideoId !== '',
-        autoplay: false,
+        autoplay: watch,
         onError: (error, videoId) => {
           if (videoId && isVideoRefused(error.code)) live.current.onRefused(which, error.code);
         },
@@ -94,7 +95,7 @@ export function MotionPlayer({ songVideoId, danceVideoId, offsetSec, sections, d
       own.destroy();
       first?.destroy();
     };
-  }, [lang, songVideoId, danceVideoId]);
+  }, [lang, songVideoId, danceVideoId, watch]);
   useEffect(() => {
     if (hear && songVideoId !== '') player.current?.setSound?.(both);
   }, [hear, both, lang, songVideoId, danceVideoId]);
@@ -182,10 +183,10 @@ export function MotionPlayer({ songVideoId, danceVideoId, offsetSec, sections, d
     const limbs = stretch.limbs.map((limb) => tx(...LIMBS[limb])).join('·');
     return `${stretch.reasons.map((reason) => tx(...REASONS[reason])).join(', ')}${limbs ? ` (${limbs})` : ''}`;
   };
-  const panel = { found, tries, shown, onFix: (problem: DanceProblem, fix: Fix, link: string) => onFix(problem, fix, link, player.current?.getCurrentTime() ?? 0) };
+  const panel = { found, tries, shown, onFix: onFix ? (problem: DanceProblem, fix: Fix, link: string) => onFix(problem, fix, link, player.current?.getCurrentTime() ?? 0) : undefined };
   const video = 'h-[200px] w-full overflow-hidden rounded-skin-sm bg-black';
-  const picture = 'h-[clamp(5.75rem,calc(100vh-44.5rem),15rem)] w-full overflow-hidden rounded-skin-sm border border-line bg-surface object-contain';
-  const unread = dance ? undefined : tx('스캔 전', 'Not scanned');
+  const picture = cn(watch ? 'h-[200px]' : 'h-[clamp(5.75rem,calc(100vh-44.5rem),15rem)]', 'w-full overflow-hidden rounded-skin-sm border border-line bg-surface object-contain');
+  const unread = dance ? undefined : watch ? tx('불러오는 중…', 'Loading…') : tx('스캔 전', 'Not scanned');
   return (
     <div className="flex flex-col gap-2" data-testid="motion-player" data-dance={danceVideoId} data-song={songVideoId} data-playing={now.playing}>
       <div className="flex items-center gap-2">
@@ -198,7 +199,7 @@ export function MotionPlayer({ songVideoId, danceVideoId, offsetSec, sections, d
           </Button>
         ) : null}
         {/* Five seconds each: the coloured ones are to be looked at. */}
-        <div className="flex h-11 min-w-0 flex-1 gap-px" role="group" aria-label={tx('구간별 상태 (누르면 그곳부터 재생)', 'Stretches (press to play from there)')} data-testid="motion-timeline" data-count={stretches.length} data-doubtful={doubtful.length}>
+        {watch ? null : <div className="flex h-11 min-w-0 flex-1 gap-px" role="group" aria-label={tx('구간별 상태 (누르면 그곳부터 재생)', 'Stretches (press to play from there)')} data-testid="motion-timeline" data-count={stretches.length} data-doubtful={doubtful.length}>
           {stretches.map((stretch) => (
             <button
               key={stretch.fromSec}
@@ -211,7 +212,7 @@ export function MotionPlayer({ songVideoId, danceVideoId, offsetSec, sections, d
               data-reasons={stretch.reasons.join(' ')}
             />
           ))}
-        </div>
+        </div>}
       </div>
       <div className="grid gap-2 md:grid-cols-2">
         <ProblemPanel id="song" {...panel} locked={locked || songVideoId === ''} note={songVideoId ? undefined : tx('노래 연결 필요', 'Song needed')} bottom={now.songTrouble ? (
@@ -248,7 +249,7 @@ export function MotionPlayer({ songVideoId, danceVideoId, offsetSec, sections, d
           <CharacterView pose={readPose} label={tx('손님이 보는 캐릭터', 'The character visitors see')} className={cn(picture, 'text-fg')} />
         </ProblemPanel>
       </div>
-      {dance ? (
+      {dance && !watch ? (
         doubtful.length === 0 ? (
           <p className="text-sm text-success" data-testid="motion-clean">{tx('의심되는 구간이 없습니다. 그래도 한 번 재생해 보고 동작이 맞는지 봐 주세요.', 'No doubtful stretch. Play it once all the same, to see that the moves are right.')}</p>
         ) : (

@@ -1,7 +1,8 @@
 import { PUBLISH_SCORE, compareLearned, decodeLearned, encodeLearned, learnedCoverage, learnedScore, LEARNED_LIMITS, mergeLearned, mirrorLearned, readLearnedQuality, voteLearned, type LearnedComparison, type LearnedDance, type LearnedQuality, type StoredLearnedDance } from '@gk/dance-coach';
-import { danceTitleWords, parseSongInfo, scoreSongMatch, toVideo, type NameAliases, type RawVideo } from '@gk/search';
+import { danceTitleWords, parseSongInfo, scoreSongMatch, songKey, toVideo, type NameAliases, type RawVideo } from '@gk/search';
 import { AppError, isVideoId, type Video } from '@gk/shared-types';
 import type { Db } from '../db';
+import { karaokeNames } from './song-names';
 
 /** D-105 — why the visitors' list shows a learned song's ordinary backing track or not. */
 export type ListingReason =
@@ -326,6 +327,26 @@ export class LearnedLibrary {
       songs.add(song);
       const raw: RawVideo = { videoId: row.video_id, title: row.title, channelId: row.channel_id, channelTitle: row.channel_title ?? '', durationSec: row.duration_sec, embeddable: true, blockedIn: null, allowedIn: null, viewCount: null, live: false };
       out.push(toVideo(raw, undefined, { trustedChannels: [] }));
+      if (out.length >= limit) return out;
+    }
+    // D-171: finished with a karaoke video of a channel that is not registered: visitors can dance it all the same.
+    const others = await this.db.query<{ video_id: string; title: string; channel_id: string; channel_title: string; duration_sec: number | null }>(
+      `SELECT f.song_video_id AS video_id, f.title, f.channel_id, f.channel_title, f.duration_sec
+         FROM dance_find_songs f
+         JOIN (SELECT k.video_id, max(l.learned_at) AS learned_at FROM ${PUBLISHED_LINKS} k JOIN learned_choreography l ON l.dance_video_id = k.dance_video_id GROUP BY 1) p ON p.video_id = f.song_video_id
+        WHERE f.title <> ''
+          AND NOT EXISTS (SELECT 1 FROM review_videos r WHERE r.video_id = f.song_video_id)
+          AND NOT EXISTS (SELECT 1 FROM dance_blocked_videos b WHERE b.video_id = f.song_video_id)
+        ORDER BY p.learned_at DESC, f.song_video_id`,
+    );
+    const names = await karaokeNames(this.db, others.map((row) => ({ title: row.title, channelTitle: row.channel_title, songKey: null })));
+    for (const [index, row] of others.entries()) {
+      const name = names[index]!;
+      const song = songKey({ channelId: '-', ...name }).slice(2) || `video:${row.video_id}`;
+      if (songs.has(song)) continue;
+      songs.add(song);
+      const raw: RawVideo = { videoId: row.video_id, title: row.title, channelId: row.channel_id, channelTitle: row.channel_title, durationSec: row.duration_sec, embeddable: true, blockedIn: null, allowedIn: null, viewCount: null, live: false };
+      out.push({ ...toVideo(raw, undefined, { trustedChannels: [] }), kind: 'karaoke', ...name });
       if (out.length >= limit) break;
     }
     return out;

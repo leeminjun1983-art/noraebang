@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import type { LearnedDance } from '@gk/dance-coach';
 import { isAppError } from '@gk/shared-types';
 import { Badge, Button, Notice, Spinner, cn } from '@gk/ui';
 import { ConfirmButton } from '@/components/fields';
 import { adminApi } from '@/lib/api';
 import { hashTo } from '@/lib/focus';
+import { fetchLearned } from '@/lib/learn/fetch';
 import type { FindSong } from '@/lib/learn/finds';
 import { motionItems } from '@/lib/learn/motion';
 import type { ProblemBoard } from '@/lib/learn/problems';
@@ -13,6 +15,7 @@ import { ENOUGH_VIDEOS, allTags, filterRows, songRows, type DoneSongs, type Song
 import type { LearnAttempt, LearnedSummary, SongLinkView } from '@/lib/learn/types';
 import { useTx, type Tx } from '@/lib/tx';
 import { AgainSongs } from './dance/AgainSongs';
+import { MotionPlayer } from './dance/MotionPlayer';
 import { PROBLEM_NAMES } from './dance/ProblemPanel';
 
 interface Data {
@@ -33,7 +36,7 @@ const TAG_MAX = 30;
 const EVERY = '*';
 const NONE = '-';
 
-const COLUMNS = 'lg:grid lg:grid-cols-[minmax(0,2.4fr)_minmax(0,1.3fr)_5rem_minmax(0,1.6fr)_minmax(0,1.3fr)_11rem] lg:items-center lg:gap-4';
+const COLUMNS = 'lg:grid lg:grid-cols-[minmax(0,2.4fr)_minmax(0,1.3fr)_5rem_minmax(0,1.6fr)_minmax(0,1fr)_19rem] lg:items-center lg:gap-4';
 const FIELD = 'gk-focusable min-h-11 rounded-skin-md border border-line bg-surface-alt px-3 text-fg placeholder:text-muted';
 
 const stateText = (tx: Tx, row: SongRow): string => {
@@ -50,6 +53,35 @@ const actionText = (tx: Tx, row: SongRow): string => {
   return tx('열기', 'Open');
 };
 
+/** D-171 — the finished dance with its song, as visitors get it: played in its row, nothing to be decided. */
+function Watch({ row }: { row: SongRow }) {
+  const tx = useTx();
+  const { song, find } = row.item;
+  const [dance, setDance] = useState<LearnedDance | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetchLearned(find.danceVideoId).then(
+      (own) => {
+        if (!live) return;
+        setDance(own);
+        setFailed(own === null);
+      },
+      () => live && setFailed(true),
+    );
+    return () => {
+      live = false;
+    };
+  }, [find.danceVideoId]);
+  return (
+    <div ref={showWhole} className="flex scroll-my-4 flex-col gap-2 px-2 pb-4" data-testid="songs-watching">
+      {failed ? <Notice tone="danger">{tx('저장된 동작을 불러오지 못했습니다. 닫았다가 다시 눌러 주세요.', 'The stored moves could not be loaded. Close it and press again.')}</Notice> : null}
+      <MotionPlayer songVideoId={song.songVideoId} danceVideoId={find.danceVideoId} offsetSec={find.offsetSec} sections={find.sections} dance={dance} mirrored={find.mirrored} stretches={[]} found={[]} tries={() => 0} shown locked={false} onRefused={() => undefined} />
+    </div>
+  );
+}
+const showWhole = (element: HTMLElement | null) => element?.scrollIntoView({ block: 'nearest' });
+
 /**
  * D-158 — 완성된 댄스곡: the songs visitors can dance, one line a song. Those whose moves can get
  * better are told apart and opened in 댄스모션검수; the operator puts songs into groups of their own;
@@ -63,6 +95,8 @@ export function DanceSongsSection() {
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState<SongFilter>({ text: '', show: 'all', tag: '' });
+  /** D-171: the song whose dance is watched in its row. */
+  const [watched, setWatched] = useState<string | null>(null);
   const [grouping, setGrouping] = useState<Grouping | null>(null);
   const fail = (error: unknown) => setFailed(isAppError(error) ? error.message : String(error));
 
@@ -117,6 +151,7 @@ export function DanceSongsSection() {
     });
   const startGroup = (was: string) => {
     setGrouping({ was, name: was, keys: new Set(was ? holding(was) : []) });
+    setWatched(null);
     // Every song can be ticked.
     setFilter({ text: '', show: 'all', tag: '' });
   };
@@ -233,27 +268,33 @@ export function DanceSongsSection() {
           {listed.length === 0 ? <p className="py-8 text-center text-muted">{tx('맞는 노래가 없습니다.', 'No song matches.')}</p> : null}
           <ul className="divide-y divide-line">
             {listed.map((row) => (
-              <li key={row.song.key} className={cn('flex flex-col gap-1.5 px-2 py-3', COLUMNS)} data-testid="songs-row" data-key={row.song.key} data-upgrade={row.upgrade}>
-                <div className="flex min-w-0 items-center gap-3">
-                  {grouping ? <input type="checkbox" checked={grouping.keys.has(row.song.key)} onChange={() => tick(row.song.key)} aria-label={tx(`${row.song.title} 고르기`, `Tick ${row.song.title}`)} className="gk-focusable size-6 shrink-0 accent-primary" data-testid="songs-tick" /> : null}
-                  <div className="min-w-0" translate="no">
-                    <p className="font-semibold break-words">{row.song.title}</p>
-                    {row.song.artist ? <p className="text-sm text-muted">{row.song.artist}</p> : null}
+              <li key={row.song.key} data-testid="songs-row" data-key={row.song.key} data-upgrade={row.upgrade}>
+                <div className={cn('flex flex-col gap-1.5 px-2 py-3', COLUMNS)}>
+                  <div className="flex min-w-0 items-center gap-3">
+                    {grouping ? <input type="checkbox" checked={grouping.keys.has(row.song.key)} onChange={() => tick(row.song.key)} aria-label={tx(`${row.song.title} 고르기`, `Tick ${row.song.title}`)} className="gk-focusable size-6 shrink-0 accent-primary" data-testid="songs-tick" /> : null}
+                    <div className="min-w-0" translate="no">
+                      <p className="font-semibold break-words">{row.song.title}</p>
+                      {row.song.artist ? <p className="text-sm text-muted">{row.song.artist}</p> : null}
+                    </div>
+                  </div>
+                  <p className="text-sm">{row.videos > 1 ? tx(`${row.videos}개 중 ${row.alike}개 같은 춤`, `${row.alike} of ${row.videos} the same`) : tx('영상 1개', '1 video')}</p>
+                  <p className="text-sm">
+                    <b>{row.item.score === null ? '-' : tx(`${row.item.score}점`, String(row.item.score))}</b> <span className="text-xs text-muted lg:block">{tx(`스캔 ${row.scans}번`, `scanned ×${row.scans}`)}</span>
+                  </p>
+                  <div>
+                    <Badge tone={row.upgrade === 'none' ? 'success' : 'warning'}>{stateText(tx, row)}</Badge>
+                  </div>
+                  <p className="text-sm break-words text-muted">{row.song.tags.join(' · ') || tx('분류 없음', 'No group')}</p>
+                  <div className="flex flex-wrap gap-2 lg:justify-end">
+                    <Button size="sm" variant={watched === row.song.key ? 'secondary' : 'primary'} aria-expanded={watched === row.song.key} disabled={grouping !== null} onClick={() => setWatched(watched === row.song.key ? null : row.song.key)} data-testid="songs-watch">
+                      {watched === row.song.key ? tx('닫기', 'Close') : tx('▶ 춤 확인', '▶ Watch')}
+                    </Button>
+                    <Button size="sm" variant={row.upgrade === 'none' ? 'ghost' : 'secondary'} disabled={grouping !== null} onClick={() => (window.location.hash = hashTo('dance', row.item.song.songVideoId, row.item.find.danceVideoId))} data-testid="songs-open">
+                      {actionText(tx, row)}
+                    </Button>
                   </div>
                 </div>
-                <p className="text-sm">{row.videos > 1 ? tx(`${row.videos}개 중 ${row.alike}개 같은 춤`, `${row.alike} of ${row.videos} the same`) : tx('영상 1개', '1 video')}</p>
-                <p className="text-sm">
-                  <b>{row.item.score === null ? '-' : tx(`${row.item.score}점`, String(row.item.score))}</b> <span className="text-xs text-muted lg:block">{tx(`스캔 ${row.scans}번`, `scanned ×${row.scans}`)}</span>
-                </p>
-                <div>
-                  <Badge tone={row.upgrade === 'none' ? 'success' : 'warning'}>{stateText(tx, row)}</Badge>
-                </div>
-                <p className="text-sm break-words text-muted">{row.song.tags.join(' · ') || tx('분류 없음', 'No group')}</p>
-                <div className="lg:text-end">
-                  <Button size="sm" variant={row.upgrade === 'none' ? 'ghost' : 'secondary'} disabled={grouping !== null} onClick={() => (window.location.hash = hashTo('dance', row.item.song.songVideoId, row.item.find.danceVideoId))} data-testid="songs-open">
-                    {actionText(tx, row)}
-                  </Button>
-                </div>
+                {watched === row.song.key ? <Watch key={row.item.key} row={row} /> : null}
               </li>
             ))}
           </ul>
