@@ -1,7 +1,7 @@
 import { guessToScan, isUnfit, nextToLook, nextToTime, type FindSong } from './learn/finds';
 import { motionItems, motionNext, type MotionItem } from './learn/motion';
 import type { WorkItem } from './learn/work';
-import { unsure, type MapSources, type MapTone } from './map';
+import { unsure, type MapSources, type MapTone, type RepairState } from './map';
 
 /**
  * D-164 — the site map drawn as a factory: every dance song is at one step of the line, or through
@@ -18,9 +18,10 @@ export type Hold = 'stuck' | 'you' | 'waiting';
 export const HOLDS: readonly Hold[] = ['stuck', 'you', 'waiting'];
 
 /** What a machine that stands still waits for. */
-type Why = 'changing' | 'finding' | 'no_karaoke' | 'unplayable' | 'unlisted' | 'start' | 'off' | 'not_found' | 'hear' | 'failed' | 'rescan' | 'scan' | 'no_solo' | 'finish' | 'several';
+type Why = 'searches' | 'changing' | 'finding' | 'no_karaoke' | 'unplayable' | 'unlisted' | 'start' | 'off' | 'not_found' | 'hear' | 'failed' | 'rescan' | 'scan' | 'no_solo' | 'finish' | 'several';
 /** On the sign of the machine, in two lines. */
 const WHY: Record<Why, (n: number) => Sign> = {
+  searches: (n) => [[`${n}곡 오후 5시 뒤`, '이어서 함'], [`${n} songs wait`, 'for searches']],
   changing: (n) => [[`${n}곡 서버가`, '영상 바꿀 차례'], [`${n} songs: to be`, 'changed by itself']],
   finding: (n) => [[`${n}곡 서버가`, '안무 찾을 차례'], [`${n} songs: to be`, 'searched by itself']],
   no_karaoke: (n) => [[`${n}곡 재생되는`, '영상 못 찾음'], [`${n} songs: none`, 'that plays']],
@@ -79,9 +80,11 @@ export const EMPTY_STATIONS: readonly Station[] = STEPS.map((id) => ({ id, title
 type Place = { at: StepId; hold: Hold; text: Text; why: Why; item?: MotionItem } | null;
 
 /** Where the song is; null: visitors have it. */
-function placeOf(song: FindSong, items: readonly MotionItem[], work: WorkItem | undefined, listed: boolean, repair: 'queued' | 'given_up' | undefined): Place {
+function placeOf(song: FindSong, items: readonly MotionItem[], work: WorkItem | undefined, listed: boolean, repair: RepairState | undefined): Place {
+  // D-170: the day's searches come back at midnight Pacific time: 17:00 in Korea, 16:00 in summer.
+  if (repair === 'no_searches') return { at: song.playable ? (song.finds.some((find) => find.kind === 'dance' && find.verdict !== 'drop' && !isUnfit(find)) ? 'scan' : 'dance') : 'karaoke', hold: 'waiting', text: song.playable ? ['오후 5시 뒤에 이어서 찾음', 'searched on once there are searches'] : ['재생 안 돼 바꿀 차례 (오후 5시 뒤)', 'does not play: changed once there are searches'], why: 'searches' };
   // D-168: what the server puts right by itself waits for its turn; what it could not is for the operator.
-  if (!song.playable && repair === 'queued') return { at: 'karaoke', hold: 'waiting', text: ['자동으로 바꿀 차례', 'to be changed by itself'], why: 'changing' };
+  if (!song.playable && repair === 'queued') return { at: 'karaoke', hold: 'waiting', text: ['재생 안 돼 바꿀 차례', 'does not play: to be changed'], why: 'changing' };
   if (!song.playable && repair === 'given_up') return { at: 'karaoke', hold: 'you', text: ['재생되는 영상 못 찾음, 링크 필요', 'none that plays was found: paste a link'], why: 'no_karaoke' };
   if (!song.playable) return { at: 'karaoke', hold: 'stuck', text: ['재생 안 됨', 'does not play'], why: 'unplayable' };
   if (items.some((item) => item.state === 'shown')) return null;

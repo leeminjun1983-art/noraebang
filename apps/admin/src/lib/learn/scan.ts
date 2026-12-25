@@ -1,5 +1,5 @@
 import { PUBLISH_SCORE, encodeLearned, learnedOutdated, reviewDance, type FeetSeen, type FollowTrack, type Pose } from '@gk/dance-coach';
-import { adminApi } from '../api';
+import { adminApi, patientApi } from '../api';
 import { outcomeCoverage, outcomeScore, reviewReason } from './choose';
 import { isMirroredVideo } from './mirrored';
 import { MOTION_MIN_COVERAGE, motionDone, type MotionItem } from './motion';
@@ -17,6 +17,8 @@ export interface ScanHooks {
   pose: (pose: Pose | null, feet?: FeetSeen | null) => void;
   /** Read once more, slower. */
   again: (rate: number, pass: number) => void;
+  /** D-170: the server cannot be reached; what was read is kept and sent again. */
+  away?: (waiting: boolean) => void;
 }
 
 /** Reads the moves of one dance video and stores what came out; for 댄스모션검수 and for the work on one song (D-165). */
@@ -30,7 +32,7 @@ export async function scanItem(session: LearnSession, target: MotionItem, option
   if (!read || outcomeCoverage(outcome) < MOTION_MIN_COVERAGE) {
     const reason: AttemptReason = read ? 'low_coverage' : reviewReason(outcome);
     // Read before: what was stored stays, and so does its state.
-    if (!target.learned) await adminApi(`/dance/learn-attempts/${find.danceVideoId}`, { method: 'PUT', body: { songVideoId: song.songVideoId, title: find.title, status: 'review', reason, coverage: outcomeCoverage(outcome), checks: session.lastChecks ?? undefined } });
+    if (!target.learned) await patientApi(`/dance/learn-attempts/${find.danceVideoId}`, { method: 'PUT', body: { songVideoId: song.songVideoId, title: find.title, status: 'review', reason, coverage: outcomeCoverage(outcome), checks: session.lastChecks ?? undefined } }, hooks.isOn, hooks.away);
     return { kind: 'failed', reason };
   }
   const score = outcomeScore(outcome) ?? 0;
@@ -38,7 +40,7 @@ export async function scanItem(session: LearnSession, target: MotionItem, option
   // D-160: so they do to those of the person the operator pressed.
   const needed = target.score !== null && (pick || learnedOutdated(target.learned?.quality)) ? Math.min(target.score, PUBLISH_SCORE) : target.score;
   if (needed !== null && score < needed) return { kind: 'worse', score, before: target.score ?? needed };
-  const saved = await adminApi<LearnedSummary & { upgrade?: LearnedUpgradeView }>(`/dance/learned/${find.danceVideoId}`, { method: 'PUT', body: { document: encodeLearned(read), title: find.title, songVideoIds: song.songVideoId ? [song.songVideoId] : [] } });
+  const saved = await patientApi<LearnedSummary & { upgrade?: LearnedUpgradeView }>(`/dance/learned/${find.danceVideoId}`, { method: 'PUT', body: { document: encodeLearned(read), title: find.title, songVideoIds: song.songVideoId ? [song.songVideoId] : [] } }, hooks.isOn, hooks.away);
   if (saved.upgrade?.status === 'merged') return { kind: 'merged' };
   // D-157: looked through at once, also when nobody opens it.
   if (!motionDone(target)) {

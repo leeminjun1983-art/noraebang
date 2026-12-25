@@ -59,3 +59,29 @@ export async function adminApi<T>(path: string, options: AdminApiOptions = {}): 
   }
   return payload as T;
 }
+
+/** The server restarts (a new version, a free server waking up) or the connection drops: over in a minute or two. */
+const AWAY: readonly number[] = [0, 429, 502, 503, 504];
+const WAITS_SEC: readonly number[] = [2, 5, 10, 20, 30, 60, 60, 60, 60];
+
+/**
+ * D-170 — for work that runs by itself for hours: a call the server could not be reached for is made
+ * again, for about five minutes, while `goOn` says so. Only for calls that may be made twice.
+ */
+export async function patientApi<T>(path: string, options: AdminApiOptions, goOn: () => boolean, away: (waiting: boolean) => void = () => undefined): Promise<T> {
+  for (let tries = 0; ; tries += 1) {
+    try {
+      const answer = await adminApi<T>(path, options);
+      if (tries > 0) away(false);
+      return answer;
+    } catch (error) {
+      const wait = WAITS_SEC[tries];
+      if (!(error instanceof AppError) || !AWAY.includes(error.status) || wait === undefined || !goOn()) {
+        if (tries > 0) away(false);
+        throw error;
+      }
+      away(true);
+      for (let sec = 0; sec < wait && goOn(); sec += 1) await new Promise((next) => setTimeout(next, 1000));
+    }
+  }
+}

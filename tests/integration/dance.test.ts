@@ -1017,7 +1017,7 @@ describe('M12 the same song learned from more dance videos (D-116)', () => {
     expect((await tag(['neoncomet|starlitsteps'], false)).json()).toMatchObject({ songs: [{ tags: [] }] });
   });
 
-  it('[F-M12-65] title and singer are told apart whichever a channel puts first, and a finished song of a channel that is not registered is on the visitors\' list', async () => {
+  it('[F-M12-66] title and singer are told apart whichever a channel puts first, and a finished song of a channel that is not registered is on the visitors\' list', async () => {
     const s = await start();
     const admin = await s.admin();
     const finish = async (dance: string, song: string, title: string) => {
@@ -1651,6 +1651,23 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       for (let step = await s.ctx.danceRepair.step(); step; step = await s.ctx.danceRepair.step()) steps.push(step);
       expect(steps).toContainEqual({ songVideoId: 'fxdancekar1', step: 'swap', helped: true });
       expect(await ids(s)).toEqual(['fxdancekar1', 'standard001']);
+    });
+
+    it('[F-M12-63] karaoke videos are changed before dances are looked for, after what the operator put in; without searches it says so (D-170)', async () => {
+      const s = await start();
+      const at = "now() - interval '1 hour'";
+      // Lacks a dance and was on hold before the others came; one more of these waits because the operator put it in.
+      await listed(s, 'nodance0001', '[금영] Quiet Harbor - Paper Lantern', { channel: 'KY', at });
+      await listed(s, 'nodance0002', '[금영] Paper Lantern - Quiet Harbor', { channel: 'KY', at });
+      await listed(s, 'tjkaraoke01', STARLIT, { at });
+      await s.db.query("INSERT INTO song_work (song_video_id, status, reason, priority, searched_at, added_at, updated_at) VALUES ('nodance0001', 'held', 'no_dance', 2, now(), now(), now()), ('nodance0002', 'waiting', '', 1, NULL, now(), now())");
+      const songs = new Set<string>();
+      for (let step = await s.ctx.danceRepair.step(); step; step = await s.ctx.danceRepair.step()) songs.add(step.songVideoId);
+      expect([...songs].slice(0, 3)).toEqual(['nodance0002', 'fxdancekar1', 'nodance0001']);
+      await s.db.query('DELETE FROM dance_repairs');
+      const rules = await s.ctx.settings.get('search.rules');
+      expect((await setSetting(s, 'search.rules', { ...rules, dailyUnitBudget: 100 })).statusCode).toBe(200);
+      expect((await s.ctx.danceRepair.states()).nodance0001).toBe('no_searches');
     });
 
     it('[F-M12-63] many songs nothing helps are told in the error log, once a day', async () => {

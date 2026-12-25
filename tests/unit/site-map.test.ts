@@ -181,6 +181,9 @@ describe('stuck songs that are put right by themselves (D-168) [F-M12-63]', () =
     const [karaoke, dance] = factoryLine(sources)!.stations;
     expect(karaoke!.held.map((held) => [held.id, held.hold, held.why])).toEqual([['a3', 'stuck', 'unplayable'], ['a2', 'you', 'no_karaoke'], ['a1', 'waiting', 'changing']]);
     expect(dance!.held.map((held) => [held.id, held.hold, held.why])).toEqual([['b2', 'you', 'not_found'], ['b1', 'waiting', 'finding']]);
+    // D-170: the day's searches are used up: nobody is needed, and it says when it goes on.
+    const later = factoryLine({ ...sources, repairs: { a1: 'no_searches', b1: 'no_searches' }, finds: [song('a1', [], { playable: false }), song('b1', [])] })!.stations;
+    expect(later.slice(0, 2).map((station) => [station.held[0]!.hold, station.sign![0].join(' ')])).toEqual([['waiting', '1곡 오후 5시 뒤 이어서 함'], ['waiting', '1곡 오후 5시 뒤 이어서 함']]);
     expect(nodeOf(sources, 'karaoke').issues.map((issue) => [issue.name, issue.tone])).toEqual([['Song a2', 'warning'], ['Song a3', 'danger']]);
     expect(nodeOf({ ...sources, finds: [song('a1', [], { playable: false })] }, 'karaoke')).toMatchObject({ tone: 'primary', issues: [] });
   });
