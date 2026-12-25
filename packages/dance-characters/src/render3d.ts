@@ -40,6 +40,14 @@ export interface ThreeRendererOptions {
   modelUrl?: (characterId: string) => string | null;
 }
 
+/** Pixels a small stage may be drawn with to keep thin lines whole on a screen of ordinary sharpness. */
+const FINE_PIXELS = 900_000;
+
+/** The pixel ratio to draw with: a small stage is drawn up to twice as fine as the screen, a big one (a TV) as it is. */
+export function finePixels(width: number, height: number, pixelRatio: number): number {
+  return Math.max(pixelRatio, Math.min(2, Math.sqrt(FINE_PIXELS / Math.max(1, width * height))));
+}
+
 export async function createThreeRenderer(canvas: HTMLCanvasElement, options: ThreeRendererOptions = {}): Promise<CharacterRenderer> {
   const THREE = await import('three');
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
@@ -274,7 +282,7 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
       draw!(parts, view);
     },
     resize(width, height, pixelRatio) {
-      renderer.setPixelRatio(pixelRatio);
+      renderer.setPixelRatio(finePixels(width, height, pixelRatio));
       renderer.setSize(Math.max(1, width), Math.max(1, height), false);
       aspect = Math.max(1, width) / Math.max(1, height);
       frame(slice);

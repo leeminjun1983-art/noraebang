@@ -15,6 +15,8 @@ type ThreeModule = typeof Three;
 
 /** Outline at full thickness (model units; a body is about 1.8 tall). */
 const OUTLINE = 0.0043;
+/** How far the outline is pushed back (steps of the depth buffer). */
+const INK_BACK = 400;
 
 /** Two flat tones, as in a drawn picture, and a band of shine round the hair. `overlay` is for the see-through parts of the face. */
 export function drawnPaint(THREE: ThreeModule, map: Three.Texture | null, overlay: boolean): Three.Material {
@@ -60,7 +62,8 @@ export function drawnPaint(THREE: ThreeModule, map: Three.Texture | null, overla
 
 /** The outline: brown round the skin, elsewhere a dark tone of the colour it surrounds. */
 export function drawnInk(THREE: ThreeModule, map: Three.Texture | null): Three.Material {
-  const ink = new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, alphaTest: 0.5 });
+  // Pushed back a little: strands that lie on each other hide each other's lines, which would show through as dots.
+  const ink = new THREE.MeshBasicMaterial({ map, side: THREE.BackSide, alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: INK_BACK });
   ink.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 _kind;\nvarying vec2 vKind;')

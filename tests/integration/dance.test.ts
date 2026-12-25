@@ -1580,7 +1580,7 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       expect(await ids(s)).toEqual(['fxdancekar1', 'tjkaraoke02']);
       expect(await s.ctx.danceRepair.states()).toEqual({ tjkaraoke02: 'given_up' });
       // A week later it is tried again.
-      await s.db.query('UPDATE dance_repairs SET again_at = now()');
+      await s.db.query("UPDATE dance_repairs SET again_at = now() - interval '1 second'");
       expect(await s.ctx.danceRepair.states()).toEqual({ tjkaraoke02: 'queued' });
       expect(await s.ctx.danceRepair.step()).toMatchObject({ songVideoId: 'tjkaraoke02', step: 'swap' });
     });
