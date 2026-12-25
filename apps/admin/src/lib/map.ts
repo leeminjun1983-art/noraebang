@@ -63,6 +63,7 @@ const HELD: Record<string, Text> = {
   no_solo: ['1인 안무 영상을 못 찾음', 'no dance of one person found'],
   check: ['시간을 확인해 주세요', 'check its timing'],
   timing: ['시간을 확인해 주세요', 'check its timing'],
+  no_moves: ['모션 스캔 품질이 부족함', 'its scans were not good enough'],
   operator: ['직접 미뤄 둠', 'put off by you'],
 };
 

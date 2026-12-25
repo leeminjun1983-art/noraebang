@@ -1,4 +1,5 @@
 import type { PlaybackStatus } from '@gk/shared-types';
+import { nameVariants } from './song-match';
 import { tokenize } from './text';
 import type { RawVideo } from './types';
 
@@ -164,6 +165,22 @@ export function pickMusicVideos(videos: readonly RawVideo[], song: DanceSong, co
     .slice(0, MUSIC_VIDEOS);
 }
 
+/** D-165: this many videos naming song and singer are enough to do without the others. */
+export const NAMED_ENOUGH = 3;
+
+/**
+ * D-165 — both the song and the singer are named, by the title or (one of them) by the channel. Which
+ * of the two is which does not matter: "RED VELVET | PSYCHO【…】" is read the wrong way round, and
+ * then every other dance of the singer would pass for the song.
+ */
+export function namesSongAndSinger(video: Pick<RawVideo, 'title' | 'channelTitle'>, song: Pick<DanceSong, 'songTitle' | 'artist'>): boolean {
+  const title = ` ${tokenize(video.title.normalize('NFKC')).join(' ')} `;
+  const channel = ` ${tokenize(video.channelTitle).join(' ')} `;
+  const inside = (text: string, name: string) => nameVariants(name).some((variant) => text.includes(` ${variant.join(' ')} `));
+  const inTitle = [inside(title, song.songTitle), inside(title, song.artist)] as const;
+  return (inTitle[0] && inTitle[1]) || (inTitle[0] && inside(channel, song.artist)) || (inTitle[1] && inside(channel, song.songTitle));
+}
+
 /**
  * The provider's answers that are a dance video of this song and can be played here: filmed by a
  * fixed camera first, by a moving one last, otherwise in the provider's order (D-109). `excluded` tells a video this app may not show (region, embedding, live);
@@ -211,8 +228,10 @@ export function pickDanceVideos(
     seen.add(video.videoId);
     picked.push(video);
   }
+  // D-165: another song of the singer, or another singer's song of that name, is no use once enough name both.
+  const named = picked.filter((video) => namesSongAndSinger(video, song));
   // D-109: fixed-camera videos first, moving cameras last; the provider's order within each.
-  return picked
+  return (named.length >= NAMED_ENOUGH ? named : picked)
     // D-142: in the search for one dancer, those whose title says so come before all others.
     .map((video, index) => ({ video, index, rank: context.solo && soloTitle(video.title) ? -1 : cameraRank(video.title) }))
     .sort((a, b) => a.rank - b.rank || a.index - b.index)

@@ -13,7 +13,7 @@ export type WorkPriority = 1 | 2 | 3;
  */
 export const WORK_STATUSES = ['waiting', 'doing', 'motion', 'held'] as const;
 export type WorkStatus = (typeof WORK_STATUSES)[number];
-export type WorkReason = '' | 'pick_song' | 'no_karaoke' | 'no_dance' | 'no_solo' | 'check' | 'timing' | 'operator';
+export type WorkReason = '' | 'pick_song' | 'no_karaoke' | 'no_dance' | 'no_solo' | 'check' | 'timing' | 'no_moves' | 'operator';
 export interface WorkItem {
   id: number;
   songVideoId: string;
@@ -24,6 +24,8 @@ export interface WorkItem {
   reason: WorkReason;
   /** Its karaoke video and dance videos were looked for. */
   searched: boolean;
+  /** D-165: the moves of one of its dances were read. */
+  scanned: boolean;
   /** Its moves are with the visitors. */
   done: boolean;
 }
@@ -71,9 +73,10 @@ export class SongWorkService {
   }
 
   async board(): Promise<WorkBoard> {
-    const rows = await this.db.query<{ id: string | number; song_video_id: string; name: string; source_video_id: string; priority: number; status: string; reason: string; searched: boolean; done: boolean }>(
+    const rows = await this.db.query<{ id: string | number; song_video_id: string; name: string; source_video_id: string; priority: number; status: string; reason: string; searched: boolean; scanned: boolean; done: boolean }>(
       `SELECT w.id, w.song_video_id, w.source_video_id, w.priority, w.status, w.reason, w.searched_at IS NOT NULL AS searched,
               COALESCE(NULLIF(w.name, ''), NULLIF(s.title, ''), NULLIF(r.title, ''), NULLIF(i.title, ''), '') AS name,
+              w.song_video_id <> '' AND EXISTS (SELECT 1 FROM learned_song_links l WHERE l.song_video_id = w.song_video_id) AS scanned,
               w.song_video_id <> '' AND EXISTS (SELECT 1 FROM learned_song_links l WHERE l.song_video_id = w.song_video_id AND l.timing_confirmed) AS done
          FROM song_work w LEFT JOIN dance_find_songs s ON s.song_video_id = w.song_video_id
               LEFT JOIN review_videos r ON r.video_id = w.song_video_id
@@ -97,6 +100,7 @@ export class SongWorkService {
         status: (WORK_STATUSES as readonly string[]).includes(row.status) ? (row.status as WorkStatus) : 'waiting',
         reason: row.reason as WorkReason,
         searched: row.searched,
+        scanned: row.scanned,
         done: row.done,
       })),
       later: later.map((row) => ({ songVideoId: row.song_video_id, title: row.title, videos: Number(row.n) })),
@@ -287,8 +291,11 @@ export class SongWorkService {
     return true;
   }
 
-  /** Done with the song for now: on to the motion review with its dances of one person, or held for want of one. */
-  async finish(id: number): Promise<WorkItem | null> {
+  /**
+   * Done with the song for now: on to the motion review with its dances of one person, or held for
+   * want of one. `noMoves` (D-165): its dances were scanned, but nothing good enough came out.
+   */
+  async finish(id: number, noMoves = false): Promise<WorkItem | null> {
     const item = await this.item(id);
     if (!item) return null;
     const count = (await this.db.query<{ shown: string | number; solo: string | number; unsure: string | number }>(
@@ -296,7 +303,8 @@ export class SongWorkService {
          FROM dance_finds WHERE song_video_id = $1 AND song_video_id <> '' AND kind = 'dance'`,
       [item.songVideoId],
     ))[0]!;
-    if (Number(count.solo) > 0) await this.set(id, 'motion');
+    if (noMoves) await this.set(id, 'held', 'no_moves');
+    else if (Number(count.solo) > 0) await this.set(id, 'motion');
     // One person dances, but its start could not be told by the sound: a person has a look.
     else if (Number(count.unsure) > 0) await this.set(id, 'held', 'check');
     else if (Number(count.shown) > 0) await this.set(id, 'held', 'no_solo');

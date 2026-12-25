@@ -1,5 +1,5 @@
 import { FIND_LOOKS, FIND_REASONS, readScanChecks, readSections, type FindLook, type FindReason, type FindVerdict, type ScanChecks, type TimeSection } from '@gk/dance-coach';
-import { danceInboxSkip, danceLengthFit, groupTitle, mirroredTitle, partialTitle, sameUpload, soloTitle, type DanceLengthFit, type RawVideo } from '@gk/search';
+import { NAMED_ENOUGH, danceInboxSkip, danceLengthFit, groupTitle, mirroredTitle, namesSongAndSinger, parseSongInfo, partialTitle, sameUpload, soloTitle, type DanceLengthFit, type RawVideo } from '@gk/search';
 import { AppError, isVideoId } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { DanceVideoCandidate, DanceVideoService } from './dance-video';
@@ -195,7 +195,13 @@ export class DanceFindsService {
     const out: FindSong[] = [];
     for (const song of songs) {
       const playable = await this.search.karaokePlays({ videoId: song.song_video_id, title: song.title, channelId: song.channel_id, channelTitle: song.channel_title });
-      out.push({ songVideoId: song.song_video_id, title: song.title, durationSec: song.duration_sec, mvLooked: song.mv_looked, playable, finds: bySong.get(song.song_video_id) ?? [] });
+      const finds = bySong.get(song.song_video_id) ?? [];
+      // D-165: another song that came in with this one is taken last, once enough name both song and singer.
+      const name = parseSongInfo(song.title, song.channel_title);
+      const dances = finds.filter((find) => find.kind === 'dance');
+      const both = new Set(dances.filter((find) => namesSongAndSinger(find, name)));
+      if (both.size >= NAMED_ENOUGH) for (const find of dances) if (!both.has(find)) find.avoid = true;
+      out.push({ songVideoId: song.song_video_id, title: song.title, durationSec: song.duration_sec, mvLooked: song.mv_looked, playable, finds });
     }
     return out;
   }

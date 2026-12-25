@@ -104,3 +104,37 @@ export function nextToTime(song: FindSong, skip: ReadonlySet<string> = new Set()
   }
   return null;
 }
+
+/** D-165: one person dances in it, as a person said or the look told. */
+export const isAlone = (find: DanceFind): boolean => find.solo === true || (find.solo === null && oneDancer(find.look, find.checks));
+/** D-165: of one song, this many dances of one person (or music videos) whose sound did not settle the start are tried. */
+export const ONE_MISSES = 3;
+
+/**
+ * D-165 — what to do next for a song that needs one dance of one person and one music video, no
+ * more: the look and the timing take turns, so the first dance that is both alone and in time ends
+ * the search. `skip`: does not play, or its scan was no good. null: found, or nothing left to try.
+ */
+export function nextForOne(song: FindSong, skip: ReadonlySet<string> = new Set()): { step: 'look' | 'time'; find: DanceFind } | null {
+  if (!song.playable) return null;
+  const usable = song.finds.filter((find) => find.verdict !== 'drop' && !isUnfit(find) && !skip.has(find.danceVideoId));
+  const waits = (find: DanceFind) => isOpen(find) && (find.sound === '' || find.sound === 'sure');
+  const missed = (finds: DanceFind[]) => finds.filter((find) => isOpen(find) && !waits(find)).length;
+  const time = (finds: DanceFind[], misses: number) => {
+    const find = missed(finds) < misses ? plainFirst(finds.filter(waits))[0] : undefined;
+    return find ? { step: 'time' as const, find } : null;
+  };
+  const dances = usable.filter((find) => find.kind === 'dance');
+  const alone = dances.filter(isAlone);
+  if (!alone.some((find) => find.verdict === 'use')) {
+    const own = time(alone, ONE_MISSES);
+    if (own) return own;
+    const looked = song.finds.filter((find) => find.kind === 'dance' && find.look !== null).length;
+    const toLook = missed(alone) < ONE_MISSES && looked < AUTO_PLAN.looks ? plainFirst(dances.filter((find) => find.look === null && find.solo === null && !find.group))[0] : undefined;
+    if (toLook) return { step: 'look', find: toLook };
+    // Nobody dances alone: one dance is timed all the same, for visitors to watch.
+    return alone.length > 0 || dances.some((find) => find.verdict === 'use') ? null : time(dances, AUTO_PLAN.misses);
+  }
+  const videos = usable.filter((find) => find.kind === 'mv');
+  return videos.some((find) => find.verdict === 'use') ? null : time(videos, AUTO_PLAN.misses);
+}

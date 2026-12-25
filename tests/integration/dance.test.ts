@@ -1724,7 +1724,7 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
 
   describe('one song after another (D-144)', () => {
     const work = '/api/admin/dance/work';
-    interface Item { id: number; songVideoId: string; name: string; sourceVideoId: string; priority: number; status: string; reason: string; searched: boolean; done: boolean }
+    interface Item { id: number; songVideoId: string; name: string; sourceVideoId: string; priority: number; status: string; reason: string; searched: boolean; scanned: boolean; done: boolean }
     interface Work { work: { items: Item[]; later: Array<{ songVideoId: string; videos: number }> }; intake: Record<string, unknown>; step: { item: Item | null; state: string; added: number }; item: Item }
 
     it('[F-M12-47] a pasted dance names its song and comes first, its channel comes last; the song goes on hold without a dance of one person and to the motion review with one', async () => {
@@ -1754,10 +1754,13 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       await put({ verdict: 'use', solo: false });
       expect((await call('POST', `/${id}/finish`)).item).toMatchObject({ status: 'held', reason: 'no_solo' });
       await put({ solo: true });
-      expect((await call('POST', `/${id}/finish`)).item).toMatchObject({ status: 'motion', done: false });
+      expect((await call('POST', `/${id}/finish`)).item).toMatchObject({ status: 'motion', scanned: false, done: false });
+      // D-165: scanned, but nothing good enough came out.
+      expect((await call('POST', `/${id}/finish`, { noMoves: true })).item).toMatchObject({ status: 'held', reason: 'no_moves' });
+      expect((await call('POST', `/${id}/finish`)).item).toMatchObject({ status: 'motion' });
       await s.db.query("INSERT INTO learned_choreography (dance_video_id, title, data, frames, coverage) VALUES ('fxdancecov1', '', '{}', 0, 0)");
       await s.db.query("INSERT INTO learned_song_links (dance_video_id, song_video_id, auto, offset_sec, timing_confirmed) VALUES ('fxdancecov1', 'fxdancekar1', false, 0, true)");
-      expect((await call('GET')).work.items.find((item) => item.id === id)).toMatchObject({ done: true });
+      expect((await call('GET')).work.items.find((item) => item.id === id)).toMatchObject({ scanned: true, done: true });
 
       // The next song has no karaoke video: on hold; named by hand it waits again.
       const next = await call('POST', '/step');

@@ -255,3 +255,22 @@ describe('one person first, the same upload once (D-142)', () => {
     expect(sameUpload(v('Lucky Dance Practice (Fix ver.)', 150), v('Lucky Dance Practice (Moving ver.)', 150))).toBe(false);
   });
 });
+
+describe('another song of the same singer (D-165)', () => {
+  it('[F-M12-61] is left out once enough videos name song and singer, also when the karaoke title is read the wrong way round', () => {
+    const found = [
+      video('naughty0001', "Neon Comet - MINA & YUNA '놀이 (Naughty)' Choreography Video", { channelTitle: 'Neon Comet' }),
+      video('other000001', "OTHER! 'Starlit Steps' Dance Practice", { channelTitle: 'Other Label' }),
+      video('right000001', 'Neon Comet - Starlit Steps Dance Practice'),
+      video('right000002', "'Starlit Steps' 안무 고정캠", { channelTitle: 'Neon Comet Official' }),
+      video('right000003', 'Starlit Steps (Neon Comet) dance ver.'),
+      video('right000004', 'Neon Comet Starlit Steps 안무'),
+    ];
+    const ids = (read: { songTitle: string; artist: string }, videos = found) => pickDanceVideos(videos, { ...read, durationSec: song.durationSec }, { ...context, max: 8 }).map((v) => v.videoId);
+    expect(ids({ songTitle: 'Starlit Steps', artist: 'Neon Comet' }).sort()).toEqual(['right000001', 'right000002', 'right000003', 'right000004']);
+    // "NEON COMET | STARLIT STEPS【…】" is read as a song "NEON COMET".
+    expect(ids({ songTitle: 'NEON COMET', artist: 'STARLIT STEPS' })).not.toContain('naughty0001');
+    // Too few name both (the singer written in another script): nothing is left out for it.
+    expect(ids({ songTitle: 'Starlit Steps', artist: 'Neon Comet' }, found.slice(0, 3))).toEqual(['other000001', 'right000001']);
+  });
+});

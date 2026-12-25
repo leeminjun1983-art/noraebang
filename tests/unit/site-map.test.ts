@@ -8,7 +8,7 @@ import { buildMap, countIssues, type MapSources } from '../../apps/admin/src/lib
 
 const find = (danceVideoId: string, extra: Partial<DanceFind> = {}): DanceFind => ({ danceVideoId, kind: 'dance', title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: 'sure', verdict: 'use', byProgram: true, reasons: [], note: '', solo: null, look: '', checks: null, ...extra });
 const song = (songVideoId: string, finds: DanceFind[], extra: Partial<FindSong> = {}): FindSong => ({ songVideoId, title: `Song ${songVideoId}`, durationSec: 200, mvLooked: true, playable: true, finds, ...extra });
-const item = (id: number, extra: Partial<WorkItem> = {}): WorkItem => ({ id, songVideoId: `s${id}`, name: `Work ${id}`, sourceVideoId: '', priority: 2, status: 'waiting', reason: '', searched: true, done: false, ...extra });
+const item = (id: number, extra: Partial<WorkItem> = {}): WorkItem => ({ id, songVideoId: `s${id}`, name: `Work ${id}`, sourceVideoId: '', priority: 2, status: 'waiting', reason: '', searched: true, scanned: false, done: false, ...extra });
 const fine: MapSources = {
   status: { database: { ok: true }, errors: { lastHour: 0, last24h: 0 } },
   search: { configured: true, state: 'ready', unitsToday: 900, dailyUnitBudget: 9000 },

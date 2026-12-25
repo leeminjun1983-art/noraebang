@@ -1,36 +1,34 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FollowTrack, PUBLISH_SCORE, decodeLearned, doubtfulTimes, encodeLearned, findAdvice, findAgreement, learnedOutdated, oneDancer, reviewDance, type FeetSeen, type FollowAnswer, type LearnedDance, type Pose } from '@gk/dance-coach';
+import { FollowTrack, decodeLearned, doubtfulTimes, findAdvice, findAgreement, learnedOutdated, oneDancer, reviewDance, type FeetSeen, type FollowAnswer, type LearnedDance, type Pose } from '@gk/dance-coach';
 import { isAppError } from '@gk/shared-types';
 import { Badge, Button, Notice, cn } from '@gk/ui';
 import { ConfirmButton } from '@/components/fields';
 import { API_BASE, adminApi } from '@/lib/api';
 import { hashFocus, hashTo } from '@/lib/focus';
 import { runAutoLearning, type AutoStatus } from '@/lib/learn/auto';
-import { outcomeCoverage, outcomeScore, reviewReason } from '@/lib/learn/choose';
 import { drawPose } from '@/lib/learn/draw';
-import { minutes, type FindIntake, type FindSong } from '@/lib/learn/finds';
-import { isMirroredVideo } from '@/lib/learn/mirrored';
-import { MOTION_MIN_COVERAGE, motionDone, motionItems, motionNext, type MotionItem, type MotionNext } from '@/lib/learn/motion';
+import { type FindIntake, type FindSong } from '@/lib/learn/finds';
+import { motionDone, motionItems, motionNext, type MotionItem, type MotionNext } from '@/lib/learn/motion';
 import { findProblems, lookedFor, nextDance, severalPeople, slowStretches, type DanceProblem, type Fix, type ProblemBoard } from '@/lib/learn/problems';
-import { readDance } from '@/lib/learn/read';
+import { scanItem } from '@/lib/learn/scan';
 import { LearnSession, type FollowQuestion } from '@/lib/learn/session';
-import type { AttemptReason, LearnAttempt, LearnedSummary, LearnedUpgradeView, LearnProgress, LearnQueue, ListingCheck, SongLinkView } from '@/lib/learn/types';
+import type { AttemptReason, LearnAttempt, LearnedSummary, LearnProgress, LearnQueue, ListingCheck, SongLinkView } from '@/lib/learn/types';
+import { takeHandover } from '@/lib/learn/work';
 import { useAdminLang, useTx, type Tx } from '@/lib/tx';
 import { AutoScanBar, QUEUE_SHOWN } from './dance/AutoScanBar';
-import { ChecksTable } from './dance/ChecksTable';
 import { DanceSettings } from './dance/DanceSettings';
 import { MotionDetails } from './dance/MotionDetails';
 import { MotionNextStep } from './dance/MotionNextStep';
 import { MotionPlayer } from './dance/MotionPlayer';
 import { PersonPicker } from './dance/PersonPicker';
 import { ProblemList } from './dance/ProblemList';
-import { clock } from './dance/QualityPanel';
+import { SCAN_PLAYER_WIDTH, ScanSide } from './dance/ScanSide';
 import { SongVideos } from './dance/SongVideos';
 import { reasonText } from './dance/texts';
 
-type Message = { tone: 'info' | 'success' | 'warning' | 'danger'; text: string };
+type Message = { tone: 'info' | 'success' | 'warning' | 'danger'; text: string; /** D-165: this song is finished, on to the next one. */ next?: boolean };
 interface Data {
   songs: FindSong[];
   learned: LearnedSummary[];
@@ -96,6 +94,11 @@ export function DanceMotionSection() {
   const { lang } = useAdminLang();
   const [data, setData] = useState<Data | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
+  // D-165: the work on a song ended here, with something to say.
+  useEffect(() => {
+    const text = takeHandover();
+    if (text) setMessage({ tone: 'success', text });
+  }, []);
   // D-148: the map names the song and the video to open.
   const [picked, setPicked] = useState<string | null>(() => (hashFocus('dance').length === 2 ? hashFocus('dance').join('>') : null));
   /** The list open (null: the one the opened video is in). */
@@ -170,7 +173,6 @@ export function DanceMotionSection() {
   const renew = lists.done.filter((entry) => motionNext(entry) === 'renew').length;
   const item = (running && items.find((entry) => entry.key === running.key)) || (listed.find((entry) => entry.key === picked) ?? matching[0] ?? null);
   const reading = running ? items.find((entry) => entry.key === running.key)?.find.durationSec : null;
-  const length = reading ? ` / ${minutes(reading)}` : '';
   const unread = items.filter((entry) => entry.state === 'read');
   const locked = busy || running !== null;
   // D-140: one sent by the program counts once a person confirmed its moves or took it back.
@@ -229,40 +231,22 @@ export function DanceMotionSection() {
 
   /** Reads one video and stores what came out; what to tell the operator, or null when stopped. */
   const readOne = async (target: MotionItem, slow: Array<{ fromSec: number; toSec: number }>, pick = false): Promise<{ kept: boolean; text: string } | null> => {
-    const { song, find } = target;
+    const { find } = target;
     // D-160: a person pressed anew; one pressed before is followed again, asked for when not known any more.
     if (pick) tracks.current.delete(find.danceVideoId);
     const track = pick || target.learned?.quality?.picked ? (tracks.current.get(find.danceVideoId) ?? new FollowTrack()) : null;
     if (track) tracks.current.set(find.danceVideoId, track);
     const name = find.title || find.danceVideoId;
-    const mirrored = target.sent ? find.mirrored : await isMirroredVideo(find.danceVideoId);
-    const outcome = await readDance(tool(), find.danceVideoId, { mirrored, slow, follow: track ? { track, ask: (asked) => new Promise((resolve) => { reply.current = resolve; setQuestion(asked); }) } : undefined }, {
+    const result = await scanItem(tool(), target, { slow, pick, track, ask: (asked) => new Promise((resolve) => { reply.current = resolve; setQuestion(asked); }) }, {
       isOn: () => on.current,
       progress: setProgress,
       pose: (pose: Pose | null, feet?: FeetSeen | null) => drawPose(figure.current, pose, feet),
       again: (rate, pass) => setRunning({ key: target.key, text: tx(`${pass}번째 스캔 중 (${rate}배 속도로 더 천천히) · ${name}`, `Reading, pass ${pass} (${rate}×) · ${name}`) }),
     });
-    if (outcome.kind === 'stopped') return null;
-    const read = outcome.kind === 'done' ? outcome.dance : null;
-    if (!read || outcomeCoverage(outcome) < MOTION_MIN_COVERAGE) {
-      const reason: AttemptReason = read ? 'low_coverage' : reviewReason(outcome);
-      // Read before: what was stored stays, and so does its state.
-      if (!target.learned) await adminApi(`/dance/learn-attempts/${find.danceVideoId}`, { method: 'PUT', body: { songVideoId: song.songVideoId, title: find.title, status: 'review', reason, coverage: outcomeCoverage(outcome), checks: tool().lastChecks ?? undefined } });
-      return { kept: false, text: failedText(tx, reason) };
-    }
-    const score = outcomeScore(outcome) ?? 0;
-    // D-151: moves read the earlier way give way to any reading good enough for visitors, also one scoring a little less.
-    // D-160: so they do to those of the person the operator pressed.
-    const needed = target.score !== null && (pick || learnedOutdated(target.learned?.quality)) ? Math.min(target.score, PUBLISH_SCORE) : target.score;
-    if (needed !== null && score < needed) return { kept: false, text: tx(`다시 스캔한 것(${score}점)이 전보다 나빠서 전에 스캔한 것(${target.score}점)을 그대로 두었습니다.`, `This reading (${score}) is worse than the one before (${target.score}), which was kept.`) };
-    const saved = await adminApi<LearnedSummary & { upgrade?: LearnedUpgradeView }>(`/dance/learned/${find.danceVideoId}`, { method: 'PUT', body: { document: encodeLearned(read), title: find.title, songVideoIds: song.songVideoId ? [song.songVideoId] : [] } });
-    // D-157: looked through at once, also when nobody opens it.
-    if (saved.upgrade?.status !== 'merged' && !motionDone(target)) {
-      const seen = reviewDance(read, []);
-      const now = findProblems({ ...target, learned: saved, attempt: null }, seen).map((one) => one.problem);
-      await adminApi(`/dance/problems/${find.danceVideoId}`, { method: 'PUT', body: { songVideoId: song.songVideoId, found: now, looked: lookedFor(seen) } }).catch(() => undefined);
-    }
-    return { kept: true, text: saved.upgrade?.status === 'merged' ? tx('같은 노래의 다른 영상과 동작이 같아 하나로 합쳤습니다.', 'The same moves as another video of the song: merged with it.') : tx(`방금 스캔이 끝나 저장했습니다 (품질 ${score}점).`, `Just scanned and stored (quality ${score}).`) };
+    if (result.kind === 'stopped') return null;
+    if (result.kind === 'failed') return { kept: false, text: failedText(tx, result.reason) };
+    if (result.kind === 'worse') return { kept: false, text: tx(`다시 스캔한 것(${result.score}점)이 전보다 나빠서 전에 스캔한 것(${result.before}점)을 그대로 두었습니다.`, `This reading (${result.score}) is worse than the one before (${result.before}), which was kept.`) };
+    return { kept: true, text: result.kind === 'merged' ? tx('같은 노래의 다른 영상과 동작이 같아 하나로 합쳤습니다.', 'The same moves as another video of the song: merged with it.') : tx(`방금 스캔이 끝나 저장했습니다 (품질 ${result.score}점).`, `Just scanned and stored (quality ${result.score}).`) };
   };
   /** Shares the tab and loads the reader; what to tell the operator when it cannot. */
   const prepare = async (): Promise<Message | null> => {
@@ -516,7 +500,7 @@ export function DanceMotionSection() {
       await adminApi(`/dance/problems/${target.find.danceVideoId}`, { method: 'DELETE' });
       setTab('todo');
       setPicked(null);
-      return { tone: 'success', text: tx('완료했습니다. "완성된 댄스곡"으로 옮겼고, 이제 손님이 이 동작으로 춤추고 점수를 받습니다.', 'Done and moved to "Finished dance songs": visitors now dance and are scored with these moves.') };
+      return { tone: 'success', next: true, text: tx('완료했습니다. "완성된 댄스곡"으로 옮겼고, 이제 손님이 이 동작으로 춤추고 점수를 받습니다.', 'Done and moved to "Finished dance songs": visitors now dance and are scored with these moves.') };
     });
   const unpublish = (target: MotionItem) =>
     act(async () => {
@@ -575,12 +559,23 @@ export function DanceMotionSection() {
       </div>
       {data && view === 'todo' && (!running || auto.running) ? <AutoScanBar status={auto} unread={unread} queue={data.queue} locked={locked} tight={listed.length > 0} onStart={() => void autoScan(unread)} onStop={stop} /> : null}
       {running?.text ? (
-        <p className="truncate rounded-skin-sm border border-primary px-3 py-2 text-sm font-semibold" role="status" data-testid="motion-running">
+        <p className="shrink-0 truncate rounded-skin-sm border border-primary px-3 py-2 text-sm font-semibold" role="status" data-testid="motion-running">
           {running.text}
         </p>
       ) : null}
       {message ? (
-        <Notice tone={message.tone} testId="motion-message">
+        <Notice
+          tone={message.tone}
+          testId="motion-message"
+          actionPlacement="end"
+          action={
+            message.next ? (
+              <Button variant="primary" onClick={() => (window.location.hash = hashTo('dance-videos'))} data-testid="motion-next-song">
+                {tx('다음 곡 작업하러 가기', 'On to the next song')}
+              </Button>
+            ) : undefined
+          }
+        >
           {message.text}
         </Notice>
       ) : null}
@@ -590,26 +585,8 @@ export function DanceMotionSection() {
         {question ? <PersonPicker question={question} onAnswer={answer} /> : null}
         {/* While it is asked the video is paused and out of the way: nothing is ever put over the player. */}
         <div className={cn('grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_12rem]', question && 'hidden')}>
-          {/* As wide as the window allows while the whole player stays on screen: it is only read when wholly visible. */}
-          <div ref={box} className="aspect-video min-h-[200px] min-w-[200px] justify-self-end overflow-hidden rounded-skin-sm bg-black" style={{ width: 'min(100%, calc((100vh - 9rem) * 16 / 9))' }} data-testid="motion-tool-player" />
-          <div className="flex min-w-0 flex-col gap-2">
-            <p className="text-sm font-semibold text-warning">{tx('다른 탭으로 옮기거나 화면을 내리지 마세요', 'Do not switch tabs or scroll')}</p>
-            <canvas ref={figure} width={480} height={270} className="aspect-video w-full max-w-md rounded-skin-sm border border-line bg-surface text-accent" aria-hidden="true" />
-            {progress ? (
-              <p className="text-sm" data-testid="motion-progress" data-frames={progress.frames} data-rate={progress.rate}>
-                {progress.hidden ? <b className="text-warning">{tx('영상이 화면에 다 보여야 읽을 수 있습니다. ', 'The whole video must be on screen. ')}</b> : null}
-                {tx(`${clock(progress.seconds)}${length} 읽음 · 보이는 사람 ${progress.people}명 · 재생 속도 ${progress.rate}배`, `${clock(progress.seconds)}${length} read · ${progress.people} in view · ${progress.rate}×`)}
-                {session.current?.readsDetail === false ? tx(' · 손가락·표정은 못 읽는 중', ' · not reading fingers and face') : null}
-                {session.current?.secondProblem ? tx(' · 두 번째 판독은 쓰지 못함', ' · second reading not used') : null}
-              </p>
-            ) : null}
-            {/* Beside the player: scrolling stops the reading. */}
-            {progress?.checks ? (
-              <div className="[contain:inline-size]">
-                <ChecksTable checks={progress.checks} live testId="motion-live-checks" />
-              </div>
-            ) : null}
-          </div>
+          <div ref={box} className="aspect-video min-h-[200px] min-w-[200px] justify-self-end overflow-hidden rounded-skin-sm bg-black" style={{ width: SCAN_PLAYER_WIDTH }} data-testid="motion-tool-player" />
+          <ScanSide figure={figure} progress={progress} seconds={reading ?? null} session={session.current} />
         </div>
       </div>
 
