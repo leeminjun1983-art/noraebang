@@ -87,7 +87,7 @@ export function motionBlock(item: MotionItem): 'score' | 'song' | 'timing' | nul
  *  rescan  the scan gave nothing good enough
  *  song    scanned; its noraebang video is not known
  *  timing  scanned; its start against the song is to be confirmed in 안무영상검수
- *  finish  scanned and timed: a person says whether it is the same dance
+ *  finish  scanned and timed: a person looks whether the moves are right
  *  renew   in use, but scanned an earlier way (learnedOutdated)
  *  none    nothing
  */
@@ -103,7 +103,7 @@ export function motionNext(item: MotionItem): MotionNext {
 }
 
 /** The four steps of a video: which are behind it, and the one it is at (null: all done). */
-export function motionSteps(item: MotionItem): { done: readonly [scan: boolean, timing: boolean, same: boolean, all: boolean]; now: number | null } {
+export function motionSteps(item: MotionItem): { done: readonly [scan: boolean, timing: boolean, moves: boolean, all: boolean]; now: number | null } {
   const all = motionDone(item);
   const next = motionNext(item);
   const done = [all || next === 'song' || next === 'timing' || next === 'finish', all || (item.find.verdict === 'use' && item.song.songVideoId !== ''), all, all] as const;

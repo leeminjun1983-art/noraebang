@@ -16,6 +16,7 @@ export function CharacterView({ pose, label, className }: { pose: () => Pose | n
     if (!element) return;
     let disposed = false;
     let stage: CharacterStage | null = null;
+    let sizes: ResizeObserver | null = null;
     let raf = 0;
     const env: StageEnvironment = {
       createCanvas() {
@@ -34,8 +35,12 @@ export function CharacterView({ pose, label, className }: { pose: () => Pose | n
     void CharacterStage.create(env, { prefer3d: false, colors: { outlineColor: getComputedStyle(element).color } }).then((created) => {
       if (disposed) return created.dispose();
       stage = created;
-      const { width, height } = element.getBoundingClientRect();
-      created.resize(Math.max(1, width), Math.max(1, height), window.devicePixelRatio || 1);
+      // The window may change its size: the canvas goes with its box instead of being stretched.
+      sizes = new ResizeObserver(() => {
+        const { width, height } = element.getBoundingClientRect();
+        created.resize(Math.max(1, width), Math.max(1, height), window.devicePixelRatio || 1);
+      });
+      sizes.observe(element);
       created.setCharacter(spec);
       let last = 0;
       const loop = (at: number) => {
@@ -49,6 +54,7 @@ export function CharacterView({ pose, label, className }: { pose: () => Pose | n
     });
     return () => {
       disposed = true;
+      sizes?.disconnect();
       cancelAnimationFrame(raf);
       stage?.dispose();
       element.querySelector('canvas')?.remove();

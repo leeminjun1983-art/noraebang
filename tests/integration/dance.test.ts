@@ -921,6 +921,89 @@ describe('M12 the same song learned from more dance videos (D-116)', () => {
     expect(items.get('UPGother001')).toMatchObject({ mergedInto: '' });
     expect(items.get('UPGsame0001')).toMatchObject({ mergedInto: '' });
   });
+
+  it('[F-M12-55] with three videos of a song, what two show alike puts the third right; a dance visitors have only when the operator asks', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    type Votes = { scanned: number; videos: number; corrected: number; pending: boolean };
+    const save = async (id: string, document: unknown, song = 'VOTEsong001') => {
+      const answer = await admin({ method: 'PUT', url: `/api/admin/dance/learned/${id}`, payload: { document, songVideoIds: [song] } });
+      expect(answer.statusCode, answer.body).toBe(200);
+      return answer.json() as { scans: number; votes: Votes };
+    };
+    const armAt12 = async (id: string) => (await s.db.query<{ data: unknown }>('SELECT data FROM learned_choreography WHERE dance_video_id = $1', [id])).map((row) => decodeLearned(row.data)!.frames[12 * LEARNED_FPS]!.armRaiseL)[0]!;
+    const right = poseAt(12).armRaiseL;
+    // The left arm held out from 10 s to 14 s in this video only.
+    const odd = (t: number): Pose => (t >= 10 && t < 14 ? { ...poseAt(t), armRaiseL: -20, elbowL: 150, armSwingL: 120, armTwistL: 80 } : poseAt(t));
+
+    expect((await save('VOTEodd0001', doc('VOTEodd0001', odd))).votes).toMatchObject({ scanned: 1, videos: 1, corrected: 0 });
+    expect((await admin({ method: 'PUT', url: '/api/admin/dance/learned/VOTEodd0001/songs/VOTEsong001', payload: { timingConfirmed: true } })).statusCode).toBe(200);
+    expect((await save('VOTEtwo0001', doc('VOTEtwo0001', (t) => poseAt(t - 3), 63))).votes).toMatchObject({ scanned: 2, videos: 2, corrected: 0 });
+    const third = await save('VOTEthree01', doc('VOTEthree01', (t) => mirrorPose(poseAt(t))));
+    expect(third.votes).toMatchObject({ scanned: 3, videos: 3, pending: true });
+    expect(third.votes.corrected).toBeGreaterThan(0.03);
+    // Visitors have it: nothing changed yet.
+    expect(Math.abs((await armAt12('VOTEodd0001')) - right)).toBeGreaterThan(40);
+    const asked = await admin({ method: 'POST', url: '/api/admin/dance/learned/VOTEodd0001/vote' });
+    expect(asked.json()).toMatchObject({ votes: { videos: 3, pending: false } });
+    expect(Math.abs((await armAt12('VOTEodd0001')) - right)).toBeLessThan(15);
+    expect((await admin({ method: 'POST', url: '/api/admin/dance/learned/NOTHINGhere/vote' })).statusCode).toBe(404);
+
+    // Not used by visitors: put right at once. A video scanned again counts its scans and keeps its place.
+    await save('VOTEodd0002', doc('VOTEodd0002', odd), 'VOTEsong002');
+    await save('VOTEtwo0002', doc('VOTEtwo0002', (t) => poseAt(t)), 'VOTEsong002');
+    const last = await save('VOTEthree02', doc('VOTEthree02', (t) => poseAt(t)), 'VOTEsong002');
+    expect(last.votes).toMatchObject({ videos: 3, pending: false });
+    const list = ((await admin({ method: 'GET', url: '/api/admin/dance/learned' })).json() as { learned: Array<{ danceVideoId: string; mergedInto: string; firstLearnedAt: string; scans: number }> }).learned;
+    const own = list.filter((one) => one.danceVideoId.endsWith('02'));
+    const base = own.find((one) => one.mergedInto === '')!;
+    expect(Math.abs((await armAt12(base.danceVideoId)) - right)).toBeLessThan(15);
+    const before = own.find((one) => one.danceVideoId === 'VOTEodd0002')!;
+    expect((await save('VOTEodd0002', doc('VOTEodd0002', odd), 'VOTEsong002')).scans).toBe(before.scans + 1);
+    const after = ((await admin({ method: 'GET', url: '/api/admin/dance/learned' })).json() as { learned: typeof list }).learned.find((one) => one.danceVideoId === 'VOTEodd0002')!;
+    expect(after.firstLearnedAt).toBe(before.firstLearnedAt);
+  });
+
+  it('[F-M12-54] a person says the video is mirrored: what was read is turned round once, and it is read so from then on', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    await admin({ method: 'PUT', url: '/api/admin/dance/learned/TURNdance01', payload: { document: doc('TURNdance01', (t) => poseAt(t), 5), songVideoIds: ['TURNsong001'] } });
+    const arms = async () => (await s.db.query<{ data: unknown }>("SELECT data FROM learned_choreography WHERE dance_video_id = 'TURNdance01'")).map((row) => decodeLearned(row.data)!.frames[30]!).map((pose) => [pose.armRaiseL, pose.armRaiseR])[0]!;
+    const [left, rightArm] = await arms();
+    for (let i = 0; i < 2; i += 1) expect((await admin({ method: 'PUT', url: '/api/admin/dance/mirrored/TURNdance01', payload: { mirrored: true } })).statusCode).toBe(200);
+    expect(await arms()).toEqual([rightArm, left]);
+    expect((await admin({ method: 'GET', url: '/api/admin/dance/mirrored?videoId=TURNdance01' })).json()).toEqual({ mirrored: true });
+  });
+
+  it('[F-M12-54] problems found and pressed are kept, what is right again is ticked off, and a channel often wrong is taken last', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    for (const [id, channel] of [['PROBdance01', 'Crowd'], ['PROBdance02', 'Crowd'], ['PROBdance03', 'Crowd'], ['PROBdance04', 'Solo']])
+      await s.db.query("INSERT INTO dance_finds (song_video_id, dance_video_id, source, title, channel_title, fit) VALUES ('PROBsong001', $1, 'link', 'Dance', $2, 'fits')", [id, channel]);
+    await s.db.query("INSERT INTO dance_find_songs (song_video_id, title, added_at) VALUES ('PROBsong001', 'Song', now())");
+    type Board = { open: Array<{ danceVideoId: string; problem: string; by: string; tries: number }>; kinds: Array<{ problem: string; open: number; fixed: number }>; avoided: Array<{ channelTitle: string; videos: number }> };
+    const put = async (id: string, found: string[], looked: string[]) => (await admin({ method: 'PUT', url: `/api/admin/dance/problems/${id}`, payload: { songVideoId: 'PROBsong001', found, looked } })).json() as Board;
+    const press = async (id: string, problem: string, fixed = false) => ((await admin({ method: 'POST', url: `/api/admin/dance/problems/${id}`, payload: { songVideoId: 'PROBsong001', problem, fixed } })).json() as { tries: number }).tries;
+
+    await put('PROBdance04', ['motion_arm', 'motion_shaky'], ['motion_arm', 'motion_shaky']);
+    expect((await put('PROBdance04', ['motion_arm'], ['motion_arm', 'motion_shaky'])).open).toEqual([expect.objectContaining({ problem: 'motion_arm', by: 'program', tries: 0 })]);
+    expect(await press('PROBdance04', 'motion_arm')).toBe(1);
+    expect(await press('PROBdance04', 'motion_arm')).toBe(2);
+    // Said by a person: the program not finding it does not tick it off; finishing does.
+    expect((await put('PROBdance04', [], ['motion_arm'])).open).toEqual([expect.objectContaining({ by: 'person', tries: 2 })]);
+    expect((await admin({ method: 'DELETE', url: '/api/admin/dance/problems/PROBdance04' })).statusCode).toBe(200);
+
+    const avoid = async () => ((await admin({ method: 'GET', url: '/api/admin/dance/finds' })).json() as { songs: Array<{ finds: Array<{ danceVideoId: string; avoid: boolean }> }> }).songs[0]!.finds.filter((find) => find.avoid).map((find) => find.danceVideoId);
+    await press('PROBdance01', 'dance_many', true);
+    expect(await avoid()).toEqual([]);
+    await press('PROBdance02', 'dance_blurry', true);
+    expect((await avoid()).sort()).toEqual(['PROBdance01', 'PROBdance02', 'PROBdance03']);
+    const board = (await admin({ method: 'GET', url: '/api/admin/dance/problems' })).json() as Board;
+    expect(board.open).toEqual([]);
+    expect(board.avoided).toEqual([{ channelTitle: 'Crowd', videos: 2 }]);
+    expect(board.kinds.find((kind) => kind.problem === 'motion_arm')).toEqual({ problem: 'motion_arm', open: 0, fixed: 1 });
+    expect((await admin({ method: 'POST', url: '/api/admin/dance/problems/PROBdance01', payload: { songVideoId: 'PROBsong001', problem: 'nonsense' } })).statusCode).toBe(400);
+  });
 });
 
 describe('M12 scanning a song\'s dance videos one after another (D-114)', () => {
@@ -1481,6 +1564,25 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
         expect([...(await s.ctx.learned.learnedAmong([id]))], id).toEqual([id]);
       }
       expect(await s.ctx.danceFinds.standardFirst()).toBe(0);
+    });
+
+    it('[F-M12-54] asked for by a person, another channel’s ordinary version is taken too, to be timed anew; visitors keep what they have meanwhile', async () => {
+      const s = await start();
+      const admin = await s.admin();
+      await review(s, 'nomelody001', 'no_melody');
+      await review(s, 'standard002', 'standard', { channel: 'UCtj' });
+      await worked(s);
+      // Not by itself: its start would have to be set again.
+      expect(await s.ctx.danceFinds.standardFirst()).toBe(0);
+      await s.ctx.danceProblems.found('nomelody001', DANCE, ['song_no_melody', 'motion_arm'], ['song_no_melody', 'motion_arm']);
+      const answer = await admin({ method: 'POST', url: '/api/admin/dance/finds/songs/nomelody001/standard' });
+      expect(answer.json(), answer.body).toMatchObject({ swapped: 'standard002', retime: true, others: 0 });
+      expect(await state(s)).toMatchObject({
+        links: [{ song: 'nomelody001', start: 3.5, shown: true }],
+        finds: [{ song: 'standard002', start: 0, verdict: '', solo: true }],
+        listed: ['standard002'],
+      });
+      expect((await s.ctx.danceProblems.board()).open).toEqual([expect.objectContaining({ songVideoId: 'standard002', problem: 'motion_arm' })]);
     });
 
     it('[F-M12-51] a song on both lists keeps what was decided, whichever video it was decided for', async () => {

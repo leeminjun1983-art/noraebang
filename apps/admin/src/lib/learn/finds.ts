@@ -10,6 +10,8 @@ export interface DanceFind {
   durationSec: number | null;
   fit: 'fits' | 'short' | 'long' | 'unknown';
   mirrored: boolean;
+  /** D-157: its channel's dance videos were wrong several times: taken last. */
+  avoid?: boolean;
   group: boolean;
   /** D-141: shorts, one verse, an angle... by its title. */
   partial: boolean;
@@ -76,8 +78,8 @@ export const AUTO_PLAN = { solo: 3, other: 2, mv: 1, misses: 2, looks: 8 } as co
 type Sort = 'solo' | 'other' | 'mv';
 const SORTS: readonly Sort[] = ['solo', 'other', 'mv'];
 const sortOf = (find: DanceFind): Sort => (find.kind === 'mv' ? 'mv' : oneDancer(find.look, find.checks) ? 'solo' : 'other');
-/** One person by the title first; mirrored videos last: mostly the same dance again. */
-const plainFirst = (finds: DanceFind[]): DanceFind[] => finds.sort((a, b) => Number(b.single) - Number(a.single) || Number(a.mirrored) - Number(b.mirrored));
+/** Channels often wrong last (D-157); one person by the title first; mirrored videos last: mostly the same dance again. */
+export const plainFirst = (finds: DanceFind[]): DanceFind[] => finds.sort((a, b) => Number(a.avoid ?? false) - Number(b.avoid ?? false) || Number(b.single) - Number(a.single) || Number(a.mirrored) - Number(b.mirrored));
 
 /** The next dance of the song to look at for one dancer; null when enough is known. A group by its title is not looked at. */
 export function nextToLook(song: FindSong): DanceFind | null {

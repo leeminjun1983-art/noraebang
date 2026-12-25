@@ -33,6 +33,7 @@ export * from './quality';
 export * from './checks';
 export * from './finds';
 export * from './compare';
+export * from './vote';
 export * from './review';
 export * from './errors';
 export * from './audio-align';
