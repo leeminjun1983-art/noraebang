@@ -108,6 +108,18 @@ test.describe('side menu: karaoke videos, dance videos, dance motion', () => {
       // The drawing never stands still, so the mouse goes to where the bin is.
       const bin = pop.getByTestId('factory-timing-you');
       await expect(bin).toHaveAttribute('data-count', '1');
+      // D-166: a song is here and nothing works: the machine stands still and says why; then one works, then not.
+      const machine = pop.getByTestId('factory-timing');
+      await expect(machine).toHaveAttribute('data-state', 'stopped');
+      await expect(machine).toContainText('1곡 듣고');
+      await expect(pop.getByTestId('factory-count')).toContainText('돌아가는 기계 없음');
+      await expect(pop.getByTestId('factory-moving')).toHaveCount(0);
+      await admin.put('/running', { id: 'other-window', step: 'timing', name: 'A song' });
+      await expect(machine).toHaveAttribute('data-state', 'running', { timeout: 15_000 });
+      await expect(pop.getByTestId('factory-count')).toHaveAttribute('data-running', '1');
+      await expect(pop.getByTestId('factory-moving')).toHaveCount(1);
+      await admin.put('/running', { id: 'other-window', step: null });
+      await expect(machine).toHaveAttribute('data-state', 'stopped', { timeout: 15_000 });
       const box = (await bin.locator('.f-body').boundingBox())!;
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 });
       await expect(page.getByTestId('factory-tip')).toContainText('듣고 O·X');

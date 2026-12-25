@@ -21,6 +21,7 @@ const fine: MapSources = {
   links: {},
   attempts: [],
   visitors: { dance: true, microphone: true, ads: false, skin: 'premium-dark' },
+  running: [],
 };
 const nodeOf = (sources: MapSources, id: string) => buildMap(sources).flatMap((lane) => lane.nodes).find((node) => node.id === id)!;
 
@@ -125,6 +126,36 @@ describe('the factory of the site map (D-164) [F-M14-07]', () => {
     }
     expect(left).toBe(line.finished.length);
     expect(line.stations.map((station) => station.tone)).toEqual(['danger', 'warning', 'warning', 'danger', 'warning']);
+  });
+
+  it('a machine runs only while a program says so; else it stands still and says why (D-166)', () => {
+    const states = (from: MapSources) => factoryLine(from)!.stations.map((station) => station.state);
+    // Songs have passed, nothing works: all stand still.
+    expect(states(sources)).toEqual(['stopped', 'stopped', 'stopped', 'stopped', 'stopped']);
+    expect(factoryLine(sources)!.stations.map((station) => station.sign![0].join(' '))).toEqual(['영상 1곡이 재생 안 됨', '1곡 안무 영상 못 찾음', '1곡 듣고 O·X 눌러야 함', '2곡 동작을 읽지 못함', '1곡 보고 O 눌러야 함']);
+    const timing = factoryLine({ ...sources, running: [{ step: 'timing', name: 'Song time' }] })!.stations;
+    expect(timing.map((station) => station.state)).toEqual(['stopped', 'stopped', 'running', 'stopped', 'stopped']);
+    expect(timing[2]).toMatchObject({ now: 'Song time', tone: 'success', sign: null });
+    // The review of karaoke videos is no machine of this line.
+    expect(states({ ...sources, running: [{ step: 'review', name: '' }] })).not.toContain('running');
+    // Everything through: idle, not stopped. Not heard: never said to run or to stand still.
+    expect(states({ ...sources, finds: [song('done', [find('d1', { solo: true })])], learned: [read('d1')], links: { d1: linked('done', true) }, attempts: [] })).toEqual(Array(5).fill('idle'));
+    expect(states({ ...sources, running: null })).toEqual(Array(5).fill('unread'));
+  });
+
+  it('the sign counts the same songs as the bin under it, also when their reasons differ (D-166)', () => {
+    const scan = factoryLine({ ...fine, finds: [song('a', [find('a1', { solo: true })]), song('b', [find('b1', { solo: true })])], learned: [{ ...read('b1'), quality: null }], links: { b1: linked('b', false) }, attempts: [tried('a1')] })!.stations[3]!;
+    expect([scan.held.length, scan.sign![0].join(' ')]).toEqual([2, '2곡 다시 스캔해야 함']);
+    const dance = factoryLine({ ...fine, finds: [song('new', []), song('next', [])], work: { items: [item(1, { songVideoId: 'next' })], later: [] } })!.stations[1]!;
+    expect(dance.sign![0].join(' ')).toBe('2곡 기다림 이유 여러 가지');
+  });
+
+  it('a song without a dance says whether "Start" would take it up (D-166)', () => {
+    const sign = (work: MapSources['work']) => factoryLine({ ...fine, finds: [song('new', [])], work })!.stations[1]!.sign![0].join(' ');
+    expect(sign({ items: [], later: [] })).toBe('1곡이 작업 목록에 없음');
+    expect(sign({ items: [item(1, { songVideoId: 'new' })], later: [] })).toBe('1곡 작업 시작 눌러야 함');
+    expect(sign({ items: [], later: [{ songVideoId: 'new', title: '', videos: 1 }] })).toBe('1곡 작업 시작 눌러야 함');
+    expect(sign({ items: [item(1, { songVideoId: 'new', status: 'held', reason: 'operator' })], later: [] })).toBe('1곡 직접 미뤄 둠');
   });
 
   it('nothing on the list, or not read: no machine is shown as fine', () => {

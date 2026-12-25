@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { createPlayerController, judgePlayTest, type PlayerController, type PlayTestOutcome } from '@gk/youtube-player';
+import { useRunningSignal } from './running';
 
 const TICK_MS = 250;
 
@@ -38,6 +39,7 @@ export function usePlayRunner(options: { videos: ReadonlyArray<{ videoId: string
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [needTap, setNeedTap] = useState(false);
   const [held, setHeld] = useState(false);
+  useRunningSignal(running && !held && !needTap ? 'review' : null, '');
   const gapMs = useRef(options.gapMs ?? DEFAULT_PLAY_GAP_MS);
   gapMs.current = options.gapMs ?? DEFAULT_PLAY_GAP_MS;
   const container = useRef<HTMLDivElement | null>(null);
