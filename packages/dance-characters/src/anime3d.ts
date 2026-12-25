@@ -6,7 +6,8 @@ import type * as Three from 'three';
  * Their model files say for each point what it is, in the attribute `_KIND`:
  *   x  0 skin · 1/3 hair · 2/3 clothes · 1 parts of the face (eyes, mouth, brows: never shaded)
  *   y  thickness of the outline there, 0–1
- * They also bring a `hair` bone and two morph targets of the face: blink and smile.
+ * They also bring a `hair` bone and morph targets of the face: blink, smile, singing mouth, and two
+ * moods of the character's own (a wink, a laugh, a surprise …).
  */
 
 type ThreeModule = typeof Three;
@@ -62,81 +63,131 @@ export function drawnInk(THREE: ThreeModule, map: Three.Texture | null): Three.M
 /** Seconds between two blinks, and how long one takes. */
 const BLINK_EVERY = 3.3;
 const BLINK = 0.2;
-/** Length of the pendulum that stands for the hair (model units). */
-const HAIR = 0.16;
-/** The furthest the hair swings away from how it hangs on the head (radians). */
-const HAIR_SWING = 0.6;
+/** One round of faces (seconds): the first mood, singing, the second mood, singing. */
+const FACES = 10;
+const MOODS = [[1.2, 3.1], [6.0, 7.6]] as const;
+const SINGING = [[3.4, 5.7], [7.9, 9.8]] as const;
+const FACE_EASE = 0.22;
+
+/** 0–1: how far a face that is worn from `from` to `to` is there at `time`. */
+const worn = (time: number, [from, to]: readonly [number, number]): number => {
+  const x = Math.min(1, Math.max(0, Math.min(time - from, to - time) / FACE_EASE));
+  return x * x * (3 - 2 * x);
+};
+
+/** Weights of the morph targets at a time: blink, smile, singing, first mood, second mood. */
+export function faceAt(clock: number): [number, number, number, number, number] {
+  const time = clock % FACES;
+  const first = worn(time, MOODS[0]);
+  const second = worn(time, MOODS[1]);
+  const plain = 1 - Math.max(first, second);
+  const since = clock % BLINK_EVERY;
+  // A mood may close the eyes itself: no blink on top of it.
+  const blink = since < BLINK ? Math.sin((since / BLINK) * Math.PI) * plain : 0;
+  const smile = (0.25 + 0.25 * Math.sin(clock * 1.1)) * plain;
+  const syllable = 0.5 - 0.5 * Math.cos(clock * 11);
+  const singing = Math.max(worn(time, SINGING[0]), worn(time, SINGING[1])) * syllable * (0.7 + 0.3 * Math.sin(clock * 2.3));
+  return [blink, smile, singing, first, second];
+}
+
+/**
+ * A lock of hair as a pendulum on a bone. The locks of long hair hang on each other, so a turn of
+ * the head runs down to the tips.
+ */
+interface Lock {
+  /** Bone of the model. Short hair has the bones too, with nothing on them. */
+  bone: string;
+  /** Length of the pendulum (model units). */
+  length: number;
+  /** How hard it is pulled back, and how fast it comes to rest. Softer towards the tips. */
+  spring: number;
+  damping: number;
+  /** How much it hangs straight down rather than along what it hangs on (0–1). */
+  hang: number;
+  /** The furthest it swings away from what it hangs on (radians). */
+  swing: number;
+  /** It stays behind the chest, or in front of it. */
+  side: 'back' | 'front';
+}
+
+const LOCKS: readonly Lock[] = [
+  { bone: 'hair', length: 0.16, spring: 130, damping: 7, hang: 0.6, swing: 0.6, side: 'back' },
+  { bone: 'hairmid', length: 0.15, spring: 75, damping: 4.5, hang: 0.5, swing: 0.32, side: 'back' },
+  { bone: 'hairtip', length: 0.14, spring: 55, damping: 3.6, hang: 0.4, swing: 0.42, side: 'back' },
+  { bone: 'hairfront', length: 0.2, spring: 80, damping: 4, hang: 0.5, swing: 0.35, side: 'front' },
+];
 const SPRING_STEP = 1 / 120;
 
-/** Hair that swings after the head, eyes that blink, a smile that comes and goes. Null for a model without a hair bone. */
-export function createLively(THREE: ThreeModule, scene: Three.Object3D): { step(seconds: number): void } | null {
-  let foundHair: Three.Object3D | undefined;
-  let foundChest: Three.Object3D | undefined;
+/** Hair that swings after the head and a face that changes. `offset` (seconds) keeps dancers side by side from making the same face at once. Null for a model without a hair bone. */
+export function createLively(THREE: ThreeModule, scene: Three.Object3D, offset = 0): { step(seconds: number): void } | null {
+  const named = new Map<string, Three.Object3D>();
   const faces: number[][] = [];
   scene.traverse((node) => {
-    if (node.name === 'hair') foundHair = node;
-    if (node.name === 'chest') foundChest = node;
+    named.set(node.name, node);
     const influences = (node as Three.Mesh).morphTargetInfluences;
     if (influences && influences.length >= 2 && !faces.includes(influences)) faces.push(influences);
   });
-  if (!foundHair?.parent || !foundChest) return null;
-  const hair = foundHair;
-  const head = foundHair.parent;
-  const chest = foundChest;
+  const chest = named.get('chest');
+  const locks = LOCKS.flatMap((lock) => {
+    const bone = named.get(lock.bone);
+    return bone?.parent ? [{ ...lock, bone, parent: bone.parent, tip: new THREE.Vector3(), speed: new THREE.Vector3(), started: false }] : [];
+  });
+  if (!chest || locks.length === 0) return null;
 
-  const tip = new THREE.Vector3();
-  const speed = new THREE.Vector3();
   const pivot = new THREE.Vector3();
   const rest = new THREE.Vector3();
   const goal = new THREE.Vector3();
   const pull = new THREE.Vector3();
-  const headTurn = new THREE.Quaternion();
+  const inverse = new THREE.Quaternion();
+  const parentTurn = new THREE.Quaternion();
   const chestTurn = new THREE.Quaternion();
+  const chestBack = new THREE.Quaternion();
   const swing = new THREE.Quaternion();
-  let clock = 0.6;
-  let started = false;
+  let clock = 0.6 + offset;
 
   return {
     step(seconds) {
       const passed = Math.min(0.1, Math.max(0, seconds));
       clock += passed;
-      const blink = clock % BLINK_EVERY;
-      for (const face of faces) {
-        face[0] = blink < BLINK ? Math.sin((blink / BLINK) * Math.PI) : 0;
-        face[1] = 0.25 + 0.25 * Math.sin(clock * 1.1);
-      }
+      const weights = faceAt(clock);
+      for (const face of faces) for (let i = 0; i < face.length; i++) face[i] = weights[i] ?? 0;
 
       // In the space of the model: its size on the stage does not change the swing.
       scene.updateMatrixWorld(true);
-      scene.worldToLocal(hair.getWorldPosition(pivot));
-      const inverse = scene.getWorldQuaternion(new THREE.Quaternion()).invert();
-      head.getWorldQuaternion(headTurn).premultiply(inverse);
+      scene.getWorldQuaternion(inverse).invert();
       chest.getWorldQuaternion(chestTurn).premultiply(inverse);
-      rest.set(0, -1, 0).applyQuaternion(headTurn);
-      goal.copy(rest).multiplyScalar(0.4);
-      goal.y -= 0.6;
-      if (goal.lengthSq() < 1e-6) goal.copy(rest);
-      goal.setLength(HAIR).add(pivot);
-      if (!started || tip.distanceTo(goal) > HAIR * 0.96) {
-        tip.copy(goal);
-        speed.set(0, 0, 0);
-        started = true;
+      chestBack.copy(chestTurn).invert();
+      // From the head down: each lock hangs on the one before it.
+      for (const lock of locks) {
+        const { bone, tip, speed, length } = lock;
+        scene.worldToLocal(bone.getWorldPosition(pivot));
+        lock.parent.getWorldQuaternion(parentTurn).premultiply(inverse);
+        rest.set(0, -1, 0).applyQuaternion(parentTurn);
+        goal.copy(rest).multiplyScalar(1 - lock.hang);
+        goal.y -= lock.hang;
+        if (goal.lengthSq() < 1e-6) goal.copy(rest);
+        goal.setLength(length).add(pivot);
+        if (!lock.started || tip.distanceTo(goal) > length * 1.2) {
+          tip.copy(goal);
+          speed.set(0, 0, 0);
+          lock.started = true;
+        }
+        for (let left = passed; left > 1e-6; left -= SPRING_STEP) {
+          const dt = Math.min(SPRING_STEP, left);
+          speed.addScaledVector(pull.copy(goal).sub(tip), lock.spring * dt).multiplyScalar(Math.exp(-lock.damping * dt));
+          tip.addScaledVector(speed, dt).sub(pivot).setLength(length).add(pivot);
+        }
+        const direction = pull.copy(tip).sub(pivot).normalize();
+        const angle = rest.angleTo(direction);
+        if (angle > lock.swing) direction.lerpVectors(rest, direction, lock.swing / angle).normalize();
+        direction.applyQuaternion(chestBack);
+        if (lock.side === 'back' && direction.z > -0.03) direction.setZ(-0.03).normalize();
+        if (lock.side === 'front' && direction.z < 0) direction.setZ(0).normalize();
+        direction.applyQuaternion(chestTurn);
+        swing.setFromUnitVectors(rest, direction).multiply(parentTurn);
+        bone.quaternion.copy(parentTurn.invert()).multiply(swing);
+        bone.updateMatrixWorld(true);
       }
-      for (let left = passed; left > 1e-6; left -= SPRING_STEP) {
-        const dt = Math.min(SPRING_STEP, left);
-        speed.addScaledVector(pull.copy(goal).sub(tip), 130 * dt).multiplyScalar(Math.exp(-7 * dt));
-        tip.addScaledVector(speed, dt).sub(pivot).setLength(HAIR).add(pivot);
-      }
-      const direction = pull.copy(tip).sub(pivot).normalize();
-      const angle = rest.angleTo(direction);
-      if (angle > HAIR_SWING) direction.lerpVectors(rest, direction, HAIR_SWING / angle).normalize();
-      // It stays behind the chest.
-      direction.applyQuaternion(chestTurn.clone().invert());
-      if (direction.z > -0.03) direction.setZ(-0.03).normalize();
-      direction.applyQuaternion(chestTurn);
-      swing.setFromUnitVectors(rest, direction).multiply(headTurn);
-      hair.quaternion.copy(headTurn.invert()).multiply(swing);
-      hair.updateMatrixWorld(true);
     },
   };
 }

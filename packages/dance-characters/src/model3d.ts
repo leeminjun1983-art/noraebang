@@ -39,7 +39,7 @@ export interface CharacterLook {
 export const CHARACTER_LOOK: CharacterLook = Object.freeze({ ambient: 0.78, key: 1.32, keyDirection: [-0.36, 0.48, 0.8] as Vec3 });
 
 /** Changes whenever the model files change, so browsers do not pair a cached old model with new parameters. Add it to the model URL. */
-export const CHARACTER_MODEL_VERSION = 'anime-2';
+export const CHARACTER_MODEL_VERSION = 'anime-3';
 
 export const CHARACTER_MODELS: Readonly<Record<string, ShoulderLift>> = Object.freeze({
   basic: PERFORMER,
@@ -382,7 +382,7 @@ export async function loadCharacterModel(THREE: ThreeModule, url: string, id: st
     release();
     throw error;
   }
-  const lively = createLively(THREE, gltf.scene);
+  const lively = createLively(THREE, gltf.scene, Object.keys(CHARACTER_MODELS).indexOf(id) * 1.7);
   let before = performance.now();
   const holder = new THREE.Group();
   holder.add(gltf.scene);
