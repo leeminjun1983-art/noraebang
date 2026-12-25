@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
 import { createLively, faceAt } from './anime3d';
+import { createSlowWatch, finePixels } from './render3d';
 import { CHARACTERS } from './definitions';
 import { CHARACTER_MODELS, createRetarget, hasCharacterModel, unpackGlb } from './model3d';
 
@@ -172,6 +173,28 @@ describe('rigged 3D models of the characters [F-M13-01] [F-M13-02]', () => {
       }
     }
     expect(createLively(THREE, new THREE.Group())).toBeNull();
+  });
+
+  it('a small stage is drawn finer than an ordinary screen, a big one and a sharp phone as they are (D-166)', () => {
+    expect(finePixels(396, 396, 1)).toBe(2);
+    expect(finePixels(390, 230, 2)).toBe(2);
+    expect(finePixels(390, 230, 3)).toBe(3);
+    expect(finePixels(1920, 1080, 1)).toBe(1);
+    const middle = finePixels(700, 700, 1);
+    expect(middle).toBeGreaterThan(1);
+    expect(700 * 700 * middle * middle).toBeLessThanOrEqual(900_001);
+  });
+
+  it('a device that cannot keep up is noticed once; a pause or a single hitch is not slowness (D-166)', () => {
+    const at = (gaps: number[]) => {
+      const isSlow = createSlowWatch();
+      let now = 10;
+      return [isSlow(now), ...gaps.map((gap) => isSlow((now += gap)))].filter(Boolean).length;
+    };
+    expect(at(Array<number>(60).fill(1 / 60))).toBe(0);
+    expect(at(Array<number>(60).fill(1 / 30))).toBe(0);
+    expect(at(Array<number>(60).fill(0.2))).toBe(1);
+    expect(at([0.02, 0.3, 0.02, 0.3, 0.02, 5, 5, 5, 5, 5, 5, 5, 0.02])).toBe(0);
   });
 
   it('every dancer has five faces, worn in turn: blink, smile, singing and two moods of their own (D-166)', async () => {

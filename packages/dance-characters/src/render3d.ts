@@ -40,6 +40,33 @@ export interface ThreeRendererOptions {
   modelUrl?: (characterId: string) => string | null;
 }
 
+/** Pixels a small stage may be drawn with to keep thin lines whole on a screen of ordinary sharpness. */
+const FINE_PIXELS = 900_000;
+
+/** The pixel ratio to draw with: a small stage is drawn up to twice as fine as the screen, a big one (a TV) as it is. */
+export function finePixels(width: number, height: number, pixelRatio: number): number {
+  return Math.max(pixelRatio, Math.min(2, Math.sqrt(FINE_PIXELS / Math.max(1, width * height))));
+}
+
+/** This many slow frames in a row (seconds apart, between the two bounds) mean the device cannot keep up. */
+const SLOW_FRAMES = 6;
+const SLOW = 0.05;
+const PAUSED = 2;
+
+/** Tells once, from the times of the frames, that a device is too slow for drawing finer than its screen. */
+export function createSlowWatch(): (now: number) => boolean {
+  let last = Number.NaN;
+  let slow = 0;
+  return (now) => {
+    const gap = now - last;
+    last = now;
+    // A long gap is a pause or a hidden page, not a slow device.
+    if (gap > PAUSED) return false;
+    slow = gap > SLOW ? slow + 1 : 0;
+    return slow === SLOW_FRAMES;
+  };
+}
+
 export async function createThreeRenderer(canvas: HTMLCanvasElement, options: ThreeRendererOptions = {}): Promise<CharacterRenderer> {
   const THREE = await import('three');
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' });
@@ -268,13 +295,22 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
     }
   };
 
+  const isSlow = createSlowWatch();
+  let fine = true;
+  let screenRatio = 1;
+
   return {
     kind: '3d',
     render(parts: readonly Part[], view: RenderOptions) {
+      if (fine && isSlow(performance.now() / 1000)) {
+        fine = false;
+        renderer.setPixelRatio(screenRatio);
+      }
       draw!(parts, view);
     },
     resize(width, height, pixelRatio) {
-      renderer.setPixelRatio(pixelRatio);
+      screenRatio = pixelRatio;
+      renderer.setPixelRatio(fine ? finePixels(width, height, pixelRatio) : pixelRatio);
       renderer.setSize(Math.max(1, width), Math.max(1, height), false);
       aspect = Math.max(1, width) / Math.max(1, height);
       frame(slice);
