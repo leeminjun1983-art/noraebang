@@ -37,9 +37,6 @@
 .factory .f-press {
   animation: f-press 1.6s ease-in infinite;
 }
-.factory .f-hop {
-  animation: f-hop 0.55s ease-in-out infinite alternate;
-}
 .factory a {
   outline: none;
 }
@@ -75,9 +72,6 @@
   0%, 55%, 100% { transform: translateY(-7px); }
   70% { transform: translateY(9px); }
 }
-@keyframes f-hop {
-  to { transform: translateY(-6px); }
-}
 @media (prefers-reduced-motion: reduce) {
   .factory .f-crate {
     /* Paused where its delay puts it, so that the songs stay spread over the belt. */
@@ -85,7 +79,7 @@
     animation-iteration-count: infinite !important;
     animation-play-state: paused !important;
   }
-  .factory :is(.f-spin, .f-hand, .f-belt, .f-pipe, .f-blink, .f-look, .f-scan, .f-press, .f-hop) {
+  .factory :is(.f-spin, .f-hand, .f-belt, .f-pipe, .f-blink, .f-look, .f-scan, .f-press) {
     animation: none !important;
   }
 }

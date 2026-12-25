@@ -1473,6 +1473,13 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     const map = await read();
     expect(Object.entries(map).filter(([, part]) => part === null)).toEqual([]);
     expect(map).toMatchObject({ status: { database: { ok: true } }, finds: [{ songVideoId: 'fxdancekar1' }], work: { items: [] }, rooms: { total: 0 }, pronunciation: { pendingSuggestions: 0 }, visitors: { dance: true, microphone: true, ads: true, skin: 'premium-dark' } });
+    // D-166: who works now, for the live board.
+    expect((await s.app.inject({ method: 'GET', url: '/api/admin/running' })).statusCode).toBe(401);
+    expect((await admin({ method: 'PUT', url: '/api/admin/running', payload: { id: 'w', step: 'sleep' } })).statusCode).toBe(400);
+    await admin({ method: 'PUT', url: '/api/admin/running', payload: { id: 'w', step: 'scan', name: 'One' } });
+    expect([(await read()).running, (await admin({ method: 'GET', url: '/api/admin/running' })).json()]).toEqual([[{ step: 'scan', name: 'One' }], { running: [{ step: 'scan', name: 'One' }] }]);
+    await admin({ method: 'PUT', url: '/api/admin/running', payload: { id: 'w', step: null } });
+    expect((await read()).running).toEqual([]);
     s.ctx.danceFinds.list = () => Promise.reject(new Error('no'));
     const partly = await read();
     expect([partly.finds, partly.status === null]).toEqual([null, false]);

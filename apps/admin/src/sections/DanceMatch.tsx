@@ -17,6 +17,7 @@ import { handOver, needsPress, nextWaiting, workLists, type StepId, type WorkBoa
 import { LearnSession } from '@/lib/learn/session';
 import type { DoneSongs } from '@/lib/learn/songs';
 import type { AttemptReason, LearnAttempt, LearnedSummary, LearnProgress, SongLinkView, SongMatch } from '@/lib/learn/types';
+import { useRunningSignal } from '@/lib/running';
 import { useAdminLang, useTx, type Tx } from '@/lib/tx';
 import { AgainSongs } from './dance/AgainSongs';
 import { ChecksTable } from './dance/ChecksTable';
@@ -134,6 +135,8 @@ export function DanceMatchSection() {
   const [otherLink, setOtherLink] = useState('');
   /** What the program does on its own now ('' when nothing), in words. */
   const [running, setRunning] = useState<{ kind: 'find' | 'sound' | 'look' | 'scan'; text: string } | null>(null);
+  /** D-166: which machine of the live board this window works at while `running`. */
+  const [machine, setMachine] = useState<'dance' | 'timing' | 'scan'>('dance');
   /** D-165: the song of the work list worked on and the step it is at; and the scan that runs. */
   const [job, setJob] = useState<{ id: number; step: StepId } | null>(null);
   const [scan, setScan] = useState<{ progress: LearnProgress | null; seconds: number | null } | null>(null);
@@ -203,6 +206,7 @@ export function DanceMatchSection() {
   const waiting = all.filter(hasWork).sort((a, b) => Number(b === song) - Number(a === song));
   const shown = everything.filter((task) => task.find.verdict === 'use');
   const suggested = unsentOf(all);
+  useRunningSignal(running ? machine : null, (running?.kind !== 'find' && song?.title) || '');
   const locked = busy || running !== null;
   /** D-152: the scanned video whose timing 댄스모션검수 waits for: the way back stays on screen. */
   const awaited = focus[3] ? (all.find((item) => item.songVideoId === focus[1])?.finds.find((item) => item.danceVideoId === focus[3]) ?? null) : null;
@@ -344,6 +348,7 @@ export function DanceMatchSection() {
     on.current = true;
     setMessage(null);
     setDropping(false);
+    setMachine(kind === 'sound' ? 'timing' : kind === 'scan' ? 'scan' : 'dance');
     setRunning({ kind, text });
     let said: Message | null = null;
     try {
@@ -369,6 +374,7 @@ export function DanceMatchSection() {
   const noSound: [string, string] = ['공유한 탭에 소리가 없습니다. 이 화면을 새로고침한 뒤 다시 누르고, 공유 창에서 "탭 오디오도 공유"를 켜 주세요.', 'The shared tab has no sound. Reload this page, press again and tick "Also share tab audio".'];
   /** The start of one video found from its sound; a sure one is shown to visitors at once (D-139). */
   const timeOne = async ({ song: target, find: video }: Task, sound: SongSound): Promise<'sure' | 'unsure' | 'kept' | 'unplayable' | 'song_unplayable' | 'no_sound' | 'stopped'> => {
+    setMachine('timing');
     const heard = await hearTiming(tool(), { danceVideoId: video.danceVideoId, songVideoId: target.songVideoId, danceSeconds: video.durationSec ?? target.durationSec ?? 180, songSeconds: target.durationSec }, () => undefined, sound);
     if (heard.kind === 'stopped' || !on.current) return 'stopped';
     if (heard.kind === 'unplayable' && heard.song) {
@@ -396,6 +402,7 @@ export function DanceMatchSection() {
    */
   const partsOne = async (task: Task, sound: SongSound): Promise<boolean | 'no_sound' | 'unplayable' | 'stopped'> => {
     const { song: target, find: video } = task;
+    setMachine('timing');
     setRunning({ kind: 'sound', text: `${tx(`뮤직비디오를 끝까지 듣고 구간마다 맞추는 중 (약 ${sectionMinutes(task)}분)`, `Hearing the whole music video to match it part by part (about ${sectionMinutes(task)} min)`)} · ${video.title || video.danceVideoId}` });
     const heard = await hearSections(tool(), { videoId: video.danceVideoId, videoSeconds: video.durationSec ?? 240, songSeconds: target.durationSec ?? 240 }, sound);
     if (heard.kind === 'stopped' || !on.current) return 'stopped';
@@ -417,6 +424,7 @@ export function DanceMatchSection() {
 
   /** Six short stretches looked at, jumping through the video: one person, several, nobody? */
   const lookOne = async ({ song: target, find: video }: Task): Promise<boolean> => {
+    setMachine('dance');
     const probe = await tool().probeVideo(video.danceVideoId);
     if (probe === 'stopped' || !on.current) return false;
     await save(target.songVideoId, video.danceVideoId, probe ? { look: probe.reason ?? '', checks: probe.checks ?? null } : { look: 'unread', checks: null });
@@ -549,6 +557,7 @@ export function DanceMatchSection() {
       scans += 1;
       const task = { song: toScan.song, find: toScan.find };
       say('scan', task);
+      setMachine('scan');
       setScan({ progress: null, seconds: toScan.find.durationSec });
       try {
         const result = await scanItem(tool(), toScan, {}, {
@@ -585,6 +594,7 @@ export function DanceMatchSection() {
       let id = await first();
       let retried = false;
       while (on.current) {
+        setMachine('dance');
         setRunning({ kind: 'find', text: `${passed.length > 0 ? `${told()} · ` : ''}${tx('다음 곡의 노래방 영상과 안무 영상을 찾는 중', 'Looking for the karaoke and dance videos')}` });
         const answer = await adminApi<{ step: WorkStep; work: WorkBoard; songs: FindSong[] }>('/dance/work/step', { method: 'POST', body: id ? { id } : {} });
         setSongs(answer.songs);
