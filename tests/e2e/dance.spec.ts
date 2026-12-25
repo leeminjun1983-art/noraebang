@@ -970,7 +970,7 @@ test.describe('learned choreography [M12 D-104]', () => {
 });
 
 test.describe('songs the coach can dance [M12 D-105]', () => {
-  test('the dance tab lists the learned songs to play or reserve; while a song plays the list folds away [F-M12-19]', async ({ page, admin, request, server, danceAdmin, pageErrors }) => {
+  test('the dance tab lists the learned songs to play or reserve; while a song plays the list folds away [F-M12-19][F-M12-58]', async ({ page, admin, request, server, danceAdmin, pageErrors }) => {
     void danceAdmin; // what this test learns is removed afterwards
     // A reviewed noraebang channel's song found its dance video, and that dance video was learned.
     await admin.post('/review/channels', { channel: 'UCfxsamplekar', country: 'KR' });
@@ -993,6 +993,14 @@ test.describe('songs the coach can dance [M12 D-105]', () => {
       await expect(songs).toHaveCount(1);
       await expect(songs.first()).toHaveAttribute('data-video-id', 'fxdancekar1');
       expect(await horizontalOverflow(page)).toBe(0);
+
+      // D-159: pressing a word selects nothing, so Chrome on Android has no word to look up.
+      const words = [songs.first().getByTestId('song-dance-badge'), songs.first().getByTestId('song-badges').locator('> *').first(), songs.first().getByTestId('song-title'), dancePanel(page).getByRole('heading', { level: 2 }), list.getByRole('heading', { level: 3 }).first()];
+      for (const word of words) {
+        await expect(word).toBeVisible();
+        await word.dblclick();
+        expect(await page.evaluate(() => getSelection()?.toString().trim() ?? '')).toBe('');
+      }
 
       await songs.first().getByTestId('play-now').click();
       await expect.poll(async () => (await fakePlayerState(page))?.videoId).toBe('fxdancekar1');

@@ -627,9 +627,10 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
     );
   }
 
+  // select-none: a tap on a word here must not open the dictionary sheet of Chrome on Android (D-159).
   return (
     <section
-      className={cn('gk-dance-panel flex min-h-0 flex-col rounded-skin-lg border border-line bg-surface shadow-skin-sm max-md:rounded-none max-md:border-x-0', compact && 'gk-dance-panel--compact', className)}
+      className={cn('gk-dance-panel flex min-h-0 select-none flex-col rounded-skin-lg border border-line bg-surface shadow-skin-sm max-md:rounded-none max-md:border-x-0', compact && 'gk-dance-panel--compact', className)}
       aria-label={t('dance.title')}
       data-testid="dance-panel"
       data-status={session.status}

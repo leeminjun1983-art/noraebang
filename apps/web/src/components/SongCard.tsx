@@ -211,7 +211,8 @@ export function SongCard({ song, children, testId = 'song-card', note, versionPi
               </span>
             ) : null}
           </p>
-          <div className="flex min-w-0 flex-wrap gap-1.5">
+          {/* Labels, not text to copy: a tap must not open Chrome's dictionary sheet (D-159). */}
+          <div className="flex min-w-0 select-none flex-wrap gap-1.5" data-testid="song-badges">
             <KindBadge kind={song.kind} />
             <DanceBadge videoId={song.videoId} />
             {/* With a version picker on the card the chosen version is already shown there. */}
