@@ -937,7 +937,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     try {
       await admin.post('/dance/work', { text: 'https://youtu.be/fxdancecov1' });
       await admin.post(url, { text: 'https://youtu.be/fxdancecov1' });
-      await admin.put(`${url}/fxdancecov1`, { solo: true, sound: 'guess' });
+      await admin.put(`${url}/fxdancecov1`, { solo: true, sound: 'drift' });
       const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
       await admin.post(`/dance/work/${work.items[0]!.id}/finish`, {});
       await openAdmin(page, adminSession);
@@ -1160,7 +1160,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     try {
       await admin.post('/dance/work', { text: 'https://youtu.be/fxdancecov1' });
       await admin.post(url, { text: 'https://youtu.be/fxdancecov1' });
-      await admin.put(`${url}/fxdancecov1`, { solo: true, sound: 'guess', offsetSec: -1.3 });
+      await admin.put(`${url}/fxdancecov1`, { solo: true, sound: 'drift', offsetSec: -1.3 });
       const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
       await admin.post(`/dance/work/${work.items[0]!.id}/finish`, {});
       await openAdmin(page, adminSession);
@@ -1171,7 +1171,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await expect(match.getByTestId('work-card-held')).toHaveAttribute('data-count', '0');
       await page.screenshot({ path: 'test-results/d149-press.png' });
       await match.getByTestId('work-press-open').click();
-      await expect(match.getByTestId('match-press')).toContainText('O를 눌러 주세요');
+      await expect(match.getByTestId('match-press')).toContainText('박자가 맞으면 O');
       await expect(match.getByTestId('match-pair')).toHaveAttribute('data-dance', 'fxdancecov1');
       await expect(match.getByTestId('match-use')).toBeInViewport({ ratio: 1 });
       await page.screenshot({ path: 'test-results/d149-check.png' });
@@ -1185,6 +1185,66 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
       for (const item of work.items) await admin.delete(`/dance/work/${item.id}`).catch(() => undefined);
       await admin.put(`${url}/fxdancecov1`, { verdict: '', offsetSec: 0, solo: null, sound: '' }).catch(() => undefined);
+      await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
+    }
+  });
+
+  test('a dance whose start is only guessed is scanned without an O first; heard with its song at the end, one press confirms both (D-167) [F-M12-62]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    test.setTimeout(240_000);
+    void danceAdmin;
+    await presetFakeYouTube(page, { defaultDuration: 60 });
+    await installFakes(page);
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const url = '/dance/finds/songs/fxdancekar1/videos';
+    type Finds = { songs: Array<{ songVideoId: string; finds: Array<{ danceVideoId: string; verdict: string; offsetSec: number }> }> };
+    const finds = async () => (await admin.get<Finds>('/dance/finds')).songs.find((song) => song.songVideoId === 'fxdancekar1')!.finds;
+    try {
+      await admin.post('/dance/work', { text: 'https://youtu.be/fxdancecov1' });
+      await admin.post('/dance/work/step', {});
+      for (const find of await finds()) await admin.put(`${url}/${find.danceVideoId}`, find.danceVideoId === 'fxdancecov1' ? { verdict: '', solo: true, sound: 'guess', offsetSec: -0.6 } : { verdict: 'drop', reasons: ['same'] });
+      const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
+      await admin.post(`/dance/work/${work.items[0]!.id}/finish`, {});
+
+      // On hold for its timing: the board offers the scan, the videos say that no O is needed.
+      await openAdmin(page, adminSession);
+      await page.getByTestId('admin-nav-dance-videos').click();
+      const match = page.getByTestId('dance-match');
+      await expect(match.getByTestId('work-press')).toContainText('마지막에 한 번만');
+      await lookAt(page, 'guess-board');
+      await match.getByTestId('match-view-check').click();
+      await expect(match.getByTestId('match-press')).toContainText('누르지 않아도 됩니다');
+      await lookAt(page, 'guess-check');
+      await match.getByTestId('match-view-work').click();
+      await match.getByTestId('work-press-go').click();
+      await expect(match.getByTestId('match-running')).toHaveAttribute('data-kind', 'scan', { timeout: 60_000 });
+
+      const motion = page.getByTestId('dance-motion');
+      await expect(motion.getByTestId('motion-message')).toContainText('한 번만 확인', { timeout: 150_000 });
+      await expect(motion.getByTestId('motion-next')).toHaveAttribute('data-next', 'finish');
+      await expect(motion.getByTestId('motion-next-title')).toContainText('박자가 맞으면');
+      await expect(motion.getByTestId('motion-ok')).toHaveText('완료하기');
+      // Not for visitors before the press.
+      expect((await finds()).find((find) => find.danceVideoId === 'fxdancecov1')).toMatchObject({ verdict: '', offsetSec: -0.6 });
+      const muted = () => page.evaluate(() => (window as unknown as { __gkFakeYT?: { secondary?: { videoId: string; muted?: boolean; destroyed?: boolean }[] } }).__gkFakeYT?.secondary?.filter((one) => !one.destroyed && one.videoId === 'fxdancecov1').map((one) => one.muted));
+      await motion.getByTestId('motion-play').click();
+      await expect(motion.getByTestId('motion-player')).toHaveAttribute('data-playing', 'true');
+      await expect.poll(muted).toEqual([false]);
+      await motion.getByTestId('motion-both').click();
+      await expect.poll(muted).toEqual([true]);
+      await motion.getByTestId('motion-both').click();
+      await motion.getByTestId('motion-play').click();
+      await lookAt(page, 'guess-finish');
+      await motion.getByTestId('motion-ok').click();
+      await expect(motion.getByTestId('motion-message')).toContainText('완료했습니다');
+      expect((await finds()).find((find) => find.danceVideoId === 'fxdancecov1')).toMatchObject({ verdict: 'use', offsetSec: -0.6 });
+      expect((await admin.get<{ work: { items: Array<{ done: boolean }> } }>('/dance/work')).work.items[0]).toMatchObject({ done: true });
+      expect(pageErrors).toEqual([]);
+    } finally {
+      const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
+      for (const { id } of work.items) await admin.delete(`/dance/work/${id}`).catch(() => undefined);
+      await admin.delete('/dance/learned/fxdancecov1').catch(() => undefined);
+      for (const id of ['fxdancecov1', 'fxdancepr01', 'fxdancemir1', 'fxdancemv01']) await admin.put(`${url}/${id}`, { verdict: '', offsetSec: 0, solo: null, sound: '' }).catch(() => undefined);
       await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
     }
   });

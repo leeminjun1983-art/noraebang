@@ -1,4 +1,4 @@
-import { isUnfit, nextToLook, nextToTime, type FindSong } from './learn/finds';
+import { guessToScan, isUnfit, nextToLook, nextToTime, type FindSong } from './learn/finds';
 import { motionItems, motionNext, type MotionItem } from './learn/motion';
 import type { WorkItem } from './learn/work';
 import { unsure, type MapSources, type MapTone } from './map';
@@ -88,7 +88,9 @@ function placeOf(song: FindSong, items: readonly MotionItem[], work: WorkItem | 
   }
 
   const hears: Place = { at: 'timing', hold: 'you', text: ['듣고 O·X', 'hear it, O or X'], why: 'hear' };
-  if (!dances.some((find) => find.verdict === 'use')) {
+  // D-167: one with a guessed start goes on to its scan; whether it fits is heard at the end.
+  const guess = guessToScan(song);
+  if (!guess && !dances.some((find) => find.verdict === 'use')) {
     // As the menu counts it: one that only a person can judge is for the operator, also when others wait.
     const listen = reason === 'check' || reason === 'timing' || dances.some(unsure) || nextToTime({ ...song, finds: dances }) === null;
     return listen ? hears : { at: 'timing', hold: 'waiting', text: ['맞출 차례', 'to be timed'], why: 'start' };
@@ -104,6 +106,7 @@ function placeOf(song: FindSong, items: readonly MotionItem[], work: WorkItem | 
   if (again) return { at: 'scan', hold: 'stuck', text: again.state === 'failed' ? ['동작 못 읽음', 'moves not read'] : ['다시 스캔 필요', 'scan it again'], why: again.state === 'failed' ? 'failed' : 'rescan', item: again };
   const scan = next('scan');
   if (scan) return { at: 'scan', hold: 'waiting', text: ['스캔할 차례', 'to be scanned'], why: 'scan', item: scan };
+  if (guess) return { at: 'scan', hold: 'waiting', text: ['스캔할 차례', 'to be scanned'], why: 'start' };
   return reason === 'no_solo' || nextToLook(song) === null
     ? { at: 'scan', hold: 'you', text: ['1인 안무 없음', 'no dance of one'], why: 'no_solo' }
     : { at: 'scan', hold: 'waiting', text: ['1인 안무 찾을 차례', 'one dancer to be found'], why: 'start' };

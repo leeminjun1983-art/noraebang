@@ -74,11 +74,14 @@ export function motionItems(songs: readonly FindSong[], learned: readonly Learne
   return items.sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
 }
 
+/** D-167: its start is only what the sound guessed: a person hears it together with the moves, and finishing confirms both. */
+export const startGuessed = (item: MotionItem): boolean => item.find.verdict === '' && item.find.sound === 'guess' && item.song.songVideoId !== '';
+
 /** Why the moves cannot be given to visitors yet (null: they can). */
 export function motionBlock(item: MotionItem): 'score' | 'song' | 'timing' | null {
   if (item.score === null || item.score < PUBLISH_SCORE) return 'score';
   if (item.song.songVideoId === '') return 'song';
-  return item.find.verdict === 'use' ? null : 'timing';
+  return item.find.verdict === 'use' || startGuessed(item) ? null : 'timing';
 }
 
 /**
@@ -87,7 +90,7 @@ export function motionBlock(item: MotionItem): 'score' | 'song' | 'timing' | nul
  *  rescan  the scan gave nothing good enough
  *  song    scanned; its noraebang video is not known
  *  timing  scanned; its start against the song is to be confirmed in 안무영상검수
- *  finish  scanned and timed: a person looks whether the moves are right
+ *  finish  scanned and timed: a person looks whether the moves are right (D-167: and hears a guessed start)
  *  renew   in use, but scanned an earlier way (learnedOutdated)
  *  none    nothing
  */

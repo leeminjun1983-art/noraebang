@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { PUBLISH_SCORE, learnedOutdated } from '@gk/dance-coach';
 import { parseYouTubeVideoId } from '@gk/shared-types';
 import { Button, cn } from '@gk/ui';
-import { motionNext, motionSteps, type MotionItem, type MotionNext } from '@/lib/learn/motion';
+import { motionNext, motionSteps, startGuessed, type MotionItem, type MotionNext } from '@/lib/learn/motion';
 import { useTx } from '@/lib/tx';
 
 const STEPS: ReadonlyArray<[string, string]> = [
@@ -48,6 +48,7 @@ export function MotionNextStep({ item, into, failed, found, doubts, locked, read
   const songId = parseYouTubeVideoId(songLink.trim());
   const next = motionNext(item);
   const steps = motionSteps(item);
+  const guessed = next === 'finish' && startGuessed(item);
   const score = item.score ?? '-';
   const scanned = tx(`✓ 스캔 완료 (품질 ${score}점)`, `✓ Scan done (quality ${score})`);
   const [title, hint]: [string, ReactNode] =
@@ -60,7 +61,9 @@ export function MotionNextStep({ item, into, failed, found, doubts, locked, read
         : next === 'timing'
           ? [scanned, tx('다음은 노래와 춤의 시작 시간을 맞출 차례입니다. 스캔이 이상하면 다시 스캔하세요.', 'Next, the dance is timed to the song. Scan again if the moves look wrong.')]
           : next === 'finish'
-            ? found > 0
+            ? guessed
+              ? [tx('노래와 춤의 박자가 맞으면 "완료하기"', 'Song and dance in time? "Finish"'), tx(`"네 화면 같이 재생"을 눌러 들어 보세요. 안 맞으면 2번 칸의 "시간 어긋남", 다른 안무면 "다른 영상"을 누르세요.${found > 0 ? ` ▲ 표시 ${found}군데도 봐 주세요.` : ''}`, `Press "Play all four" and listen. If not, press "Out of time" in panel 2, or "Another dance" for the wrong one.${found > 0 ? ` Look at the ${found} marked ▲ too.` : ''}`)]
+              : found > 0
               ? [tx(`자동 검사: 고칠 곳 ${found}군데`, `Checked: ${found} to put right`), tx('▲ 표시가 프로그램이 찾은 문제입니다. 더 보이는 문제가 있으면 그 칸의 버튼을 누르세요.', '▲ marks what the program found. Press the button of anything else you see.')]
               : doubts > 0
                 ? [tx(`자동 검사: 볼 곳 ${doubts}군데`, `Checked: ${doubts} to look at`), tx('노란 칸을 눌러 그곳을 재생해 보고, 괜찮으면 "완료하기", 이상하면 그 칸의 버튼을 누르세요.', 'Press the yellow part to play it: "Finish" if it is right, or the button of what is wrong.')]
@@ -75,13 +78,15 @@ export function MotionNextStep({ item, into, failed, found, doubts, locked, read
   // Not in the way of using them: these moves were good enough before D-151 too.
   const earlier = (next === 'song' || next === 'timing' || next === 'finish') && learnedOutdated(item.learned?.quality);
 
+  // Heard and looked at in one go (D-167).
+  const at = (index: number) => steps.now === index || (guessed && index === 2);
   const mustScan = next === 'scan' || next === 'rescan' || next === 'renew';
   return (
     <section className={cn('flex flex-col gap-2 rounded-skin-md border-2 bg-surface p-3', EDGE[next])} aria-label={tx('지금 할 일', 'What to do now')} data-testid="motion-next" data-next={next} data-state={item.state}>
       <ol className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm" data-testid="motion-steps">
         {STEPS.map((step, index) => (
-          <li key={step[1]} aria-current={steps.now === index ? 'step' : undefined} data-done={steps.done[index]} className={cn(steps.done[index] ? 'text-success' : steps.now === index ? 'font-bold text-fg' : 'text-muted')}>
-            {steps.done[index] ? '✓' : steps.now === index ? '▶' : index + 1} {tx(...step)}
+          <li key={step[1]} aria-current={at(index) ? 'step' : undefined} data-done={steps.done[index]} className={cn(steps.done[index] ? 'text-success' : at(index) ? 'font-bold text-fg' : 'text-muted')}>
+            {steps.done[index] ? '✓' : at(index) ? '▶' : index + 1} {tx(...step)}
           </li>
         ))}
       </ol>
@@ -89,7 +94,7 @@ export function MotionNextStep({ item, into, failed, found, doubts, locked, read
         <div className="min-w-60 flex-1">
           <p className="text-lg font-bold" data-testid="motion-next-title">{title}</p>
           {/* On a low window all four panels are to fit below. */}
-          <p className={cn('text-sm text-muted', next === 'finish' && '[@media(max-height:820px)]:hidden')}>{hint}</p>
+          <p className={cn('text-sm text-muted', next === 'finish' && !guessed && '[@media(max-height:820px)]:hidden')}>{hint}</p>
           {several && mustScan ? <p className="text-sm text-warning" data-testid="motion-several">{tx('여러 명이 나오는 영상입니다. "사람 골라 스캔"을 누르면 따라갈 사람을 직접 고를 수 있습니다.', 'Several people are in this video. With "Pick a person and scan" you choose whom to follow.')}</p> : null}
           {earlier ? <p className="text-sm text-warning" data-testid="motion-earlier">{tx('고개, 빠른 동작, 허리에 올린 손을 고치기 전에 스캔한 동작입니다. 다시 스캔하면 더 정확해집니다.', 'Scanned before the head, quick moves and hands on the hips were put right: scanning again makes it closer.')}</p> : null}
         </div>
@@ -108,8 +113,8 @@ export function MotionNextStep({ item, into, failed, found, doubts, locked, read
             </Button>
           ) : null}
           {next === 'finish' ? (
-            <Button className="flex-1 whitespace-nowrap" size="lg" variant={found > 0 ? 'secondary' : 'primary'} disabled={locked || !ready} onClick={onFinish} data-testid="motion-ok">
-              {found > 0 ? tx('그래도 완료하기', 'Finish all the same') : tx('완료하기', 'Finish')}
+            <Button className="flex-1 whitespace-nowrap" size="lg" variant={found > 0 && !guessed ? 'secondary' : 'primary'} disabled={locked || !ready} onClick={onFinish} data-testid="motion-ok">
+              {found > 0 && !guessed ? tx('그래도 완료하기', 'Finish all the same') : tx('완료하기', 'Finish')}
             </Button>
           ) : null}
           {item.state === 'merged' ? null : (

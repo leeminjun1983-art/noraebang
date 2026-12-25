@@ -298,13 +298,15 @@ export class SongWorkService {
   async finish(id: number, noMoves = false): Promise<WorkItem | null> {
     const item = await this.item(id);
     if (!item) return null;
-    const count = (await this.db.query<{ shown: string | number; solo: string | number; unsure: string | number }>(
-      `SELECT COUNT(*) FILTER (WHERE verdict = 'use') AS shown, COUNT(*) FILTER (WHERE solo AND verdict = 'use') AS solo, COUNT(*) FILTER (WHERE solo AND verdict = '') AS unsure
-         FROM dance_finds WHERE song_video_id = $1 AND song_video_id <> '' AND kind = 'dance'`,
+    const count = (await this.db.query<{ shown: string | number; solo: string | number; unsure: string | number; read: string | number }>(
+      `SELECT COUNT(*) FILTER (WHERE verdict = 'use') AS shown, COUNT(*) FILTER (WHERE solo AND verdict = 'use') AS solo, COUNT(*) FILTER (WHERE solo AND verdict = '') AS unsure,
+              COUNT(*) FILTER (WHERE solo AND verdict = '' AND sound = 'guess' AND EXISTS (SELECT 1 FROM learned_song_links l WHERE l.song_video_id = f.song_video_id AND l.dance_video_id = f.dance_video_id)) AS read
+         FROM dance_finds f WHERE song_video_id = $1 AND song_video_id <> '' AND kind = 'dance'`,
       [item.songVideoId],
     ))[0]!;
     if (noMoves) await this.set(id, 'held', 'no_moves');
-    else if (Number(count.solo) > 0) await this.set(id, 'motion');
+    // D-167: scanned with a start the sound only guessed: heard and confirmed there, together with the moves.
+    else if (Number(count.solo) > 0 || Number(count.read) > 0) await this.set(id, 'motion');
     // One person dances, but its start could not be told by the sound: a person has a look.
     else if (Number(count.unsure) > 0) await this.set(id, 'held', 'check');
     else if (Number(count.shown) > 0) await this.set(id, 'held', 'no_solo');

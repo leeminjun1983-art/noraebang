@@ -1734,7 +1734,7 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     interface Item { id: number; songVideoId: string; name: string; sourceVideoId: string; priority: number; status: string; reason: string; searched: boolean; scanned: boolean; done: boolean }
     interface Work { work: { items: Item[]; later: Array<{ songVideoId: string; videos: number }> }; intake: Record<string, unknown>; step: { item: Item | null; state: string; added: number }; item: Item }
 
-    it('[F-M12-47] a pasted dance names its song and comes first, its channel comes last; the song goes on hold without a dance of one person and to the motion review with one', async () => {
+    it('[F-M12-47] a pasted dance names its song and comes first, its channel comes last; the song goes on hold without a dance of one person and to the motion review with one, also when its start is only guessed but it was scanned [F-M12-62]', async () => {
       const s = await start();
       const admin = await s.admin();
       const call = async (method: 'GET' | 'POST' | 'PUT' | 'DELETE', path = '', payload: object = {}) => (await admin({ method, url: `${work}${path}`, ...(method === 'GET' || method === 'DELETE' ? {} : { payload }) })).json() as Work;
@@ -1758,6 +1758,14 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       const put = async (payload: object) => expect((await admin({ method: 'PUT', url: pair('fxdancecov1'), payload })).statusCode).toBe(200);
       await put({ solo: true });
       expect((await call('POST', `/${id}/finish`)).item).toMatchObject({ status: 'held', reason: 'check' });
+      // D-167: scanned with a start the sound guessed: heard at the end, not on hold.
+      await put({ sound: 'guess', offsetSec: -0.6 });
+      expect((await call('POST', `/${id}/finish`)).item).toMatchObject({ status: 'held', reason: 'check' });
+      await s.db.query("INSERT INTO learned_choreography (dance_video_id, title, data, frames, coverage) VALUES ('fxdancecov1', '', '{}', 0, 0)");
+      await s.db.query("INSERT INTO learned_song_links (dance_video_id, song_video_id, auto, offset_sec, timing_confirmed) VALUES ('fxdancecov1', 'fxdancekar1', false, 0, false)");
+      expect((await call('POST', `/${id}/finish`)).item).toMatchObject({ status: 'motion', scanned: true, done: false });
+      await s.db.query('DELETE FROM learned_song_links');
+      await s.db.query('DELETE FROM learned_choreography');
       await put({ verdict: 'use', solo: false });
       expect((await call('POST', `/${id}/finish`)).item).toMatchObject({ status: 'held', reason: 'no_solo' });
       await put({ solo: true });

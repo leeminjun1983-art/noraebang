@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { danceLengthFit, DANCE_VIDEO_CANDIDATES, cameraRank, danceInboxSkip, danceTitle, groupTitle, mirroredTitle, danceSoloQuery, danceVideoQuery, musicVideoQuery, partialTitle, pickDanceVideos, pickMusicVideos, sameUpload, soloTitle } from './dance-videos';
+import { danceLengthFit, DANCE_VIDEO_CANDIDATES, cameraRank, danceInboxSkip, danceTitle, groupTitle, mirroredTitle, danceSoloQuery, danceVideoQuery, musicVideoQuery, ownSteps, partialTitle, pickDanceVideos, pickMusicVideos, sameUpload, soloTitle } from './dance-videos';
 import type { RawVideo } from './types';
 
 const video = (videoId: string, title: string, extra: Partial<RawVideo> = {}): RawVideo => ({
@@ -272,5 +272,11 @@ describe('another song of the same singer (D-165)', () => {
     expect(ids({ songTitle: 'NEON COMET', artist: 'STARLIT STEPS' })).not.toContain('naughty0001');
     // Too few name both (the singer written in another script): nothing is left out for it.
     expect(ids({ songTitle: 'Starlit Steps', artist: 'Neon Comet' }, found.slice(0, 3))).toEqual(['other000001', 'right000001']);
+  });
+
+  it('[F-M12-62] a line dance is told by its title, unless the song is called so (D-167)', () => {
+    for (const title of ["퇴사할게여 I'm gonna TEOSA 초급 라인댄스", 'Starlit Steps Line Dance (Beginner)', 'Starlit Steps 줌바']) expect(ownSteps(title), title).toBe(true);
+    for (const title of ['Starlit Steps 1인안무', 'Airline dance cover', 'Online dance class']) expect(ownSteps(title), title).toBe(false);
+    expect(ownSteps('Line Dance 안무', 'Line Dance - Neon Comet')).toBe(false);
   });
 });

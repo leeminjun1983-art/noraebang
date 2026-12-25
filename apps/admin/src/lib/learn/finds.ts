@@ -107,13 +107,23 @@ export function nextToTime(song: FindSong, skip: ReadonlySet<string> = new Set()
 
 /** D-165: one person dances in it, as a person said or the look told. */
 export const isAlone = (find: DanceFind): boolean => find.solo === true || (find.solo === null && oneDancer(find.look, find.checks));
+/** D-167: one person dances in it and the sound gave a start without being sure of it: good enough to scan, a person hears it at the end. */
+export const isGuess = (find: DanceFind): boolean => find.kind === 'dance' && find.verdict === '' && find.sound === 'guess' && !isUnfit(find) && isAlone(find);
+/** D-167: the dance to scan although its start is not sure; null when a sure one of one person is there, or none at all. */
+export function guessToScan(song: FindSong | null, skip: ReadonlySet<string> = new Set()): DanceFind | null {
+  if (!song?.playable) return null;
+  const finds = song.finds.filter((find) => !skip.has(find.danceVideoId));
+  if (finds.some((find) => find.kind === 'dance' && find.verdict === 'use' && isAlone(find))) return null;
+  return plainFirst(finds.filter(isGuess))[0] ?? null;
+}
 /** D-165: of one song, this many dances of one person (or music videos) whose sound did not settle the start are tried. */
 export const ONE_MISSES = 3;
 
 /**
  * D-165 — what to do next for a song that needs one dance of one person and one music video, no
  * more: the look and the timing take turns, so the first dance that is both alone and in time ends
- * the search. `skip`: does not play, or its scan was no good. null: found, or nothing left to try.
+ * the search. D-167: when no start is sure, the scan goes on with a guessed one (`guessToScan`); what is
+ * taken last (`avoid`, such as a line dance) only when the others give nothing. `skip`: does not play, or its scan was no good. null: found, or nothing left to try.
  */
 export function nextForOne(song: FindSong, skip: ReadonlySet<string> = new Set()): { step: 'look' | 'time'; find: DanceFind } | null {
   if (!song.playable) return null;
@@ -127,13 +137,18 @@ export function nextForOne(song: FindSong, skip: ReadonlySet<string> = new Set()
   const dances = usable.filter((find) => find.kind === 'dance');
   const alone = dances.filter(isAlone);
   if (!alone.some((find) => find.verdict === 'use')) {
-    const own = time(alone, ONE_MISSES);
-    if (own) return own;
     const looked = song.finds.filter((find) => find.kind === 'dance' && find.look !== null).length;
-    const toLook = missed(alone) < ONE_MISSES && looked < AUTO_PLAN.looks ? plainFirst(dances.filter((find) => find.look === null && find.solo === null && !find.group))[0] : undefined;
-    if (toLook) return { step: 'look', find: toLook };
+    const tries = missed(alone) < ONE_MISSES;
+    for (const last of [false, true]) {
+      const tier = dances.filter((find) => (find.avoid ?? false) === last);
+      const own = tries ? time(tier.filter(isAlone), ONE_MISSES) : null;
+      if (own) return own;
+      const toLook = tries && looked < AUTO_PLAN.looks ? plainFirst(tier.filter((find) => find.look === null && find.solo === null && !find.group))[0] : undefined;
+      if (toLook) return { step: 'look', find: toLook };
+      if (tier.some(isGuess)) break;
+    }
     // Nobody dances alone: one dance is timed all the same, for visitors to watch.
-    return alone.length > 0 || dances.some((find) => find.verdict === 'use') ? null : time(dances, AUTO_PLAN.misses);
+    if (!dances.some(isGuess)) return alone.length > 0 || dances.some((find) => find.verdict === 'use') ? null : time(dances, AUTO_PLAN.misses);
   }
   const videos = usable.filter((find) => find.kind === 'mv');
   return videos.some((find) => find.verdict === 'use') ? null : time(videos, AUTO_PLAN.misses);

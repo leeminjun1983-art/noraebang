@@ -1,5 +1,5 @@
 import { FIND_LOOKS, FIND_REASONS, readScanChecks, readSections, type FindLook, type FindReason, type FindVerdict, type ScanChecks, type TimeSection } from '@gk/dance-coach';
-import { NAMED_ENOUGH, danceInboxSkip, danceLengthFit, groupTitle, mirroredTitle, namesSongAndSinger, parseSongInfo, partialTitle, sameUpload, soloTitle, type DanceLengthFit, type RawVideo } from '@gk/search';
+import { NAMED_ENOUGH, danceInboxSkip, danceLengthFit, groupTitle, mirroredTitle, namesSongAndSinger, ownSteps, parseSongInfo, partialTitle, sameUpload, soloTitle, type DanceLengthFit, type RawVideo } from '@gk/search';
 import { AppError, isVideoId } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { DanceVideoCandidate, DanceVideoService } from './dance-video';
@@ -171,7 +171,8 @@ export class DanceFindsService {
         durationSec: row.duration_sec,
         fit: ['fits', 'short', 'long'].includes(row.fit) ? (row.fit as DanceLengthFit) : 'unknown',
         mirrored: row.mirrored,
-        avoid: avoided.has(row.channel_title),
+        // D-167: a line dance is taken only when nothing else is left.
+        avoid: avoided.has(row.channel_title) || (row.kind !== 'mv' && ownSteps(row.title, names.get(row.song_video_id))),
         group: row.is_group,
         partial,
         duplicate: false,
