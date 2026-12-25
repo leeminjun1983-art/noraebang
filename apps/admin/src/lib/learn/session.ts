@@ -1,6 +1,6 @@
 'use client';
 
-import { ChecksCollector, clearPerson, CutDetector, DanceRecorder, mirrorLearned, LEARNED_FPS, nearestDancer, refineWithSecond, secondBox, faceBox, faceShapeOf, handBox, handShapeOf, LEARNED_LIMITS, PROBE_FPS, PROBE_LIMITS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, type AudioSample, type FeetSeen, type Landmark, type Pose, type ProbeResult, type ProbeSample, type ScanChecks } from '@gk/dance-coach';
+import { ChecksCollector, clearPerson, CutDetector, DanceRecorder, PersonFollower, mirrorLearned, LEARNED_FPS, nearestDancer, refineWithSecond, secondBox, faceBox, faceShapeOf, handBox, handShapeOf, LEARNED_LIMITS, PROBE_FPS, PROBE_LIMITS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, type AskReason, type AudioSample, type FeetSeen, type FollowAnswer, type FollowTrack, type Landmark, type Pose, type ProbeResult, type ProbeSample, type ScanChecks } from '@gk/dance-coach';
 import { createPlayerController, type PlayerController } from '@gk/youtube-player';
 import { FACE_CROP_PX, HAND_CROP_PX, copyBox, cropTo, loadDetailEngine, loadMultiPoseEngine, shareThisTab, type DetailEngine, type MultiPoseEngine } from '../learn-capture';
 import { AudioFeatureReader, videoClock, type AudioReading } from './audio-features';
@@ -18,6 +18,44 @@ const PROBE_TIMEOUT_MS = 60_000;
 const SEEK_TIMEOUT_MS = 5_000;
 /** D-122: the speed in the stretches where the dancer was seen too little the last time (WEAK_SEEN). */
 export const SLOW_RATE = 0.5;
+
+/** D-160: the picture just before the video resumes must not show the question any more (the shared tab comes a moment late). */
+const RESUME_MS = 500;
+
+/** D-160: a question put to the operator: whom to follow in this picture. `picture` stays on this screen and is dropped with the answer. */
+export interface FollowQuestion {
+  reason: AskReason;
+  sec: number;
+  picture: string;
+  aspect: number;
+  people: Array<{ index: number; suggested: boolean; left: number; top: number; width: number; height: number }>;
+}
+/** One person followed, as pressed: `track` goes from pass to pass. */
+export interface FollowOptions {
+  track: FollowTrack;
+  ask: (question: FollowQuestion) => Promise<FollowAnswer>;
+}
+
+/** The people of a picture as boxes (shares of the picture), for the operator to press. */
+export function questionOf(picture: HTMLCanvasElement, people: ReadonlyArray<readonly Landmark[]>, reason: AskReason, suggested: number, sec: number): FollowQuestion {
+  const clamp = (value: number) => Math.min(1, Math.max(0, value));
+  return {
+    reason,
+    sec,
+    picture: picture.toDataURL('image/jpeg', 0.85),
+    aspect: picture.width / picture.height,
+    people: people.flatMap((points, index) => {
+      if (!clearPerson(points)) return [];
+      const seen = points.filter((point) => point.visibility >= 0.3);
+      const xs = seen.map((point) => point.x);
+      const ys = seen.map((point) => point.y);
+      const left = clamp(Math.min(...xs) - 0.01);
+      // The points end at the eyes: the rest of the head is above.
+      const top = clamp(Math.min(...ys) - 0.05);
+      return [{ index, suggested: index === suggested, left, top, width: clamp(Math.max(...xs) + 0.01) - left, height: clamp(Math.max(...ys) + 0.02) - top }];
+    }),
+  };
+}
 
 export interface LearnSessionOptions {
   /** The element the official player is put in; it must be wholly on screen to be read. */
@@ -307,7 +345,7 @@ export class LearnSession {
      * D-117: at most this speed (a scan again plays slower, so no moment is missed). D-122: `slow`
      * — stretches where the dancer was seen too little before: played at most at SLOW_RATE.
      */
-    options: { maxRate?: number; slow?: ReadonlyArray<{ fromSec: number; toSec: number }>; mirrored?: boolean } = {},
+    options: { maxRate?: number; slow?: ReadonlyArray<{ fromSec: number; toSec: number }>; mirrored?: boolean; /** D-160: one person of several, pressed by the operator, instead of the centre. */ follow?: FollowOptions } = {},
   ): Promise<LearnOutcome> {
     const maxRate = options.maxRate ?? 1;
     const slow = options.slow ?? [];
@@ -361,6 +399,7 @@ export class LearnSession {
       };
       this.finish = (keep) => end(keep ? { kind: 'done', dance: rec.finish(danceVideoId) } : { kind: 'stopped' });
       let lastFollowed: readonly Landmark[] | null = null;
+      let follower: PersonFollower | null = null;
       const second = secondReaderOn() ? this.second : null;
       this.timer = setInterval(() => {
         if (busy || ended) return;
@@ -403,9 +442,30 @@ export class LearnSession {
         }
         const began = performance.now();
         let people = read.engine.detect(read.crop, began);
+        const aspect = read.crop.width / read.crop.height;
+        const small = smallPicture(read.crop);
+        const cut = small ? cuts.feed(small, time) : false;
+        // D-160: whom to read, when the operator picks; where it cannot be told, the video waits for the answer.
+        let person: number | undefined;
+        let waited = false;
+        if (options.follow) {
+          follower ??= new PersonFollower(options.follow.track, aspect);
+          const step = follower.look(time, people, cut);
+          person = step.person;
+          if (step.ask) {
+            waited = true;
+            controller.pause();
+            const answer = follower.answer(await options.follow.ask(questionOf(read.crop, people, step.ask, step.suggested, time)));
+            if (ended) return;
+            if (answer.dropFrom !== null) rec.dropFrom(answer.dropFrom);
+            if (answer.person !== step.suggested) rec.restart();
+            person = answer.person;
+          }
+          if (person >= 0) lastFollowed = people[person]!;
+        }
         // D-124: every third frame, the followed dancer is read again by the second model and checked against it.
-        if (second && slot % 3 === 0) {
-          const index = nearestDancer(people, lastFollowed);
+        if (second && slot % 3 === 0 && (person === undefined || person >= 0)) {
+          const index = person ?? nearestDancer(people, lastFollowed);
           const box = index >= 0 ? secondBox(people[index]!, read.crop.width, read.crop.height) : null;
           if (box) {
             const points = await second.read(read.crop, box).catch(() => null);
@@ -417,9 +477,7 @@ export class LearnSession {
             }
           }
         }
-        const small = smallPicture(read.crop);
-        const cut = small ? cuts.feed(small, time) : false;
-        const pose = rec.add(time, people, read.crop.width / read.crop.height, cut);
+        const pose = rec.add(time, people, aspect, cut, person);
         checks.time(time, cut);
         let sheetChanged = false;
         if (time - lastCheckAt >= 0.5 || time < lastCheckAt) {
@@ -432,8 +490,16 @@ export class LearnSession {
         if (pose && rec.followed) this.readDetail(rec, slot, time, read.crop, rec.followed);
         lastFollowed = rec.followed ?? lastFollowed;
         report.pose(pose, rec.feet);
-        spent += performance.now() - began;
-        measured += 1;
+        if (waited) {
+          // Not counted as slow reading; the question has to be off the screen before the next picture.
+          await new Promise((done) => setTimeout(done, RESUME_MS));
+          if (ended) return;
+          this.options.box()?.scrollIntoView({ block: 'center' });
+          controller.play();
+        } else {
+          spent += performance.now() - began;
+          measured += 1;
+        }
         if (measured === 10) {
           fast = learnRate(spent / measured);
           const next = Math.min(fast, capAt(time));

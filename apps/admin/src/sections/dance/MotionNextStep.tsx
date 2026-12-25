@@ -19,7 +19,7 @@ const EDGE: Record<MotionNext, string> = { scan: 'border-primary', rescan: 'bord
  * D-152 — above the video: what is finished, and the one thing to do now as a large button. A scan
  * that has ended says so here, with the next step and "scan again" side by side.
  */
-export function MotionNextStep({ item, into, failed, found, doubts, locked, ready, onScan, onSong, onTiming, onFinish, onUnpublish }: {
+export function MotionNextStep({ item, into, failed, found, doubts, locked, ready, several, onScan, onPick, onSong, onTiming, onFinish, onUnpublish }: {
   item: MotionItem;
   /** The video its moves were merged into. */
   into: string;
@@ -32,7 +32,11 @@ export function MotionNextStep({ item, into, failed, found, doubts, locked, read
   locked: boolean;
   /** The moves are loaded, so that they can be looked at. */
   ready: boolean;
+  /** D-160: several people are in the video. */
+  several: boolean;
   onScan: () => void;
+  /** Scans the one person the operator presses. */
+  onPick: () => void;
   /** Its noraebang video, for one scanned without it. */
   onSong: (songVideoId: string) => void;
   onTiming: () => void;
@@ -86,6 +90,7 @@ export function MotionNextStep({ item, into, failed, found, doubts, locked, read
           <p className="text-lg font-bold" data-testid="motion-next-title">{title}</p>
           {/* On a low window all four panels are to fit below. */}
           <p className={cn('text-sm text-muted', next === 'finish' && '[@media(max-height:820px)]:hidden')}>{hint}</p>
+          {several && mustScan ? <p className="text-sm text-warning" data-testid="motion-several">{tx('여러 명이 나오는 영상입니다. "사람 골라 스캔"을 누르면 따라갈 사람을 직접 고를 수 있습니다.', 'Several people are in this video. With "Pick a person and scan" you choose whom to follow.')}</p> : null}
           {earlier ? <p className="text-sm text-warning" data-testid="motion-earlier">{tx('고개, 빠른 동작, 허리에 올린 손을 고치기 전에 스캔한 동작입니다. 다시 스캔하면 더 정확해집니다.', 'Scanned before the head, quick moves and hands on the hips were put right: scanning again makes it closer.')}</p> : null}
         </div>
         <div className="flex w-full flex-wrap gap-2 sm:w-auto">
@@ -108,7 +113,12 @@ export function MotionNextStep({ item, into, failed, found, doubts, locked, read
             </Button>
           ) : null}
           {item.state === 'merged' ? null : (
-            <Button className="flex-1 whitespace-nowrap" size="lg" variant={mustScan ? 'primary' : 'secondary'} disabled={locked} onClick={onScan} data-testid="motion-scan">
+            <Button className="flex-1 whitespace-nowrap" size="lg" variant={mustScan && several ? 'primary' : 'secondary'} disabled={locked} onClick={onPick} data-testid="motion-pick">
+              {tx('사람 골라 스캔', 'Pick a person and scan')}
+            </Button>
+          )}
+          {item.state === 'merged' ? null : (
+            <Button className="flex-1 whitespace-nowrap" size="lg" variant={mustScan && !several ? 'primary' : 'secondary'} disabled={locked} onClick={onScan} data-testid="motion-scan">
               {next === 'scan' ? tx('스캔 시작', 'Start the scan') : tx('다시 스캔', 'Scan again')}
             </Button>
           )}

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PUBLISH_SCORE, decodeLearned, doubtfulTimes, encodeLearned, findAdvice, findAgreement, learnedOutdated, oneDancer, reviewDance, type FeetSeen, type LearnedDance, type Pose } from '@gk/dance-coach';
+import { FollowTrack, PUBLISH_SCORE, decodeLearned, doubtfulTimes, encodeLearned, findAdvice, findAgreement, learnedOutdated, oneDancer, reviewDance, type FeetSeen, type FollowAnswer, type LearnedDance, type Pose } from '@gk/dance-coach';
 import { isAppError } from '@gk/shared-types';
 import { Badge, Button, Notice, cn } from '@gk/ui';
 import { ConfirmButton } from '@/components/fields';
@@ -13,9 +13,9 @@ import { drawPose } from '@/lib/learn/draw';
 import { minutes, type FindIntake, type FindSong } from '@/lib/learn/finds';
 import { isMirroredVideo } from '@/lib/learn/mirrored';
 import { MOTION_MIN_COVERAGE, motionDone, motionItems, motionNext, type MotionItem, type MotionNext } from '@/lib/learn/motion';
-import { findProblems, lookedFor, nextDance, slowStretches, type DanceProblem, type Fix, type ProblemBoard } from '@/lib/learn/problems';
+import { findProblems, lookedFor, nextDance, severalPeople, slowStretches, type DanceProblem, type Fix, type ProblemBoard } from '@/lib/learn/problems';
 import { readDance } from '@/lib/learn/read';
-import { LearnSession } from '@/lib/learn/session';
+import { LearnSession, type FollowQuestion } from '@/lib/learn/session';
 import type { AttemptReason, LearnAttempt, LearnedSummary, LearnedUpgradeView, LearnProgress, LearnQueue, ListingCheck, SongLinkView } from '@/lib/learn/types';
 import { useAdminLang, useTx, type Tx } from '@/lib/tx';
 import { AutoScanBar, QUEUE_SHOWN } from './dance/AutoScanBar';
@@ -24,6 +24,7 @@ import { DanceSettings } from './dance/DanceSettings';
 import { MotionDetails } from './dance/MotionDetails';
 import { MotionNextStep } from './dance/MotionNextStep';
 import { MotionPlayer } from './dance/MotionPlayer';
+import { PersonPicker } from './dance/PersonPicker';
 import { ProblemList } from './dance/ProblemList';
 import { clock } from './dance/QualityPanel';
 import { SongVideos } from './dance/SongVideos';
@@ -110,6 +111,15 @@ export function DanceMotionSection() {
   const [others, setOthers] = useState<LearnedDance[]>([]);
   /** The videos of the open one that its players were refused. */
   const [refused, setRefused] = useState<{ key: string; song?: boolean; dance?: boolean }>({ key: '' });
+  /** D-160: whom to follow is asked now; and where the people pressed were, for scanning a video again. */
+  const [question, setQuestion] = useState<FollowQuestion | null>(null);
+  const reply = useRef<((answer: FollowAnswer) => void) | null>(null);
+  const tracks = useRef(new Map<string, FollowTrack>());
+  const answer = (given: FollowAnswer) => {
+    setQuestion(null);
+    reply.current?.(given);
+    reply.current = null;
+  };
   const on = useRef(false);
   const box = useRef<HTMLDivElement | null>(null);
   const figure = useRef<HTMLCanvasElement | null>(null);
@@ -218,11 +228,15 @@ export function DanceMotionSection() {
   };
 
   /** Reads one video and stores what came out; what to tell the operator, or null when stopped. */
-  const readOne = async (target: MotionItem, slow: Array<{ fromSec: number; toSec: number }>): Promise<{ kept: boolean; text: string } | null> => {
+  const readOne = async (target: MotionItem, slow: Array<{ fromSec: number; toSec: number }>, pick = false): Promise<{ kept: boolean; text: string } | null> => {
     const { song, find } = target;
+    // D-160: a person pressed anew; one pressed before is followed again, asked for when not known any more.
+    if (pick) tracks.current.delete(find.danceVideoId);
+    const track = pick || target.learned?.quality?.picked ? (tracks.current.get(find.danceVideoId) ?? new FollowTrack()) : null;
+    if (track) tracks.current.set(find.danceVideoId, track);
     const name = find.title || find.danceVideoId;
     const mirrored = target.sent ? find.mirrored : await isMirroredVideo(find.danceVideoId);
-    const outcome = await readDance(tool(), find.danceVideoId, { mirrored, slow }, {
+    const outcome = await readDance(tool(), find.danceVideoId, { mirrored, slow, follow: track ? { track, ask: (asked) => new Promise((resolve) => { reply.current = resolve; setQuestion(asked); }) } : undefined }, {
       isOn: () => on.current,
       progress: setProgress,
       pose: (pose: Pose | null, feet?: FeetSeen | null) => drawPose(figure.current, pose, feet),
@@ -238,7 +252,8 @@ export function DanceMotionSection() {
     }
     const score = outcomeScore(outcome) ?? 0;
     // D-151: moves read the earlier way give way to any reading good enough for visitors, also one scoring a little less.
-    const needed = target.score !== null && learnedOutdated(target.learned?.quality) ? Math.min(target.score, PUBLISH_SCORE) : target.score;
+    // D-160: so they do to those of the person the operator pressed.
+    const needed = target.score !== null && (pick || learnedOutdated(target.learned?.quality)) ? Math.min(target.score, PUBLISH_SCORE) : target.score;
     if (needed !== null && score < needed) return { kept: false, text: tx(`다시 스캔한 것(${score}점)이 전보다 나빠서 전에 스캔한 것(${target.score}점)을 그대로 두었습니다.`, `This reading (${score}) is worse than the one before (${target.score}), which was kept.`) };
     const saved = await adminApi<LearnedSummary & { upgrade?: LearnedUpgradeView }>(`/dance/learned/${find.danceVideoId}`, { method: 'PUT', body: { document: encodeLearned(read), title: find.title, songVideoIds: song.songVideoId ? [song.songVideoId] : [] } });
     // D-157: looked through at once, also when nobody opens it.
@@ -255,7 +270,7 @@ export function DanceMotionSection() {
     if (!(await tool().loadEngine())) return { tone: 'danger', text: tx('동작을 읽는 프로그램을 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 해 주세요.', 'The motion reader could not be loaded. Check the connection and try again.') };
     return null;
   };
-  const readAll = async (targets: MotionItem[], slow: Array<{ fromSec: number; toSec: number }> = []) => {
+  const readAll = async (targets: MotionItem[], slow: Array<{ fromSec: number; toSec: number }> = [], pick = false) => {
     if (on.current || targets.length === 0) return;
     on.current = true;
     setMessage(null);
@@ -273,7 +288,7 @@ export function DanceMotionSection() {
         setProgress(null);
         setPicked(target.key);
         setRunning({ key: target.key, text: tx(`동작 스캔 중 ${index + 1}/${targets.length} · ${target.find.title || target.find.danceVideoId}`, `Reading ${index + 1}/${targets.length} · ${target.find.title || target.find.danceVideoId}`) });
-        const result = await readOne(target, slow);
+        const result = await readOne(target, slow, pick);
         if (!result) break;
         done += 1;
         if (result.kept) kept += 1;
@@ -285,6 +300,7 @@ export function DanceMotionSection() {
       said = failure(tx, error);
     } finally {
       on.current = false;
+      answer('absent');
       setRunning(null);
       setMessage(said);
     }
@@ -333,6 +349,7 @@ export function DanceMotionSection() {
     } finally {
       stopped = !on.current;
       on.current = false;
+      answer('absent');
       setRunning(null);
       say({ running: false, current: '', dancers: null });
       setMessage(said ?? (stopped ? { tone: 'info', text: tx('자동 스캔을 껐습니다. 끝까지 스캔한 영상만 저장했습니다.', 'The automatic scan is off. Only what was read to the end is stored.') } : null));
@@ -570,7 +587,9 @@ export function DanceMotionSection() {
 
       {/* The program's own player and what it reads: always in the page, seen only while it reads. */}
       <div className={cn('flex flex-col gap-2', !running && 'hidden')} data-testid="motion-reading">
-        <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_12rem]">
+        {question ? <PersonPicker question={question} onAnswer={answer} /> : null}
+        {/* While it is asked the video is paused and out of the way: nothing is ever put over the player. */}
+        <div className={cn('grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_12rem]', question && 'hidden')}>
           {/* As wide as the window allows while the whole player stays on screen: it is only read when wholly visible. */}
           <div ref={box} className="aspect-video min-h-[200px] min-w-[200px] justify-self-end overflow-hidden rounded-skin-sm bg-black" style={{ width: 'min(100%, calc((100vh - 9rem) * 16 / 9))' }} data-testid="motion-tool-player" />
           <div className="flex min-w-0 flex-col gap-2">
@@ -656,6 +675,8 @@ export function DanceMotionSection() {
                   doubts={review?.stretches.filter((stretch) => stretch.reasons.length > 0).length ?? 0}
                   locked={locked}
                   ready={dance !== null}
+                  several={severalPeople(item)}
+                  onPick={() => void readAll([item], [], true)}
                   onScan={() => void readAll([item], learnedOutdated(item.learned?.quality) ? [] : doubtfulTimes(review?.stretches ?? []))}
                   onSong={(songVideoId) => void linkSong(item, songVideoId)}
                   onTiming={() => void toTiming(item)}

@@ -112,7 +112,7 @@ export const FAKE_YOUTUBE_SCRIPT = String.raw`
     var id = this.videoId;
     this.stopClock();
     this.time = 0;
-    var error = /^ERR(\d{3})/.exec(id);
+    var error = /^ERR(\d{3})/.exec(id) || ((preset.refused || []).indexOf(id) >= 0 ? [id, '150'] : null);
     if (error) {
       this.setState(State.UNSTARTED);
       setTimeout(function () { if (!self.destroyed && self.videoId === id) self.fire('onError', { target: self, data: Number(error[1]) }); }, 40);
@@ -245,7 +245,7 @@ export async function installFakeYouTube(page: Page | BrowserContext): Promise<v
  * Give the fake player other video lengths (seconds) for every page load that follows, e.g. to
  * test resuming in the middle of a song after a reload.
  */
-export async function presetFakeYouTube(page: Page, preset: { defaultDuration?: number; durations?: Record<string, number> }): Promise<void> {
+export async function presetFakeYouTube(page: Page, preset: { defaultDuration?: number; durations?: Record<string, number>; /** Refused by the player (error 150). */ refused?: string[] }): Promise<void> {
   await page.addInitScript((value) => {
     (window as unknown as { __gkFakeYTPreset?: unknown }).__gkFakeYTPreset = value;
   }, preset);
