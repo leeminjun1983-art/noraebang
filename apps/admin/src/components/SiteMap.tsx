@@ -4,8 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Icon, cn } from '@gk/ui';
 import { adminApi } from '@/lib/api';
 import { buildMap, countIssues, type MapLane, type MapSources, type MapTone } from '@/lib/map';
-import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
-import { LiveBoard } from './LiveBoard';
+import { useTx } from '@/lib/tx';
+import { FactoryPop } from './Factory';
 
 /** Read again at most this often while moving between screens, and this often by itself. */
 const FRESH_MS = 15_000;
@@ -22,13 +22,12 @@ const MapContext = createContext<MapValue>({ sources: null, lanes: null, readAt:
 export const useSiteMap = () => useContext(MapContext);
 
 /** One request for everything; when it fails, the map says that nothing could be read. */
-const UNREAD: MapSources = { status: null, search: null, review: null, pronunciation: null, rooms: null, work: null, finds: null, learned: null, links: null, attempts: null };
+const UNREAD: MapSources = { status: null, search: null, review: null, pronunciation: null, rooms: null, work: null, finds: null, learned: null, links: null, attempts: null, visitors: null };
 const readSources = (): Promise<MapSources> => adminApi<MapSources>('/map').catch(() => UNREAD);
 
 /** D-148 — keeps the map's state for the side menu and the map itself; `active` is the open screen. */
 export function SiteMapProvider({ active, children }: { active: string; children: ReactNode }) {
-  const [lanes, setLanes] = useState<MapLane[] | null>(null);
-  const [read, setRead] = useState<MapSources | null>(null);
+  const [sources, setSources] = useState<MapSources | null>(null);
   const [readAt, setReadAt] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const last = useRef(0);
@@ -36,10 +35,9 @@ export function SiteMapProvider({ active, children }: { active: string; children
   const reload = useCallback(async () => {
     last.current = Date.now();
     setLoading(true);
-    const sources = await readSources();
+    const read = await readSources();
     if (!live.current) return;
-    setRead(sources);
-    setLanes(buildMap(sources));
+    setSources(read);
     setReadAt(Date.now());
     setLoading(false);
   }, []);
@@ -57,26 +55,20 @@ export function SiteMapProvider({ active, children }: { active: string; children
   useEffect(() => {
     if (active === 'map' || Date.now() - last.current > FRESH_MS) void reload();
   }, [active, reload]);
-  const value = useMemo(() => ({ sources: read, lanes, readAt, loading, reload }), [read, lanes, readAt, loading, reload]);
+  const lanes = useMemo(() => (sources ? buildMap(sources) : null), [sources]);
+  const value = useMemo(() => ({ sources, lanes, readAt, loading, reload }), [sources, lanes, readAt, loading, reload]);
   return <MapContext.Provider value={value}>{children}</MapContext.Provider>;
 }
 
 export const DOTS: Record<MapTone, string> = { danger: 'bg-danger', warning: 'bg-warning', primary: 'bg-primary', success: 'bg-success', neutral: 'bg-line' };
 
-/** Always at the top of the side menu: how many things need the operator, and the map in small. */
+/** Always at the top of the side menu: how many things need the operator, and the map in small. The mouse on it shows the factory (D-164). */
 export function SiteMapLink({ current }: { current: boolean }) {
   const tx = useTx();
-  const { lang } = useAdminLang();
   const { sources, lanes, readAt } = useSiteMap();
-  const [open, setOpen] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const turn = (to: boolean) => {
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setOpen(to), to ? 120 : 250);
-  };
   const issues = lanes ? countIssues(lanes) : null;
   return (
-    <div onPointerEnter={() => turn(true)} onPointerLeave={() => turn(false)}>
+    <FactoryPop sources={current ? null : sources} readAt={readAt}>
     <a
       href="#/map"
       aria-current={current ? 'page' : undefined}
@@ -105,11 +97,6 @@ export function SiteMapLink({ current }: { current: boolean }) {
         </span>
       ))}
     </a>
-    {open && sources ? (
-      <div className="fixed bottom-3 end-3 start-64 top-[4.5rem] z-40 overflow-y-auto rounded-skin-lg border-2 border-primary bg-canvas p-4 shadow-skin-lg" data-testid="live-board-pop">
-        <LiveBoard sources={sources} readAt={readAt ? formatDateTime(readAt, lang) : ''} />
-      </div>
-    ) : null}
-    </div>
+    </FactoryPop>
   );
 }

@@ -1,126 +1,124 @@
-import { isUnfit, type FindSong } from './learn/finds';
-import { motionItems, type MotionItem } from './learn/motion';
-import { buildMap, type MapIssue, type MapNode, type MapSources, type MapTone } from './map';
+import { isUnfit, nextToLook, nextToTime, type FindSong } from './learn/finds';
+import { motionItems, motionNext, type MotionItem } from './learn/motion';
+import type { WorkItem } from './learn/work';
+import { unsure, type MapSources, type MapTone } from './map';
 
+/**
+ * D-164 — the site map drawn as a factory: every dance song is at one step of the line, or through
+ * all of them. Pure, made from what the site map reads; nothing here says that a program runs now.
+ */
 type Text = [string, string];
 
-/** The steps a dance song goes through, in order: the columns of the line. */
-export const STEPS = ['karaoke', 'dance', 'timing', 'scan', 'check', 'shown'] as const;
+/** The machines of the line, in order. Behind the last one visitors have the song. */
+export const STEPS = ['karaoke', 'dance', 'timing', 'scan', 'check'] as const;
 export type StepId = (typeof STEPS)[number];
-/** What a song is at one step. */
-export type Cell = 'done' | 'problem' | 'you' | 'waiting' | 'none';
+/** Why a song is still at a step: it is stuck, the operator is to look, or its turn is to come. */
+export type Hold = 'stuck' | 'you' | 'waiting';
+export const HOLDS: readonly Hold[] = ['stuck', 'you', 'waiting'];
 
-export interface SongRow {
+export interface HeldSong {
   id: string;
   name: string;
+  hold: Hold;
+  text: Text;
+  /** The screen, and the song on it, where it is dealt with. */
   href: string;
-  cells: Record<StepId, Cell>;
-  /** What holds it up, or null. */
-  text: Text | null;
 }
 export interface Station {
   id: StepId;
   title: Text;
   href: string;
-  /** Songs that are past this step, of all. */
-  done: number;
-  total: number;
-  problem: number;
-  you: number;
-  waiting: number;
+  /** Songs that are through this step. */
+  passed: number;
+  held: HeldSong[];
   tone: MapTone;
 }
-/** The same problem on several songs, said once. */
-export interface Stuck {
-  tone: MapIssue['tone'];
-  text: Text;
-  count: number;
-  example: string;
-  href: string;
-  where: Text;
-}
-export interface Line {
+export interface FactoryLine {
   stations: Station[];
-  rows: SongRow[];
-  songs: number;
-  finished: number;
+  /** Titles of the songs that visitors have. */
+  finished: string[];
+  total: number;
 }
 
-const TITLES: Record<StepId, Text> = {
-  karaoke: ['노래방 영상', 'Karaoke video'],
-  dance: ['안무 영상', 'Dance video'],
-  timing: ['시간 맞추기', 'Timing'],
-  scan: ['모션 스캔', 'Motion scan'],
-  check: ['모션 검사', 'Motion check'],
-  shown: ['손님에게 보임', 'Shown to visitors'],
-};
-const HREFS: Record<StepId, string> = { karaoke: '#/dance-videos/check', dance: '#/dance-videos', timing: '#/dance-videos/check', scan: '#/dance', check: '#/dance', shown: '#/dance-songs' };
+const TITLES: Record<StepId, Text> = { karaoke: ['노래방 영상', 'Karaoke video'], dance: ['안무 영상', 'Dance video'], timing: ['시간 맞추기', 'Timing'], scan: ['모션 스캔', 'Motion scan'], check: ['모션 검사', 'Motion check'] };
+const HREFS: Record<StepId, string> = { karaoke: '#/dance-videos/check', dance: '#/dance-videos', timing: '#/dance-videos/check', scan: '#/dance', check: '#/dance' };
+/** The machines without their songs: shown when these could not be read. */
+export const EMPTY_STATIONS: readonly Station[] = STEPS.map((id) => ({ id, title: TITLES[id], href: HREFS[id], passed: 0, held: [], tone: 'neutral' }));
 
-const HOLD: Partial<Record<StepId, Partial<Record<Cell, Text>>>> = {
-  karaoke: { problem: ['노래방 영상이 재생 안 됨', 'karaoke video does not play'] },
-  dance: { waiting: ['안무 영상 찾는 차례', 'dance video to be found'] },
-  timing: { you: ['듣고 O·X 누르기', 'hear it, press O or X'], waiting: ['시간 맞출 차례', 'to be timed'] },
-  scan: { problem: ['동작을 읽지 못함', 'moves could not be read'], waiting: ['스캔할 차례', 'to be scanned'] },
-  check: { you: ['동작 보고 O 누르기', 'see the moves, press O'] },
-};
+type Place = { at: StepId; hold: Hold; text: Text; item?: MotionItem } | null;
 
-function rowOf(song: FindSong, items: readonly MotionItem[]): SongRow {
+/** Where the song is; null: visitors have it. */
+function placeOf(song: FindSong, items: readonly MotionItem[], work: WorkItem | undefined): Place {
+  if (!song.playable) return { at: 'karaoke', hold: 'stuck', text: ['재생 안 됨', 'does not play'] };
+  if (items.some((item) => item.state === 'shown')) return null;
+
   const dances = song.finds.filter((find) => find.kind === 'dance' && find.verdict !== 'drop' && !isUnfit(find));
-  const own = items.filter((item) => item.song.songVideoId === song.songVideoId);
-  const has = (state: MotionItem['state']) => own.some((item) => item.state === state);
-  const cells: Record<StepId, Cell> = { karaoke: 'none', dance: 'none', timing: 'none', scan: 'none', check: 'none', shown: 'none' };
-  const shown = has('shown');
-  if (shown) for (const step of STEPS) cells[step] = 'done';
-  if (!song.playable) cells.karaoke = 'problem';
-  else {
-    cells.karaoke = 'done';
-    if (!shown) {
-      cells.dance = dances.length > 0 ? 'done' : 'waiting';
-      if (dances.length > 0) cells.timing = dances.some((find) => find.verdict === 'use') ? 'done' : dances.some((find) => find.sound !== '' && find.sound !== 'sure') ? 'you' : 'waiting';
-      if (cells.timing === 'done') cells.scan = has('check') ? 'done' : has('failed') ? 'problem' : 'waiting';
-      if (has('check')) [cells.scan, cells.check] = ['done', 'you'];
-    }
+  const reason = work?.status === 'held' ? work.reason : '';
+  if (dances.length === 0 && items.length === 0) {
+    return reason === 'no_dance' || reason === 'no_solo' ? { at: 'dance', hold: 'you', text: ['못 찾음', 'not found'] } : { at: 'dance', hold: 'waiting', text: ['찾을 차례', 'to be found'] };
   }
-  const at = STEPS.find((step) => cells[step] !== 'done' && cells[step] !== 'none');
-  const held = own.find((item) => item.state === 'failed' || item.state === 'check');
-  return {
-    id: song.songVideoId,
-    name: song.title || song.songVideoId,
-    href: (at === 'scan' || at === 'check') && held ? `#/dance/${held.song.songVideoId}/${held.find.danceVideoId}` : at ? `#/dance-videos/check/${song.songVideoId}/dance` : '#/dance-songs',
-    cells,
-    text: at ? (HOLD[at]?.[cells[at]] ?? null) : null,
-  };
+
+  const hears: Place = { at: 'timing', hold: 'you', text: ['듣고 O·X', 'hear it, O or X'] };
+  if (!dances.some((find) => find.verdict === 'use')) {
+    // As the menu counts it: one that only a person can judge is for the operator, also when others wait.
+    const listen = reason === 'check' || reason === 'timing' || dances.some(unsure) || nextToTime({ ...song, finds: dances }) === null;
+    return listen ? hears : { at: 'timing', hold: 'waiting', text: ['맞출 차례', 'to be timed'] };
+  }
+
+  // The video that is furthest along speaks for the song.
+  const next = (...wanted: Array<ReturnType<typeof motionNext>>) => items.find((item) => wanted.includes(motionNext(item)));
+  const finish = next('finish');
+  if (finish) return { at: 'check', hold: 'you', text: ['보고 O 누르기', 'look, press O'], item: finish };
+  const timing = next('timing', 'song');
+  if (timing) return { ...hears, item: undefined };
+  const again = next('rescan');
+  if (again) return { at: 'scan', hold: 'stuck', text: again.state === 'failed' ? ['동작 못 읽음', 'moves not read'] : ['다시 스캔 필요', 'scan it again'], item: again };
+  const scan = next('scan');
+  if (scan) return { at: 'scan', hold: 'waiting', text: ['스캔할 차례', 'to be scanned'], item: scan };
+  return reason === 'no_solo' || nextToLook(song) === null
+    ? { at: 'scan', hold: 'you', text: ['1인 안무 없음', 'no dance of one'] }
+    : { at: 'scan', hold: 'waiting', text: ['1인 안무 찾을 차례', 'one dancer to be found'] };
 }
 
-const steps = (row: SongRow) => STEPS.filter((step) => row.cells[step] === 'done').length;
-
-export function danceLine({ finds, learned, links, attempts }: MapSources): Line | null {
+/** null when something it is made from could not be read. */
+export function factoryLine({ finds, learned, links, attempts, work }: MapSources): FactoryLine | null {
   if (!finds || !learned || !links || !attempts) return null;
   const items = motionItems(finds, learned, links, attempts);
-  const rows = finds.map((song) => rowOf(song, items));
-  const stations = STEPS.map((id): Station => {
-    const n = (cell: Cell) => rows.filter((row) => row.cells[id] === cell).length;
-    const [done, problem, you, waiting] = [n('done'), n('problem'), n('you'), n('waiting')];
-    return { id, title: TITLES[id], href: HREFS[id], done, total: rows.length, problem, you, waiting, tone: problem > 0 ? 'danger' : you > 0 ? 'warning' : waiting > 0 ? 'primary' : done > 0 ? 'success' : 'neutral' };
-  });
-  const finished = rows.filter((row) => row.cells.shown === 'done').length;
-  // Furthest along first: the song nearest to its end is what to look at. Finished ones last.
-  const order = (row: SongRow) => (row.cells.shown === 'done' ? -1 : steps(row));
-  return { stations, rows: [...rows].sort((a, b) => order(b) - order(a)), songs: rows.length, finished };
-}
+  const songs = new Map(finds.map((song) => [song.songVideoId, song]));
+  // Read by the automatic scan, without being on the list of 안무영상검수.
+  for (const item of items) if (item.song.songVideoId && !songs.has(item.song.songVideoId)) songs.set(item.song.songVideoId, { ...item.song, finds: [item.find] });
 
-/** Everything that holds something up, each reason once with how many it is about. */
-export function stuckOf(sources: MapSources): Stuck[] {
-  const out = new Map<string, Stuck>();
-  for (const node of buildMap(sources).flatMap((lane) => lane.nodes)) {
-    for (const issue of node.issues) {
-      const key = `${node.id}>${issue.text[1]}`;
-      const known = out.get(key);
-      if (known) known.count += 1;
-      else out.set(key, { tone: issue.tone, text: issue.text, count: 1, example: issue.name ?? '', href: issue.href, where: node.title });
+  const held: Record<StepId, HeldSong[]> = { karaoke: [], dance: [], timing: [], scan: [], check: [] };
+  const finished: string[] = [];
+  for (const song of songs.values()) {
+    const id = song.songVideoId;
+    const place = placeOf(song, items.filter((item) => item.song.songVideoId === id), work?.items.find((item) => item.songVideoId === id));
+    const name = song.title || id;
+    if (!place) finished.push(name);
+    else {
+      const to = place.item ? ['dance', id, place.item.find.danceVideoId] : ['dance-videos', 'check', id, 'dance'];
+      held[place.at].push({ id, name, hold: place.hold, text: place.text, href: `#/${to.map(encodeURIComponent).join('/')}` });
     }
   }
-  return [...out.values()].sort((a, b) => Number(b.tone === 'danger') - Number(a.tone === 'danger') || b.count - a.count);
+  let left = songs.size;
+  const stations = STEPS.map((id): Station => {
+    const here = held[id].sort((a, b) => HOLDS.indexOf(a.hold) - HOLDS.indexOf(b.hold));
+    left -= here.length;
+    const tone: MapTone = here[0] ? ({ stuck: 'danger', you: 'warning', waiting: 'primary' } as const)[here[0].hold] : left > 0 ? 'success' : 'neutral';
+    return { id, title: TITLES[id], href: HREFS[id], passed: left, held: here, tone };
+  });
+  return { stations, finished, total: songs.size };
 }
 
-export const nodeById = (sources: MapSources, id: string): MapNode => buildMap(sources).flatMap((lane) => lane.nodes).find((node) => node.id === id)!;
+/** How full the tank of a step before the line is, 0 to 1; null when nothing is counted there. */
+export function tankLevel(id: string, { search, review, work, finds }: MapSources): number | null {
+  const share = (part: number, all: number) => (all > 0 ? Math.min(1, Math.max(0, part / all)) : 0);
+  if (id === 'search' && search) return 1 - share(search.unitsToday, search.dailyUnitBudget);
+  if (id === 'review' && review) return share(review.totals.verified, review.totals.verified + review.totals.unverified);
+  if (id === 'work' && work) return share(work.items.filter((item) => item.done).length, work.items.length);
+  if (id === 'mv' && finds) {
+    const playable = finds.filter((song) => song.playable);
+    return share(playable.filter((song) => song.finds.some((find) => find.kind === 'mv' && find.verdict === 'use')).length, playable.length);
+  }
+  return null;
+}

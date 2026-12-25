@@ -1,6 +1,7 @@
 'use client';
 
 import { Badge, Button, Icon, Spinner, cn } from '@gk/ui';
+import { Factory } from '@/components/Factory';
 import { SectionHeader } from '@/components/Loadable';
 import { DOTS, useSiteMap } from '@/components/SiteMap';
 import { countIssues, type MapNode, type MapTone } from '@/lib/map';
@@ -22,9 +23,6 @@ const PLAIN: Array<[string, string, string]> = [
   ['playtest', '재생 테스트', 'Playback test'],
   ['lyrics', '가사', 'Lyrics'],
   ['features', '기능 켜기·끄기', 'Feature switches'],
-  ['microphone', '휴대폰 마이크', 'Phone microphone'],
-  ['skins', '디자인 스킨', 'Design skins'],
-  ['ads', '광고·홍보', 'Ads'],
   ['qa', '검수 결과', 'QA results'],
   ['usage', 'API 사용량', 'API usage'],
   ['audit', '변경 이력', 'Change history'],
@@ -74,7 +72,7 @@ function NodeBox({ node }: { node: MapNode }) {
 export function SiteMapSection() {
   const tx = useTx();
   const { lang } = useAdminLang();
-  const { lanes, readAt, loading, reload } = useSiteMap();
+  const { sources, lanes, readAt, loading, reload } = useSiteMap();
   const issues = lanes ? countIssues(lanes) : null;
   return (
     <div data-testid="site-map">
@@ -103,6 +101,12 @@ export function SiteMapSection() {
             </span>
             {readAt ? <span className="text-xs text-muted">{formatDateTime(readAt, lang)}</span> : null}
           </div>
+          {/* D-164: the factory needs a wide screen; on a phone the boxes below say the same. */}
+          {sources ? (
+            <div className="hidden lg:block">
+              <Factory sources={sources} />
+            </div>
+          ) : null}
           {lanes.map((lane) => (
             <section key={lane.id} aria-label={tx(...lane.title)} className="rounded-skin-md border border-line p-3" data-testid={`map-lane-${lane.id}`}>
               <h2 className="mb-3 font-display text-lg font-bold">{tx(...lane.title)}</h2>

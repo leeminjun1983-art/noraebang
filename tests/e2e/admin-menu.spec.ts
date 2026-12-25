@@ -91,6 +91,65 @@ test.describe('side menu: karaoke videos, dance videos, dance motion', () => {
     }
   });
 
+  test('the mouse on the site map shows the factory; its machines name their songs and lead to them (D-164) [F-M14-07]', async ({ page, admin, adminSession, pageErrors }) => {
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const url = '/dance/finds/songs/fxdancekar1';
+    await admin.post(`${url}/videos`, { text: 'https://youtu.be/fxdancecov1' });
+    await admin.put(`${url}/videos/fxdancecov1`, { sound: 'drift' });
+    try {
+      await openAdmin(page, adminSession);
+      const link = page.getByTestId('admin-nav-map');
+      const pop = page.getByTestId('factory-pop');
+      await expect(link).toContainText('내가 볼 것');
+      await link.hover();
+      await expect(pop).toBeVisible();
+      expect(await pop.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+      // The drawing never stands still, so the mouse goes to where the bin is.
+      const bin = pop.getByTestId('factory-timing-you');
+      await expect(bin).toHaveAttribute('data-count', '1');
+      const box = (await bin.locator('.f-body').boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 });
+      await expect(page.getByTestId('factory-tip')).toContainText('듣고 O·X');
+      await expect(pop).toBeVisible();
+      await page.screenshot({ path: 'test-results/d164-factory-1366.png' });
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      await expect(page.getByTestId('match-pair')).toHaveAttribute('data-song', 'fxdancekar1');
+      await expect(pop).toBeHidden();
+
+      // Never over an open video.
+      await page.goto('/admin/#/errors');
+      await page.getByTestId('admin-section-errors').waitFor();
+      await page.evaluate(() => {
+        const frame = document.createElement('iframe');
+        frame.id = 'test-video';
+        frame.src = 'https://www.youtube.com/embed/x';
+        document.querySelector('main')!.append(frame);
+      });
+      await link.hover();
+      await expect(page.getByTestId('factory-blocked')).toBeVisible();
+      await expect(pop).toBeHidden();
+      await page.evaluate(() => document.getElementById('test-video')!.remove());
+      await page.mouse.move(900, 500);
+      await link.hover();
+      await expect(pop).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(pop).toBeHidden();
+
+      // Pressed: the same factory on a page of its own; on a phone the boxes say it.
+      await link.click();
+      await expect(page.getByTestId('site-map').getByTestId('factory')).toBeVisible();
+      await expect(pop).toBeHidden();
+      await page.setViewportSize({ width: 375, height: 812 });
+      await expect(page.getByTestId('factory')).toBeHidden();
+      await expect(page.locator('[data-testid="map-node"][data-node="timing"]')).toBeVisible();
+      expect(pageErrors).toEqual([]);
+    } finally {
+      await admin.put(`${url}/videos/fxdancecov1`, { verdict: '', offsetSec: 0, sound: '' });
+      await admin.delete(url);
+    }
+  });
+
   test('a screen shows its state in cards; the pressed one opens, nothing typed is lost (D-144) [F-M14-07]', async ({ page, adminSession, pageErrors }) => {
     await page.addInitScript(() => {
       localStorage.setItem('gk.admin.lang', 'ko');

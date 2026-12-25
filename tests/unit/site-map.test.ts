@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { hashSection } from '../../apps/admin/src/lib/focus';
 import type { DanceFind, FindSong } from '../../apps/admin/src/lib/learn/finds';
-import type { LearnAttempt } from '../../apps/admin/src/lib/learn/types';
+import type { LearnAttempt, LearnedSummary } from '../../apps/admin/src/lib/learn/types';
 import type { WorkItem } from '../../apps/admin/src/lib/learn/work';
+import { HOLDS, factoryLine, tankLevel } from '../../apps/admin/src/lib/board';
 import { buildMap, countIssues, type MapSources } from '../../apps/admin/src/lib/map';
 
 const find = (danceVideoId: string, extra: Partial<DanceFind> = {}): DanceFind => ({ danceVideoId, kind: 'dance', title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: 'sure', verdict: 'use', byProgram: true, reasons: [], note: '', solo: null, look: '', checks: null, ...extra });
@@ -19,6 +20,7 @@ const fine: MapSources = {
   learned: [],
   links: {},
   attempts: [],
+  visitors: { dance: true, microphone: true, ads: false, skin: 'premium-dark' },
 };
 const nodeOf = (sources: MapSources, id: string) => buildMap(sources).flatMap((lane) => lane.nodes).find((node) => node.id === id)!;
 
@@ -68,5 +70,73 @@ describe('the site map of the dashboard (D-148) [F-M14-07]', () => {
 
   it('an address with more behind the screen still opens the screen', () => {
     expect([hashSection('#/dance-videos/check/s1/mv'), hashSection('#/map'), hashSection('')]).toEqual(['dance-videos', 'map', '']);
+  });
+});
+
+describe('the factory of the site map (D-164) [F-M14-07]', () => {
+  const read = (danceVideoId: string): LearnedSummary => ({ danceVideoId, title: '', seconds: 180, coverage: 1, learnedAt: '', quality: { jitter: 2, switchesPerMin: 0, unclear: 0, dropped: 0, cutsPerMin: 0 } });
+  const linked = (songVideoId: string, timingConfirmed: boolean) => [{ songVideoId, auto: true, title: '', timingConfirmed }];
+  const tried = (danceVideoId: string): LearnAttempt => ({ danceVideoId, songVideoId: '', title: '', status: 'review', reason: 'no_dancer', coverage: 0, triedAt: '' });
+  const sources: MapSources = {
+    ...fine,
+    work: { items: [item(1, { songVideoId: 'lost', status: 'held', reason: 'no_dance' })], later: [] },
+    finds: [
+      song('mute', [find('x1', { solo: true })], { playable: false }),
+      song('lost', []),
+      song('new', []),
+      song('hear', [find('h1', { verdict: '', sound: 'drift' }), find('h2', { verdict: '', sound: '' })]),
+      song('time', [find('t1', { verdict: '', sound: '' })]),
+      song('scan', [find('s1', { solo: true })]),
+      song('fail', [find('f1', { solo: true })]),
+      song('two', [find('w1', { solo: true }), find('w2', { solo: true })]),
+      song('good', [find('g1', { solo: true })]),
+      song('done', [find('d1', { solo: true })]),
+    ],
+    learned: [read('g1'), read('d1')],
+    links: { g1: linked('good', false), d1: linked('done', true) },
+    attempts: [tried('f1'), tried('w1')],
+  };
+
+  it('each song is at one step only, with why and where it is dealt with', () => {
+    const line = factoryLine(sources)!;
+    const held = Object.fromEntries(line.stations.flatMap((station) => station.held.map((one) => [one.id, `${station.id} ${one.hold} ${one.href}`])));
+    expect(held).toEqual({
+      mute: 'karaoke stuck #/dance-videos/check/mute/dance',
+      lost: 'dance you #/dance-videos/check/lost/dance',
+      new: 'dance waiting #/dance-videos/check/new/dance',
+      hear: 'timing you #/dance-videos/check/hear/dance',
+      time: 'timing waiting #/dance-videos/check/time/dance',
+      scan: 'scan waiting #/dance/scan/s1',
+      fail: 'scan stuck #/dance/fail/f1',
+      // One of its videos could not be read: a problem in the menu, so one here, also when another waits.
+      two: 'scan stuck #/dance/two/w1',
+      good: 'check you #/dance/good/g1',
+    });
+    expect(line.finished).toEqual(['Song done']);
+  });
+
+  it('the counts add up: what is through a step is what came in less what is held there', () => {
+    const line = factoryLine(sources)!;
+    let left = line.total;
+    for (const station of line.stations) {
+      left -= station.held.length;
+      expect(station.passed).toBe(left);
+      expect(station.held.map((one) => HOLDS.indexOf(one.hold))).toEqual(station.held.map((one) => HOLDS.indexOf(one.hold)).sort());
+    }
+    expect(left).toBe(line.finished.length);
+    expect(line.stations.map((station) => station.tone)).toEqual(['danger', 'warning', 'warning', 'danger', 'warning']);
+  });
+
+  it('nothing on the list, or not read: no machine is shown as fine', () => {
+    expect(factoryLine({ ...fine, finds: [] })!.stations.every((station) => station.tone === 'neutral')).toBe(true);
+    for (const part of ['finds', 'learned', 'links', 'attempts']) expect(factoryLine({ ...sources, [part]: null })).toBeNull();
+  });
+
+  it('tanks: how much is left or done, and none for what is not counted or not read', () => {
+    expect([tankLevel('search', fine), tankLevel('review', fine), tankLevel('mv', fine), tankLevel('pronunciation', fine), tankLevel('search', { ...fine, search: null })]).toEqual([0.9, 1, 0, null, null]);
+  });
+
+  it('switches of the visitors: on, off, and the skin by its name', () => {
+    expect([nodeOf(fine, 'microphone').value[1], nodeOf(fine, 'ads').value[1], nodeOf(fine, 'ads').tone, nodeOf(fine, 'skins').value[1]]).toEqual(['On', 'Off', 'neutral', 'Premium Dark']);
   });
 });

@@ -1472,7 +1472,7 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     const read = async () => (await admin({ method: 'GET', url: '/api/admin/map' })).json() as Record<string, unknown>;
     const map = await read();
     expect(Object.entries(map).filter(([, part]) => part === null)).toEqual([]);
-    expect(map).toMatchObject({ status: { database: { ok: true } }, finds: [{ songVideoId: 'fxdancekar1' }], work: { items: [] }, rooms: { total: 0 }, pronunciation: { pendingSuggestions: 0 } });
+    expect(map).toMatchObject({ status: { database: { ok: true } }, finds: [{ songVideoId: 'fxdancekar1' }], work: { items: [] }, rooms: { total: 0 }, pronunciation: { pendingSuggestions: 0 }, visitors: { dance: true, microphone: true, ads: true, skin: 'premium-dark' } });
     s.ctx.danceFinds.list = () => Promise.reject(new Error('no'));
     const partly = await read();
     expect([partly.finds, partly.status === null]).toEqual([null, false]);

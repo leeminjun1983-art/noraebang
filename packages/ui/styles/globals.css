@@ -187,20 +187,3 @@
     animation-iteration-count: infinite !important;
   }
 }
-
-/* The belt between two steps of the live board: it runs from the earlier step to the later one. */
-.gk-belt {
-  background-image: repeating-linear-gradient(90deg, rgb(var(--gk-color-success)) 0 5px, transparent 5px 8px);
-  background-size: 8px 100%;
-  animation: gk-belt 0.9s linear infinite;
-}
-@keyframes gk-belt {
-  to {
-    background-position-x: 8px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .gk-belt {
-    animation: none;
-  }
-}
