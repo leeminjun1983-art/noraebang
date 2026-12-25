@@ -1,14 +1,15 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FollowTrack, decodeLearned, doubtfulTimes, findAdvice, findAgreement, learnedOutdated, oneDancer, reviewDance, type FeetSeen, type FollowAnswer, type LearnedDance, type Pose } from '@gk/dance-coach';
+import { FollowTrack, doubtfulTimes, findAdvice, findAgreement, learnedOutdated, oneDancer, reviewDance, type FeetSeen, type FollowAnswer, type LearnedDance, type Pose } from '@gk/dance-coach';
 import { isAppError } from '@gk/shared-types';
 import { Badge, Button, Notice, cn } from '@gk/ui';
 import { ConfirmButton } from '@/components/fields';
-import { API_BASE, adminApi } from '@/lib/api';
+import { adminApi } from '@/lib/api';
 import { hashFocus, hashTo } from '@/lib/focus';
 import { runAutoLearning, type AutoStatus } from '@/lib/learn/auto';
 import { drawPose } from '@/lib/learn/draw';
+import { fetchLearned } from '@/lib/learn/fetch';
 import { type FindIntake, type FindSong } from '@/lib/learn/finds';
 import { motionDone, motionItems, motionNext, startGuessed, type MotionItem, type MotionNext } from '@/lib/learn/motion';
 import { findProblems, lookedFor, nextDance, severalPeople, slowStretches, type DanceProblem, type Fix, type ProblemBoard } from '@/lib/learn/problems';
@@ -71,13 +72,6 @@ const FAILED: Partial<Record<AttemptReason, [string, string]>> = {
 const failedText = (tx: Tx, reason: AttemptReason): string => (FAILED[reason] ? tx(...FAILED[reason]!) : reasonText(tx, reason));
 /** Other videos of the song compared with the open one. */
 const COMPARED_MAX = 4;
-
-const fetchLearned = async (danceVideoId: string): Promise<LearnedDance | null> => {
-  const answer = (await fetch(`${API_BASE}/api/dance/learned?videoId=${encodeURIComponent(danceVideoId)}`, { cache: 'no-store' })).json() as Promise<unknown>;
-  const dance = decodeLearned(await answer);
-  // The answer falls back to a linked dance: only this video's own moves are looked at.
-  return dance && dance.sourceVideoId === danceVideoId ? dance : null;
-};
 
 const itemsOf = (data: Data): MotionItem[] => motionItems(data.songs, data.learned, data.links, data.attempts);
 

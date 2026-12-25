@@ -2,6 +2,7 @@ import { parseSongInfo, songKey } from '@gk/search';
 import { AppError } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { DanceFindsService } from './dance-finds';
+import { karaokeNames } from './song-names';
 
 /**
  * D-158 — the songs whose dance is finished (visitors have it), one entry a song whatever karaoke
@@ -59,14 +60,16 @@ export class DanceSongsService {
     const rows = await this.db.query<Row>(
       `SELECT s.id, ${TITLES} FROM (SELECT song_video_id AS id, min(linked_at) AS at FROM learned_song_links WHERE timing_confirmed GROUP BY 1) s ${JOINS} ORDER BY s.at, s.id`,
     );
+    const names = await karaokeNames(this.db, rows.map((row) => ({ title: row.title, channelTitle: row.channel_title, songKey: row.song_key })));
     const songs = new Map<string, DoneSong>();
-    for (const row of rows) {
+    for (const [index, row] of rows.entries()) {
       const own = keyOf(row);
       const key = songs.has(own) ? own : songs.has(turned(own)) ? turned(own) : own;
       const known = songs.get(key);
       if (known) known.songVideoIds.push(row.id);
       else {
-        const info = parseSongInfo(row.title, row.channel_title);
+        // The key stays as it was read: the operator's groups go by it.
+        const info = names[index]!;
         songs.set(key, { key, title: info.songTitle || row.title || row.id, artist: info.artist, songVideoIds: [row.id], tags: [] });
       }
     }

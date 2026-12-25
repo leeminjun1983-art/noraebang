@@ -5,7 +5,7 @@ import type { Tx } from '@/lib/tx';
 /** D-105 — why the visitors' list shows a learned song's ordinary backing track or not. */
 export const LISTING_REASONS: Record<string, [string, string]> = {
   standard_shown: ['일반 반주가 목록에 나옴', 'Ordinary track listed'],
-  not_in_catalogue: ['이 노래방 영상이 검수 목록에 없음 (목록에 안 나옴)', 'Not in the review catalogue (not listed)'],
+  not_in_catalogue: ['이 노래방 영상이 검수 목록에 없음 (완료한 곡이면 목록에 나옴)', 'Not in the review catalogue (listed once finished)'],
   no_standard: ['검수 목록에 일반 반주가 없음', 'No ordinary track in the review catalogue'],
   standard_other_song: ['일반 반주가 다른 곡으로 묶여 있음', 'Ordinary track grouped as another song'],
   standard_gone: ['일반 반주가 삭제됨으로 기록됨', 'Ordinary track recorded as removed'],
