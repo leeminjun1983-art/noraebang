@@ -114,7 +114,7 @@ function placeOf(song: FindSong, items: readonly MotionItem[], work: WorkItem | 
   if (again) return { at: 'scan', hold: 'stuck', text: again.state === 'failed' ? ['동작 못 읽음', 'moves not read'] : ['다시 스캔 필요', 'scan it again'], why: again.state === 'failed' ? 'failed' : 'rescan', item: again };
   const scan = next('scan');
   if (scan) return { at: 'scan', hold: 'waiting', text: ['스캔할 차례', 'to be scanned'], why: 'scan', item: scan };
-  if (guess) return { at: 'scan', hold: 'waiting', text: ['스캔할 차례', 'to be scanned'], why: 'scan' };
+  if (guess) return { at: 'scan', hold: 'waiting', text: ['스캔할 차례', 'to be scanned'], why: 'start' };
   if (repair === 'queued') return { at: 'scan', hold: 'waiting', text: ['1인 안무 자동으로 찾을 차례', 'solo dance to be searched by itself'], why: 'finding' };
   return reason === 'no_solo' || nextToLook(song) === null
     ? { at: 'scan', hold: 'you', text: ['1인 안무 없음', 'no dance of one'], why: 'no_solo' }

@@ -220,7 +220,8 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   const stopSuggestMaintenance = ctx.suggest.startMaintenance((error) => app.log.warn({ err: error }, 'search suggestion clean-up failed'));
   const stopDanceVideoMaintenance = ctx.danceVideo.startMaintenance((error) => app.log.warn({ err: error }, 'dance video clean-up failed'));
   const stopDanceFindsMaintenance = ctx.danceFinds.startMaintenance((error) => app.log.warn({ err: error }, 'dance finds clean-up failed'));
-  const stopDanceRepair = ctx.danceRepair.startMaintenance((error) => app.log.warn({ err: error }, 'putting a stuck dance song right failed'));
+  // Tests take its steps themselves: on a timer it would add videos to the songs they are working with.
+  const stopDanceRepair = env.NODE_ENV === 'test' ? () => undefined : ctx.danceRepair.startMaintenance((error) => app.log.warn({ err: error }, 'putting a stuck dance song right failed'));
   const stopDanceInboxMaintenance = ctx.danceInbox.startMaintenance((error) => app.log.warn({ err: error }, 'dance channel reading failed'));
   // The review engine reads its channels at start (a sleeping server wakes up as a new process) and hourly.
   await ctx.review.load().catch((error: unknown) => app.log.warn({ err: error }, 'review data could not be read at start'));
