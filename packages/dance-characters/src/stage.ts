@@ -48,6 +48,19 @@ const SLOW_SKIP = 30;
 
 const REST: RigState = solvePose(STANCE);
 
+/** The shadow lies between the feet and is wide enough for both, also in a wide stance (D-160). */
+export function shadowUnder(rig: RigState): { x: number; z: number; radius: number } {
+  const { ankleL, ankleR, pelvis } = rig.joints;
+  const apart = Math.hypot(ankleL[0] - ankleR[0], ankleL[2] - ankleR[2]);
+  // The higher the body is above the floor, the smaller the shadow.
+  const lift = Math.max(0, Math.min(ankleL[1], ankleR[1]) - 0.04);
+  return {
+    x: (ankleL[0] + ankleR[0] + pelvis[0]) / 3,
+    z: (ankleL[2] + ankleR[2] + pelvis[2]) / 3,
+    radius: Math.max(0.12, Math.min(0.42, 0.16 + apart / 2) - lift * 0.4),
+  };
+}
+
 export class CharacterStage {
   private renderer: CharacterRenderer;
   private spec: CharacterSpec = BASIC_CHARACTER;
@@ -102,7 +115,7 @@ export class CharacterStage {
     return {
       ...DEFAULT_RENDER_OPTIONS,
       ...this.options.colors,
-      shadow: { x: rig.joints.pelvis[0], z: rig.joints.pelvis[2], radius: 0.2 + Math.max(0, 0.06 - (rig.joints.ankleL[1] + rig.joints.ankleR[1]) * 0.2) },
+      shadow: shadowUnder(rig),
       figure: { characterId: this.spec.id, rig, proportions: this.spec.proportions },
     };
   }

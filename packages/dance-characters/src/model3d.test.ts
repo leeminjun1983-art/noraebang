@@ -105,6 +105,24 @@ describe('rigged 3D models of the five characters [F-M13-01] [F-M13-02]', () => 
     }
   });
 
+  it('a pointed foot points down and still stands on the floor, a slightly tilted one stays flat (D-160)', async () => {
+    const spec = CHARACTERS[4]!;
+    const { scene } = await load(spec.id);
+    const retarget = createRetarget(THREE, scene, CHARACTER_MODELS[spec.id]!);
+    const show = (point: number) => {
+      retarget.pose({ rig: solvePose(completePose({ footPointL: point, footPointR: point }), spec.proportions), proportions: spec.proportions });
+      return { ankle: worldOf(scene, 'foot.l').y, toes: worldOf(scene, 'toes.l').y };
+    };
+    const flat = show(0);
+    const slight = show(8);
+    expect(slight.ankle).toBeCloseTo(flat.ankle, 4);
+    expect(slight.toes).toBeCloseTo(flat.toes, 4);
+    const pointed = show(50);
+    expect(pointed.ankle).toBeGreaterThan(flat.ankle + 0.05);
+    expect(pointed.ankle - pointed.toes).toBeGreaterThan(flat.ankle - flat.toes + 0.02);
+    expect(pointed.toes).toBeGreaterThan(0);
+  });
+
   it('raised arms shrug the shoulders a little and the hands go above the head', async () => {
     const spec = CHARACTERS[0]!;
     const { scene } = await load(spec.id);

@@ -1,4 +1,4 @@
-import type { Vec3 } from '@gk/dance-coach';
+import type { RigState, Vec3 } from '@gk/dance-coach';
 import { boxCorners, discRim, type Part } from './figure';
 import type { CharacterRenderer, RenderOptions } from './renderer';
 
@@ -26,8 +26,20 @@ export interface Canvas2dLike {
   stroke(): void;
 }
 
-/** The slice of the world that is shown: 1.5 wide and 1.5 high, the floor near the bottom. */
-export const VIEW = { width: 1.5, height: 1.5, floor: 0.08, tiltDeg: 7, distance: 4.2 } as const;
+/**
+ * The slice of the world that is shown, the floor near the bottom. The body is about 1 high and
+ * raised hands reach 1.25, so 1.34 keeps the dancer large without cutting off the hands (D-160).
+ * The camera is far away and only just above the hips: from close by and above, the legs looked
+ * short and the feet seemed to slide down the picture.
+ */
+export const VIEW = { width: 1.5, height: 1.34, floor: 0.06, tiltDeg: 3, distance: 4.6 } as const;
+
+/** The height of the slice for a pose: the usual one, and more only while a jump goes above it. */
+export function viewHeight(rig?: RigState): number {
+  if (!rig) return VIEW.height;
+  const { head, handL, handR } = rig.joints;
+  return Math.max(VIEW.height, Math.max(head[1] + 0.12, handL[1] + 0.08, handR[1] + 0.08) + VIEW.floor);
+}
 
 interface Projected {
   x: number;
@@ -42,8 +54,8 @@ export interface Projection {
   project(point: Vec3): Projected;
 }
 
-export function createProjection(width: number, height: number): Projection {
-  const base = Math.min(width / VIEW.width, height / VIEW.height);
+export function createProjection(width: number, height: number, slice: number = VIEW.height): Projection {
+  const base = Math.min(width / VIEW.width, height / slice);
   const tilt = (VIEW.tiltDeg * Math.PI) / 180;
   const cos = Math.cos(tilt);
   const sin = Math.sin(tilt);
@@ -95,7 +107,7 @@ export function paintFigure(ctx: Canvas2dLike, parts: readonly Part[], size: { w
   const { width, height, pixelRatio } = size;
   ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   ctx.clearRect(0, 0, width, height);
-  const projection = createProjection(width, height);
+  const projection = createProjection(width, height, viewHeight(options.figure?.rig));
   const outlineWidth = Math.max(1.5, Math.min(width, height) / 220);
 
   if (options.shadow) {

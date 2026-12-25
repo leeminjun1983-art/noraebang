@@ -47,6 +47,16 @@ const smooth = (from: number, to: number, x: number): number => {
   return t * t * (3 - 2 * t);
 };
 
+/** Heel and tip of the shoes, forward of the ankle (model units; the five share the size). */
+const SOLE = [-0.05, 0.15] as const;
+
+/**
+ * Pitch of a foot (radians) as it is shown: a camera reads a flat foot as a little up or down, so
+ * the first 12 degrees are left out and only a foot that is really pointed or pulled up shows it.
+ */
+const FOOT_REST = (12 * Math.PI) / 180;
+const settle = (pitch: number): number => Math.sign(pitch) * Math.max(0, Math.abs(pitch) - FOOT_REST);
+
 /** The texture of a model, taken out of the file so the loader does not fetch a blob: URL (CSP). */
 interface Unpacked {
   file: ArrayBuffer;
@@ -168,7 +178,6 @@ export function createRetarget(THREE: ThreeModule, scene: Three.Object3D, lift: 
   for (const [name, next] of Object.entries(NEXT)) bindDir.set(name, bindWorldP.get(next)!.clone().sub(bindWorldP.get(name)!).normalize());
   const box = new THREE.Box3().setFromObject(scene).applyMatrix4(scene.matrixWorld.clone().invert());
   const height = Math.max(0.01, box.max.y - Math.min(0, box.min.y));
-  const footBind = Math.min(bindWorldP.get('foot.l')!.y, bindWorldP.get('foot.r')!.y);
   const chestInverse = bindWorldQ.get('chest')!.clone().invert();
 
   const basis = new THREE.Matrix4();
@@ -187,6 +196,8 @@ export function createRetarget(THREE: ThreeModule, scene: Three.Object3D, lift: 
   const v0 = new THREE.Vector3();
   const v1 = new THREE.Vector3();
   const swing = new THREE.Quaternion();
+  const tip = new THREE.Quaternion();
+  const SIDEWAYS = new THREE.Vector3(1, 0, 0);
   const inverse = new THREE.Quaternion();
   const offset = new THREE.Vector3();
   const vec = (a: Vec3) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -233,13 +244,15 @@ export function createRetarget(THREE: ThreeModule, scene: Three.Object3D, lift: 
       for (const [name, from, to, parent] of LIMBS) {
         v1.copy(vec(j[to])).sub(vec(j[from]));
         if (name.startsWith('foot.')) {
-          // The rig keeps feet flat on the floor and only turns them about the vertical axis;
-          // the model's foot bone points down to the toes, so only its heading is matched.
+          // A flat foot of the rig is level, but the model's foot bone points down to the toes:
+          // match the heading and the pitch of the foot, not the bone itself (D-160).
+          v1.normalize();
+          const pitch = settle(Math.asin(Math.min(1, Math.max(-1, -v1.y))));
           v0.copy(bindDir.get(name)!).setY(0);
           v1.setY(0);
           if (v0.lengthSq() < 1e-12 || v1.lengthSq() < 1e-12) swing.identity();
           else swing.setFromUnitVectors(v0.normalize(), v1.normalize());
-          setWorld(name, swing);
+          setWorld(name, swing.multiply(tip.setFromAxisAngle(SIDEWAYS, pitch)));
           continue;
         }
         const inherited = delta.get(parent)!;
@@ -272,9 +285,16 @@ export function createRetarget(THREE: ThreeModule, scene: Three.Object3D, lift: 
       hips.position.z += j.pelvis[2] / scale;
       scene.updateMatrixWorld(true);
       // In the space of the model itself: the holder that scales it to the stage is left out.
-      const foot = Math.min(scene.worldToLocal(bone('foot.l').getWorldPosition(v0)).y, scene.worldToLocal(bone('foot.r').getWorldPosition(v1)).y);
-      const jump = Math.max(0, Math.min(j.ankleL[1], j.ankleR[1]) - proportions.foot) / scale;
-      hips.position.y += footBind + jump - foot;
+      // The lowest point of either sole (heel or toe) stands on the floor.
+      let sole = Infinity;
+      for (const name of ['foot.l', 'foot.r'] as const) {
+        const ankle = scene.worldToLocal(bone(name).getWorldPosition(v0)).y;
+        for (const z of SOLE) sole = Math.min(sole, ankle + v1.set(0, -bindWorldP.get(name)!.y, z).applyQuaternion(delta.get(name)!).y);
+      }
+      // How far the rig is above the floor: a foot on its toes still stands on it.
+      const clear = (ankle: Vec3, toe: Vec3) => Math.min(ankle[1] - proportions.foot, toe[1]);
+      const jump = Math.max(0, Math.min(clear(j.ankleL, j.toeL), clear(j.ankleR, j.toeR))) / scale;
+      hips.position.y += jump - sole;
       scene.updateMatrixWorld(true);
     },
   };

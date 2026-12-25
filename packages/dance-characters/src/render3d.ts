@@ -1,7 +1,7 @@
 import type { Mat3, Vec3 } from '@gk/dance-coach';
 import type * as Three from 'three';
 import type { Part } from './figure';
-import { VIEW } from './render2d';
+import { VIEW, viewHeight } from './render2d';
 import { hasCharacterModel, loadCharacterModel, type LoadedModel } from './model3d';
 import type { CharacterRenderer, RenderOptions } from './renderer';
 
@@ -20,6 +20,9 @@ export function supportsWebGl(doc: Document = document): boolean {
     return false;
   }
 }
+
+/** A long lens (D-160): the camera stands about 4.5 body heights away, so near and far parts of the body keep their proportions. */
+const LENS_DEG = 16;
 
 interface Shape {
   /** What the shape was built for: a change means the figure is another one. */
@@ -43,7 +46,7 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
   renderer.setClearColor(0x000000, 0);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 30);
+  const camera = new THREE.PerspectiveCamera(LENS_DEG, 1, 0.1, 30);
   scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9ab8, 2.2));
   const key = new THREE.DirectionalLight(0xffffff, 2.0);
   key.position.set(1.4, 3, 2.6);
@@ -198,21 +201,27 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
   };
   canvas.addEventListener('webglcontextlost', onLost);
 
-  const frame = (width: number, height: number) => {
-    const aspect = width / Math.max(1, height);
+  let aspect = 1;
+  let slice = 0;
+  const frame = (height: number) => {
+    slice = height;
     camera.aspect = aspect;
-    // Far enough to show the same slice of the world as the 2D view, in wide and in tall canvases.
-    const fit = VIEW.height / 2 / Math.tan((camera.fov * Math.PI) / 360);
-    const distance = (fit / Math.min(1, aspect)) * 1.02;
-    const middle = VIEW.height / 2 - VIEW.floor;
+    // As near as the height and the width of the slice allow, in wide and in tall canvases.
+    const half = Math.max(height, VIEW.width / aspect) / 2;
+    const distance = half / Math.tan((camera.fov * Math.PI) / 360);
+    // The floor stays near the bottom of the slice; in a tall canvas the slice is centred.
+    const middle = height / 2 - VIEW.floor;
     camera.position.set(0, middle + distance * Math.sin((VIEW.tiltDeg * Math.PI) / 180), distance);
     camera.lookAt(0, middle, 0);
     camera.updateProjectionMatrix();
   };
-  frame(canvas.clientWidth || 300, canvas.clientHeight || 300);
+  aspect = (canvas.clientWidth || 300) / (canvas.clientHeight || 300);
+  frame(VIEW.height);
 
   draw = (parts: readonly Part[], view: RenderOptions) => {
     last = { parts, view };
+    const height = viewHeight(view.figure?.rig);
+    if (height !== slice) frame(height);
     shadow.visible = view.shadow !== null;
     if (view.shadow) {
       shadow.position.x = view.shadow.x;
@@ -265,7 +274,8 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
     resize(width, height, pixelRatio) {
       renderer.setPixelRatio(pixelRatio);
       renderer.setSize(Math.max(1, width), Math.max(1, height), false);
-      frame(width, height);
+      aspect = Math.max(1, width) / Math.max(1, height);
+      frame(slice);
     },
     dispose() {
       disposed = true;
