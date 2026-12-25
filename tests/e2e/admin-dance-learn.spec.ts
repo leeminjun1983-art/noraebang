@@ -953,12 +953,14 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await expect(match.getByTestId('match-use')).toBeDisabled();
       await expect(card('fxdancecov1')).toContainText('재생 안 됨');
 
-      // Another one is put in: it is the open one now.
+      // Another one is put in: it is the open one now. The tests before this one on the same server may have found it already.
+      const before = await admin.get<{ songs: Array<{ songVideoId: string; finds: Array<{ danceVideoId: string }> }> }>('/dance/finds');
+      const known = before.songs.find((song) => song.songVideoId === 'fxdancekar1')!.finds.some((find) => find.danceVideoId === 'fxdancemir1');
       await match.getByTestId('match-links').fill('https://youtu.be/fxdancemir1');
       await match.getByTestId('match-links-add').click();
       await expect(pair).toHaveAttribute('data-dance', 'fxdancemir1');
       await expect(card('fxdancemir1')).toHaveAttribute('aria-pressed', 'true');
-      await expect(match.getByTestId('match-message')).toContainText('넣은 영상으로 바꿨습니다');
+      await expect(match.getByTestId('match-message')).toContainText(known ? '이미 있는 영상이라' : '넣은 영상으로 바꿨습니다');
       await expect(card('fxdancemir1')).toBeInViewport({ ratio: 1 });
       await expect(match.getByTestId('match-dance-refused')).toHaveCount(0);
       await lookAt(page, 'swap');
