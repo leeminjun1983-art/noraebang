@@ -1,0 +1,91 @@
+/* D-164 — the factory of the site map. Moves are plain transforms; with reduced motion all stands still. */
+.factory * {
+  transform-box: view-box;
+}
+.factory .f-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: f-turn 5s linear infinite;
+}
+.factory .f-hand {
+  transform-origin: 0 0;
+  transform-box: view-box;
+  animation: f-turn 4s linear infinite;
+}
+.factory .f-crate {
+  animation: f-ride 9s linear infinite;
+  animation-delay: var(--f-wait);
+}
+.factory .f-belt {
+  stroke-dasharray: 14 10;
+  animation: f-belt 1s linear infinite;
+}
+.factory .f-pipe {
+  stroke-dasharray: 4 14;
+  stroke-linecap: round;
+  animation: f-pipe 1.2s linear infinite;
+}
+.factory .f-blink {
+  animation: f-blink 1.4s ease-in-out infinite;
+}
+.factory .f-look {
+  animation: f-look 3s ease-in-out infinite alternate;
+}
+.factory .f-scan {
+  animation: f-scan 2s ease-in-out infinite alternate;
+}
+.factory .f-press {
+  animation: f-press 1.6s ease-in infinite;
+}
+.factory .f-hop {
+  animation: f-hop 0.55s ease-in-out infinite alternate;
+}
+.factory a {
+  outline: none;
+}
+.factory a:hover .f-body,
+.factory a:focus-visible .f-body {
+  stroke: rgb(var(--gk-color-fg));
+  stroke-width: 4;
+}
+@keyframes f-turn {
+  to { transform: rotate(360deg); }
+}
+@keyframes f-ride {
+  from { transform: translateX(0); }
+  to { transform: translateX(215px); }
+}
+@keyframes f-belt {
+  to { stroke-dashoffset: -24; }
+}
+@keyframes f-pipe {
+  to { stroke-dashoffset: -18; }
+}
+@keyframes f-blink {
+  50% { opacity: 0.3; }
+}
+@keyframes f-look {
+  from { transform: translateX(-13px); }
+  to { transform: translateX(13px); }
+}
+@keyframes f-scan {
+  to { transform: translateY(46px); }
+}
+@keyframes f-press {
+  0%, 55%, 100% { transform: translateY(-7px); }
+  70% { transform: translateY(9px); }
+}
+@keyframes f-hop {
+  to { transform: translateY(-6px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .factory .f-crate {
+    /* Paused where its delay puts it, so that the songs stay spread over the belt. */
+    animation-duration: 9s !important;
+    animation-iteration-count: infinite !important;
+    animation-play-state: paused !important;
+  }
+  .factory :is(.f-spin, .f-hand, .f-belt, .f-pipe, .f-blink, .f-look, .f-scan, .f-press, .f-hop) {
+    animation: none !important;
+  }
+}

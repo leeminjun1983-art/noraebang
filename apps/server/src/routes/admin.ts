@@ -114,7 +114,7 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
             req.log.warn({ err: error }, 'site map: a part could not be read');
             return null;
           });
-      const [server, search, review, pronunciation, rooms, work, finds, learned, links, attempts] = await Promise.all([
+      const [server, search, review, pronunciation, rooms, work, finds, learned, links, attempts, visitors] = await Promise.all([
         part(status),
         part(() => ctx.search.adminStatus()),
         part(async () => {
@@ -128,8 +128,13 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
         part(() => ctx.learned.learnedList()),
         part(() => ctx.learned.songLinks()),
         part(() => ctx.learnQueue.learnAttempts()),
+        // D-164: what visitors have switched on, and the skin they see first.
+        part(async () => {
+          const [features, themes] = await Promise.all([ctx.settings.get('features'), ctx.settings.get('themes.config')]);
+          return { dance: features.danceCoach, microphone: features.microphone, ads: features.ads, skin: themes.defaultSkin };
+        }),
       ]);
-      return { status: server, search, review, pronunciation, rooms, work, finds, learned, links, attempts };
+      return { status: server, search, review, pronunciation, rooms, work, finds, learned, links, attempts, visitors };
     });
 
     admin.get('/api/admin/settings', async () => ({ settings: await ctx.settings.listMeta() }));

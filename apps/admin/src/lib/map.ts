@@ -1,3 +1,4 @@
+import { SKINS } from '@gk/themes';
 import { isUnfit, nextToLook, nextToTime, type DanceFind, type FindSong } from './learn/finds';
 import { motionItems, type MotionItem } from './learn/motion';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from './learn/types';
@@ -44,6 +45,8 @@ export interface MapSources {
   learned: LearnedSummary[] | null;
   links: Record<string, SongLinkView[]> | null;
   attempts: LearnAttempt[] | null;
+  /** D-164: what visitors have switched on, and the skin they see first. */
+  visitors: { dance: boolean; microphone: boolean; ads: boolean; skin: string } | null;
 }
 
 /** From this share of the day's search budget on, it is said that it runs low. */
@@ -71,7 +74,7 @@ function node(id: string, title: Text, href: string, value: Text, issues: MapIss
 const unread = (id: string, title: Text, href: string): MapNode => ({ id, title, href, value: ['불러오지 못함', 'Not read'], tone: 'neutral', issues: [] });
 
 /** Heard by the program, but only a person can say whether it fits. */
-const unsure = (find: DanceFind) => find.verdict === '' && !isUnfit(find) && find.sound !== '' && find.sound !== 'sure';
+export const unsure = (find: DanceFind) => find.verdict === '' && !isUnfit(find) && find.sound !== '' && find.sound !== 'sure';
 
 function danceNodes({ work, finds, learned, links, attempts }: MapSources): MapNode[] {
   const nodes: MapNode[] = [];
@@ -147,6 +150,20 @@ function songNodes({ search, review, pronunciation }: MapSources): MapNode[] {
   return nodes;
 }
 
+/** Set by the operator, with nothing to go wrong: on, off, or which one. */
+function switchNodes({ visitors }: MapSources): MapNode[] {
+  const ON: Text = ['켜짐', 'On'];
+  const OFF: Text = ['꺼짐', 'Off'];
+  const make = (id: string, title: Text, value: Text | undefined, on: boolean) => (value ? node(id, title, link(id), value, [], on ? 'success' : 'neutral') : unread(id, title, link(id)));
+  const flag = (on: boolean | undefined) => (on === undefined ? undefined : on ? ON : OFF);
+  const skin = SKINS.find((entry) => entry.id === visitors?.skin)?.label ?? visitors?.skin;
+  return [
+    make('microphone', ['휴대폰 마이크', 'Phone microphone'], flag(visitors?.microphone), visitors?.microphone === true),
+    make('skins', ['디자인 스킨', 'Design skins'], skin === undefined ? undefined : [skin, skin], true),
+    make('ads', ['광고·홍보', 'Ads'], flag(visitors?.ads), visitors?.ads === true),
+  ];
+}
+
 function otherNodes({ status, rooms }: MapSources): { rooms: MapNode; server: MapNode; errors: MapNode } {
   const server = link('overview');
   const errors = link('errors');
@@ -172,7 +189,7 @@ export function buildMap(sources: MapSources): MapLane[] {
   return [
     { id: 'songs', title: ['노래 준비', 'Songs'], nodes: songNodes(sources) },
     { id: 'dance', title: ['춤·뮤비', 'Dances, videos'], nodes: danceNodes(sources) },
-    { id: 'visitors', title: ['손님 화면', 'Visitors'], nodes: [rooms] },
+    { id: 'visitors', title: ['손님 화면', 'Visitors'], nodes: [rooms, ...switchNodes(sources)] },
     { id: 'operations', title: ['운영', 'Operations'], nodes: [server, errors] },
   ];
 }

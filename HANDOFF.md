@@ -12,7 +12,7 @@
 | 저장소 | `leeminjun1983-art/noraebang` — 2026-12-24 확인 때 **공개** 저장소였음 |
 | 실제 서비스 브랜치 | `claude/relaxed-tesla-6bhqwn` (기본 브랜치) |
 | 구성 | pnpm 모노레포: `apps/server`(Fastify), `apps/web`·`apps/admin`(Next.js 정적 화면), `packages/*` |
-| 결정 기록 | `docs/DECISIONS.md` (마지막 번호 D-163) |
+| 결정 기록 | `docs/DECISIONS.md` (마지막 번호 D-164) |
 
 ## 2. 진행 상황
 
