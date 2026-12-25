@@ -2,7 +2,7 @@
  * @gk/dance-characters — M13 dance characters (work order §15).
  *
  * Public interface:
- *  - definitions: the five characters as plain data, the operator's catalog, choosing with fallback
+ *  - definitions: the characters as plain data, the operator's catalog, choosing with fallback
  *  - figure:      character + joints of the common rig → list of simple shapes
  *  - render2d / render3d: the two views that draw such a list (3D loads Three.js on first use)
  *  - stage:       keeps a character on screen: basic dancer when a character fails, 2D when 3D fails

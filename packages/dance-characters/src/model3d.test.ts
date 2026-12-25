@@ -4,6 +4,7 @@ import { STANCE, completePose, mirrorRig, solvePose, type RigState } from '@gk/d
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
+import { createLively, faceAt } from './anime3d';
 import { CHARACTERS } from './definitions';
 import { CHARACTER_MODELS, createRetarget, hasCharacterModel, unpackGlb } from './model3d';
 
@@ -29,7 +30,7 @@ const worldOf = (scene: THREE.Object3D, name: string) => {
 const direction = (rig: RigState, from: keyof RigState['joints'], to: keyof RigState['joints']) =>
   new THREE.Vector3(...rig.joints[to]).sub(new THREE.Vector3(...rig.joints[from])).normalize();
 
-describe('rigged 3D models of the five characters [F-M13-01] [F-M13-02]', () => {
+describe('rigged 3D models of the characters [F-M13-01] [F-M13-02]', () => {
   it('every character has a model, and its texture is taken out of the file (no blob: fetch)', async () => {
     for (const spec of CHARACTERS) {
       expect(hasCharacterModel(spec.id)).toBe(true);
@@ -81,18 +82,18 @@ describe('rigged 3D models of the five characters [F-M13-01] [F-M13-02]', () => 
     for (const spec of CHARACTERS) {
       const { scene } = await load(spec.id);
       const retarget = createRetarget(THREE, scene, CHARACTER_MODELS[spec.id]!);
-      let mesh: THREE.SkinnedMesh | undefined;
+      const meshes: THREE.SkinnedMesh[] = [];
       scene.traverse((node) => {
-        if ((node as THREE.SkinnedMesh).isSkinnedMesh) mesh = node as THREE.SkinnedMesh;
+        if ((node as THREE.SkinnedMesh).isSkinnedMesh) meshes.push(node as THREE.SkinnedMesh);
       });
       const lowest = () => {
-        const position = mesh!.geometry.getAttribute('position');
         const point = new THREE.Vector3();
         let min = Infinity;
-        for (let i = 0; i < position.count; i++) {
-          mesh!.getVertexPosition(i, point);
-          point.applyMatrix4(mesh!.matrixWorld);
-          min = Math.min(min, point.y);
+        for (const mesh of meshes) {
+          for (let i = 0; i < mesh.geometry.getAttribute('position').count; i++) {
+            mesh.getVertexPosition(i, point);
+            min = Math.min(min, point.applyMatrix4(mesh.matrixWorld).y);
+          }
         }
         return min;
       };
@@ -135,5 +136,74 @@ describe('rigged 3D models of the five characters [F-M13-01] [F-M13-02]', () => 
     expect(up.y - restShoulder.y).toBeGreaterThan(0.02);
     expect(up.distanceTo(restShoulder)).toBeLessThan(0.15);
     expect(worldOf(scene, 'hand.l').y).toBeGreaterThan(worldOf(scene, 'head').y);
+  });
+
+  it('the dancers blink and smile, and their hair swings after the head without leaving it (D-166)', async () => {
+    for (const spec of CHARACTERS) {
+      const { scene } = await load(spec.id);
+      const faces: number[][] = [];
+      let hair: THREE.Object3D | undefined;
+      scene.traverse((node) => {
+        const mesh = node as THREE.SkinnedMesh;
+        if (mesh.isSkinnedMesh) expect(mesh.geometry.hasAttribute('_kind')).toBe(true);
+        if (mesh.morphTargetInfluences) faces.push(mesh.morphTargetInfluences);
+        if (node.name === 'hair') hair = node;
+      });
+      expect(faces.length).toBeGreaterThan(0);
+      const retarget = createRetarget(THREE, scene, CHARACTER_MODELS[spec.id]!);
+      const lively = createLively(THREE, scene)!;
+      let blinked = 0;
+      let swung = 0;
+      for (let i = 0; i < 240; i++) {
+        retarget.pose({ rig: solvePose(completePose({ lean: 25 * Math.sin(i / 6) }), spec.proportions), proportions: spec.proportions });
+        lively.step(1 / 30);
+        blinked = Math.max(blinked, faces[0]![0]!);
+        expect(faces.every((face) => face[0] === faces[0]![0])).toBe(true);
+        const turn = hair!.quaternion.angleTo(new THREE.Quaternion());
+        expect(Number.isFinite(turn)).toBe(true);
+        expect(turn).toBeLessThan(0.75);
+        swung = Math.max(swung, turn);
+      }
+      expect(blinked).toBeGreaterThan(0.8);
+      expect(swung).toBeGreaterThan(0.1);
+      for (const name of ['hairmid', 'hairtip', 'hairfront']) {
+        const lock = scene.getObjectByName(name)!;
+        expect(lock.quaternion.angleTo(new THREE.Quaternion()), `${spec.id} ${name}`).toBeLessThan(0.75);
+      }
+    }
+    expect(createLively(THREE, new THREE.Group())).toBeNull();
+  });
+
+  it('every dancer has five faces, worn in turn: blink, smile, singing and two moods of their own (D-166)', async () => {
+    const looks = new Set<string>();
+    for (const spec of CHARACTERS) {
+      const { scene } = await load(spec.id);
+      const moved = [0, 0, 0, 0, 0];
+      scene.traverse((node) => {
+        const mesh = node as THREE.SkinnedMesh;
+        const targets = mesh.geometry?.morphAttributes.position;
+        if (!targets) return;
+        expect(targets.length).toBe(5);
+        targets.forEach((target, face) => {
+          for (let i = 0; i < target.count; i++) moved[face] = Math.max(moved[face]!, Math.hypot(target.getX(i), target.getY(i), target.getZ(i)));
+        });
+      });
+      for (const most of moved) expect(most, spec.id).toBeGreaterThan(0.0005);
+      looks.add(moved.map((most) => most.toFixed(5)).join(' '));
+    }
+    expect(looks.size).toBe(CHARACTERS.length);
+
+    const highest = [0, 0, 0, 0, 0];
+    for (let clock = 0; clock < 40; clock += 1 / 60) {
+      const weights = faceAt(clock);
+      weights.forEach((weight, face) => {
+        expect(weight).toBeGreaterThanOrEqual(0);
+        expect(weight).toBeLessThanOrEqual(1);
+        highest[face] = Math.max(highest[face]!, weight);
+      });
+      // One face at a time: a mood is not mixed with the other one or with singing.
+      expect(weights[2] * weights[3] + weights[2] * weights[4] + weights[3] * weights[4]).toBe(0);
+    }
+    expect(highest.every((weight) => weight > 0.45)).toBe(true);
   });
 });

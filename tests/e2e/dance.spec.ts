@@ -517,26 +517,27 @@ test.describe('dance characters [M13]', () => {
   // These tests are about the coach before D-104: practice routine and registered choreography.
   test.beforeEach(async ({ admin }) => useLegacyDance(admin));
 
-  test('five characters to choose from; the choice stays when the song changes and is reset in the settings [S17][F-M13-01][F-M13-03]', async ({ page, pageErrors }) => {
+  test('ten characters to choose from; the choice stays when the song changes and is reset in the settings [S17][F-M13-01][F-M13-03]', async ({ page, pageErrors }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openDance(page);
     const select = page.getByTestId('dance-character');
     const stage = danceStage(page);
-    expect((await select.locator('option').allTextContents()).sort()).toEqual(['Nyra', 'Onel', 'Seya', 'Tavi', 'Veyr']);
+    expect((await select.locator('option').allTextContents()).sort()).toEqual(['Bella', 'Cherry', 'Haru', 'Mori', 'Nyra', 'Onel', 'Rena', 'Seya', 'Tavi', 'Veyr']);
     await expect(stage).toHaveAttribute('data-character', 'basic');
 
     // Every character is drawn by the same stage and dances the same move.
+    // (Read once the song stands still: a playing song may go on to the next move in between.)
+    await pauseSong(page);
     const move = await moveOf(page);
     const pictures = new Set<string>();
-    await pauseSong(page);
-    for (const id of ['idol', 'robot', 'ninja', 'animal', 'basic']) {
+    for (const id of ['idol', 'haru', 'ninja', 'animal', 'bella', 'robot', 'mori', 'cherry', 'rena', 'basic']) {
       await select.selectOption(id);
       await expect(stage).toHaveAttribute('data-character', id);
       await expect(stage).toHaveAttribute('data-renderer', '3d');
       await page.waitForTimeout(250);
       pictures.add((await stage.screenshot()).toString('base64'));
     }
-    expect(pictures.size).toBe(5);
+    expect(pictures.size).toBe(10);
     expect(await moveOf(page)).toBe(move);
     await expect(page.getByTestId('dance-notice')).toHaveCount(0);
 
