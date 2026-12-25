@@ -2,8 +2,8 @@ import { LEARNED_READER, sectionOffset, type AudioSample, type ScanChecks } from
 import { describe, expect, it } from 'vitest';
 import { hearSections, hearTiming, SongSound } from '../../apps/admin/src/lib/learn/align';
 import { motionBlock, motionItems, motionNext, motionSteps } from '../../apps/admin/src/lib/learn/motion';
-import { AUTO_PLAN, inOrder, isUnfit, nextToLook, nextToTime, type DanceFind, type FindSong } from '../../apps/admin/src/lib/learn/finds';
-import { KIDS_DANCE_DRAFT, workLists, workSteps, type WorkItem } from '../../apps/admin/src/lib/learn/work';
+import { AUTO_PLAN, inOrder, isUnfit, nextForOne, nextToLook, nextToTime, type DanceFind, type FindSong } from '../../apps/admin/src/lib/learn/finds';
+import { KIDS_DANCE_DRAFT, nextWaiting, workLists, workSteps, type WorkItem } from '../../apps/admin/src/lib/learn/work';
 import type { LearnSession } from '../../apps/admin/src/lib/learn/session';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from '../../apps/admin/src/lib/learn/types';
 
@@ -214,14 +214,47 @@ describe('D-139 what the dance motion review lists', () => {
     expect(extra[0]!.song.title).toBe('a title');
   });
 
+  it('[F-M12-61] one song needs one dance of one person and one music video: the look and the timing take turns until both are there (D-165)', () => {
+    const base: DanceFind = { danceVideoId: 'v', kind: 'dance', title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: '', verdict: '', byProgram: false, reasons: [], note: '', solo: null, look: null, checks: null };
+    const make = (...finds: Array<Partial<DanceFind>>): FindSong => ({ songVideoId: 's', title: '', durationSec: 200, mvLooked: true, playable: true, finds: finds.map((find, i) => ({ ...base, danceVideoId: `v${i}`, ...find })) });
+    const next = (song: FindSong, skip: string[] = []) => {
+      const found = nextForOne(song, new Set(skip));
+      return found && `${found.step} ${found.find.danceVideoId}`;
+    };
+    const mv = { danceVideoId: 'mv', kind: 'mv' as const };
+    expect(next(make({}, {}, mv))).toBe('look v0');
+    // Alone: timed at once, the others are not looked at.
+    expect(next(make({ solo: true }, {}, mv))).toBe('time v0');
+    // Its start is not sure: the next one is looked at; after three such the rest is left.
+    expect(next(make({ solo: true, sound: 'guess' }, {}, mv))).toBe('look v1');
+    expect(next(make({ solo: true, sound: 'guess' }, { solo: true, sound: 'none' }, { solo: true, sound: 'drift' }, {}, mv))).toBe(null);
+    // One dance is there: the music video, then nothing more.
+    expect(next(make({ solo: true, verdict: 'use' }, {}, mv))).toBe('time mv');
+    expect(next(make({ solo: true, verdict: 'use' }, {}, { ...mv, verdict: 'use' }))).toBe(null);
+    // A song without a music video is not held up by it.
+    expect(next(make({ solo: true, verdict: 'use' }, {}))).toBe(null);
+    // Its scan was no good: another dance is looked for.
+    expect(next(make({ solo: true, verdict: 'use' }, {}, { ...mv, verdict: 'use' }), ['v0'])).toBe('look v1');
+    // Nobody dances alone: one dance for visitors to watch, and no more.
+    expect(next(make({ look: 'not_solo' }, { group: true }))).toBe('time v0');
+    expect(next(make({ look: 'not_solo', verdict: 'use' }, { group: true }))).toBe(null);
+    expect(next({ ...make({}), playable: false })).toBe(null);
+  });
+
   it('[F-M12-47] the board shows one song now, what is on hold and what is done; its steps follow the videos (D-144)', () => {
-    const item = (id: number, change: Partial<WorkItem> = {}): WorkItem => ({ id, songVideoId: `song${id}`, name: '', sourceVideoId: '', priority: 2, status: 'waiting', reason: '', searched: false, done: false, ...change });
+    const item = (id: number, change: Partial<WorkItem> = {}): WorkItem => ({ id, songVideoId: `song${id}`, name: '', sourceVideoId: '', priority: 2, status: 'waiting', reason: '', searched: false, scanned: false, done: false, ...change });
     const lists = workLists({ items: [item(1, { status: 'held' }), item(2), item(3, { status: 'doing' }), item(4, { status: 'motion' }), item(5, { status: 'motion', done: true })], later: [] });
     expect([lists.now?.id, ...[lists.waiting, lists.held, lists.motion, lists.done].map((list) => list.map((one) => one.id))]).toEqual([3, [2], [1], [4], [5]]);
     const found: DanceFind = { danceVideoId: 'v', kind: 'dance', title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: '', verdict: '', byProgram: false, reasons: [], note: '', solo: null, look: null, checks: null };
-    const steps = (work: WorkItem, song: FindSong | null) => workSteps(work, song).map((step) => [step.id, step.done, step.count]);
+    const steps = (work: WorkItem, song: FindSong | null) => workSteps(work, song).map((step) => [step.id, step.done]);
     expect(steps(item(1, { songVideoId: '' }), null).map((step) => step[1])).toEqual([false, false, false, false, false]);
-    expect(steps(item(1, { searched: true }), { songVideoId: 's', title: '', durationSec: 200, mvLooked: true, playable: true, finds: [{ ...found, verdict: 'use', solo: true }, found] })).toEqual([['karaoke', true, 0], ['videos', true, 2], ['timing', true, 1], ['solo', true, 1], ['motion', false, 0]]);
+    expect(steps(item(1, { searched: true }), { songVideoId: 's', title: '', durationSec: 200, mvLooked: true, playable: true, finds: [{ ...found, verdict: 'use', solo: true }, found] })).toEqual([['karaoke', true], ['dance', true], ['mv', false], ['scan', false], ['done', false]]);
+    // D-165: a scan that was not good enough is not a step done; a finished song has all of it behind it.
+    expect(steps(item(1, { scanned: true }), null)[3]).toEqual(['scan', true]);
+    expect(steps(item(1, { scanned: true, status: 'held', reason: 'no_moves' }), null)[3]).toEqual(['scan', false]);
+    // Only what the operator put on the list comes next by itself, each song once a run.
+    const board = { items: [item(1, { status: 'held' }), item(2), item(3)], later: [{ songVideoId: 'c', title: 'C', videos: 1 }] };
+    expect([nextWaiting(board, new Set())?.id, nextWaiting(board, new Set([2]))?.id, nextWaiting(board, new Set([2, 3]))]).toEqual([2, 3, null]);
     const draft = KIDS_DANCE_DRAFT.split('\n');
     expect(new Set(draft).size).toBe(40);
     expect(draft.every((line) => / - \S/.test(line))).toBe(true);

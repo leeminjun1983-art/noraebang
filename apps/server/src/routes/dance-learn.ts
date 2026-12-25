@@ -229,7 +229,8 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     return { step, ...(await board()), ...(await findList()) };
   });
   admin.post('/api/admin/dance/work/:id/finish', async (req) => {
-    const item = await ctx.songWork.finish(parseInput(WorkParams, req.params).id);
+    const { noMoves } = parseInput(z.object({ noMoves: z.boolean().optional() }), req.body ?? {});
+    const item = await ctx.songWork.finish(parseInput(WorkParams, req.params).id, noMoves);
     if (!item) throw notFound('This song is not on the work list');
     return { item, ...(await board()) };
   });

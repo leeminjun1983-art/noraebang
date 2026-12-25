@@ -4,16 +4,16 @@ import { useState } from 'react';
 import { Badge, Button, cn } from '@gk/ui';
 import { ConfirmButton } from '@/components/fields';
 import { LIST_BOX } from '@/components/Board';
-import { AUTO_PLAN, type FindSong } from '@/lib/learn/finds';
+import type { FindSong } from '@/lib/learn/finds';
 import { needsPress, workLists, workSteps, type StepId, type WorkBoard, type WorkItem } from '@/lib/learn/work';
 import { useTx } from '@/lib/tx';
 
 const STEPS: Record<StepId, [string, string]> = {
-  karaoke: ['노래방 영상', 'Karaoke video'],
-  videos: ['영상 찾기', 'Find videos'],
-  timing: ['시간 맞추기', 'Timing'],
-  solo: ['1인 안무', 'One dancer'],
-  motion: ['댄스모션', 'Moves'],
+  karaoke: ['노래방 영상 1개', 'One karaoke video'],
+  dance: ['안무 영상 1개', 'One dance video'],
+  mv: ['뮤직비디오 1개', 'One music video'],
+  scan: ['모션 스캔 1번', 'One scan'],
+  done: ['모션 완료', 'Finished'],
 };
 export const HELD: Record<WorkItem['reason'], [string, string]> = {
   '': ['', ''],
@@ -23,6 +23,7 @@ export const HELD: Record<WorkItem['reason'], [string, string]> = {
   no_solo: ['1인 안무 영상을 찾지 못했습니다. 링크를 넣으면 다시 시작합니다.', 'No dance of one person was found. Paste a link to start again.'],
   check: ['거의 다 됐습니다. 1인 안무가 노래와 맞는지 들어 보고 O만 누르면 됩니다.', 'Nearly done: hear whether the solo dance fits the song and press O.'],
   timing: ['안무 영상은 찾았지만 노래방 영상과 시간이 맞는지 확실하지 않습니다. "둘 다 소리 듣기"로 들어 보고 O나 X를 눌러 주세요.', 'Dances were found, but their timing is not sure. Press "Hear both", then O or X.'],
+  no_moves: ['안무 영상을 스캔했지만 품질이 부족합니다. 다른 1인 안무 링크를 넣으면 다시 시작합니다.', 'Its dances were scanned, but not well enough. Paste another solo dance to start again.'],
   operator: ['직접 미뤄 둔 곡입니다.', 'Put off by you.'],
 };
 const PRIORITY: Record<1 | 2 | 3, [string, string]> = { 1: ['1순위 링크', 'First: link'], 2: ['곡 목록', 'Song list'], 3: ['후순위 채널', 'Last: channel'] };
@@ -37,6 +38,20 @@ interface Props {
   onWork: (id: number) => void;
   onOpen: (songVideoId: string) => void;
   onChange: (id: number, change: { name?: string; status?: 'waiting' | 'held' } | null) => void;
+}
+
+/** D-165 — the five steps of a song; `now`: the one the program is at. */
+export function SongSteps({ item, song, now = null, tight = false }: { item: WorkItem; song: FindSong | null; now?: StepId | null; /** One line each, below one another (beside the player). */ tight?: boolean }) {
+  const tx = useTx();
+  return (
+    <ol className={cn('grid gap-2', tight ? 'gap-1' : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5')} data-testid="work-steps">
+      {workSteps(item, song).map((step, index) => (
+        <li key={step.id} aria-current={now === step.id ? 'step' : undefined} className={cn('rounded-skin-sm border px-3 text-sm font-semibold', tight ? 'py-1' : 'py-2', now === step.id ? 'border-primary bg-surface-alt text-fg' : step.done ? 'border-success text-success' : 'border-line text-muted')} data-testid={`work-step-${step.id}`} data-done={step.done}>
+          {now === step.id ? '▶' : step.done ? '✓' : index + 1} {tx(...STEPS[step.id])}
+        </li>
+      ))}
+    </ol>
+  );
 }
 
 /** D-144 — the one song being worked on, large, and the others as four cards that open to a list. */
@@ -67,9 +82,14 @@ export function WorkBoardView({ work, songs, locked, initial = null, onWork, onO
             {needsPress(item) ? tx('듣고 O 누르기', 'Hear it, press O') : tx('영상 확인', 'Videos')}
           </Button>
         ) : null}
+        {item.status === 'motion' && !item.scanned ? (
+          <Button size="sm" variant="secondary" disabled={locked} onClick={() => onWork(item.id)} data-testid="work-scan">
+            {tx('이 곡 스캔까지 하기', 'Go on to its scan')}
+          </Button>
+        ) : null}
         {item.status === 'waiting' ? (
           <Button size="sm" variant="secondary" disabled={locked} onClick={() => onWork(item.id)} data-testid="work-this">
-            {tx('이 곡부터', 'This one now')}
+            {tx('이 곡 작업', 'Work on this one')}
           </Button>
         ) : (
           <Button size="sm" variant="secondary" disabled={locked} onClick={() => onChange(item.id, { status: 'waiting' })} data-testid="work-again">
@@ -117,16 +137,9 @@ export function WorkBoardView({ work, songs, locked, initial = null, onWork, onO
             <p className="mt-1 break-words font-display text-2xl font-bold" translate="no" data-testid="work-now-name">
               {label(now)}
             </p>
-            <ol className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-              {workSteps(now, songOf(now)).map((step, index) => (
-                <li key={step.id} className={cn('rounded-skin-sm border px-3 py-2 text-sm', step.done ? 'border-success text-success' : 'border-line text-muted')} data-testid={`work-step-${step.id}`} data-done={step.done}>
-                  <span className="font-semibold">
-                    {step.done ? '✓' : index + 1} {tx(...STEPS[step.id])}
-                  </span>
-                  {step.id === 'solo' ? ` ${step.count}/${AUTO_PLAN.solo}` : step.count > 0 ? ` ${step.count}` : ''}
-                </li>
-              ))}
-            </ol>
+            <div className="mt-3">
+              <SongSteps item={now} song={songOf(now)} />
+            </div>
           </>
         ) : lists.press[0] && songOf(lists.press[0]) ? (
           <div className="flex flex-wrap items-center gap-3" data-testid="work-press" data-song={lists.press[0].songVideoId}>
@@ -142,7 +155,7 @@ export function WorkBoardView({ work, songs, locked, initial = null, onWork, onO
             </Button>
           </div>
         ) : work.later.length > 0 ? (
-          <p data-testid="work-later-next">{tx(`넣은 곡을 모두 마쳤습니다. "작업 시작"을 누르면 채널에서 모은 곡 ${work.later.length}곡을 한 곡씩 이어서 합니다.`, `All songs put in are done. "Start" goes on with the ${work.later.length} songs from channels, one by one.`)}</p>
+          <p data-testid="work-later-next">{tx(`넣은 곡을 모두 마쳤습니다. 위 버튼을 누르면 채널에서 모은 곡 ${work.later.length}곡 가운데 첫 곡을 작업합니다.`, `All songs put in are done. The button above takes up the first of the ${work.later.length} songs from channels.`)}</p>
         ) : (
           <p className="text-muted" data-testid="work-none">{tx('작업할 곡이 없습니다. 위 칸에 1인 안무 영상 링크나 "가수 - 곡명"을 넣어 주세요.', 'No song to work on. Put in a link of a solo dance or "singer - song" above.')}</p>
         )}

@@ -1,4 +1,4 @@
-import { AUTO_PLAN, isUnfit, type FindIntake, type FindSong } from './finds';
+import { isAlone, type FindIntake, type FindSong } from './finds';
 
 /** Same shapes as the server's song work service (apps/server/src/services/song-work.ts), D-144. */
 export interface WorkItem {
@@ -8,8 +8,10 @@ export interface WorkItem {
   sourceVideoId: string;
   priority: 1 | 2 | 3;
   status: 'waiting' | 'doing' | 'motion' | 'held';
-  reason: '' | 'pick_song' | 'no_karaoke' | 'no_dance' | 'no_solo' | 'check' | 'timing' | 'operator';
+  reason: '' | 'pick_song' | 'no_karaoke' | 'no_dance' | 'no_solo' | 'check' | 'timing' | 'no_moves' | 'operator';
   searched: boolean;
+  /** D-165: the moves of one of its dances were read. */
+  scanned: boolean;
   done: boolean;
 }
 export interface WorkBoard {
@@ -47,20 +49,32 @@ export function workLists(board: WorkBoard) {
   };
 }
 
-export type StepId = 'karaoke' | 'videos' | 'timing' | 'solo' | 'motion';
-/** How far the song is: its five steps, with a count where one tells something. */
-export function workSteps(item: WorkItem, song: FindSong | null): Array<{ id: StepId; done: boolean; count: number }> {
-  const finds = (song?.finds ?? []).filter((find) => find.verdict !== 'drop' && !isUnfit(find));
-  const timed = finds.filter((find) => find.verdict === 'use');
-  const solo = timed.filter((find) => find.kind === 'dance' && find.solo === true).length;
+export type StepId = 'karaoke' | 'dance' | 'mv' | 'scan' | 'done';
+/** D-165 — how far the song is: one karaoke video, one dance of one person, one music video, one scan, finished. */
+export function workSteps(item: WorkItem, song: FindSong | null): Array<{ id: StepId; done: boolean }> {
+  const shown = (song?.finds ?? []).filter((find) => find.verdict === 'use');
   return [
-    { id: 'karaoke', done: item.songVideoId !== '' && (song?.playable ?? false), count: 0 },
-    { id: 'videos', done: item.searched && finds.length > 0, count: finds.length },
-    { id: 'timing', done: timed.length > 0, count: timed.length },
-    { id: 'solo', done: solo > 0, count: Math.min(solo, AUTO_PLAN.solo) },
-    { id: 'motion', done: item.done, count: 0 },
+    { id: 'karaoke', done: item.songVideoId !== '' && (song?.playable ?? false) },
+    { id: 'dance', done: item.done || shown.some((find) => find.kind === 'dance' && isAlone(find)) },
+    { id: 'mv', done: shown.some((find) => find.kind === 'mv') },
+    { id: 'scan', done: item.done || (item.scanned && item.reason !== 'no_moves') },
+    { id: 'done', done: item.done },
   ];
 }
+
+/** The next song the operator put on the list, not taken up in this run yet; songs from channels are never taken up by themselves (D-165). */
+export const nextWaiting = (board: WorkBoard, taken: ReadonlySet<number>): WorkItem | null => board.items.find((item) => item.status === 'waiting' && !taken.has(item.id)) ?? null;
+
+/** What 댄스모션검수 is to say when the work on a song opens it there. */
+let handover: string | null = null;
+export const handOver = (text: string): void => {
+  handover = text;
+};
+export const takeHandover = (): string | null => {
+  const text = handover;
+  handover = null;
+  return text;
+};
 
 /**
  * A first list of songs children dance along to, for the operator to change: this year's most used
