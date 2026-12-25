@@ -124,15 +124,26 @@ export function tempoFromTaps(taps: readonly Tap[]): Tempo | null {
 
 // ---- The position of the video between two readings ----------------------------------------------
 
+/** Differences above this (seconds) are a seek: gone to at once. */
+const SEEK_SEC = 0.3;
+/** Share of a new reading in the difference that is corrected: one uneven reading hardly shows. */
+const READING_SHARE = 0.25;
+/** Seconds in which a steady difference is made up, and how much faster or slower the clock runs for it at most. */
+const CATCH_UP_SEC = 1;
+const MAX_SLEW = 0.12;
+
 /**
- * The official player reports its position only when asked, a few times per second. Between two
- * readings the position is carried on with the clock, so that the dance moves evenly; small
- * differences are corrected gently, large ones (a seek) at once.
+ * The official player reports its position only when asked, a few times per second, and not
+ * evenly. Between two readings the position is carried on with the clock. A small difference is
+ * made up by running a little faster or slower (D-163: it was a jump at every reading, seen as
+ * a stutter of the dancer), a large one (a seek) at once.
  */
 export class PlaybackClock {
   private positionSec = 0;
   private atMs = 0;
   private rate = 1;
+  private slew = 0;
+  private error = 0;
   private playing = false;
   private started = false;
 
@@ -140,8 +151,10 @@ export class PlaybackClock {
   sync(reading: { positionSec: number; rate: number; playing: boolean }, nowMs: number): void {
     const expected = this.now(nowMs);
     const error = reading.positionSec - expected;
-    const jump = !this.started || !this.playing || !reading.playing || Math.abs(error) > 0.3;
-    this.positionSec = jump ? reading.positionSec : expected + error * 0.2;
+    const jump = !this.started || !this.playing || !reading.playing || Math.abs(error) > SEEK_SEC;
+    this.positionSec = jump ? reading.positionSec : expected;
+    this.error = jump ? 0 : this.error + (error - this.error) * READING_SHARE;
+    this.slew = Math.min(MAX_SLEW, Math.max(-MAX_SLEW, this.error / CATCH_UP_SEC));
     this.atMs = nowMs;
     this.rate = Number.isFinite(reading.rate) && reading.rate > 0 ? reading.rate : 1;
     this.playing = reading.playing;
@@ -151,7 +164,7 @@ export class PlaybackClock {
   /** The position of the video now. */
   now(nowMs: number): number {
     if (!this.started) return 0;
-    return this.playing ? this.positionSec + ((nowMs - this.atMs) / 1000) * this.rate : this.positionSec;
+    return this.playing ? this.positionSec + ((nowMs - this.atMs) / 1000) * this.rate * (1 + this.slew) : this.positionSec;
   }
 
   get isPlaying(): boolean {

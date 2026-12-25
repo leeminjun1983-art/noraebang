@@ -186,7 +186,10 @@ describe('tempo', () => {
     expect(clock.now(1500)).toBeCloseTo(10.5, 6);
     // a small difference is corrected gently
     clock.sync({ positionSec: 10.6, rate: 1, playing: true }, 1500);
-    expect(clock.now(1500)).toBeCloseTo(10.52, 6);
+    // (D-163: by running a little faster, never by a jump)
+    expect(clock.now(1500)).toBeCloseTo(10.5, 6);
+    expect(clock.now(1580)).toBeGreaterThan(10.58);
+    expect(clock.now(1580)).toBeLessThan(10.59);
     // a seek at once
     clock.sync({ positionSec: 40, rate: 1, playing: true }, 1600);
     expect(clock.now(1600)).toBe(40);
@@ -198,6 +201,25 @@ describe('tempo', () => {
     clock.sync({ positionSec: 41, rate: 0.5, playing: false }, 3000);
     expect(clock.now(9000)).toBe(41);
     expect(clock.isPlaying).toBe(false);
+  });
+
+  it('runs evenly when the player reports its position only four times a second (D-163)', () => {
+    const clock = new PlaybackClock();
+    let next = 0;
+    let previous = 0;
+    for (let ms = 0; ms < 20_000; ms += 1000 / 60) {
+      if (ms >= next) {
+        clock.sync({ positionSec: Math.floor(ms / 250) / 4, rate: 1, playing: true }, ms);
+        next += 200;
+      }
+      const now = clock.now(ms);
+      if (ms > 4000) {
+        expect((now - previous) * 60).toBeGreaterThan(0.85);
+        expect((now - previous) * 60).toBeLessThan(1.15);
+        expect(Math.abs(now - ms / 1000)).toBeLessThan(0.2);
+      }
+      previous = now;
+    }
   });
 });
 
