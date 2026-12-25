@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { danceLengthFit, DANCE_VIDEO_CANDIDATES, cameraRank, danceInboxSkip, danceTitle, groupTitle, mirroredTitle, danceSoloQuery, danceVideoQuery, musicVideoQuery, ownSteps, partialTitle, pickDanceVideos, pickMusicVideos, sameUpload, soloTitle } from './dance-videos';
+import { danceLengthFit, lengthGap, DANCE_VIDEO_CANDIDATES, cameraRank, danceInboxSkip, danceTitle, groupTitle, mirroredTitle, danceSoloQuery, danceVideoQuery, musicVideoQuery, ownSteps, partialTitle, pickDanceVideos, pickMusicVideos, sameUpload, soloTitle } from './dance-videos';
 import type { RawVideo } from './types';
 
 const video = (videoId: string, title: string, extra: Partial<RawVideo> = {}): RawVideo => ({
@@ -194,6 +194,28 @@ describe('D-138 the length of a dance video against its karaoke video', () => {
     expect(danceLengthFit(600, 208)).toBe('long');
     expect(danceLengthFit(null, 208)).toBe('unknown');
     expect(danceLengthFit(200, null)).toBe('unknown');
+  });
+});
+
+describe('the closest in length first (D-169) [F-M12-64]', () => {
+  it('within five seconds is as good as equal; not known comes after all others', () => {
+    expect([lengthGap(205, 200), lengthGap(195, 200), lengthGap(206, 200), lengthGap(180, 200)]).toEqual([0, 0, 6, 20]);
+    expect(lengthGap(null, 200)).toBe(lengthGap(200, null));
+    expect(lengthGap(null, 200)).toBeGreaterThan(100_000);
+  });
+
+  it('orders what the search found, after one person and the camera', () => {
+    const long = song.durationSec!;
+    const found = [
+      video('far00000001', 'Starlit Steps Dance Practice', { durationSec: long + 40 }),
+      video('unknown0001', 'Starlit Steps Dance Practice 2', { durationSec: null }),
+      video('stage000001', 'Starlit Steps 무대 dance', { durationSec: long }),
+      video('near0000001', 'Starlit Steps Dance Practice 3', { durationSec: long + 10 }),
+      video('same0000001', 'Starlit Steps Dance Practice 4', { durationSec: long - 4 }),
+      video('verse000001', 'Starlit Steps Dance Practice 5', { durationSec: 90 }),
+      video('solo0000001', 'Starlit Steps 1인 안무', { durationSec: long + 30 }),
+    ];
+    expect(pickDanceVideos(found, song, { ...context, solo: true, max: 8 }).map((v) => v.videoId)).toEqual(['solo0000001', 'same0000001', 'near0000001', 'far00000001', 'unknown0001', 'stage000001']);
   });
 });
 

@@ -1883,6 +1883,17 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       expect(step).toMatchObject({ state: 'ready', item: { songVideoId: 'fxdancekar1', status: 'doing' } });
     });
 
+    it('[F-M12-64] a length that was not known is asked for again, and a short video is then left out; a link the operator gave is told from a channel\'s (D-169)', async () => {
+      const s = await start();
+      await s.db.query("INSERT INTO dance_find_songs (song_video_id, title, duration_sec, added_at, read_at, mv_looked_at, solo_looked_at) VALUES ('fxdancekar1', 'Starlit Steps - Neon Comet (Karaoke Version)', NULL, now(), now() - interval '7 hours', now(), now())");
+      await s.db.query("INSERT INTO dance_inbox (dance_video_id, source, title, song_video_id, status, added_at, read_at) VALUES ('fxchannel01', 'channel', '', 'fxdancekar1', 'ready', now(), now())");
+      await s.db.query("INSERT INTO dance_finds (song_video_id, dance_video_id, source, title, duration_sec, fit, read_at) VALUES ('fxdancekar1', 'fxverse0001', 'search', 'Starlit Steps dance', 90, 'unknown', now()), ('fxdancekar1', 'fxchannel01', 'link', 'Starlit Steps dance', 206, 'unknown', now()), ('fxdancekar1', 'fxdancecov1', 'link', 'Starlit Steps dance', NULL, 'unknown', now() - interval '7 hours')");
+      const seen = async () => Object.fromEntries((await s.ctx.danceFinds.list())[0]!.finds.map((find) => [find.danceVideoId, [find.fit, find.given]]));
+      expect(await seen()).toEqual({ fxverse0001: ['unknown', false], fxchannel01: ['unknown', false], fxdancecov1: ['unknown', true] });
+      await s.ctx.danceFinds.refresh();
+      expect(await seen()).toEqual({ fxverse0001: ['short', false], fxchannel01: ['fits', false], fxdancecov1: ['fits', true] });
+    });
+
     it('[F-M12-63] a listed song taken up by the run through all comes after those put in, and costs no search (D-168)', async () => {
       const s = await start();
       const admin = await s.admin();

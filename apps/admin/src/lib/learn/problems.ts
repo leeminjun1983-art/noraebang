@@ -113,7 +113,7 @@ export function slowStretches(doubtful: ReadonlyArray<{ fromSec: number; toSec: 
 /** The next dance video of the song to scan: one sent on already first, then the most promising; null when none is left. */
 export function nextDance(song: FindSong, scanned: ReadonlySet<string>): DanceFind | null {
   const open = song.finds.filter((find) => find.kind === 'dance' && find.verdict !== 'drop' && find.solo !== false && find.look !== 'not_solo' && !find.group && !isUnfit(find) && !scanned.has(find.danceVideoId));
-  return open.filter((find) => find.solo === true)[0] ?? plainFirst(open)[0] ?? null;
+  return plainFirst(open.filter((find) => find.solo === true), song.durationSec)[0] ?? plainFirst(open, song.durationSec)[0] ?? null;
 }
 
 /** The scanned videos of a song, in the order they were first scanned. */
