@@ -57,7 +57,7 @@ export function shadowUnder(rig: RigState): { x: number; z: number; radius: numb
   return {
     x: (ankleL[0] + ankleR[0] + pelvis[0]) / 3,
     z: (ankleL[2] + ankleR[2] + pelvis[2]) / 3,
-    radius: Math.max(0.12, Math.min(0.42, 0.16 + apart / 2) - lift * 0.4),
+    radius: Math.max(0.12, Math.min(0.42, 0.13 + apart / 2) - lift * 0.4),
   };
 }
 

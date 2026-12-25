@@ -2,7 +2,7 @@ import type { Mat3, Vec3 } from '@gk/dance-coach';
 import type * as Three from 'three';
 import type { Part } from './figure';
 import { VIEW, viewHeight } from './render2d';
-import { hasCharacterModel, loadCharacterModel, type LoadedModel } from './model3d';
+import { CHARACTER_LOOK, hasCharacterModel, loadCharacterModel, type LoadedModel } from './model3d';
 import type { CharacterRenderer, RenderOptions } from './renderer';
 
 /**
@@ -47,9 +47,11 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(LENS_DEG, 1, 0.1, 30);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9ab8, 2.2));
-  const key = new THREE.DirectionalLight(0xffffff, 2.0);
-  key.position.set(1.4, 3, 2.6);
+  // Light that a white surface facing the lamp gives back in full.
+  const brightness = (Math.PI * 1.08) / (CHARACTER_LOOK.ambient + CHARACTER_LOOK.key);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xb8b4d0, CHARACTER_LOOK.ambient * brightness));
+  const key = new THREE.DirectionalLight(0xffffff, CHARACTER_LOOK.key * brightness);
+  key.position.set(...CHARACTER_LOOK.keyDirection);
   scene.add(key);
 
   const sphere = new THREE.SphereGeometry(1, 24, 16);

@@ -28,8 +28,26 @@ export interface ShoulderLift {
 /** The five performers share adult proportions (about 1.7–1.9 model units tall), so one shrug fits all. */
 const PERFORMER: ShoulderLift = Object.freeze({ overheadOut: 0.03, overheadUp: 0.05, headOut: 0.02, across: [-0.01, 0.02, 0.06] as Vec3 });
 
+/** How the characters are lit and outlined (D-162: as in a webtoon). */
+export interface CharacterLook {
+  /** Tones of the shading (2 or more). */
+  toonSteps: number;
+  /** Brightness of the darkest tone, 0–1. */
+  shadow: number;
+  ambient: number;
+  key: number;
+  keyDirection: Vec3;
+  /** Thickness of the outline (model units; a body is about 1.8 tall). */
+  outline: number;
+  outlineColor: string;
+  /** Strength of the light edge. */
+  rim: number;
+}
+
+export const CHARACTER_LOOK: CharacterLook = Object.freeze({ toonSteps: 3, shadow: 0.58, ambient: 0.78, key: 1.32, keyDirection: [-0.36, 0.48, 0.8] as Vec3, outline: 0.008, outlineColor: '#2c263c', rim: 0.48 });
+
 /** Changes whenever the model files change, so browsers do not pair a cached old model with new parameters. Add it to the model URL. */
-export const CHARACTER_MODEL_VERSION = 'vesper-2';
+export const CHARACTER_MODEL_VERSION = 'vesper-3';
 
 export const CHARACTER_MODELS: Readonly<Record<string, ShoulderLift>> = Object.freeze({
   basic: PERFORMER,
@@ -52,9 +70,9 @@ const SOLE = [-0.05, 0.15] as const;
 
 /**
  * Pitch of a foot (radians) as it is shown: a camera reads a flat foot as a little up or down, so
- * the first 12 degrees are left out and only a foot that is really pointed or pulled up shows it.
+ * the first 20 degrees are left out (the middle reading of a whole song was 19) and only a foot that is really pointed or pulled up shows it.
  */
-const FOOT_REST = (12 * Math.PI) / 180;
+const FOOT_REST = (20 * Math.PI) / 180;
 const settle = (pitch: number): number => Math.sign(pitch) * Math.max(0, Math.abs(pitch) - FOOT_REST);
 
 /** The texture of a model, taken out of the file so the loader does not fetch a blob: URL (CSP). */
@@ -315,11 +333,19 @@ export async function loadCharacterModel(THREE: ThreeModule, url: string, id: st
     texture = new THREE.Texture(bitmap as unknown as HTMLImageElement);
     texture.flipY = false;
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.magFilter = THREE.NearestFilter;
-    texture.minFilter = THREE.NearestFilter;
-    texture.generateMipmaps = false;
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.generateMipmaps = true;
+    texture.anisotropy = 4;
     texture.needsUpdate = true;
   }
+  const look = CHARACTER_LOOK;
+  const tones = Uint8Array.from({ length: look.toonSteps }, (_, i) => Math.round(255 * (look.shadow + ((1 - look.shadow) * i) / (look.toonSteps - 1))));
+  const ramp = new THREE.DataTexture(tones, look.toonSteps, 1, THREE.RedFormat);
+  ramp.minFilter = THREE.NearestFilter;
+  ramp.magFilter = THREE.NearestFilter;
+  ramp.needsUpdate = true;
+  const meshes: Three.Mesh[] = [];
   const materials: Three.Material[] = [];
   const geometries: Three.BufferGeometry[] = [];
   const skeletons = new Set<Three.Skeleton>();
@@ -327,20 +353,43 @@ export async function loadCharacterModel(THREE: ThreeModule, url: string, id: st
     const mesh = node as Three.Mesh;
     if (!mesh.isMesh) return;
     for (const old of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) old.dispose();
-    const paint = new THREE.MeshLambertMaterial({ map: texture, side: THREE.DoubleSide });
+    const paint = new THREE.MeshToonMaterial({ map: texture, side: THREE.DoubleSide, gradientMap: ramp });
+    // A light edge, as from a stage lamp behind the dancer.
+    paint.onBeforeCompile = (shader) => {
+      shader.uniforms.rim = { value: look.rim };
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', 'uniform float rim;\nvoid main() {')
+        .replace('#include <opaque_fragment>', 'float edge = smoothstep(0.62, 0.86, 1.0 - abs(dot(normalize(normal), normalize(vViewPosition))));\noutgoingLight += diffuseColor.rgb * edge * rim * max(0.0, normal.y * 0.5 + 0.5);\n#include <opaque_fragment>');
+    };
     mesh.material = paint;
     mesh.frustumCulled = false;
     materials.push(paint);
+    meshes.push(mesh);
     geometries.push(mesh.geometry);
     const skinned = node as Three.SkinnedMesh;
     if (skinned.isSkinnedMesh) skeletons.add(skinned.skeleton);
   });
+  // The outline: the same mesh a little thicker, seen from inside, drawn in a dark colour.
+  const ink = new THREE.MeshBasicMaterial({ color: new THREE.Color(look.outlineColor), side: THREE.BackSide });
+  ink.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normal * ${look.outline.toFixed(5)};`);
+  };
+  materials.push(ink);
+  for (const mesh of meshes) {
+    const skinned = mesh as Three.SkinnedMesh;
+    if (!skinned.isSkinnedMesh) continue;
+    const edge = new THREE.SkinnedMesh(skinned.geometry, ink);
+    edge.bind(skinned.skeleton, skinned.bindMatrix);
+    edge.frustumCulled = false;
+    skinned.parent!.add(edge);
+  }
   const release = () => {
     for (const geometry of geometries) geometry.dispose();
     for (const paint of materials) paint.dispose();
     // The bone texture of a skinned mesh is not freed with its geometry or material.
     for (const skeleton of skeletons) skeleton.dispose();
     texture?.dispose();
+    ramp.dispose();
     (texture?.image as ImageBitmap | undefined)?.close?.();
   };
   let retarget: ReturnType<typeof createRetarget>;

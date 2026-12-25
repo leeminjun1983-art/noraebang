@@ -26,6 +26,7 @@ export * from './info';
 export * from './scoring';
 export * from './exam';
 export * from './learned';
+export * from './perform-learned';
 export * from './follow';
 export * from './detail';
 export * from './second-reader';
