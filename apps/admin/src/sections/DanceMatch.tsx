@@ -200,7 +200,7 @@ export function DanceMatchSection() {
   const silent = found.filter((item) => !item.playable);
   const song = all.find((item) => item.songVideoId === songId) ?? all.find((item) => item.playable && item.finds.some(isOpen)) ?? all.find((item) => item.playable && hasDance(item)) ?? all[0] ?? null;
   const ofKind = song?.finds.filter((item) => item.kind === kind) ?? [];
-  const finds = inOrder(ofKind);
+  const finds = inOrder(ofKind, song?.durationSec ?? null);
   const unfit = ofKind.filter(isUnfit);
   const find = ofKind.find((item) => item.danceVideoId === videoId) ?? finds[0] ?? null;
   const everything: Task[] = all.flatMap((item) => item.finds.map((entry) => ({ song: item, find: entry })));
@@ -214,7 +214,7 @@ export function DanceMatchSection() {
   const awaited = focus[3] ? (all.find((item) => item.songVideoId === focus[1])?.finds.find((item) => item.danceVideoId === focus[3]) ?? null) : null;
   /** D-160: the open video does not play here, and the one to go on with. */
   const broken = find !== null && find.verdict !== 'drop' && refusedDances.has(find.danceVideoId);
-  const instead = find ? (inOrder(ofKind).find((entry) => entry !== find && entry.verdict !== 'drop' && !refusedDances.has(entry.danceVideoId)) ?? null) : null;
+  const instead = find ? (inOrder(ofKind, song?.durationSec ?? null).find((entry) => entry !== find && entry.verdict !== 'drop' && !refusedDances.has(entry.danceVideoId)) ?? null) : null;
   /** Only the operator's O is missing for the open song. */
   const pressing = !broken && running === null && song !== null && find?.kind === 'dance' && find.verdict === '' && (work?.items.some((item) => item.songVideoId === song.songVideoId && needsPress(item)) ?? false);
 
@@ -739,7 +739,7 @@ export function DanceMatchSection() {
         setWork((await adminApi<{ work: WorkBoard }>(`/dance/work/${waits.id}/finish`, { method: 'POST', body: {} })).work);
         setMessage({ tone: 'success', text: tx('확인했습니다. 위의 "이 곡 작업"을 누르면 모션 스캔까지 이어서 합니다.', 'Done. Press "Work on this song" above to go on to its scan.') });
       }
-      const next = goOn !== undefined ? goOn : change.verdict === 'drop' ? nextOpen(ofKind, target.danceVideoId) : null;
+      const next = goOn !== undefined ? goOn : change.verdict === 'drop' ? nextOpen(ofKind, target.danceVideoId, song?.durationSec ?? null) : null;
       if (next) setVideoId(next);
     });
   const sendAll = () =>

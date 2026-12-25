@@ -196,7 +196,7 @@ export function namesSongAndSinger(video: Pick<RawVideo, 'title' | 'channelTitle
 
 /**
  * The provider's answers that are a dance video of this song and can be played here: filmed by a
- * fixed camera first, by a moving one last, otherwise in the provider's order (D-109). `excluded` tells a video this app may not show (region, embedding, live);
+ * fixed camera first, by a moving one last (D-109), otherwise the closest in length first (D-169). `excluded` tells a video this app may not show (region, embedding, live);
  * `playback` is what visitors' players reported about a video.
  */
 export function pickDanceVideos(
@@ -243,11 +243,11 @@ export function pickDanceVideos(
   }
   // D-165: another song of the singer, or another singer's song of that name, is no use once enough name both.
   const named = picked.filter((video) => namesSongAndSinger(video, song));
-  // D-109: fixed-camera videos first, moving cameras last; the provider's order within each.
+  // D-109: fixed-camera videos first, moving cameras last; within each the closest in length (D-169), then the provider's order.
   return (named.length >= NAMED_ENOUGH ? named : picked)
     // D-142: in the search for one dancer, those whose title says so come before all others.
-    .map((video, index) => ({ video, index, rank: context.solo && soloTitle(video.title) ? -1 : cameraRank(video.title) }))
-    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map((video, index) => ({ video, index, rank: context.solo && soloTitle(video.title) ? -1 : cameraRank(video.title), gap: lengthGap(video.durationSec, song.durationSec) }))
+    .sort((a, b) => a.rank - b.rank || a.gap - b.gap || a.index - b.index)
     .slice(0, max)
     .map(({ video }) => video);
 }
@@ -268,6 +268,15 @@ export function danceLengthFit(dance: number | null, karaoke: number | null): Da
   if (karaoke === null || karaoke <= 0) return dance > 15 * 60 ? 'long' : 'unknown';
   if (dance < karaoke * DANCE_LENGTH.shortest) return 'short';
   return dance > karaoke + DANCE_LENGTH.extraSec ? 'long' : 'fits';
+}
+
+/** D-169: a dance video this close to the karaoke video's length is as good as equally long. */
+export const SAME_LENGTH_SEC = 5;
+/** D-169 — how far a dance video's length is from the karaoke video's, for taking the closest first: 0 within five seconds; not known: after all others. */
+export function lengthGap(dance: number | null, karaoke: number | null): number {
+  if (dance === null || karaoke === null || karaoke <= 0) return Number.MAX_SAFE_INTEGER;
+  const gap = Math.abs(dance - karaoke);
+  return gap <= SAME_LENGTH_SEC ? 0 : gap;
 }
 
 const lengthFits = (dance: number | null, karaoke: number | null): boolean => ['fits', 'unknown'].includes(danceLengthFit(dance, karaoke));

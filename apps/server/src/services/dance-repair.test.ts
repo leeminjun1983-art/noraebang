@@ -3,7 +3,7 @@ import type { DanceFind } from './dance-finds';
 import { repairNeed } from './dance-repair';
 
 const find = (more: Partial<DanceFind> = {}): DanceFind => ({
-  danceVideoId: 'a', kind: 'dance', title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, avoid: false, group: false, partial: false, duplicate: false, single: false,
+  danceVideoId: 'a', kind: 'dance', title: '', channelTitle: '', durationSec: 200, given: false, fit: 'fits', mirrored: false, avoid: false, group: false, partial: false, duplicate: false, single: false,
   offsetSec: 0, sections: [], sound: '', verdict: '', byProgram: false, reasons: [], note: '', solo: null, look: null, checks: null, ...more,
 });
 const need = (finds: DanceFind[], playable = true) => repairNeed({ playable, finds });
