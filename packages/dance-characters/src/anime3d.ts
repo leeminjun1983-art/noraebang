@@ -6,6 +6,7 @@ import type * as Three from 'three';
  * Their model files say for each point what it is, in the attribute `_KIND`:
  *   x  0 skin · 1/3 hair · 2/3 clothes · 1 parts of the face (eyes, mouth, brows: never shaded)
  *   y  thickness of the outline there, 0–1
+ *   zw the direction the hair is lit from, as an octahedral normal
  * They also bring a `hair` bone and morph targets of the face: blink, smile, singing mouth, and two
  * moods of the character's own (a wink, a laugh, a surprise …).
  */
@@ -21,6 +22,17 @@ export function drawnPaint(THREE: ThreeModule, map: Three.Texture | null, overla
   paint.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 _kind;\nvarying float vKind;\nvarying vec3 vPlace;')
+      .replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>
+        // Hair is lit as one round mass, not lock by lock: its light comes from the normal kept in zw.
+        if (_kind.x > 0.2 && _kind.x < 0.5) {
+          vec2 packed = _kind.zw * 2.0 - 1.0;
+          vec3 round_ = vec3(packed, 1.0 - abs(packed.x) - abs(packed.y));
+          if (round_.z < 0.0) round_.xy = (1.0 - abs(round_.yx)) * vec2(round_.x < 0.0 ? -1.0 : 1.0, round_.y < 0.0 ? -1.0 : 1.0);
+          objectNormal = normalize(round_);
+        }`,
+      )
       .replace('#include <project_vertex>', '#include <project_vertex>\nvKind = _kind.x * 3.0;\nvPlace = position;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying float vKind;\nvarying vec3 vPlace;')
@@ -36,9 +48,9 @@ export function drawnPaint(THREE: ThreeModule, map: Three.Texture | null, overla
         outgoingLight = diffuseColor.rgb * mix(shade, vec3(1.0), lit);
         if (vKind > 0.5 && vKind < 1.5) {
           float around = atan(vPlace.x, vPlace.z + 0.02);
-          float strands = sin(around * 41.0) * 0.5 + sin(around * 97.0 + 1.3) * 0.3 + sin(around * 173.0) * 0.2;
-          float band = smoothstep(0.012, 0.0, abs(vPlace.y - 1.715 + strands * 0.011)) * smoothstep(-0.15, 0.55, strands) * smoothstep(0.25, 0.6, facing.z);
-          outgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.6 + vec3(0.16, 0.15, 0.17), band * 0.62);
+          float strands = sin(around * 23.0) * 0.55 + sin(around * 57.0 + 1.3) * 0.45;
+          float band = smoothstep(0.013, 0.003, abs(vPlace.y - 1.712 + strands * 0.012)) * smoothstep(-0.05, 0.25, strands) * smoothstep(0.2, 0.55, facing.z);
+          outgoingLight = mix(outgoingLight, diffuseColor.rgb * 1.35 + vec3(0.17, 0.16, 0.18), band * 0.7);
         }
         #include <opaque_fragment>`,
       );
@@ -55,7 +67,7 @@ export function drawnInk(THREE: ThreeModule, map: Three.Texture | null): Three.M
       .replace('#include <begin_vertex>', `vKind = _kind.xy;\nvec3 transformed = position + normal * ${OUTLINE.toFixed(5)} * _kind.y;`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vKind;')
-      .replace('#include <opaque_fragment>', 'if (vKind.y < 0.05) discard;\noutgoingLight = vKind.x < 0.17 ? vec3(0.13, 0.045, 0.035) : diffuseColor.rgb * 0.10 + vec3(0.006, 0.004, 0.006);\n#include <opaque_fragment>');
+      .replace('#include <opaque_fragment>', 'if (vKind.y < 0.18) discard;\noutgoingLight = vKind.x < 0.17 ? vec3(0.13, 0.045, 0.035) : diffuseColor.rgb * 0.10 + vec3(0.006, 0.004, 0.006);\n#include <opaque_fragment>');
   };
   return ink;
 }
@@ -111,7 +123,7 @@ interface Lock {
 }
 
 const LOCKS: readonly Lock[] = [
-  { bone: 'hair', length: 0.16, spring: 130, damping: 7, hang: 0.6, swing: 0.6, side: 'back' },
+  { bone: 'hair', length: 0.16, spring: 130, damping: 7, hang: 0.45, swing: 0.42, side: 'back' },
   { bone: 'hairmid', length: 0.15, spring: 75, damping: 4.5, hang: 0.5, swing: 0.32, side: 'back' },
   { bone: 'hairtip', length: 0.14, spring: 55, damping: 3.6, hang: 0.4, swing: 0.42, side: 'back' },
   { bone: 'hairfront', length: 0.2, spring: 80, damping: 4, hang: 0.5, swing: 0.35, side: 'front' },
