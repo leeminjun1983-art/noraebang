@@ -1,5 +1,5 @@
 import { SKINS } from '@gk/themes';
-import { isUnfit, nextToLook, nextToTime, type DanceFind, type FindSong } from './learn/finds';
+import { guessToScan, isUnfit, nextToLook, nextToTime, type DanceFind, type FindSong } from './learn/finds';
 import { motionItems, type MotionItem } from './learn/motion';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from './learn/types';
 import { needsPress, workLists, type WorkBoard } from './learn/work';
@@ -98,7 +98,7 @@ function danceNodes({ work, finds, learned, links, attempts }: MapSources): MapN
     nodes.push(node('karaoke', ['노래방 영상', 'Karaoke videos'], link(page, 'check'), count(playable.length), silent, playable.length > 0 ? 'success' : 'neutral'));
 
     // One line for each song and kind: nothing of it is shown yet and the program could not tell.
-    const doubt = (kind: 'dance' | 'mv') => playable.filter((song) => !shown(song, kind) && usable(song, kind).some(unsure)).map((song): MapIssue => ({ tone: 'warning', name: nameOf(song), text: ['시간이 맞는지 들어 보고 O·X', 'hear whether it fits, then O or X'], href: at(song, kind) }));
+    const doubt = (kind: 'dance' | 'mv') => playable.filter((song) => !shown(song, kind) && usable(song, kind).some(unsure) && (kind === 'mv' || !guessToScan(song))).map((song): MapIssue => ({ tone: 'warning', name: nameOf(song), text: ['시간이 맞는지 들어 보고 O·X', 'hear whether it fits, then O or X'], href: at(song, kind) }));
     const waits = (kind: 'dance' | 'mv') => playable.some((song) => nextToTime({ ...song, finds: song.finds.filter((find) => find.kind === kind) }) !== null);
     const timed = (kind: 'dance' | 'mv') => playable.filter((song) => shown(song, kind)).length;
     for (const [id, kind, title] of [['timing', 'dance', ['안무 시간 맞추기', 'Dance timing']], ['mv', 'mv', ['뮤직비디오', 'Music videos']]] as const) {
