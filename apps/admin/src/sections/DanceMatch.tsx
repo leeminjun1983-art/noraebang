@@ -7,7 +7,7 @@ import { Badge, Button, Notice, cn } from '@gk/ui';
 import { isVideoRefused } from '@gk/youtube-player';
 import { ConfirmButton } from '@/components/fields';
 import { useSiteMap } from '@/components/map-context';
-import { adminApi } from '@/lib/api';
+import { adminApi, patientApi } from '@/lib/api';
 import { hashFocus, hashTo } from '@/lib/focus';
 import { hearSections, hearTiming, SECTION_RATE, SongSound } from '@/lib/learn/align';
 import { drawPose } from '@/lib/learn/draw';
@@ -138,6 +138,8 @@ export function DanceMatchSection() {
   /** What the program does on its own now ('' when nothing), in words. */
   const [running, setRunning] = useState<{ kind: 'find' | 'sound' | 'look' | 'scan'; text: string } | null>(null);
   /** D-166: which machine of the live board this window works at while `running`. */
+  /** D-170: the server cannot be reached just now; what runs waits for it. */
+  const [away, setAway] = useState(false);
   const [machine, setMachine] = useState<'dance' | 'timing' | 'scan'>('dance');
   /** D-165: the song of the work list worked on and the step it is at; and the scan that runs. */
   const [job, setJob] = useState<{ id: number; step: StepId } | null>(null);
@@ -227,10 +229,10 @@ export function DanceMatchSection() {
   const left = songs && work && sources?.learned && sources.links && sources.attempts ? new Set([...work.items.filter((item) => item.status === 'waiting' || item.status === 'doing').map((item) => item.songVideoId || String(item.id)), ...leftToDo(songs, { learned: sources.learned, links: sources.links, attempts: sources.attempts, work })]).size : 0;
   const start =
     view === 'check'
-      ? song && { song: song.songVideoId, label: tx('이 곡 작업', 'Work on this song'), name: song.title || song.songVideoId, go: () => workOnSong(song) }
+      ? song && { song: song.songVideoId, label: tx('이 곡부터 작업', 'Start with this song'), name: song.title || song.songVideoId, go: () => workOnSong(song) }
       : nextUp
         ? { song: nextUp.songVideoId, label: nextUp.status === 'doing' ? tx('이어서 작업', 'Go on with') : tx('작업 시작', 'Start'), name: nextUp.name || nextUp.songVideoId || nextUp.sourceVideoId, go: () => workOn(() => Promise.resolve(nextUp.id)) }
-        : later && { song: later.songVideoId, label: tx('채널 곡 작업', 'From a channel'), name: later.title || later.songVideoId, go: () => workOn(() => Promise.resolve(undefined)) };
+        : later && { song: later.songVideoId, label: tx('채널 곡 작업', 'From a channel'), name: later.title || later.songVideoId, go: () => workOn(() => Promise.resolve('channel')) };
 
   const patch = (inSong: string, danceVideoId: string, change: Change) =>
     setSongs(
@@ -246,7 +248,7 @@ export function DanceMatchSection() {
     );
   const save = (inSong: string, danceVideoId: string, change: Change): Promise<void> => {
     patch(inSong, danceVideoId, change);
-    const sent = sending.current.catch(() => undefined).then(() => adminApi(`/dance/finds/songs/${inSong}/videos/${danceVideoId}`, { method: 'PUT', body: change }));
+    const sent = sending.current.catch(() => undefined).then(() => patientApi(`/dance/finds/songs/${inSong}/videos/${danceVideoId}`, { method: 'PUT', body: change }, () => on.current, setAway));
     sending.current = sent;
     return sent.then(() => undefined);
   };
@@ -363,6 +365,7 @@ export function DanceMatchSection() {
     } finally {
       on.current = false;
       setRunning(null);
+      setAway(false);
       setJob(null);
       setMessage(said);
       // What is left to do is counted from what the site map read.
@@ -499,13 +502,16 @@ export function DanceMatchSection() {
     return { tone: sure > 0 ? 'success' : 'info', text: tx(`노래 ${done}곡을 마쳤습니다. 영상 ${looked}개를 훑어보고 ${sure}개의 시간을 맞춰 손님에게 보이게 했고, 혼자 추는 ${sent}개를 댄스모션검수로 보냈습니다.`, `${done} songs done: ${looked} videos looked at, ${sure} timed and shown to visitors, ${sent} of one person sent to the motion review.`) };
   };
 
+  /** D-170: a call of the work that runs by itself: made again while the server is away. */
+  const steady = <T,>(path: string, options: { method?: 'POST'; body?: unknown } = {}) => patientApi<T>(path, options, () => on.current, setAway);
+
   /** What was scanned, and the work list, as the server has them now. */
   const readAll = async () => {
     const [learned, links, attempts, board] = await Promise.all([
-      adminApi<{ learned: LearnedSummary[] }>('/dance/learned'),
-      adminApi<{ links: Record<string, SongLinkView[]> }>('/dance/learned-links'),
-      adminApi<{ attempts: LearnAttempt[] }>('/dance/learn-attempts'),
-      adminApi<{ work: WorkBoard }>('/dance/work'),
+      steady<{ learned: LearnedSummary[] }>('/dance/learned'),
+      steady<{ links: Record<string, SongLinkView[]> }>('/dance/learned-links'),
+      steady<{ attempts: LearnAttempt[] }>('/dance/learn-attempts'),
+      steady<{ work: WorkBoard }>('/dance/work'),
     ]);
     return { learned: learned.learned, links: links.links, attempts: attempts.attempts, work: board.work };
   };
@@ -579,6 +585,7 @@ export function DanceMatchSection() {
           progress: (progress) => setScan({ progress, seconds: toScan.find.durationSec }),
           pose: (pose, feet) => drawPose(figure.current, pose, feet),
           again: () => undefined,
+          away: setAway,
         });
         if (result.kind === 'stopped') break;
         if (result.kind === 'merged') return { kind: 'finished' };
@@ -595,47 +602,64 @@ export function DanceMatchSection() {
   /**
    * D-144, D-165 — the song pressed, from its links or name to moves that wait for a person's
    * look. One that cannot be taken further is put on hold with the reason, and the next song the
-   * operator put on the list is taken up; one that can ends the run. D-168: `through` goes on all the
-   * same, and after the operator's songs with every song of the list that can be taken further.
+   * operator put on the list is taken up. D-168, D-170: so it is after one that is scanned, and after the
+   * operator's songs every song of the list that can be taken further; a song that fails does not end
+   * the run. At the end the scanned dances are opened to be looked at.
    */
-  const workOn = (first: () => Promise<number | undefined>, through = false) =>
+  const workOn = (first: () => Promise<number | 'channel' | undefined>) =>
     run('find', tx('곡을 준비하는 중', 'Getting the song ready'), async () => {
       const refused = await shareTab();
       if (refused) return refused;
       if (!(await tool().loadEngine())) return noEngine();
       const taken = new Set<number>();
       const passed: string[] = [];
-      const told = () => passed.join(' · ');
-      let id = await first();
+      // The songs on hold are on the list with their reasons: many are only counted here.
+      const told = () => (passed.length > 2 ? tx(`보류·건너뜀 ${passed.length}곡`, `${passed.length} on hold or passed over`) : passed.join(' · '));
+      const pressed = await first();
+      let id = pressed === 'channel' ? undefined : pressed;
+      // What was pressed for is tried once more also when it gave nothing before; what follows by itself is not.
+      let through = pressed === undefined;
       let retried = false;
-      let ready = 0;
+      const ready: Array<{ name: string; item: MotionItem }> = [];
+      let failures = 0;
       const gone = new Set<string>();
       /** The next stuck song of the list, put on the work list without a search. */
       const nextListed = async (): Promise<number | undefined> => {
         for (const songId of leftToDo(latest.current, await readAll())) {
           if (gone.has(songId)) continue;
           gone.add(songId);
-          const taken = await adminApi<{ id: number }>('/dance/work/listed', { method: 'POST', body: { songVideoId: songId } }).catch(() => null);
+          const taken = await steady<{ id: number }>('/dance/work/listed', { method: 'POST', body: { songVideoId: songId } }).catch(() => null);
           if (taken) return taken.id;
         }
         return undefined;
       };
-      const allDone = (): Message => ({
-        tone: ready > 0 ? 'success' : 'info',
-        text: `${ready > 0 ? tx(`${ready}곡을 스캔까지 마쳤습니다. 댄스모션검수에서 보고 "완료하기"를 눌러 주세요.`, `${ready} songs are scanned. Look at them in the motion review and press "Finish".`) : tx('지금 더 이어서 할 수 있는 곡이 없습니다.', 'No song can be taken further now.')}${passed.length > 0 ? ` · ${told()}` : ''}`,
-      });
-      if (through && id === undefined) {
+      const soFar = () => (ready.length + passed.length > 0 ? `${[...(ready.length > 0 ? [tx(`스캔 끝 ${ready.length}곡`, `${ready.length} scanned`)] : []), ...(passed.length > 0 ? [told()] : [])].join(' · ')} · ` : '');
+      const allDone = (): Message | null => {
+        const [one] = ready;
+        if (!one) return { tone: passed.length > 0 ? 'warning' : 'info', text: `${passed.length > 0 ? `${told()} · ` : ''}${tx('더 이어서 할 수 있는 곡이 없어 멈췄습니다.', 'No other song can be taken further, so the work stopped.')}` };
+        const text: [string, string] =
+          ready.length > 1
+            ? [`${ready.length}곡 스캔까지 끝났습니다. 한 곡씩 보고 괜찮으면 "완료하기"를 눌러 주세요.`, `${ready.length} songs are scanned. Look at them one by one and press "Finish" if they are right.`]
+            : startGuessed(one.item)
+              ? [`"${one.name}" 스캔까지 끝났습니다. 이제 한 번만 확인하면 됩니다.`, `"${one.name}" is scanned. One check is left.`]
+              : [`"${one.name}" 스캔까지 끝났습니다. 춤을 보고 괜찮으면 "완료하기"를 눌러 주세요.`, `"${one.name}" is scanned. Look at the dance and press "Finish" if it is right.`];
+        handOver(`${passed.length > 0 ? `${told()} · ` : ''}${tx(...text)}`);
+        window.location.hash = hashTo('dance', one.item.song.songVideoId, one.item.find.danceVideoId);
+        return null;
+      };
+      /** Stopped by the operator, or the sharing ended: what is ready is not lost. */
+      const halted = (): Message | null => (ready.length > 0 ? { tone: 'info', text: tx(`멈췄습니다. 스캔이 끝난 ${ready.length}곡은 댄스모션검수에서 "완료하기"를 누를 수 있습니다.`, `Stopped. ${ready.length} scanned songs wait in the motion review for "Finish".`) } : null);
+      if (through) {
         id = await nextListed();
         if (id === undefined) return allDone();
       }
       while (on.current) {
         setMachine('dance');
-        setRunning({ kind: 'find', text: `${passed.length > 0 ? `${told()} · ` : ''}${tx('다음 곡의 노래방 영상과 안무 영상을 찾는 중', 'Looking for the karaoke and dance videos')}` });
-        const answer = await adminApi<{ step: WorkStep; work: WorkBoard; songs: FindSong[] }>('/dance/work/step', { method: 'POST', body: id ? { id } : {} });
+        setRunning({ kind: 'find', text: `${soFar()}${tx('다음 곡의 노래방 영상과 안무 영상을 찾는 중', 'Looking for the karaoke and dance videos')}` });
+        const answer = await steady<{ step: WorkStep; work: WorkBoard; songs: FindSong[] }>('/dance/work/step', { method: 'POST', body: id ? { id } : {} });
         setSongs(answer.songs);
         setWork(answer.work);
         const { item, state } = answer.step;
-        if (state === 'busy' && !through) return { tone: 'warning', text: `${passed.length > 0 ? `${told()} · ` : ''}${tx('오늘 유튜브에서 찾을 수 있는 만큼 다 찾았습니다. 오후 5시(여름에는 4시)가 지나 이어서 해 주세요.', "Today's YouTube searches are used up; go on after midnight Pacific time.")}` };
         if (!item) return { tone: 'info', text: tx('작업할 곡이 없습니다.', 'No song to work on.') };
         taken.add(item.id);
         gone.add(item.songVideoId);
@@ -647,41 +671,41 @@ export function DanceMatchSection() {
         else {
           setView('check');
           open(item.songVideoId);
-          const whole = await wholeSong(item.songVideoId, (step, task) => {
+          const whole: Whole | { kind: 'failed'; error: unknown } = await wholeSong(item.songVideoId, (step, task) => {
             open(task.song.songVideoId, task.find.danceVideoId, task.find.kind);
             setJob({ id: item.id, step });
-            setRunning({ kind: step === 'scan' ? 'scan' : 'look', text: `"${name}" ${tx(...DOING[step])} · ${task.find.title || task.find.danceVideoId}` });
-          }, through);
-          if (!on.current || whole.kind === 'stopped') return null;
+            setRunning({ kind: step === 'scan' ? 'scan' : 'look', text: `${soFar()}"${name}" ${tx(...DOING[step])} · ${task.find.title || task.find.danceVideoId}` });
+          }, through).catch((error: unknown) => ({ kind: 'failed' as const, error }));
+          setScan(null);
+          if (!on.current || whole.kind === 'stopped') return halted();
           if (whole.kind === 'message') return whole.message;
+          if (whole.kind === 'failed') {
+            // Signed out, or three songs in a row: it is not the song.
+            failures += 1;
+            if (failures >= 3 || (isAppError(whole.error) && whole.error.status === 401)) throw whole.error;
+            passed.push(`"${name}" ${tx('오류로 건너뜀', 'passed over after an error')}`);
+          } else failures = 0;
           if (whole.kind === 'song_unplayable' && !retried) {
             // Its karaoke video was refused while timing: once more with another one.
             retried = true;
             id = item.id;
             continue;
           }
-          const end = await adminApi<{ item: WorkItem; work: WorkBoard }>(`/dance/work/${item.id}/finish`, { method: 'POST', body: whole.kind === 'blocked' && whole.scan ? { noMoves: true } : {} });
-          board = end.work;
-          setWork(board);
-          if (whole.kind === 'ready' && through) ready += 1;
-          else if (whole.kind === 'ready') {
-            handOver(`${passed.length > 0 ? `${told()} · ` : ''}${tx(...((startGuessed(whole.item) ? [`"${name}" 스캔까지 끝났습니다. 이제 한 번만 확인하면 됩니다.`, `"${name}" is scanned. One check is left.`] : [`"${name}" 스캔까지 끝났습니다. 춤을 보고 괜찮으면 "완료하기"를 눌러 주세요.`, `"${name}" is scanned. Look at the dance and press "Finish" if it is right.`]) as [string, string]))}`);
-            window.location.hash = hashTo('dance', whole.item.song.songVideoId, whole.item.find.danceVideoId);
-            return null;
-          } else passed.push(whole.kind === 'finished' ? `"${name}" ${tx('이미 완성된 곡입니다', 'is finished already')}` : `"${name}" ${tx('보류', 'on hold')}: ${tx(...HELD[end.item.reason])}${whole.kind === 'blocked' && whole.scan ? ` (${reasonText(tx, whole.scan)})` : ''}`);
+          if (whole.kind !== 'failed') {
+            const end = await steady<{ item: WorkItem; work: WorkBoard }>(`/dance/work/${item.id}/finish`, { method: 'POST', body: whole.kind === 'blocked' && whole.scan ? { noMoves: true } : {} });
+            board = end.work;
+            setWork(board);
+            if (whole.kind === 'ready') ready.push({ name, item: whole.item });
+            else passed.push(whole.kind === 'finished' ? `"${name}" ${tx('이미 완성된 곡입니다', 'is finished already')}` : `"${name}" ${tx('보류', 'on hold')}: ${tx(...HELD[end.item.reason])}${whole.kind === 'blocked' && whole.scan ? ` (${reasonText(tx, whole.scan)})` : ''}`);
+          }
         }
         retried = false;
         setJob(null);
-        const next = nextWaiting(board, taken);
-        if (through) {
-          id = next?.id ?? (await nextListed());
-          if (id === undefined) return allDone();
-          continue;
-        }
-        if (!next) return { tone: 'warning', text: `${told()} · ${tx('대기 중인 다른 곡이 없어 멈췄습니다.', 'No other song waits, so the work stopped.')}` };
-        id = next.id;
+        through = true;
+        id = nextWaiting(board, taken)?.id ?? (await nextListed());
+        if (id === undefined) return allDone();
       }
-      return null;
+      return halted();
     });
   /** The song that is open, whatever comes next on the list: put first there, and looked for anew when it was on hold. */
   const workOnSong = (target: FindSong) =>
@@ -849,16 +873,17 @@ export function DanceMatchSection() {
           </Button>
         ) : (
           <>
-            {left > (start ? 1 : 0) ? (
-              <Button variant="secondary" disabled={locked} onClick={() => void workOn(() => Promise.resolve(nextUp?.id), true)} data-testid="work-through" data-count={left}>
+            {left > 0 && view === 'work' && !nextUp ? (
+              <Button variant="primary" disabled={locked} onClick={() => void workOn(() => Promise.resolve(undefined))} data-testid="work-through" data-count={left}>
                 {tx(`막힌 곡 이어서 고치기 (${left}곡)`, `Go through all stuck songs (${left})`)}
               </Button>
             ) : null}
             {start ? (
-              <Button variant="primary" disabled={locked || !work} onClick={() => void start.go()} data-testid="work-start" data-song={start.song}>
+              <Button variant={left > 0 && view === 'work' && !nextUp ? 'secondary' : 'primary'} disabled={locked || !work} onClick={() => void start.go()} data-testid="work-start" data-song={start.song} data-count={left}>
                 <span className="max-w-72 truncate">
                   {start.label}: <span translate="no">{start.name}</span>
                 </span>
+                {nextUp && view === 'work' && left > 1 ? <span className="shrink-0">{tx(`외 ${left - 1}곡`, `and ${left - 1} more`)}</span> : null}
               </Button>
             ) : null}
           </>
@@ -866,6 +891,7 @@ export function DanceMatchSection() {
       </div>
       {running ? (
         <p className="shrink-0 truncate rounded-skin-sm border border-primary px-3 py-2 text-sm font-semibold" role="status" data-testid="match-running" data-kind={running.kind}>
+          {away ? tx('서버 연결을 기다리는 중 (자동으로 이어집니다) · ', 'Waiting for the server (it goes on by itself) · ') : ''}
           {running.text}
           {running.kind === 'find' ? '' : tx(' · 다른 탭으로 옮기거나 화면을 내리지 마세요', ' · do not switch tabs or scroll')}
         </p>

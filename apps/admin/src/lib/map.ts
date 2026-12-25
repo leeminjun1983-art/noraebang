@@ -35,6 +35,9 @@ export interface MapLane {
   nodes: MapNode[];
 }
 
+/** D-168, D-170: what the server does about a song by itself: soon, once there are searches again, or nothing more. */
+export type RepairState = 'queued' | 'no_searches' | 'given_up';
+
 export interface MapSources {
   status: { database: { ok: boolean }; errors: { lastHour: number; last24h: number } } | null;
   search: { configured: boolean; state: string; unitsToday: number; dailyUnitBudget: number } | null;
@@ -47,7 +50,7 @@ export interface MapSources {
   links: Record<string, SongLinkView[]> | null;
   attempts: LearnAttempt[] | null;
   /** D-168: songs the server puts right by itself: still to do, or every way tried. */
-  repairs: Record<string, 'queued' | 'given_up'> | null;
+  repairs: Record<string, RepairState> | null;
   /** D-164: what visitors have switched on, and the skin they see first. */
   visitors: { dance: boolean; microphone: boolean; ads: boolean; skin: string } | null;
   /** D-166: what programs work at right now, in the operator's windows. */
@@ -100,9 +103,10 @@ function danceNodes({ work, finds, learned, links, attempts, repairs }: MapSourc
     const shown = (song: FindSong, kind: 'dance' | 'mv') => song.finds.some((find) => find.kind === kind && find.verdict === 'use');
 
     // D-168: one the server is going to change needs nobody.
-    const changing = finds.some((song) => !song.playable && repairs?.[song.songVideoId] === 'queued');
+    const byItself = (song: FindSong) => ['queued', 'no_searches'].includes(repairs?.[song.songVideoId] ?? '');
+    const changing = finds.some((song) => !song.playable && byItself(song));
     const silent = finds
-      .filter((song) => !song.playable && repairs?.[song.songVideoId] !== 'queued')
+      .filter((song) => !song.playable && !byItself(song))
       .map((song): MapIssue =>
         repairs?.[song.songVideoId] === 'given_up'
           ? { tone: 'warning', name: nameOf(song), text: ['재생되는 노래방 영상을 못 찾음, 링크 필요', 'no karaoke video that plays was found: paste a link'], href: at(song, 'dance') }

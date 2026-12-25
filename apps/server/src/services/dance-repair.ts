@@ -8,8 +8,8 @@ import type { SearchService } from './search';
 /** What a song of the list lacks that the server can look for without the operator's laptop. */
 export type RepairNeed = 'karaoke' | 'dance' | 'solo';
 export type RepairStep = 'swap' | 'swap_words' | 'find' | 'find_words';
-/** queued: the server will do it; given_up: every way was tried, the operator is needed. */
-export type RepairState = 'queued' | 'given_up';
+/** queued: the server will do it; no_searches: once there are searches again; given_up: every way was tried, the operator is needed. */
+export type RepairState = 'queued' | 'no_searches' | 'given_up';
 /** The ways to put it right, in order; when none helped, the song is for the operator. */
 export const REPAIR_WAYS: Record<RepairNeed, readonly RepairStep[]> = { karaoke: ['swap', 'swap_words'], dance: ['find', 'find_words'], solo: ['find', 'find_words'] };
 
@@ -22,6 +22,7 @@ const AFTER_ERROR_MS = 6 * 3_600_000;
 const SEARCHES: Record<RepairStep, number> = { swap: 1, swap_words: 1, find: 3, find_words: 1 };
 /** Titles and lengths read beside the searches, 1 unit each. */
 const LOOKUPS = 5;
+const costOf = (step: RepairStep, searchCost: number) => SEARCHES[step] * searchCost + LOOKUPS;
 /** Of the day's search budget the program uses at most this share by itself; the rest is for visitors and the operator. */
 export const REPAIR_SHARE = 0.7;
 const EVERY_MS = 2 * 60_000;
@@ -44,7 +45,7 @@ export function repairNeed(song: Pick<FindSong, 'playable' | 'finds'>): RepairNe
 
 /**
  * D-168 — puts the stuck songs of the operator's list right by itself, one at a time while the
- * server is awake: first the songs of the work list, in its order. It never adds a song. What was
+ * server is awake (their order: see `plan`). It never adds a song. What was
  * tried is kept, so the same thing is not done over and over; what is left is the operator's.
  */
 export class DanceRepairService {
@@ -84,7 +85,7 @@ export class DanceRepairService {
     for (const { song, step } of plan) {
       if (!step) continue;
       const id = song.songVideoId;
-      const spare = await search.spare(SEARCHES[step] * search.searchCost + LOOKUPS, REPAIR_SHARE);
+      const spare = await search.spare(costOf(step, search.searchCost), REPAIR_SHARE);
       if (spare) this.outOfSearches.delete(id);
       // The reviewed channels' lists cost nothing: these are asked all the same, once.
       else if (step !== 'swap' || this.outOfSearches.has(id)) continue;
@@ -114,23 +115,31 @@ export class DanceRepairService {
   /** For the live board: what becomes of each song that lacks something. Empty while it is switched off. */
   async states(): Promise<Record<string, RepairState>> {
     if (!(await this.deps.enabled())) return {};
-    return Object.fromEntries((await this.plan()).map(({ song, step }) => [song.songVideoId, step ? 'queued' : 'given_up']));
+    const { search } = this.deps;
+    const states: Record<string, RepairState> = {};
+    for (const { song, step } of await this.plan()) states[song.songVideoId] = !step ? 'given_up' : (await search.spare(costOf(step, search.searchCost), REPAIR_SHARE)) ? 'queued' : 'no_searches';
+    return states;
   }
 
-  /** The songs that lack something, in the order of the work list, with what is to be tried next (null: everything was). */
+  /**
+   * The songs that lack something, with what is to be tried next (null: everything was). First those
+   * the operator put in that wait for their turn, then karaoke videos (D-170: one search gives back a
+   * song whose dances are there already; a dance takes up to four and is often not found), then the rest.
+   */
   private async plan(): Promise<Array<{ song: FindSong; step: RepairStep | null }>> {
     const { db, finds } = this.deps;
     const now = this.deps.now();
     const at = new Date(now).toISOString();
     const listed = await finds.list();
     const work = new Map(
-      (await db.query<{ song_video_id: string; status: string; reason: string; busy: boolean }>("SELECT song_video_id, status, reason, status = 'doing' AND updated_at > $1 AS busy FROM song_work WHERE song_video_id <> '' ORDER BY priority, id", [new Date(now - HANDS_OFF_MS).toISOString()])).map((row, order) => [row.song_video_id, { ...row, order }]),
+      (await db.query<{ song_video_id: string; status: string; reason: string; busy: boolean; chosen: boolean }>("SELECT song_video_id, status, reason, status = 'doing' AND updated_at > $1 AS busy, status IN ('waiting', 'doing') AND priority <= 2 AS chosen FROM song_work WHERE song_video_id <> '' ORDER BY priority, id", [new Date(now - HANDS_OFF_MS).toISOString()])).map((row, order) => [row.song_video_id, { ...row, order }]),
     );
     const tried = new Set((await db.query<{ key: string }>("SELECT song_video_id || ' ' || step AS key FROM dance_repairs WHERE again_at > $1", [at])).map((row) => row.key));
     const shown = new Set((await db.query<{ id: string }>('SELECT DISTINCT song_video_id AS id FROM learned_song_links WHERE timing_confirmed')).map((row) => row.id));
     const turn = (song: FindSong) => work.get(song.songVideoId)?.order ?? Number.MAX_SAFE_INTEGER;
+    const group = (song: FindSong) => (work.get(song.songVideoId)?.chosen ? 0 : song.playable ? 2 : 1);
     const plan: Array<{ song: FindSong; step: RepairStep | null }> = [];
-    for (const song of [...listed].sort((a, b) => turn(a) - turn(b))) {
+    for (const song of [...listed].sort((a, b) => group(a) - group(b) || turn(a) - turn(b))) {
       const id = song.songVideoId;
       const need = repairNeed(song);
       const job = work.get(id);
