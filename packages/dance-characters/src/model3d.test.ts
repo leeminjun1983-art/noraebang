@@ -105,7 +105,7 @@ describe('rigged 3D models of the five characters [F-M13-01] [F-M13-02]', () => 
     }
   });
 
-  it('a pointed foot points down and still stands on the floor, a slightly tilted one stays flat (D-160)', async () => {
+  it('a pointed foot points down and still stands on the floor, a slightly tilted one stays flat (D-161)', async () => {
     const spec = CHARACTERS[4]!;
     const { scene } = await load(spec.id);
     const retarget = createRetarget(THREE, scene, CHARACTER_MODELS[spec.id]!);

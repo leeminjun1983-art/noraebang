@@ -28,7 +28,7 @@ export interface Canvas2dLike {
 
 /**
  * The slice of the world that is shown, the floor near the bottom. The body is about 1 high and
- * raised hands reach 1.25, so 1.34 keeps the dancer large without cutting off the hands (D-160).
+ * raised hands reach 1.25, so 1.34 keeps the dancer large without cutting off the hands (D-161).
  * The camera is far away and only just above the hips: from close by and above, the legs looked
  * short and the feet seemed to slide down the picture.
  */

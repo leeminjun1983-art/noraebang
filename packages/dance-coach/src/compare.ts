@@ -336,6 +336,7 @@ export function combineReadings(readings: readonly LearnedDance[]): { dance: Lea
     ...(base.handL || base.handR ? { hands: round(detailShare(base.frames, base.handL, base.handR), 3) } : {}),
     ...(base.face ? { face: round(detailShare(base.frames, base.face), 3) } : {}),
     ...(qualities[0]!.reader === undefined ? {} : { reader: qualities[0]!.reader }),
+    ...(qualities[0]!.picked ? { picked: 1 } : {}),
     // D-135: the check sheet of the first pass at normal speed (the video is the same).
     ...(qualities.find((q) => q.checks)?.checks ? { checks: qualities.find((q) => q.checks)!.checks } : {}),
   };

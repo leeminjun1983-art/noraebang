@@ -17,7 +17,7 @@ const followerStatus = (status: PlayerStatus): FollowerStatus => (status === 'pl
  * uncovered. `quiet`: both are held still (the program's own player is in use). `children`: the
  * decision, right under the videos.
  */
-export function PairPlayer({ songVideoId, danceVideoId, offsetSec, sections = [], quiet, music = false, onSongRefused, children }: { songVideoId: string; danceVideoId: string; offsetSec: number; /** D-147: shifts on top of offsetSec for parts of the song. */ sections?: readonly TimeSection[]; quiet: boolean; /** D-139: the second one is the song's music video. */ music?: boolean; /** D-143: the karaoke video does not play inside this site. */ onSongRefused?: (songVideoId: string, code: string) => void; children?: ReactNode }) {
+export function PairPlayer({ songVideoId, danceVideoId, offsetSec, sections = [], quiet, music = false, onSongRefused, onDanceRefused, refusedHelp, children }: { songVideoId: string; danceVideoId: string; offsetSec: number; /** D-147: shifts on top of offsetSec for parts of the song. */ sections?: readonly TimeSection[]; quiet: boolean; /** D-139: the second one is the song's music video. */ music?: boolean; /** D-143: the karaoke video does not play inside this site. */ onSongRefused?: (songVideoId: string, code: string) => void; /** D-160: the dance video does not play inside this site, and what can be done about it. */ onDanceRefused?: (danceVideoId: string) => void; refusedHelp?: ReactNode; children?: ReactNode }) {
   const tx = useTx();
   const { lang } = useAdminLang();
   const songBox = useRef<HTMLDivElement>(null);
@@ -25,8 +25,8 @@ export function PairPlayer({ songVideoId, danceVideoId, offsetSec, sections = []
   const song = useRef<PlayerController | null>(null);
   const dance = useRef<PlayerController | null>(null);
   const follow = useRef(initialFollowState());
-  const live = useRef({ offsetSec, sections, quiet, onSongRefused });
-  live.current = { offsetSec, sections, quiet, onSongRefused };
+  const live = useRef({ offsetSec, sections, quiet, onSongRefused, onDanceRefused });
+  live.current = { offsetSec, sections, quiet, onSongRefused, onDanceRefused };
   const section = useRef(0);
   /** D-145: the second one heard as well, so that a person can tell whether the two songs run together. */
   const [both, setBoth] = useState(false);
@@ -42,7 +42,15 @@ export function PairPlayer({ songVideoId, danceVideoId, offsetSec, sections = []
         if (videoId && isVideoRefused(error.code)) live.current.onSongRefused?.(videoId, error.code);
       },
     });
-    const other = createPlayerController({ container: danceBox.current, locale: lang, muted: true, autoplay: false });
+    const other = createPlayerController({
+      container: danceBox.current,
+      locale: lang,
+      muted: true,
+      autoplay: false,
+      onError: (error, videoId) => {
+        if (videoId && isVideoRefused(error.code)) live.current.onDanceRefused?.(videoId);
+      },
+    });
     song.current = lead;
     dance.current = other;
     return () => {
@@ -146,7 +154,10 @@ export function PairPlayer({ songVideoId, danceVideoId, offsetSec, sections = []
       </div>
       {now.songTrouble && !quiet ? <TroubleNotice trouble={now.songTrouble} name={tx('노래방 영상', 'The karaoke video')} onRetry={retrySong} testId="match-song-trouble" /> : null}
       {now.danceTrouble === 'refused' ? (
-        <Notice tone="warning">{tx('이 영상은 우리 앱에서 재생할 수 없습니다. 제외해 주세요.', 'This video cannot be played here. Leave it out.')}</Notice>
+        <div className="flex flex-col gap-2" data-testid="match-dance-refused">
+          <Notice tone="warning">{tx('이 영상은 우리 앱에서 재생할 수 없습니다. 다른 영상으로 바꿔 주세요.', 'This video cannot be played here. Change to another one.')}</Notice>
+          {refusedHelp ? <div className="flex flex-wrap gap-2">{refusedHelp}</div> : null}
+        </div>
       ) : now.danceTrouble && !quiet ? (
         <TroubleNotice trouble={now.danceTrouble} name={music ? tx('뮤직비디오 영상', 'The music video') : tx('안무 영상', 'The dance video')} onRetry={() => dance.current?.retry()} testId="match-dance-trouble" />
       ) : null}

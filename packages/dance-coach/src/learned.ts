@@ -518,6 +518,8 @@ export interface LearnedQuality {
   second?: number | undefined;
   /** D-151: which way of reading made it (LEARNED_READER; absent before D-151: quick moves were smoothed away and the head was read wrongly). */
   reader?: number | undefined;
+  /** D-160: 1 when the operator pressed whom to follow (absent: the centre was followed). */
+  picked?: number | undefined;
   /** D-135: the check sheet of the video (people, body, size, light, angle, clothes, picture, cuts; absent before D-135). */
   checks?: ScanChecks | undefined;
 }
@@ -700,13 +702,17 @@ export class DanceRecorder {
   private rebase = false;
   private turnOffset = 0;
   private rootBase = 0;
+  /** D-160: the operator picked whom to follow. */
+  private picked = false;
 
   /**
    * One analysed frame: every person found in it, at a time of the video. `cut`: the camera cut
-   * to another angle at this frame (D-109, see CutDetector). Returns the pose used (for a live preview).
+   * to another angle at this frame (D-109, see CutDetector). `person`: whom to read (D-160, see
+   * PersonFollower; -1 nobody) instead of the centre. Returns the pose used (for a live preview).
    */
-  add(videoSec: number, people: ReadonlyArray<readonly Landmark[]>, aspect: number, cut = false): Pose | null {
+  add(videoSec: number, people: ReadonlyArray<readonly Landmark[]>, aspect: number, cut = false, person?: number): Pose | null {
     this.followed = null;
+    if (person !== undefined) this.picked = true;
     if (!(videoSec >= 0) || videoSec > LEARNED_LIMITS.maxSeconds) return null;
     if (cut) {
       this.cuts += 1;
@@ -725,7 +731,7 @@ export class DanceRecorder {
     }
     const dancers = dancersOf(people);
     const switches = this.tracker.switches;
-    const index = this.tracker.pick(dancers);
+    const index = person === undefined ? this.tracker.pick(dancers) : dancers.findIndex((dancer) => dancer.landmarks[LM.hipL] === people[person]?.[LM.hipL]);
     if (index < 0) {
       this.depth = null;
       this.feet = null;
@@ -753,8 +759,8 @@ export class DanceRecorder {
     const lasting = this.rejectedSince !== null && videoSec - this.rejectedSince >= needed - 1e-6 && own !== null && averageVisibility(dancer.landmarks) >= MIN_VISIBILITY;
     let pose = ownSteady || lasting ? own : null;
     let used = group.withFollowed && agreed ? 'group' : 'own';
-    // The followed dancer was misread while the others agree: use the others for this frame.
-    if (!pose && agreed && !group.withFollowed) {
+    // The followed dancer was misread while the others agree: use the others for this frame (not when one person was picked: their moves are wanted).
+    if (!pose && !this.picked && agreed && !group.withFollowed) {
       const others = this.fit(dancer, agreed, aspect);
       if (others && this.steady(others, videoSec)) {
         pose = others;
@@ -776,6 +782,29 @@ export class DanceRecorder {
     this.seen += 1;
     if (averageVisibility(dancer.landmarks) < 0.7) this.unclear += 1;
     return pose;
+  }
+
+  /** D-160: the operator pressed a person: nothing of their pose is held against what was read before. */
+  restart(): void {
+    this.depth = null;
+    this.lastSec = null;
+    this.rejectedSince = null;
+    this.disputedUntil.clear();
+  }
+
+  /** D-160: another person was followed by mistake from this video time on: those frames go. */
+  dropFrom(videoSec: number): void {
+    const from = Math.round(videoSec * LEARNED_FPS);
+    for (const map of [this.frames, this.seenParts, this.hands.L, this.hands.R, this.faces]) {
+      for (const slot of [...map.keys()]) {
+        if (slot < from) continue;
+        map.delete(slot);
+        if (map === this.frames) this.seen -= 1;
+      }
+    }
+    this.unclear = Math.min(this.unclear, this.seen);
+    this.grouped = Math.min(this.grouped, this.seen);
+    this.restart();
   }
 
   /** D-155: a wrist the second reading saw elsewhere is not guessed in the frames it does not look at either. */
@@ -867,6 +896,7 @@ export class DanceRecorder {
       dropped: Math.round((this.dropped / Math.max(1, this.seen + this.dropped)) * 1000) / 1000,
       cutsPerMin: Math.round((this.cuts / minutes) * 10) / 10,
       reader: LEARNED_READER,
+      ...(this.picked ? { picked: 1 } : {}),
     };
     // D-124: a limb seen unsurely in a frame takes its angles from the surely seen frames around it.
     const seenRaw: Array<number[] | null> = [];
@@ -1161,6 +1191,7 @@ export function readLearnedQuality(raw: unknown): LearnedQuality | undefined {
   const face = number(q.face, 1);
   const checks = readScanChecks(q.checks);
   const reader = number(q.reader, 1000);
+  const picked = number(q.picked, 1);
   return {
     jitter,
     switchesPerMin,
@@ -1174,6 +1205,7 @@ export function readLearnedQuality(raw: unknown): LearnedQuality | undefined {
     ...(face === null ? {} : { face }),
     ...(checks ? { checks } : {}),
     ...(reader === null ? {} : { reader }),
+    ...(picked ? { picked } : {}),
   };
 }
 

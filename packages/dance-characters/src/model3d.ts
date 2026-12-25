@@ -245,7 +245,7 @@ export function createRetarget(THREE: ThreeModule, scene: Three.Object3D, lift: 
         v1.copy(vec(j[to])).sub(vec(j[from]));
         if (name.startsWith('foot.')) {
           // A flat foot of the rig is level, but the model's foot bone points down to the toes:
-          // match the heading and the pitch of the foot, not the bone itself (D-160).
+          // match the heading and the pitch of the foot, not the bone itself (D-161).
           v1.normalize();
           const pitch = settle(Math.asin(Math.min(1, Math.max(-1, -v1.y))));
           v0.copy(bindDir.get(name)!).setY(0);

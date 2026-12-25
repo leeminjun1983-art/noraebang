@@ -54,7 +54,8 @@ export function findProblems(item: MotionItem, review: DanceReview | null, refus
   const levels = checks ? checkLevels(checks) : null;
   // The look before the scan counts until it is scanned, or a person said otherwise.
   const look = item.learned || item.find.solo === true ? null : item.find.look;
-  if (levels?.people === 'bad' || look === 'not_solo' || failed === 'not_solo') add('dance_many');
+  // D-160: with the one to follow pressed by the operator, the others do no harm.
+  if (!item.learned?.quality?.picked && (levels?.people === 'bad' || look === 'not_solo' || failed === 'not_solo')) add('dance_many');
   if (levels?.picture === 'bad') add('dance_blurry');
   if (levels?.body === 'bad' || look === 'body_hidden' || failed === 'body_hidden') add('dance_cropped');
   if (item.find.sound === 'drift' && item.find.verdict !== 'use') add('dance_timing');
@@ -76,6 +77,13 @@ export function findProblems(item: MotionItem, review: DanceReview | null, refus
   const quality = item.learned?.quality;
   if (quality && (quality.hands ?? 0) < DETAIL_SEEN && (quality.face ?? 0) < DETAIL_SEEN) add('motion_detail');
   return out;
+}
+
+/** D-160: several people in the video, as far as is known: the operator is offered to press the one to scan. */
+export function severalPeople(item: MotionItem): boolean {
+  const checks = item.learned?.quality?.checks ?? item.attempt?.checks ?? item.find.checks;
+  if (checks && checks.pictures > 0) return checkLevels(checks).people !== 'ok' && checks.many > 0.1;
+  return item.find.group || item.find.look === 'not_solo' || item.attempt?.reason === 'not_solo';
 }
 
 /** What the program can judge for this dance now: only of these is one not found any more put right. */

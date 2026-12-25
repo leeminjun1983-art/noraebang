@@ -48,7 +48,7 @@ const SLOW_SKIP = 30;
 
 const REST: RigState = solvePose(STANCE);
 
-/** The shadow lies between the feet and is wide enough for both, also in a wide stance (D-160). */
+/** The shadow lies between the feet and is wide enough for both, also in a wide stance (D-161). */
 export function shadowUnder(rig: RigState): { x: number; z: number; radius: number } {
   const { ankleL, ankleR, pelvis } = rig.joints;
   const apart = Math.hypot(ankleL[0] - ankleR[0], ankleL[2] - ankleR[2]);

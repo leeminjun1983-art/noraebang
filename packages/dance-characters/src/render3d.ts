@@ -21,7 +21,7 @@ export function supportsWebGl(doc: Document = document): boolean {
   }
 }
 
-/** A long lens (D-160): the camera stands about 4.5 body heights away, so near and far parts of the body keep their proportions. */
+/** A long lens (D-161): the camera stands about 4.5 body heights away, so near and far parts of the body keep their proportions. */
 const LENS_DEG = 16;
 
 interface Shape {
