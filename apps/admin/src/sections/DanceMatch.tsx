@@ -37,6 +37,7 @@ const REASONS: Record<FindReason, [string, string]> = {
   other_song: ['다른 노래', 'Another song'],
   drifts: ['시작을 맞춰도 중간에 어긋남', 'Drifts apart later'],
   picture: ['화면이 보기 나쁨', 'Poor picture'],
+  unplayable: ['재생 안 됨', 'Does not play'],
   other: ['기타', 'Other'],
 };
 
@@ -101,6 +102,8 @@ export function DanceMatchSection() {
   /** D-148: what the map asked for: `held`, or `check` with a song and a kind. D-152: and the video 댄스모션검수 waits for. */
   const [focus] = useState(() => hashFocus('dance-videos'));
   const [view, setView] = useState<'work' | 'check'>(focus[0] === 'check' ? 'check' : 'work');
+  /** D-160: dance videos the player was refused just now: another one is offered. */
+  const [refusedDances, setRefusedDances] = useState<ReadonlySet<string>>(new Set());
   const chain = useRef(false);
   const [chained, setChained] = useState(false);
   const [songId, setSongId] = useState<string | null>(focus[1] || null);
@@ -184,8 +187,11 @@ export function DanceMatchSection() {
   const locked = busy || running !== null;
   /** D-152: the scanned video whose timing 댄스모션검수 waits for: the way back stays on screen. */
   const awaited = focus[3] ? (all.find((item) => item.songVideoId === focus[1])?.finds.find((item) => item.danceVideoId === focus[3]) ?? null) : null;
+  /** D-160: the open video does not play here, and the one to go on with. */
+  const broken = find !== null && find.verdict !== 'drop' && refusedDances.has(find.danceVideoId);
+  const instead = find ? (inOrder(ofKind).find((entry) => entry !== find && entry.verdict !== 'drop' && !refusedDances.has(entry.danceVideoId)) ?? null) : null;
   /** Only the operator's O is missing for the open song. */
-  const pressing = running === null && song !== null && find?.kind === 'dance' && find.verdict === '' && (work?.items.some((item) => item.songVideoId === song.songVideoId && needsPress(item)) ?? false);
+  const pressing = !broken && running === null && song !== null && find?.kind === 'dance' && find.verdict === '' && (work?.items.some((item) => item.songVideoId === song.songVideoId && needsPress(item)) ?? false);
 
   const patch = (inSong: string, danceVideoId: string, change: Change) =>
     setSongs(
@@ -281,9 +287,25 @@ export function DanceMatchSection() {
   const paste = (id: string) =>
     act(async () => {
       const answer = await adminApi<{ intake: FindIntake; songs: FindSong[] }>(`/dance/finds/songs/${id}/videos`, { method: 'POST', body: { text: links, kind } });
+      const had = new Set(latest.current.find((item) => item.songVideoId === id)?.finds.map((entry) => entry.danceVideoId));
+      const given = new Set(links.split(/[\s,]+/).flatMap((link) => parseYouTubeVideoId(link) ?? []));
       setSongs(answer.songs);
       setLinks('');
       took(answer.intake, tx('새로 넣은 영상이 없습니다', 'Nothing new was added'));
+      // D-160: what was put in is opened at once: a new one, or else the one that was here already.
+      const now = (answer.songs.find((item) => item.songVideoId === id)?.finds ?? []).filter((entry) => entry.kind === kind);
+      const fresh = now.filter((entry) => !had.has(entry.danceVideoId));
+      const put = fresh.find((entry) => !isUnfit(entry)) ?? fresh[0] ?? now.find((entry) => given.has(entry.danceVideoId));
+      if (!put) return;
+      open(id, put.danceVideoId, kind);
+      // The box for links is below: the card and the players it changed come into view.
+      setTimeout(() => document.querySelector(`[data-testid="match-video"][data-video-id="${put.danceVideoId}"]`)?.scrollIntoView({ block: 'center', inline: 'nearest' }), 50);
+      const unfit = isUnfit(put) ? tx(` 다만 자동으로 뺀 영상입니다 (${whyApart(put)[0]}).`, ` It was set apart, though (${whyApart(put)[1]}).`) : '';
+      const others = fresh.length > 1 ? tx(` 함께 넣은 ${fresh.length - 1}개는 위쪽 카드에 있습니다.`, ` The other ${fresh.length - 1} are among the cards above.`) : '';
+      setMessage({
+        tone: unfit ? 'warning' : 'success',
+        text: `${fresh.length > 0 ? tx('넣은 영상으로 바꿨습니다.', 'Changed to the video you put in.') : tx('이미 있는 영상이라 그 영상을 골랐습니다.', 'It was here already and is open now.')}${unfit}${others} ${tx('"같이 재생"을 눌러 보고, 맞으면 O를 눌러 주세요.', 'Press "Play both", then O if it fits.')}`,
+      });
     });
 
   /** Something the program does on its own until it is done or stopped. */
@@ -511,7 +533,7 @@ export function DanceMatchSection() {
 
   // ---- The operator's decision ---------------------------------------------------------------
 
-  const decide = (target: DanceFind, change: Change) =>
+  const decide = (target: DanceFind, change: Change, goOn?: string | null) =>
     act(async () => {
       if (!song) return;
       await save(song.songVideoId, target.danceVideoId, change);
@@ -521,7 +543,7 @@ export function DanceMatchSection() {
       // A song on hold goes on by itself once a dance of one person is confirmed.
       const held = change.verdict === 'use' || change.solo ? work?.items.find((item) => item.songVideoId === song.songVideoId && item.status === 'held') : undefined;
       if (held) setWork((await adminApi<{ work: WorkBoard }>(`/dance/work/${held.id}/finish`, { method: 'POST', body: {} })).work);
-      const next = change.verdict ? nextOpen(ofKind, target.danceVideoId) : null;
+      const next = goOn !== undefined ? goOn : change.verdict ? nextOpen(ofKind, target.danceVideoId) : null;
       if (next) setVideoId(next);
     });
   const sendAll = () =>
@@ -580,7 +602,7 @@ export function DanceMatchSection() {
           {item.title || item.danceVideoId}
         </span>
         <span className="flex flex-wrap items-center gap-1">
-          {badge(item)}
+          {refusedDances.has(item.danceVideoId) && item.verdict !== 'drop' ? <Badge tone="danger">{tx('재생 안 됨', 'Does not play')}</Badge> : badge(item)}
           <span className="text-muted">{minutes(item.durationSec)}</span>
           {item.solo ? <Badge tone="primary">{tx('댄스모션', 'Motion')}</Badge> : item.kind === 'dance' && item.look === null && item.single ? <Badge tone="primary">{tx('제목에 1인', 'Solo by title')}</Badge> : null}
           {item.mirrored ? <Badge tone="neutral">{tx('거울', 'Mirror')}</Badge> : null}
@@ -831,10 +853,26 @@ export function DanceMatchSection() {
 
           {song && find ? (
             <div className={cn('flex flex-col gap-2', running && running.kind !== 'find' && 'hidden')}>
-              <PairPlayer songVideoId={song.songVideoId} danceVideoId={find.danceVideoId} offsetSec={find.offsetSec} sections={find.sections} quiet={running !== null} music={find.kind === 'mv'} onSongRefused={(id, code) => void songRefused(id, code)}>
+              <PairPlayer songVideoId={song.songVideoId} danceVideoId={find.danceVideoId} offsetSec={find.offsetSec} sections={find.sections} quiet={running !== null} music={find.kind === 'mv'} onSongRefused={(id, code) => void songRefused(id, code)}
+                onDanceRefused={(id) => setRefusedDances((before) => (before.has(id) ? before : new Set([...before, id])))}
+                refusedHelp={
+                  find.verdict === 'drop' ? null : (
+                    <>
+                      <Button variant="primary" disabled={locked} onClick={() => void decide(find, { verdict: 'drop', reasons: ['unplayable'], note: '' }, instead?.danceVideoId ?? null)} data-testid="match-refused-next">
+                        {instead ? tx('이 영상 빼고 다음 영상 보기', 'Leave it out, see the next one') : tx('이 영상 빼기', 'Leave it out')}
+                      </Button>
+                      {instead ? null : (
+                        <Button variant="secondary" disabled={locked} onClick={() => void act(() => search(song.songVideoId))} data-testid="match-refused-search">
+                          {tx('이 노래 다시 찾기', 'Look again for this song')}
+                        </Button>
+                      )}
+                    </>
+                  )
+                }
+              >
                 <div className="flex min-w-64 flex-1 flex-wrap gap-2" role="group" aria-label={tx('이 영상을 어떻게 할까요?', 'What about this video?')}>
                   {/* Taken back by a person: not timed and shown by the program again (sound: guess). */}
-                  <Button className="flex-1 whitespace-nowrap" variant={find.verdict === 'use' ? 'primary' : 'secondary'} aria-pressed={find.verdict === 'use'} disabled={locked} onClick={() => void decide(find, find.verdict === 'use' ? { verdict: '', sound: 'guess' } : { verdict: 'use' })} data-testid="match-use">
+                  <Button className="flex-1 whitespace-nowrap" variant={find.verdict === 'use' ? 'primary' : 'secondary'} aria-pressed={find.verdict === 'use'} disabled={locked || (broken && find.verdict !== 'use')} onClick={() => void decide(find, find.verdict === 'use' ? { verdict: '', sound: 'guess' } : { verdict: 'use' })} data-testid="match-use">
                     {find.verdict === 'use' ? tx('O 손님에게 보임', 'O Shown') : tx('O 맞아요', 'O It fits')}
                   </Button>
                   <Button className="flex-1 whitespace-nowrap" variant={find.verdict === 'drop' ? 'primary' : 'secondary'} aria-pressed={find.verdict === 'drop'} aria-expanded={dropping} disabled={locked} onClick={() => (find.verdict === 'drop' ? void decide(find, { verdict: '' }) : setDropping(!dropping))} data-testid="match-drop">
@@ -921,7 +959,7 @@ export function DanceMatchSection() {
                   </Button>
                 </div>
                 <p className="text-xs text-muted">
-                  {tx('한 명만 추는 영상은 자동으로 댄스모션검수에 보냅니다. 잘못 보냈으면 위의 "댄스모션으로 보냄"을 다시 눌러 취소하고, 빠진 것은 눌러서 보내 주세요. 여러 명이 추는 영상은 보내지 않아도 손님에게 보입니다.', 'Dances of one person are sent to the motion review by themselves. Press "Sent to motion" again to take one back, or send one that was missed. Groups are shown to visitors all the same.')}
+                  {tx('한 명만 추는 영상은 자동으로 댄스모션검수에 보냅니다. 잘못 보냈으면 위의 "댄스모션으로 보냄"을 다시 눌러 취소하고, 빠진 것은 눌러서 보내 주세요. 여러 명이 추는 영상은 보내지 않아도 손님에게 보이고, 동작을 읽으려면 보낸 뒤 "사람 골라 스캔"을 누르면 됩니다.', 'Dances of one person are sent to the motion review by themselves. Press "Sent to motion" again to take one back, or send one that was missed. Groups are shown to visitors all the same; to read one, send it on and press "Pick a person and scan".')}
                 </p>
                 {find.look ? <p className="text-sm">{tx(...LOOKS[find.look])}</p> : null}
                 {find.checks ? <ChecksTable checks={find.checks} live testId="match-checks" /> : null}

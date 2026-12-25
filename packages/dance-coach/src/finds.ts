@@ -7,7 +7,7 @@ import { CHECK_KEYS, checkLevels, type CheckKey, type ScanChecks } from './check
  */
 
 /** Why the operator left a dance video out of a song. */
-export const FIND_REASONS = ['same', 'short', 'not_dance', 'other_song', 'drifts', 'picture', 'other'] as const;
+export const FIND_REASONS = ['same', 'short', 'not_dance', 'other_song', 'drifts', 'picture', 'unplayable', 'other'] as const;
 export type FindReason = (typeof FIND_REASONS)[number];
 
 /** How the look before the scan ended ('': every rule kept; 'unread': it did not play or could not be read). */

@@ -830,6 +830,157 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     }
   });
 
+  test('in a video of several people the operator presses whom to scan; asked again after a camera cut, not for a slower pass (D-160) [F-M12-60]', async ({ page, admin, adminSession, danceAdmin, request, server, pageErrors }) => {
+    void danceAdmin;
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1366, height: 768 });
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    await presetFakeYouTube(page, { defaultDuration: 60, durations: { fxdancepr01: 5 } });
+    await installFakes(page);
+    const url = '/dance/finds/songs/fxdancekar1/videos';
+    const picker = page.getByTestId('person-picker');
+    try {
+      await admin.post(url, { text: 'https://youtu.be/fxdancepr01' });
+      await admin.put(`${url}/fxdancepr01`, { solo: true, look: 'not_solo' });
+      const motion = await openMotion(page, adminSession);
+      await expect(motion.getByTestId('motion-several')).toContainText('여러 명');
+      await page.screenshot({ path: 'test-results/d160-next.png' });
+      await motion.getByTestId('motion-pick').click();
+
+      // The video stops and all three are there to press; the player is not covered, it is out of the way.
+      await expect(picker).toHaveAttribute('data-people', '3', { timeout: 20_000 });
+      await expect(picker).toHaveAttribute('data-reason', 'start');
+      await expect(motion.getByTestId('motion-tool-player')).toBeHidden();
+      for (const id of ['person-box', 'person-number']) await expect(picker.getByTestId(id)).toHaveCount(3);
+      for (const box of await picker.getByTestId('person-box').all()) await expect(box).toBeInViewport({ ratio: 1 });
+      await expect(picker.getByTestId('person-absent')).toBeInViewport({ ratio: 1 });
+      await lookAt(page, 'pick');
+      const secondary = () => page.evaluate(() => (window as unknown as { __gkFakeYT: { secondary: Array<{ videoId: string; state: number; time: number }> } }).__gkFakeYT.secondary.find((one) => one.videoId === 'fxdancepr01' && one.time > 0)!.time);
+      const stoppedAt = await secondary();
+      await page.waitForTimeout(400);
+      expect(await secondary()).toBe(stoppedAt);
+
+      // The one on the left stands still while the centre raises the arms.
+      await picker.locator('[data-testid="person-box"][data-person="0"]').click();
+      await expect(picker).toHaveCount(0);
+      await expect(motion.getByTestId('motion-tool-player')).toBeInViewport({ ratio: 1 });
+      await expect(motion).toHaveAttribute('data-wide', 'false', { timeout: 60_000 });
+      await expect(picker).toHaveCount(0);
+      await expect(motion.getByTestId('motion-message')).toContainText('저장했습니다');
+      const dance = (await (await request.get(`${server.url}/api/dance/learned?videoId=fxdancepr01`)).json()) as { dofs: string[]; frames: Array<number[] | null>; quality: { picked?: number } };
+      expect(dance.quality.picked).toBe(1);
+      const arm = dance.dofs.indexOf('armRaiseL');
+      expect(Math.max(...dance.frames.map((frame) => frame?.[arm] ?? 0))).toBeLessThan(45);
+      // The others in it are no trouble any more.
+      await expect(motion.getByTestId('panel-dance')).toBeVisible();
+      expect((await admin.get<{ open: Array<{ problem: string }> }>('/dance/problems')).open.map((one) => one.problem)).not.toContain('dance_many');
+
+      // Scanned again as usual: the same person, known without asking.
+      await motion.getByTestId('motion-scan').click();
+      await expect(motion).toHaveAttribute('data-wide', 'true');
+      await expect(motion).toHaveAttribute('data-wide', 'false', { timeout: 60_000 });
+      expect(await picker.count()).toBe(0);
+      const again = (await (await request.get(`${server.url}/api/dance/learned?videoId=fxdancepr01`)).json()) as typeof dance;
+      expect(again.quality.picked).toBe(1);
+
+      // Stopped while it asks: back to the list, nothing stored.
+      await motion.getByTestId('motion-pick').click();
+      await expect(picker).toBeVisible({ timeout: 20_000 });
+      await motion.getByTestId('motion-stop').click();
+      await expect(motion).toHaveAttribute('data-wide', 'false');
+      await expect(picker).toHaveCount(0);
+      expect(pageErrors).toEqual([]);
+    } finally {
+      await admin.put(`${url}/fxdancepr01`, { verdict: '', solo: null }).catch(() => undefined);
+      await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
+    }
+  });
+
+  test('after a camera cut the person is asked for again, and "stop asking" goes on by itself (D-160) [F-M12-60]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    test.setTimeout(120_000);
+    await presetFakeYouTube(page, { defaultDuration: 60, durations: { fxdancepr01: 12 } });
+    await installFakes(page, 0, false, 2500);
+    const url = '/dance/finds/songs/fxdancekar1/videos';
+    const picker = page.getByTestId('person-picker');
+    try {
+      await admin.post(url, { text: 'https://youtu.be/fxdancepr01' });
+      await admin.put(`${url}/fxdancepr01`, { solo: true });
+      const motion = await openMotion(page, adminSession);
+      await motion.getByTestId('motion-pick').click();
+      await expect(picker).toHaveAttribute('data-reason', /start|cut/, { timeout: 20_000 });
+      const first = await picker.getAttribute('data-sec');
+      await picker.locator('[data-testid="person-box"][data-person="1"]').click();
+      await expect(picker).toHaveAttribute('data-reason', 'cut', { timeout: 20_000 });
+      expect(Number(await picker.getAttribute('data-sec'))).toBeGreaterThan(Number(first));
+      await picker.getByTestId('person-auto').click();
+      await expect(motion).toHaveAttribute('data-wide', 'false', { timeout: 90_000 });
+      await expect(picker).toHaveCount(0);
+      expect(pageErrors).toEqual([]);
+    } finally {
+      await admin.put(`${url}/fxdancepr01`, { solo: null }).catch(() => undefined);
+      await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
+    }
+  });
+
+  test('a pasted dance video is opened at once; one the player is refused is not "nearly done" but left out for the next (D-160) [F-M12-59]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    await presetFakeYouTube(page, { defaultDuration: 60, refused: ['fxdancecov1'] });
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const url = '/dance/finds/songs/fxdancekar1/videos';
+    try {
+      await admin.post('/dance/work', { text: 'https://youtu.be/fxdancecov1' });
+      await admin.post(url, { text: 'https://youtu.be/fxdancecov1' });
+      await admin.put(`${url}/fxdancecov1`, { solo: true, sound: 'guess' });
+      const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
+      await admin.post(`/dance/work/${work.items[0]!.id}/finish`, {});
+      await openAdmin(page, adminSession);
+      await page.getByTestId('admin-nav-dance-videos').click();
+      const match = page.getByTestId('dance-match');
+      await match.getByTestId('work-press-open').click();
+      const card = (id: string) => match.locator(`[data-testid="match-video"][data-video-id="${id}"]`);
+      const pair = match.getByTestId('match-pair');
+
+      await expect(pair).toHaveAttribute('data-dance', 'fxdancecov1');
+      await expect(match.getByTestId('match-dance-refused')).toContainText('재생할 수 없습니다');
+      await expect(match.getByTestId('match-press')).toHaveCount(0);
+      await expect(match.getByTestId('match-use')).toBeDisabled();
+      await expect(card('fxdancecov1')).toContainText('재생 안 됨');
+
+      // Another one is put in: it is the open one now.
+      await match.getByTestId('match-links').fill('https://youtu.be/fxdancemir1');
+      await match.getByTestId('match-links-add').click();
+      await expect(pair).toHaveAttribute('data-dance', 'fxdancemir1');
+      await expect(card('fxdancemir1')).toHaveAttribute('aria-pressed', 'true');
+      await expect(match.getByTestId('match-message')).toContainText('넣은 영상으로 바꿨습니다');
+      await expect(card('fxdancemir1')).toBeInViewport({ ratio: 1 });
+      await expect(match.getByTestId('match-dance-refused')).toHaveCount(0);
+      await lookAt(page, 'swap');
+
+      // Back at the refused one: one press leaves it out and opens the next.
+      await card('fxdancecov1').click();
+      await expect(match.getByTestId('match-refused-next')).toContainText('다음 영상 보기');
+      await lookAt(page, 'refused');
+      await match.getByTestId('match-refused-next').click();
+      await expect(pair).not.toHaveAttribute('data-dance', 'fxdancecov1');
+      await expect(card('fxdancecov1')).toHaveAttribute('data-verdict', 'drop');
+      const { songs } = await admin.get<{ songs: Array<{ songVideoId: string; finds: Array<{ danceVideoId: string; reasons: string[] }> }> }>('/dance/finds');
+      expect(songs.find((one) => one.songVideoId === 'fxdancekar1')!.finds.find((one) => one.danceVideoId === 'fxdancecov1')!.reasons).toEqual(['unplayable']);
+      // Put in once more: the one that is here is opened.
+      await match.getByTestId('match-links').fill('https://youtu.be/fxdancecov1');
+      await match.getByTestId('match-links-add').click();
+      await expect(pair).toHaveAttribute('data-dance', 'fxdancecov1');
+      await expect(match.getByTestId('match-message')).toContainText('이미 있는 영상');
+      expect(pageErrors).toEqual([]);
+    } finally {
+      const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
+      for (const item of work.items) await admin.delete(`/dance/work/${item.id}`).catch(() => undefined);
+      await admin.put(`${url}/fxdancecov1`, { verdict: '', offsetSec: 0, solo: null, sound: '' }).catch(() => undefined);
+      await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
+    }
+  });
+
   test('a karaoke video that does not play here is kept apart and changed for another one (D-143) [F-M12-47]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     await presetFakeYouTube(page, { defaultDuration: 200 });
