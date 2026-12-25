@@ -82,7 +82,7 @@ const BROAD_BUILD: CharacterBuild = { ...DEFAULT_BUILD, arm: 0.033, leg: 0.044, 
 const BASIC: CharacterSpec = {
   id: 'basic',
   proportions: SLIM,
-  colors: { skin: '#f6d9c8', hair: '#8a4fe0', top: '#f4efe6', bottom: '#7b3fd0', shoes: '#f4efe6', accent: '#e8c26a', eye: '#6a3bb0' },
+  colors: { skin: '#efbcaa', hair: '#63428c', top: '#fff6f1', bottom: '#7955b3', shoes: '#e7ccfa', accent: '#e6b75c', eye: '#6a3bb0' },
   build: SLIM_BUILD,
   head: 'round',
   torso: 'round',
@@ -96,7 +96,7 @@ const BASIC: CharacterSpec = {
 const IDOL: CharacterSpec = {
   id: 'idol',
   proportions: BROAD,
-  colors: { skin: '#f1d3bd', hair: '#1f2f5a', top: '#2a4fb0', bottom: '#ece6da', shoes: '#1a1f33', accent: '#9fd8ff', eye: '#3a8fd0' },
+  colors: { skin: '#e6af93', hair: '#303d66', top: '#386cc4', bottom: '#f3dfbd', shoes: '#465271', accent: '#6889c8', eye: '#3a8fd0' },
   build: BROAD_BUILD,
   head: 'round',
   torso: 'round',
@@ -110,7 +110,7 @@ const IDOL: CharacterSpec = {
 const ROBOT: CharacterSpec = {
   id: 'robot',
   proportions: SLIM,
-  colors: { skin: '#b07a55', hair: '#c8562a', top: '#ff7a1f', bottom: '#3a3d48', shoes: '#ff7a1f', accent: '#e8c26a', eye: '#7a4a20' },
+  colors: { skin: '#ca8968', hair: '#8f442d', top: '#f88434', bottom: '#525965', shoes: '#ff9b4a', accent: '#d8e6ed', eye: '#7a4a20' },
   build: SLIM_BUILD,
   head: 'round',
   torso: 'round',
@@ -124,7 +124,7 @@ const ROBOT: CharacterSpec = {
 const NINJA: CharacterSpec = {
   id: 'ninja',
   proportions: BROAD,
-  colors: { skin: '#f3d6bf', hair: '#e0a24a', top: '#5fe0b8', bottom: '#2f4f9a', shoes: '#f2ead8', accent: '#f5f5f0', eye: '#6a4a2a' },
+  colors: { skin: '#eab993', hair: '#b97c36', top: '#65c9af', bottom: '#466f9f', shoes: '#dce8e1', accent: '#a4b7c5', eye: '#6a4a2a' },
   build: BROAD_BUILD,
   head: 'round',
   torso: 'round',
@@ -138,7 +138,7 @@ const NINJA: CharacterSpec = {
 const ANIMAL: CharacterSpec = {
   id: 'animal',
   proportions: SLIM,
-  colors: { skin: '#f4d5c4', hair: '#e8e6f0', top: '#d81f4a', bottom: '#1c1c24', shoes: '#7a1f33', accent: '#ff4f7a', eye: '#b03050' },
+  colors: { skin: '#f0c0b5', hair: '#c9c9db', top: '#c83d50', bottom: '#454253', shoes: '#9e3c50', accent: '#d04458', eye: '#b03050' },
   build: SLIM_BUILD,
   head: 'round',
   torso: 'round',

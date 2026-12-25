@@ -9,6 +9,7 @@ import {
   learnedPose,
   locate,
   nextMove,
+  performLearned,
   practiceTimeline,
   repeatSeek,
   sectionRange,
@@ -141,8 +142,10 @@ export function useDanceSession(active: boolean): DanceSession {
   timelineRef.current = timeline;
   const tempoRef = useRef(tempo);
   tempoRef.current = tempo;
-  const learnedRef = useRef({ learned, shiftSec });
-  learnedRef.current = { learned, shiftSec };
+  // What is shown is steadied; the camera is compared with the moves as they were learned (D-163).
+  const shown = useMemo(() => (learned ? performLearned(learned) : null), [learned]);
+  const learnedRef = useRef({ learned, shown, shiftSec });
+  learnedRef.current = { learned, shown, shiftSec };
 
   // The stretch of the video that is repeated: fixed when the repeat is switched on.
   const range = useRef<RepeatRange | null>(null);
@@ -241,9 +244,9 @@ export function useDanceSession(active: boolean): DanceSession {
       positionSec: () => clock.now(performance.now()),
       frame: () => {
         const own = learnedRef.current;
-        if (own.learned) {
+        if (own.shown) {
           const sec = clock.now(performance.now()) + own.shiftSec;
-          return { pose: learnedPose(own.learned, sec) ?? STANCE, stamp: sec };
+          return { pose: learnedPose(own.shown, sec) ?? STANCE, stamp: sec };
         }
         const line = timelineRef.current;
         if (!line) return { pose: STANCE, stamp: -1 };

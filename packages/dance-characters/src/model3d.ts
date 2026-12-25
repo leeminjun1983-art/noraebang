@@ -28,8 +28,26 @@ export interface ShoulderLift {
 /** The five performers share adult proportions (about 1.7–1.9 model units tall), so one shrug fits all. */
 const PERFORMER: ShoulderLift = Object.freeze({ overheadOut: 0.03, overheadUp: 0.05, headOut: 0.02, across: [-0.01, 0.02, 0.06] as Vec3 });
 
+/** How the characters are lit and outlined (D-162: as in a webtoon). */
+export interface CharacterLook {
+  /** Tones of the shading (2 or more). */
+  toonSteps: number;
+  /** Brightness of the darkest tone, 0–1. */
+  shadow: number;
+  ambient: number;
+  key: number;
+  keyDirection: Vec3;
+  /** Thickness of the outline (model units; a body is about 1.8 tall). */
+  outline: number;
+  outlineColor: string;
+  /** Strength of the light edge. */
+  rim: number;
+}
+
+export const CHARACTER_LOOK: CharacterLook = Object.freeze({ toonSteps: 3, shadow: 0.58, ambient: 0.78, key: 1.32, keyDirection: [-0.36, 0.48, 0.8] as Vec3, outline: 0.008, outlineColor: '#2c263c', rim: 0.48 });
+
 /** Changes whenever the model files change, so browsers do not pair a cached old model with new parameters. Add it to the model URL. */
-export const CHARACTER_MODEL_VERSION = 'vesper-2';
+export const CHARACTER_MODEL_VERSION = 'vesper-3';
 
 export const CHARACTER_MODELS: Readonly<Record<string, ShoulderLift>> = Object.freeze({
   basic: PERFORMER,
@@ -46,6 +64,16 @@ const smooth = (from: number, to: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
   return t * t * (3 - 2 * t);
 };
+
+/** Heel and tip of the shoes, forward of the ankle (model units; the five share the size). */
+const SOLE = [-0.05, 0.15] as const;
+
+/**
+ * Pitch of a foot (radians) as it is shown: a camera reads a flat foot as a little up or down, so
+ * the first 20 degrees are left out (the middle reading of a whole song was 19) and only a foot that is really pointed or pulled up shows it.
+ */
+const FOOT_REST = (20 * Math.PI) / 180;
+const settle = (pitch: number): number => Math.sign(pitch) * Math.max(0, Math.abs(pitch) - FOOT_REST);
 
 /** The texture of a model, taken out of the file so the loader does not fetch a blob: URL (CSP). */
 interface Unpacked {
@@ -168,7 +196,6 @@ export function createRetarget(THREE: ThreeModule, scene: Three.Object3D, lift: 
   for (const [name, next] of Object.entries(NEXT)) bindDir.set(name, bindWorldP.get(next)!.clone().sub(bindWorldP.get(name)!).normalize());
   const box = new THREE.Box3().setFromObject(scene).applyMatrix4(scene.matrixWorld.clone().invert());
   const height = Math.max(0.01, box.max.y - Math.min(0, box.min.y));
-  const footBind = Math.min(bindWorldP.get('foot.l')!.y, bindWorldP.get('foot.r')!.y);
   const chestInverse = bindWorldQ.get('chest')!.clone().invert();
 
   const basis = new THREE.Matrix4();
@@ -187,6 +214,8 @@ export function createRetarget(THREE: ThreeModule, scene: Three.Object3D, lift: 
   const v0 = new THREE.Vector3();
   const v1 = new THREE.Vector3();
   const swing = new THREE.Quaternion();
+  const tip = new THREE.Quaternion();
+  const SIDEWAYS = new THREE.Vector3(1, 0, 0);
   const inverse = new THREE.Quaternion();
   const offset = new THREE.Vector3();
   const vec = (a: Vec3) => new THREE.Vector3(a[0], a[1], a[2]);
@@ -233,13 +262,15 @@ export function createRetarget(THREE: ThreeModule, scene: Three.Object3D, lift: 
       for (const [name, from, to, parent] of LIMBS) {
         v1.copy(vec(j[to])).sub(vec(j[from]));
         if (name.startsWith('foot.')) {
-          // The rig keeps feet flat on the floor and only turns them about the vertical axis;
-          // the model's foot bone points down to the toes, so only its heading is matched.
+          // A flat foot of the rig is level, but the model's foot bone points down to the toes:
+          // match the heading and the pitch of the foot, not the bone itself (D-161).
+          v1.normalize();
+          const pitch = settle(Math.asin(Math.min(1, Math.max(-1, -v1.y))));
           v0.copy(bindDir.get(name)!).setY(0);
           v1.setY(0);
           if (v0.lengthSq() < 1e-12 || v1.lengthSq() < 1e-12) swing.identity();
           else swing.setFromUnitVectors(v0.normalize(), v1.normalize());
-          setWorld(name, swing);
+          setWorld(name, swing.multiply(tip.setFromAxisAngle(SIDEWAYS, pitch)));
           continue;
         }
         const inherited = delta.get(parent)!;
@@ -272,9 +303,16 @@ export function createRetarget(THREE: ThreeModule, scene: Three.Object3D, lift: 
       hips.position.z += j.pelvis[2] / scale;
       scene.updateMatrixWorld(true);
       // In the space of the model itself: the holder that scales it to the stage is left out.
-      const foot = Math.min(scene.worldToLocal(bone('foot.l').getWorldPosition(v0)).y, scene.worldToLocal(bone('foot.r').getWorldPosition(v1)).y);
-      const jump = Math.max(0, Math.min(j.ankleL[1], j.ankleR[1]) - proportions.foot) / scale;
-      hips.position.y += footBind + jump - foot;
+      // The lowest point of either sole (heel or toe) stands on the floor.
+      let sole = Infinity;
+      for (const name of ['foot.l', 'foot.r'] as const) {
+        const ankle = scene.worldToLocal(bone(name).getWorldPosition(v0)).y;
+        for (const z of SOLE) sole = Math.min(sole, ankle + v1.set(0, -bindWorldP.get(name)!.y, z).applyQuaternion(delta.get(name)!).y);
+      }
+      // How far the rig is above the floor: a foot on its toes still stands on it.
+      const clear = (ankle: Vec3, toe: Vec3) => Math.min(ankle[1] - proportions.foot, toe[1]);
+      const jump = Math.max(0, Math.min(clear(j.ankleL, j.toeL), clear(j.ankleR, j.toeR))) / scale;
+      hips.position.y += jump - sole;
       scene.updateMatrixWorld(true);
     },
   };
@@ -295,11 +333,19 @@ export async function loadCharacterModel(THREE: ThreeModule, url: string, id: st
     texture = new THREE.Texture(bitmap as unknown as HTMLImageElement);
     texture.flipY = false;
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.magFilter = THREE.NearestFilter;
-    texture.minFilter = THREE.NearestFilter;
-    texture.generateMipmaps = false;
+    texture.magFilter = THREE.LinearFilter;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.generateMipmaps = true;
+    texture.anisotropy = 4;
     texture.needsUpdate = true;
   }
+  const look = CHARACTER_LOOK;
+  const tones = Uint8Array.from({ length: look.toonSteps }, (_, i) => Math.round(255 * (look.shadow + ((1 - look.shadow) * i) / (look.toonSteps - 1))));
+  const ramp = new THREE.DataTexture(tones, look.toonSteps, 1, THREE.RedFormat);
+  ramp.minFilter = THREE.NearestFilter;
+  ramp.magFilter = THREE.NearestFilter;
+  ramp.needsUpdate = true;
+  const meshes: Three.Mesh[] = [];
   const materials: Three.Material[] = [];
   const geometries: Three.BufferGeometry[] = [];
   const skeletons = new Set<Three.Skeleton>();
@@ -307,20 +353,43 @@ export async function loadCharacterModel(THREE: ThreeModule, url: string, id: st
     const mesh = node as Three.Mesh;
     if (!mesh.isMesh) return;
     for (const old of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) old.dispose();
-    const paint = new THREE.MeshLambertMaterial({ map: texture, side: THREE.DoubleSide });
+    const paint = new THREE.MeshToonMaterial({ map: texture, side: THREE.DoubleSide, gradientMap: ramp });
+    // A light edge, as from a stage lamp behind the dancer.
+    paint.onBeforeCompile = (shader) => {
+      shader.uniforms.rim = { value: look.rim };
+      shader.fragmentShader = shader.fragmentShader
+        .replace('void main() {', 'uniform float rim;\nvoid main() {')
+        .replace('#include <opaque_fragment>', 'float edge = smoothstep(0.62, 0.86, 1.0 - abs(dot(normalize(normal), normalize(vViewPosition))));\noutgoingLight += diffuseColor.rgb * edge * rim * max(0.0, normal.y * 0.5 + 0.5);\n#include <opaque_fragment>');
+    };
     mesh.material = paint;
     mesh.frustumCulled = false;
     materials.push(paint);
+    meshes.push(mesh);
     geometries.push(mesh.geometry);
     const skinned = node as Three.SkinnedMesh;
     if (skinned.isSkinnedMesh) skeletons.add(skinned.skeleton);
   });
+  // The outline: the same mesh a little thicker, seen from inside, drawn in a dark colour.
+  const ink = new THREE.MeshBasicMaterial({ color: new THREE.Color(look.outlineColor), side: THREE.BackSide });
+  ink.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normal * ${look.outline.toFixed(5)};`);
+  };
+  materials.push(ink);
+  for (const mesh of meshes) {
+    const skinned = mesh as Three.SkinnedMesh;
+    if (!skinned.isSkinnedMesh) continue;
+    const edge = new THREE.SkinnedMesh(skinned.geometry, ink);
+    edge.bind(skinned.skeleton, skinned.bindMatrix);
+    edge.frustumCulled = false;
+    skinned.parent!.add(edge);
+  }
   const release = () => {
     for (const geometry of geometries) geometry.dispose();
     for (const paint of materials) paint.dispose();
     // The bone texture of a skinned mesh is not freed with its geometry or material.
     for (const skeleton of skeletons) skeleton.dispose();
     texture?.dispose();
+    ramp.dispose();
     (texture?.image as ImageBitmap | undefined)?.close?.();
   };
   let retarget: ReturnType<typeof createRetarget>;

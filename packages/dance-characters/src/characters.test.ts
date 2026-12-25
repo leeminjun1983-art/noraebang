@@ -10,7 +10,10 @@ import {
   SLOW_FRAME_MS,
   SLOW_WINDOW,
   buildFigure,
+  VIEW,
   createProjection,
+  shadowUnder,
+  viewHeight,
   defaultCharacterCatalog,
   figureBounds,
   getCharacter,
@@ -127,6 +130,25 @@ function recorder() {
   return { ctx, calls, fills };
 }
 
+describe('framing of the dancer [F-M13-05]', () => {
+  it('raised hands fit the usual slice; only a jump widens it', () => {
+    for (const spec of CHARACTERS) {
+      const up = { armRaiseL: 175, armRaiseR: 175, elbowL: 0, elbowR: 0 };
+      expect(viewHeight(solvePose(completePose(up), spec.proportions))).toBeCloseTo(VIEW.height, 6);
+      const jump = solvePose(completePose({ ...up, rootY: 0.25 }), spec.proportions);
+      expect(viewHeight(jump)).toBeGreaterThan(jump.joints.handL[1] + VIEW.floor);
+    }
+    expect(viewHeight()).toBe(VIEW.height);
+  });
+
+  it('the shadow lies under both feet of a wide stance and shrinks in a jump', () => {
+    const wide = solvePose(completePose({ legSpreadL: 30, legSpreadR: 30 }));
+    const under = shadowUnder(wide);
+    for (const foot of [wide.joints.ankleL, wide.joints.ankleR]) expect(Math.hypot(foot[0] - under.x, foot[2] - under.z)).toBeLessThan(under.radius);
+    expect(shadowUnder(solvePose(completePose({ rootY: 0.2 }))).radius).toBeLessThan(shadowUnder(REST).radius);
+  });
+});
+
 describe('2D view [F-M13-05]', () => {
   const size = { width: 320, height: 400, pixelRatio: 2 };
 
@@ -167,7 +189,7 @@ describe('2D view [F-M13-05]', () => {
     const projection = createProjection(300, 300);
     const floor = projection.project([0, 0, 0]);
     expect(floor.x).toBe(150);
-    expect(floor.y).toBeCloseTo(300 - 0.08 * 200, 6);
+    expect(floor.y).toBeCloseTo(300 - VIEW.floor * 200, 6);
     expect(projection.project([0, 1, 0]).y).toBeLessThan(floor.y - 150);
     expect(projection.project([0, 0, 0.3]).scale).toBeGreaterThan(projection.project([0, 0, -0.3]).scale);
     expect(projection.project([0.2, 0, 0]).x).toBeGreaterThan(150);
