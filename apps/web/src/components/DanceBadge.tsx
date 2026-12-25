@@ -14,7 +14,10 @@ export function useWantDanceMark(videoId: string): void {
   }, [on, videoId]);
 }
 
-/** D-104 — "Dance": the dance coach learned this song's choreography. Nothing for other songs. */
+/**
+ * D-104 — "Dance": the dance coach learned this song's choreography. Nothing for other songs.
+ * Not selectable: a tap on the word would make Chrome on Android open its dictionary sheet (D-159).
+ */
 export function DanceBadge({ videoId }: { videoId: string }) {
   const t = useT();
   const on = useFeature('danceCoach');
@@ -22,7 +25,7 @@ export function DanceBadge({ videoId }: { videoId: string }) {
   useWantDanceMark(videoId);
   if (!on || !learned) return null;
   return (
-    <span data-testid="song-dance-badge" title={t('dance.badge.label')} className="inline-flex">
+    <span data-testid="song-dance-badge" title={t('dance.badge.label')} className="inline-flex select-none">
       <Badge tone="accent">
         <Icon name="dance" size="1em" aria-hidden="true" />
         {t('dance.badge')}
