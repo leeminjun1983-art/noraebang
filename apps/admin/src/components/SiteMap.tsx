@@ -1,28 +1,20 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Icon, cn } from '@gk/ui';
 import { adminApi } from '@/lib/api';
-import { buildMap, countIssues, type MapLane, type MapSources, type MapTone } from '@/lib/map';
+import type { Running } from '@/lib/running';
+import { buildMap, countIssues, type MapSources, type MapTone } from '@/lib/map';
 import { useTx } from '@/lib/tx';
 import { FactoryPop } from './Factory';
+import { MapContext, useSiteMap } from './map-context';
 
 /** Read again at most this often while moving between screens, and this often by itself. */
 const FRESH_MS = 15_000;
 const EVERY_MS = 3 * 60_000;
 
-interface MapValue {
-  sources: MapSources | null;
-  lanes: MapLane[] | null;
-  readAt: number | null;
-  loading: boolean;
-  reload: () => Promise<void>;
-}
-const MapContext = createContext<MapValue>({ sources: null, lanes: null, readAt: null, loading: false, reload: async () => undefined });
-export const useSiteMap = () => useContext(MapContext);
-
 /** One request for everything; when it fails, the map says that nothing could be read. */
-const UNREAD: MapSources = { status: null, search: null, review: null, pronunciation: null, rooms: null, work: null, finds: null, learned: null, links: null, attempts: null, visitors: null };
+const UNREAD: MapSources = { status: null, search: null, review: null, pronunciation: null, rooms: null, work: null, finds: null, learned: null, links: null, attempts: null, visitors: null, running: null };
 const readSources = (): Promise<MapSources> => adminApi<MapSources>('/map').catch(() => UNREAD);
 
 /** D-148 — keeps the map's state for the side menu and the map itself; `active` is the open screen. */
@@ -32,15 +24,29 @@ export function SiteMapProvider({ active, children }: { active: string; children
   const [loading, setLoading] = useState(false);
   const last = useRef(0);
   const live = useRef(true);
+  /** Who works, as last heard. */
+  const known = useRef('');
   const reload = useCallback(async () => {
     last.current = Date.now();
     setLoading(true);
     const read = await readSources();
     if (!live.current) return;
+    known.current = JSON.stringify(read.running);
     setSources(read);
     setReadAt(Date.now());
     setLoading(false);
   }, []);
+  const askRunning = useCallback(async () => {
+    const running = await adminApi<{ running: Running[] }>('/running').then((answer) => answer.running, () => null);
+    if (!live.current) return;
+    const text = JSON.stringify(running);
+    // Not before the map itself was read: that brings it too.
+    if (known.current === '' || text === known.current) return;
+    known.current = text;
+    setSources((before) => before && { ...before, running });
+    // A step was ended or begun: the counts have changed with it.
+    void reload();
+  }, [reload]);
   useEffect(() => {
     live.current = true;
     const timer = setInterval(() => {
@@ -56,7 +62,7 @@ export function SiteMapProvider({ active, children }: { active: string; children
     if (active === 'map' || Date.now() - last.current > FRESH_MS) void reload();
   }, [active, reload]);
   const lanes = useMemo(() => (sources ? buildMap(sources) : null), [sources]);
-  const value = useMemo(() => ({ sources, lanes, readAt, loading, reload }), [sources, lanes, readAt, loading, reload]);
+  const value = useMemo(() => ({ sources, lanes, readAt, loading, reload, askRunning }), [sources, lanes, readAt, loading, reload, askRunning]);
   return <MapContext.Provider value={value}>{children}</MapContext.Provider>;
 }
 
