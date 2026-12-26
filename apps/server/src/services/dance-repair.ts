@@ -1,16 +1,29 @@
 import { oneDancer } from '@gk/dance-coach';
+import { isDanceTitle } from '@gk/search';
 import type { Db } from '../db';
 import type { DanceFind, DanceFindsService, FindSong } from './dance-finds';
 import type { DanceInboxService } from './dance-inbox';
 import type { LearnedLibrary } from './dance-learned';
 import type { ErrorLogService } from './error-log';
 import type { SearchService } from './search';
+import { karaokeNames } from './song-names';
 
 /** What a song of the list lacks that the server can look for without the operator's laptop. */
 export type RepairNeed = 'karaoke' | 'dance' | 'solo';
 export type RepairStep = 'swap' | 'swap_words' | 'find' | 'find_words';
 /** queued: the server will do it; no_searches: once there are searches again; given_up: every way was tried, the operator is needed. */
 export type RepairState = 'queued' | 'no_searches' | 'given_up';
+/** D-183 — a song every way of the server was tried for: the operator finds the video, or says that nobody dances to it. */
+export interface StuckSong {
+  songVideoId: string;
+  title: string;
+  artist: string;
+  need: RepairNeed;
+  /** Dance videos that were found and set apart. */
+  apart: number;
+}
+/** What became of the link given for a stuck song. several: more than one person dances in it; unfit: not the whole song, or no dancer. */
+export type GivenLink = 'taken' | 'unplayable' | 'not_karaoke' | 'unfit' | 'several' | 'busy' | 'gone';
 /** The ways to put it right, in order; when none helped, the song is for the operator. */
 export const REPAIR_WAYS: Record<RepairNeed, readonly RepairStep[]> = { karaoke: ['swap', 'swap_words'], dance: ['find', 'find_words'], solo: ['find', 'find_words'] };
 
@@ -144,6 +157,48 @@ export class DanceRepairService {
     const states: Record<string, RepairState> = {};
     for (const { song, step } of await this.plan()) states[song.songVideoId] = !step ? 'given_up' : (await search.spare(costOf(step, search.searchCost), this.share())) ? 'queued' : 'no_searches';
     return states;
+  }
+
+  /** D-183: the songs only the operator can help, and how many the server still looks for. */
+  async stuck(): Promise<{ songs: StuckSong[]; looking: number }> {
+    const plan = await this.plan();
+    const given = plan.filter((entry) => entry.step === null).map((entry) => entry.song);
+    const rows = new Map((await this.deps.db.query<{ id: string; channel_title: string; song_key: string | null }>("SELECT s.song_video_id AS id, s.channel_title, r.song_key FROM dance_find_songs s LEFT JOIN review_videos r ON r.video_id = s.song_video_id WHERE s.song_video_id = ANY($1::text[])", [given.map((song) => song.songVideoId)])).map((row) => [row.id, row]));
+    const names = await karaokeNames(this.deps.db, given.map((song) => ({ videoId: song.songVideoId, title: song.title, channelTitle: rows.get(song.songVideoId)?.channel_title ?? '', songKey: rows.get(song.songVideoId)?.song_key ?? null })));
+    const songs = given.map((song, index): StuckSong => ({
+      songVideoId: song.songVideoId,
+      title: names[index]!.songTitle || song.title || song.songVideoId,
+      artist: names[index]!.artist,
+      need: repairNeed(song)!,
+      apart: song.finds.filter((find) => find.kind === 'dance' && !usable(find)).length,
+    }));
+    const order: readonly RepairNeed[] = ['karaoke', 'dance', 'solo'];
+    return { songs: songs.sort((a, b) => order.indexOf(a.need) - order.indexOf(b.need)), looking: plan.length - given.length };
+  }
+
+  /** D-183: the video the operator found for a stuck song. `songVideoId`: the song now, another one after its karaoke video was changed. */
+  async give(songVideoId: string, videoIds: readonly string[]): Promise<{ result: GivenLink; songVideoId: string }> {
+    const { finds, search } = this.deps;
+    const answer = (result: GivenLink, id = songVideoId) => ({ result, songVideoId: id });
+    const read = async () => (await finds.list()).find((song) => song.songVideoId === songVideoId);
+    const song = await read();
+    if (!song) return answer('gone');
+    if (repairNeed(song) === 'karaoke') {
+      const id = videoIds[0]!;
+      const video = await search.video(id, null).then((lookup) => (lookup.known ? lookup.video : null), () => null);
+      if (!video || id === songVideoId || video.playback === 'blocked' || !(await search.karaokePlays({ videoId: id, title: video.title, channelId: video.channelId, channelTitle: video.channelTitle }))) return answer('unplayable');
+      if (video.kind !== 'karaoke' && isDanceTitle(video.title)) return answer('not_karaoke');
+      const now = await finds.swap(songVideoId, id);
+      return now && now !== 'busy' ? answer('taken', now) : answer('unplayable');
+    }
+    const intake = await finds.paste(songVideoId, videoIds);
+    if (typeof intake === 'string') return answer('busy');
+    if (intake.added + intake.known === 0) return answer('unplayable');
+    // Left out before, but wanted now.
+    for (const find of (await read())?.finds ?? []) if (videoIds.includes(find.danceVideoId) && find.verdict === 'drop') await finds.change(songVideoId, find.danceVideoId, { verdict: '' });
+    const now = await read();
+    if (now && repairNeed(now) === null) return answer('taken');
+    return answer(now?.finds.some((find) => videoIds.includes(find.danceVideoId) && usable(find)) ? 'several' : 'unfit');
   }
 
   /** Something is left that the server can do, now or once there are searches again: it must not fall asleep (D-175). */

@@ -340,6 +340,11 @@ export class SongWorkService {
     return true;
   }
 
+  /** D-183: a song nobody dances to leaves the work list. */
+  async removeSong(songVideoId: string): Promise<void> {
+    await this.db.query('DELETE FROM song_work WHERE song_video_id = $1', [songVideoId]);
+  }
+
   async remove(id: number): Promise<boolean> {
     return (await this.db.query('DELETE FROM song_work WHERE id = $1 RETURNING id', [id])).length > 0;
   }

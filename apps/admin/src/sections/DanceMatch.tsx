@@ -23,6 +23,7 @@ import type { AttemptReason, LearnAttempt, LearnedSummary, LearnProgress, SongLi
 import { useRunningSignal } from '@/lib/running';
 import { useAdminLang, useTx, type Tx } from '@/lib/tx';
 import { AgainSongs } from './dance/AgainSongs';
+import { StuckList, type StuckSongs } from './dance/StuckList';
 import { ChecksTable } from './dance/ChecksTable';
 import { PairPlayer } from './dance/PairPlayer';
 import { youtubeUrl } from './dance/VideoBox';
@@ -122,13 +123,15 @@ export function DanceMatchSection() {
   const [work, setWork] = useState<WorkBoard | null>(null);
   /** D-148: what the map asked for: `held`, or `check` with a song and a kind. D-152: and the video 댄스모션검수 waits for. */
   const [focus] = useState(() => hashFocus('dance-videos'));
-  const [view, setView] = useState<'work' | 'check'>(focus[0] === 'check' ? 'check' : 'work');
+  const [view, setView] = useState<'work' | 'find' | 'check'>(focus[0] === 'check' || focus[0] === 'find' ? focus[0] : 'work');
   /** D-160: dance videos the player was refused just now: another one is offered. */
   const [refusedDances, setRefusedDances] = useState<ReadonlySet<string>>(new Set());
   const [songId, setSongId] = useState<string | null>(focus[1] || null);
   const [videoId, setVideoId] = useState<string | null>(focus[3] || null);
   const [kind, setKind] = useState<Kind>(focus[2] === 'mv' ? 'mv' : 'dance');
   const [message, setMessage] = useState<Message | null>(null);
+  /** D-183: the songs only the operator can find a video for. */
+  const [stuck, setStuck] = useState<StuckSongs | null>(null);
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState('');
   const [matches, setMatches] = useState<SongMatch[] | null>(null);
@@ -165,7 +168,9 @@ export function DanceMatchSection() {
   const [done, setDone] = useState<DoneSongs | null>(null);
   useEffect(() => {
     // Asked again whenever songs were put in or worked on.
-    if (work) adminApi<DoneSongs>('/dance/songs').then(setDone, () => undefined);
+    if (!work) return;
+    adminApi<DoneSongs>('/dance/songs').then(setDone, () => undefined);
+    adminApi<StuckSongs>('/dance/stuck').then(setStuck, () => undefined);
   }, [work]);
 
   const load = () => {
@@ -876,9 +881,10 @@ export function DanceMatchSection() {
     <div className={cn('flex flex-col gap-3', scan && 'fixed inset-0 z-40 overflow-y-auto bg-canvas p-3')} data-testid="dance-match" data-wide={scan !== null}>
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-display text-xl font-bold">{tx('안무영상검수', 'Dance video review')}</h2>
-        <div className="flex gap-2" role="group" aria-label={tx('보기', 'View')}>
+        <div className="flex flex-wrap gap-2" role="group" aria-label={tx('보기', 'View')}>
           {([
             ['work', tx('한 곡씩 작업', 'One song at a time')],
+            ['find', stuck && stuck.songs.length > 0 ? tx(`찾아 줄 곡 ${stuck.songs.length}`, `To find ${stuck.songs.length}`) : tx('찾아 줄 곡', 'To find')],
             ['check', tx('영상 확인', 'Videos')],
           ] as const).map(([id, label]) => (
             <Button key={id} size="sm" variant={view === id ? 'primary' : 'secondary'} aria-pressed={view === id} disabled={running !== null} onClick={() => setView(id)} data-testid={`match-view-${id}`}>
@@ -971,7 +977,22 @@ export function DanceMatchSection() {
         </>
       ) : null}
 
-      <div className={cn('grid items-start gap-3', !scan && 'lg:grid-cols-[12rem_minmax(0,1fr)]', view === 'work' && 'hidden')}>
+      {view === 'find' && !scan ? (
+        <StuckList
+          data={stuck}
+          locked={locked}
+          onChanged={(now) => {
+            setStuck(now);
+            load();
+          }}
+          onOpen={(id) => {
+            open(id);
+            setView('check');
+          }}
+        />
+      ) : null}
+
+      <div className={cn('grid items-start gap-3', !scan && 'lg:grid-cols-[12rem_minmax(0,1fr)]', view !== 'check' && 'hidden')}>
         <section className={cn(box, 'flex flex-col gap-2', scan && 'hidden')} aria-label={tx('노래', 'Songs')}>
           <form
             className="flex flex-col gap-2"

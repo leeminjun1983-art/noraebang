@@ -1625,6 +1625,49 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       expect(await s.ctx.danceRepair.step()).toMatchObject({ songVideoId: 'tjkaraoke02', step: 'swap' });
     });
 
+    it('[F-M12-73] the operator gives a link for a song nothing helped, or says that nobody dances to it (D-183)', async () => {
+      const s = await start();
+      const admin = await s.admin();
+      type Stuck = { songs: Array<{ songVideoId: string; title: string; artist: string; need: string }>; looking: number; result?: string };
+      const stuck = async () => (await admin({ method: 'GET', url: '/api/admin/dance/stuck' })).json() as Stuck;
+      const give = async (id: string, text: string) => admin({ method: 'POST', url: `/api/admin/dance/stuck/${id}/link`, payload: { text } });
+      const result = async (id: string, text: string) => ((await give(id, text)).json() as Stuck).result;
+      const tried = (id: string, steps: string[]) => Promise.all(steps.map((step) => s.db.query("INSERT INTO dance_repairs (song_video_id, step, failed, tried_at, again_at) VALUES ($1, $2, false, now(), now() + interval '7 days')", [id, step])));
+      await listed(s, 'tjkaraoke02', NOBODY);
+      expect(await stuck()).toEqual({ songs: [], looking: 1 });
+      expect([401, 403]).toContain((await s.app.inject({ method: 'GET', url: '/api/admin/dance/stuck' })).statusCode);
+      await tried('tjkaraoke02', ['swap', 'swap_words']);
+      expect(await stuck()).toEqual({ songs: [{ songVideoId: 'tjkaraoke02', title: 'No Such Song', artist: 'No Such Singer', need: 'karaoke', apart: 0 }], looking: 0 });
+
+      // Its karaoke video: none that does not play, and no dance video.
+      expect((await give('tjkaraoke02', 'hello')).statusCode).toBe(400);
+      expect(await result('tjkaraoke02', 'https://youtu.be/zzzzzzzzzzz')).toBe('unplayable');
+      expect(await result('tjkaraoke02', 'https://youtu.be/fxdancecov1')).toBe('not_karaoke');
+      expect(await result('tjkaraoke02', 'https://youtu.be/fxdancekar1')).toBe('taken');
+      expect(await ids(s)).toEqual(['fxdancekar1']);
+      expect((await s.ctx.songWork.board()).items).toMatchObject([{ songVideoId: 'fxdancekar1', status: 'waiting' }]);
+
+      // Now a dance: the lesson is far longer than the song; the cover does, also when it was left out before.
+      await tried('fxdancekar1', ['find', 'find_words']);
+      expect((await stuck()).songs).toMatchObject([{ songVideoId: 'fxdancekar1', need: 'dance' }]);
+      expect(await result('fxdancekar1', 'https://youtu.be/fxdancetut1')).toBe('unfit');
+      await s.ctx.danceFinds.paste('fxdancekar1', ['fxdancecov1']);
+      await admin({ method: 'PUT', url: pair('fxdancecov1'), payload: { verdict: 'drop', reasons: ['other'] } });
+      expect((await stuck()).songs).toMatchObject([{ need: 'dance', apart: 2 }]);
+      const taken = (await give('fxdancekar1', 'https://youtu.be/fxdancecov1')).json() as Stuck;
+      expect(taken).toEqual({ result: 'taken', songs: [], looking: 0 });
+
+      // Not a dance song: off the list and the work, until it is put back.
+      await admin({ method: 'PUT', url: pair('fxdancecov1'), payload: { verdict: 'drop', reasons: ['other'] } });
+      const put = async (on: boolean) => (await admin({ method: 'PUT', url: '/api/admin/dance/stuck/fxdancekar1/listed', payload: { on } })).json() as Stuck;
+      expect((await put(false)).songs).toEqual([]);
+      expect(await ids(s)).toEqual([]);
+      expect((await s.ctx.songWork.board()).items).toEqual([]);
+      expect(await s.ctx.danceRepair.pending()).toBe(false);
+      expect((await put(true)).songs).toMatchObject([{ songVideoId: 'fxdancekar1' }]);
+      expect((await s.ctx.songWork.board()).items).toMatchObject([{ songVideoId: 'fxdancekar1', status: 'waiting' }]);
+    });
+
     it('[F-M12-63] what was put off, is worked on or was settled by a person is left alone; switched off, nothing is done', async () => {
       const s = await start();
       await listed(s, 'tjkaraoke01', STARLIT);

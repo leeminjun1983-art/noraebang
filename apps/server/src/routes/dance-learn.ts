@@ -320,6 +320,34 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     return { swapped, ...(await findList()) };
   });
 
+  // D-183: the songs the server found nothing for: the operator gives a link, or takes the song off for good.
+  admin.get('/api/admin/dance/stuck', async () => ctx.danceRepair.stuck());
+  admin.post('/api/admin/dance/stuck/:songVideoId/link', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
+    const { songVideoId } = parseInput(SongParams, req.params);
+    const ids = DanceInboxService.videoIds(parseInput(z.object({ text: z.string().max(2000) }), req.body).text);
+    if (ids.length === 0) throw new AppError('VALIDATION_ERROR', 'No video link was found', { status: 400, module: 'M12' });
+    const given = await ctx.danceRepair.give(songVideoId, ids.slice(0, INBOX_PASTE_MAX));
+    if (given.result === 'busy') throw quotaRefusal('budget');
+    // Next on the work list, with what was given.
+    if (given.result === 'taken') await ctx.songWork.takeUp(given.songVideoId);
+    await ctx.settings.recordAudit(actor, 'dance.stuck_link', songVideoId, { after: { ...given, ids } });
+    return { result: given.result, ...(await ctx.danceRepair.stuck()) };
+  });
+  // `on: false`: not a dance song; `on: true`: put back after all.
+  admin.put('/api/admin/dance/stuck/:songVideoId/listed', async (req) => {
+    const { songVideoId } = parseInput(SongParams, req.params);
+    const { on } = parseInput(z.object({ on: z.boolean() }), req.body);
+    if (on) {
+      await ctx.danceFinds.addSong(songVideoId);
+      await ctx.songWork.takeUp(songVideoId);
+    } else {
+      if (!(await ctx.danceFinds.removeSong(songVideoId))) throw notFound('This song is not on the list');
+      await ctx.songWork.removeSong(songVideoId);
+    }
+    await ctx.settings.recordAudit(actor, on ? 'dance.find_song_add' : 'dance.find_song_remove', songVideoId, { note: 'not a dance song' });
+    return ctx.danceRepair.stuck();
+  });
+
   // D-157: the ordinary backing track in place of another version; other songs with the same trouble are put right at once.
   admin.post('/api/admin/dance/finds/songs/:songVideoId/standard', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     const { songVideoId } = parseInput(SongParams, req.params);
