@@ -121,6 +121,11 @@ export class DanceRepairService {
     return states;
   }
 
+  /** Something is left that the server can do, now or once there are searches again: it must not fall asleep (D-175). */
+  async pending(): Promise<boolean> {
+    return (await this.deps.enabled()) && (await this.plan()).some((entry) => entry.step !== null);
+  }
+
   /**
    * The songs that lack something, with what is to be tried next (null: everything was). First those
    * the operator put in that wait for their turn, then karaoke videos (D-170: one search gives back a

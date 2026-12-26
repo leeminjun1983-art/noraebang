@@ -36,10 +36,12 @@ describe('M19 required configuration [F-M19-04]', () => {
     expect(hosted.fatal).toEqual([]);
     expect(hosted.env.PUBLIC_BASE_URL).toBe('https://sing.onrender.com');
     expect(hosted.env.GIT_SHA).toBe('abc1234');
+    expect(hosted.env.KEEP_AWAKE_URL).toBe('https://sing.onrender.com');
     const own = loadEnv({ ...base, PUBLIC_BASE_URL: 'https://sing.example.com', GIT_SHA: 'fedcba9', RENDER_EXTERNAL_URL: 'https://sing.onrender.com', RENDER_GIT_COMMIT: 'abc1234' });
     expect(own.env.PUBLIC_BASE_URL).toBe('https://sing.example.com');
     expect(own.env.GIT_SHA).toBe('fedcba9');
     expect(loadEnv(base).env.PUBLIC_BASE_URL).toBeUndefined();
+    expect(loadEnv(base).env.KEEP_AWAKE_URL).toBeUndefined();
   });
 
   it('malformed values are reported instead of being silently replaced', () => {

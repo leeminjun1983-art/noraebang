@@ -39,6 +39,9 @@ const EnvSchema = z.object({
   /** Room connections (screens and phones) one network address may hold at the same time. */
   ROOM_CONNECTIONS_PER_ADDRESS: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(100_000).default(80)),
 
+  /** The address a sleeping host is kept awake by (D-175). Set by itself on Render. */
+  KEEP_AWAKE_URL: z.preprocess(emptyToUndefined, z.string().url().optional()),
+
   ICE_SERVERS: csv.default(['stun:stun.l.google.com:19302']),
 
   STATIC_WEB_DIR: z.preprocess(emptyToUndefined, z.string().optional()),
@@ -73,6 +76,7 @@ function withPlatformDefaults(source: Record<string, string | undefined>): Recor
   return {
     ...source,
     PUBLIC_BASE_URL: blank(source.PUBLIC_BASE_URL) ? source.RENDER_EXTERNAL_URL : source.PUBLIC_BASE_URL,
+    KEEP_AWAKE_URL: blank(source.KEEP_AWAKE_URL) ? source.RENDER_EXTERNAL_URL : source.KEEP_AWAKE_URL,
     GIT_SHA: blank(source.GIT_SHA) || source.GIT_SHA === 'unknown' ? (source.RENDER_GIT_COMMIT ?? source.GIT_SHA) : source.GIT_SHA,
   };
 }
