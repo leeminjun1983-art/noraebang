@@ -25,6 +25,8 @@ const LOOKUPS = 5;
 const costOf = (step: RepairStep, searchCost: number) => SEARCHES[step] * searchCost + LOOKUPS;
 /** Of the day's search budget the program uses at most this share by itself; the rest is for visitors and the operator. */
 export const REPAIR_SHARE = 0.7;
+/** While songs of the popularity chart are still to be looked for, this much: the chart has the rest up to 70% (D-180). */
+export const REPAIR_SHARE_BESIDE_CHART = 0.5;
 const EVERY_MS = 2 * 60_000;
 /** A song the operator's laptop works on is left alone this long after its last step. */
 const HANDS_OFF_MS = 3_600_000;
@@ -64,8 +66,14 @@ export class DanceRepairService {
       /** The player surely refused this karaoke video in Korea (not only a guess). */
       refused: (videoId: string) => boolean;
       now: () => number;
+      /** The popularity chart still needs searches today. */
+      chartWaiting?: () => boolean;
     },
   ) {}
+
+  private share(): number {
+    return this.deps.chartWaiting?.() ? REPAIR_SHARE_BESIDE_CHART : REPAIR_SHARE;
+  }
 
   /** Puts one song right, or finds out that this way does not help. Null when nothing is to be done now. */
   async step(): Promise<{ songVideoId: string; step: RepairStep; helped: boolean } | null> {
@@ -85,7 +93,7 @@ export class DanceRepairService {
     for (const { song, step } of plan) {
       if (!step) continue;
       const id = song.songVideoId;
-      const spare = await search.spare(costOf(step, search.searchCost), REPAIR_SHARE);
+      const spare = await search.spare(costOf(step, search.searchCost), this.share());
       if (spare) this.outOfSearches.delete(id);
       // The reviewed channels' lists cost nothing: these are asked all the same, once.
       else if (step !== 'swap' || this.outOfSearches.has(id)) continue;
@@ -117,7 +125,7 @@ export class DanceRepairService {
     if (!(await this.deps.enabled())) return {};
     const { search } = this.deps;
     const states: Record<string, RepairState> = {};
-    for (const { song, step } of await this.plan()) states[song.songVideoId] = !step ? 'given_up' : (await search.spare(costOf(step, search.searchCost), REPAIR_SHARE)) ? 'queued' : 'no_searches';
+    for (const { song, step } of await this.plan()) states[song.songVideoId] = !step ? 'given_up' : (await search.spare(costOf(step, search.searchCost), this.share())) ? 'queued' : 'no_searches';
     return states;
   }
 

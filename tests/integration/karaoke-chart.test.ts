@@ -34,13 +34,16 @@ const SONGS: ChartSong[] = [
   { rank: 4, title: '어디에도 없는 곡', artist: '아무도' },
 ];
 
-async function start(read: () => Promise<ChartSong[]>, clock = { now: Date.parse('2026-12-26T10:00:00Z') }) {
+async function start(read: () => Promise<ChartSong[]>, clock = { now: Date.parse('2026-12-26T10:00:00Z') }, older: FixtureVideo[] = []) {
   const calls: string[] = [];
-  const provider = createFixtureProvider({ videos: CATALOG(), onUsage: (endpoint) => calls.push(endpoint) });
+  const videos = CATALOG();
+  const provider = createFixtureProvider({ videos, onUsage: (endpoint) => calls.push(endpoint) });
   server = await createTestServer({ app: { searchProvider: provider, now: () => clock.now, chartSources: { KR: { id: 'TJ', fetch: read } } } });
   const s = server;
   const admin = async (request: Parameters<Awaited<ReturnType<TestServer['admin']>>>[0]) => (await s.admin())(request);
   await admin({ method: 'POST', url: '/api/admin/review/channels', payload: { channel: CHANNEL, country: 'KR' } });
+  // Behind what the review has listed of the channel.
+  videos.push(...older);
   calls.length = 0;
   const queue = async () => (await admin({ method: 'GET', url: '/api/admin/review/queue?country=KR' })).json() as { videos: Array<{ videoId: string; chartRank: number | null }>; chart: { failed: boolean; songs: Array<{ rank: number; state: string }> } | null };
   const home = async (country = 'KR') => (await s.app.inject({ method: 'GET', url: `/api/search/home?country=${country}` })).json() as { chart: KaraokeChartView | null; popular: unknown[] };
@@ -131,6 +134,65 @@ describe('noraebang chart in the app [F-M02-21]', () => {
     await admin({ method: 'PUT', url: '/api/admin/settings/features', payload: { value: { karaokeChart: false } } });
     expect((await home()).chart).toBeNull();
     expect((await queue()).chart).not.toBeNull();
+  });
+});
+
+describe('older chart songs of the registered channels [F-M14-14]', () => {
+  const FILLER = Array.from({ length: 1100 }, (_, i) => video(`filler${String(i).padStart(5, '0')}`, `채움 노래 ${i} - 채움가수 (KY.1${i}) / 시험 노래방`));
+  const OLDER = [
+    ...FILLER,
+    video('cholder0001', '먼 바다 - 한솔비 (KY.101) / 시험 노래방'),
+    video('cholder0002', '[여자키] 먼 바다 - 한솔비 (KY.101) / 시험 노래방'),
+    video('cholderxxx1', '먼 바다 - 다른가수 (KY.102) / 시험 노래방'),
+  ];
+
+  it('are found by the names of the channel\'s videos, without a search; nothing else joins the review', async () => {
+    const { s, queue, home, calls } = await start(async () => SONGS.slice(0, 3), undefined, OLDER);
+    const before = (await queue()).videos.length;
+    await s.ctx.karaokeChart.run();
+    const { videos, chart } = await queue();
+    expect(chart!.songs.map((song) => song.state)).toEqual(['unverified', 'unverified', 'unverified']);
+    expect(videos.filter((entry) => entry.chartRank === 3).map((entry) => entry.videoId)).toEqual(['cholder0001', 'cholder0002']);
+    expect(videos).toHaveLength(before + 2);
+    expect(calls).not.toContain('search.list');
+    expect((await home()).chart!.songs[2]!.video?.videoId).toBe('cholder0001');
+    expect(s.ctx.karaokeChart.waiting).toBe(false);
+  });
+
+  it('are read once, and again before 30 days are over; names of removed videos go', async () => {
+    const { s, calls, clock } = await start(async () => SONGS.slice(0, 3), undefined, OLDER);
+    await s.ctx.karaokeChart.run();
+    const reads = () => calls.filter((endpoint) => endpoint === 'playlistItems.list(titles)').length;
+    expect(reads()).toBe(2);
+    clock.now += HOUR;
+    await s.ctx.karaokeChart.run();
+    expect(reads()).toBe(2);
+    await s.ctx.db.query("INSERT INTO channel_titles (video_id, channel_id, title, title_key, read_at) VALUES ('goneoneone1', $1, 'x - y', 'x', $2)", [CHANNEL, new Date(clock.now)]);
+    clock.now += 26 * 24 * HOUR;
+    await s.ctx.karaokeChart.run();
+    expect(reads()).toBe(4);
+    expect(await s.ctx.db.query("SELECT 1 FROM channel_titles WHERE video_id = 'goneoneone1'")).toEqual([]);
+  });
+
+  it('searches wait until the names are read; a failed reading does not hold them up', async () => {
+    const { s, calls, clock } = await start(async () => SONGS, undefined, OLDER);
+    const { channelTitles } = s.ctx.search['deps'].provider;
+    s.ctx.search['deps'].provider.channelTitles = async () => Promise.reject(new Error('down'));
+    await s.ctx.karaokeChart.run();
+    expect(calls.filter((endpoint) => endpoint === 'search.list')).toHaveLength(2);
+    s.ctx.search['deps'].provider.channelTitles = channelTitles;
+    clock.now += 7 * HOUR;
+    await s.ctx.karaokeChart.run();
+    expect(s.ctx.karaokeChart.admin('KR')!.songs.map((song) => song.state)).toEqual(['unverified', 'unverified', 'unverified', 'missing']);
+  });
+
+  it('without searches left the songs keep waiting', async () => {
+    const { s, admin, calls } = await start(async () => SONGS, undefined, OLDER);
+    const rules = await s.ctx.settings.get('search.rules');
+    expect((await admin({ method: 'PUT', url: '/api/admin/settings/search.rules', payload: { value: { ...rules, dailyUnitBudget: 101 } } })).statusCode).toBe(200);
+    await s.ctx.karaokeChart.run();
+    expect(calls).not.toContain('search.list');
+    expect(s.ctx.karaokeChart.waiting).toBe(true);
   });
 });
 

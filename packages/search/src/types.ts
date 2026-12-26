@@ -58,6 +58,11 @@ export interface SearchProvider {
    * channel has no more videos after the last one returned.
    */
   channelUploads(channelId: string, maxResults: number, signal?: AbortSignal, from?: number): Promise<ProviderResult & { channelTitle: string; end?: boolean }>;
+  /**
+   * D-180: only the names of a channel's uploads, newest first: `pages` of 50, one unit each (and one
+   * for the channel). `next` is where to read on, '' at the end of what the provider lists.
+   */
+  channelTitles(channelId: string, pages: number, from?: string, signal?: AbortSignal): Promise<{ titles: Array<{ videoId: string; title: string }>; next: string; units: number }>;
   /** D-113: the channel id of a handle ("@name"); '' when no channel has it. */
   channelForHandle?(handle: string, signal?: AbortSignal): Promise<{ channelId: string; units: number }>;
 }
