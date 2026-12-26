@@ -58,6 +58,7 @@ describe('rigged 3D models of the characters [F-M13-01] [F-M13-02]', () => {
         STANCE,
         completePose({ armRaiseL: 150, armRaiseR: 60, armSwingR: 40, elbowR: 70, kneeL: 60, legLiftL: 50, turn: 30, lean: 10 }),
         completePose({ kneeL: 60, kneeR: 60 }),
+        completePose({ legLiftL: 45, legSpreadL: 25, legTwistL: 45, kneeL: 80, legLiftR: 30, legTwistR: -35, kneeR: 60 }),
       ];
       for (const pose of poses) {
         for (const rig of [solvePose(pose, spec.proportions), mirrorRig(solvePose(pose, spec.proportions))]) {

@@ -995,6 +995,33 @@ test.describe('songs the coach can dance [M12 D-105]', () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test('knees that open and close are kept by the server and danced, on a computer and a phone [F-M12-68]', async ({ page, admin, request, server, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    await presetFakeYouTube(page, { defaultDuration: SONG_SECONDS });
+    for (const [name, width, height] of [['pc', 1440, 900], ['phone', 412, 915]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/ko/');
+      const video = await videoIdOf(page, DANCE_SONG.query, DANCE_SONG.title);
+      const document = learnedDocument(video, { knees: true });
+      await admin.put(`/dance/learned/${video}`, { document, title: 'Knees' });
+      const kept = JSON.stringify(await (await request.get(`${server.url}/api/dance/learned?videoId=${video}`)).json());
+      expect(kept).toContain('legTwistL');
+      await playSong(page, DANCE_SONG.query, DANCE_SONG.title);
+      await page.getByTestId('dance-toggle').click();
+      await expect(dancePanel(page)).toHaveAttribute('data-source', 'learned');
+      const stage = danceStage(page);
+      await expect(stage).toBeVisible();
+      await stage.scrollIntoViewIfNeeded();
+      // The first quarter of the two seconds opens the knees, the third closes them.
+      for (const shot of [1, 2, 3, 4]) {
+        await page.waitForTimeout(450);
+        await page.screenshot({ path: `test-results/d174-knees-${name}-${shot}.png` });
+      }
+      expect(await horizontalOverflow(page), name).toBeLessThanOrEqual(0);
+    }
+    expect(pageErrors).toEqual([]);
+  });
+
   test('the dance tab lists the learned songs to play or reserve; while a song plays the list folds away [F-M12-19][F-M12-58]', async ({ page, admin, request, server, danceAdmin, pageErrors }) => {
     void danceAdmin; // what this test learns is removed afterwards
     // A reviewed noraebang channel's song found its dance video, and that dance video was learned.

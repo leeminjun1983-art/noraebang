@@ -13,7 +13,7 @@ import { DOFS, clampDof, solvePose, type Dof, type Pose } from './rig';
 
 /** Seconds on each side of a frame that its curve is fitted to: arms and head keep more detail than what carries the body. */
 const REACH_SEC = { limbs: 0.13, body: 0.2 } as const;
-const BODY_DOFS: ReadonlySet<Dof> = new Set<Dof>(['rootX', 'rootZ', 'turn', 'hipSway', 'lean', 'bend', 'twist', 'legLiftL', 'legSpreadL', 'kneeL', 'footTurnL', 'footPointL', 'legLiftR', 'legSpreadR', 'kneeR', 'footTurnR', 'footPointR']);
+const BODY_DOFS: ReadonlySet<Dof> = new Set<Dof>(['rootX', 'rootZ', 'turn', 'hipSway', 'lean', 'bend', 'twist', 'legLiftL', 'legSpreadL', 'legTwistL', 'kneeL', 'footTurnL', 'footPointL', 'legLiftR', 'legSpreadR', 'legTwistR', 'kneeR', 'footTurnR', 'footPointR']);
 
 /** Weights of the quadratic (Savitzky–Golay) fit over 2 · half + 1 values. */
 function fitWeights(half: number): number[] {

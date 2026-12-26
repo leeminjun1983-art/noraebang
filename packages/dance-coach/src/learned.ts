@@ -127,6 +127,12 @@ const STAY_WEIGHT = 0.05;
 export const CONTINUITY_WEIGHT = 0.3;
 /** D-105: a dancer seen from the front unless the picture clearly says otherwise (front and back look alike in 2D). */
 const FRONT_WEIGHT = 0.15;
+/**
+ * D-174: a pull of the turn of the thighs toward straight ahead. On a straight leg it does not show,
+ * and seen from the front a knee turned out looks much like one lifted: without the pull the turn
+ * wandered to its limits (measured on real clips), with it the legs fit the picture as well.
+ */
+const TWIST_REST_WEIGHT = 0.2;
 const VISIBLE = 0.5;
 
 const mid = (a: Vec3, b: Vec3): Vec3 => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
@@ -268,7 +274,8 @@ function errorOf(pose: Pose, observed: Observed, start: Pose, bones: typeof BONE
     stay += d * d;
   }
   const back = Math.max(0, Math.abs(wrapAngle(pose.turn)) - 90) / 90;
-  return error + weights.stay * stay + weights.front * back * back;
+  const twisted = ((pose.legTwistL ?? 0) / 180) ** 2 + ((pose.legTwistR ?? 0) / 180) ** 2;
+  return error + weights.stay * stay + weights.front * back * back + TWIST_REST_WEIGHT * twisted;
 }
 
 const STEPS = [12, 6, 3, 1.5, 0.75];
@@ -1078,8 +1085,8 @@ export function cleanLearned(dance: LearnedDance): LearnedDance {
 const PART_DOFS: ReadonlyArray<readonly Dof[]> = [
   ['armRaiseL', 'armSwingL', 'armTwistL', 'elbowL', 'wristBendL', 'wristSideL'],
   ['armRaiseR', 'armSwingR', 'armTwistR', 'elbowR', 'wristBendR', 'wristSideR'],
-  ['legLiftL', 'legSpreadL', 'kneeL', 'footTurnL', 'footPointL'],
-  ['legLiftR', 'legSpreadR', 'kneeR', 'footTurnR', 'footPointR'],
+  ['legLiftL', 'legSpreadL', 'legTwistL', 'kneeL', 'footTurnL', 'footPointL'],
+  ['legLiftR', 'legSpreadR', 'legTwistR', 'kneeR', 'footTurnR', 'footPointR'],
   ['headTurn', 'headNod', 'headTilt'],
 ];
 /** D-124: a part seen less than this (0 – 100) in a frame is unsure ... */
