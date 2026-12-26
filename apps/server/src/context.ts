@@ -18,6 +18,7 @@ import type { LyricsService } from './services/lyrics';
 import type { PlaybackService } from './services/playback';
 import type { PronunciationService } from './services/pronunciation';
 import type { QaReportService } from './services/qa-report';
+import type { KaraokeChartService } from './services/karaoke-chart';
 import type { ReviewService } from './services/review';
 import type { RoomService } from './services/rooms';
 import type { SearchService } from './services/search';
@@ -44,6 +45,8 @@ export interface ServerContext {
   playback: PlaybackService;
   /** Review engine: registered channels, their new uploads and what playback showed per country. */
   review: ReviewService;
+  /** D-177: the popularity charts the review and the app follow. */
+  karaokeChart: KaraokeChartService;
   /** Singers' names in other scripts, read from video titles (D-087). */
   aliases: AliasService;
   /** Search suggestions while typing. */

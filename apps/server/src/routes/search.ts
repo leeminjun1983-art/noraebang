@@ -58,9 +58,10 @@ export async function registerSearchRoutes(app: FastifyInstance, ctx: ServerCont
     const locale = query.lang && isLocaleCode(query.lang) ? query.lang : null;
     const features = await ctx.settings.get('features');
     if (!features.search) {
-      return reply.header('Cache-Control', 'no-store').send({ country: query.country ?? null, quickSearches: [], popular: [], search: await ctx.search.publicStatus() });
+      return reply.header('Cache-Control', 'no-store').send({ country: query.country ?? null, quickSearches: [], popular: [], chart: null, search: await ctx.search.publicStatus() });
     }
-    return reply.header('Cache-Control', 'no-store').send(await ctx.search.home(query.country ?? null, locale));
+    const [home, chart] = await Promise.all([ctx.search.home(query.country ?? null, locale), features.karaokeChart ? ctx.karaokeChart.view(query.country ?? null) : null]);
+    return reply.header('Cache-Control', 'no-store').send({ ...home, chart });
   });
 
   /**

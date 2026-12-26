@@ -15,6 +15,7 @@ import { LINK_INVALID, useSearch } from '@/state/search';
 import { useLayout } from '@/shell/layout';
 import { LINK_INPUT_ID, SEARCH_INPUT_ID, focusField } from '@/state/ui';
 import { AdSlot } from '@/components/AdSlot';
+import { ChartList, ChartNote } from '@/components/ChartList';
 import { PlayReserveButtons, SongCard, songTitle, useSongActions } from '@/components/SongCard';
 
 function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
@@ -200,6 +201,9 @@ function AddByLink() {
   );
 }
 
+/** Chart songs shown at first, and added by each "more". */
+const CHART_STEP = 20;
+
 /** Start content: quick searches, the user's recent searches and popular songs (work order §3.1 "추천 영역"). */
 function HomeContent({ onSearch, shortcuts }: { onSearch: (query: string) => void; shortcuts?: ReactNode }) {
   const t = useT();
@@ -208,6 +212,7 @@ function HomeContent({ onSearch, shortcuts }: { onSearch: (query: string) => voi
   const home = useSearch((state) => state.home);
   const searches = useLibrary((state) => state.searches);
   const actions = useSongActions();
+  const [chartShown, setChartShown] = useState(CHART_STEP);
   const karaokeQuery = (video: Video) => [video.songTitle, video.artist].filter(Boolean).join(' ') || video.title;
 
   return (
@@ -260,7 +265,20 @@ function HomeContent({ onSearch, shortcuts }: { onSearch: (query: string) => voi
         </section>
       ) : null}
 
-      {searchOn && home.popular.length > 0 ? (
+      {searchOn && home.chart ? (
+        <section className="flex flex-col gap-2" data-testid="chart">
+          <SectionTitle>{t('chart.title')}</SectionTitle>
+          <ChartNote source={home.chart.source} />
+          <ChartList songs={home.chart.songs.slice(0, chartShown)} onFind={onSearch} />
+          {home.chart.songs.length > chartShown ? (
+            <Button data-testid="chart-more" onClick={() => setChartShown((shown) => shown + CHART_STEP)}>
+              {t('home.more')}
+            </Button>
+          ) : null}
+        </section>
+      ) : null}
+
+      {searchOn && !home.chart && home.popular.length > 0 ? (
         <section className="flex flex-col gap-2" data-testid="popular">
           <SectionTitle>{t('search.recommend.popular')}</SectionTitle>
           <p className="text-sm text-muted">{t('search.popularHint')}</p>

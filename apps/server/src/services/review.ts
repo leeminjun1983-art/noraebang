@@ -1,4 +1,4 @@
-import { catalogNumber, parseSongInfo, songKey, songVersion, versionRank, type RawVideo } from '@gk/search';
+import { catalogNumber, chartMatches, chartTitleKey, parseSongInfo, songKey, songVersion, versionRank, type ChartSong, type RawVideo } from '@gk/search';
 import { AppError, SONG_VERSIONS, type PlaybackStatus, type SongVersion } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { PlaybackService } from './playback';
@@ -62,6 +62,8 @@ export interface ReviewVideo {
   songKey: string;
   /** Catalogue number in the title ("KY.49492"), '' when there is none. */
   catalog: string;
+  /** The song's name without remarks, for the popularity chart ('' when the title is not known). */
+  titleKey: string;
 }
 
 export interface ReviewResult {
@@ -117,6 +119,8 @@ export interface ReviewQueueItem {
   addedAt: number;
   isNew: boolean;
   version: SongVersion;
+  /** Place of its song in the country's chart (null: not in it). */
+  chartRank: number | null;
 }
 
 export const REVIEW_ERRORS = {
@@ -169,6 +173,10 @@ export interface ReviewServiceDeps {
   search: Pick<SearchService, 'direct' | 'providerInfo'>;
   playback: Pick<PlaybackService, 'report' | 'adminView'>;
   config: () => Promise<{ dailyMax: number; gapSeconds: number }>;
+  /** D-177: the popularity chart of a country; its songs are reviewed first. */
+  chart?: (country: string) => readonly ChartSong[];
+  /** A singer's known spellings in other scripts. */
+  spellings?: (name: string) => readonly string[];
 }
 
 /** Lower case, without marks and punctuation — for matching a query against titles. */
@@ -210,6 +218,7 @@ export class ReviewService {
     this.channels.clear();
     this.videos.clear();
     this.numberedCache = null;
+    this.titleIndex = null;
     this.results.clear();
     for (const row of channels) {
       this.channels.set(String(row.channel_id), {
@@ -227,7 +236,7 @@ export class ReviewService {
       const title = String(row.title ?? '');
       const channelId = String(row.channel_id);
       // Rows written before versions were known are read from the title; without one, what was stored.
-      const told = title ? this.tell(title, channelId) : { version: SONG_VERSIONS.includes(row.version as SongVersion) ? (row.version as SongVersion) : 'standard', songKey: String(row.song_key ?? ''), catalog: String(row.catalog ?? '') };
+      const told = title ? this.tell(title, channelId) : { version: SONG_VERSIONS.includes(row.version as SongVersion) ? (row.version as SongVersion) : 'standard', songKey: String(row.song_key ?? ''), catalog: String(row.catalog ?? ''), titleKey: '' };
       this.videos.set(String(row.video_id), {
         ...told,
         videoId: String(row.video_id),
@@ -426,6 +435,7 @@ export class ReviewService {
       );
       for (const video of batch) this.videos.set(video.videoId, video);
       this.numberedCache = null;
+      this.titleIndex = null;
     }
   }
 
@@ -451,9 +461,9 @@ export class ReviewService {
   }
 
   /** Version, song and catalogue number as the title tells them. */
-  private tell(title: string, channelId: string): Pick<ReviewVideo, 'version' | 'songKey' | 'catalog'> {
+  private tell(title: string, channelId: string): Pick<ReviewVideo, 'version' | 'songKey' | 'catalog' | 'titleKey'> {
     const info = parseSongInfo(title, this.channels.get(channelId)?.title ?? '');
-    return { version: songVersion(title), songKey: songKey({ channelId, ...info }), catalog: catalogNumber(title) ?? '' };
+    return { version: songVersion(title), songKey: songKey({ channelId, ...info }), catalog: catalogNumber(title) ?? '', titleKey: chartTitleKey(info.songTitle) };
   }
 
   /**
@@ -794,15 +804,75 @@ export class ReviewService {
     };
   }
 
-  /** Unverified videos of the channels registered for a country — new uploads first. */
+  // ---- the popularity chart (D-177) ----------------------------------------------------------
+
+  private titleIndex: Map<string, ReviewVideo[]> | null = null;
+
+  private byTitle(): Map<string, ReviewVideo[]> {
+    if (this.titleIndex) return this.titleIndex;
+    const index = new Map<string, ReviewVideo[]>();
+    for (const video of this.videos.values()) {
+      if (!video.titleKey) continue;
+      const list = index.get(video.titleKey);
+      if (list) list.push(video);
+      else index.set(video.titleKey, [video]);
+    }
+    this.titleIndex = index;
+    return index;
+  }
+
+  /** Countries channels are registered for. */
+  async chartCountries(): Promise<string[]> {
+    await this.ready();
+    return [...new Set([...this.channels.values()].map((channel) => channel.country))];
+  }
+
+  /** The listed videos (every version) of chart songs, by rank; songs without one are left out. */
+  chartVideos(country: string, songs: readonly ChartSong[]): Map<number, Array<{ video: RawVideo; state: ReviewState }>> {
+    const found = new Map<number, Array<{ video: RawVideo; state: ReviewState }>>();
+    if (songs.length === 0) return found;
+    const where = country.toUpperCase();
+    const index = this.byTitle();
+    for (const song of songs) {
+      const candidates = (index.get(chartTitleKey(song.title)) ?? []).flatMap((video) => {
+        const channel = this.channels.get(video.channelId);
+        const state = channel?.country === where ? this.stateOf(video, where) : null;
+        return state ? [{ video, state, artist: parseSongInfo(video.title, channel!.title).artist }] : [];
+      });
+      const videos = chartMatches(song, candidates, this.deps.spellings);
+      if (videos.length > 0) found.set(song.rank, videos.map((entry) => ({ video: this.rawOf(entry.video), state: entry.state })));
+    }
+    return found;
+  }
+
+  private rawOf(video: ReviewVideo): RawVideo {
+    return {
+      videoId: video.videoId,
+      title: video.title,
+      channelId: video.channelId,
+      channelTitle: this.channels.get(video.channelId)?.title ?? '',
+      durationSec: video.durationSec,
+      embeddable: video.embeddable,
+      blockedIn: video.blockedIn.length > 0 ? video.blockedIn : null,
+      allowedIn: video.allowedIn,
+      viewCount: null,
+      live: video.live,
+    };
+  }
+
+  /** Unverified videos of the channels registered for a country — the songs of its chart first, then new uploads. */
   async queue(country: string, limit: number, offset = 0): Promise<{ country: string; total: number; videos: ReviewQueueItem[] }> {
     await this.ready();
     const where = country.toUpperCase();
     const now = this.deps.now();
     const open = [...this.videos.values()].filter((video) => this.channels.get(video.channelId)?.country === where && this.stateOf(video, where) === 'unverified');
-    // The ordinary backing track first — it is what most people sing — then the other versions;
+    const ranks = new Map<string, number>();
+    for (const [rank, videos] of this.chartVideos(where, this.deps.chart?.(where) ?? [])) for (const { video } of videos) if (!ranks.has(video.videoId)) ranks.set(video.videoId, rank);
+    const place = (video: ReviewVideo) => ranks.get(video.videoId) ?? Number.MAX_SAFE_INTEGER;
+    // What people sing now comes first (D-177): the chart's songs, each group in this order —
+    // the ordinary backing track first — it is what most people sing — then the other versions;
     // within each, new uploads first.
-    open.sort((a, b) => versionRank(a.version) - versionRank(b.version) || Number(a.initial) - Number(b.initial) || b.addedAt - a.addedAt || a.rank - b.rank);
+    open.sort((a, b) => Number(ranks.has(b.videoId)) - Number(ranks.has(a.videoId)) || versionRank(a.version) - versionRank(b.version) || place(a) - place(b) || Number(a.initial) - Number(b.initial) || b.addedAt - a.addedAt || a.rank - b.rank);
     return {
       country: where,
       total: open.length,
@@ -815,6 +885,7 @@ export class ReviewService {
         addedAt: video.addedAt,
         isNew: !video.initial && now - video.addedAt < DAY,
         version: video.version,
+        chartRank: ranks.get(video.videoId) ?? null,
       })),
     };
   }
@@ -862,18 +933,7 @@ export class ReviewService {
       if (video.goneAt !== null || !video.title || video.checkedAt < fresh || !this.isSong(video)) continue;
       const title = ` ${fold(video.title)} `;
       if (!words.every((word) => title.includes(wholeWords || SHORT_LATIN.test(word) ? ` ${word} ` : word))) continue;
-      found.push({
-        videoId: video.videoId,
-        title: video.title,
-        channelId: video.channelId,
-        channelTitle: this.channels.get(video.channelId)?.title ?? '',
-        durationSec: video.durationSec,
-        embeddable: video.embeddable,
-        blockedIn: video.blockedIn.length > 0 ? video.blockedIn : null,
-        allowedIn: video.allowedIn,
-        viewCount: null,
-        live: video.live,
-      });
+      found.push(this.rawOf(video));
       if (found.length >= limit) break;
     }
     return found;

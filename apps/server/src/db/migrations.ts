@@ -764,6 +764,25 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    // D-177: the popularity chart of a country (rank, song, singer), and the videos found for chart songs no registered channel lists.
+    id: '043_karaoke_charts',
+    sql: `
+      CREATE TABLE IF NOT EXISTS karaoke_charts (
+        country text PRIMARY KEY,
+        source text NOT NULL,
+        songs jsonb NOT NULL,
+        fetched_at timestamptz NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS karaoke_chart_finds (
+        country text NOT NULL,
+        song_key text NOT NULL,
+        video jsonb,
+        tried_at timestamptz NOT NULL,
+        PRIMARY KEY (country, song_key)
+      );
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

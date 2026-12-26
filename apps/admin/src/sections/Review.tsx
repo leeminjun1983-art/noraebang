@@ -74,7 +74,16 @@ export interface ReviewPayload {
 interface QueuePayload {
   country: string;
   total: number;
-  videos: Array<{ videoId: string; title: string; channelId: string; channelTitle: string; durationSec: number | null; addedAt: number; isNew: boolean; version: Version }>;
+  videos: Array<{ videoId: string; title: string; channelId: string; channelTitle: string; durationSec: number | null; addedAt: number; isNew: boolean; version: Version; chartRank?: number | null }>;
+  chart?: ChartPayload | null;
+}
+
+/** D-177: the popularity chart the queue follows, with how far the review of each song is. */
+interface ChartPayload {
+  source: string;
+  fetchedAt: number;
+  failed: boolean;
+  songs: Array<{ rank: number; title: string; artist: string; state: 'verified' | 'unverified' | 'refused' | 'missing' }>;
 }
 
 /** The flag of a country as two regional-indicator characters (shown as letters where a system has no flag pictures). */
@@ -390,6 +399,48 @@ const QUEUE_BATCH = 100;
 /** The most the server lists in one answer. */
 const QUEUE_PAGE = 200;
 
+const CHART_STATES: Record<ChartPayload['songs'][number]['state'], { tone: 'success' | 'primary' | 'danger' | 'neutral'; text: [string, string] }> = {
+  verified: { tone: 'success', text: ['검수 완료', 'Verified'] },
+  unverified: { tone: 'primary', text: ['미검수', 'Unverified'] },
+  refused: { tone: 'danger', text: ['거부', 'Refused'] },
+  missing: { tone: 'neutral', text: ['등록 채널에 없음', 'Not in the channels'] },
+};
+
+/** The popularity chart of the country and how much of it is reviewed. */
+function ChartProgress({ chart, lang }: { chart: ChartPayload; lang: AdminLang }) {
+  const tx = useTx();
+  const count = (state: ChartPayload['songs'][number]['state']) => chart.songs.filter((song) => song.state === state).length;
+  return (
+    <details className="rounded-skin-md border border-line bg-surface-alt" data-testid="review-chart" data-source={chart.source}>
+      <summary className="gk-focusable flex min-h-11 cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
+        <span className="font-semibold">{tx(`인기차트 ${chart.songs.length}곡 (${chart.source})`, `Popularity chart, ${chart.songs.length} songs (${chart.source})`)}</span>
+        <span data-testid="review-chart-counts">
+          {tx(
+            `검수 완료 ${count('verified')} · 미검수 ${count('unverified')} · 거부 ${count('refused')} · 등록 채널에 없음 ${count('missing')}`,
+            `${count('verified')} verified · ${count('unverified')} unverified · ${count('refused')} refused · ${count('missing')} not in the channels`,
+          )}
+        </span>
+        <span className="text-xs text-muted">
+          {tx(`${formatDateTime(chart.fetchedAt, lang)}에 읽음`, `Read ${formatDateTime(chart.fetchedAt, lang)}`)}
+          {chart.failed ? tx(' · 새로 읽지 못해 마지막 순위입니다', ' · could not be read again, this is the last one') : ''}
+        </span>
+        <span className="underline underline-offset-4">{tx('순위 보기', 'Show the ranking')}</span>
+      </summary>
+      <ol className={`flex flex-col divide-y divide-line border-t border-line px-3 ${LIST_BOX}`}>
+        {chart.songs.map((song) => (
+          <li key={song.rank} className="flex items-center justify-between gap-3 py-2 text-sm" data-testid="review-chart-song" data-state={song.state}>
+            <span className="min-w-0 break-words">
+              <span className="me-2 font-semibold tabular-nums">{song.rank}</span>
+              {song.title} <span className="text-muted">{song.artist}</span>
+            </span>
+            <Badge tone={CHART_STATES[song.state].tone} className="shrink-0">{tx(...CHART_STATES[song.state].text)}</Badge>
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
 /** The review queue: unverified videos of one country, played on this device, batch after batch. */
 function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: AdminLang; onRecorded: () => void }) {
   const tx = useTx();
@@ -677,8 +728,9 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
           </span>
         </div>
         <p className="text-xs text-muted">
-          {tx('순서: 가장 많이 부르는 일반 반주부터, 그다음 멜로디 제거·코러스·남자 키·여자 키. 같은 버전 안에서는 새 영상부터.', 'Order: the standard version first (what most people sing), then no melody, chorus, male key, female key; within each, new uploads first.')}
+          {tx('순서: 인기차트에 있는 곡을 순위대로 먼저, 그다음 나머지 곡. 각각 일반 반주부터, 그다음 멜로디 제거·코러스·남자 키·여자 키. 차트에 없는 곡은 새 영상부터.', 'Order: the songs of the popularity chart by rank, then all others. In both, the standard version first, then no melody, chorus, male key, female key; songs outside the chart: new uploads first.')}
         </p>
+        {queue?.chart ? <ChartProgress chart={queue.chart} lang={lang} /> : null}
         <p className="text-sm" data-testid="review-queue-pace" data-done={pace.doneToday} data-max={pace.dailyMax} data-session={sessionDone}>
           {tx(
             `오늘 검수 ${pace.doneToday} / 하루 최대 ${pace.dailyMax}곡 · 곡 사이 ${pace.gapSeconds}초 · 이번에 ${sessionDone}곡`,
@@ -786,6 +838,7 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
                     <Badge tone={video.version === 'standard' ? 'success' : 'neutral'} className="ms-2" data-testid="review-queue-version" data-version={video.version}>
                       {tx(...(VERSION_NAMES[video.version] ?? VERSION_NAMES.standard))}
                     </Badge>
+                    {video.chartRank ? <Badge tone="warning" className="ms-2" data-testid="review-queue-chart-rank">{tx(`차트 ${video.chartRank}위`, `Chart no. ${video.chartRank}`)}</Badge> : null}
                     {video.isNew ? <Badge tone="primary" className="ms-2">{tx('새 영상', 'New')}</Badge> : null}
                     <span className="block text-xs text-muted">{video.channelTitle}</span>
                   </span>

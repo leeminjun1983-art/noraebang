@@ -9,6 +9,7 @@ import { useAdminLang, useTx } from '@/lib/tx';
 const LABELS: Record<FeatureName, { ko: [string, string]; en: [string, string] }> = {
   search: { ko: ['노래 검색', '끄면 링크로 추가하기만 남습니다.'], en: ['Song search', 'When off, only "add by link" remains.'] },
   addByLink: { ko: ['YouTube 링크로 추가', '검색 제공자 없이도 동작합니다.'], en: ['Add by YouTube link', 'Works without the search provider.'] },
+  karaokeChart: { ko: ['노래방 인기차트 표시', '앱의 홈과 검색 첫 화면에 보입니다(지금은 한국, TJ 공개 순위). 꺼도 노래방영상검수는 차트 순서를 계속 따릅니다.'], en: ['Noraebang chart', 'Shown on the app\'s home and search start (Korea for now, TJ\'s published ranking). The review keeps following the chart when off.'] },
   rooms: { ko: ['TV 연결·QR 리모컨·다중 사용자 룸', ''], en: ['TV link, QR remote and rooms', ''] },
   lyrics: { ko: ['가사 패널', '끄더라도 재생과 예약은 그대로 동작합니다.'], en: ['Lyrics panel', 'Playback and reservations keep working when off.'] },
   pronunciation: { ko: ['국가별 발음 가사', ''], en: ['Pronunciation lyrics', ''] },

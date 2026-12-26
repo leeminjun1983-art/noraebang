@@ -30,6 +30,14 @@ export interface VideoLookup {
   reason: ExclusionReason | null;
 }
 
+/** D-177 — the country's noraebang chart on the start screen (`chart` of `GET /api/search/home`). */
+export interface KaraokeChartView {
+  /** Who publishes the chart ("TJ"). */
+  source: string;
+  /** `video`: what plays the song here; null when none is known yet (the song is then searched for). */
+  songs: Array<{ rank: number; title: string; artist: string; video: Video | null }>;
+}
+
 /** What the browser keeps of a search answer. */
 export interface SearchResultView {
   query: string;
@@ -92,6 +100,16 @@ export function parseVideoList(raw: unknown, max = 100): Video[] {
     if (videos.length >= max) break;
   }
   return videos;
+}
+
+/** Null when there is no chart (or nothing well-formed in it). */
+export function parseKaraokeChart(raw: unknown): KaraokeChartView | null {
+  if (!isRecord(raw) || !Array.isArray(raw.songs)) return null;
+  const songs = raw.songs.slice(0, 100).flatMap((item) => {
+    if (!isRecord(item) || !Number.isInteger(item.rank) || !text(item.title, 200)) return [];
+    return [{ rank: item.rank as number, title: text(item.title, 200), artist: text(item.artist, 200), video: parseVideo(item.video) }];
+  });
+  return songs.length > 0 ? { source: text(raw.source, 40), songs } : null;
 }
 
 export function parseSearchResult(raw: unknown): SearchResultView | null {

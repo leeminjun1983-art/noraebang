@@ -1,0 +1,147 @@
+import { createFixtureProvider, type FixtureVideo } from '@gk/search/server';
+import type { ChartSong, KaraokeChartView } from '@gk/search';
+import { afterEach, describe, expect, it } from 'vitest';
+import { fetchTjChart, parseTjChart } from '../../apps/server/src/providers/tj-chart';
+import { CHART_EVERY_MS } from '../../apps/server/src/services/karaoke-chart';
+import { createTestServer, type TestServer } from '../support/server';
+
+let server: TestServer | null = null;
+afterEach(async () => {
+  await server?.close();
+  server = null;
+});
+
+const CHANNEL = 'UCcharttest01';
+const HOUR = 3_600_000;
+const video = (videoId: string, title: string, extra: Partial<FixtureVideo> = {}): FixtureVideo => ({
+  videoId, title, channelId: CHANNEL, channelTitle: '시험 노래방', durationSec: 200, embeddable: true, blockedIn: null, allowedIn: null,
+  viewCount: 10, live: false, searchText: '', country: 'KR', variant: 'special', ...extra,
+});
+const CATALOG = (): FixtureVideo[] => [
+  video('chnewsong01', '새로 올린 노래 - 아무개 (KY.90001) / 시험 노래방'),
+  video('chfirst0mel', '[멜로디제거] 푸른 언덕 - 가온별 (KY.90002) / 시험 노래방'),
+  video('chsecond001', '느린 편지 - LUMO (KY.90003) / 시험 노래방'),
+  video('chfirst0001', '푸른 언덕 - 가온별 (KY.90002) / 시험 노래방'),
+  video('chother0001', '푸른 언덕 - 다른가수 (KY.90004) / 시험 노래방'),
+  // Of a channel that is not registered.
+  video('chelsewhere', '먼 바다 - 한솔비 (MR) 노래방', { channelId: 'UCelsewhere01', channelTitle: '다른 반주' }),
+];
+const SONGS: ChartSong[] = [
+  { rank: 1, title: '푸른 언덕(드라마OST)', artist: '가온별' },
+  { rank: 2, title: '느린 편지', artist: 'LUMO(루모)' },
+  { rank: 3, title: '먼 바다', artist: '한솔비' },
+  { rank: 4, title: '어디에도 없는 곡', artist: '아무도' },
+];
+
+async function start(read: () => Promise<ChartSong[]>, clock = { now: Date.parse('2026-12-26T10:00:00Z') }) {
+  const calls: string[] = [];
+  const provider = createFixtureProvider({ videos: CATALOG(), onUsage: (endpoint) => calls.push(endpoint) });
+  server = await createTestServer({ app: { searchProvider: provider, now: () => clock.now, chartSources: { KR: { id: 'TJ', fetch: read } } } });
+  const s = server;
+  const admin = async (request: Parameters<Awaited<ReturnType<TestServer['admin']>>>[0]) => (await s.admin())(request);
+  await admin({ method: 'POST', url: '/api/admin/review/channels', payload: { channel: CHANNEL, country: 'KR' } });
+  calls.length = 0;
+  const queue = async () => (await admin({ method: 'GET', url: '/api/admin/review/queue?country=KR' })).json() as { videos: Array<{ videoId: string; chartRank: number | null }>; chart: { failed: boolean; songs: Array<{ rank: number; state: string }> } | null };
+  const home = async (country = 'KR') => (await s.app.inject({ method: 'GET', url: `/api/search/home?country=${country}` })).json() as { chart: KaraokeChartView | null; popular: unknown[] };
+  return { s, admin, queue, home, calls, clock };
+}
+
+describe('noraebang chart in the review [F-M14-14]', () => {
+  it('offers the songs of the chart first, by rank, the ordinary version before the others', async () => {
+    const { s, queue, admin } = await start(async () => SONGS);
+    expect((await queue()).videos[0]!.videoId).toBe('chnewsong01');
+    await s.ctx.karaokeChart.run();
+    const { videos, chart } = await queue();
+    expect(videos.slice(0, 3).map((entry) => [entry.videoId, entry.chartRank])).toEqual([['chfirst0001', 1], ['chsecond001', 2], ['chfirst0mel', 1]]);
+    expect(videos.find((entry) => entry.videoId === 'chother0001')!.chartRank).toBeNull();
+    expect(chart!.songs.map((song) => song.state)).toEqual(['unverified', 'unverified', 'missing', 'missing']);
+
+    await admin({ method: 'POST', url: '/api/admin/review/results', payload: { country: 'KR', results: [{ videoId: 'chfirst0001', verdict: 'verified' }, { videoId: 'chsecond001', verdict: 'refused' }] } });
+    expect((await queue()).chart!.songs.map((song) => song.state)).toEqual(['verified', 'refused', 'missing', 'missing']);
+  });
+
+  it('a country without a noraebang chart follows the music chart of the country', async () => {
+    const { s, admin } = await start(async () => SONGS);
+    await admin({ method: 'POST', url: '/api/admin/review/channels', payload: { channel: 'UCelsewhere01', country: 'JP' } });
+    await s.ctx.karaokeChart.run();
+    const queue = (await admin({ method: 'GET', url: '/api/admin/review/queue?country=JP' })).json() as { chart: { source: string } | null };
+    expect(queue.chart).toMatchObject({ source: 'YouTube' });
+  });
+});
+
+describe('noraebang chart in the app [F-M02-21]', () => {
+  it('lists the chart with the videos that play here; missing songs are looked for once, not over and over', async () => {
+    const { s, home, calls, clock } = await start(async () => SONGS);
+    expect((await home()).chart).toBeNull();
+    clock.now += 61_000;
+    await s.ctx.karaokeChart.run();
+    const { chart } = await home();
+    expect(chart!.source).toBe('TJ');
+    expect(chart!.songs.map((song) => [song.rank, song.title, song.video?.videoId ?? null])).toEqual([
+      [1, '푸른 언덕(드라마OST)', 'chfirst0001'], [2, '느린 편지', 'chsecond001'], [3, '먼 바다', 'chelsewhere'], [4, '어디에도 없는 곡', null],
+    ]);
+    expect(calls.filter((endpoint) => endpoint === 'search.list')).toHaveLength(2);
+    clock.now += 2 * HOUR;
+    await s.ctx.karaokeChart.run();
+    expect(calls.filter((endpoint) => endpoint === 'search.list')).toHaveLength(2);
+    // Other countries keep their popular music.
+    expect((await home('US')).chart).toBeNull();
+  });
+
+  it('a video that is refused here is not offered; the next version is', async () => {
+    const { s, home, admin, clock } = await start(async () => SONGS);
+    await s.ctx.karaokeChart.run();
+    await admin({ method: 'POST', url: '/api/admin/review/results', payload: { country: 'KR', results: [{ videoId: 'chfirst0001', verdict: 'refused' }] } });
+    clock.now += 61_000;
+    expect((await home()).chart!.songs[0]!.video?.videoId).toBe('chfirst0mel');
+  });
+
+  it('is read again every hour; a failed reading keeps the last chart, also after a restart; the operator can hide it', async () => {
+    let reads = 0;
+    let broken = false;
+    const { s, home, queue, admin, clock } = await start(async () => {
+      reads += 1;
+      if (broken) throw new Error('down');
+      return SONGS;
+    });
+    await s.ctx.karaokeChart.run();
+    await s.ctx.karaokeChart.run();
+    expect(reads).toBe(1);
+    clock.now += CHART_EVERY_MS;
+    broken = true;
+    await s.ctx.karaokeChart.run();
+    expect(reads).toBe(2);
+    expect((await home()).chart!.songs).toHaveLength(4);
+    expect((await queue()).chart!.failed).toBe(true);
+    await s.ctx.karaokeChart.load();
+    expect(s.ctx.karaokeChart.songs('KR')).toEqual(SONGS);
+
+    await admin({ method: 'PUT', url: '/api/admin/settings/features', payload: { value: { karaokeChart: false } } });
+    expect((await home()).chart).toBeNull();
+    expect((await queue()).chart).not.toBeNull();
+  });
+});
+
+describe("reading TJ's published chart [F-M02-21]", () => {
+  const items = Array.from({ length: 12 }, (_, index) => ({ rank: String(12 - index), pro: index, indexTitle: `\u200b노래 ${12 - index}\u200b`, indexSong: '가수\u200b' }));
+
+  it('reads rank, song and singer, in order and without the invisible characters', () => {
+    const songs = parseTjChart({ resultCode: '99', resultData: { items } });
+    expect(songs).toHaveLength(12);
+    expect(songs[0]).toEqual({ rank: 1, title: '노래 1', artist: '가수' });
+  });
+
+  it('refuses anything that is not a chart', () => {
+    for (const body of [null, {}, { resultCode: '98' }, { resultCode: '99', resultData: { items: items.slice(0, 3) } }]) expect(() => parseTjChart(body)).toThrow();
+  });
+
+  it('asks for yesterday and today of Korea', async () => {
+    let sent = '';
+    // 01:00 on 27 December in Seoul.
+    await fetchTjChart(Date.parse('2026-12-26T16:00:00Z'), (async (_url: string, init: RequestInit) => {
+      sent = String(init.body);
+      return new Response(JSON.stringify({ resultCode: '99', resultData: { items } }));
+    }) as unknown as typeof fetch);
+    expect(sent).toContain('searchStartDate=2026-12-26&searchEndDate=2026-12-27');
+  });
+});

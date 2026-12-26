@@ -7,6 +7,8 @@ export const DEFAULT_FEATURES = {
   search: true,
   /** Add a song by pasting a YouTube link (works without the search provider). */
   addByLink: true,
+  /** The country's noraebang chart on the start screen (D-177); the review follows it either way. */
+  karaokeChart: true,
   /** M07/M08 TV link, QR remote and multi-user rooms. */
   rooms: true,
   /** M05 lyrics panel. */

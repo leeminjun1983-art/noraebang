@@ -449,6 +449,19 @@ export class SearchService {
     return { country, quickSearches: [...quickSearchProfile(country, locale, profiles).quickSearches], popular, search: { state: this.state(rules), sample: this.deps.provider.id === 'fixture' } };
   }
 
+  /** Known videos as the app lists them, without those that cannot (or probably cannot) be played here. */
+  async present(videos: readonly RawVideo[], country: string | null): Promise<Video[]> {
+    if (videos.length === 0) return [];
+    const { rules, profiles } = await this.config();
+    const profile = profileFor(country, profiles);
+    const list = videos
+      .filter((video) => exclusionReason(video, { country, rules: hardRulesOnly(rules) }) === null)
+      .map((video) => toVideo(video, profile, rules, this.playbackOf(video, country, rules)))
+      .filter((video) => video.playback !== 'blocked' && video.playback !== 'suspect');
+    this.noteChannels(list);
+    return list;
+  }
+
   private noteChannels(videos: readonly Pick<Video, 'videoId' | 'channelId'>[]): void {
     for (const video of videos) {
       if (!video.channelId) continue;
