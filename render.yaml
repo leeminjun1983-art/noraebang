@@ -27,6 +27,9 @@ services:
       # Asked for once, when the Blueprint is created. At least 12 characters.
       - key: ADMIN_PASSWORD
         sync: false
+      # Opens the read-only scan report (D-182). Made by Render.
+      - key: REPORT_KEY
+        generateValue: true
       # YouTube Data API v3 key. Without it search shows "not set up"; songs can still be added by link.
       - key: YOUTUBE_API_KEY
         sync: false

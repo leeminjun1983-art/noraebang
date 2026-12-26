@@ -2244,3 +2244,44 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     expect(other.candidates).toEqual([expect.objectContaining({ videoId: 'fxdancecov1', offsetSec: 2, synced: false })]);
   });
 });
+
+describe('Scan report read from outside (D-182) [M12]', () => {
+  const KEY = 'report-key-for-tests-0123456789';
+  const read = (s: TestServer, url: string, key?: string) => s.app.inject({ method: 'GET', url, headers: key === undefined ? {} : { authorization: `Bearer ${key}` } });
+  const open = async (REPORT_KEY?: string) => {
+    const server = await createTestServer({ env: { REPORT_KEY } });
+    servers.push(server);
+    return server;
+  };
+
+  it('its own key opens what the scans found, and nothing else [F-M12-72]', async () => {
+    const s = await open(KEY);
+    const recorder = new DanceRecorder();
+    for (let i = 0; i <= 8 * LEARNED_FPS; i += 1) recorder.add(i / LEARNED_FPS, [landmarksFromRig(solvePose({ ...STANCE, armRaiseL: 60 + 40 * Math.sin(i / 8) }), { aspect: 16 / 9, scale: 0.4 })], 16 / 9);
+    const admin = await s.admin();
+    expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/${OTHER_VIDEO}`, payload: { document: encodeLearned(recorder.finish(OTHER_VIDEO)!), title: 'Song (Dance Practice)' } })).statusCode).toBe(200);
+    await admin({ method: 'PUT', url: '/api/admin/dance/learn-attempts/danceAAAA01', payload: { songVideoId: 'songAAAAA01', title: 'Dance A', status: 'review', reason: 'low_coverage', coverage: 0.42 } });
+
+    const report = await read(s, '/api/report/dance', KEY);
+    expect(report.statusCode).toBe(200);
+    expect(report.headers['cache-control']).toBe('no-store');
+    expect(report.json()).toMatchObject({ learned: [{ danceVideoId: OTHER_VIDEO }], attempts: [{ danceVideoId: 'danceAAAA01', reason: 'low_coverage' }], songs: [], problems: { open: [] } });
+    const one = await read(s, `/api/report/dance/${OTHER_VIDEO}`, KEY);
+    expect(one.statusCode).toBe(200);
+    expect(decodeLearned((one.json() as { document: unknown }).document)?.frames.length).toBeGreaterThan(0);
+    expect(Array.isArray((one.json() as { review: { stretches: unknown[] } }).review.stretches)).toBe(true);
+    expect((await read(s, '/api/report/dance/nothingHere', KEY)).statusCode).toBe(404);
+
+    for (const wrong of [undefined, '', 'x', `${KEY}x`]) for (const url of ['/api/report/dance', `/api/report/dance/${OTHER_VIDEO}`]) expect((await read(s, url, wrong)).statusCode).toBe(401);
+    // It is no way into the dashboard, and changes nothing.
+    expect((await read(s, '/api/admin/dance/learned', KEY)).statusCode).toBe(401);
+    expect((await s.app.inject({ method: 'DELETE', url: `/api/report/dance/${OTHER_VIDEO}`, headers: { authorization: `Bearer ${KEY}` } })).statusCode).toBe(404);
+  });
+
+  it('without a key, or with one too short, there is no report [F-M12-72]', async () => {
+    for (const key of [undefined, 'short']) {
+      const s = await open(key);
+      expect((await read(s, '/api/report/dance', key ?? '')).statusCode).toBe(404);
+    }
+  });
+});
