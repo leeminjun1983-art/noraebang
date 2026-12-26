@@ -111,6 +111,25 @@ export class CutDetector {
   }
 }
 
+/** After the player moved on the page, the shared tab may show it at its old place for this long. */
+export const MOVED_SETTLE_MS = 500;
+
+/**
+ * D-178: whether the player just moved on the page (the operator scrolled, the window changed). The
+ * shared picture comes a moment late, so what is cut out of it is off the player: no camera cut.
+ */
+export class BoxWatch {
+  private last: { left: number; top: number; width: number; height: number } | null = null;
+  private until = 0;
+
+  moved(box: { left: number; top: number; width: number; height: number }, nowMs: number): boolean {
+    const last = this.last;
+    this.last = { left: box.left, top: box.top, width: box.width, height: box.height };
+    if (!last || Math.max(Math.abs(last.left - box.left), Math.abs(last.top - box.top), Math.abs(last.width - box.width), Math.abs(last.height - box.height)) > 1) this.until = nowMs + MOVED_SETTLE_MS;
+    return nowMs < this.until;
+  }
+}
+
 export interface OneEuroOptions {
   /** Hz: the cut-off frequency of a value at rest (lower: smoother, more lag). */
   minCutoff: number;

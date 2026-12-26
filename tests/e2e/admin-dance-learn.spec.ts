@@ -14,8 +14,11 @@ import { presetFakeYouTube } from '../support/fake-youtube';
 /** One person dancing, in the built-in sample catalogue. */
 const COVER = 'fxdancecov1';
 
-/** `cutEveryMs`: the shared picture cuts between two very different shots this often (D-109). */
-async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs = 0): Promise<void> {
+/**
+ * `cutEveryMs`: the shared picture cuts between two very different shots this often (D-109).
+ * `blackMs`: it is black, with nobody in it, this long from the first picture read (D-178).
+ */
+async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs = 0, blackMs = 0): Promise<void> {
   const shift = (points: ReturnType<typeof landmarksFromRig>, dx: number) => points.map((p) => ({ ...p, x: p.x + dx }));
   // The dancers here are small and their ears are not seen, so the shoulders give the size of the face (faceBox).
   const seen = (points: ReturnType<typeof landmarksFromRig>) => points.map((p, i) => (i === LM.earL || i === LM.earR ? { ...p, visibility: 0 } : p));
@@ -26,7 +29,9 @@ async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs
     return seen(landmarksFromRig(solvePose({ ...STANCE, armRaiseL: raise, armRaiseR: raise }), { aspect: 16 / 9, scale: 0.4 }));
   });
   await page.addInitScript(
-    ({ cycle, left, right, detectMs, nobody, cutEveryMs }) => {
+    ({ cycle, left, right, detectMs, nobody, cutEveryMs, blackMs }) => {
+      let firstRead = 0;
+      const black = () => blackMs > 0 && (firstRead === 0 || performance.now() - firstRead < blackMs);
       const w = window as unknown as Record<string, unknown>;
       w.__gkLearnStats = { shares: 0, detections: 0 };
       const stats = w.__gkLearnStats as { shares: number; detections: number };
@@ -39,7 +44,7 @@ async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs
         setInterval(() => {
           // A picture that changes slowly, as a dance practice room does (D-109: a fast change is a camera cut) ...
           const shot = cutEveryMs > 0 ? Math.floor(Date.now() / cutEveryMs) % 2 : 0;
-          context.fillStyle = shot ? 'hsl(200 80% 70%)' : `hsl(${Math.floor(Date.now() / 1000) % 360} 40% 30%)`;
+          context.fillStyle = black() ? '#000' : shot ? 'hsl(200 80% 70%)' : `hsl(${Math.floor(Date.now() / 1000) % 360} 40% 30%)`;
           context.fillRect(0, 0, canvas.width, canvas.height);
           // ... or another shot every so often.
           if (shot) {
@@ -61,13 +66,15 @@ async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs
       };
       w.__gkLearnEngine = async () => ({
         // Three dancers; the one in the centre raises and lowers the arms smoothly.
-        detect: () => {
+        detect: (source: HTMLCanvasElement) => {
           stats.detections += 1;
+          firstRead ||= performance.now();
           const until = performance.now() + detectMs;
           while (performance.now() < until) {
             // a slow computer
           }
-          if (nobody) return [];
+          // Told from the picture itself, which comes a moment after it was drawn.
+          if (nobody || (blackMs > 0 && source.getContext('2d')!.getImageData(source.width >> 1, source.height >> 1, 1, 1).data.slice(0, 3).every((value) => value < 8))) return [];
           const centre = armsNow();
           // D-107: the cover shows one person dancing.
           type FakePlayer = { videoId: string; state: number; destroyed?: boolean };
@@ -109,7 +116,7 @@ async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs
         close: () => undefined,
       });
     },
-    { cycle, left: shift(stance, -0.3), right: shift(stance, 0.3), detectMs, nobody, cutEveryMs },
+    { cycle, left: shift(stance, -0.3), right: shift(stance, 0.3), detectMs, nobody, cutEveryMs, blackMs },
   );
 }
 
@@ -160,6 +167,10 @@ test.describe('Choreography learned from a dance video [M12]', () => {
       await expect(motion.getByTestId('motion-progress')).toContainText('1 in view', { timeout: 20_000 });
       await expect(motion.getByTestId('motion-tool-player')).toBeInViewport({ ratio: 1 });
       await expect(motion.getByTestId('motion-live-checks')).toHaveAttribute('data-pictures', /^[1-9]/);
+      // D-178: the first minute is too short to say "cuts too often"; the figure is shown instead.
+      const liveCuts = motion.getByTestId('motion-live-checks').locator('[data-check="cuts"]');
+      await expect(liveCuts).toHaveAttribute('data-level', 'early');
+      await expect(liveCuts).toContainText('0 so far');
       // D-114: it fills the window while it scans.
       await expect(motion).toHaveAttribute('data-wide', 'true');
       await expect.poll(async () => (await admin.get<{ running: Array<{ step: string }> }>('/running')).running.map((one) => one.step)).toEqual(['scan']);
@@ -319,6 +330,30 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(motion.getByTestId('motion-next')).toHaveAttribute('data-next', 'rescan');
     await motion.getByTestId('motion-scan').click();
     await expect(motion.getByTestId('motion-message')).toContainText('Nobody dancing was found', { timeout: 30_000 });
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('the picture coming on before the dancer is seen is not a camera cut, and the first minute says so far, not "poor" (D-178) [F-M12-45]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    test.setTimeout(90_000);
+    await presetFakeYouTube(page, { defaultDuration: 60, durations: { [COVER]: 12 } });
+    await installFakes(page, 0, false, 0, 2000);
+    await admin.post('/dance/inbox', { text: `https://youtu.be/${COVER}` });
+    const motion = await openMotion(page, adminSession);
+    await motion.getByTestId('learn-auto-start').click();
+    const live = motion.getByTestId('motion-live-checks');
+    const cuts = live.locator('[data-check="cuts"]');
+    // The black start was read (nobody in some pictures), then the dancer.
+    await expect(live.locator('[data-check="angle"]')).toContainText('front 100%', { timeout: 20_000 });
+    await expect(cuts).toHaveAttribute('data-level', 'early');
+    await expect(cuts).toContainText('0 so far');
+    await expect(cuts).toContainText('Checking');
+    await page.screenshot({ path: 'test-results/d178-live.png' });
+    await expect(motion.getByTestId('learn-auto-status')).toHaveAttribute('data-running', 'false', { timeout: 60_000 });
+    // The finished scan's sheet, judged: no cut in it.
+    await motion.getByTestId('motion-details').locator('summary').click();
+    await expect(motion.getByTestId('motion-checks').locator('[data-check="cuts"]')).toHaveAttribute('data-level', 'ok');
+    await lookAt(page, 'checks');
     expect(pageErrors).toEqual([]);
   });
 

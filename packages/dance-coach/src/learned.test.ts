@@ -4,7 +4,7 @@ import { LM, landmarksFromRig, type Landmark } from './scoring';
 import { CentreTracker, DanceRecorder, agreeingDancers, LEARNED_FPS, cleanLearned, decodeLearned, dancersOf, encodeLearned, feetSeen, fitPose, heelOf, jitterOf, learnedCoverage, learnedPose, learnedQualityOk, levelHead, learnedOutdated, LEARNED_READER, type LearnedDance } from './learned';
 import { getMove } from './moves';
 import { combineReadings, mergeLearned } from './compare';
-import { CUT_SHARE, CUT_THRESHOLD, CutDetector, contentChange, hsvOf, oneEuroBoth } from './scene';
+import { BoxWatch, CUT_SHARE, CUT_THRESHOLD, CutDetector, contentChange, hsvOf, oneEuroBoth } from './scene';
 import { trackPose, buildTrack } from './motion';
 
 const ASPECT = 16 / 9;
@@ -456,6 +456,13 @@ describe('learning across camera cuts, smoothed (D-109) [F-M12-21]', () => {
     expect(Math.abs(unmarked.frames[45]!.turn)).toBeGreaterThan(25);
   });
 
+  it('the picture changing before the dancer was seen (a black screen, a title) is not counted as a cut (D-178)', () => {
+    const recorder = new DanceRecorder();
+    recorder.add(0, [], ASPECT);
+    for (let i = 0; i < 60; i += 1) recorder.add((i + 1) / LEARNED_FPS, [pointsOf({ ...STANCE, armRaiseL: 60 }, 0)], ASPECT, i === 0 || i === 40);
+    expect(recorder.finish('abcdefghijk')!.quality).toMatchObject({ cutsPerMin: 6 });
+  });
+
   it('a video cutting between angles too often is not kept automatically; the figure is stored and read back', () => {
     expect(learnedQualityOk({ jitter: 6, switchesPerMin: 1, unclear: 0.1, cutsPerMin: 2 })).toBe(true);
     expect(learnedQualityOk({ jitter: 6, switchesPerMin: 1, unclear: 0.1, cutsPerMin: 8 })).toBe(false);
@@ -522,6 +529,17 @@ describe('camera cuts in the picture (D-109) [F-M12-21]', () => {
     const later = new CutDetector(64);
     [room(20), otherShot, otherShot, otherShot, otherShot, otherShot, otherShot, room(20)].forEach((rgba, i) => later.feed(rgba, i * 0.1));
     expect(later.cuts).toBe(2);
+  });
+
+  it('the player moved on the page: the pictures of the next half second are not compared (D-178)', () => {
+    const place = new BoxWatch();
+    const box = { left: 10, top: 20, width: 640, height: 360 };
+    expect(place.moved(box, 0)).toBe(true);
+    expect(place.moved(box, 600)).toBe(false);
+    expect(place.moved({ ...box, top: 21 }, 700)).toBe(false);
+    expect(place.moved({ ...box, top: -80 }, 800)).toBe(true);
+    expect(place.moved({ ...box, top: -80 }, 1200)).toBe(true);
+    expect(place.moved({ ...box, top: -80 }, 1400)).toBe(false);
   });
 
   it('a hue that goes round (179 → 0) is no cut, and a grey room changing its tint hardly changes', () => {

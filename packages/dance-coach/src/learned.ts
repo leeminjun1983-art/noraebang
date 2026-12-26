@@ -734,7 +734,8 @@ export class DanceRecorder {
     if (person !== undefined) this.picked = true;
     if (!(videoSec >= 0) || videoSec > LEARNED_LIMITS.maxSeconds) return null;
     if (cut) {
-      this.cuts += 1;
+      // D-178: before the dancer was seen it is the video starting (a black screen, a title), not another camera.
+      if (this.last !== null) this.cuts += 1;
       this.shot += 1;
       this.tracker.cut();
       this.depth = null;

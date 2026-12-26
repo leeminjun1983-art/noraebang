@@ -30,7 +30,7 @@ export function ScanSide({ figure, progress, seconds, session, children }: { fig
       ) : null}
       {progress?.checks ? (
         <div className="[contain:inline-size]">
-          <ChecksTable checks={progress.checks} live testId="motion-live-checks" />
+          <ChecksTable checks={progress.checks} live reading testId="motion-live-checks" />
         </div>
       ) : null}
     </div>
