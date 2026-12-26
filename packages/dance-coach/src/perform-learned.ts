@@ -13,7 +13,7 @@ import { DOFS, clampDof, solvePose, type Dof, type Pose } from './rig';
 
 /** Seconds on each side of a frame that its curve is fitted to: arms and head keep more detail than what carries the body. */
 const REACH_SEC = { limbs: 0.13, body: 0.2 } as const;
-const BODY_DOFS: ReadonlySet<Dof> = new Set<Dof>(['rootX', 'rootY', 'rootZ', 'turn', 'hipSway', 'lean', 'bend', 'twist', 'legLiftL', 'legSpreadL', 'kneeL', 'footTurnL', 'footPointL', 'legLiftR', 'legSpreadR', 'kneeR', 'footTurnR', 'footPointR']);
+const BODY_DOFS: ReadonlySet<Dof> = new Set<Dof>(['rootX', 'rootZ', 'turn', 'hipSway', 'lean', 'bend', 'twist', 'legLiftL', 'legSpreadL', 'kneeL', 'footTurnL', 'footPointL', 'legLiftR', 'legSpreadR', 'kneeR', 'footTurnR', 'footPointR']);
 
 /** Weights of the quadratic (Savitzky–Golay) fit over 2 · half + 1 values. */
 function fitWeights(half: number): number[] {
@@ -35,6 +35,8 @@ export function fitCurve(values: readonly number[], half: number): number[] {
 const RETURN_SEC = 1.5;
 /** A foot this much higher than the other one (body heights) carries nothing. */
 const LIFTED = 0.03;
+/** D-173: the whole body higher than this above the floor (body heights) is in a jump. */
+const AIR = 0.005;
 /** At most this far from where the video showed the dancer (body heights). */
 const MAX_SHIFT = 0.15;
 
@@ -50,6 +52,13 @@ function plantFeet(poses: readonly Pose[], fps: number): Pose[] {
       if (n > 0) {
         const a = rigs[order[n - 1]!]!;
         const b = rigs[i]!;
+        // D-173: in the air no foot carries the body: it flies on, and only the correction is given back.
+        if (poses[order[n - 1]!]!.rootY > AIR && poses[i]!.rootY > AIR) {
+          x *= keep;
+          z *= keep;
+          out[i] = [x, z];
+          return;
+        }
         const gap = (a.ankleL[1] + b.ankleL[1] - a.ankleR[1] - b.ankleR[1]) / 2;
         // 1: the left foot carries the body, 0: the right one, in between: both.
         const left = Math.min(1, Math.max(0, 0.5 - gap / (2 * LIFTED)));

@@ -2,6 +2,7 @@ import { DEFAULT_PROPORTIONS, DOF_LIMITS, DOFS, FACE, STANCE, clampDof, facePoin
 import { LM, type Landmark } from './scoring';
 import type { Vec3 } from './math';
 import { oneEuroBoth } from './scene';
+import { bodyLevel, findJumps, jumpHeight, type BodyLevel } from './jumps';
 import { readScanChecks, type ScanChecks } from './checks';
 import { detailShare, partsSeen, readDetailTrack, smoothDetail, FACE_VALUES, HAND_VALUES, PART_NAMES } from './detail';
 
@@ -520,6 +521,8 @@ export interface LearnedQuality {
   reader?: number | undefined;
   /** D-160: 1 when the operator pressed whom to follow (absent: the centre was followed). */
   picked?: number | undefined;
+  /** D-173: jumps read (absent before D-173: the coach stayed on the floor). */
+  jumps?: number | undefined;
   /** D-135: the check sheet of the video (people, body, size, light, angle, clothes, picture, cuts; absent before D-135). */
   checks?: ScanChecks | undefined;
 }
@@ -704,6 +707,15 @@ export class DanceRecorder {
   private rootBase = 0;
   /** D-160: the operator picked whom to follow. */
   private picked = false;
+  /** D-173: where the dancer's feet and hips were, on the same grid, to find the jumps; the shot counts on at a cut or a change of dancer. */
+  private readonly levels = new Map<number, BodyLevel>();
+  private shot = 0;
+  private camera = 0;
+
+  /** D-173: how far the background has moved down so far (CameraTilt), before the frame is added. */
+  noteCamera(moved: number): void {
+    this.camera = moved;
+  }
 
   /**
    * One analysed frame: every person found in it, at a time of the video. `cut`: the camera cut
@@ -716,6 +728,7 @@ export class DanceRecorder {
     if (!(videoSec >= 0) || videoSec > LEARNED_LIMITS.maxSeconds) return null;
     if (cut) {
       this.cuts += 1;
+      this.shot += 1;
       this.tracker.cut();
       this.depth = null;
       this.lastSec = null;
@@ -744,7 +757,10 @@ export class DanceRecorder {
       this.depth = null;
       this.lastSec = null;
       this.disputedUntil.clear();
+      this.shot += 1;
     }
+    const level = bodyLevel(dancer.landmarks, aspect, this.camera, this.shot);
+    if (level) this.levels.set(Math.round(videoSec * LEARNED_FPS), level);
     this.holdDisputes(dancer.landmarks, videoSec);
     // D-106: several dancers doing the same move as the followed one: their shared reading is
     // surer than one person's (an arm hidden or misread in one of them is outvoted).
@@ -786,6 +802,7 @@ export class DanceRecorder {
 
   /** D-160: the operator pressed a person: nothing of their pose is held against what was read before. */
   restart(): void {
+    this.shot += 1;
     this.depth = null;
     this.lastSec = null;
     this.rejectedSince = null;
@@ -795,7 +812,7 @@ export class DanceRecorder {
   /** D-160: another person was followed by mistake from this video time on: those frames go. */
   dropFrom(videoSec: number): void {
     const from = Math.round(videoSec * LEARNED_FPS);
-    for (const map of [this.frames, this.seenParts, this.hands.L, this.hands.R, this.faces]) {
+    for (const map of [this.frames, this.seenParts, this.hands.L, this.hands.R, this.faces, this.levels]) {
       for (const slot of [...map.keys()]) {
         if (slot < from) continue;
         map.delete(slot);
@@ -906,7 +923,11 @@ export class DanceRecorder {
     if (this.secondChecked > 0) quality.second = Math.round((this.secondAgreed / this.secondChecked) * 1000) / 1000;
     const raw: LearnedDance = { version: 1, fps: LEARNED_FPS, startSec: first / LEARNED_FPS, frames: fillGaps(repaired.frames, LEARNED_FPS), sourceVideoId, quality };
     const clean = smoothLearned(cleanLearned(raw));
-    const out = clean.frames.map((pose) => (pose ? roundPose(pose) : null));
+    // D-173: put in after the smoothing, which would flatten a jump of half a second.
+    const levels = Array.from({ length: lastKey - first + 1 }, (_, i) => this.levels.get(first + i) ?? null);
+    const jumps = findJumps(levels, LEARNED_FPS, rigTorsoLength());
+    quality.jumps = jumps.length;
+    const out = clean.frames.map((pose, i) => (pose ? roundPose({ ...pose, rootY: clampDof('rootY', jumpHeight(jumps, i)) }) : null));
     // D-123: the details on the same grid, made steadier (the hands and the face are read every other
     // frame, so a gap of a few frames is filled), and kept only where the body is.
     const track = (map: Map<number, number[]>, gapSec: number) => {
@@ -1192,6 +1213,7 @@ export function readLearnedQuality(raw: unknown): LearnedQuality | undefined {
   const checks = readScanChecks(q.checks);
   const reader = number(q.reader, 1000);
   const picked = number(q.picked, 1);
+  const jumps = number(q.jumps, 100_000);
   return {
     jitter,
     switchesPerMin,
@@ -1206,6 +1228,7 @@ export function readLearnedQuality(raw: unknown): LearnedQuality | undefined {
     ...(checks ? { checks } : {}),
     ...(reader === null ? {} : { reader }),
     ...(picked ? { picked } : {}),
+    ...(jumps === null ? {} : { jumps }),
   };
 }
 

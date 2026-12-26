@@ -188,6 +188,8 @@ test.describe('Choreography learned from a dance video [M12]', () => {
       await expect(details.getByTestId('quality-part')).toHaveCount(4);
       expect(Number(await details.getByTestId('quality-panel').getAttribute('data-score'))).toBeGreaterThanOrEqual(90);
       await expect(details.getByTestId('quality-detail-row')).toHaveCount(2);
+      // D-173: the dancer here only moves the arms.
+      await expect(details.getByTestId('quality-jumps')).toHaveAttribute('data-jumps', '0');
       await expect(details.getByTestId('checks-row')).toHaveCount(8);
       await expect(details.getByTestId('motion-youtube')).toHaveAttribute('href', `https://www.youtube.com/watch?v=${COVER}`);
       await expect(details.getByTestId('learn-item-listing')).toBeVisible();
