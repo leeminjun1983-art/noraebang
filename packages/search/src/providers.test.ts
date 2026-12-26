@@ -162,6 +162,16 @@ describe('M02 YouTube provider: requests', () => {
     expect(none.calls).toHaveLength(1);
   });
 
+  it('reads only the names of a channel\'s videos, page by page, and tells where to read on', async () => {
+    const page = (id: string, next?: string) => ({ body: { ...(next ? { nextPageToken: next } : {}), items: [{ snippet: { title: `Song ${id}`, resourceId: { videoId: id } } }] } });
+    const channel = { body: { items: [{ contentDetails: { relatedPlaylists: { uploads: 'UUchannel' } } }] } };
+    const { fetchImpl, calls } = fakeFetch([channel, page('aaaaaaaaaaa', 'P2'), page('bbbbbbbbbbb', 'P3'), channel, page('ccccccccccc')]);
+    const provider = createYouTubeProvider({ apiKey: KEY, fetch: fetchImpl });
+    expect(await provider.channelTitles('UCchannel', 2)).toEqual({ titles: [{ videoId: 'aaaaaaaaaaa', title: 'Song aaaaaaaaaaa' }, { videoId: 'bbbbbbbbbbb', title: 'Song bbbbbbbbbbb' }], next: 'P3', units: 3 });
+    expect(await provider.channelTitles('UCchannel', 2, 'P3')).toEqual({ titles: [{ videoId: 'ccccccccccc', title: 'Song ccccccccccc' }], next: '', units: 2 });
+    expect(calls[4]!.url.searchParams.get('pageToken')).toBe('P3');
+  });
+
   it('sends the API key in a header and never in the URL [F-M18-03]', async () => {
     const { fetchImpl, calls } = fakeFetch([{ body: searchBody('aaaaaaaaaaa') }, { body: { items: [videoItem('aaaaaaaaaaa')] } }, { body: { items: [] } }, { body: { items: [] } }]);
     const provider = createYouTubeProvider({ apiKey: `  ${KEY}  `, fetch: fetchImpl });

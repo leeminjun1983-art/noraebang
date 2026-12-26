@@ -9,7 +9,7 @@ import { notFound, parseInput } from '../http/helpers';
 const digest = (value: string) => createHash('sha256').update(value).digest();
 
 /**
- * D-180 — what the scans found, for a check from outside without the operator's password. Only
+ * D-181 — what the scans found, for a check from outside without the operator's password. Only
  * reads: a key of its own (REPORT_KEY) opens these two routes and nothing else. Without the key
  * set they do not exist.
  */

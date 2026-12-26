@@ -214,7 +214,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     danceVideo,
     danceFinds,
     danceProblems: new DanceProblemsService(db),
-    danceRepair: new DanceRepairService({ db, search, finds: danceFinds, inbox: danceInbox, errorLog, enabled: async () => (await settings.get('dance.learn')).autoRepair, refused: (id) => playback.own(id, 'KR') === 'blocked', now }),
+    danceRepair: new DanceRepairService({ db, search, finds: danceFinds, inbox: danceInbox, errorLog, enabled: async () => (await settings.get('dance.learn')).autoRepair, refused: (id) => playback.own(id, 'KR') === 'blocked', now, chartWaiting: () => karaokeChart?.waiting ?? false }),
     danceSongs: new DanceSongsService(db, danceFinds),
     songWork: new SongWorkService(db, search, danceInbox, danceFinds, danceVideo, FIND_AUTO_SONGS_PER_DAY, now),
   };

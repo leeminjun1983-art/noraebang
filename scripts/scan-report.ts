@@ -1,5 +1,5 @@
 /**
- * D-180 — which scans look wrong, read from the live site without signing in (read only).
+ * D-181 — which scans look wrong, read from the live site without signing in (read only).
  *
  *   REPORT_KEY=... npx tsx scripts/scan-report.ts [address]
  *

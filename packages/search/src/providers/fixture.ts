@@ -115,6 +115,15 @@ export function createFixtureProvider(options: FixtureProviderOptions = {}): Sea
       return { videos: list.slice(skip, want).map(strip), units: 3 * YOUTUBE_UNIT_COST.videosList, channelTitle: list[0]!.channelTitle, end: list.length <= want };
     },
 
+    async channelTitles(channelId: string, pages: number, from = '') {
+      const list = catalog.filter((video) => video.channelId === channelId);
+      const start = Number(from) || 0;
+      const end = start + pages * 50;
+      const units = YOUTUBE_UNIT_COST.videosList * (1 + Math.min(pages, Math.max(1, Math.ceil((list.length - start) / 50))));
+      report('playlistItems.list(titles)', units, true);
+      return { titles: list.slice(start, end).map(({ videoId, title }) => ({ videoId, title })), next: end < list.length ? String(end) : '', units };
+    },
+
     async channelForHandle(handle: string): Promise<{ channelId: string; units: number }> {
       // A sample channel's handle is its title without spaces and brackets ("@MinaDance").
       const name = handle.trim().replace(/^@/, '').toLowerCase();
