@@ -1,6 +1,6 @@
 'use client';
 
-import { CHECK_KEYS, checkLevels, type CheckKey, type CheckLevel, type ScanChecks } from '@gk/dance-coach';
+import { CHECK_KEYS, CUTS_JUDGED_SEC, checkLevels, type CheckKey, type CheckLevel, type ScanChecks } from '@gk/dance-coach';
 import { Badge } from '@gk/ui';
 import { useTx } from '@/lib/tx';
 
@@ -11,7 +11,7 @@ export const CHECK_NAMES: Record<CheckKey, [string, string]> = {
   body: ['전신 (손·발 포함)', 'Whole body (hands, feet)'],
   size: ['크기', 'Size'],
   light: ['조명', 'Light'],
-  angle: ['각도 (앵글)', 'Angle'],
+  angle: ['몸 방향', 'Body facing'],
   clothes: ['의상 (추정)', 'Clothes (estimate)'],
   picture: ['화질', 'Picture quality'],
   cuts: ['카메라 전환', 'Camera cuts'],
@@ -46,11 +46,20 @@ function measured(key: CheckKey, c: ScanChecks, tx: (ko: string, en: string) => 
   }
 }
 
+/** D-178: the figure beside the name while there is little room: what the verdict alone would leave to guess. */
+function brief(key: CheckKey, c: ScanChecks, reading: boolean, tx: (ko: string, en: string) => string): string | null {
+  if (key === 'angle') return c.none < 1 ? tx(`정면 ${pct(c.front)}`, `front ${pct(c.front)}`) : null;
+  if (key !== 'cuts') return null;
+  const cuts = Math.round((c.cutsPerMin * c.seconds) / 60);
+  return reading ? tx(`${cuts}번`, `${cuts} so far`) : measured('cuts', c, tx);
+}
+
 /**
  * D-135 — the check sheet of a dance video: each item with what was measured and whether it is
  * good. It only shows: a video the operator put in is learned whatever it says (D-134).
+ * `reading`: the video is still being read, so its cuts are not judged in the first minute (D-178).
  */
-export function ChecksTable({ checks, live = false, testId = 'checks-table' }: { checks: ScanChecks | null | undefined; live?: boolean; testId?: string }) {
+export function ChecksTable({ checks, live = false, reading = false, testId = 'checks-table' }: { checks: ScanChecks | null | undefined; live?: boolean; reading?: boolean; testId?: string }) {
   const tx = useTx();
   if (!checks || checks.pictures === 0) {
     return (
@@ -67,11 +76,16 @@ export function ChecksTable({ checks, live = false, testId = 'checks-table' }: {
         <h4 className="text-sm font-bold">{tx(`검토 상황표 · ${checks.pictures}장`, `Check sheet · ${checks.pictures} pictures`)}</h4>
         <ul className="flex flex-col gap-1 text-xs">
           {CHECK_KEYS.map((key) => {
-            const level = LEVELS[levels[key]];
+            const early = reading && key === 'cuts' && checks.seconds < CUTS_JUDGED_SEC;
+            const level = LEVELS[early ? 'unknown' : levels[key]];
+            const figure = brief(key, checks, reading, tx);
             return (
-              <li key={key} className="flex items-center justify-between gap-2" title={measured(key, checks, tx)} data-testid="checks-row" data-check={key} data-level={levels[key]}>
-                <span className="min-w-0 truncate">{tx(...CHECK_NAMES[key])}</span>
-                <Badge tone={level.tone}>{tx(level.ko, level.en)}</Badge>
+              <li key={key} className="flex items-center justify-between gap-2" title={early ? tx('1분을 읽은 뒤에 판정합니다', 'Judged after the first minute') : measured(key, checks, tx)} data-testid="checks-row" data-check={key} data-level={early ? 'early' : levels[key]}>
+                <span className="min-w-0 truncate">
+                  {tx(...CHECK_NAMES[key])}
+                  {figure ? <span className="text-muted"> · {figure}</span> : null}
+                </span>
+                <Badge tone={level.tone}>{early ? tx('확인 중', 'Checking') : tx(level.ko, level.en)}</Badge>
               </li>
             );
           })}

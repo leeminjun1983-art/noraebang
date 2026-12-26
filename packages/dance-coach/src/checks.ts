@@ -33,7 +33,7 @@ export interface ScanChecks {
   /** Usual size, in pixels, of the picture read. */
   pixelsW: number;
   pixelsH: number;
-  /** Camera cuts per minute. */
+  /** Camera cuts per minute, counted once the dancer has been seen (D-178). */
   cutsPerMin: number;
   /** Seconds of the video watched for the sheet. */
   seconds: number;
@@ -56,6 +56,9 @@ export const CHECK_LIMITS = {
   picture: { ok: 3.5, warn: 2.5, pixels: 300 },
   cuts: { ok: 1, warn: 3 },
 } as const;
+
+/** D-178: while a video is read, its cuts are not judged before this much was watched: one cut in the first seconds is many "a minute". */
+export const CUTS_JUDGED_SEC = 60;
 
 const SEEN = 0.5;
 const seen = (points: readonly Landmark[], index: number): boolean => (points[index]?.visibility ?? 0) >= SEEN;
@@ -176,7 +179,10 @@ export class ChecksCollector {
   private watched = 0;
   private lastSec: number | null = null;
 
-  /** A picture of the video (`cut`: the camera cut at it), every picture read. */
+  /**
+   * A picture of the video (`cut`: the camera cut at it), every picture read. The caller leaves out
+   * a change before the dancer was seen (D-178): a black screen or a title giving way to the dance.
+   */
   time(seconds: number, cut: boolean): void {
     if (this.lastSec !== null) {
       const step = seconds - this.lastSec;

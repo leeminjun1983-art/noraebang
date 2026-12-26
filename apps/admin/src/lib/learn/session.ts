@@ -1,6 +1,6 @@
 'use client';
 
-import { CameraTilt, ChecksCollector, clearPerson, CutDetector, DanceRecorder, PersonFollower, mirrorLearned, LEARNED_FPS, nearestDancer, refineWithSecond, secondBox, faceBox, faceShapeOf, handBox, handShapeOf, LEARNED_LIMITS, PROBE_FPS, PROBE_LIMITS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, type AskReason, type AudioSample, type FeetSeen, type FollowAnswer, type FollowTrack, type Landmark, type Pose, type ProbeResult, type ProbeSample, type ScanChecks } from '@gk/dance-coach';
+import { BoxWatch, CameraTilt, ChecksCollector, clearPerson, CutDetector, DanceRecorder, PersonFollower, mirrorLearned, LEARNED_FPS, nearestDancer, refineWithSecond, secondBox, faceBox, faceShapeOf, handBox, handShapeOf, LEARNED_LIMITS, PROBE_FPS, PROBE_LIMITS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, type AskReason, type AudioSample, type FeetSeen, type FollowAnswer, type FollowTrack, type Landmark, type Pose, type ProbeResult, type ProbeSample, type ScanChecks } from '@gk/dance-coach';
 import { createPlayerController, type PlayerController } from '@gk/youtube-player';
 import { FACE_CROP_PX, HAND_CROP_PX, copyBox, cropTo, loadDetailEngine, loadMultiPoseEngine, shareThisTab, type DetailEngine, type MultiPoseEngine } from '../learn-capture';
 import { AudioFeatureReader, videoClock, type AudioReading } from './audio-features';
@@ -362,6 +362,7 @@ export class LearnSession {
       const rec = new DanceRecorder();
       // D-109: camera cuts, told from a small copy of each picture read.
       const cuts = new CutDetector(CUT_PICTURE.width);
+      const place = new BoxWatch();
       // D-173: a camera moving up or down is not a jump.
       const tilt = new CameraTilt(TILT_PICTURE.width, TILT_PICTURE.height);
       // D-135: the check sheet, from two pictures a second.
@@ -446,8 +447,15 @@ export class LearnSession {
         const began = performance.now();
         let people = read.engine.detect(read.crop, began);
         const aspect = read.crop.width / read.crop.height;
+        // D-178: a page that scrolled is no camera cut.
+        if (place.moved(read.box.getBoundingClientRect(), began)) {
+          cuts.reset();
+          tilt.reset();
+        }
         const small = smallPicture(read.crop);
         const cut = small ? cuts.feed(small, time) : false;
+        // D-178: before the dancer was seen it is the video starting (a black screen, a title).
+        const cutSeen = cut && lastFollowed !== null;
         if (cut) tilt.reset();
         const rows = tiltPicture(read.crop);
         if (rows) rec.noteCamera(tilt.feed(rows, people));
@@ -484,7 +492,7 @@ export class LearnSession {
           }
         }
         const pose = rec.add(time, people, aspect, cut, person);
-        checks.time(time, cut);
+        checks.time(time, cutSeen);
         let sheetChanged = false;
         if (time - lastCheckAt >= 0.5 || time < lastCheckAt) {
           lastCheckAt = time;
@@ -541,6 +549,9 @@ export class LearnSession {
       controller.load(danceVideoId, { startSeconds: 0 });
       const samples: ProbeSample[] = [];
       const cuts = new CutDetector(CUT_PICTURE.width);
+      const place = new BoxWatch();
+      // D-178: the dancer was seen in this stretch; a change before that is the picture coming on, not a cut.
+      let seenHere = false;
       const startedAt = Date.now();
       let duration = 0;
       let window = -1;
@@ -579,6 +590,7 @@ export class LearnSession {
         windowFrom = PROBE_WINDOWS[window]! * duration;
         lastTime = -1;
         arrived = false;
+        seenHere = false;
         seekAt = Date.now();
         // A jump in the video is no camera cut.
         cuts.reset();
@@ -646,8 +658,11 @@ export class LearnSession {
         lastTime = time;
         const people = read.engine.detect(read.crop, performance.now());
         const clear = people.filter((points) => isClear(points));
+        if (place.moved(read.box.getBoundingClientRect(), performance.now())) cuts.reset();
         const small = smallPicture(read.crop);
-        const cut = small ? cuts.feed(small, time) : false;
+        const changed = small ? cuts.feed(small, time) : false;
+        const cut = changed && seenHere;
+        if (clear.length > 0) seenHere = true;
         // The largest person clearly seen is the dancer.
         const largest = clear.reduce<{ points: readonly Landmark[]; height: number } | null>((best, points) => {
           const height = dancerHeight(points) ?? 0;
