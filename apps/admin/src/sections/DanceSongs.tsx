@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { LearnedDance } from '@gk/dance-coach';
 import { isAppError } from '@gk/shared-types';
 import { Badge, Button, Notice, Spinner, cn } from '@gk/ui';
@@ -8,6 +8,7 @@ import { ConfirmButton } from '@/components/fields';
 import { adminApi } from '@/lib/api';
 import { hashTo } from '@/lib/focus';
 import { fetchLearned } from '@/lib/learn/fetch';
+import { finishScanned } from '@/lib/learn/finish';
 import type { FindSong } from '@/lib/learn/finds';
 import { motionItems } from '@/lib/learn/motion';
 import type { ProblemBoard } from '@/lib/learn/problems';
@@ -43,18 +44,23 @@ const stateText = (tx: Tx, row: SongRow): string => {
   if (row.upgrade === 'rescan') return tx('예전 방식으로 스캔됨', 'Scanned the earlier way');
   if (row.upgrade === 'problem') return tx(...PROBLEM_NAMES[row.problem!]);
   if (row.upgrade === 'vote') return tx('다수의 동작으로 고칠 수 있음', 'The others can put it right');
+  if (row.upgrade === 'start') return tx('시작 시간은 짐작', 'Its start is a guess');
   if (row.upgrade === 'videos') return tx(`영상 ${ENOUGH_VIDEOS - row.alike}개 더 필요`, `${ENOUGH_VIDEOS - row.alike} more videos needed`);
   return tx('최신', 'Up to date');
 };
 const actionText = (tx: Tx, row: SongRow): string => {
   if (row.upgrade === 'rescan') return tx('다시 스캔', 'Scan again');
   if (row.upgrade === 'problem' || row.upgrade === 'vote') return tx('고치기', 'Put right');
+  if (row.upgrade === 'start') return tx('들어 보기', 'Hear it');
   if (row.upgrade === 'videos') return tx('다른 안무 영상 스캔', 'Scan another video');
   return tx('열기', 'Open');
 };
 
-/** D-171 — the finished dance with its song, as visitors get it: played in its row, nothing to be decided. */
-function Watch({ row }: { row: SongRow }) {
+/** D-181 — what the operator says of a finished dance: right, scan it again, or take another dance video. */
+type Answer = 'ok' | 'scan' | 'video';
+
+/** D-171 — the finished dance with its song, as visitors get it: played in its row, and said to be right or turned down below. */
+function Watch({ row, disabled, onAnswer }: { row: SongRow; disabled: boolean; onAnswer: (answer: Answer) => void }) {
   const tx = useTx();
   const { song, find } = row.item;
   const [dance, setDance] = useState<LearnedDance | null>(null);
@@ -77,6 +83,20 @@ function Watch({ row }: { row: SongRow }) {
     <div ref={showWhole} className="flex scroll-my-4 flex-col gap-2 px-2 pb-4" data-testid="songs-watching">
       {failed ? <Notice tone="danger">{tx('저장된 동작을 불러오지 못했습니다. 닫았다가 다시 눌러 주세요.', 'The stored moves could not be loaded. Close it and press again.')}</Notice> : null}
       <MotionPlayer songVideoId={song.songVideoId} danceVideoId={find.danceVideoId} offsetSec={find.offsetSec} sections={find.sections} dance={dance} mirrored={find.mirrored} stretches={[]} found={[]} tries={() => 0} shown locked={false} onRefused={() => undefined} />
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label={tx('검수', 'Review')}>
+        {row.toReview ? (
+          <Button variant="primary" disabled={disabled} onClick={() => onAnswer('ok')} data-testid="songs-ok">
+            {tx('괜찮음', 'It is right')}
+          </Button>
+        ) : null}
+        <Button variant="secondary" disabled={disabled} onClick={() => onAnswer('scan')} data-testid="songs-rescan">
+          {tx('반려: 다시 스캔', 'Turn down: scan again')}
+        </Button>
+        <Button variant="secondary" disabled={disabled} onClick={() => onAnswer('video')} data-testid="songs-other-video">
+          {tx('반려: 다른 안무 영상', 'Turn down: another video')}
+        </Button>
+        <p className="min-w-48 flex-1 text-sm text-muted">{tx('동작이 이상하면 다시 스캔, 다른 춤이거나 영상이 나쁘면 다른 안무 영상을 누르세요. 반려하면 바로 손님에게서 내려갑니다.', 'Wrong moves: scan again. Another dance or a poor video: another video. Turned down, visitors no longer get it.')}</p>
+      </div>
     </div>
   );
 }
@@ -93,6 +113,8 @@ export function DanceSongsSection() {
   const [done, setDone] = useState<DoneSongs | null>(null);
   const [failed, setFailed] = useState('');
   const [note, setNote] = useState('');
+  /** What became of a song turned down, and where it is taken further. */
+  const [told, setTold] = useState<{ text: string; href: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState<SongFilter>({ text: '', show: 'all', tag: '' });
   /** D-171: the song whose dance is watched in its row. */
@@ -100,29 +122,50 @@ export function DanceSongsSection() {
   const [grouping, setGrouping] = useState<Grouping | null>(null);
   const fail = (error: unknown) => setFailed(isAppError(error) ? error.message : String(error));
 
-  useEffect(() => {
-    Promise.all([
+  const load = useCallback(async () => {
+    const [finds, learned, links, attempts, board, songs] = await Promise.all([
       adminApi<{ songs: FindSong[] }>('/dance/finds'),
       adminApi<{ learned: LearnedSummary[] }>('/dance/learned'),
       adminApi<{ links: Record<string, SongLinkView[]> }>('/dance/learned-links'),
       adminApi<{ attempts: LearnAttempt[] }>('/dance/learn-attempts'),
       adminApi<ProblemBoard>('/dance/problems').catch(() => null),
       adminApi<DoneSongs>('/dance/songs'),
-    ]).then(([finds, learned, links, attempts, board, songs]) => {
-      setData({ finds: finds.songs, learned: learned.learned, links: links.links, attempts: attempts.attempts, board });
-      setDone(songs);
-    }, fail);
+    ]);
+    setData({ finds: finds.songs, learned: learned.learned, links: links.links, attempts: attempts.attempts, board });
+    setDone(songs);
   }, []);
+  useEffect(() => {
+    // What was scanned since is here too.
+    finishScanned().then(load).catch(fail);
+  }, [load]);
 
   const rows = useMemo(() => (data && done ? songRows(done.songs, motionItems(data.finds, data.learned, data.links, data.attempts), data.learned, data.links, data.board) : []), [data, done]);
   const tags = allTags(rows);
   const listed = filterRows(rows, filter);
   const better = rows.filter((row) => row.upgrade !== 'none').length;
+  const toReview = rows.filter((row) => row.toReview).length;
+  /** D-181: said, the next one to be looked at opens. */
+  const answer = (row: SongRow, said: Answer) =>
+    void change(async () => {
+      let queued = false;
+      for (const song of row.shownWith) queued = (await adminApi<{ listed: boolean }>(`/dance/learned/${row.item.find.danceVideoId}/songs/${song}/review`, { method: 'POST', body: { answer: said } })).listed || queued;
+      const at = listed.indexOf(row);
+      const next = [...listed.slice(at + 1), ...listed.slice(0, at)].find((other) => other.toReview);
+      await load();
+      setWatched(row.toReview ? (next?.song.key ?? null) : null);
+      if (said !== 'ok')
+        setTold({
+          text: said === 'scan' ? tx(`"${row.song.title}" 반려했습니다. 모션 스캔 차례로 돌아갔습니다.`, `"${row.song.title}" is turned down and waits to be scanned again.`) : tx(`"${row.song.title}" 반려했습니다. 이 영상을 빼고 안무영상검수로 돌아갔습니다.`, `"${row.song.title}" is turned down: this video is out, and it is back in the dance video review.`),
+          href: queued || said === 'video' ? '#/dance-videos' : hashTo('dance', row.item.song.songVideoId, row.item.find.danceVideoId),
+        });
+      return null;
+    });
 
   const change = async (work: () => Promise<DoneSongs | null>) => {
     setBusy(true);
     setFailed('');
     setNote('');
+    setTold(null);
     try {
       const now = await work();
       if (now) setDone(now);
@@ -167,10 +210,18 @@ export function DanceSongsSection() {
     <div className="flex flex-col gap-3" data-testid="dance-songs">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <h2 className="font-display text-xl font-bold">{tx('완성된 댄스곡', 'Finished dance songs')}</h2>
-        <p className="text-sm text-muted">{tx('안무, 시간, 동작 검수가 모두 끝나 손님이 춤출 수 있는 노래입니다. 한 곡이 한 줄입니다.', 'Songs visitors can dance: dance, timing and moves are all reviewed. One line a song.')}</p>
+        <p className="text-sm text-muted">{tx('손님이 춤출 수 있는 노래입니다. 스캔이 끝나면 저절로 들어오니, 시간 날 때 "검수할 것"을 봐 주세요.', 'Songs visitors can dance. They come in by themselves once scanned: look at "To review" when you have time.')}</p>
       </div>
       {failed ? <Notice tone="danger">{tx(`하지 못했습니다. 잠시 뒤 다시 해 주세요. (${failed})`, `It did not work. Try again in a while. (${failed})`)}</Notice> : null}
       {note ? <Notice tone="warning">{note}</Notice> : null}
+      {told ? (
+        <Notice tone="success">
+          <span data-testid="songs-told">{told.text}</span>{' '}
+          <a className="gk-focusable font-semibold underline" href={told.href}>
+            {tx('이어서 작업하러 가기', 'Go on with it')}
+          </a>
+        </Notice>
+      ) : null}
       {!done && !failed ? <Spinner label={tx('불러오는 중…', 'Loading…')} /> : null}
       {done ? <AgainSongs data={done} disabled={busy} onAnswered={setDone} /> : null}
 
@@ -180,6 +231,7 @@ export function DanceSongsSection() {
           <div className="flex flex-wrap gap-2" role="group" aria-label={tx('모션 상태', 'State of the moves')}>
             {([
               ['all', tx('전체', 'All'), rows.length],
+              ['review', tx('검수할 것', 'To review'), toReview],
               ['upgrade', tx('업그레이드할 것', 'Can get better'), better],
               ['latest', tx('최신', 'Up to date'), rows.length - better],
             ] as const).map(([id, label, count]) => (
@@ -252,7 +304,7 @@ export function DanceSongsSection() {
 
       {done && data && rows.length === 0 ? (
         <p className="rounded-skin-md border border-line bg-surface py-10 text-center text-muted" data-testid="songs-none">
-          {tx('아직 완성된 노래가 없습니다. 댄스모션검수에서 "완료하기"를 누르면 여기로 옵니다.', 'No song is finished yet. Press "Finish" in the motion review and it comes here.')}
+          {tx('아직 완성된 노래가 없습니다. 스캔이 90점 이상으로 끝나면 여기로 옵니다.', 'No song is finished yet. One that is scanned with 90 or more comes here.')}
         </p>
       ) : null}
       {rows.length > 0 ? (
@@ -281,7 +333,8 @@ export function DanceSongsSection() {
                   <p className="text-sm">
                     <b>{row.item.score === null ? '-' : tx(`${row.item.score}점`, String(row.item.score))}</b> <span className="text-xs text-muted lg:block">{tx(`스캔 ${row.scans}번`, `scanned ×${row.scans}`)}</span>
                   </p>
-                  <div>
+                  <div className="flex flex-wrap gap-1">
+                    {row.toReview ? <Badge tone="primary">{tx('검수 전', 'Not reviewed')}</Badge> : null}
                     <Badge tone={row.upgrade === 'none' ? 'success' : 'warning'}>{stateText(tx, row)}</Badge>
                   </div>
                   <p className="text-sm break-words text-muted">{row.song.tags.join(' · ') || tx('분류 없음', 'No group')}</p>
@@ -289,12 +342,12 @@ export function DanceSongsSection() {
                     <Button size="sm" variant={watched === row.song.key ? 'secondary' : 'primary'} aria-expanded={watched === row.song.key} disabled={grouping !== null} onClick={() => setWatched(watched === row.song.key ? null : row.song.key)} data-testid="songs-watch">
                       {watched === row.song.key ? tx('닫기', 'Close') : tx('▶ 춤 확인', '▶ Watch')}
                     </Button>
-                    <Button size="sm" variant={row.upgrade === 'none' ? 'ghost' : 'secondary'} disabled={grouping !== null} onClick={() => (window.location.hash = hashTo('dance', row.item.song.songVideoId, row.item.find.danceVideoId))} data-testid="songs-open">
+                    <Button size="sm" variant={row.upgrade === 'none' ? 'ghost' : 'secondary'} disabled={grouping !== null} onClick={() => (row.upgrade === 'start' ? setWatched(row.song.key) : (window.location.hash = hashTo('dance', row.item.song.songVideoId, row.item.find.danceVideoId)))} data-testid="songs-open">
                       {actionText(tx, row)}
                     </Button>
                   </div>
                 </div>
-                {watched === row.song.key ? <Watch key={row.item.key} row={row} /> : null}
+                {watched === row.song.key ? <Watch key={row.item.key} row={row} disabled={busy} onAnswer={(said) => answer(row, said)} /> : null}
               </li>
             ))}
           </ul>

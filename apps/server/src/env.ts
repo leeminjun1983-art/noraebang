@@ -22,7 +22,7 @@ const EnvSchema = z.object({
   ADMIN_PASSWORD: z.preprocess(emptyToUndefined, z.string().optional()),
   ADMIN_PASSWORD_HASH: z.preprocess(emptyToUndefined, z.string().optional()),
 
-  /** Opens the read-only scan report (D-181); without it the report does not exist. */
+  /** Opens the read-only scan report (D-182); without it the report does not exist. */
   REPORT_KEY: z.preprocess(emptyToUndefined, z.string().trim().optional()),
 
   YOUTUBE_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),

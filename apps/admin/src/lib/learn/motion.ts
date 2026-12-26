@@ -74,6 +74,9 @@ export function motionItems(songs: readonly FindSong[], learned: readonly Learne
   return items.sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
 }
 
+/** D-181: the operator looked at it and wants another scan (`poor`: made, and not better). */
+export const turnedDown = (item: MotionItem): boolean => item.link?.review === 'scan' || item.link?.review === 'poor';
+
 /** D-167: its start is only what the sound guessed: a person hears it together with the moves, and finishing confirms both. */
 export const startGuessed = (item: MotionItem): boolean => item.find.verdict === '' && item.find.sound === 'guess' && item.song.songVideoId !== '';
 
@@ -99,6 +102,8 @@ export function motionNext(item: MotionItem): MotionNext {
   if (item.state === 'read') return 'scan';
   if (item.state === 'failed') return 'rescan';
   if (item.state === 'check') {
+    // D-181: turned down by the operator: the same scan is not used again.
+    if (turnedDown(item)) return 'rescan';
     const block = motionBlock(item);
     return block === 'score' ? 'rescan' : (block ?? 'finish');
   }

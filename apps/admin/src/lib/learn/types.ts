@@ -70,6 +70,8 @@ export interface SongLinkView {
   offsetSec?: number;
   /** D-113: the operator checked where the moves start; only then is it shown to visitors. */
   timingConfirmed?: boolean;
+  /** D-181: wait: finished by the program, to be looked at; back: taken from visitors by the operator; scan: turned down, to be scanned again; poor: that was not better. */
+  review?: '' | 'wait' | 'back' | 'scan' | 'poor';
 }
 
 /** D-110 — a noraebang song the dance video's title names (GET /api/admin/dance/song-match). */

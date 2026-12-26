@@ -262,7 +262,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     void danceAdmin;
     test.setTimeout(90_000);
     // D-113: searching dance videos for sung songs is chosen in the settings.
-    await admin.setSetting('dance.learn', { searchSungSongs: true });
+    await admin.setSetting('dance.learn', { searchSungSongs: true, autoFinish: false });
     // Someone sang the song (the player's report), so it is in the list; its dance video is not looked up yet.
     const played = await request.post(`${server.url}/api/playback`, { headers: { origin: server.url }, data: { videoId: 'fxdancekar1', country: 'KR', outcome: 'ok' } });
     expect(played.ok()).toBe(true);
@@ -298,7 +298,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
   test('a dance video where no dancer is seen is left out automatically; the operator can still have it scanned [F-M12-16][F-M12-31]', async ({ page, request, server, admin, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     test.setTimeout(90_000);
-    await admin.setSetting('dance.learn', { searchSungSongs: true });
+    await admin.setSetting('dance.learn', { searchSungSongs: true, autoFinish: false });
     await request.post(`${server.url}/api/playback`, { headers: { origin: server.url }, data: { videoId: 'fxdancekar1', country: 'KR', outcome: 'ok' } });
     await presetFakeYouTube(page, { defaultDuration: 4 });
     await installFakes(page, 0, true);
@@ -367,7 +367,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
   test('a video that cuts between camera angles too often is left out automatically, with that reason [F-M12-21][F-M12-31]', async ({ page, request, server, admin, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     test.setTimeout(90_000);
-    await admin.setSetting('dance.learn', { searchSungSongs: true });
+    await admin.setSetting('dance.learn', { searchSungSongs: true, autoFinish: false });
     await request.post(`${server.url}/api/playback`, { headers: { origin: server.url }, data: { videoId: 'fxdancekar1', country: 'KR', outcome: 'ok' } });
     await presetFakeYouTube(page, { defaultDuration: 4 });
     await installFakes(page, 0, false, 700);
@@ -1272,6 +1272,73 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
       for (const item of work.items) await admin.delete(`/dance/work/${item.id}`).catch(() => undefined);
       await admin.put(`${url}/fxdancecov1`, { verdict: '', offsetSec: 0, solo: null, sound: '' }).catch(() => undefined);
+      await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
+    }
+  });
+
+  test('a scanned song is finished without a press, even with a guessed start; it is looked at later, turned down and scanned again, or its video changed (D-181) [F-M12-70][F-M12-71]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    test.setTimeout(300_000);
+    void danceAdmin;
+    await admin.setSetting('dance.learn', {});
+    await presetFakeYouTube(page, { defaultDuration: 60 });
+    await installFakes(page);
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const url = '/dance/finds/songs/fxdancekar1/videos';
+    type Finds = { songs: Array<{ songVideoId: string; finds: Array<{ danceVideoId: string; verdict: string }> }> };
+    const finds = async () => (await admin.get<Finds>('/dance/finds')).songs.find((song) => song.songVideoId === 'fxdancekar1')!.finds;
+    const scans = async () => (await admin.get<{ learned: Array<{ danceVideoId: string; scans: number }> }>('/dance/learned')).learned.find((one) => one.danceVideoId === 'fxdancecov1')?.scans;
+    try {
+      await admin.post('/dance/work', { text: 'https://youtu.be/fxdancecov1' });
+      await admin.post('/dance/work/step', {});
+      for (const find of await finds()) await admin.put(`${url}/${find.danceVideoId}`, find.danceVideoId === 'fxdancecov1' ? { verdict: '', solo: true, sound: 'guess', offsetSec: -0.6 } : { verdict: 'drop', reasons: ['same'] });
+
+      await openAdmin(page, adminSession);
+      await page.getByTestId('admin-nav-dance-videos').click();
+      const match = page.getByTestId('dance-match');
+      await match.getByTestId('work-start').click();
+      await expect(match.getByTestId('match-running')).toHaveAttribute('data-kind', 'scan', { timeout: 60_000 });
+      await expect(match.getByTestId('match-message')).toContainText('저절로 완료했습니다', { timeout: 150_000 });
+      await lookAt(page, 'auto-finished');
+
+      // Looked at when there is time.
+      await page.getByTestId('admin-nav-dance-songs').click();
+      const songs = page.getByTestId('dance-songs');
+      await expect(songs.getByTestId('songs-show-review')).toHaveAttribute('data-count', '1');
+      await songs.getByTestId('songs-show-review').click();
+      await expect(songs.getByTestId('songs-row')).toContainText('검수 전');
+      await songs.getByTestId('songs-watch').click();
+      await songs.getByTestId('songs-ok').scrollIntoViewIfNeeded();
+      await lookAt(page, 'auto-review');
+
+      // Turned down: off visitors' list, and not back before it is scanned again.
+      await songs.getByTestId('songs-rescan').click();
+      await expect(songs.getByTestId('songs-told')).toContainText('모션 스캔 차례로');
+      await expect(songs.getByTestId('songs-none')).toBeVisible();
+      await lookAt(page, 'auto-rejected');
+      await page.reload();
+      await expect(songs.getByTestId('songs-none')).toBeVisible();
+      await page.getByTestId('admin-nav-dance-videos').click();
+      await match.getByTestId('work-start').click();
+      await expect(match.getByTestId('match-message')).toContainText('저절로 완료했습니다', { timeout: 180_000 });
+      expect(await scans()).toBe(2);
+
+      // Right this time; turned down after all for its video.
+      await page.getByTestId('admin-nav-dance-songs').click();
+      await songs.getByTestId('songs-watch').click();
+      await songs.getByTestId('songs-ok').click();
+      await expect(songs.getByTestId('songs-show-review')).toHaveAttribute('data-count', '0');
+      await songs.getByTestId('songs-watch').click();
+      await expect(songs.getByTestId('songs-ok')).toHaveCount(0);
+      await songs.getByTestId('songs-other-video').click();
+      await expect(songs.getByTestId('songs-told')).toContainText('안무영상검수로');
+      expect((await finds()).find((find) => find.danceVideoId === 'fxdancecov1')).toMatchObject({ verdict: 'drop' });
+      expect(pageErrors).toEqual([]);
+    } finally {
+      const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
+      for (const { id } of work.items) await admin.delete(`/dance/work/${id}`).catch(() => undefined);
+      await admin.delete('/dance/learned/fxdancecov1').catch(() => undefined);
+      for (const id of ['fxdancecov1', 'fxdancepr01', 'fxdancemir1', 'fxdancemv01']) await admin.put(`${url}/${id}`, { verdict: '', offsetSec: 0, solo: null, sound: '' }).catch(() => undefined);
       await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
     }
   });

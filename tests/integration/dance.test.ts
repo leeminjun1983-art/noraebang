@@ -1748,6 +1748,103 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     });
   });
 
+  const quality = { jitter: 2, switchesPerMin: 0, unclear: 0, dropped: 0, grouped: 0, cutsPerMin: 0 };
+  const learnedDance = (id: string) => encodeLearned({ version: 1, fps: LEARNED_FPS, startSec: 0, sourceVideoId: id, quality, frames: Array.from({ length: 60 * LEARNED_FPS }, (_, i) => ({ ...STANCE, armRaiseL: 60 + 50 * Math.sin(i / 8) })) });
+  /** A scanned dance of one person on the song's list, timed as given. */
+  const scanned = async (s: TestServer, admin: Awaited<ReturnType<TestServer['admin']>>, dance: string, change: object) => {
+    await admin({ method: 'POST', url: `${url}/songs/fxdancekar1/videos`, payload: { text: `https://youtu.be/${dance}` } });
+    expect((await admin({ method: 'PUT', url: pair(dance), payload: { solo: true, ...change } })).statusCode).toBe(200);
+    await rescan(s, admin, dance);
+  };
+  const rescan = async (s: TestServer, admin: Awaited<ReturnType<TestServer['admin']>>, dance: string) => {
+    expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}`, payload: { document: learnedDance(dance), songVideoIds: ['fxdancekar1'] } })).statusCode).toBe(200);
+  };
+  const reviewOf = async (s: TestServer, dance: string) => (await s.db.query<{ review: string; timing_confirmed: boolean }>('SELECT review, timing_confirmed FROM learned_song_links WHERE dance_video_id = $1', [dance]))[0];
+
+  it('[F-M12-70] a scanned dance is finished without a press, whatever the program doubts; what a person said or took back is not (D-181)', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    const dance = 'fxdancecov1';
+    const at = `/api/admin/dance/learned/${dance}/songs/fxdancekar1`;
+    const finish = async () => ((await admin({ method: 'POST', url: `${at}/finish`, payload: {} })).json() as { why: string | null }).why;
+    const visitors = async () => (await s.app.inject({ method: 'GET', url: '/api/dance/learned?videoId=fxdancekar1' })).statusCode;
+    expect([401, 403]).toContain((await s.app.inject({ method: 'POST', url: `${at}/finish`, payload: {} })).statusCode);
+    expect(await finish()).toBe('unknown');
+    await scanned(s, admin, dance, {});
+    expect(await finish()).toBe('timing');
+    // The start is a guess and the arms are doubted: no reason to wait.
+    await admin({ method: 'PUT', url: pair(dance), payload: { offsetSec: 2.5, sound: 'guess' } });
+    await admin({ method: 'PUT', url: `/api/admin/dance/problems/${dance}`, payload: { songVideoId: 'fxdancekar1', found: ['motion_arm'], looked: ['motion_arm'] } });
+    // What a person said is.
+    await admin({ method: 'POST', url: `/api/admin/dance/problems/${dance}`, payload: { songVideoId: 'fxdancekar1', problem: 'dance_other' } });
+    expect(await finish()).toBe('said');
+    await s.db.query("DELETE FROM dance_problems WHERE problem = 'dance_other'");
+    expect((await setSetting(s, 'dance.learn', { autoFinish: false })).statusCode).toBe(200);
+    expect(await finish()).toBe('off');
+    expect(await s.ctx.danceRepair.finishScanned()).toEqual([]);
+    expect((await setSetting(s, 'dance.learn', {})).statusCode).toBe(200);
+    expect(await visitors()).toBe(404);
+
+    // The server does it by itself; the doubts stay to be seen.
+    expect(await s.ctx.danceRepair.finishScanned()).toEqual([{ danceVideoId: dance, songVideoId: 'fxdancekar1' }]);
+    expect(await visitors()).toBe(200);
+    expect(await reviewOf(s, dance)).toEqual({ review: 'wait', timing_confirmed: true });
+    expect((await s.db.query('SELECT verdict, by_program, sound, offset_sec FROM dance_finds WHERE dance_video_id = $1', [dance]))[0]).toEqual({ verdict: 'use', by_program: true, sound: 'guess', offset_sec: 2.5 });
+    expect((await s.db.query('SELECT problem FROM dance_problems WHERE fixed_at IS NULL')).length).toBe(1);
+    expect(await finish()).toBeNull();
+    expect(await s.ctx.danceRepair.finishScanned()).toEqual([]);
+
+    // Taken from visitors in 댄스모션검수: only a person gives it to them again.
+    await admin({ method: 'PUT', url: at, payload: { timingConfirmed: false } });
+    expect(await s.ctx.danceRepair.finishScanned()).toEqual([]);
+    expect(await finish()).toBe('taken_back');
+    await admin({ method: 'PUT', url: at, payload: { timingConfirmed: true } });
+    expect(await reviewOf(s, dance)).toEqual({ review: '', timing_confirmed: true });
+    // A second dance of the song waits.
+    await scanned(s, admin, 'fxdancepr01', { offsetSec: 1, verdict: 'use' });
+    await s.db.query("UPDATE learned_choreography SET merged_into = ''");
+    expect(((await admin({ method: 'POST', url: '/api/admin/dance/learned/fxdancepr01/songs/fxdancekar1/finish', payload: {} })).json() as { why: string }).why).toBe('another');
+  });
+
+  it('[F-M12-71] a finished dance is right, or turned down: scanned again, or another video; the same scan never comes back by itself (D-181)', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    const dance = 'fxdancecov1';
+    const say = async (answer: string) => admin({ method: 'POST', url: `/api/admin/dance/learned/${dance}/songs/fxdancekar1/review`, payload: { answer } });
+    const sweep = () => s.ctx.danceRepair.finishScanned();
+    const queue = async () => (await s.db.query<{ status: string }>("SELECT status FROM song_work WHERE song_video_id = 'fxdancekar1'"))[0]?.status;
+    const linkView = async () => ((await admin({ method: 'GET', url: '/api/admin/dance/learned-links' })).json() as { links: Record<string, Array<{ review: string }>> }).links[dance]![0]!.review;
+    expect((await say('ok')).statusCode).toBe(404);
+    await scanned(s, admin, dance, { offsetSec: 2, sound: 'guess' });
+    expect(await sweep()).toHaveLength(1);
+    expect(await linkView()).toBe('wait');
+    expect((await say('ok')).statusCode).toBe(200);
+    expect(await reviewOf(s, dance)).toEqual({ review: '', timing_confirmed: true });
+    expect((await s.db.query('SELECT by_program FROM dance_finds WHERE dance_video_id = $1', [dance]))[0]).toEqual({ by_program: false });
+
+    // Scan again: off at once, next on the work list, and not finished before there is a new scan.
+    expect((await say('scan')).json()).toEqual({ ok: true, listed: true });
+    expect(await reviewOf(s, dance)).toEqual({ review: 'scan', timing_confirmed: false });
+    expect(await queue()).toBe('waiting');
+    expect(await sweep()).toEqual([]);
+    await say('poor');
+    expect(await linkView()).toBe('poor');
+    expect(await sweep()).toEqual([]);
+    await rescan(s, admin, dance);
+    expect(await linkView()).toBe('');
+    expect(await sweep()).toHaveLength(1);
+    expect(await linkView()).toBe('wait');
+
+    // Another video: this one is left out for good, also when it is scanned again.
+    await s.db.query("UPDATE song_work SET status = 'motion'");
+    expect((await say('video')).json()).toEqual({ ok: true, listed: true });
+    expect((await s.db.query('SELECT verdict FROM dance_finds WHERE dance_video_id = $1', [dance]))[0]).toEqual({ verdict: 'drop' });
+    expect(await queue()).toBe('waiting');
+    await rescan(s, admin, dance);
+    expect(await sweep()).toEqual([]);
+    expect((await s.app.inject({ method: 'GET', url: '/api/dance/learned?videoId=fxdancekar1' })).statusCode).toBe(404);
+  });
+
   it('[F-M12-53] what the sound only guesses does not change a dance visitors have; a sure start and a person do (D-156)', async () => {
     const s = await start();
     const admin = await s.admin();
@@ -2148,7 +2245,7 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
   });
 });
 
-describe('Scan report read from outside (D-181) [M12]', () => {
+describe('Scan report read from outside (D-182) [M12]', () => {
   const KEY = 'report-key-for-tests-0123456789';
   const read = (s: TestServer, url: string, key?: string) => s.app.inject({ method: 'GET', url, headers: key === undefined ? {} : { authorization: `Bearer ${key}` } });
   const open = async (REPORT_KEY?: string) => {
@@ -2157,7 +2254,7 @@ describe('Scan report read from outside (D-181) [M12]', () => {
     return server;
   };
 
-  it('its own key opens what the scans found, and nothing else [F-M12-70]', async () => {
+  it('its own key opens what the scans found, and nothing else [F-M12-72]', async () => {
     const s = await open(KEY);
     const recorder = new DanceRecorder();
     for (let i = 0; i <= 8 * LEARNED_FPS; i += 1) recorder.add(i / LEARNED_FPS, [landmarksFromRig(solvePose({ ...STANCE, armRaiseL: 60 + 40 * Math.sin(i / 8) }), { aspect: 16 / 9, scale: 0.4 })], 16 / 9);
@@ -2181,7 +2278,7 @@ describe('Scan report read from outside (D-181) [M12]', () => {
     expect((await s.app.inject({ method: 'DELETE', url: `/api/report/dance/${OTHER_VIDEO}`, headers: { authorization: `Bearer ${KEY}` } })).statusCode).toBe(404);
   });
 
-  it('without a key, or with one too short, there is no report [F-M12-70]', async () => {
+  it('without a key, or with one too short, there is no report [F-M12-72]', async () => {
     for (const key of [undefined, 'short']) {
       const s = await open(key);
       expect((await read(s, '/api/report/dance', key ?? '')).statusCode).toBe(404);

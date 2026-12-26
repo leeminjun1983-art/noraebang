@@ -804,6 +804,14 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    // D-181: what the operator said of a dance the program finished by itself (LinkReview in dance-learned.ts).
+    id: '045_learned_links_review',
+    sql: `
+      ALTER TABLE learned_song_links ADD COLUMN IF NOT EXISTS review text NOT NULL DEFAULT '';
+      ALTER TABLE learned_song_links ADD COLUMN IF NOT EXISTS review_at timestamptz;
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {
