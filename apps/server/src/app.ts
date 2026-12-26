@@ -37,6 +37,7 @@ import { DanceInboxService } from './services/dance-inbox';
 import { LearnQueueService } from './services/dance-learn-queue';
 import { LearnedLibrary } from './services/dance-learned';
 import { DanceVideoService } from './services/dance-video';
+import { KeepAwakeService } from './services/keep-awake';
 import { LyricsService } from './services/lyrics';
 import { PlaybackService } from './services/playback';
 import { ReviewService } from './services/review';
@@ -222,6 +223,8 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   const stopDanceFindsMaintenance = ctx.danceFinds.startMaintenance((error) => app.log.warn({ err: error }, 'dance finds clean-up failed'));
   // Tests take its steps themselves: on a timer it would add videos to the songs they are working with.
   const stopDanceRepair = env.NODE_ENV === 'test' ? () => undefined : ctx.danceRepair.startMaintenance((error) => app.log.warn({ err: error }, 'putting a stuck dance song right failed'));
+  const keepAwake = new KeepAwakeService({ url: env.KEEP_AWAKE_URL, needed: () => ctx.danceRepair.pending(), apiUsage });
+  const stopKeepAwake = env.NODE_ENV === 'test' ? () => undefined : keepAwake.startMaintenance((error) => app.log.warn({ err: error }, 'keeping the server awake failed'));
   const stopDanceInboxMaintenance = ctx.danceInbox.startMaintenance((error) => app.log.warn({ err: error }, 'dance channel reading failed'));
   // The review engine reads its channels at start (a sleeping server wakes up as a new process) and hourly.
   await ctx.review.load().catch((error: unknown) => app.log.warn({ err: error }, 'review data could not be read at start'));
@@ -235,6 +238,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     stopDanceFindsMaintenance();
     stopDanceInboxMaintenance();
     stopDanceRepair();
+    stopKeepAwake();
   });
 
   // ---- Security middleware --------------------------------------------------------------
