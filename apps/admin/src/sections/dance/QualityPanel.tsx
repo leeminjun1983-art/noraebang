@@ -115,6 +115,11 @@ export function QualityPanel({ coverage, quality, dance }: { coverage: number; q
             {tx(`잘 안 보인 관절을 앞뒤 장면으로 보정: 장면의 ${Math.round(quality.repaired * 100)}%`, `Joints seen unsurely taken from the frames around them: ${Math.round(quality.repaired * 100)}% of frames`)}
           </p>
         ) : null}
+        {typeof quality?.jumps === 'number' ? (
+          <p className="text-sm" data-testid="quality-jumps" data-jumps={quality.jumps}>
+            {quality.jumps > 0 ? tx(`점프: ${quality.jumps}번 읽음`, `Jumps read: ${quality.jumps}`) : tx('점프: 읽은 것 없음', 'Jumps read: none')}
+          </p>
+        ) : null}
         <p className="text-xs text-muted">{tx('손이나 얼굴이 화면에 너무 작게 나오면 읽지 않습니다(틀린 값보다 빈 값이 낫습니다).', 'A hand or face too small in the picture is not read (better none than a wrong value).')}</p>
       </div>
 

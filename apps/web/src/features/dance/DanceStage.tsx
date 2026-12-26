@@ -95,6 +95,9 @@ export function DanceStage({ spec, mirror, prefer3d, frame, skinId, onNotice, la
         const next = live.current.frame();
         if (!dirty.current && next.stamp === lastStamp) return;
         created.draw(solvePose(next.pose, live.current.spec.proportions), live.current.mirror);
+        // D-173: in a jump the whole body is above the floor.
+        const offFloor = String(next.pose.rootY > 0.02);
+        if (element.dataset.offFloor !== offFloor) element.dataset.offFloor = offFloor;
         // Only frames of a moving dance say something about the speed of the device.
         if (next.stamp !== lastStamp && lastTime > 0) created.reportFrame(time - lastTime);
         lastTime = time;

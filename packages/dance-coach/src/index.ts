@@ -10,6 +10,7 @@
  *  - clock:         tempo, tapping the tempo, position of the video between readings
  *  - practice:      support status of a song, repeating a part, practice progress
  *  - scoring:       comparing camera joint positions with the coach (on the device only)
+ *  - jumps:         jumps, from where the feet and hips are in the picture (D-173)
  *  - scene:         camera cuts in a video, and smoothing learned motion (D-109)
  * Plain data and pure functions: no DOM, no network, no rendering (see @gk/dance-characters).
  */
@@ -27,6 +28,7 @@ export * from './scoring';
 export * from './exam';
 export * from './learned';
 export * from './perform-learned';
+export * from './jumps';
 export * from './follow';
 export * from './detail';
 export * from './second-reader';

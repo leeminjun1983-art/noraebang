@@ -971,6 +971,30 @@ test.describe('learned choreography [M12 D-104]', () => {
 });
 
 test.describe('songs the coach can dance [M12 D-105]', () => {
+  test('a jump the scan read is danced: the character leaves the floor and lands again, on a computer and a phone [F-M12-67]', async ({ page, admin, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    await presetFakeYouTube(page, { defaultDuration: SONG_SECONDS });
+    for (const [name, width, height] of [['pc', 1440, 900], ['phone', 412, 915]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/ko/');
+      const video = await videoIdOf(page, DANCE_SONG.query, DANCE_SONG.title);
+      await admin.put(`/dance/learned/${video}`, { document: learnedDocument(video, { jumps: true }), title: 'Jumps' });
+      await playSong(page, DANCE_SONG.query, DANCE_SONG.title);
+      await page.getByTestId('dance-toggle').click();
+      await expect(dancePanel(page)).toHaveAttribute('data-source', 'learned');
+      const stage = danceStage(page);
+      await expect(stage).toBeVisible();
+      await stage.scrollIntoViewIfNeeded();
+      // Off the floor and on it again, as the video goes on.
+      const jumping = () => stage.getAttribute('data-off-floor');
+      await expect.poll(jumping, { timeout: 20_000, intervals: [30] }).toBe('true');
+      await page.screenshot({ path: `test-results/d173-jump-${name}.png` });
+      await expect.poll(jumping, { timeout: 20_000, intervals: [30] }).toBe('false');
+      expect(await horizontalOverflow(page), name).toBeLessThanOrEqual(0);
+    }
+    expect(pageErrors).toEqual([]);
+  });
+
   test('the dance tab lists the learned songs to play or reserve; while a song plays the list folds away [F-M12-19][F-M12-58]', async ({ page, admin, request, server, danceAdmin, pageErrors }) => {
     void danceAdmin; // what this test learns is removed afterwards
     // A reviewed noraebang channel's song found its dance video, and that dance video was learned.

@@ -244,7 +244,7 @@ export function mergeLearned(
       const fill = frames[i + shift];
       if (!fill) return null;
       filled += 1;
-      return { ...fill, rootX: last?.rootX ?? 0, rootY: 0, rootZ: last?.rootZ ?? 0, turn: last?.turn ?? 0 };
+      return { ...fill, rootX: last?.rootX ?? 0, rootZ: last?.rootZ ?? 0, turn: last?.turn ?? 0 };
     }
     last = pose;
     const j = matched[i];

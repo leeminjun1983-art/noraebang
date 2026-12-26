@@ -21,6 +21,24 @@ export function smallPicture(source: HTMLCanvasElement): Uint8ClampedArray | nul
   }
 }
 
+/** D-173: the size of the copy the camera's movement up and down is told from (rows matter, columns hardly). */
+export const TILT_PICTURE = { width: 48, height: 180 } as const;
+let tiltCanvas: HTMLCanvasElement | null = null;
+
+export function tiltPicture(source: HTMLCanvasElement): Uint8ClampedArray | null {
+  tiltCanvas ??= document.createElement('canvas');
+  tiltCanvas.width = TILT_PICTURE.width;
+  tiltCanvas.height = TILT_PICTURE.height;
+  const context = tiltCanvas.getContext('2d', { willReadFrequently: true });
+  if (!context) return null;
+  context.drawImage(source, 0, 0, TILT_PICTURE.width, TILT_PICTURE.height);
+  try {
+    return context.getImageData(0, 0, TILT_PICTURE.width, TILT_PICTURE.height).data;
+  } catch {
+    return null;
+  }
+}
+
 /** D-135: the size of the copy of a picture measured for light and sharpness (the sheet's limits are for this size). */
 export const CHECK_PICTURE = { width: 640, height: 360 } as const;
 let checkCanvas: HTMLCanvasElement | null = null;
