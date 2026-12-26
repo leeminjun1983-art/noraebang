@@ -16,6 +16,7 @@ import { motionDone, motionItems, motionNext, startGuessed, type MotionItem } fr
 import { scanItem } from '@/lib/learn/scan';
 import { finishByItself, waitText } from '@/lib/learn/finish';
 import { handOver, needsPress, nextWaiting, workLists, type StepId, type WorkBoard, type WorkItem, type WorkStep } from '@/lib/learn/work';
+import { canShareTab, notShared } from '@/lib/learn-capture';
 import { LearnSession } from '@/lib/learn/session';
 import { leftToDo, poorScan } from '@/lib/learn/through';
 import type { DoneSongs } from '@/lib/learn/songs';
@@ -130,6 +131,7 @@ export function DanceMatchSection() {
   const [videoId, setVideoId] = useState<string | null>(focus[3] || null);
   const [kind, setKind] = useState<Kind>(focus[2] === 'mv' ? 'mv' : 'dance');
   const [message, setMessage] = useState<Message | null>(null);
+  const [scans] = useState(() => typeof navigator === 'undefined' || canShareTab());
   /** D-183: the songs only the operator can find a video for. */
   const [stuck, setStuck] = useState<StuckSongs | null>(null);
   const [busy, setBusy] = useState(false);
@@ -233,12 +235,15 @@ export function DanceMatchSection() {
   /** D-168: the songs one press takes on, one after another. */
   const { sources, reload: rereadMap } = useSiteMap();
   const left = songs && work && sources?.learned && sources.links && sources.attempts ? new Set([...work.items.filter((item) => item.status === 'waiting' || item.status === 'doing').map((item) => item.songVideoId || String(item.id)), ...leftToDo(songs, { learned: sources.learned, links: sources.links, attempts: sources.attempts, work })]).size : 0;
+  /** D-184: the list of songs to find a video for has its own work only; and a phone cannot scan. */
   const start =
-    view === 'check'
-      ? song && { song: song.songVideoId, label: tx('이 곡부터 작업', 'Start with this song'), name: song.title || song.songVideoId, go: () => workOnSong(song) }
-      : nextUp
-        ? { song: nextUp.songVideoId, label: nextUp.status === 'doing' ? tx('이어서 작업', 'Go on with') : tx('작업 시작', 'Start'), name: nextUp.name || nextUp.songVideoId || nextUp.sourceVideoId, go: () => workOn(() => Promise.resolve(nextUp.id)) }
-        : later && { song: later.songVideoId, label: tx('채널 곡 작업', 'From a channel'), name: later.title || later.songVideoId, go: () => workOn(() => Promise.resolve('channel')) };
+    view === 'find' || !scans
+      ? null
+      : view === 'check'
+        ? song && { song: song.songVideoId, label: tx('이 곡부터 작업', 'Start with this song'), name: song.title || song.songVideoId, go: () => workOnSong(song) }
+        : nextUp
+          ? { song: nextUp.songVideoId, label: nextUp.status === 'doing' ? tx('이어서 작업', 'Go on with') : tx('작업 시작', 'Start'), name: nextUp.name || nextUp.songVideoId || nextUp.sourceVideoId, go: () => workOn(() => Promise.resolve(nextUp.id)) }
+          : later && { song: later.songVideoId, label: tx('채널 곡 작업', 'From a channel'), name: later.title || later.songVideoId, go: () => workOn(() => Promise.resolve('channel')) };
 
   const patch = (inSong: string, danceVideoId: string, change: Change) =>
     setSongs(
@@ -385,7 +390,7 @@ export function DanceMatchSection() {
 
   /** Shares this tab (asked on the operator's press). */
   const shareTab = async (): Promise<Message | null> =>
-    tool().shared || (await tool().share()) ? null : { tone: 'warning', text: tx('화면 공유가 허락되지 않았습니다. 다시 눌러 공유 창에서 "이 탭"을 골라 주세요.', 'Sharing was not allowed. Press again and pick "this tab".') };
+    tool().shared || (await tool().share()) ? null : { tone: 'warning', text: tx(...notShared()) };
 
   const noSound: [string, string] = ['공유한 탭에 소리가 없습니다. 이 화면을 새로고침한 뒤 다시 누르고, 공유 창에서 "탭 오디오도 공유"를 켜 주세요.', 'The shared tab has no sound. Reload this page, press again and tick "Also share tab audio".'];
   /** The start of one video found from its sound; a sure one is shown to visitors at once (D-139). */
@@ -899,7 +904,7 @@ export function DanceMatchSection() {
           </Button>
         ) : (
           <>
-            {left > 0 && view === 'work' && !nextUp ? (
+            {scans && left > 0 && view === 'work' && !nextUp ? (
               <Button variant="primary" disabled={locked} onClick={() => void workOn(() => Promise.resolve(undefined))} data-testid="work-through" data-count={left}>
                 {tx(`막힌 곡 이어서 고치기 (${left}곡)`, `Go through all stuck songs (${left})`)}
               </Button>
@@ -922,14 +927,19 @@ export function DanceMatchSection() {
           {running.kind === 'find' ? '' : tx(' · 다른 탭으로 옮기거나 화면을 내리지 마세요', ' · do not switch tabs or scroll')}
         </p>
       ) : null}
-      {jobItem && !scan ? <SongSteps item={jobItem} song={song} now={job?.step ?? null} /> : null}
-      {message ? (
+      {!scans && view === 'work' ? (
+        <Notice quiet testId="match-no-scan">
+          {tx('스캔은 노트북이나 PC에서 "작업 시작"을 눌러야 합니다. 휴대폰에서는 "찾아 줄 곡"에 링크를 넣거나 완성된 댄스곡을 검수할 수 있습니다.', 'Scans are started on a computer. On a phone, add links under "To find" or review the finished dance songs.')}
+        </Notice>
+      ) : null}
+      {jobItem && !scan && view !== 'find' ? <SongSteps item={jobItem} song={song} now={job?.step ?? null} /> : null}
+      {message && view !== 'find' ? (
         <Notice tone={message.tone} testId="match-message">
           {message.text}
         </Notice>
       ) : null}
       {loadError ? <Notice tone="danger">{failure(tx, loadError)}</Notice> : null}
-      {awaited && !running ? (
+      {awaited && !running && view !== 'find' ? (
         <Notice
           tone={awaited.verdict === 'use' ? 'success' : 'info'}
           testId="match-awaited"
@@ -945,7 +955,7 @@ export function DanceMatchSection() {
         </Notice>
       ) : null}
 
-      {done && !running ? (
+      {done && !running && view !== 'find' ? (
         <AgainSongs
           data={done}
           disabled={locked}
@@ -964,7 +974,7 @@ export function DanceMatchSection() {
               songs={all}
               locked={locked}
               initial={focus[0] === 'held' ? 'held' : null}
-              onWork={(id) => void workOn(() => Promise.resolve(id))}
+              onWork={scans ? (id) => void workOn(() => Promise.resolve(id)) : null}
               onOpen={(id) => {
                 open(id);
                 setView('check');
