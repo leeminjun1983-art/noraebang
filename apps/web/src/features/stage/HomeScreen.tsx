@@ -4,6 +4,7 @@ import { useState, type ReactNode } from 'react';
 import type { Video } from '@gk/shared-types';
 import { Button, Icon, cn, type IconName } from '@gk/ui';
 import { AdSlot } from '@/components/AdSlot';
+import { ChartList, ChartNote } from '@/components/ChartList';
 import { SongCard, Thumbnail, songTitle, useSongActions } from '@/components/SongCard';
 import { useT } from '@/i18n/I18nProvider';
 import { RoomDialog } from '@/features/room/RoomDialog';
@@ -17,6 +18,7 @@ import { parkedEntry, useSession } from '@/state/session';
 import { openSearch, useUi, type StageTab } from '@/state/ui';
 
 const POPULAR_ON_HOME = 5;
+const CHART_ON_HOME = 10;
 const RECENT_ON_HOME = 3;
 
 function SectionHeading({ icon, children, action }: { icon: IconName; children: ReactNode; action?: ReactNode }) {
@@ -171,19 +173,39 @@ function HomeTiles({ withDance }: { withDance: boolean }) {
   );
 }
 
-/** What people sing now: the top of the chart, each a step from its noraebang version. */
+/** What people sing now: the country's noraebang chart, or else popular music, each a step from its noraebang version. */
 function HomePopular() {
   const t = useT();
   const locale = useLocale();
   const { country } = useSearchCountry(locale);
   const popular = useSearch((state) => state.home.popular);
+  const chart = useSearch((state) => state.home.chart);
   const actions = useSongActions();
-  if (popular.length === 0) return null;
-  const findKaraoke = (video: Video) => {
+  const find = (query: string) => {
     useUi.getState().show('search');
     window.scrollTo({ top: 0 });
-    void useSearch.getState().search([video.songTitle, video.artist].filter(Boolean).join(' ') || video.title, country);
+    void useSearch.getState().search(query, country);
   };
+  const findKaraoke = (video: Video) => find([video.songTitle, video.artist].filter(Boolean).join(' ') || video.title);
+  if (chart) {
+    return (
+      <section className="flex flex-col gap-2.5" data-testid="home-chart">
+        <SectionHeading
+          icon="bolt"
+          action={
+            <Button variant="ghost" size="sm" data-testid="home-chart-more" onClick={() => go('search')}>
+              {t('home.more')}
+            </Button>
+          }
+        >
+          {t('chart.title')}
+        </SectionHeading>
+        <ChartList songs={chart.songs.slice(0, CHART_ON_HOME)} onFind={find} />
+        <ChartNote source={chart.source} />
+      </section>
+    );
+  }
+  if (popular.length === 0) return null;
   return (
     <section className="flex flex-col gap-2.5" data-testid="home-popular">
       <SectionHeading

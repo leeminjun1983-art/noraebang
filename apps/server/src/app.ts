@@ -40,6 +40,8 @@ import { DanceVideoService } from './services/dance-video';
 import { KeepAwakeService } from './services/keep-awake';
 import { LyricsService } from './services/lyrics';
 import { PlaybackService } from './services/playback';
+import { KaraokeChartService, type ChartSource } from './services/karaoke-chart';
+import { fetchTjChart } from './providers/tj-chart';
 import { ReviewService } from './services/review';
 import { SuggestService } from './services/suggest';
 import { PronunciationService } from './services/pronunciation';
@@ -65,6 +67,8 @@ export interface BuildAppOptions {
   settingsCacheTtlMs?: number;
   /** The search provider itself (tests inject a sample catalog they can change). */
   searchProvider?: SearchProvider;
+  /** The countries' noraebang charts (tests inject their own; none is read in tests otherwise). */
+  chartSources?: Readonly<Record<string, ChartSource>>;
   /** Outbound HTTP used for external providers (tests inject a stand-in; nothing else uses it). */
   fetch?: typeof fetch;
   /** Pronunciation dictionaries (tests inject failing or counting stand-ins; the default loads the real ones on first use). */
@@ -153,7 +157,12 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     describeByLink: options.fetch || env.NODE_ENV !== 'test' ? (videoId) => fetchOEmbed(videoId, { fetch: options.fetch }) : undefined,
   });
 
-  review = new ReviewService({ db, now, search, playback, config: () => settings.get('review.config') });
+  let karaokeChart: KaraokeChartService | null = null;
+  const spellings = (name: string) => aliases.variants(name);
+  review = new ReviewService({ db, now, search, playback, config: () => settings.get('review.config'), chart: (country) => karaokeChart?.songs(country) ?? [], spellings });
+  const outbound = options.fetch ?? fetch;
+  const chartSources = options.chartSources ?? (env.NODE_ENV === 'test' ? {} : { KR: { id: 'TJ', fetch: (at: number) => fetchTjChart(at, outbound) } });
+  karaokeChart = new KaraokeChartService({ db, now, search, review, errorLog, sources: chartSources, spellings });
 
   const learned = new LearnedLibrary(db);
   const danceVideo = new DanceVideoService(db, search);
@@ -174,6 +183,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     search,
     playback,
     review,
+    karaokeChart,
     aliases,
     suggest: new SuggestService({ db, now, startScreenTitles: (country) => search.startScreenTitles(country) }),
     lyrics: new LyricsService(db, settings, {
@@ -229,9 +239,13 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   // The review engine reads its channels at start (a sleeping server wakes up as a new process) and hourly.
   await ctx.review.load().catch((error: unknown) => app.log.warn({ err: error }, 'review data could not be read at start'));
   await ctx.aliases.load().catch((error: unknown) => app.log.warn({ err: error }, 'artist aliases could not be read at start'));
+  await ctx.karaokeChart.load().catch((error: unknown) => app.log.warn({ err: error }, 'the popularity charts could not be read at start'));
+  // Tests read the chart themselves: on a timer it would spend search quota they are counting.
+  const stopChart = env.NODE_ENV === 'test' ? () => undefined : ctx.karaokeChart.startMaintenance((error) => app.log.warn({ err: error }, 'reading the popularity charts failed'));
   const stopReviewMaintenance = ctx.review.startMaintenance((error) => app.log.warn({ err: error }, 'review run failed'));
   app.addHook('onClose', async () => {
     stopReviewMaintenance();
+    stopChart();
     stopPlaybackMaintenance();
     stopSuggestMaintenance();
     stopDanceVideoMaintenance();

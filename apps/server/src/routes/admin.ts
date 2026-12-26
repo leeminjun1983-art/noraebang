@@ -309,7 +309,7 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
 
     admin.get('/api/admin/review/queue', async (req) => {
       const query = parseInput(z.object({ country: z.string().regex(/^[A-Za-z]{2}$/), limit: z.coerce.number().int().min(1).max(200).default(100), offset: z.coerce.number().int().min(0).max(100_000).default(0) }), req.query);
-      return ctx.review.queue(query.country, query.limit, query.offset);
+      return { ...(await ctx.review.queue(query.country, query.limit, query.offset)), chart: ctx.karaokeChart.admin(query.country) };
     });
 
     // The queue of a country ran empty: list the next older part of its channels (5,000 more each).

@@ -1,7 +1,7 @@
 'use client';
 
 import { create } from 'zustand';
-import { parseSearchResult, parseVideoList, parseVideoLookup, SEARCH_ERRORS, type VideoLookup } from '@gk/search/api';
+import { parseKaraokeChart, parseSearchResult, parseVideoList, parseVideoLookup, SEARCH_ERRORS, type KaraokeChartView, type VideoLookup } from '@gk/search/api';
 import { sanitizeSearchStatus, type PublicSearchStatus } from '@gk/settings/public';
 import { AppError, COMMON_ERRORS, isAppError, parseYouTubeVideoId, type PlaybackOutcome, type Video } from '@gk/shared-types';
 import { api } from '@/lib/api';
@@ -27,6 +27,8 @@ export interface HomeState {
   country: string | null;
   quickSearches: string[];
   popular: Video[];
+  /** The country's noraebang chart; it takes the place of `popular`. */
+  chart: KaraokeChartView | null;
 }
 
 interface SearchState {
@@ -102,6 +104,15 @@ const withSeen = (video: Video): Video => {
   return { ...video, playback: entry.status, trusted: entry.status === 'blocked' ? false : video.trusted };
 };
 
+/** A chart song whose video does not play on this device is searched for instead. */
+const playableChart = (chart: KaraokeChartView, look: (video: Video) => Video): KaraokeChartView => ({
+  ...chart,
+  songs: chart.songs.map((song) => {
+    const video = song.video && look(song.video);
+    return video === song.video ? song : { ...song, video: video?.playback === 'blocked' ? null : video };
+  }),
+});
+
 const IDLE_LINK: LinkState = { status: 'idle', videoId: null, lookup: null, errorCode: null };
 
 const countryParam = (country: string | null) => (country && /^[A-Za-z]{2}$/.test(country) ? `country=${country.toUpperCase()}` : '');
@@ -142,7 +153,7 @@ export const useSearch = create<SearchState>((set, get) => ({
   sample: false,
   errorCode: null,
   link: IDLE_LINK,
-  home: { status: 'idle', country: null, quickSearches: [], popular: [] },
+  home: { status: 'idle', country: null, quickSearches: [], popular: [], chart: null },
   provider: null,
 
   setInput: (text) => set({ input: text.slice(0, 200) }),
@@ -218,11 +229,11 @@ export const useSearch = create<SearchState>((set, get) => ({
     rememberSeen(videoId, status);
     const { results, home, link } = get();
     const mark = (video: Video): Video => (video.videoId === videoId && video.playback !== status ? { ...video, playback: status, trusted: status === 'blocked' ? false : video.trusted } : video);
-    const known = results.some((video) => video.videoId === videoId) || home.popular.some((video) => video.videoId === videoId) || link.lookup?.video.videoId === videoId;
+    const known = results.some((video) => video.videoId === videoId) || home.chart?.songs.some((song) => song.video?.videoId === videoId) || home.popular.some((video) => video.videoId === videoId) || link.lookup?.video.videoId === videoId;
     if (!known) return;
     set({
       results: blockedLast(results.map(mark)),
-      home: { ...home, popular: home.popular.map(mark).filter((video) => video.playback !== 'blocked') },
+      home: { ...home, popular: home.popular.map(mark).filter((video) => video.playback !== 'blocked'), chart: home.chart && playableChart(home.chart, mark) },
       link: link.lookup ? { ...link, lookup: { ...link.lookup, video: mark(link.lookup.video) } } : link,
     });
   },
@@ -251,14 +262,15 @@ export const useSearch = create<SearchState>((set, get) => ({
       const quickSearches = Array.isArray(body.quickSearches)
         ? body.quickSearches.filter((item): item is string => typeof item === 'string' && item.trim() !== '').map((item) => item.slice(0, 100)).slice(0, 12)
         : [];
+      const chart = parseKaraokeChart(body.chart);
       set({
-        home: { status: 'done', country, quickSearches, popular: parseVideoList(body.popular, 12).map(withSeen).filter((video) => video.playback !== 'blocked') },
+        home: { status: 'done', country, quickSearches, popular: parseVideoList(body.popular, 12).map(withSeen).filter((video) => video.playback !== 'blocked'), chart: chart && playableChart(chart, withSeen) },
         provider: body.search !== undefined && newerThanHeard(ticket) ? sanitizeSearchStatus(body.search) : get().provider,
       });
     } catch {
       if (run !== homeRun) return;
       // Recommendations are optional: without them the start screen still offers search and links.
-      set({ home: { status: 'error', country, quickSearches: [], popular: [] } });
+      set({ home: { status: 'error', country, quickSearches: [], popular: [], chart: null } });
     }
   },
 }));
