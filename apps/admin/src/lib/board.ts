@@ -145,7 +145,8 @@ export function factoryLine({ finds, learned, links, attempts, work, running, re
     const name = song.title || id;
     if (!place) finished.push(name);
     else {
-      const to = place.item ? ['dance', id, place.item.find.danceVideoId] : ['dance-videos', 'check', id, 'dance'];
+      // D-183: those only the operator can find a video for are together on one list.
+      const to = place.item ? ['dance', id, place.item.find.danceVideoId] : repairs?.[id] === 'given_up' ? ['dance-videos', 'find'] : ['dance-videos', 'check', id, 'dance'];
       held[place.at].push({ id, name, hold: place.hold, text: place.text, why: place.why, href: `#/${to.map(encodeURIComponent).join('/')}` });
     }
   }

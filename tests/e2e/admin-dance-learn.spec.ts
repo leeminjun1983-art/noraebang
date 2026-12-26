@@ -1343,6 +1343,55 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     }
   });
 
+  test('songs nothing was found for are on one list: searched on YouTube, given a link, or taken off as no dance song (D-183) [F-M12-73]', async ({ page, adminSession, pageErrors }) => {
+    await presetFakeYouTube(page, { defaultDuration: 60 });
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    // The server's side of it is tested in tests/integration/dance.test.ts.
+    const kar = { songVideoId: 'stuckkarao1', title: 'So Bright', artist: 'Nova Seven', need: 'karaoke', apart: 0 };
+    const dance = { songVideoId: 'stuckdance1', title: '아주 긴 제목의 노래가 한 줄을 넘어가면 어떻게 보이는지 (Very Long Title Ver.)', artist: '별빛소녀', need: 'dance', apart: 3 };
+    const solo = { songVideoId: 'stucksolo01', title: 'Slow Rain', artist: 'Ballad Man', need: 'solo', apart: 1 };
+    let songs = [kar, dance, solo];
+    const sent: string[] = [];
+    await page.route('**/api/admin/dance/stuck**', async (route) => {
+      const { pathname } = new URL(route.request().url());
+      const body = route.request().postDataJSON() as { text?: string; on?: boolean } | null;
+      const id = pathname.split('/').at(-2)!;
+      if (body) sent.push(`${id} ${body.text ?? body.on}`);
+      let result: string | undefined;
+      if (body?.text !== undefined) result = body.text.includes('short') ? 'unfit' : 'taken';
+      if (result === 'taken' || body?.on === false) songs = songs.filter((song) => song.songVideoId !== id);
+      if (body?.on === true) songs = [...songs, solo];
+      await route.fulfill({ json: { ...(result ? { result } : {}), songs, looking: 14 } });
+    });
+    await openAdmin(page, adminSession);
+    await page.goto('/admin/#/dance-videos/find');
+    await page.reload();
+    const match = page.getByTestId('dance-match');
+    await expect(match.getByTestId('match-view-find')).toHaveText('찾아 줄 곡 3');
+    const row = (id: string) => match.locator(`[data-testid="stuck-song"][data-song="${id}"]`);
+    await expect(row('stuckkarao1')).toContainText('노래방 영상 필요');
+    await expect(match.getByTestId('stuck')).toContainText('14곡');
+    const href = new URL((await row('stuckkarao1').getByTestId('stuck-search').getAttribute('href'))!);
+    expect([href.hostname, href.searchParams.get('search_query')]).toEqual(['www.youtube.com', 'Nova Seven So Bright 노래방 MR']);
+    await expect(row('stuckdance1').getByTestId('stuck-give')).toBeDisabled();
+    await row('stuckdance1').getByTestId('stuck-link').fill('https://youtube.com/shorts/short');
+    await row('stuckdance1').getByTestId('stuck-give').click();
+    await expect(row('stuckdance1').getByTestId('stuck-said')).toContainText('길이와 맞지 않거나');
+    await lookAt(page, 'stuck-list');
+    await row('stuckdance1').getByTestId('stuck-link').fill('https://youtu.be/fxdancecov1');
+    await row('stuckdance1').getByTestId('stuck-give').click();
+    await expect(match.getByTestId('stuck-said')).toContainText('작업 시작');
+    await expect(match.getByTestId('match-view-find')).toHaveText('찾아 줄 곡 2');
+    await row('stucksolo01').getByTestId('stuck-not-dance').click();
+    await expect(row('stucksolo01')).toHaveCount(0);
+    await expect(match.getByTestId('stuck-said')).toContainText('노래방에서는 그대로');
+    await lookAt(page, 'stuck-off');
+    await match.getByTestId('stuck-back').click();
+    await expect(row('stucksolo01')).toBeVisible();
+    expect(sent).toEqual(['stuckdance1 https://youtube.com/shorts/short', 'stuckdance1 https://youtu.be/fxdancecov1', 'stucksolo01 false', 'stucksolo01 true']);
+    expect(pageErrors).toEqual([]);
+  });
+
   test('a dance whose start is only guessed is scanned without an O first; heard with its song at the end, one press confirms both (D-167) [F-M12-62]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
     test.setTimeout(240_000);
     void danceAdmin;
