@@ -10,6 +10,7 @@ import { hashFocus, hashTo } from '@/lib/focus';
 import { runAutoLearning, type AutoStatus } from '@/lib/learn/auto';
 import { drawPose } from '@/lib/learn/draw';
 import { fetchLearned } from '@/lib/learn/fetch';
+import { finishScanned } from '@/lib/learn/finish';
 import { type FindIntake, type FindSong } from '@/lib/learn/finds';
 import { motionDone, motionItems, motionNext, startGuessed, type MotionItem, type MotionNext } from '@/lib/learn/motion';
 import { findProblems, lookedFor, nextDance, severalPeople, slowStretches, type DanceProblem, type Fix, type ProblemBoard } from '@/lib/learn/problems';
@@ -146,11 +147,25 @@ export function DanceMotionSection() {
     setData(loaded);
     return loaded;
   };
+  /** D-181: a scanned dance needs no press: given to visitors at once, and looked at in 완성된 댄스곡 when there is time. */
+  const gone = useRef(false);
+  const finishWaiting = async () => {
+    const count = await finishScanned();
+    if (gone.current || count === 0) return;
+    await load();
+    const text = tx(`스캔이 끝난 ${count}곡을 완료했습니다. 시간 날 때 "완성된 댄스곡"의 "검수할 것"에서 봐 주세요.`, `${count} scanned songs are finished. Look at them under "To review" in "Finished dance songs" when you have time.`);
+    setMessage((before) => (before ? { ...before, text: `${before.text} ${text}` } : { tone: 'success', text }));
+  };
   useEffect(() => {
+    // Set again by React's second run of effects in development.
+    gone.current = false;
     // The earlier address of what is done.
     if (hashFocus('dance')[0] === 'done') window.location.replace(hashTo('dance-songs'));
-    load().catch((error: unknown) => setMessage(failure(tx, error)));
+    load()
+      .then(finishWaiting)
+      .catch((error: unknown) => setMessage(failure(tx, error)));
     return () => {
+      gone.current = true;
       on.current = false;
       session.current?.dispose();
       session.current = null;
@@ -283,6 +298,7 @@ export function DanceMotionSection() {
       answer('absent');
       setRunning(null);
       setMessage(said);
+      if (done > 0 && !gone.current) await finishWaiting().catch(() => undefined);
     }
   };
   /** D-154: what is not scanned under "할 일" first, then the collected videos, until nothing is left or it is turned off. */
@@ -333,6 +349,7 @@ export function DanceMotionSection() {
       setRunning(null);
       say({ running: false, current: '', dancers: null });
       setMessage(said ?? (stopped ? { tone: 'info', text: tx('자동 스캔을 껐습니다. 끝까지 스캔한 영상만 저장했습니다.', 'The automatic scan is off. Only what was read to the end is stored.') } : null));
+      if (!gone.current) await finishWaiting().catch(() => undefined);
     }
   };
   const stop = () => {

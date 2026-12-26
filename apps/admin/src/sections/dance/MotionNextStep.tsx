@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { PUBLISH_SCORE, learnedOutdated } from '@gk/dance-coach';
 import { parseYouTubeVideoId } from '@gk/shared-types';
 import { Button, cn } from '@gk/ui';
-import { motionNext, motionSteps, startGuessed, type MotionItem, type MotionNext } from '@/lib/learn/motion';
+import { motionNext, motionSteps, startGuessed, turnedDown, type MotionItem, type MotionNext } from '@/lib/learn/motion';
 import { useTx } from '@/lib/tx';
 
 const STEPS: ReadonlyArray<[string, string]> = [
@@ -72,6 +72,8 @@ export function MotionNextStep({ item, into, failed, found, doubts, locked, read
               ? [tx('완료됐지만 다시 스캔해 주세요', 'Done, but please scan again'), tx('고개, 빠른 동작, 허리에 올린 손을 고치기 전에 스캔했습니다. 다시 스캔하는 동안에도 손님은 지금 동작을 씁니다.', 'Scanned before the head, quick moves and hands on the hips were put right. Visitors keep these moves meanwhile.')]
               : next === 'none'
                 ? [tx('✓ 모두 완료', '✓ All done'), tx('손님이 이 동작으로 춤추고 점수를 받고 있습니다.', 'Visitors dance and are scored with these moves.')]
+                : turnedDown(item)
+                  ? [tx('반려한 춤입니다', 'You turned this down'), item.link?.review === 'poor' ? tx('다시 스캔했지만 더 나아지지 않았습니다. 다른 안무 영상을 써 주세요.', 'Scanned again, but no better. Use another dance video.') : tx('다시 스캔하면 "완성된 댄스곡"의 "검수할 것"으로 다시 갑니다.', 'Once scanned again it goes back under "To review" in "Finished dance songs".')]
                 : item.state === 'failed'
                   ? [tx('쓸 수 있는 동작이 나오지 않았습니다', 'The scan gave nothing usable'), failed]
                   : [tx(`스캔은 끝났지만 품질이 부족합니다 (${score}점)`, `Scanned, but not well enough (${score})`), tx(`${PUBLISH_SCORE}점부터 쓸 수 있습니다. 다시 스캔하거나 다른 영상을 써 주세요.`, `${PUBLISH_SCORE} is needed. Scan again, or use another video.`)];

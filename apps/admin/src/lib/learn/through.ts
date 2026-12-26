@@ -5,7 +5,7 @@ import type { LearnAttempt, LearnedSummary, SongLinkView } from './types';
 import type { WorkBoard } from './work';
 
 /** Tried and not good enough, and scans have not got better since: another video is needed, not the same again. */
-export const poorScan = (item: MotionItem): boolean => motionNext(item) === 'rescan' && !(item.learned && learnedOutdated(item.learned.quality));
+export const poorScan = (item: MotionItem): boolean => motionNext(item) === 'rescan' && item.link?.review !== 'scan' && !(item.learned && learnedOutdated(item.learned.quality));
 
 /**
  * D-168 — the listed songs that the program on the operator's screen can take further (look, time,

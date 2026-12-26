@@ -14,6 +14,7 @@ import { drawPose } from '@/lib/learn/draw';
 import { guessToScan, inOrder, isAlone, isOpen, isUnfit, minutes, nextForOne, nextOpen, nextToLook, nextToTime, type DanceFind, type FindIntake, type FindSong } from '@/lib/learn/finds';
 import { motionDone, motionItems, motionNext, startGuessed, type MotionItem } from '@/lib/learn/motion';
 import { scanItem } from '@/lib/learn/scan';
+import { finishByItself, waitText } from '@/lib/learn/finish';
 import { handOver, needsPress, nextWaiting, workLists, type StepId, type WorkBoard, type WorkItem, type WorkStep } from '@/lib/learn/work';
 import { LearnSession } from '@/lib/learn/session';
 import { leftToDo, poorScan } from '@/lib/learn/through';
@@ -565,7 +566,7 @@ export function DanceMatchSection() {
       const ready = items.find((item) => motionNext(item) === 'finish');
       if (ready) return { kind: 'ready', item: ready };
       // Scanned before, not well enough: another video, unless scans have got better since. Pressed for this song: one that gave nothing is tried once more.
-      const poor = items.filter((item) => through ? poorScan(item) : motionNext(item) === 'rescan' && !learnedOutdated(item.learned?.quality));
+      const poor = items.filter((item) => through ? poorScan(item) : motionNext(item) === 'rescan' && item.link?.review !== 'scan' && !learnedOutdated(item.learned?.quality));
       const toScan = items.find((item) => !poor.includes(item) && item.sent && (item.find.verdict === 'use' || item.find.danceVideoId === guess?.danceVideoId) && ['scan', 'rescan'].includes(motionNext(item)));
       if (!toScan) {
         if (poor.length === 0) return finished ? { kind: 'finished' } : { kind: 'blocked', scan: failed };
@@ -620,7 +621,10 @@ export function DanceMatchSection() {
       // What was pressed for is tried once more also when it gave nothing before; what follows by itself is not.
       let through = pressed === undefined;
       let retried = false;
-      const ready: Array<{ name: string; item: MotionItem }> = [];
+      const ready: Array<{ name: string; item: MotionItem; why: string }> = [];
+      /** D-181: scanned well: finished without a press, to be looked at later. */
+      const finished: string[] = [];
+      const finishedText = () => (finished.length > 1 ? tx(`${finished.length}곡을 저절로 완료했습니다`, `${finished.length} songs finished by themselves`) : tx(`"${finished[0]}" 저절로 완료했습니다`, `"${finished[0]}" finished by itself`));
       let failures = 0;
       const gone = new Set<string>();
       /** The next stuck song of the list, put on the work list without a search. */
@@ -633,22 +637,31 @@ export function DanceMatchSection() {
         }
         return undefined;
       };
-      const soFar = () => (ready.length + passed.length > 0 ? `${[...(ready.length > 0 ? [tx(`스캔 끝 ${ready.length}곡`, `${ready.length} scanned`)] : []), ...(passed.length > 0 ? [told()] : [])].join(' · ')} · ` : '');
+      const soFar = () => {
+        const parts = [...(finished.length > 0 ? [tx(`완료 ${finished.length}곡`, `${finished.length} finished`)] : []), ...(ready.length > 0 ? [tx(`확인할 것 ${ready.length}곡`, `${ready.length} to check`)] : []), ...(passed.length > 0 ? [told()] : [])];
+        return parts.length > 0 ? `${parts.join(' · ')} · ` : '';
+      };
       const allDone = (): Message | null => {
         const [one] = ready;
+        const before = `${finished.length > 0 ? `${finishedText()} · ` : ''}${passed.length > 0 ? `${told()} · ` : ''}`;
+        if (!one && finished.length > 0) return { tone: 'success', text: `${before}${tx('시간 날 때 "완성된 댄스곡"의 "검수할 것"에서 봐 주세요.', 'Look at them under "To review" in "Finished dance songs" when you have time.')}` };
         if (!one) return { tone: passed.length > 0 ? 'warning' : 'info', text: `${passed.length > 0 ? `${told()} · ` : ''}${tx('더 이어서 할 수 있는 곡이 없어 멈췄습니다.', 'No other song can be taken further, so the work stopped.')}` };
         const text: [string, string] =
           ready.length > 1
-            ? [`${ready.length}곡 스캔까지 끝났습니다. 한 곡씩 보고 괜찮으면 "완료하기"를 눌러 주세요.`, `${ready.length} songs are scanned. Look at them one by one and press "Finish" if they are right.`]
+            ? [`${ready.length}곡은 스캔까지 끝났습니다. 확인할 것이 있어 기다립니다 (${ready.map((entry) => `"${entry.name}": ${entry.why}`).slice(0, 3).join(' / ')}${ready.length > 3 ? ' …' : ''}). 한 곡씩 보고 괜찮으면 "완료하기"를 눌러 주세요.`, `${ready.length} songs are scanned and have something to check (${ready.map((entry) => `"${entry.name}": ${entry.why}`).slice(0, 3).join(' / ')}${ready.length > 3 ? ' …' : ''}). Look at them one by one and press "Finish" if they are right.`]
             : startGuessed(one.item)
               ? [`"${one.name}" 스캔까지 끝났습니다. 이제 한 번만 확인하면 됩니다.`, `"${one.name}" is scanned. One check is left.`]
-              : [`"${one.name}" 스캔까지 끝났습니다. 춤을 보고 괜찮으면 "완료하기"를 눌러 주세요.`, `"${one.name}" is scanned. Look at the dance and press "Finish" if it is right.`];
-        handOver(`${passed.length > 0 ? `${told()} · ` : ''}${tx(...text)}`);
+              : [`"${one.name}" 스캔까지 끝났습니다. 확인할 것: ${one.why}. 춤을 보고 괜찮으면 "완료하기"를 눌러 주세요.`, `"${one.name}" is scanned. To check: ${one.why}. Look at the dance and press "Finish" if it is right.`];
+        handOver(`${before}${tx(...text)}`);
         window.location.hash = hashTo('dance', one.item.song.songVideoId, one.item.find.danceVideoId);
         return null;
       };
       /** Stopped by the operator, or the sharing ended: what is ready is not lost. */
-      const halted = (): Message | null => (ready.length > 0 ? { tone: 'info', text: tx(`멈췄습니다. 스캔이 끝난 ${ready.length}곡은 댄스모션검수에서 "완료하기"를 누를 수 있습니다.`, `Stopped. ${ready.length} scanned songs wait in the motion review for "Finish".`) } : null);
+      const halted = (): Message | null => {
+        if (ready.length + finished.length === 0) return null;
+        const waiting = ready.length > 0 ? tx(` 확인할 것이 있는 ${ready.length}곡은 댄스모션검수에서 "완료하기"를 누를 수 있습니다.`, ` ${ready.length} with something to check wait in the motion review for "Finish".`) : '';
+        return { tone: 'info', text: `${tx('멈췄습니다.', 'Stopped.')}${finished.length > 0 ? ` ${finishedText()}.` : ''}${waiting}` };
+      };
       if (through) {
         id = await nextListed();
         if (id === undefined) return allDone();
@@ -695,8 +708,15 @@ export function DanceMatchSection() {
             const end = await steady<{ item: WorkItem; work: WorkBoard }>(`/dance/work/${item.id}/finish`, { method: 'POST', body: whole.kind === 'blocked' && whole.scan ? { noMoves: true } : {} });
             board = end.work;
             setWork(board);
-            if (whole.kind === 'ready') ready.push({ name, item: whole.item });
-            else passed.push(whole.kind === 'finished' ? `"${name}" ${tx('이미 완성된 곡입니다', 'is finished already')}` : `"${name}" ${tx('보류', 'on hold')}: ${tx(...HELD[end.item.reason])}${whole.kind === 'blocked' && whole.scan ? ` (${reasonText(tx, whole.scan)})` : ''}`);
+            if (whole.kind === 'ready') {
+              const why = await finishByItself(whole.item, steady);
+              if (why === null) {
+                finished.push(name);
+                board = (await steady<{ work: WorkBoard }>('/dance/work')).work;
+                setWork(board);
+                setSongs((await steady<{ songs: FindSong[] }>('/dance/finds')).songs);
+              } else ready.push({ name, item: whole.item, why: waitText(tx, why) });
+            } else passed.push(whole.kind === 'finished' ? `"${name}" ${tx('이미 완성된 곡입니다', 'is finished already')}` : `"${name}" ${tx('보류', 'on hold')}: ${tx(...HELD[end.item.reason])}${whole.kind === 'blocked' && whole.scan ? ` (${reasonText(tx, whole.scan)})` : ''}`);
           }
         }
         retried = false;

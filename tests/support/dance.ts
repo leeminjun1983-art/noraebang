@@ -197,6 +197,8 @@ export function learnedDocument(sourceVideoId: string, options: { startSec?: num
 /** The shared fixtures plus `danceAdmin`: tests that store dance data leave none behind. */
 export const test = base.extend<{ danceAdmin: DanceAdmin }>({
   danceAdmin: async ({ admin }, use) => {
+    // D-181: these tests look at what was scanned before it is finished.
+    await admin.setSetting('dance.learn', { autoFinish: false });
     await use({
       register: (input) => admin.post<{ id: string }>('/dance/choreographies', { ...input, artist: '', rightsNote: 'Made for the automated tests', rightsConfirmed: true }),
       block: async (videoId) => {

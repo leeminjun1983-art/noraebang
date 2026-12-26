@@ -26,6 +26,9 @@ export async function scanItem(session: LearnSession, target: MotionItem, option
   const { song, find } = target;
   const { slow = [], pick = false, track, ask } = options;
   const mirrored = target.sent ? find.mirrored : await isMirroredVideo(find.danceVideoId);
+  // D-181: turned down by the operator: any scan good enough takes its place, and one try is told apart from none.
+  const again = target.link?.review === 'scan';
+  const noBetter = () => (again ? patientApi(`/dance/learned/${find.danceVideoId}/songs/${song.songVideoId}/review`, { method: 'POST', body: { answer: 'poor' } }, hooks.isOn, hooks.away) : Promise.resolve());
   const outcome = await readDance(session, find.danceVideoId, { mirrored, slow, follow: track && ask ? { track, ask } : undefined }, hooks);
   if (outcome.kind === 'stopped') return { kind: 'stopped' };
   const read = outcome.kind === 'done' ? outcome.dance : null;
@@ -33,13 +36,17 @@ export async function scanItem(session: LearnSession, target: MotionItem, option
     const reason: AttemptReason = read ? 'low_coverage' : reviewReason(outcome);
     // Read before: what was stored stays, and so does its state.
     if (!target.learned) await patientApi(`/dance/learn-attempts/${find.danceVideoId}`, { method: 'PUT', body: { songVideoId: song.songVideoId, title: find.title, status: 'review', reason, coverage: outcomeCoverage(outcome), checks: session.lastChecks ?? undefined } }, hooks.isOn, hooks.away);
+    await noBetter();
     return { kind: 'failed', reason };
   }
   const score = outcomeScore(outcome) ?? 0;
   // D-151: moves read the earlier way give way to any reading good enough for visitors, also one scoring a little less.
   // D-160: so they do to those of the person the operator pressed.
-  const needed = target.score !== null && (pick || learnedOutdated(target.learned?.quality)) ? Math.min(target.score, PUBLISH_SCORE) : target.score;
-  if (needed !== null && score < needed) return { kind: 'worse', score, before: target.score ?? needed };
+  const needed = target.score !== null && (pick || again || learnedOutdated(target.learned?.quality)) ? Math.min(target.score, PUBLISH_SCORE) : target.score;
+  if (needed !== null && score < needed) {
+    await noBetter();
+    return { kind: 'worse', score, before: target.score ?? needed };
+  }
   const saved = await patientApi<LearnedSummary & { upgrade?: LearnedUpgradeView }>(`/dance/learned/${find.danceVideoId}`, { method: 'PUT', body: { document: encodeLearned(read), title: find.title, songVideoIds: song.songVideoId ? [song.songVideoId] : [] } }, hooks.isOn, hooks.away);
   if (saved.upgrade?.status === 'merged') return { kind: 'merged' };
   // D-157: looked through at once, also when nobody opens it.

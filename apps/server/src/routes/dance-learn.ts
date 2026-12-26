@@ -146,6 +146,40 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     return { ok: true };
   });
 
+  // D-181: a scanned dance is finished without a press; the operator looks at it later.
+  admin.post('/api/admin/dance/learned/:danceVideoId/songs/:songVideoId/finish', async (req) => {
+    const { danceVideoId, songVideoId } = parseInput(z.object({ danceVideoId: VideoId, songVideoId: VideoId }), req.params);
+    const why = (await ctx.settings.get('dance.learn')).autoFinish ? await ctx.learned.finishByItself(danceVideoId, songVideoId) : 'off';
+    if (why === null) await ctx.settings.recordAudit(actor, 'dance.finish', danceVideoId, { note: songVideoId, after: { byProgram: true } });
+    return { finished: why === null, why };
+  });
+  // All that wait; the server also does it by itself every few minutes.
+  admin.post('/api/admin/dance/finish-scanned', async () => {
+    const finished = await ctx.danceRepair.finishScanned();
+    for (const one of finished) await ctx.settings.recordAudit(actor, 'dance.finish', one.danceVideoId, { note: one.songVideoId, after: { byProgram: true } });
+    return { finished: finished.length };
+  });
+  // What the operator says of it: right; to be scanned again; or not this dance video (`poor`: the scans' answer, no better).
+  admin.post('/api/admin/dance/learned/:danceVideoId/songs/:songVideoId/review', async (req) => {
+    const { danceVideoId, songVideoId } = parseInput(z.object({ danceVideoId: VideoId, songVideoId: VideoId }), req.params);
+    const { answer } = parseInput(z.object({ answer: z.enum(['ok', 'scan', 'poor', 'video']) }), req.body);
+    if (!(await ctx.learned.review(danceVideoId, songVideoId, answer === 'video' ? 'scan' : answer))) throw notFound('No such link');
+    if (answer === 'ok') {
+      await ctx.danceFinds.confirm(songVideoId, danceVideoId);
+      await ctx.danceProblems.settled(danceVideoId);
+    }
+    // Known only from its scan: off every list for good (D-122).
+    if (answer === 'video' && !(await ctx.danceFinds.change(songVideoId, danceVideoId, { verdict: 'drop', reasons: ['other'] }))) {
+      await ctx.learned.removeLearned(danceVideoId);
+      await ctx.danceInbox.exclude(danceVideoId);
+      await ctx.learnQueue.recordAttempt({ danceVideoId, songVideoId, title: '', status: 'skipped', reason: 'excluded', coverage: 0 });
+    }
+    // Next on the work list, with the videos that are there.
+    const listed = answer === 'scan' || answer === 'video' ? (await ctx.songWork.takeUp(songVideoId)) !== null : false;
+    await ctx.settings.recordAudit(actor, 'dance.review', danceVideoId, { note: songVideoId, after: { answer } });
+    return { ok: true, listed };
+  });
+
   // D-110: which noraebang song a dance video dances, read from its title (one provider call).
   admin.get('/api/admin/dance/song-match', async (req) => {
     // D-122: `q` — words the operator typed ("비슷한 곡 더 찾기") instead of the video's title; `limit` up to 20.

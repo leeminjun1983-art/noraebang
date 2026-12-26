@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { MotionItem } from '../../apps/admin/src/lib/learn/motion';
+import { motionNext, type MotionItem } from '../../apps/admin/src/lib/learn/motion';
 import type { ProblemBoard } from '../../apps/admin/src/lib/learn/problems';
 import { allTags, filterRows, songRows, type DoneSong } from '../../apps/admin/src/lib/learn/songs';
+import { poorScan } from '../../apps/admin/src/lib/learn/through';
 import type { LearnedSummary, SongLinkView } from '../../apps/admin/src/lib/learn/types';
 
 const song = (n: number, tags: string[] = []): DoneSong => ({ key: `singer${n}|song${n}`, title: `Song ${n}`, artist: `Singer ${n}`, songVideoIds: [`s${n}`], tags });
@@ -38,5 +39,22 @@ describe('[F-M12-56] the finished dance songs (D-158)', () => {
     expect(titles({ show: 'upgrade', tag: '쉬움' })).toEqual(['Song 1', 'Song 2']);
     expect(titles({ tag: null })).toEqual(['Song 3', 'Song 4', 'Song 5']);
     expect(allTags(rows)).toEqual(['쉬움', '아이돌']);
+  });
+
+  it('those the program finished are to be looked at, also when a better dance was; a guessed start is said [F-M12-70]', () => {
+    const wait = item(all[5]!, 's5', { score: 60, link: { songVideoId: 's5', auto: true, title: '', review: 'wait' } });
+    const guessed = item(all[4]!, 's5', { find: { danceVideoId: 'best', title: '', byProgram: true, sound: 'guess' } as unknown as MotionItem['find'] });
+    const now = songRows([song(5)], [wait, items[5]!], all, links, null);
+    expect(now[0]).toMatchObject({ toReview: true, shownWith: ['s5'], item: { find: { danceVideoId: 'best2' } } });
+    expect(filterRows([...rows, ...now], { text: '', show: 'review', tag: '' })).toEqual(now);
+    expect(songRows([song(5)], [guessed], all, links, null)[0]).toMatchObject({ upgrade: 'start', toReview: false });
+  });
+});
+
+describe('[F-M12-71] a finished dance turned down (D-181)', () => {
+  const scored = { danceVideoId: 'a', quality: { reader: 99 } } as unknown as LearnedSummary;
+  const down = (review: SongLinkView['review']) => item(scored, 's1', { state: 'check', score: 97, find: { danceVideoId: 'a', verdict: 'use' } as unknown as MotionItem['find'], link: { songVideoId: 's1', auto: false, title: '', review } });
+  it('is scanned again; when that was no better, another video is taken', () => {
+    expect((['', 'back', 'scan', 'poor'] as const).map((review) => [motionNext(down(review)), poorScan(down(review))])).toEqual([['finish', false], ['finish', false], ['rescan', false], ['rescan', true]]);
   });
 });
