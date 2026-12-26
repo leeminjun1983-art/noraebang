@@ -22,6 +22,7 @@ const LEVELS: Record<CheckLevel, { tone: 'success' | 'warning' | 'danger' | 'neu
   warn: { tone: 'warning', ko: '주의', en: 'Look' },
   bad: { tone: 'danger', ko: '나쁨', en: 'Poor' },
   unknown: { tone: 'neutral', ko: '모름', en: 'Unknown' },
+  info: { tone: 'neutral', ko: '참고', en: 'Note' },
 };
 
 /** What was measured, in words, for one item of the sheet. */
@@ -48,7 +49,6 @@ function measured(key: CheckKey, c: ScanChecks, tx: (ko: string, en: string) => 
 
 /** D-178: the figure beside the name while there is little room: what the verdict alone would leave to guess. */
 function brief(key: CheckKey, c: ScanChecks, reading: boolean, tx: (ko: string, en: string) => string): string | null {
-  if (key === 'angle') return c.none < 1 ? tx(`정면 ${pct(c.front)}`, `front ${pct(c.front)}`) : null;
   if (key !== 'cuts') return null;
   const cuts = Math.round((c.cutsPerMin * c.seconds) / 60);
   return reading ? tx(`${cuts}번`, `${cuts} so far`) : measured('cuts', c, tx);
@@ -85,7 +85,8 @@ export function ChecksTable({ checks, live = false, reading = false, testId = 'c
                   {tx(...CHECK_NAMES[key])}
                   {figure ? <span className="text-muted"> · {figure}</span> : null}
                 </span>
-                <Badge tone={level.tone}>{early ? tx('확인 중', 'Checking') : tx(level.ko, level.en)}</Badge>
+                {/* D-179: turning is dancing: the figure stands where a verdict would. */}
+                {levels[key] === 'info' ? <span className="text-muted">{tx(`정면 ${pct(checks.front)}`, `front ${pct(checks.front)}`)}</span> : <Badge tone={level.tone}>{early ? tx('확인 중', 'Checking') : tx(level.ko, level.en)}</Badge>}
               </li>
             );
           })}
@@ -117,7 +118,7 @@ export function ChecksTable({ checks, live = false, reading = false, testId = 'c
                 </th>
                 <td className="py-1.5 pe-3 text-muted">{measured(key, checks, tx)}</td>
                 <td className="py-1.5 text-end">
-                  <Badge tone={level.tone}>{tx(level.ko, level.en)}</Badge>
+                  {levels[key] !== 'info' && <Badge tone={level.tone}>{tx(level.ko, level.en)}</Badge>}
                 </td>
               </tr>
             );

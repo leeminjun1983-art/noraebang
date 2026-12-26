@@ -454,6 +454,11 @@ export class LearnSession {
         }
         const small = smallPicture(read.crop);
         const cut = small ? cuts.feed(small, time) : false;
+        // D-179: perhaps another shot: told in 0.1 s; until then nobody is read, as the dancer may be elsewhere in it.
+        if (cuts.pending) {
+          checks.time(time, false);
+          return;
+        }
         // D-178: before the dancer was seen it is the video starting (a black screen, a title).
         const cutSeen = cut && lastFollowed !== null;
         if (cut) tilt.reset();
@@ -550,8 +555,9 @@ export class LearnSession {
       const samples: ProbeSample[] = [];
       const cuts = new CutDetector(CUT_PICTURE.width);
       const place = new BoxWatch();
-      // D-178: the dancer was seen in this stretch; a change before that is the picture coming on, not a cut.
-      let seenHere = false;
+      // D-178: when the dancer was first seen in this stretch; a change before that is the picture coming on, not a cut.
+      let seenFrom = Number.POSITIVE_INFINITY;
+      let lastLook = -1;
       const startedAt = Date.now();
       let duration = 0;
       let window = -1;
@@ -566,7 +572,7 @@ export class LearnSession {
           // D-135: only what cannot change later ends the look early (a cut, several people in
           // too many pictures); a body hidden in the first stretches (a title card, an intro) may
           // still be seen in the rest, so all six are looked at.
-          samples.some((sample) => sample.cut) || bad((sample) => sample.people > 1) > allowed(PROBE_LIMITS.solo)
+          bad((sample) => sample.people > 1) > allowed(PROBE_LIMITS.solo)
         );
       };
       // D-135: the check sheet of what the look saw.
@@ -590,7 +596,8 @@ export class LearnSession {
         windowFrom = PROBE_WINDOWS[window]! * duration;
         lastTime = -1;
         arrived = false;
-        seenHere = false;
+        seenFrom = Number.POSITIVE_INFINITY;
+        lastLook = -1;
         seekAt = Date.now();
         // A jump in the video is no camera cut.
         cuts.reset();
@@ -648,29 +655,38 @@ export class LearnSession {
         if (state.status !== 'playing' || !read) return;
         // The first moment after a jump may still show the picture from before it.
         if (time < windowFrom - 0.5 || time - windowFrom < 0.2) return;
-        // A little under a third of a second: readings come every tenth, so three a second are read.
-        if (lastTime >= 0 && time - lastTime < 0.9 / PROBE_FPS) return;
+        if (time === lastLook) return;
+        lastLook = time;
         if (!cropTo(read.video, read.box, read.crop)) {
           read.box.scrollIntoView({ block: 'center' });
           cuts.reset();
           return;
         }
+        // D-179: cuts are looked for every tenth of a second; three a second are too few to tell one from a sway.
+        if (place.moved(read.box.getBoundingClientRect(), performance.now())) cuts.reset();
+        const small = smallPicture(read.crop);
+        const last = samples[samples.length - 1];
+        if (small && cuts.feed(small, time) && last && seenFrom < cuts.lastCutSec) {
+          last.cut = true;
+          sheet.time(time, true);
+          end(probeVerdict(samples));
+          return;
+        }
+        // A little under a third of a second: so three a second are read.
+        if (lastTime >= 0 && time - lastTime < 0.9 / PROBE_FPS) return;
         lastTime = time;
         const people = read.engine.detect(read.crop, performance.now());
         const clear = people.filter((points) => isClear(points));
-        if (place.moved(read.box.getBoundingClientRect(), performance.now())) cuts.reset();
-        const small = smallPicture(read.crop);
-        const changed = small ? cuts.feed(small, time) : false;
-        const cut = changed && seenHere;
-        if (clear.length > 0) seenHere = true;
+        if (clear.length > 0) seenFrom = Math.min(seenFrom, time);
         // The largest person clearly seen is the dancer.
         const largest = clear.reduce<{ points: readonly Landmark[]; height: number } | null>((best, points) => {
           const height = dancerHeight(points) ?? 0;
           return !best || height > best.height ? { points, height } : best;
         }, null);
-        samples.push({ people: clear.length, landmarks: largest?.points ?? null, cut });
-        sheet.time(time, cut);
-        sheet.add({ people: clear.length, dancer: largest?.points ?? null, aspect: read.crop.width / read.crop.height, picture: pictureOf(read.crop), pixelsW: read.crop.width, pixelsH: read.crop.height });
+        const picture = pictureOf(read.crop);
+        samples.push({ people: clear.length, landmarks: largest?.points ?? null, bars: picture?.bars, cut: false });
+        sheet.time(time, false);
+        sheet.add({ people: clear.length, dancer: largest?.points ?? null, aspect: read.crop.width / read.crop.height, picture, pixelsW: read.crop.width, pixelsH: read.crop.height });
         if (hopeless()) end(probeVerdict(samples));
       };
     });

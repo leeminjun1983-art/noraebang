@@ -61,7 +61,7 @@ export function Workbench({
   const { shown, current, pages, first } = pageOf(found, page);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[18rem_minmax(0,1fr)] xl:grid-cols-[19rem_minmax(0,1fr)_minmax(18rem,24rem)]" data-testid={testId} data-count={rows.length}>
+    <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[18rem_minmax(0,1fr)] xl:grid-cols-[19rem_minmax(0,1fr)_minmax(18rem,24rem)]" data-testid={testId} data-count={rows.length}>
       <section className="flex flex-col gap-2 rounded-skin-md border border-line bg-surface p-3 lg:row-span-2" aria-label={tx('목록', 'List')}>
         <input
           type="search"

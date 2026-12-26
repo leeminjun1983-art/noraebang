@@ -1,6 +1,6 @@
 import { LM, type Landmark } from './scoring';
 import { learnedCoverage, type LearnedDance, type LearnedQuality } from './learned';
-import type { ScanChecks } from './checks';
+import { feetInPicture, type Bars, type ScanChecks } from './checks';
 import { detailShare } from './detail';
 
 /**
@@ -23,8 +23,8 @@ export const PROBE_FPS = 3;
 export const PROBE_LIMITS = {
   /** Share of the pictures with no more than one person clearly seen (D-134). */
   solo: 0.9,
-  /** Share of the pictures in which shoulders, hips, knees and an ankle are seen (D-135: one ankle is enough) ... */
-  body: 0.9,
+  /** Share of the pictures in which the trunk and a foot are seen and no foot is cut off (feetInPicture, D-179; as on the check sheet) ... */
+  body: 0.8,
   /** ... and a wrist (D-135: one is enough; they are hidden more often, behind the body). */
   wrists: 0.8,
   /** The dancer's height (head to ankles) as a share of the picture's height ... */
@@ -34,6 +34,8 @@ export const PROBE_LIMITS = {
   sized: 0.9,
   /** Camera cuts allowed in what was looked at. */
   cuts: 0,
+  /** Pictures with nobody in them (a title, an end card) that do not count against the body: at most this share (D-179). */
+  empty: 1 / 3,
 } as const;
 
 /** What the probe saw in one picture. */
@@ -42,6 +44,8 @@ export interface ProbeSample {
   people: number;
   /** The joints of the one person (or the largest one), when someone was seen. */
   landmarks: readonly Landmark[] | null;
+  /** The black bars of the picture (D-179; absent: none). */
+  bars?: Bars | undefined;
   /** The camera cut to another shot at this picture. */
   cut: boolean;
 }
@@ -63,7 +67,6 @@ export interface ProbeResult {
 }
 
 const SEEN = 0.5;
-const BODY = [LM.shoulderL, LM.shoulderR, LM.hipL, LM.hipR, LM.kneeL, LM.kneeR];
 const seen = (points: readonly Landmark[], index: number) => (points[index]?.visibility ?? 0) >= SEEN;
 
 /** The dancer's height in the picture: from the nose (a little above for the head) to the lower ankle. */
@@ -80,19 +83,19 @@ export function probeVerdict(samples: readonly ProbeSample[]): ProbeResult {
   const n = samples.length;
   const share = (count: number) => (n ? count / n : 0);
   // D-134: "not one person" means two or more were seen; a picture with nobody in it (a title card,
-  // the dancer out of the picture) counts against the body being seen, not against dancing alone.
+  // the dancer out of the picture) does not count against dancing alone. D-179: nor against the body
+  // being seen, while there are few of them: one stretch of six may be a title.
+  const present = samples.filter((s) => s.people > 0);
+  const looked = n > 0 && 1 - present.length / n <= PROBE_LIMITS.empty ? present.length : n;
+  const shown = (count: number) => (looked ? count / looked : 0);
   const solo = share(samples.filter((s) => s.people <= 1).length);
   // D-135: a foot or a hand hidden for a moment (a turn, a step behind the other) is dancing, not
   // a hidden body: one ankle and one wrist seen are enough in a picture.
-  const withBody = samples.filter((s) => s.landmarks && BODY.every((i) => seen(s.landmarks!, i)) && (seen(s.landmarks, LM.ankleL) || seen(s.landmarks, LM.ankleR)));
-  const body = share(withBody.length);
-  const wrists = share(samples.filter((s) => s.landmarks && (seen(s.landmarks, LM.wristL) || seen(s.landmarks, LM.wristR))).length);
-  const sized = share(
-    samples.filter((s) => {
-      const height = s.landmarks ? dancerHeight(s.landmarks) : null;
-      return height !== null && height >= PROBE_LIMITS.minHeight && height <= PROBE_LIMITS.maxHeight;
-    }).length,
-  );
+  const body = shown(samples.filter((s) => s.landmarks && feetInPicture(s.landmarks, s.bars)).length);
+  const wrists = shown(samples.filter((s) => s.landmarks && (seen(s.landmarks, LM.wristL) || seen(s.landmarks, LM.wristR))).length);
+  // Of the pictures in which it can be measured (a hidden ankle is not a small dancer).
+  const heights = samples.flatMap((s) => (s.landmarks ? (dancerHeight(s.landmarks) ?? []) : []));
+  const sized = heights.length > 0 ? heights.filter((height) => height >= PROBE_LIMITS.minHeight && height <= PROBE_LIMITS.maxHeight).length / heights.length : 0;
   const cuts = samples.filter((s) => s.cut).length;
   const round = (value: number) => Math.round(value * 1000) / 1000;
   let reason: ProbeReason | null = null;

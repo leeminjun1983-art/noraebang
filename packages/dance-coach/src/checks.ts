@@ -1,3 +1,4 @@
+import { blackBars } from './scene';
 import { LM, type Landmark } from './scoring';
 
 /**
@@ -40,18 +41,19 @@ export interface ScanChecks {
 }
 
 export type CheckKey = 'people' | 'body' | 'size' | 'light' | 'angle' | 'clothes' | 'picture' | 'cuts';
-export type CheckLevel = 'ok' | 'warn' | 'bad' | 'unknown';
+/** 'info': shown without a verdict (D-179). */
+export type CheckLevel = 'ok' | 'warn' | 'bad' | 'unknown' | 'info';
 
 /** The order of the sheet. */
 export const CHECK_KEYS: readonly CheckKey[] = ['people', 'body', 'size', 'light', 'angle', 'clothes', 'picture', 'cuts'];
 
 /** First values: good from `ok`, worth a look from `warn` (see checkLevels). */
 export const CHECK_LIMITS = {
-  people: { ok: 0.9, bad: 0.3 },
+  /** `empty`: pictures with nobody in them (a title, an end card) allowed when nobody else is ever seen, `others` at most (D-179). */
+  people: { ok: 0.9, bad: 0.3, empty: 1 / 3, others: 0.02 },
   body: { ok: 0.8, warn: 0.5 },
   size: { okMin: 0.35, okMax: 0.85, warnMin: 0.25, warnMax: 0.95 },
   light: { okMin: 60, okMax: 200, warnMin: 35, warnMax: 225, contrast: 25 },
-  angle: { ok: 0.6, warn: 0.3 },
   clothes: { ok: 0.1, warn: 0.3 },
   picture: { ok: 3.5, warn: 2.5, pixels: 300 },
   cuts: { ok: 1, warn: 3 },
@@ -62,7 +64,6 @@ export const CUTS_JUDGED_SEC = 60;
 
 const SEEN = 0.5;
 const seen = (points: readonly Landmark[], index: number): boolean => (points[index]?.visibility ?? 0) >= SEEN;
-const BODY = [LM.shoulderL, LM.shoulderR, LM.hipL, LM.hipR, LM.kneeL, LM.kneeR, LM.ankleL, LM.ankleR, LM.wristL, LM.wristR];
 const TRUNK = [LM.shoulderL, LM.shoulderR, LM.hipL, LM.hipR];
 const LIMBS = [LM.elbowL, LM.elbowR, LM.wristL, LM.wristR, LM.kneeL, LM.kneeR, LM.ankleL, LM.ankleR];
 /** Heels and toes (MediaPipe 29–32): a foot is seen when its heel or its toe is. */
@@ -78,9 +79,28 @@ export function clearPerson(points: ReadonlyArray<{ visibility: number }>): bool
   return CLEAR.reduce((sum, index) => sum + (points[index]?.visibility ?? 0), 0) / CLEAR.length >= SEEN;
 }
 
-/** The whole body seen, hands (wrists) and feet (heel or toe) included. */
-export function wholeBodySeen(points: readonly Landmark[]): boolean {
-  return BODY.every((index) => seen(points, index)) && FEET.every(([heel, toe]) => seen(points, heel) || seen(points, toe));
+/** The black bars of a picture, as shares of its width and height on each side. */
+export interface Bars {
+  x: number;
+  y: number;
+}
+export const NO_BARS: Bars = { x: 0, y: 0 };
+
+/**
+ * The feet are in the picture and one of them is seen, with the trunk (D-179). A foot or a hand
+ * behind the body for a moment is dancing; feet below the edge are a body cut off.
+ */
+export function feetInPicture(points: readonly Landmark[], bars: Bars = NO_BARS): boolean {
+  const within = (index: number) => {
+    const p = points[index];
+    return !!p && p.x >= bars.x - 0.01 && p.x <= 1.01 - bars.x && p.y >= bars.y && p.y <= 1 - bars.y;
+  };
+  return TRUNK.every((index) => seen(points, index)) && (seen(points, LM.ankleL) || seen(points, LM.ankleR)) && within(LM.ankleL) && within(LM.ankleR);
+}
+
+/** The whole body in the picture, a hand (wrist) and a foot (heel or toe) seen. */
+export function wholeBodySeen(points: readonly Landmark[], bars: Bars = NO_BARS): boolean {
+  return feetInPicture(points, bars) && (seen(points, LM.wristL) || seen(points, LM.wristR)) && FEET.some(([heel, toe]) => seen(points, heel) || seen(points, toe));
 }
 
 /** Head to feet as a share of the picture's height (null: the nose or both ankles unseen). */
@@ -121,33 +141,40 @@ export interface PictureStats {
   contrast: number;
   /** Edges for the picture's contrast: about 5 for a sharp picture, under 2.5 for a blurred or very low resolution one (at 640 × 360). */
   sharp: number;
+  /** The black bars left out (D-179). */
+  bars: Bars;
 }
 
-/** Brightness, contrast and sharpness of RGBA picture data (`width` pixels across). */
+/** Brightness, contrast and sharpness of RGBA picture data (`width` pixels across), without the black bars of an upright or 4:3 video (D-179). */
 export function pictureStats(rgba: ArrayLike<number>, width: number): PictureStats | null {
   const pixels = Math.floor(rgba.length / 4);
   const height = Math.floor(pixels / Math.max(1, width));
   if (width < 3 || height < 3) return null;
   const luma = new Float32Array(width * height);
+  for (let i = 0; i < width * height; i += 1) luma[i] = 0.299 * rgba[i * 4]! + 0.587 * rgba[i * 4 + 1]! + 0.114 * rgba[i * 4 + 2]!;
+  const bars = blackBars((i) => luma[i]!, width, height);
+  // Beside a bar the edge of the video is blurred into it: two pixels more are left out.
+  const x0 = bars.x > 0 ? bars.x + 2 : 0;
+  const y0 = bars.y > 0 ? bars.y + 2 : 0;
+  const x1 = width - x0;
+  const y1 = height - y0;
+  if (x1 - x0 < 3 || y1 - y0 < 3) return null;
+  const count = (x1 - x0) * (y1 - y0);
   let sum = 0;
-  for (let i = 0; i < width * height; i += 1) {
-    const value = 0.299 * rgba[i * 4]! + 0.587 * rgba[i * 4 + 1]! + 0.114 * rgba[i * 4 + 2]!;
-    luma[i] = value;
-    sum += value;
-  }
-  const mean = sum / luma.length;
+  for (let y = y0; y < y1; y += 1) for (let x = x0; x < x1; x += 1) sum += luma[y * width + x]!;
+  const mean = sum / count;
   let spread = 0;
-  for (let i = 0; i < luma.length; i += 1) spread += (luma[i]! - mean) ** 2;
-  const contrast = Math.sqrt(spread / luma.length);
+  for (let y = y0; y < y1; y += 1) for (let x = x0; x < x1; x += 1) spread += (luma[y * width + x]! - mean) ** 2;
+  const contrast = Math.sqrt(spread / count);
   let edges = 0;
-  for (let y = 1; y < height - 1; y += 1) {
-    for (let x = 1; x < width - 1; x += 1) {
+  for (let y = y0 + 1; y < y1 - 1; y += 1) {
+    for (let x = x0 + 1; x < x1 - 1; x += 1) {
       const i = y * width + x;
       edges += Math.abs(4 * luma[i]! - luma[i - 1]! - luma[i + 1]! - luma[i - width]! - luma[i + width]!);
     }
   }
-  const lap = edges / ((width - 2) * (height - 2));
-  return { light: mean, contrast, sharp: (lap / Math.max(contrast, 1)) * 40 };
+  const lap = edges / ((x1 - x0 - 2) * (y1 - y0 - 2));
+  return { light: mean, contrast, sharp: (lap / Math.max(contrast, 1)) * 40, bars: { x: bars.x / width, y: bars.y / height } };
 }
 
 /** One picture looked at for the sheet. */
@@ -222,7 +249,7 @@ export class ChecksCollector {
       one: share(samples.filter((s) => s.people === 1).length),
       many: share(samples.filter((s) => s.people > 1).length),
       none: share(samples.filter((s) => s.people === 0).length),
-      body: share(withDancer.filter((s) => wholeBodySeen(s.dancer!)).length, d),
+      body: share(withDancer.filter((s) => wholeBodySeen(s.dancer!, s.picture?.bars)).length, d),
       height: pick(heights, 3),
       light: pick(pictures.map((p) => p.light), 0),
       contrast: pick(pictures.map((p) => p.contrast), 0),
@@ -252,11 +279,12 @@ export function checkLevels(checks: ScanChecks): Record<CheckKey, CheckLevel> {
   const picture: CheckLevel =
     checks.sharp === null ? 'unknown' : checks.pixelsH > 0 && checks.pixelsH < L.picture.pixels ? (checks.sharp >= L.picture.warn ? 'warn' : 'bad') : atLeast(checks.sharp, L.picture.ok, L.picture.warn);
   return {
-    people: checks.pictures === 0 ? 'unknown' : checks.many > L.people.bad ? 'bad' : checks.one >= L.people.ok ? 'ok' : 'warn',
+    people: checks.pictures === 0 ? 'unknown' : checks.many > L.people.bad ? 'bad' : checks.one >= L.people.ok || (checks.one > 0 && checks.many <= L.people.others && checks.none <= L.people.empty) ? 'ok' : 'warn',
     body: seenDancer ? atLeast(checks.body, L.body.ok, L.body.warn) : 'unknown',
     size: band(checks.height, L.size.okMin, L.size.okMax, L.size.warnMin, L.size.warnMax),
     light: light === 'ok' && flat ? 'warn' : light,
-    angle: seenDancer ? atLeast(checks.front, L.angle.ok, L.angle.warn) : 'unknown',
+    // D-179: turning is dancing, not a fault of the video: the figure is shown, without a verdict.
+    angle: seenDancer ? 'info' : 'unknown',
     clothes: seenDancer ? atMost(checks.covered, L.clothes.ok, L.clothes.warn) : 'unknown',
     picture,
     cuts: checks.pictures === 0 ? 'unknown' : atMost(checks.cutsPerMin, L.cuts.ok, L.cuts.warn),
