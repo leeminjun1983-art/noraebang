@@ -2,7 +2,7 @@ import { DanceRecorder, LEARNED_FPS, STANCE, decodeLearned, encodeLearned, landm
 import type { DanceInfo } from '@gk/dance-coach';
 import { sanitizeDanceInfo } from '@gk/dance-coach';
 import type { PublicConfig } from '@gk/settings';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BlockedVideo, ChoreographyDetail, ChoreographySummary } from '../../apps/server/src/services/dance';
 import { AWAKE_VISITS_PER_MONTH, KeepAwakeService } from '../../apps/server/src/services/keep-awake';
 import { createTestServer, type TestServer } from '../support/server';
@@ -1662,6 +1662,18 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       for (let step = await s.ctx.danceRepair.step(); step; step = await s.ctx.danceRepair.step()) steps.push(step);
       expect(steps).toContainEqual({ songVideoId: 'fxdancekar1', step: 'swap', helped: true });
       expect(await ids(s)).toEqual(['fxdancekar1', 'standard001']);
+    });
+
+    it('[F-M12-63] while songs of the popularity chart are still to be looked for, half of the day\'s searches are used at most (D-180)', async () => {
+      const s = await start();
+      await listed(s, 'tjkaraoke01', STARLIT);
+      const rules = await s.ctx.settings.get('search.rules');
+      expect((await setSetting(s, 'search.rules', { ...rules, dailyUnitBudget: 1000 })).statusCode).toBe(200);
+      await s.ctx.apiUsage.record('fixture', 'search.list', 450, true);
+      const waiting = vi.spyOn(s.ctx.karaokeChart, 'waiting', 'get').mockReturnValue(true);
+      expect(Object.values(await s.ctx.danceRepair.states())).toContain('no_searches');
+      waiting.mockReturnValue(false);
+      expect(Object.values(await s.ctx.danceRepair.states())).not.toContain('no_searches');
     });
 
     it('[F-M12-63] karaoke videos are changed before dances are looked for, after what the operator put in; without searches it says so (D-170)', async () => {

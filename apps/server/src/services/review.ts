@@ -827,6 +827,15 @@ export class ReviewService {
     return [...new Set([...this.channels.values()].map((channel) => channel.country))];
   }
 
+  /** The channels registered for a country. */
+  channelsOf(country: string): ReviewChannel[] {
+    return [...this.channels.values()].filter((channel) => channel.country === country.toUpperCase());
+  }
+
+  has(videoId: string): boolean {
+    return this.videos.has(videoId);
+  }
+
   /** The listed videos (every version) of chart songs, by rank; songs without one are left out. */
   chartVideos(country: string, songs: readonly ChartSong[]): Map<number, Array<{ video: RawVideo; state: ReviewState }>> {
     const found = new Map<number, Array<{ video: RawVideo; state: ReviewState }>>();
