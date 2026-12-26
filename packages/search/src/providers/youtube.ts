@@ -328,6 +328,33 @@ export function createYouTubeProvider(options: YouTubeProviderOptions): SearchPr
       return { videos: details.videos, units: units + details.units, channelTitle, end };
     },
 
+    async channelTitles(channelId: string, pages: number, from = '', signal?: AbortSignal) {
+      const channel = await call('channels', 'channels.list', YOUTUBE_UNIT_COST.videosList, { part: 'contentDetails', id: channelId, fields: 'items(contentDetails(relatedPlaylists(uploads)))' }, signal);
+      if ('failed' in channel) throw failure('upstream', 400, null);
+      let units = channel.units;
+      const item = Array.isArray(channel.body.items) ? channel.body.items[0] : null;
+      const related = isObject(item) && isObject(item.contentDetails) && isObject(item.contentDetails.relatedPlaylists) ? item.contentDetails.relatedPlaylists : null;
+      const playlistId = related && typeof related.uploads === 'string' ? related.uploads : '';
+      const titles: Array<{ videoId: string; title: string }> = [];
+      let next = from;
+      for (let page = 0; playlistId && page < pages; page += 1) {
+        const params: Record<string, string> = { part: 'snippet', playlistId, maxResults: '50', fields: 'nextPageToken,items(snippet(title,resourceId(videoId)))' };
+        if (next) params.pageToken = next;
+        const found = await call('playlistItems', 'playlistItems.list', YOUTUBE_UNIT_COST.videosList, params, signal);
+        units += found.units;
+        if ('failed' in found) throw failure('upstream', 400, null);
+        const items = Array.isArray(found.body.items) ? found.body.items : [];
+        for (const entry of items) {
+          if (!isObject(entry) || !isObject(entry.snippet) || !isObject(entry.snippet.resourceId)) continue;
+          const id = entry.snippet.resourceId.videoId;
+          if (typeof id === 'string' && YOUTUBE_ID.test(id)) titles.push({ videoId: id, title: text(entry.snippet.title, 300) });
+        }
+        next = items.length > 0 && typeof found.body.nextPageToken === 'string' ? found.body.nextPageToken : '';
+        if (!next) break;
+      }
+      return { titles, next: playlistId ? next : '', units };
+    },
+
     async channelForHandle(handle: string, signal?: AbortSignal): Promise<{ channelId: string; units: number }> {
       const name = handle.trim().replace(/^@?/, '@');
       const found = await call('channels', 'channels.list', YOUTUBE_UNIT_COST.videosList, { part: 'id', forHandle: name, fields: 'items(id)' }, signal);

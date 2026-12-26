@@ -784,6 +784,27 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
   },
   {
+    // D-180: the names of everything the registered channels uploaded, to find older chart songs (read again within 30 days).
+    id: '044_channel_titles',
+    sql: `
+      CREATE TABLE IF NOT EXISTS channel_titles (
+        video_id text PRIMARY KEY,
+        channel_id text NOT NULL,
+        title text NOT NULL,
+        title_key text NOT NULL,
+        read_at timestamptz NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS channel_titles_key ON channel_titles (title_key);
+      CREATE TABLE IF NOT EXISTS channel_title_scans (
+        channel_id text PRIMARY KEY,
+        next_page text NOT NULL DEFAULT '',
+        started_at timestamptz NOT NULL,
+        done_at timestamptz,
+        failed_at timestamptz
+      );
+    `,
+  },
+  {
     // D-181: what the operator said of a dance the program finished by itself (LinkReview in dance-learned.ts).
     id: '045_learned_links_review',
     sql: `
