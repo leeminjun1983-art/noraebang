@@ -1,4 +1,4 @@
-import { chartMatches, chartTitleKey, classifyVideo, isNotASong, parseSongInfo, scoreSongMatch, songVersion, versionRank, type ChartSong, type KaraokeChartView, type RawVideo } from '@gk/search';
+import { chartMatches, chartTitleKey, classifyVideo, isNotASong, parseSongInfo, scoreSongMatch, songFit, songVersion, versionRank, type ChartSong, type KaraokeChartView, type RawVideo } from '@gk/search';
 import type { Db } from '../db';
 import type { ErrorLogService } from './error-log';
 import type { ReviewService, ReviewState } from './review';
@@ -160,7 +160,7 @@ export class KaraokeChartService {
     for (const song of chart.songs) {
       if (left <= 0) return;
       if (listed.has(song.rank)) continue;
-      const known = this.found.get(finds(country, song));
+      const known = this.foundFor(country, song);
       if (known && now() - known.at < (known.video ? FOUND_KEEP_MS : FIND_AGAIN_MS)) continue;
       if (!(await search.spare(search.searchCost, FIND_SHARE))) return;
       left -= 1;
@@ -180,8 +180,18 @@ export class KaraokeChartService {
     }
   }
 
-  /** Other channels write "singer - song" as well as "song - singer": the song's name is one half, the singer is in the title. */
+  /** What a search found for a song. A video kept from before that would not be taken today does not count: the song is looked for again. */
+  private foundFor(country: string, song: ChartSong): { video: RawVideo | null; at: number } | null {
+    const found = this.found.get(finds(country, song));
+    return found && (!found.video || this.isVideoOf(song, found.video)) ? found : null;
+  }
+
+  /**
+   * Other channels write "singer - song" as well as "song - singer": the song's name is one half,
+   * the singer is in the title. Somebody singing it (a cover, a live recording) is no backing track.
+   */
   private isVideoOf(song: ChartSong, video: RawVideo): boolean {
+    if (songFit(video.title) !== 0) return false;
     const info = parseSongInfo(video.title, video.channelTitle);
     const key = chartTitleKey(song.title);
     if (chartTitleKey(info.songTitle) !== key && chartTitleKey(info.artist) !== key) return false;
@@ -219,7 +229,7 @@ export class KaraokeChartService {
         // A video that was seen to play here first, then the ordinary version before the others.
         const verified = own.filter((entry) => entry.state === 'verified').map((entry) => entry.video);
         const open = own.filter((entry) => entry.state === 'unverified').map((entry) => entry.video);
-        const found = this.found.get(finds(where, song));
+        const found = this.foundFor(where, song);
         const other = found?.video && now() - found.at < FOUND_KEEP_MS ? [found.video] : [];
         const [video] = await search.present([...this.bestFirst(verified), ...this.bestFirst(open), ...other], where);
         songs.push({ ...song, video: video ?? null });

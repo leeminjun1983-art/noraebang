@@ -23,7 +23,8 @@ const CATALOG = (): FixtureVideo[] => [
   video('chsecond001', '느린 편지 - LUMO (KY.90003) / 시험 노래방'),
   video('chfirst0001', '푸른 언덕 - 가온별 (KY.90002) / 시험 노래방'),
   video('chother0001', '푸른 언덕 - 다른가수 (KY.90004) / 시험 노래방'),
-  // Of a channel that is not registered.
+  // Of channels that are not registered; the first is somebody singing.
+  video('chsomeone01', '한솔비 - 먼 바다 [일반인 노래방 라이브]', { channelId: 'UCelsewhere02', channelTitle: '노래하는 사람' }),
   video('chelsewhere', '먼 바다 - 한솔비 (MR) 노래방', { channelId: 'UCelsewhere01', channelTitle: '다른 반주' }),
 ];
 const SONGS: ChartSong[] = [
@@ -86,6 +87,17 @@ describe('noraebang chart in the app [F-M02-21]', () => {
     expect(calls.filter((endpoint) => endpoint === 'search.list')).toHaveLength(2);
     // Other countries keep their popular music.
     expect((await home('US')).chart).toBeNull();
+  });
+
+  it('a video kept from before that would not be taken today is not offered, and the song is looked for again', async () => {
+    const { s, home, clock } = await start(async () => SONGS);
+    await s.ctx.karaokeChart.run();
+    await s.ctx.db.query("UPDATE karaoke_chart_finds SET video = jsonb_set(video, '{title}', to_jsonb($1::text)) WHERE video->>'videoId' = 'chelsewhere'", ['한솔비 - 먼 바다 [일반인 노래방 라이브]']);
+    await s.ctx.karaokeChart.load();
+    clock.now += 61_000;
+    expect((await home()).chart!.songs[2]!.video).toBeNull();
+    await s.ctx.karaokeChart.run();
+    expect((await home()).chart!.songs[2]!.video?.videoId).toBe('chelsewhere');
   });
 
   it('a video that is refused here is not offered; the next version is', async () => {
