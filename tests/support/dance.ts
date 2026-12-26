@@ -178,14 +178,16 @@ export async function useLegacyDance(admin: AdminClient): Promise<void> {
 /**
  * Choreography "learned" from a dance video for the tests: the left arm goes up and down every
  * two seconds, the right arm stays down, from `startSec` for `seconds`. `jumps` (D-173): a jump of
- * half a second begins every two seconds too.
+ * half a second begins every two seconds too. `knees` (D-174): bent legs whose knees open and close.
  */
-export function learnedDocument(sourceVideoId: string, options: { startSec?: number; seconds?: number; jumps?: boolean } = {}) {
+export function learnedDocument(sourceVideoId: string, options: { startSec?: number; seconds?: number; jumps?: boolean; knees?: boolean } = {}) {
   const seconds = options.seconds ?? 60;
   const frames = Array.from({ length: seconds * LEARNED_FPS }, (_, i) => {
     const phase = (i % (2 * LEARNED_FPS)) / (2 * LEARNED_FPS);
     const air = Math.min(1, phase * 4);
-    return { ...STANCE, ...(options.jumps ? { rootY: Math.round(4 * 180 * air * (1 - air)) / 1000 } : {}), armRaiseL: Math.round(20 + 140 * (phase < 0.5 ? phase * 2 : 2 - phase * 2)) };
+    const open = Math.round(40 * Math.sin(2 * Math.PI * phase));
+    const legs = { legLiftL: 35, legSpreadL: 15, legTwistL: open, kneeL: 70, legLiftR: 35, legSpreadR: 15, legTwistR: open, kneeR: 70 };
+    return { ...STANCE, ...(options.knees ? legs : {}), ...(options.jumps ? { rootY: Math.round(4 * 180 * air * (1 - air)) / 1000 } : {}), armRaiseL: Math.round(20 + 140 * (phase < 0.5 ? phase * 2 : 2 - phase * 2)) };
   });
   // D-115: a clean scan (score 100), so it may be published.
   const quality = { jitter: 2, switchesPerMin: 0, unclear: 0, dropped: 0, grouped: 0, cutsPerMin: 0 };

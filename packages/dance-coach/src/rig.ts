@@ -25,9 +25,9 @@ export const DOFS = [
   // Wrists (D-101): bend toward the side the elbow folds to (the palm side), and to the side. 0 = straight.
   'wristBendL', 'wristSideL',
   'wristBendR', 'wristSideR',
-  // Legs: lift to the front, spread to the side, knee.
-  'legLiftL', 'legSpreadL', 'kneeL',
-  'legLiftR', 'legSpreadR', 'kneeR',
+  // Legs: lift to the front, spread to the side, turn of the thigh (D-174: the knee outward (+) or inward), knee.
+  'legLiftL', 'legSpreadL', 'legTwistL', 'kneeL',
+  'legLiftR', 'legSpreadR', 'legTwistR', 'kneeR',
   // Feet (D-114): turn of the toes outward (+) or inward, toes pointed down (+) or pulled up. 0 = straight ahead, flat.
   'footTurnL', 'footPointL',
   'footTurnR', 'footPointR',
@@ -64,9 +64,11 @@ export const DOF_LIMITS: Readonly<Record<Dof, readonly [min: number, max: number
   wristSideR: [-35, 35],
   legLiftL: [-35, 120],
   legSpreadL: [-20, 60],
+  legTwistL: [-45, 60],
   kneeL: [0, 140],
   legLiftR: [-35, 120],
   legSpreadR: [-20, 60],
+  legTwistR: [-45, 60],
   kneeR: [0, 140],
   footTurnL: [-30, 60],
   footPointL: [-30, 70],
@@ -128,6 +130,7 @@ const SIDE_PAIRS: ReadonlyArray<readonly [Dof, Dof]> = [
   ['wristSideL', 'wristSideR'],
   ['legLiftL', 'legLiftR'],
   ['legSpreadL', 'legSpreadR'],
+  ['legTwistL', 'legTwistR'],
   ['kneeL', 'kneeR'],
   ['footTurnL', 'footTurnR'],
   ['footPointL', 'footPointR'],
@@ -176,9 +179,11 @@ export const DOF_PART: Readonly<Record<Dof, BodyPart>> = {
   wristSideR: 'arms',
   legLiftL: 'legs',
   legSpreadL: 'legs',
+  legTwistL: 'legs',
   kneeL: 'legs',
   legLiftR: 'legs',
   legSpreadR: 'legs',
+  legTwistR: 'legs',
   kneeR: 'legs',
   footTurnL: 'legs',
   footPointL: 'legs',
@@ -244,7 +249,6 @@ export function bodyHeight(p: Proportions): number {
 
 const DOWN: Vec3 = [0, -1, 0];
 const FORWARD: Vec3 = [0, 0, 1];
-const BACK: Vec3 = [0, 0, -1];
 
 interface Limb {
   /** Direction of the upper part. */
@@ -276,11 +280,15 @@ function armDirections(raise: number, swing: number, twist: number, elbow: numbe
   return { upper, lower, hand: add(scale(bent, Math.cos(sideRad)), scale(side, Math.sin(sideRad))) };
 }
 
-/** Directions of a leg in the frame of the pelvis, for the LEFT leg. The knee folds backward. */
-function legDirections(lift: number, spread: number, knee: number): Limb {
+/**
+ * Directions of a leg in the frame of the pelvis, for the LEFT leg. The knee folds backward; with the
+ * thigh turned outward (D-174) the knee points outward and the foot folds in behind the other leg.
+ */
+function legDirections(lift: number, spread: number, twist: number, knee: number): Limb {
   const rotation = mul(rotZ(spread), rotX(-lift));
   const upper = apply(rotation, DOWN);
-  const fold = apply(rotation, BACK);
+  const twistRad = (twist * Math.PI) / 180;
+  const fold = apply(rotation, [-Math.sin(twistRad), 0, -Math.cos(twistRad)]);
   const kneeRad = (knee * Math.PI) / 180;
   return { upper, lower: add(scale(upper, Math.cos(kneeRad)), scale(fold, Math.sin(kneeRad))) };
 }
@@ -296,8 +304,8 @@ export function solvePose(pose: Pose, p: Proportions = DEFAULT_PROPORTIONS): Rig
   const chestFrame = mulAll(pelvisFrame, rotY(pose.twist), rotZ(-pose.lean), rotX(pose.bend));
   const headFrame = mulAll(chestFrame, rotY(pose.headTurn), rotX(pose.headNod), rotZ(-pose.headTilt));
 
-  const leg = (side: 1 | -1, lift: number, spread: number, knee: number, footTurn: number, footPoint: number) => {
-    const limb = legDirections(lift, spread, knee);
+  const leg = (side: 1 | -1, lift: number, spread: number, twist: number, knee: number, footTurn: number, footPoint: number) => {
+    const limb = legDirections(lift, spread, twist, knee);
     const flip = (v: Vec3): Vec3 => (side === 1 ? v : mirrorVec(v));
     const hip = apply(pelvisFrame, [side * (p.hipWidth / 2), 0, 0]);
     const kneeAt = add(hip, scale(apply(pelvisFrame, flip(limb.upper)), p.legUpper));
@@ -308,8 +316,8 @@ export function solvePose(pose: Pose, p: Proportions = DEFAULT_PROPORTIONS): Rig
     const toe = add(ankle, scale(apply(rotY(pose.turn), foot), p.footLength));
     return { hip, knee: kneeAt, ankle, toe };
   };
-  const left = leg(1, pose.legLiftL, pose.legSpreadL, pose.kneeL, pose.footTurnL ?? 0, pose.footPointL ?? 0);
-  const right = leg(-1, pose.legLiftR, pose.legSpreadR, pose.kneeR, pose.footTurnR ?? 0, pose.footPointR ?? 0);
+  const left = leg(1, pose.legLiftL, pose.legSpreadL, pose.legTwistL ?? 0, pose.kneeL, pose.footTurnL ?? 0, pose.footPointL ?? 0);
+  const right = leg(-1, pose.legLiftR, pose.legSpreadR, pose.legTwistR ?? 0, pose.kneeR, pose.footTurnR ?? 0, pose.footPointR ?? 0);
 
   // Height of the pelvis: the lower ankle rests at foot height, and no toe goes below the floor
   // (a pointed foot stands on its toes).

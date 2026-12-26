@@ -86,6 +86,35 @@ describe('M12 learning choreography from a dance video [F-M12-15]', () => {
     expect(boneAngleError(fitted, pose)).toBeLessThan(10);
   });
 
+  it('reads thighs turned in or out: knees together, knees opened, seen from the front and a little from the side (D-174) [F-M12-68]', () => {
+    for (const pose of [
+      { ...STANCE, legLiftL: 40, legSpreadL: 25, legTwistL: 40, kneeL: 80, legLiftR: 40, legSpreadR: 25, legTwistR: 40, kneeR: 80 },
+      { ...STANCE, legLiftL: 25, legTwistL: -35, kneeL: 55, legLiftR: 25, legTwistR: -35, kneeR: 55 },
+      { ...STANCE, turn: 25, legLiftL: 60, legSpreadL: 10, legTwistL: 45, kneeL: 90 },
+    ] as Pose[]) {
+      expect(jointError(fitPose(pointsOf(pose), { aspect: ASPECT })!, pose)).toBeLessThan(0.015);
+      // Without the turn (as before D-174) the best pose leaves the feet somewhere else.
+      expect(jointError({ ...pose, legTwistL: 0, legTwistR: 0 }, pose)).toBeGreaterThan(0.05);
+    }
+  });
+
+  it('on straight legs, where it does not show, the turn of the thighs comes back to straight ahead (D-174) [F-M12-68]', () => {
+    let pose: Pose = { ...STANCE, legTwistL: 40, legTwistR: -40 };
+    const straight = pointsOf({ ...STANCE, kneeL: 0, kneeR: 0 });
+    for (let i = 0; i < 30; i += 1) pose = fitPose(straight, { start: pose, aspect: ASPECT, continuous: true })!;
+    expect(Math.abs(pose.legTwistL)).toBeLessThan(10);
+    expect(Math.abs(pose.legTwistR)).toBeLessThan(10);
+  });
+
+  it('choreography stored before the thighs could turn still reads and dances as it did (D-174) [F-M12-68]', () => {
+    const pose: Pose = { ...STANCE, legLiftL: 40, legSpreadL: 20, kneeL: 70 };
+    const stored = encodeLearned({ version: 1, fps: LEARNED_FPS, startSec: 0, sourceVideoId: 'abcdefghijk', frames: [pose, pose] });
+    const keep = DOFS.map((dof, i) => [dof, i] as const).filter(([dof]) => !dof.startsWith('legTwist'));
+    const old = { ...stored, dofs: keep.map(([dof]) => dof), frames: stored.frames.map((frame) => frame && keep.map(([, i]) => frame[i]!)) };
+    expect(decodeLearned(old)!.frames[0]).toEqual(decodeLearned(stored)!.frames[0]);
+    expect(decodeLearned(old)!.frames[0]!.legTwistL).toBe(0);
+  });
+
   it('reads how the wrists bend from the knuckles of the hand [F-M12-15]', () => {
     for (const pose of [
       { ...STANCE, armRaiseL: 90, elbowL: 60, wristBendL: 60, armRaiseR: 150, elbowR: 20, wristBendR: -50, wristSideR: 25 },
