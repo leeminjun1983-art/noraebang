@@ -1,12 +1,12 @@
 'use client';
 
-import { ChecksCollector, clearPerson, CutDetector, DanceRecorder, PersonFollower, mirrorLearned, LEARNED_FPS, nearestDancer, refineWithSecond, secondBox, faceBox, faceShapeOf, handBox, handShapeOf, LEARNED_LIMITS, PROBE_FPS, PROBE_LIMITS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, type AskReason, type AudioSample, type FeetSeen, type FollowAnswer, type FollowTrack, type Landmark, type Pose, type ProbeResult, type ProbeSample, type ScanChecks } from '@gk/dance-coach';
+import { CameraTilt, ChecksCollector, clearPerson, CutDetector, DanceRecorder, PersonFollower, mirrorLearned, LEARNED_FPS, nearestDancer, refineWithSecond, secondBox, faceBox, faceShapeOf, handBox, handShapeOf, LEARNED_LIMITS, PROBE_FPS, PROBE_LIMITS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, type AskReason, type AudioSample, type FeetSeen, type FollowAnswer, type FollowTrack, type Landmark, type Pose, type ProbeResult, type ProbeSample, type ScanChecks } from '@gk/dance-coach';
 import { createPlayerController, type PlayerController } from '@gk/youtube-player';
 import { FACE_CROP_PX, HAND_CROP_PX, copyBox, cropTo, loadDetailEngine, loadMultiPoseEngine, shareThisTab, type DetailEngine, type MultiPoseEngine } from '../learn-capture';
 import { AudioFeatureReader, videoClock, type AudioReading } from './audio-features';
 import { isClear, learnRate } from './choose';
 import { loadSecondEngine, secondReaderOn, type SecondEngine } from './second-engine';
-import { CUT_PICTURE, pictureOf, smallPicture } from './draw';
+import { CUT_PICTURE, TILT_PICTURE, pictureOf, smallPicture, tiltPicture } from './draw';
 import type { LearnOutcome, LearnProgress } from './types';
 
 /** A dance video that does not start playing within this time is passed over. */
@@ -362,6 +362,8 @@ export class LearnSession {
       const rec = new DanceRecorder();
       // D-109: camera cuts, told from a small copy of each picture read.
       const cuts = new CutDetector(CUT_PICTURE.width);
+      // D-173: a camera moving up or down is not a jump.
+      const tilt = new CameraTilt(TILT_PICTURE.width, TILT_PICTURE.height);
       // D-135: the check sheet, from two pictures a second.
       const checks = new ChecksCollector();
       let lastCheckAt = Number.NEGATIVE_INFINITY;
@@ -438,6 +440,7 @@ export class LearnSession {
           report.progress(last);
           // Unseen for a while: the next picture is not compared with an old one.
           cuts.reset();
+          tilt.reset();
           return;
         }
         const began = performance.now();
@@ -445,6 +448,9 @@ export class LearnSession {
         const aspect = read.crop.width / read.crop.height;
         const small = smallPicture(read.crop);
         const cut = small ? cuts.feed(small, time) : false;
+        if (cut) tilt.reset();
+        const rows = tiltPicture(read.crop);
+        if (rows) rec.noteCamera(tilt.feed(rows, people));
         // D-160: whom to read, when the operator picks; where it cannot be told, the video waits for the answer.
         let person: number | undefined;
         let waited = false;
