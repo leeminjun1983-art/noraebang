@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { isAppError } from '@gk/shared-types';
 import { Button, ErrorBoundary, Icon, Notice, Panel, Spinner, TextField, cn } from '@gk/ui';
 import { APP_VERSION, adminApi, onUnauthorized } from '@/lib/api';
@@ -123,9 +123,21 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   }, [active]);
 
   const section = SECTIONS.find((item) => item.id === active) ?? SECTIONS[0]!;
+  const tabRow = useRef<HTMLElement>(null);
   const Section = section.component;
   // Sections with a parent are tabs on the parent's page; the side menu marks the parent.
   const menuId = section.parent ?? section.id;
+
+  // Phones: the row of menus moves so that the open one is in sight, in the middle where it can be (D-176).
+  useEffect(() => {
+    const row = tabRow.current;
+    const tab = row?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!row || !tab) return;
+    const [a, b] = [row.getBoundingClientRect(), tab.getBoundingClientRect()];
+    // Only the row itself: scrollIntoView would also move the page.
+    row.scrollLeft += b.left + b.width / 2 - (a.left + a.width / 2);
+  }, [menuId, tx]);
+
   const family = SECTIONS.filter((item) => item.id === menuId || (item.parent === menuId && (!item.hidden || item === section)));
   const groups = (['service', 'content', 'operations'] as const).map((group) => ({ group, items: SECTIONS.filter((item) => item.group === group && !item.parent && item.id !== 'map') })).filter((entry) => entry.items.length > 0);
 
@@ -164,7 +176,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           </Button>
         </div>
         {/* Phones / tablets: one scrolling row of sections. */}
-        <nav aria-label={tx('관리 메뉴', 'Admin menu')} className="no-scrollbar flex gap-1 overflow-x-auto border-t border-line px-3 py-2 lg:hidden">
+        <nav ref={tabRow} aria-label={tx('관리 메뉴', 'Admin menu')} className="no-scrollbar flex gap-1 overflow-x-auto border-t border-line px-3 py-2 lg:hidden">
           {/* The map first. */}
           {SECTIONS.filter((item) => !item.parent).sort((a, b) => Number(b.id === 'map') - Number(a.id === 'map')).map((item) => link(item, 'tab'))}
         </nav>

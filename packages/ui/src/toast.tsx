@@ -126,7 +126,11 @@ const TONE: Record<ToastTone, string> = {
   danger: 'border-danger',
 };
 
-/** Renders the toast stack. Placed above the bottom navigation so it never hides controls. */
+/**
+ * Renders the toast stack. Placed above the bottom navigation so it never hides controls. A phone
+ * shows the newest message only (D-176): three of them covered the words and the reserve buttons.
+ * The ones behind it keep their clocks; one with a button ("Undo") is back when the newest has gone.
+ */
 export function ToastViewport({ closeLabel }: { closeLabel: string }) {
   const list = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   return (
@@ -147,7 +151,7 @@ export function ToastViewport({ closeLabel }: { closeLabel: string }) {
           onBlur={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget as Node | null)) toast.release(item.id);
           }}
-          className={cn('pointer-events-auto flex max-w-md items-center gap-3 rounded-skin-md border bg-surface px-4 py-3 text-fg shadow-skin-lg', TONE[item.tone])}
+          className={cn('pointer-events-auto flex max-w-md items-center max-md:[&:not(:last-child)]:hidden gap-3 rounded-skin-md border bg-surface px-4 py-3 text-fg shadow-skin-lg', TONE[item.tone])}
         >
           <span className="min-w-0 flex-1 break-words">{item.message}</span>
           {item.action ? (
