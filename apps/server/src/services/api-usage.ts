@@ -83,6 +83,13 @@ export class ApiUsageService {
     }
   }
 
+  /** Calls of one kind since the first of this month. */
+  async callsThisMonth(provider: string, endpoint: string): Promise<number> {
+    await this.settled();
+    const rows = await this.db.query<{ calls: number }>('SELECT COALESCE(sum(calls), 0)::int AS calls FROM api_usage WHERE provider = $1 AND endpoint = $2 AND day >= $3', [provider, endpoint, `${quotaDay(this.now()).slice(0, 7)}-01`]);
+    return rows[0]?.calls ?? 0;
+  }
+
   /** Waits until every call recorded so far is in the database. */
   async settled(): Promise<void> {
     await Promise.all(this.writing);

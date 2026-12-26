@@ -4,6 +4,7 @@ import { sanitizeDanceInfo } from '@gk/dance-coach';
 import type { PublicConfig } from '@gk/settings';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { BlockedVideo, ChoreographyDetail, ChoreographySummary } from '../../apps/server/src/services/dance';
+import { AWAKE_VISITS_PER_MONTH, KeepAwakeService } from '../../apps/server/src/services/keep-awake';
 import { createTestServer, type TestServer } from '../support/server';
 
 interface ErrorBody {
@@ -1678,6 +1679,49 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       const rules = await s.ctx.settings.get('search.rules');
       expect((await setSetting(s, 'search.rules', { ...rules, dailyUnitBudget: 100 })).statusCode).toBe(200);
       expect((await s.ctx.danceRepair.states()).nodance0001).toBe('no_searches');
+    });
+
+    it('[F-M12-69] while a song is left that the server can put right it visits itself, and not once nothing is left or 500 hours of the month are used (D-175)', async () => {
+      const s = await start();
+      const visited: string[] = [];
+      let answers = [true];
+      const waits: number[] = [];
+      const awake = new KeepAwakeService({
+        url: 'https://sing.example.com',
+        needed: () => s.ctx.danceRepair.pending(),
+        apiUsage: s.ctx.apiUsage,
+        fetch: async (url) => {
+          visited.push(String(url));
+          if (answers.shift() === false) throw new Error('away');
+          return new Response('{}');
+        },
+        wait: async (ms) => void waits.push(ms),
+      });
+      expect(await awake.visit()).toBe(false);
+      await listed(s, 'tjkaraoke01', NOBODY);
+      expect(await awake.visit()).toBe(true);
+      expect(visited).toEqual(['https://sing.example.com/api/health']);
+      // Without searches it waits for the next day's, awake; a visit that fails is made again soon.
+      const rules = await s.ctx.settings.get('search.rules');
+      expect((await setSetting(s, 'search.rules', { ...rules, dailyUnitBudget: 100 })).statusCode).toBe(200);
+      answers = [false, true];
+      expect(await awake.visit()).toBe(true);
+      expect(waits).toEqual([60_000]);
+      expect(visited).toHaveLength(3);
+      // Switched off, or everything was tried: it may sleep.
+      expect((await setSetting(s, 'dance.learn', { autoRepair: false })).statusCode).toBe(200);
+      expect(await awake.visit()).toBe(false);
+      expect((await setSetting(s, 'dance.learn', {})).statusCode).toBe(200);
+      await s.db.query("INSERT INTO dance_repairs (song_video_id, step, tried_at, again_at) SELECT 'tjkaraoke01', step, now(), now() + interval '1 day' FROM unnest(ARRAY['swap', 'swap_words']) step");
+      expect(await awake.visit()).toBe(false);
+      await s.db.query('DELETE FROM dance_repairs');
+      expect(await awake.visit()).toBe(true);
+      await s.db.query("UPDATE api_usage SET calls = $1 WHERE endpoint = 'keep-awake'", [AWAKE_VISITS_PER_MONTH]);
+      expect(await awake.visit()).toBe(false);
+      // Last month's do not count.
+      await s.db.query("UPDATE api_usage SET day = '2020-01-31' WHERE endpoint = 'keep-awake'");
+      expect(await awake.visit()).toBe(true);
+      expect(visited).toHaveLength(5);
     });
 
     it('[F-M12-63] many songs nothing helps are told in the error log, once a day', async () => {
