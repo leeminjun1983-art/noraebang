@@ -161,7 +161,7 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
   usePublishedHeight(playerRef, LAYOUT_HEIGHTS.player);
 
   // Recommendations for the search country, quick searches in the screen language — asked once the
-  // country is known (not for every guess), and again once a server that could not be reached answers (D-175).
+  // country is known (not for every guess), and again once a server that could not be reached answers (D-176).
   useEffect(() => {
     if (configSettled && prefsReady && searchOn) void useSearch.getState().loadHome(country, locale);
   }, [configSettled, serverUnreachable, prefsReady, searchOn, country, locale]);

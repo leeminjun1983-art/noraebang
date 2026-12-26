@@ -214,7 +214,7 @@ function ErrorNotice({ entry, error }: { entry: QueueEntry; error: PlayerErrorIn
   useEffect(() => {
     // On a phone the notices scroll with the page (stage.css): bring this one into view, right
     // under the pinned video, for a user who was further down in the results when the video failed —
-    // with other videos to offer or not (D-175), since some of these wait for the user's choice.
+    // with other videos to offer or not (D-176), since some of these wait for the user's choice.
     if (matchesLayout('phone')) box.current?.closest('.gk-player-notices')?.scrollIntoView({ block: 'start' });
   }, []);
 

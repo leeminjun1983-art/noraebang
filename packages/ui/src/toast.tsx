@@ -128,7 +128,7 @@ const TONE: Record<ToastTone, string> = {
 
 /**
  * Renders the toast stack. Placed above the bottom navigation so it never hides controls. A phone
- * shows the newest message only (D-175): three of them covered the words and the reserve buttons.
+ * shows the newest message only (D-176): three of them covered the words and the reserve buttons.
  * The ones behind it keep their clocks; one with a button ("Undo") is back when the newest has gone.
  */
 export function ToastViewport({ closeLabel }: { closeLabel: string }) {

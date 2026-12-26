@@ -2,11 +2,11 @@ import { horizontalOverflow, openAdmin } from '../support/e2e';
 import { expect, test } from '../support/dance';
 import { card, search } from '../support/stage';
 
-/** D-175: four things that got in the way of singing, found while going through the service on a phone. */
+/** D-176: four things that got in the way of singing, found while going through the service on a phone. */
 
 const PHONE = { width: 390, height: 700 };
 
-test.describe('small obstacles on a phone (D-175)', () => {
+test.describe('small obstacles on a phone (D-176)', () => {
   test.use({ viewport: PHONE });
 
   test('a song that cannot be played says so in sight, also when there is no other video to offer [F-M03-03]', async ({ page, pageErrors }) => {
@@ -21,7 +21,7 @@ test.describe('small obstacles on a phone (D-175)', () => {
     await expect(page.getByTestId('player-alternatives')).toHaveCount(0);
     await expect(page.getByTestId('player-error-reason')).toBeInViewport({ ratio: 1 });
     await expect(page.getByTestId('player-error-skip')).toBeInViewport({ ratio: 1 });
-    await page.screenshot({ path: 'test-results/d175-refused.png' });
+    await page.screenshot({ path: 'test-results/d176-refused.png' });
     expect(pageErrors).toEqual([]);
   });
 
@@ -35,7 +35,7 @@ test.describe('small obstacles on a phone (D-175)', () => {
     const shown = page.getByTestId('toast').filter({ visible: true });
     await expect(page.getByTestId('toast').getByTestId('toast-action')).toHaveCount(3);
     await expect(shown).toHaveCount(1);
-    await page.screenshot({ path: 'test-results/d175-messages.png' });
+    await page.screenshot({ path: 'test-results/d176-messages.png' });
     const before = await page.getByTestId('queue-item').count();
     await shown.getByTestId('toast-action').click();
     await expect(page.getByTestId('queue-item')).toHaveCount(before + 1);
@@ -51,7 +51,7 @@ test.describe('small obstacles on a phone (D-175)', () => {
     await page.goto('/admin/#/settings');
     await expect(page.getByTestId('admin-tab-settings')).toHaveAttribute('aria-current', 'page');
     await expect(page.getByTestId('admin-tab-settings')).toBeInViewport({ ratio: 1 });
-    await page.screenshot({ path: 'test-results/d175-admin.png' });
+    await page.screenshot({ path: 'test-results/d176-admin.png' });
     for (const id of ['map', 'dance', 'review']) {
       await page.goto(`/admin/#/${id}`);
       await expect(page.getByTestId(`admin-tab-${id}`)).toHaveAttribute('aria-current', 'page');
@@ -61,7 +61,7 @@ test.describe('small obstacles on a phone (D-175)', () => {
   });
 });
 
-test.describe('a server that was away for a moment (D-175)', () => {
+test.describe('a server that was away for a moment (D-176)', () => {
   for (const [name, width, height] of [['phone', 390, 844], ['pc', 1440, 900]] as const) {
     test(`the warning goes by itself and the popular songs come — ${name} [F-M18-03]`, async ({ page, pageErrors }) => {
       await page.setViewportSize({ width, height });
@@ -72,12 +72,12 @@ test.describe('a server that was away for a moment (D-175)', () => {
       const popular = page.getByTestId(name === 'phone' ? 'home-popular' : 'popular');
       await expect(banner).toBeVisible();
       await expect(popular).toHaveCount(0);
-      await page.screenshot({ path: `test-results/d175-away-${name}.png` });
+      await page.screenshot({ path: `test-results/d176-away-${name}.png` });
       down = false;
       // Nothing is pressed.
       await expect(banner).toHaveCount(0, { timeout: 20_000 });
       await expect(popular).toBeVisible();
-      await page.screenshot({ path: `test-results/d175-back-${name}.png` });
+      await page.screenshot({ path: `test-results/d176-back-${name}.png` });
       expect(pageErrors.filter((error) => !/ERR_CONNECTION_REFUSED|Failed to load resource/.test(String(error)))).toEqual([]);
     });
   }

@@ -128,7 +128,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   // Sections with a parent are tabs on the parent's page; the side menu marks the parent.
   const menuId = section.parent ?? section.id;
 
-  // Phones: the row of menus moves so that the open one is in sight, in the middle where it can be (D-175).
+  // Phones: the row of menus moves so that the open one is in sight, in the middle where it can be (D-176).
   useEffect(() => {
     const row = tabRow.current;
     const tab = row?.querySelector<HTMLElement>('[aria-current="page"]');

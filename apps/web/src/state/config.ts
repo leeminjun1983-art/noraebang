@@ -56,7 +56,7 @@ const RETRY_FIRST_MS = 5_000;
 const RETRY_MOST_MS = 60_000;
 
 /**
- * D-175 — while the server cannot be reached, ask again by itself: after a while, and at once when
+ * D-176 — while the server cannot be reached, ask again by itself: after a while, and at once when
  * the device is back online or the page is looked at again. A free server that was asleep answers
  * after the first attempt gave up, and the warning would otherwise stay until someone pressed the
  * button. A hidden page does not ask. Returns the function that stops it.
