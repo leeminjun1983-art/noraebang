@@ -22,6 +22,9 @@ const EnvSchema = z.object({
   ADMIN_PASSWORD: z.preprocess(emptyToUndefined, z.string().optional()),
   ADMIN_PASSWORD_HASH: z.preprocess(emptyToUndefined, z.string().optional()),
 
+  /** Opens the read-only scan report (D-180); without it the report does not exist. */
+  REPORT_KEY: z.preprocess(emptyToUndefined, z.string().trim().optional()),
+
   YOUTUBE_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
   SEARCH_PROVIDER: z.enum(['youtube', 'fixture']).default('youtube'),
   /** Searches (and link look-ups) one network address may make per minute. */
@@ -57,6 +60,7 @@ const EnvSchema = z.object({
 export type Env = z.infer<typeof EnvSchema>;
 
 export const MIN_ADMIN_PASSWORD_LENGTH = 12;
+export const MIN_REPORT_KEY_LENGTH = 24;
 
 export interface EnvLoadResult {
   env: Env;
@@ -101,6 +105,11 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     (production ? fatal : warnings).push(
       'ADMIN_PASSWORD (or ADMIN_PASSWORD_HASH) is not set — the admin dashboard is disabled',
     );
+  }
+  if (env.REPORT_KEY && env.REPORT_KEY.length < MIN_REPORT_KEY_LENGTH) {
+    // Too easy to guess: the report stays closed, the service itself goes on.
+    warnings.push(`REPORT_KEY must be at least ${MIN_REPORT_KEY_LENGTH} characters — the scan report is closed`);
+    env.REPORT_KEY = undefined;
   }
   if (production && env.SEARCH_PROVIDER === 'fixture') {
     fatal.push('SEARCH_PROVIDER=fixture is test data and must not be used in production');

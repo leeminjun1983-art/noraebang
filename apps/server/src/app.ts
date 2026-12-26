@@ -21,6 +21,7 @@ import { registerAdminRoutes } from './routes/admin';
 import { registerDanceRoutes } from './routes/dance';
 import { registerLyricsRoutes } from './routes/lyrics';
 import { registerPublicRoutes } from './routes/public';
+import { registerReportRoutes } from './routes/report';
 import { registerRoomRoutes } from './routes/rooms';
 import { registerSearchRoutes } from './routes/search';
 import { AdminAuthService } from './services/admin-auth';
@@ -327,6 +328,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   await registerDanceRoutes(app, ctx);
   await registerRoomRoutes(app, ctx);
   await registerAdminRoutes(app, ctx);
+  await registerReportRoutes(app, ctx);
   await registerStatic(app, resolveStaticDirs(env, serverDir));
 
   // ---- Room connection (WebSocket on the same server and port) ---------------------------------
