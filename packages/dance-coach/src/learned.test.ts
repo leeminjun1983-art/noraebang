@@ -4,7 +4,7 @@ import { LM, landmarksFromRig, type Landmark } from './scoring';
 import { CentreTracker, DanceRecorder, agreeingDancers, LEARNED_FPS, cleanLearned, decodeLearned, dancersOf, encodeLearned, feetSeen, fitPose, heelOf, jitterOf, learnedCoverage, learnedPose, learnedQualityOk, levelHead, learnedOutdated, LEARNED_READER, type LearnedDance } from './learned';
 import { getMove } from './moves';
 import { combineReadings, mergeLearned } from './compare';
-import { BoxWatch, CUT_SHARE, CUT_THRESHOLD, CutDetector, contentChange, hsvOf, oneEuroBoth } from './scene';
+import { BoxWatch, blackBars, CUT_SHARE, CUT_THRESHOLD, CutDetector, contentChange, hsvOf, oneEuroBoth } from './scene';
 import { trackPose, buildTrack } from './motion';
 
 const ASPECT = 16 / 9;
@@ -511,24 +511,50 @@ describe('camera cuts in the picture (D-109) [F-M12-21]', () => {
     expect(cut.share).toBeGreaterThan(CUT_SHARE);
     // A dancer as tall as the picture and a third of its width, stepping far in 0.1 s, is still not a cut.
     const big = (x0: number) => picture((x, y) => (x >= x0 && x < x0 + 20 && y >= 2 ? [200, 40, 60] : [120, 120, 125]));
-    const cuts = new CutDetector(64);
-    cuts.feed(big(10), 0);
-    expect(cuts.feed(big(20), 0.1)).toBe(false);
+    expect(cutsOf([big(10), big(10), big(10), big(20), big(20), big(20), big(20)])).toEqual([]);
   });
 
-  it('counts each cut once, also when it spans a few pictures', () => {
+  /** The places in a row of pictures 0.1 s apart where a cut starts. */
+  const cutsOf = (shots: Uint8ClampedArray[]): number[] => {
     const cuts = new CutDetector(64);
-    const found: number[] = [];
-    const shots = [room(20), room(22), room(24), otherShot, otherShot, room(30), room(31), room(32)];
-    shots.forEach((rgba, i) => {
-      if (cuts.feed(rgba, i * 0.1)) found.push(i);
+    return shots.flatMap((rgba, i) => (cuts.feed(rgba, i * 0.1) ? [Math.round(cuts.lastCutSec * 10)] : []));
+  };
+  const times = (count: number, make: (i: number) => Uint8ClampedArray) => Array.from({ length: count }, (_, i) => make(i));
+
+  it('a cut is known a few pictures later, counted once, at the picture it happened', () => {
+    expect(cutsOf([...times(5, (i) => room(20 + i)), ...times(8, () => otherShot), ...times(6, (i) => room(30 + i))])).toEqual([5, 13]);
+    const cuts = new CutDetector(64);
+    const waiting = [...times(5, (i) => room(20 + i)), ...times(6, () => otherShot)].map((rgba, i) => {
+      cuts.feed(rgba, i * 0.1);
+      return cuts.pending;
     });
-    // The cut back to the room 0.2 s later belongs to the same change.
-    expect(found).toEqual([3]);
-    expect(cuts.cuts).toBe(1);
-    const later = new CutDetector(64);
-    [room(20), otherShot, otherShot, otherShot, otherShot, otherShot, otherShot, room(20)].forEach((rgba, i) => later.feed(rgba, i * 0.1));
-    expect(later.cuts).toBe(2);
+    // From the change on, until it is known.
+    expect(waiting).toEqual([false, false, false, false, false, true, true, true, false, false, false]);
+  });
+
+  it('a cut inside an upright video is found: the black bars beside it are left out (D-179)', () => {
+    const upright = (paint: (x: number, y: number) => [number, number, number]) => picture((x, y) => (x < 22 || x >= 42 ? [0, 0, 0] : paint(x, y)));
+    const one = upright((x, y) => (x > 28 && x < 36 && y > 8 ? [200, 40, 60] : [150 + (y % 5), 150, 155]));
+    const two = upright((x, y) => [30 + x, 80 + y * 2, 200 - x]);
+    expect(contentChange(hsvOf(one), hsvOf(two), 64).share).toBeLessThan(CUT_SHARE);
+    expect(blackBars((i) => Math.max(one[i * 4]!, one[i * 4 + 1]!, one[i * 4 + 2]!), 64, 36)).toEqual({ x: 22, y: 0 });
+    expect(cutsOf([...times(5, () => one), ...times(5, () => two)])).toEqual([5]);
+    // Dark on one side only, or all black: no bars.
+    expect(blackBars((i) => (i % 64 < 20 ? 0 : 100), 64, 36)).toEqual({ x: 0, y: 0 });
+    expect(blackBars(() => 0, 64, 36)).toEqual({ x: 0, y: 0 });
+  });
+
+  it('a flash, a lamp that changes and a shaking camera are no cuts (D-179)', () => {
+    const scene = (dx: number, light: number) =>
+      picture((x, y) => {
+        const u = x + dx;
+        const v = Math.min(255, (40 + 60 * (Math.floor(u / 9) % 2) + 50 * (Math.floor(y / 7) % 2) + (u > 25 && u < 33 ? 60 : 0)) * light);
+        return [v, v * 0.95, v * 0.9];
+      });
+    const still = times(5, () => scene(0, 1));
+    expect(cutsOf([...still, scene(0, 2.4), ...still])).toEqual([]);
+    expect(cutsOf([...still, ...times(6, () => scene(0, 0.35))])).toEqual([]);
+    expect(cutsOf([...still, ...times(8, (i) => scene(i % 2 ? 4 : -4, 1))])).toEqual([]);
   });
 
   it('the player moved on the page: the pictures of the next half second are not compared (D-178)', () => {

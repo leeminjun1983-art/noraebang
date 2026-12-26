@@ -27,6 +27,9 @@ describe('D-115 probe: one person, the whole body, a good size, no cuts [F-M12-2
     expect(probeVerdict(samples(36, (i) => (i % 5 === 0 ? { landmarks: noFeet } : {}))).reason).toBe('body_hidden');
     expect(probeVerdict(samples(36, () => ({ landmarks: dancer(0.2) }))).reason).toBe('dancer_size');
     expect(probeVerdict(samples(36, () => ({ landmarks: dancer(0.95) }))).reason).toBe('dancer_size');
+    // D-179: the feet below the edge of the picture.
+    const cropped = dancer().map((p) => ({ ...p, y: p.y + 0.15 }));
+    expect(probeVerdict(samples(36, () => ({ landmarks: cropped }))).reason).toBe('body_hidden');
     expect(probeVerdict(samples(36, (i) => ({ cut: i === 20 }))).reason).toBe('camera_cuts');
     expect(probeVerdict(samples(36, () => ({ people: 0, landmarks: null }))).reason).toBe('no_dancer');
     expect(probeVerdict([]).reason).toBe('no_dancer');
@@ -37,7 +40,9 @@ describe('D-115 probe: one person, the whole body, a good size, no cuts [F-M12-2
     const intro = probeVerdict(samples(36, (i) => (i < 6 ? { people: 0, landmarks: null } : {})));
     expect(intro.reason).not.toBe('not_solo');
     expect(intro.solo).toBe(1);
-    expect(intro.reason).toBe('body_hidden');
+    // D-179: nor is the body called hidden because of one such stretch; with most of the video empty it is.
+    expect(intro).toMatchObject({ ok: true, reason: null, body: 1 });
+    expect(probeVerdict(samples(36, (i) => (i < 18 ? { people: 0, landmarks: null } : {}))).reason).toBe('body_hidden');
     // Two people in the picture still are.
     expect(probeVerdict(samples(36, (i) => (i < 6 ? { people: 2 } : {}))).reason).toBe('not_solo');
   });

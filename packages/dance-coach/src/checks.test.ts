@@ -42,7 +42,9 @@ describe('D-135 check sheet [F-M12-45]', () => {
     const checks = sheet.result();
     expect(checks).toMatchObject({ pictures: 120, one: 1, many: 0, none: 0, body: 1, front: 1, covered: 0, cutsPerMin: 0, pixelsW: 960, pixelsH: 540, seconds: 60 });
     expect(checks.height).toBeGreaterThan(0.5);
-    expect(Object.values(checkLevels(checks)).every((level) => level === 'ok')).toBe(true);
+    // D-179: which way the body faces is shown without a verdict.
+    expect(checkLevels(checks)).toMatchObject({ angle: 'info' });
+    expect(Object.values(checkLevels(checks)).every((level) => level === 'ok' || level === 'info')).toBe(true);
   });
 
   it('tells people, a turned dancer, hidden limbs, a dark or blurred picture and cuts apart', () => {
@@ -63,6 +65,38 @@ describe('D-135 check sheet [F-M12-45]', () => {
     }
     const levels = checkLevels(sheet.result());
     expect(levels).toMatchObject({ people: 'bad', clothes: 'bad', light: 'bad', cuts: 'warn' });
+  });
+
+  it('the black bars of an upright video count for nothing: light, contrast and sharpness are those of the video (D-179)', () => {
+    const full = picture(64, 36, 128, 4);
+    const upright = full.map((value, i) => (i % 4 !== 3 && (((i >> 2) % 64) < 20 || ((i >> 2) % 64) >= 44) ? 0 : value));
+    const alone = pictureStats(full, 64)!;
+    const barred = pictureStats(upright, 64)!;
+    expect(barred.bars).toEqual({ x: 20 / 64, y: 0 });
+    expect(alone.bars).toEqual({ x: 0, y: 0 });
+    expect(Math.abs(barred.light - alone.light)).toBeLessThan(3);
+    expect(Math.abs(barred.contrast - alone.contrast)).toBeLessThan(3);
+    expect(Math.abs(barred.sharp - alone.sharp)).toBeLessThan(alone.sharp * 0.2);
+  });
+
+  it('a hand and a foot hidden in a move are dancing; feet outside the picture, or in the bars, are a body cut off (D-179)', () => {
+    const moving = dancer().map((p, i) => ([15, 25, 27, 29, 31].includes(i) ? { ...p, visibility: 0.2 } : p));
+    expect(wholeBodySeen(moving)).toBe(true);
+    const cropped = dancer().map((p) => ({ ...p, y: p.y + 0.15 }));
+    expect(wholeBodySeen(cropped)).toBe(false);
+    expect(wholeBodySeen(dancer(), { x: 0, y: 0.2 })).toBe(false);
+    expect(wholeBodySeen(dancer(), { x: 0.3, y: 0 })).toBe(true);
+  });
+
+  it('one person with a title or an end card is one person; somebody else seen now and then is not (D-179)', () => {
+    const sheetOf = (people: (i: number) => number) => {
+      const sheet = new ChecksCollector();
+      for (let i = 0; i < 36; i += 1) sheet.add(sample({ people: people(i), dancer: people(i) ? dancer() : null }));
+      return checkLevels(sheet.result()).people;
+    };
+    expect(sheetOf((i) => (i < 6 ? 0 : 1))).toBe('ok');
+    expect(sheetOf((i) => (i < 18 ? 0 : 1))).toBe('warn');
+    expect(sheetOf((i) => (i < 6 ? 0 : i < 8 ? 2 : 1))).toBe('warn');
   });
 
   it('nobody seen: the dancer items are unknown', () => {

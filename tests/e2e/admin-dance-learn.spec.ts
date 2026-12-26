@@ -171,6 +171,8 @@ test.describe('Choreography learned from a dance video [M12]', () => {
       const liveCuts = motion.getByTestId('motion-live-checks').locator('[data-check="cuts"]');
       await expect(liveCuts).toHaveAttribute('data-level', 'early');
       await expect(liveCuts).toContainText('0 so far');
+      // D-179: which way the dancer faces is a figure, not a verdict.
+      await expect(motion.getByTestId('motion-live-checks').locator('[data-check="angle"]')).toHaveAttribute('data-level', 'info');
       // D-114: it fills the window while it scans.
       await expect(motion).toHaveAttribute('data-wide', 'true');
       await expect.poll(async () => (await admin.get<{ running: Array<{ step: string }> }>('/running')).running.map((one) => one.step)).toEqual(['scan']);
@@ -324,6 +326,11 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     const sheet = filtered.getByTestId('checks-table');
     await expect(sheet).toHaveAttribute('data-pictures', /^[1-9]/);
     await expect(sheet.locator('[data-testid="checks-row"][data-check="body"]')).toHaveAttribute('data-level', 'unknown');
+    // D-179: on a phone the verdicts are not cut off beside the sheet.
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 360, height: 740 });
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    await page.setViewportSize(size);
     await filtered.getByTestId('learn-review-manual').click();
     // D-154: it waits in the motion review, and is scanned there without being looked at first.
     await expect(motion.getByTestId('motion-item')).toHaveAttribute('data-video-id', 'fxdancepr01');

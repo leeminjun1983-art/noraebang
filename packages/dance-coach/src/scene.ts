@@ -6,7 +6,8 @@
  * of the three between two pictures (0–255) above a threshold is a cut. A dancer moving changes a
  * part of the picture; a new camera angle changes nearly all of it. The pictures here are 0.1 s
  * apart (not 1/30 s as in PySceneDetect), so a big fast dancer can change a lot: a cut must also
- * change most of the picture's areas.
+ * change most of the picture's areas. What a flash, a lamp or a shaking camera changes is told
+ * from a cut by the pictures around it (D-179, see CutDetector).
  *
  * Smoothing: the One Euro filter (Casiez, Roussel and Vogel, CHI 2012): little smoothing where a
  * value moves fast (a real move is not dulled), much where it barely moves (the shaking of a
@@ -80,24 +81,162 @@ export function contentChange(a: Uint8Array, b: Uint8Array, width: number): { av
   return { average: total / pixels, share: used ? changed / used : 0 };
 }
 
-/** Tells, picture by picture, where the camera cut to another shot. */
+/** Darker than this (0–255) everywhere: a bar beside or above the video, not the video. */
+const BAR_LEVEL = 12;
+
+/**
+ * D-179: the black bars the player puts beside an upright or 4:3 video (and above a wide one), in
+ * pixels of each side. They are the same on both sides, so the narrower one counts: a dark stage
+ * on one side only is part of the video. `level`: the brightness of a pixel.
+ */
+export function blackBars(level: (index: number) => number, width: number, height: number): { x: number; y: number } {
+  const dark = (index: number) => level(index) < BAR_LEVEL;
+  const column = (x: number) => {
+    for (let y = 0; y < height; y += 1) if (!dark(y * width + x)) return false;
+    return true;
+  };
+  const row = (y: number) => {
+    for (let x = 0; x < width; x += 1) if (!dark(y * width + x)) return false;
+    return true;
+  };
+  // An all black picture has no bars; a video is never narrower than about an eighth of the player.
+  let x = 0;
+  while (x < width * 0.44 && column(x) && column(width - 1 - x)) x += 1;
+  let y = 0;
+  while (y < height * 0.44 && row(y) && row(height - 1 - y)) y += 1;
+  return { x: x >= width * 0.44 ? 0 : x, y: y >= height * 0.44 ? 0 : y };
+}
+
+/** One picture without its bars, as hsvOf gives it. */
+function inside(hsv: Uint8Array, width: number, height: number, bars: { x: number; y: number }): Uint8Array {
+  if (bars.x === 0 && bars.y === 0) return hsv;
+  const w = width - 2 * bars.x;
+  const h = height - 2 * bars.y;
+  const out = new Uint8Array(w * h * 3);
+  for (let y = 0; y < h; y += 1) {
+    const from = ((y + bars.y) * width + bars.x) * 3;
+    out.set(hsv.subarray(from, from + w * 3), y * w * 3);
+  }
+  return out;
+}
+
+/** How far a picture is looked for beside its old place (pixels of the small picture). */
+const SHIFT_X = 5;
+const SHIFT_Y = 3;
+
+/**
+ * How alike two pictures are in where they are bright and dark (1: the same), at the best place
+ * within a small shift. A lamp, a flash or a hand that shakes the camera leaves that much the same;
+ * another shot does not.
+ */
+export function likeness(a: Uint8Array, b: Uint8Array, width: number): number {
+  const height = Math.floor(a.length / 3 / width);
+  let best = -1;
+  for (let dy = -SHIFT_Y; dy <= SHIFT_Y; dy += 1) {
+    for (let dx = -SHIFT_X; dx <= SHIFT_X; dx += 1) {
+      let n = 0;
+      let sa = 0;
+      let sb = 0;
+      let saa = 0;
+      let sbb = 0;
+      let sab = 0;
+      for (let y = Math.max(0, -dy); y < Math.min(height, height - dy); y += 1) {
+        for (let x = Math.max(0, -dx); x < Math.min(width, width - dx); x += 1) {
+          const u = a[(y * width + x) * 3 + 2]!;
+          const v = b[((y + dy) * width + x + dx) * 3 + 2]!;
+          n += 1;
+          sa += u;
+          sb += v;
+          saa += u * u;
+          sbb += v * v;
+          sab += u * v;
+        }
+      }
+      if (n === 0) continue;
+      const spread = (saa - (sa * sa) / n) * (sbb - (sb * sb) / n);
+      // A flat picture (black, a plain card) is like no other.
+      if (spread > 1) best = Math.max(best, (sab - (sa * sb) / n) / Math.sqrt(spread));
+    }
+  }
+  return best;
+}
+
+/** From this likeness on it is the same shot. */
+const SAME_SHOT = 0.76;
+/** A change this large (0–255) may be a cut; the pictures around it tell the rest (D-179; it was CUT_THRESHOLD alone). */
+const CUT_MAYBE = 20;
+/** Pictures seen after a change before it is called a cut. */
+const CUT_AHEAD = 3;
+/** The pictures around a cut change less: the second largest of their changes is at most this share of the cut's. */
+const CUT_ALONE = 0.42;
+/** ... and the change stays: across it, this share of the change at least is still there. */
+const CUT_STAYS = 0.7;
+
+/**
+ * Tells, picture by picture, where the camera cut to another shot. D-179: the bars beside the video
+ * are left out, and a flash, a lamp or a shaking camera is told from a cut by the pictures around
+ * it: a cut stands alone, stays, and shows something else. So it is known CUT_AHEAD pictures later;
+ * until then it is `pending`. Pictures up to 0.1 s apart work; at 0.3 s every sway looks like a cut.
+ */
 export class CutDetector {
-  private previous: Uint8Array | null = null;
+  private seen: Array<{ hsv: Uint8Array; sec: number; average: number; share: number; maybe: boolean }> = [];
   /** `width`: pixels across the small pictures fed. */
   constructor(private readonly width: number) {}
 
-  private lastCutSec = Number.NEGATIVE_INFINITY;
+  /** Video time of the last cut found. */
+  lastCutSec = Number.NEGATIVE_INFINITY;
   /** Cuts found so far. */
   cuts = 0;
 
-  /** One small picture (RGBA) at a time of the video; true when it starts a new shot. */
+  /** The picture just fed may belong to another shot: known in a few pictures. */
+  get pending(): boolean {
+    return this.seen.slice(-CUT_AHEAD).some((one) => one.maybe);
+  }
+
+  /** The change between two pictures without the bars both have, and how alike they are. */
+  private between(a: Uint8Array, b: Uint8Array): { average: number; share: number; alike: () => number } {
+    const height = Math.floor(a.length / 3 / this.width);
+    const bars = blackBars((i) => Math.max(a[i * 3 + 2]!, b[i * 3 + 2]!), this.width, height);
+    const width = this.width - 2 * bars.x;
+    const before = inside(a, this.width, height, bars);
+    const after = inside(b, this.width, height, bars);
+    return { ...contentChange(before, after, width), alike: () => likeness(before, after, width) };
+  }
+
+  /** The changes of the pictures around the one at `index` are small beside its own. */
+  private alone(index: number): boolean {
+    const around = this.seen
+      .slice(Math.max(0, index - CUT_AHEAD), index + 1 + CUT_AHEAD)
+      .filter((one) => one !== this.seen[index])
+      .map((one) => one.average)
+      .sort((x, y) => y - x);
+    return (around[1] ?? 0) <= this.seen[index]!.average * CUT_ALONE;
+  }
+
+  /** One small picture (RGBA) at a time of the video; true when it is known that a new shot started CUT_AHEAD pictures ago. */
   feed(rgba: ArrayLike<number>, videoSec: number): boolean {
     const hsv = hsvOf(rgba);
-    const before = this.previous;
-    this.previous = hsv;
-    if (!before || before.length !== hsv.length) return false;
-    const change = contentChange(before, hsv, this.width);
-    if (change.average < CUT_THRESHOLD || change.share < CUT_SHARE) return false;
+    const before = this.seen[this.seen.length - 1];
+    if (before && before.hsv.length !== hsv.length) this.seen = [];
+    const change = before && before.hsv.length === hsv.length ? this.between(before.hsv, hsv) : null;
+    const one = { hsv, sec: videoSec, average: change?.average ?? 0, share: change?.share ?? 0, maybe: false };
+    this.seen.push(one);
+    if (this.seen.length > 2 * CUT_AHEAD + 2) this.seen.shift();
+    const last = this.seen.length - 1;
+    one.maybe = one.average >= CUT_MAYBE && one.share >= CUT_SHARE && this.alone(last);
+
+    const at = last - CUT_AHEAD;
+    const candidate = this.seen[at];
+    if (!candidate?.maybe) return false;
+    candidate.maybe = false;
+    if (!this.alone(at)) return false;
+    // From before the change (one picture more: it may be spread over two) to now.
+    const across = this.between(this.seen[Math.max(0, at - 2)]!.hsv, hsv);
+    if (across.average < candidate.average * CUT_STAYS || across.share < CUT_SHARE || across.alike() >= SAME_SHOT) return false;
+    return this.count(candidate.sec);
+  }
+
+  private count(videoSec: number): boolean {
     const close = videoSec - this.lastCutSec < CUT_MIN_GAP_SEC;
     this.lastCutSec = videoSec;
     if (close) return false;
@@ -105,9 +244,9 @@ export class CutDetector {
     return true;
   }
 
-  /** Forget the last picture (the video was not seen for a while). */
+  /** Forget the last pictures (the video was not seen for a while). */
   reset(): void {
-    this.previous = null;
+    this.seen = [];
   }
 }
 
