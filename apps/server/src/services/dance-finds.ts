@@ -420,9 +420,9 @@ export class DanceFindsService {
       }
       // The new video's own link stays when its start was set; otherwise it takes over the old one's.
       await tx.query(
-        `INSERT INTO learned_song_links AS l (dance_video_id, song_video_id, auto, offset_sec, timing_confirmed, linked_at)
-         SELECT dance_video_id, $2, auto, offset_sec, timing_confirmed, linked_at FROM learned_song_links WHERE song_video_id = $1 AND dance_video_id <> $2
-         ON CONFLICT (dance_video_id, song_video_id) DO UPDATE SET auto = l.auto AND EXCLUDED.auto, offset_sec = EXCLUDED.offset_sec, timing_confirmed = EXCLUDED.timing_confirmed
+        `INSERT INTO learned_song_links AS l (dance_video_id, song_video_id, auto, offset_sec, timing_confirmed, review, review_at, linked_at)
+         SELECT dance_video_id, $2, auto, offset_sec, timing_confirmed, review, review_at, linked_at FROM learned_song_links WHERE song_video_id = $1 AND dance_video_id <> $2
+         ON CONFLICT (dance_video_id, song_video_id) DO UPDATE SET auto = l.auto AND EXCLUDED.auto, offset_sec = EXCLUDED.offset_sec, timing_confirmed = EXCLUDED.timing_confirmed, review = EXCLUDED.review, review_at = EXCLUDED.review_at
            WHERE NOT l.timing_confirmed AND (EXCLUDED.timing_confirmed OR l.offset_sec = 0)`,
         [from, to],
       );
@@ -629,6 +629,11 @@ export class DanceFindsService {
       if (fit === 'short' || fit === 'long' || partialTitle(video.title, song, kind)) intake.unfit += 1;
     }
     return intake;
+  }
+
+  /** D-181: what the program decided for a video is right, the operator says. */
+  async confirm(songVideoId: string, danceVideoId: string): Promise<void> {
+    await this.db.query("UPDATE dance_finds SET by_program = false WHERE song_video_id = $1 AND dance_video_id = $2 AND verdict = 'use'", [songVideoId, danceVideoId]);
   }
 
   /** What the operator (or the look, or the sound) says of one video of a song. */

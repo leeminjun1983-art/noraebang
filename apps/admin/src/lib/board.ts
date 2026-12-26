@@ -114,6 +114,8 @@ function placeOf(song: FindSong, items: readonly MotionItem[], work: WorkItem | 
   const timing = next('timing', 'song');
   if (timing) return { ...hears, item: undefined };
   const again = next('rescan');
+  // D-181: turned down in 완성된 댄스곡; "작업 시작" scans it again.
+  if (again?.link?.review === 'scan') return { at: 'scan', hold: 'waiting', text: ['반려함, 다시 스캔할 차례', 'turned down: to be scanned again'], why: 'start', item: again };
   if (again) return { at: 'scan', hold: 'stuck', text: again.state === 'failed' ? ['동작 못 읽음', 'moves not read'] : ['다시 스캔 필요', 'scan it again'], why: again.state === 'failed' ? 'failed' : 'rescan', item: again };
   const scan = next('scan');
   if (scan) return { at: 'scan', hold: 'waiting', text: ['스캔할 차례', 'to be scanned'], why: 'scan', item: scan };

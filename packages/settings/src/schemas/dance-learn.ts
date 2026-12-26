@@ -74,6 +74,8 @@ export const DanceLearnConfigSchema = z.object({
   autoFindSongsPerDay: z.number().int().min(1).max(200).default(50),
   /** D-168: songs on the list that are stuck are put right by the server itself (another karaoke video, more dance videos). */
   autoRepair: z.boolean().default(true),
+  /** D-181: a dance scanned well is given to visitors without the operator's press, who looks at it later. */
+  autoFinish: z.boolean().default(true),
 });
 
 export type DanceLearnConfig = z.output<typeof DanceLearnConfigSchema>;

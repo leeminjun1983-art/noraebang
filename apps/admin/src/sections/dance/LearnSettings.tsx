@@ -82,6 +82,26 @@ export function LearnSettings() {
         }}
         testId="learn-auto-repair"
       />
+      <Switch
+        checked={artists.meta?.value.autoFinish ?? true}
+        disabled={!artists.meta || artists.saving}
+        label={tx('스캔한 곡 저절로 완료하기', 'Finish scanned songs by itself')}
+        description={tx(
+          '스캔이 90점 이상이면 "완료하기"를 누르지 않아도 손님에게 보입니다. 시간 날 때 "완성된 댄스곡"의 "검수할 것"에서 보고, 이상하면 반려하세요.',
+          'A dance that scored 90 or more is given to visitors without "Finish". Look at it under "To review" in "Finished dance songs" when you have time, and turn it down if it is not right.',
+        )}
+        onChange={async (on) => {
+          const value = artists.meta?.value;
+          if (!value) return;
+          const ok = await adminApi('/settings/dance.learn', { method: 'PUT', body: { value: { ...value, autoFinish: on } } }).then(
+            () => true,
+            () => false,
+          );
+          setFailed(!ok);
+          await artists.reload();
+        }}
+        testId="learn-auto-finish"
+      />
       {/* D-117: how many songs a day are looked for (the default daily budget is 10,000 units). */}
       <label className="flex flex-wrap items-center gap-2 text-sm">
         <span>{tx('하루에 찾을 곡 수', 'Songs looked for a day')}</span>

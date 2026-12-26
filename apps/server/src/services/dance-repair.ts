@@ -2,6 +2,7 @@ import { oneDancer } from '@gk/dance-coach';
 import type { Db } from '../db';
 import type { DanceFind, DanceFindsService, FindSong } from './dance-finds';
 import type { DanceInboxService } from './dance-inbox';
+import type { LearnedLibrary } from './dance-learned';
 import type { ErrorLogService } from './error-log';
 import type { SearchService } from './search';
 
@@ -61,6 +62,9 @@ export class DanceRepairService {
       inbox: DanceInboxService;
       errorLog: ErrorLogService;
       enabled: () => Promise<boolean>;
+      learned: Pick<LearnedLibrary, 'toFinish' | 'finishByItself'>;
+      /** D-181: scanned dances are finished without a press. */
+      finishing: () => Promise<boolean>;
       /** The player surely refused this karaoke video in Korea (not only a guess). */
       refused: (videoId: string) => boolean;
       now: () => number;
@@ -110,6 +114,19 @@ export class DanceRepairService {
     const stuck = plan.filter((entry) => entry.step === null).length;
     if (stuck >= REPEATED_FROM) await this.tell(stuck, now);
     return null;
+  }
+
+  /** D-181: gives every scanned dance that waits to visitors, one a song; the operator looks at them later. */
+  async finishScanned(): Promise<Array<{ danceVideoId: string; songVideoId: string }>> {
+    const { finds, learned } = this.deps;
+    if (!(await this.deps.finishing())) return [];
+    const waiting = await learned.toFinish();
+    if (waiting.length === 0) return [];
+    // One whose karaoke video does not play gets another one first (D-168).
+    const refused = new Set((await finds.list()).filter((song) => !song.playable).map((song) => song.songVideoId));
+    const finished: Array<{ danceVideoId: string; songVideoId: string }> = [];
+    for (const one of waiting) if (!refused.has(one.songVideoId) && (await learned.finishByItself(one.danceVideoId, one.songVideoId)) === null) finished.push(one);
+    return finished;
   }
 
   /** For the live board: what becomes of each song that lacks something. Empty while it is switched off. */
@@ -193,7 +210,7 @@ export class DanceRepairService {
 
   startMaintenance(onError?: (error: unknown) => void): () => void {
     const timer = setInterval(() => {
-      this.step().catch((error: unknown) => {
+      this.finishScanned().then(() => this.step()).catch((error: unknown) => {
         onError?.(error);
         void this.deps.errorLog.record({ source: 'server', level: 'warn', module: 'M12', code: 'DANCE_REPAIR_FAILED', message: error instanceof Error ? error.message : String(error) });
       });
