@@ -51,6 +51,58 @@ export const useConfig = create<ConfigState>((set) => ({
   },
 }));
 
+/** Seconds between the attempts to reach a server that did not answer: 5, 10, 20 … at most a minute. */
+const RETRY_FIRST_MS = 5_000;
+const RETRY_MOST_MS = 60_000;
+
+/**
+ * D-175 — while the server cannot be reached, ask again by itself: after a while, and at once when
+ * the device is back online or the page is looked at again. A free server that was asleep answers
+ * after the first attempt gave up, and the warning would otherwise stay until someone pressed the
+ * button. A hidden page does not ask. Returns the function that stops it.
+ */
+export function keepReachingServer(): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let wait = RETRY_FIRST_MS;
+  let asking = false;
+  let stopped = false;
+  const away = () => useConfig.getState().status === 'unreachable';
+  const rest = () => {
+    clearTimeout(timer);
+    timer = undefined;
+  };
+  const schedule = () => {
+    rest();
+    if (!away() || document.visibilityState === 'hidden') return;
+    timer = setTimeout(() => void ask(), wait);
+    wait = Math.min(wait * 2, RETRY_MOST_MS);
+  };
+  const ask = async () => {
+    if (asking || !away() || document.visibilityState === 'hidden') return;
+    rest();
+    asking = true;
+    await useConfig.getState().load();
+    asking = false;
+    if (!stopped) schedule();
+  };
+  const wake = () => void ask();
+  const unsubscribe = useConfig.subscribe((state, before) => {
+    if (state.status === before.status) return;
+    wait = RETRY_FIRST_MS;
+    if (!asking) schedule();
+  });
+  schedule();
+  window.addEventListener('online', wake);
+  document.addEventListener('visibilitychange', wake);
+  return () => {
+    stopped = true;
+    rest();
+    unsubscribe();
+    window.removeEventListener('online', wake);
+    document.removeEventListener('visibilitychange', wake);
+  };
+}
+
 export function useFeature(name: FeatureName): boolean {
   return useConfig((state) => state.config.features[name]);
 }

@@ -139,13 +139,6 @@ function Alternatives({ entry }: { entry: QueueEntry }) {
   const mayPlayNow = useRoom((state) => state.rights.playNow);
   const alternatives = alternativesFor(entry, results);
   const query = [entry.video.artist, entry.video.songTitle].filter(Boolean).join(' ').trim() || entry.video.title.trim();
-  const box = useRef<HTMLDivElement>(null);
-  const shown = alternatives.length > 0;
-  useEffect(() => {
-    // On a phone the notices scroll with the page (stage.css): bring this one into view, right
-    // under the pinned video, for a user who was further down in the results when the video was refused.
-    if (shown && matchesLayout('phone')) box.current?.closest('.gk-player-notices')?.scrollIntoView({ block: 'start' });
-  }, [shown]);
 
   if (alternatives.length === 0) {
     if (!searchOn || !query) return null;
@@ -163,7 +156,7 @@ function Alternatives({ entry }: { entry: QueueEntry }) {
     );
   }
   return (
-    <div ref={box} className="gk-player-alternatives mt-2 flex w-full flex-col gap-2" data-testid="player-alternatives">
+    <div className="gk-player-alternatives mt-2 flex w-full flex-col gap-2" data-testid="player-alternatives">
       <p className="text-sm font-semibold">{t('player.alt.title')}</p>
       <ul className="flex flex-col gap-2">
         {alternatives.map((video) => (
@@ -216,6 +209,14 @@ function ErrorNotice({ entry, error }: { entry: QueueEntry; error: PlayerErrorIn
   const [seconds, setSeconds] = useState<number | null>(autoSkip ? SKIP_AFTER_SECONDS : null);
   const skipped = useRef(false);
   const title = songTitle(entry.video, t);
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // On a phone the notices scroll with the page (stage.css): bring this one into view, right
+    // under the pinned video, for a user who was further down in the results when the video failed —
+    // with other videos to offer or not (D-175), since some of these wait for the user's choice.
+    if (matchesLayout('phone')) box.current?.closest('.gk-player-notices')?.scrollIntoView({ block: 'start' });
+  }, []);
 
   useEffect(() => {
     // Problems of the page or the network (not of this video) are worth the operator's attention.
@@ -278,20 +279,22 @@ function ErrorNotice({ entry, error }: { entry: QueueEntry; error: PlayerErrorIn
     );
 
   return (
-    <Notice tone="danger" title={t('player.error.title')} testId="player-error" className="m-2" action={refused ? undefined : actions}>
-      <p data-testid="player-error-reason" data-code={error.code}>
-        {t(ERROR_TEXT[error.code])}
-      </p>
-      {seconds !== null ? (
-        <p data-testid="player-error-countdown" aria-live="off">
-          {t('player.error.skipIn', { seconds })}
+    <div ref={box}>
+      <Notice tone="danger" title={t('player.error.title')} testId="player-error" className="m-2" action={refused ? undefined : actions}>
+        <p data-testid="player-error-reason" data-code={error.code}>
+          {t(ERROR_TEXT[error.code])}
         </p>
-      ) : null}
-      {onYouTubeOnly ? <p data-testid="player-external-offer">{t('player.external.offer')}</p> : null}
-      {/* What to do comes before the list of other videos, so that it is on screen without scrolling. */}
-      {refused ? <div className="mt-2 flex flex-wrap gap-2">{actions}</div> : null}
-      {refused ? <Alternatives entry={entry} /> : null}
-    </Notice>
+        {seconds !== null ? (
+          <p data-testid="player-error-countdown" aria-live="off">
+            {t('player.error.skipIn', { seconds })}
+          </p>
+        ) : null}
+        {onYouTubeOnly ? <p data-testid="player-external-offer">{t('player.external.offer')}</p> : null}
+        {/* What to do comes before the list of other videos, so that it is on screen without scrolling. */}
+        {refused ? <div className="mt-2 flex flex-wrap gap-2">{actions}</div> : null}
+        {refused ? <Alternatives entry={entry} /> : null}
+      </Notice>
+    </div>
   );
 }
 

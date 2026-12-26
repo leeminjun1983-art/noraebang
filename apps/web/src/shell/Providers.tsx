@@ -6,7 +6,7 @@ import { DEFAULT_SKIN_ID, SKINS, resolveSkins, skinsToCss } from '@gk/themes';
 import { ErrorBoundary, Notice, Button, ToastViewport } from '@gk/ui';
 import { I18nProvider, useT } from '@/i18n/I18nProvider';
 import { installGlobalErrorReporting, reportError } from '@/lib/report-error';
-import { useConfig } from '@/state/config';
+import { keepReachingServer, useConfig } from '@/state/config';
 import { syncPrefsAcrossTabs, usePrefs } from '@/state/prefs';
 
 const RUNTIME_STYLE_ID = 'gk-skins-runtime';
@@ -49,9 +49,11 @@ function Bootstrap() {
   useEffect(() => {
     usePrefs.getState().hydrate();
     void useConfig.getState().load();
+    const stopReaching = keepReachingServer();
     const stopReporting = installGlobalErrorReporting();
     const stopSync = syncPrefsAcrossTabs();
     return () => {
+      stopReaching();
       stopReporting();
       stopSync();
     };
