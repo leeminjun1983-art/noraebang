@@ -1,6 +1,5 @@
 import { squashText } from '@gk/shared-types';
 import { nameVariants } from './song-match';
-import { scriptsOf } from './text';
 
 /** D-177 — one place of a popularity chart: only the rank, the song's name and its singer. */
 export interface ChartSong {
@@ -33,16 +32,9 @@ export function sameSinger(a: string, b: string, other: (name: string) => readon
 
 /**
  * The videos of a chart song among `candidates` (which carry the song's name already). The singer
- * must be the same: many songs share a name. Only when the two names are written in different
- * scripts ("izi" / "이지") and cannot be compared does the song's name alone decide — and then
- * only a longer name that a single singer has.
+ * must be the same: many songs share a name ("One Love", "Last Christmas"). A singer whose two
+ * names cannot be compared gives no match: no video is better than another singer's song.
  */
 export function chartMatches<T extends { artist: string }>(song: ChartSong, candidates: readonly T[], other?: (name: string) => readonly string[]): T[] {
-  const same = candidates.filter((video) => sameSinger(song.artist, video.artist, other));
-  if (same.length > 0) return same;
-  const singers = new Set(candidates.map((video) => squashText(video.artist)));
-  if (singers.size !== 1 || singers.has('') || chartTitleKey(song.title).length < 5) return [];
-  const here = scriptsOf(song.artist);
-  const there = scriptsOf(candidates[0]!.artist);
-  return here.length > 0 && there.length > 0 && !here.some((script) => there.includes(script)) ? [...candidates] : [];
+  return candidates.filter((video) => sameSinger(song.artist, video.artist, other));
 }

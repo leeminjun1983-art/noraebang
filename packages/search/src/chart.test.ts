@@ -24,10 +24,9 @@ describe('popularity chart: which videos are a chart song [F-M14-14]', () => {
     expect(chartMatches(song, [{ artist: '다른가수' }])).toEqual([]);
   });
 
-  it('two scripts that cannot be compared: only a longer title with a single singer counts', () => {
-    const long = { rank: 1, title: '꿈꾸던 어른이 되었나요?', artist: '머무르' };
-    expect(chartMatches(long, [{ artist: 'Meomureu' }])).toHaveLength(1);
-    expect(chartMatches(long, [{ artist: 'Meomureu' }, { artist: 'Someone' }])).toEqual([]);
-    expect(chartMatches({ ...long, title: '응급실' }, [{ artist: 'izi' }])).toEqual([]);
+  it('a singer whose name cannot be compared is not taken for the singer of the chart', () => {
+    expect(chartMatches({ rank: 79, title: 'One Love', artist: 'MC THE MAX' }, [{ artist: '슈퍼주니어' }])).toEqual([]);
+    expect(chartMatches({ rank: 92, title: 'Last Christmas', artist: 'Wham' }, [{ artist: '넥스트' }])).toEqual([]);
+    expect(chartMatches({ rank: 1, title: '눈사람', artist: '크러쉬' }, [{ artist: 'Crush' }], (name) => (name === '크러쉬' ? ['crush'] : []))).toHaveLength(1);
   });
 });
