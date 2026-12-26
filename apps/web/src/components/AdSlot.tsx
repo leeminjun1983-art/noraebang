@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { AD_PROVIDERS, isExternalAdLink, pickSlotItem, resolveAdProvider, slotItems, type AdSlotId, type BuiltinPromotion } from '@gk/advertising';
 import { cn, Icon } from '@gk/ui';
 import { useLocale, useT } from '@/i18n/I18nProvider';
+import { ConnectDialog } from '@/components/ConnectDialog';
+import { useLayout } from '@/shell/layout';
 import { useConfig, useFeature } from '@/state/config';
 
 const linkClass = 'gk-focusable inline-flex min-h-11 items-center gap-1.5 rounded-skin-md border border-line bg-surface px-3 text-sm font-semibold hover:border-primary-text';
@@ -21,6 +23,9 @@ export function AdSlot({ slot, className }: { slot: AdSlotId; className?: string
   const roomsOn = useFeature('rooms');
   const danceOn = useFeature('danceCoach');
   const config = useConfig((state) => state.config.ads);
+  // A phone is not the TV: there the promotion of the TV screen says how to connect one.
+  const phone = useLayout('phone');
+  const [howOpen, setHowOpen] = useState(false);
   const available = (promotion: BuiltinPromotion) => (promotion.messageKey === 'dance' ? danceOn : roomsOn);
   const items = slotItems(config, slot, { adsEnabled, locale, available });
   const provider = resolveAdProvider(config, AD_PROVIDERS, adsEnabled && config.slots[slot]);
@@ -99,7 +104,11 @@ export function AdSlot({ slot, className }: { slot: AdSlotId; className?: string
               </p>
             ) : null}
           </div>
-          {href ? (
+          {item.kind === 'builtin' && item.promotion.href === 'tv' && phone ? (
+            <button type="button" className={linkClass} data-testid="ad-connect" onClick={() => setHowOpen(true)}>
+              {t('connect.how')}
+            </button>
+          ) : href ? (
             <a href={href} className={linkClass} data-testid="ad-link" {...(external ? { target: '_blank', rel: 'noopener noreferrer nofollow sponsored' } : {})}>
               {linkLabel}
               {external ? <span className="sr-only">{t('ads.newTab')}</span> : null}
@@ -107,6 +116,8 @@ export function AdSlot({ slot, className }: { slot: AdSlotId; className?: string
           ) : null}
         </div>
       ) : null}
+      {/* Outside the promotion: its turn may end while the dialog is open. */}
+      <ConnectDialog kind="tv" open={howOpen} onClose={() => setHowOpen(false)} />
       {providerReady ? <div ref={box} data-testid="ad-provider-box" data-provider={providerId} /> : null}
     </aside>
   );

@@ -3,7 +3,7 @@
 import './tv.css';
 import { useEffect, useState } from 'react';
 import type { QueueEntry } from '@gk/queue';
-import { Badge, Button, Notice, Panel, Spinner, useSpatialNavigation } from '@gk/ui';
+import { Badge, Button, Icon, Notice, Panel, Spinner, useSpatialNavigation } from '@gk/ui';
 import { PanelBoundary } from '@/components/PanelBoundary';
 import { useT } from '@/i18n/I18nProvider';
 import { LyricsPanel } from '@/features/lyrics/LyricsPanel';
@@ -18,6 +18,8 @@ import { ConnectionBadge } from '@/features/room/RoomDialog';
 import { RoomRuntime } from '@/features/room/RoomRuntime';
 import { songTitle } from '@/components/SongCard';
 import { AppHeader, LogoMark } from '@/shell/AppHeader';
+import { useLayout } from '@/shell/layout';
+import { ConnectDialog } from '@/components/ConnectDialog';
 import { useConfig, useFeature } from '@/state/config';
 import { useExternal } from '@/state/external';
 import { useLibrary } from '@/state/library';
@@ -137,6 +139,20 @@ function TvQueue() {
   );
 }
 
+/** On a phone: how to get to a real TV (the QR code below is for another phone's camera). */
+function HowToConnect({ primary = false }: { primary?: boolean }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button variant={primary ? 'primary' : 'secondary'} size="lg" icon="tv" data-testid="tv-how" onClick={() => setOpen(true)}>
+        {t('connect.how')}
+      </Button>
+      <ConnectDialog kind="tv" open={open} onClose={() => setOpen(false)} />
+    </>
+  );
+}
+
 /** The TV while it is the screen of a room. */
 function TvRoom() {
   const t = useT();
@@ -146,6 +162,7 @@ function TvRoom() {
   const members = useRoom((state) => state.snapshot?.members.length ?? 0);
   const lyricsOn = useFeature('lyrics');
   const danceOn = useFeature('danceCoach');
+  const phone = useLayout('phone');
   const dancing = useUi(isDanceMode) && danceOn && current !== null;
   const blocked = usePlayer((store) => store.state.status === 'blocked');
 
@@ -195,6 +212,7 @@ function TvRoom() {
             <div className="gk-tv-waiting" data-testid="tv-waiting">
               <p className="font-display text-3xl font-bold">{phase === 'finished' ? t('player.finished.title') : t('tv.waiting')}</p>
               {invite ? <InviteCard invite={invite} layout="row" className="[&_[data-testid=room-qr]]:w-72" /> : null}
+              {phone ? <HowToConnect /> : null}
             </div>
           )}
         </div>
@@ -237,6 +255,27 @@ function TvStart() {
   };
 
   const resuming = phase === 'starting' && connection !== null;
+
+  // This page opened on a phone: nobody can scan the code of the phone in their hand, so say where
+  // it belongs first. A room this phone already has (coming back, ended, failed) is handled below.
+  const phone = useLayout('phone');
+  const [useAnyway, setUseAnyway] = useState(false);
+  if (phone && !useAnyway && phase === 'idle' && !closedReason && !failure && !(configSettled && !enabled)) {
+    return (
+      <>
+        <AppHeader />
+        <main id="main" className="gk-tv-start [&:lang(ko)]:[word-break:keep-all]" data-testid="tv-on-phone">
+          <Icon name="tv" size={64} className="text-primary-text" />
+          <h1 className="font-display text-3xl font-bold">{t('connect.phone.title')}</h1>
+          <p className="text-lg text-muted">{t('connect.phone.body')}</p>
+          <HowToConnect primary />
+          <Button size="lg" data-testid="tv-use-phone" onClick={() => setUseAnyway(true)}>
+            {t('connect.phone.useAnyway')}
+          </Button>
+        </main>
+      </>
+    );
+  }
   return (
     <>
       <AppHeader />
