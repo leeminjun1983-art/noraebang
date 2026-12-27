@@ -38,7 +38,7 @@ describe('the site map of the dashboard (D-148) [F-M14-07]', () => {
     const attempt: LearnAttempt = { danceVideoId: 'd4', songVideoId: 's4', title: '', status: 'review', reason: 'unclear' as LearnAttempt['reason'], coverage: 0, triedAt: '' };
     const sources: MapSources = {
       ...fine,
-      work: { items: [item(1, { status: 'held', reason: 'timing' }), item(2)], later: [] },
+      work: { items: [item(1, { status: 'held', reason: 'no_moves' }), item(2)], later: [] },
       finds: [
         song('s2', [], { playable: false }),
         song('s3', [find('d3', { verdict: '', sound: 'drift' }), find('m3', { kind: 'mv', verdict: '', sound: 'parts' })]),
@@ -48,12 +48,12 @@ describe('the site map of the dashboard (D-148) [F-M14-07]', () => {
       ],
       attempts: [attempt],
     };
-    expect(nodeOf(sources, 'work')).toMatchObject({ tone: 'warning', issues: [{ name: 'Work 1', href: '#/dance-videos/check/s1/dance' }] });
+    expect(nodeOf(sources, 'work')).toMatchObject({ tone: 'warning', issues: [{ name: 'Work 1', href: '#/dance-videos/find' }] });
     expect(nodeOf(sources, 'karaoke')).toMatchObject({ tone: 'danger', issues: [{ name: 'Song s2', href: '#/dance-videos/check/s2/dance' }] });
-    expect(nodeOf(sources, 'timing').issues.map((issue) => issue.href)).toEqual(['#/dance-videos/check/s3/dance']);
-    expect(nodeOf(sources, 'mv').issues.map((issue) => issue.href)).toEqual(['#/dance-videos/check/s3/mv']);
+    // D-187: a start the program is not sure of asks nobody for an O.
+    expect([...nodeOf(sources, 'timing').issues, ...nodeOf(sources, 'mv').issues]).toEqual([]);
     expect(nodeOf(sources, 'read')).toMatchObject({ tone: 'danger', issues: [{ href: '#/dance/s4/d4' }] });
-    expect(countIssues(buildMap(sources))).toEqual({ danger: 2, warning: 3 });
+    expect(countIssues(buildMap(sources))).toEqual({ danger: 2, warning: 1 });
   });
 
   it('search budget, channels, database and errors', () => {
@@ -107,13 +107,13 @@ describe('the factory of the site map (D-164) [F-M14-07]', () => {
       mute: 'karaoke stuck #/dance-videos/check/mute/dance',
       lost: 'dance you #/dance-videos/check/lost/dance',
       new: 'dance waiting #/dance-videos/check/new/dance',
-      hear: 'timing you #/dance-videos/check/hear/dance',
+      hear: 'timing waiting #/dance-videos/check/hear/dance',
       time: 'timing waiting #/dance-videos/check/time/dance',
       scan: 'scan waiting #/dance/scan/s1',
       fail: 'scan stuck #/dance/fail/f1',
-      // One of its videos could not be read: a problem in the menu, so one here, also when another waits.
-      two: 'scan stuck #/dance/two/w1',
-      good: 'check you #/dance/good/g1',
+      // One of its videos could not be read, but the next one takes its turn by itself (D-187).
+      two: 'scan waiting #/dance/two/w2',
+      good: 'check waiting #/dance/good/g1',
     });
     expect(line.finished).toEqual(['Song done']);
   });
@@ -127,14 +127,14 @@ describe('the factory of the site map (D-164) [F-M14-07]', () => {
       expect(station.held.map((one) => HOLDS.indexOf(one.hold))).toEqual(station.held.map((one) => HOLDS.indexOf(one.hold)).sort());
     }
     expect(left).toBe(line.finished.length);
-    expect(line.stations.map((station) => station.tone)).toEqual(['danger', 'warning', 'warning', 'danger', 'warning']);
+    expect(line.stations.map((station) => station.tone)).toEqual(['danger', 'warning', 'primary', 'danger', 'primary']);
   });
 
   it('a machine runs only while a program says so; else it stands still and says why (D-166)', () => {
     const states = (from: MapSources) => factoryLine(from)!.stations.map((station) => station.state);
     // Songs have passed, nothing works: all stand still.
     expect(states(sources)).toEqual(['stopped', 'stopped', 'stopped', 'stopped', 'stopped']);
-    expect(factoryLine(sources)!.stations.map((station) => station.sign![0].join(' '))).toEqual(['영상 1곡이 재생 안 됨', '1곡 안무 영상 못 찾음', '1곡 듣고 O·X 눌러야 함', '2곡 동작을 읽지 못함', '1곡 보고 O 눌러야 함']);
+    expect(factoryLine(sources)!.stations.map((station) => station.sign![0].join(' '))).toEqual(['영상 1곡이 재생 안 됨', '1곡 안무 영상 못 찾음', '2곡 작업 시작 눌러야 함', '1곡 동작을 읽지 못함', '1곡 저절로 완료할 차례']);
     const timing = factoryLine({ ...sources, running: [{ step: 'timing', name: 'Song time' }] })!.stations;
     expect(timing.map((station) => station.state)).toEqual(['stopped', 'stopped', 'running', 'stopped', 'stopped']);
     expect(timing[2]).toMatchObject({ now: 'Song time', tone: 'success', sign: null });
@@ -207,7 +207,7 @@ describe('one press for all stuck songs (D-168) [F-M12-63]', () => {
       song('other', [find('i', ONE), find('j', { ...ONE, verdict: '', sound: '' })]),
     ];
     const attempt = (danceVideoId: string, songVideoId: string): LearnAttempt => ({ danceVideoId, songVideoId, title: '', status: 'review', reason: 'low_score', coverage: 0, triedAt: '' });
-    const work = { items: [item(1, { songVideoId: 'guessed', status: 'held', reason: 'check' }), item(2, { songVideoId: 'putoff', status: 'held', reason: 'operator' })], later: [] };
+    const work = { items: [item(1, { songVideoId: 'guessed', status: 'held', reason: 'no_solo' }), item(2, { songVideoId: 'putoff', status: 'held', reason: 'operator' })], later: [] };
     expect(leftToDo(songs, { learned: [], links: {}, attempts: [attempt('h', 'failed'), attempt('i', 'other')], work })).toEqual(['guessed', 'toscan', 'totime', 'tolook', 'other']);
   });
 });

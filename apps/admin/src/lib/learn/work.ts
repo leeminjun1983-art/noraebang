@@ -8,7 +8,7 @@ export interface WorkItem {
   sourceVideoId: string;
   priority: 1 | 2 | 3;
   status: 'waiting' | 'doing' | 'motion' | 'held';
-  reason: '' | 'pick_song' | 'no_karaoke' | 'no_dance' | 'no_solo' | 'check' | 'timing' | 'no_moves' | 'operator';
+  reason: '' | 'pick_song' | 'no_karaoke' | 'no_dance' | 'no_solo' | 'no_moves' | 'operator';
   searched: boolean;
   /** D-165: the moves of one of its dances were read. */
   scanned: boolean;
@@ -32,9 +32,6 @@ export interface WorkStep extends FindIntake {
   state: 'ready' | 'held' | 'busy' | 'empty';
 }
 
-/** Everything the program can do is done: a person hears whether it fits and presses O. */
-export const needsPress = (item: WorkItem): boolean => item.status === 'held' && (item.reason === 'check' || item.reason === 'timing');
-
 /** The board's lists. A song whose moves visitors use is done, whatever is still improved. */
 export function workLists(board: WorkBoard) {
   const open = board.items.filter((item) => !item.done || item.status === 'doing' || item.status === 'waiting');
@@ -42,8 +39,7 @@ export function workLists(board: WorkBoard) {
   return {
     now,
     waiting: open.filter((item) => item.status === 'waiting' && item !== now),
-    press: open.filter(needsPress),
-    held: open.filter((item) => item.status === 'held' && !needsPress(item)),
+    held: open.filter((item) => item.status === 'held'),
     motion: open.filter((item) => item.status === 'motion'),
     done: board.items.filter((item) => !open.includes(item)),
   };

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { STANCE, solvePose } from './rig';
 import { landmarksFromRig, type Landmark } from './scoring';
 import { LEARNED_FPS, type LearnedDance, type LearnedQuality } from './learned';
-import { PROBE_LIMITS, PUBLISH_SCORE, SEEN_STRETCH_SEC, dancerHeight, learnedScore, probeVerdict, scoreOf, seenStretches, weakStretches, type ProbeSample } from './quality';
+import { PROBE_LIMITS, PUBLISH_SCORE, SEEN_STRETCH_SEC, dancerHeight, learnedScore, probeVerdict, scoreOf, seenStretches, severalSeen, weakStretches, type ProbeSample } from './quality';
 
 /** One dancer standing, `scale` of the picture's height tall (landmarksFromRig: scale × body height). */
 const dancer = (scale = 0.6): Landmark[] => landmarksFromRig(solvePose(STANCE), { aspect: 16 / 9, scale, floorY: 0.9 });
@@ -45,6 +45,15 @@ describe('D-115 probe: one person, the whole body, a good size, no cuts [F-M12-2
     expect(probeVerdict(samples(36, (i) => (i < 18 ? { people: 0, landmarks: null } : {}))).reason).toBe('body_hidden');
     // Two people in the picture still are.
     expect(probeVerdict(samples(36, (i) => (i < 6 ? { people: 2 } : {}))).reason).toBe('not_solo');
+  });
+
+  it('[F-M12-76] a second person in one stretch only (a doubled picture, a scene before the dance) does not make it a group; in two it does (D-187)', () => {
+    const at = (i: number) => ({ stretch: Math.floor(i / 6) });
+    expect(probeVerdict(samples(36, (i) => ({ ...at(i), people: i < 6 ? 2 : 1 }))).reason).toBeNull();
+    expect(probeVerdict(samples(36, (i) => ({ ...at(i), people: i < 9 ? 2 : 1 }))).reason).toBe('not_solo');
+    // While it still looks: a first stretch of several and a second of one do not stop it.
+    expect(severalSeen(samples(10, (i) => ({ ...at(i), people: i < 6 ? 3 : 1 })), 36)).toBe(false);
+    expect(severalSeen(samples(10, (i) => ({ ...at(i), people: 3 })), 36)).toBe(true);
   });
 
   it('allows a few pictures off: the limits are shares', () => {

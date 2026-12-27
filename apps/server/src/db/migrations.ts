@@ -822,6 +822,21 @@ export const MIGRATIONS: readonly Migration[] = [
        WHERE look IN ('body_hidden', 'dancer_size') AND solo IS NULL AND looked_at < '2026-12-26T22:16:00Z';
     `,
   },
+  {
+    // D-187: looks that ended after a few pictures, or by a rule that is no more, are made again, and
+    // starts guessed before a chance answer was told apart are heard again; the songs held for an O
+    // or for want of a solo dance take their turn. What a person said, or visitors have, stays.
+    id: '047_no_waiting_for_a_press',
+    sql: `
+      UPDATE dance_finds f SET look = NULL, checks = NULL, looked_at = NULL
+       WHERE f.kind = 'dance' AND f.solo IS NULL AND f.verdict <> 'drop'
+         AND (f.look IN ('not_solo', 'unread', 'no_dancer') OR (f.look <> '' AND COALESCE((f.checks->>'pictures')::numeric, 0) < 12));
+      UPDATE dance_finds f SET sound = ''
+       WHERE f.kind = 'dance' AND f.solo IS NULL AND f.verdict = '' AND f.sound = 'guess'
+         AND NOT EXISTS (SELECT 1 FROM learned_song_links l WHERE l.dance_video_id = f.dance_video_id AND l.song_video_id = f.song_video_id AND l.timing_confirmed);
+      UPDATE song_work SET status = 'waiting', reason = '' WHERE status = 'held' AND reason IN ('check', 'timing', 'no_solo', 'no_moves');
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

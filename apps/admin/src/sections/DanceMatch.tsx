@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { FIND_REASONS, PUBLISH_SCORE, findAdvice, learnedOutdated, oneDancer, type FindAdvice, type FindLook, type FindReason } from '@gk/dance-coach';
+import { FIND_REASONS, PUBLISH_SCORE, findAdvice, learnedOutdated, type FindAdvice, type FindLook, type FindReason } from '@gk/dance-coach';
 import { isAppError, parseYouTubeVideoId } from '@gk/shared-types';
 import { Badge, Button, Notice, cn } from '@gk/ui';
 import { isVideoRefused } from '@gk/youtube-player';
@@ -11,11 +11,11 @@ import { adminApi, patientApi } from '@/lib/api';
 import { hashFocus, hashTo } from '@/lib/focus';
 import { hearSections, hearTiming, SECTION_RATE, SongSound } from '@/lib/learn/align';
 import { drawPose } from '@/lib/learn/draw';
-import { guessToScan, inOrder, isAlone, isOpen, isUnfit, minutes, nextForOne, nextOpen, nextToLook, nextToTime, type DanceFind, type FindIntake, type FindSong } from '@/lib/learn/finds';
+import { guessToScan, inOrder, isAlone, isOpen, isUnfit, isUnsent, minutes, nextForOne, nextOpen, nextToLook, nextToTime, type DanceFind, type FindIntake, type FindSong } from '@/lib/learn/finds';
 import { motionDone, motionItems, motionNext, startGuessed, type MotionItem } from '@/lib/learn/motion';
 import { scanItem } from '@/lib/learn/scan';
 import { finishByItself, waitText } from '@/lib/learn/finish';
-import { handOver, needsPress, nextWaiting, workLists, type StepId, type WorkBoard, type WorkItem, type WorkStep } from '@/lib/learn/work';
+import { handOver, nextWaiting, workLists, type StepId, type WorkBoard, type WorkItem, type WorkStep } from '@/lib/learn/work';
 import { canShareTab, notShared } from '@/lib/learn-capture';
 import { LearnSession } from '@/lib/learn/session';
 import { leftToDo, poorScan } from '@/lib/learn/through';
@@ -100,8 +100,12 @@ const failure = (tx: Tx, error: unknown): string => {
 /** Something is left for the program to do with this song (D-141). */
 const hasWork = (song: FindSong): boolean => nextToLook(song) !== null || nextToTime(song) !== null || unsentOf([song]).length > 0;
 
+/** D-187: while the server looks for videos, the work list is read again this often. */
+const LOOK_AGAIN_SEC = 60;
+/** ... and a song that found no searches left is asked for again after this long. */
+const SEARCHES_AGAIN_MS = 30 * 60_000;
 /** Dances of one person by the look, that nobody sent on or took back yet (D-140). */
-const unsentOf = (songs: readonly FindSong[]): Task[] => songs.flatMap((song) => song.finds.filter((find) => find.kind === 'dance' && find.verdict === 'use' && find.solo === null && oneDancer(find.look, find.checks)).map((find) => ({ song, find })));
+const unsentOf = (songs: readonly FindSong[]): Task[] => songs.flatMap((song) => song.finds.filter(isUnsent).map((find) => ({ song, find })));
 
 /**
  * D-138, D-139 — 안무영상검수: for each karaoke song, its dance videos (the singer's own or a cover)
@@ -142,7 +146,7 @@ export function DanceMatchSection() {
   const [note, setNote] = useState('');
   const [otherLink, setOtherLink] = useState('');
   /** What the program does on its own now ('' when nothing), in words. */
-  const [running, setRunning] = useState<{ kind: 'find' | 'sound' | 'look' | 'scan'; text: string } | null>(null);
+  const [running, setRunning] = useState<{ kind: 'find' | 'sound' | 'look' | 'scan'; text: string; waits?: boolean } | null>(null);
   /** D-166: which machine of the live board this window works at while `running`. */
   /** D-170: the server cannot be reached just now; what runs waits for it. */
   const [away, setAway] = useState(false);
@@ -225,8 +229,6 @@ export function DanceMatchSection() {
   /** D-160: the open video does not play here, and the one to go on with. */
   const broken = find !== null && find.verdict !== 'drop' && refusedDances.has(find.danceVideoId);
   const instead = find ? (inOrder(ofKind, song?.durationSec ?? null).find((entry) => entry !== find && entry.verdict !== 'drop' && !refusedDances.has(entry.danceVideoId)) ?? null) : null;
-  /** Only the operator's O is missing for the open song. */
-  const pressing = !broken && running === null && song !== null && find?.kind === 'dance' && find.verdict === '' && (work?.items.some((item) => item.songVideoId === song.songVideoId && needsPress(item)) ?? false);
 
   const jobItem = job ? (work?.items.find((item) => item.id === job.id) ?? null) : null;
   /** D-165: the button names the song it takes up: the open one, or on the list the next one. */
@@ -356,7 +358,7 @@ export function DanceMatchSection() {
       const others = fresh.length > 1 ? tx(` 함께 넣은 ${fresh.length - 1}개는 위쪽 카드에 있습니다.`, ` The other ${fresh.length - 1} are among the cards above.`) : '';
       setMessage({
         tone: unfit ? 'warning' : 'success',
-        text: `${fresh.length > 0 ? tx('넣은 영상으로 바꿨습니다.', 'Changed to the video you put in.') : tx('이미 있는 영상이라 그 영상을 골랐습니다.', 'It was here already and is open now.')}${unfit}${others} ${tx('"같이 재생"을 눌러 보고, 맞으면 O를 눌러 주세요.', 'Press "Play both", then O if it fits.')}`,
+        text: `${fresh.length > 0 ? tx('넣은 영상으로 바꿨습니다.', 'Changed to the video you put in.') : tx('이미 있는 영상이라 그 영상을 골랐습니다.', 'It was here already and is open now.')}${unfit}${others} ${tx('"이 곡 작업"을 누르면 시간 맞추기와 스캔까지 이어집니다.', 'Press "Work on this song": it is timed and scanned.')}`,
       });
     });
 
@@ -434,7 +436,7 @@ export function DanceMatchSection() {
   };
   const partsText = (answer: boolean | string): Message | null =>
     answer === true
-      ? { tone: 'success', text: tx('뮤직비디오를 구간마다 맞췄습니다. "같이 재생"과 "둘 다 소리 듣기"로 확인하고, 맞으면 O를 눌러 주세요.', 'Matched part by part. Play both, hear both, and press O if it fits.') }
+      ? { tone: 'success', text: tx('뮤직비디오를 구간마다 맞췄습니다. "같이 재생"과 "둘 다 소리 듣기"로 들어 볼 수 있습니다.', 'Matched part by part. "Play both" and "Hear both" let you check it.') }
       : answer === 'no_sound'
         ? { tone: 'warning', text: tx(...noSound) }
         : answer === 'unplayable'
@@ -637,6 +639,8 @@ export function DanceMatchSection() {
       const finishedText = () => (finished.length > 1 ? tx(`${finished.length}곡을 저절로 완료했습니다`, `${finished.length} songs finished by themselves`) : tx(`"${finished[0]}" 저절로 완료했습니다`, `"${finished[0]}" finished by itself`));
       let failures = 0;
       const gone = new Set<string>();
+      /** Songs that waited for searches, until when they are left alone. */
+      const later = new Map<number, number>();
       /** The next stuck song of the list, put on the work list without a search. */
       const nextListed = async (): Promise<number | undefined> => {
         for (const songId of leftToDo(latest.current, await readAll())) {
@@ -644,6 +648,33 @@ export function DanceMatchSection() {
           gone.add(songId);
           const taken = await steady<{ id: number }>('/dance/work/listed', { method: 'POST', body: { songVideoId: songId } }).catch(() => null);
           if (taken) return taken.id;
+        }
+        return undefined;
+      };
+      /**
+       * D-187: nothing is left now, but the server still looks for videos: the shared screen waits for
+       * them, so that nobody has to press again. Undefined: nothing more will come, or it was stopped.
+       */
+      const nextFound = async (): Promise<number | undefined> => {
+        while (on.current) {
+          const { looking } = await steady<StuckSongs>('/dance/stuck');
+          const { work: board } = await steady<{ work: WorkBoard }>('/dance/work');
+          setWork(board);
+          const now = Date.now();
+          for (const [item, until] of later) if (until <= now) later.delete(item);
+          // What was held and waits again, the server has found something for.
+          const fresh = nextWaiting(board, new Set(later.keys()));
+          if (fresh) {
+            setSongs((await steady<{ songs: FindSong[] }>('/dance/finds')).songs);
+            return fresh.id;
+          }
+          // One of the list that nobody put in, and that could not go on before.
+          const listed = await nextListed();
+          if (listed !== undefined) return listed;
+          if (looking === 0 && later.size === 0) return undefined;
+          const so = soFar().replace(/ · $/, '');
+          setRunning({ kind: 'find', waits: true, text: `${tx(`서버가 ${looking + later.size}곡의 영상을 찾는 중 · 찾으면 저절로 이어서 스캔합니다`, `The server looks for videos of ${looking + later.size} songs · the scans go on by themselves`)}${so ? ` · ${so}` : ''}` });
+          for (let sec = 0; sec < LOOK_AGAIN_SEC && on.current; sec += 1) await new Promise((next) => setTimeout(next, 1000));
         }
         return undefined;
       };
@@ -673,8 +704,8 @@ export function DanceMatchSection() {
         return { tone: 'info', text: `${tx('멈췄습니다.', 'Stopped.')}${finished.length > 0 ? ` ${finishedText()}.` : ''}${waiting}` };
       };
       if (through) {
-        id = await nextListed();
-        if (id === undefined) return allDone();
+        id = (await nextListed()) ?? (await nextFound());
+        if (id === undefined) return on.current ? allDone() : halted();
       }
       while (on.current) {
         setMachine('dance');
@@ -689,6 +720,7 @@ export function DanceMatchSection() {
         const name = item.name || item.songVideoId || item.sourceVideoId;
         let board = answer.work;
         // D-168: no searches are left today, but other songs need none.
+        if (state === 'busy') later.set(item.id, Date.now() + SEARCHES_AGAIN_MS);
         if (state === 'busy') passed.push(`"${name}" ${tx('오늘 검색 한도가 끝나 다음에', 'waits for tomorrow’s searches')}`);
         else if (state === 'held') passed.push(`"${name}" ${tx('보류', 'on hold')}: ${tx(...HELD[item.reason])}`);
         else {
@@ -732,8 +764,8 @@ export function DanceMatchSection() {
         retried = false;
         setJob(null);
         through = true;
-        id = nextWaiting(board, taken)?.id ?? (await nextListed());
-        if (id === undefined) return allDone();
+        id = nextWaiting(board, taken)?.id ?? (await nextListed()) ?? (await nextFound());
+        if (id === undefined) return on.current ? allDone() : halted();
       }
       return halted();
     });
@@ -761,7 +793,7 @@ export function DanceMatchSection() {
       if (answer === 'sure') return { tone: 'success', text: tx('시간이 확실히 맞아 손님에게 보입니다.', 'Timed surely and shown to visitors.') };
       if (answer === 'song_unplayable') return { tone: 'warning', text: tx('노래방 영상이 재생되지 않아 맞출 수 없습니다.', 'The karaoke video did not play, so nothing can be timed.') };
       if (answer === 'unplayable') return { tone: 'warning', text: tx('영상을 재생하지 못했습니다.', 'The video did not play.') };
-      return answer === 'stopped' ? null : { tone: 'info', text: tx('소리만으로는 확실하지 않습니다. 직접 보고 O나 X를 눌러 주세요.', 'The sound alone is not sure: press O or X yourself.') };
+      return answer === 'stopped' ? null : { tone: 'info', text: tx('소리로 짐작한 시간을 넣어 두었습니다. O·X는 누르지 않아도 됩니다. 이 곡을 작업하면 스캔까지 이어집니다.', 'The start the sound suggests is set. No O or X is needed: working on the song goes on to its scan.') };
     });
   const autoParts = (task: Task) =>
     run('sound', tx('시작하는 중', 'Starting'), async () => (await shareTab()) ?? partsText(await partsOne(task, new SongSound(tool(), task.song.songVideoId))));
@@ -973,6 +1005,7 @@ export function DanceMatchSection() {
               work={work}
               songs={all}
               locked={locked}
+              waits={running?.waits === true}
               initial={focus[0] === 'held' ? 'held' : null}
               onWork={scans ? (id) => void workOn(() => Promise.resolve(id)) : null}
               onOpen={(id) => {
@@ -1114,14 +1147,6 @@ export function DanceMatchSection() {
                 </li>
               ) : null}
             </ul>
-          ) : null}
-
-          {pressing ? (
-            <p className="rounded-skin-sm border border-primary px-3 py-2 text-sm font-semibold" data-testid="match-press">
-              {guessToScan(song)
-                ? tx('O·X는 누르지 않아도 됩니다. 위의 "이 곡 작업"을 누르면 스캔까지 하고, 박자는 마지막에 한 번만 확인합니다.', 'No O or X needed. Press "Work on this song" above: it is scanned, and you check the timing once at the end.')
-                : tx('"같이 재생"과 "둘 다 소리 듣기"를 누르세요. 박자가 맞으면 O, 안 맞으면 X를 누르세요. O를 누른 뒤 위의 "이 곡 작업"을 누르면 스캔을 합니다.', 'Press "Play both" and "Hear both". In time: O, if not: X. After the O, "Work on this song" above scans it.')}
-            </p>
           ) : null}
 
           {/* The program's own player: always in the page, seen only while it listens or looks. */}

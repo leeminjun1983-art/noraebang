@@ -245,9 +245,10 @@ describe('D-139 what the dance motion review lists', () => {
     expect(next(make({}, {}, mv))).toBe('look v0');
     // Alone: timed at once, the others are not looked at.
     expect(next(make({ solo: true }, {}, mv))).toBe('time v0');
-    // Its start is not sure: the next one is looked at; after three such the rest is left (D-167: with a guessed one, on to the music video).
+    // Its start is not sure: the next one is looked at; after three such the rest is left when a guessed one can go on (D-167); with nothing to go on, every one is looked at (D-187).
     expect(next(make({ solo: true, sound: 'guess' }, {}, mv))).toBe('look v1');
-    expect(next(make({ solo: true, sound: 'none' }, { solo: true, sound: 'none' }, { solo: true, sound: 'drift' }, {}, mv))).toBe(null);
+    expect(next(make({ solo: true, sound: 'none' }, { solo: true, sound: 'none' }, { solo: true, sound: 'drift' }, {}, mv))).toBe('look v3');
+    expect(next(make({ solo: true, sound: 'none' }, { solo: true, sound: 'none' }, { solo: true, sound: 'drift' }, mv))).toBe(null);
     expect(next(make({ solo: true, sound: 'guess' }, { solo: true, sound: 'none' }, { solo: true, sound: 'drift' }, {}, mv))).toBe('time mv');
     // One dance is there: the music video, then nothing more.
     expect(next(make({ solo: true, verdict: 'use' }, {}, mv))).toBe('time mv');

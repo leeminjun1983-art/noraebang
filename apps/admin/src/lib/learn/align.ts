@@ -1,6 +1,6 @@
 'use client';
 
-import { ALIGN_LIMITS, ALIGN_RANGE_SEC, PUBLISH_SCORE, alignSections, alignTracks, toTrack, type AlignResult, type AudioTrack, type TimeSection } from '@gk/dance-coach';
+import { ALIGN_LIMITS, ALIGN_RANGE_SEC, PUBLISH_SCORE, alignSections, alignTracks, credibleStart, toTrack, type AlignResult, type AudioTrack, type TimeSection } from '@gk/dance-coach';
 import { adminApi } from '../api';
 import type { LearnSession } from './session';
 
@@ -105,7 +105,8 @@ export async function hearTiming(
   if (songTrack === 'unplayable') return { kind: 'unplayable', song: { code: session.refusal } };
   if (typeof songTrack === 'string') return { kind: songTrack };
   const result = songTrack ? alignTracks(dance, songTrack) : null;
-  if (!result) return { kind: 'unclear' };
+  // D-187: another song has a best start as well; that one is not to be danced to.
+  if (!result || !credibleStart(result)) return { kind: 'unclear' };
   const found = { kind: 'found' as const, offsetSec: roundOffset(result.offsetSec), result };
   if (!result.sure) return { ...found, sure: false, drifts: false };
   // D-139: nobody looks at a sure one any more, so it is checked once more near the end: a video

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALIGN_HZ, alignTracks, confirmAlignment, toTrack, type AudioSample, type AudioTrack } from './audio-align';
+import { ALIGN_HZ, alignTracks, confirmAlignment, credibleStart, toTrack, type AudioSample, type AudioTrack } from './audio-align';
 
 /** A small random generator, so the made-up songs are the same on every run. */
 function random(seed: number): () => number {
@@ -84,6 +84,21 @@ describe('finding the start of a dance in a noraebang video by its sound (D-120)
     expect(repeating.sure).toBe(false);
     const other = alignTracks(listen(song(21), 30, 50, 0, { voice: true, shift: 0 }, 8), listen(song(22), 0, 80, 3, { voice: false, shift: 0 }, 9));
     expect(other?.sure ?? false).toBe(false);
+  });
+
+  it('[F-M12-76] the start another song seems to give is mostly told from a real one, which is always kept (D-187)', () => {
+    let wrong = 0;
+    for (let seed = 0; seed < 12; seed += 1) {
+      const dance = listen(song(100 + seed), 30, 50, 0, { voice: true, shift: 0 }, seed);
+      const same = alignTracks(dance, listen(song(100 + seed), 0, 80, 3, { voice: false, shift: 2 }, seed + 900))!;
+      expect(credibleStart(same)).toBe(true);
+      const other = alignTracks(dance, listen(song(300 + seed), 0, 80, 3, { voice: false, shift: 0 }, seed + 900));
+      if (other && credibleStart(other)) wrong += 1;
+    }
+    expect(wrong).toBeLessThanOrEqual(3);
+    // Not sure, but two of its three parts say the same.
+    const doubtful = { offsetSec: 1, match: 0.2, margin: 0.01, onsets: 0, agreeing: 2, keyShift: 0, sure: false };
+    expect([credibleStart(doubtful), credibleStart({ ...doubtful, agreeing: 1 })]).toEqual([true, false]);
   });
 
   it('[F-M12-34] readings are put on a fixed grid of the video time; too few give no track', () => {

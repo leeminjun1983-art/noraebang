@@ -47,8 +47,9 @@ test.describe('side menu: karaoke videos, dance videos, dance motion', () => {
     await page.setViewportSize({ width: 1366, height: 768 });
     const url = '/dance/finds/songs/fxdancekar1';
     await admin.post(`${url}/videos`, { text: 'https://youtu.be/fxdancecov1' });
-    await admin.post(`${url}/videos`, { text: 'https://youtu.be/fxdancemv01', kind: 'mv' });
-    await admin.put(`${url}/videos/fxdancemv01`, { sound: 'parts' });
+    // A song nobody knows is on hold until the operator names it.
+    await admin.post('/dance/work', { text: 'No Such Singer - No Such Song' });
+    await admin.post('/dance/work/step', {});
     try {
       await openAdmin(page, adminSession);
       const link = page.getByTestId('admin-nav-map');
@@ -60,20 +61,18 @@ test.describe('side menu: karaoke videos, dance videos, dance motion', () => {
       await expect(link).toBeInViewport({ ratio: 1 });
       await link.click();
       const map = page.getByTestId('site-map');
-      const mv = map.locator('[data-testid="map-node"][data-node="mv"]');
-      await expect(mv).toHaveAttribute('data-tone', 'warning');
+      const held = map.locator('[data-testid="map-node"][data-node="work"]');
+      await expect(held).toHaveAttribute('data-tone', 'warning');
       expect(await page.evaluate(() => window.scrollY)).toBe(0);
       await page.screenshot({ path: 'test-results/d148-map-1366.png', fullPage: true });
-      // The problem opens that song's music video at once.
-      await mv.getByTestId('map-issue').first().click();
-      await expect(page.getByTestId('match-pair')).toHaveAttribute('data-song', 'fxdancekar1');
-      await expect(page.getByTestId('match-pair')).toHaveAttribute('data-dance', 'fxdancemv01');
-      // Decided there: the map is read anew.
-      await page.getByTestId('match-drop').click();
-      await page.getByTestId('match-reason-same').click();
-      await expect(page.locator('[data-testid="match-video"][data-video-id="fxdancemv01"]')).toHaveAttribute('data-verdict', 'drop');
+      // The problem opens the songs on hold at once.
+      await held.getByTestId('map-issue').first().click();
+      await expect(page.getByTestId('dance-match')).toContainText('No Such Song');
+      // Dealt with: the map is read anew.
+      const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
+      for (const { id } of work.items) await admin.delete(`/dance/work/${id}`);
       await link.click();
-      await expect(mv).toHaveAttribute('data-issues', '0');
+      await expect(held).toHaveAttribute('data-issues', '0');
       await map.getByTestId('map-open-errors').click();
       await expect(page.getByTestId('admin-section-errors')).toBeVisible();
       await page.goBack();
@@ -81,12 +80,13 @@ test.describe('side menu: karaoke videos, dance videos, dance motion', () => {
       await page.setViewportSize({ width: 375, height: 812 });
       await page.reload();
       await page.getByTestId('admin-tab-map').click();
-      await expect(mv).toBeVisible();
+      await expect(held).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
       await page.screenshot({ path: 'test-results/d148-map-375.png', fullPage: true });
       expect(pageErrors).toEqual([]);
     } finally {
-      for (const id of ['fxdancecov1', 'fxdancemv01']) await admin.put(`${url}/videos/${id}`, { verdict: '', offsetSec: 0, sound: '' });
+      const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
+      for (const { id } of work.items) await admin.delete(`/dance/work/${id}`).catch(() => undefined);
       await admin.delete(url);
     }
   });
@@ -96,22 +96,20 @@ test.describe('side menu: karaoke videos, dance videos, dance motion', () => {
     await page.setViewportSize({ width: 1366, height: 768 });
     const url = '/dance/finds/songs/fxdancekar1';
     await admin.post(`${url}/videos`, { text: 'https://youtu.be/fxdancecov1' });
-    await admin.put(`${url}/videos/fxdancecov1`, { sound: 'drift' });
     try {
       await openAdmin(page, adminSession);
       const link = page.getByTestId('admin-nav-map');
       const pop = page.getByTestId('factory-pop');
-      await expect(link).toContainText('내가 볼 것');
       await link.hover();
       await expect(pop).toBeVisible();
       expect(await pop.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
       // The drawing never stands still, so the mouse goes to where the bin is.
-      const bin = pop.getByTestId('factory-timing-you');
+      const bin = pop.getByTestId('factory-timing-waiting');
       await expect(bin).toHaveAttribute('data-count', '1');
       // D-166: a song is here and nothing works: the machine stands still and says why; then one works, then not.
       const machine = pop.getByTestId('factory-timing');
       await expect(machine).toHaveAttribute('data-state', 'stopped');
-      await expect(machine).toContainText('1곡 듣고');
+      await expect(machine).toContainText('작업 시작');
       await expect(pop.getByTestId('factory-count')).toContainText('돌아가는 기계 없음');
       await expect(pop.getByTestId('factory-moving')).toHaveCount(0);
       await admin.put('/running', { id: 'other-window', step: 'timing', name: 'A song' });
@@ -122,7 +120,7 @@ test.describe('side menu: karaoke videos, dance videos, dance motion', () => {
       await expect(machine).toHaveAttribute('data-state', 'stopped', { timeout: 15_000 });
       const box = (await bin.locator('.f-body').boundingBox())!;
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 12 });
-      await expect(page.getByTestId('factory-tip')).toContainText('듣고 O·X');
+      await expect(page.getByTestId('factory-tip')).toContainText('맞출 차례');
       await expect(pop).toBeVisible();
       await page.screenshot({ path: 'test-results/d164-factory-1366.png' });
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
