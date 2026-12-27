@@ -14,11 +14,11 @@ import './factory.css';
 
 type Text = [string, string];
 const color = (name: string) => `rgb(var(--gk-color-${name}))`;
-const INK: Record<MapTone, string> = { danger: color('danger'), warning: color('warning'), primary: color('primary-text'), success: color('success'), neutral: color('muted') };
+export const INK: Record<MapTone, string> = { danger: color('danger'), warning: color('warning'), primary: color('primary-text'), success: color('success'), neutral: color('muted') };
 const FG = color('fg');
-const MUTED = color('muted');
+export const MUTED = color('muted');
 const LINE = color('line');
-const CANVAS = color('canvas');
+export const CANVAS = color('canvas');
 const SURFACE = color('surface');
 const PART: Record<PartId, { mark: string; label: Text }> = {
   karaoke: { mark: '♪', label: ['노래방 영상', 'Karaoke video'] },
@@ -122,7 +122,7 @@ function useJustPacked(line: FactoryLine | null): Product | null {
 }
 
 /** What is seen at work in the window of each machine. */
-const WINDOWS: Record<StepId, ReactNode> = {
+export const WINDOWS: Record<StepId, ReactNode> = {
   karaoke: (
     <>
       <rect x="-34" y="-24" width="68" height="44" rx="6" fill={CANVAS} stroke={MUTED} strokeWidth="3" />
@@ -227,7 +227,7 @@ const ROOM = ['server', 'rooms', 'errors', 'microphone', 'skins', 'ads'];
  * What did not get through lies in the bins under its machine. D-166: only a machine that a program
  * works at this moment moves, with the belt at it; the others stand still and say why.
  */
-export function Factory({ sources }: { sources: MapSources }) {
+export function Factory({ sources, onStop }: { sources: MapSources; /** This window does the work: the switch stops it at once. */ onStop?: () => void }) {
   const tx = useTx();
   useRunningWatch();
   const [said, setSaid] = useState<Text | null>(null);
@@ -351,7 +351,7 @@ export function Factory({ sources }: { sources: MapSources }) {
               </a>
             );
           })}
-          <Power on={working} known={sources.running !== null} left={line ? line.stations.reduce((sum, station) => sum + station.held.length, 0) : 0} onSay={setSaid} />
+          <Power onStop={onStop} on={working} known={sources.running !== null} left={line ? line.stations.reduce((sum, station) => sum + station.held.length, 0) : 0} onSay={setSaid} />
 
           {/* The belt moves, with songs on it, only at a machine that runs. */}
           <rect x="16" y={BELT} width={PACK - 16} height="20" rx="10" fill={CANVAS} stroke={LINE} strokeWidth="3" />
@@ -433,9 +433,9 @@ const NO_SOUND: Text = ['탭의 소리가 공유되지 않아 시간을 맞출 �
 
 /**
  * D-193 — the switch of the whole factory. On: this tab is shared (the browser asks, only on a press),
- * and 안무영상검수 opens and does everything in turn. Off: the window that works hears it within seconds.
+ * and the factory screen does everything in turn, with the video it works on in it (D-196). Off: the window that works hears it within seconds.
  */
-function Power({ on, known, left, onSay }: { on: boolean; known: boolean; left: number; onSay: (text: Text | null) => void }) {
+function Power({ on, known, left, onSay, onStop }: { on: boolean; known: boolean; left: number; onSay: (text: Text | null) => void; onStop?: () => void }) {
   const tx = useTx();
   const { askRunning } = useSiteMap();
   const [busy, setBusy] = useState(false);
@@ -446,6 +446,7 @@ function Power({ on, known, left, onSay }: { on: boolean; known: boolean; left: 
     if (busy || !known) return;
     onSay(null);
     setBusy(true);
+    if (on && onStop) return onStop();
     if (on) {
       await adminApi('/running/stop', { method: 'POST', body: {} }).catch(() => {
         setBusy(false);
@@ -461,8 +462,8 @@ function Power({ on, known, left, onSay }: { on: boolean; known: boolean; left: 
       return onSay(NO_SOUND);
     }
     runLog.begin();
-    passSharing(stream);
-    window.location.hash = '#/dance-videos';
+    passSharing(stream, 'factory');
+    window.location.hash = '#/map';
   };
   const below: Text = busy ? (on ? ['멈추는 중', 'Stopping'] : ['공유 창에서 허용', 'Allow the sharing']) : on ? ['누르면 멈춤', 'Press to stop'] : !known ? ['상태 모름', 'Not known'] : can ? ['지금 꺼져 있음', 'It is off now'] : ['PC에서 켜 주세요', 'Switch on at a PC'];
   return (

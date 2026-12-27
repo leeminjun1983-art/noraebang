@@ -1314,7 +1314,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     }
   });
 
-  test('the power switch of the live board starts everything; what is done is packed or goes to the review store; switched off elsewhere, it stops (D-193) [F-M12-84][F-M14-07]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+  test('the power switch of the live board starts everything; what is done is packed or goes to the review store; switched off elsewhere, it stops (D-193, D-196) [F-M12-84][F-M12-85][F-M14-07]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
     test.setTimeout(300_000);
     void danceAdmin;
     await admin.setSetting('dance.learn', {});
@@ -1348,9 +1348,20 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await power.click();
       const match = page.getByTestId('dance-match');
       await expect(match.getByTestId('match-running')).toBeVisible();
-      // Scanned and finished: the board is shown between the songs, then the music video follows by itself.
-      await expect(match.getByTestId('factory')).toBeVisible({ timeout: 200_000 });
-      await expect(match.getByTestId('factory-review-store')).toHaveAttribute('data-count', '1', { timeout: 60_000 });
+      await page.waitForTimeout(1_500);
+      await page.screenshot({ path: 'test-results/d196-start-1366.png' });
+      // D-196: it stays on the factory's screen; the scanned video is as large as it was before, wholly on screen, under the factory in one row.
+      await expect(match).toHaveAttribute('data-wide', 'true', { timeout: 120_000 });
+      expect(new URL(page.url()).hash).toBe('#/map');
+      await expect(match.getByTestId('strip-scan')).toHaveAttribute('data-state', 'running');
+      await expect(match.getByTestId('work-item')).toHaveCount(0);
+      const player = (await match.getByTestId('match-tool-player').boundingBox())!;
+      expect(player.width).toBeGreaterThanOrEqual(1_090);
+      expect(player.y + player.height).toBeLessThanOrEqual(768);
+      await page.waitForTimeout(3_000);
+      await page.screenshot({ path: 'test-results/d196-scan-1366.png' });
+      // Scanned and finished: the whole drawing between the songs, then the music video follows by itself.
+      await expect(match.getByTestId('factory-review-store')).toHaveAttribute('data-count', '1', { timeout: 200_000 });
       // What is not whole is seen to go to the review store, and nothing is said to be scanned meanwhile.
       await expect(match.getByTestId('factory-packing')).toHaveAttribute('data-packed', 'fxdancekar1');
       await expect(match.getByTestId('match-running')).toContainText('창고로 보내는 중');
@@ -1359,8 +1370,10 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await page.route('**/api/admin/dance/stuck', (route) => route.fulfill({ json: { songs: [], looking: 1 } }));
       if (await match.getByTestId('match-running').isVisible()) await admin.post('/running/stop', {});
       await expect(match.getByTestId('match-running')).toHaveCount(0, { timeout: 40_000 });
+      expect(new URL(page.url()).hash).toBe('#/map');
+      await expect(page.getByTestId('factory-power')).toHaveAttribute('aria-pressed', 'false', { timeout: 20_000 });
+      await expect(match.getByTestId('run-results')).toBeVisible();
       // The guessed start is weak; once the operator said that it fits, the set is whole.
-      await page.getByTestId('admin-nav-map').click();
       const song = page.getByTestId('store-review').locator('[data-song="fxdancekar1"]');
       await expect(song.locator('[data-part="mv"]')).toHaveAttribute('data-state', 'weak');
       await admin.put(`${url}/fxdancemv01`, { verdict: 'use' });
