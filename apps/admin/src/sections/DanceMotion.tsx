@@ -15,6 +15,7 @@ import { type FindIntake, type FindSong } from '@/lib/learn/finds';
 import { motionDone, motionItems, motionNext, startGuessed, type MotionItem, type MotionNext } from '@/lib/learn/motion';
 import { findProblems, lookedFor, nextDance, severalPeople, slowStretches, type DanceProblem, type Fix, type ProblemBoard } from '@/lib/learn/problems';
 import { scanItem } from '@/lib/learn/scan';
+import { notShared } from '@/lib/learn-capture';
 import { LearnSession, type FollowQuestion } from '@/lib/learn/session';
 import type { AttemptReason, LearnAttempt, LearnedSummary, LearnProgress, LearnQueue, ListingCheck, SongLinkView } from '@/lib/learn/types';
 import { takeHandover } from '@/lib/learn/work';
@@ -261,7 +262,7 @@ export function DanceMotionSection() {
   };
   /** Shares the tab and loads the reader; what to tell the operator when it cannot. */
   const prepare = async (): Promise<Message | null> => {
-    if (!tool().shared && !(await tool().share())) return { tone: 'warning', text: tx('화면 공유가 허락되지 않았습니다. 다시 눌러 공유 창에서 "이 탭"을 골라 주세요.', 'Sharing was not allowed. Press again and pick "this tab".') };
+    if (!tool().shared && !(await tool().share())) return { tone: 'warning', text: tx(...notShared()) };
     if (!(await tool().loadEngine())) return { tone: 'danger', text: tx('동작을 읽는 프로그램을 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 해 주세요.', 'The motion reader could not be loaded. Check the connection and try again.') };
     return null;
   };

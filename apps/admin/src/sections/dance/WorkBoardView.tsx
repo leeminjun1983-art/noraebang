@@ -36,7 +36,8 @@ interface Props {
   locked: boolean;
   /** The list open at first. */
   initial?: ListId | null;
-  onWork: (id: number) => void;
+  /** Null where nothing can be scanned (a phone, D-184). */
+  onWork: ((id: number) => void) | null;
   onOpen: (songVideoId: string) => void;
   onChange: (id: number, change: { name?: string; status?: 'waiting' | 'held' } | null) => void;
 }
@@ -85,15 +86,17 @@ export function WorkBoardView({ work, songs, locked, initial = null, onWork, onO
             {needsPress(item) && !goesOn(item) ? tx('듣고 O 누르기', 'Hear it, press O') : tx('영상 확인', 'Videos')}
           </Button>
         ) : null}
-        {(item.status === 'motion' && !item.scanned) || goesOn(item) ? (
+        {onWork && ((item.status === 'motion' && !item.scanned) || goesOn(item)) ? (
           <Button size="sm" variant="secondary" disabled={locked} onClick={() => onWork(item.id)} data-testid="work-scan">
             {tx('이 곡 스캔까지 하기', 'Go on to its scan')}
           </Button>
         ) : null}
         {item.status === 'waiting' ? (
-          <Button size="sm" variant="secondary" disabled={locked} onClick={() => onWork(item.id)} data-testid="work-this">
-            {tx('이 곡 작업', 'Work on this one')}
-          </Button>
+          onWork && (
+            <Button size="sm" variant="secondary" disabled={locked} onClick={() => onWork(item.id)} data-testid="work-this">
+              {tx('이 곡 작업', 'Work on this one')}
+            </Button>
+          )
         ) : (
           <Button size="sm" variant="secondary" disabled={locked} onClick={() => onChange(item.id, { status: 'waiting' })} data-testid="work-again">
             {tx('다시 작업', 'Work on it again')}
@@ -154,9 +157,11 @@ export function WorkBoardView({ work, songs, locked, initial = null, onWork, onO
               <p className="text-sm text-muted">{tx(...(goesOn(lists.press[0]) ? GOES_ON : HELD[lists.press[0].reason]))}</p>
             </div>
             {goesOn(lists.press[0]) ? (
-              <Button variant="primary" disabled={locked} onClick={() => onWork(lists.press[0]!.id)} data-testid="work-press-go">
-                {tx('이 곡 스캔까지 하기', 'Go on to its scan')}
-              </Button>
+              onWork && (
+                <Button variant="primary" disabled={locked} onClick={() => onWork(lists.press[0]!.id)} data-testid="work-press-go">
+                  {tx('이 곡 스캔까지 하기', 'Go on to its scan')}
+                </Button>
+              )
             ) : (
               <Button variant="primary" onClick={() => onOpen(lists.press[0]!.songVideoId)} data-testid="work-press-open">
                 {tx('듣고 O 누르기', 'Hear it, press O')}
