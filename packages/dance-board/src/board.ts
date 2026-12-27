@@ -75,7 +75,7 @@ export interface Product {
   name: string;
   parts: Record<PartId, PartState>;
   /** What is missing or weak; none: a whole set. */
-  faults: Array<{ part: PartId; text: Text }>;
+  faults: Array<{ part: PartId; /** The machine it is about (D-197). */ at: StepId; text: Text }>;
   href: string;
   /** Visitors have its dance, set or not. */
   shown: boolean;
@@ -213,7 +213,7 @@ export function factoryLine({ finds, learned, links, attempts, work, running, re
       else {
         left[place.at] += 1;
         const part: PartId = place.at === 'karaoke' ? 'karaoke' : 'dance';
-        review.push({ id, name, href, shown: false, parts: { karaoke: song.playable ? 'ok' : 'missing', mv: video ? ('state' in video ? video.state : 'missing') : 'ok', dance: 'missing' }, faults: [{ part, text: place.text }] });
+        review.push({ id, name, href, shown: false, parts: { karaoke: song.playable ? 'ok' : 'missing', mv: video ? ('state' in video ? video.state : 'missing') : 'ok', dance: 'missing' }, faults: [{ part, at: place.at, text: place.text }] });
       }
       continue;
     }
@@ -226,7 +226,7 @@ export function factoryLine({ finds, learned, links, attempts, work, running, re
     const dance = danceFault(own.filter((item) => item.state === 'shown'), problems);
     // D-194: visitors keep it as it is until the ordinary backing track is there and timed.
     const track: Text | null = song.ordinary ? null : repairs?.[id] === 'given_up' ? ['일반 반주 못 찾음, 링크 필요', 'no ordinary backing track was found: paste a link'] : ['일반 반주로 바꿀 차례', 'gets the ordinary backing track'];
-    const faults: Product['faults'] = [...(track ? [{ part: 'karaoke' as const, text: track }] : []), ...(dance ? [{ part: 'dance' as const, text: dance }] : []), ...(video ? [{ part: 'mv' as const, text: video.fault }] : [])];
+    const faults: Product['faults'] = [...(track ? [{ part: 'karaoke' as const, at: 'karaoke' as const, text: track }] : []), ...(dance ? [{ part: 'dance' as const, at: 'check' as const, text: dance }] : []), ...(video ? [{ part: 'mv' as const, at: 'mv' as const, text: video.fault }] : [])];
     const product: Product = { id, name, shown: true, parts: { karaoke: track ? 'weak' : 'ok', mv: video?.state ?? 'ok', dance: dance ? 'weak' : 'ok' }, faults, href: faults[0]?.part === 'karaoke' ? (repairs?.[id] === 'given_up' ? to('dance-videos', 'find') : to('dance-videos', 'check', id, 'dance')) : faults[0]?.part === 'mv' ? to('dance-videos', 'check', id, 'mv') : to('dance-songs') };
     (faults.length > 0 ? review : products).push(product);
   }

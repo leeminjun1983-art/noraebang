@@ -85,7 +85,7 @@ function Gear({ x, y, ink, turns }: { x: number; y: number; ink: string; turns: 
 }
 
 /** Asks who works while the board is open and seen. */
-function useRunningWatch() {
+export function useRunningWatch() {
   const { askRunning } = useSiteMap();
   useEffect(() => {
     void askRunning();
@@ -269,7 +269,7 @@ export function Factory({ sources, onStop }: { sources: MapSources; /** This win
     const songs = station.held;
     return (
       <g key={station.id}>
-        <a {...spot(station.href, station.id, `${tx(...station.title)}: ${word} ${runs ? station.now : `${top} ${below}`}`.trim(), { ...heldTip(station), state: runs ? [`돌아가는 중${station.now && ` · ${station.now}`}`, `Running${station.now && ` · ${station.now}`}`] : station.sign && [station.sign[0].join(' '), station.sign[1].join(' ')] })} data-tone={station.tone} data-passed={station.passed} data-state={station.state}>
+        <a {...spot(`#/map/${station.id}`, station.id, `${tx(...station.title)}: ${word} ${runs ? station.now : `${top} ${below}`}`.trim(), { ...heldTip(station), state: runs ? [`돌아가는 중${station.now && ` · ${station.now}`}`, `Running${station.now && ` · ${station.now}`}`] : station.sign && [station.sign[0].join(' '), station.sign[1].join(' ')] })} data-tone={station.tone} data-passed={station.passed} data-state={station.state}>
           <rect x={x - 52} y="226" width="18" height="14" rx="3" fill={ink} />
           <circle cx={x - 43} cy="226" r="11" fill={ink} className={runs ? 'f-blink' : undefined} />
           {runs ? <text x={x + 14} y="230" fontSize="16" fontWeight="700" textAnchor="middle" fill={ink}>{word}</text> : null}

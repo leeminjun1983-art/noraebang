@@ -1314,7 +1314,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     }
   });
 
-  test('the power switch of the live board starts everything; what is done is packed or goes to the review store; switched off elsewhere, it stops (D-193, D-196) [F-M12-84][F-M12-85][F-M14-07]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+  test('the power switch of the live board starts everything; what is done is packed or goes to the review store; switched off elsewhere, it stops (D-193, D-196, D-197) [F-M12-84][F-M12-85][F-M12-86][F-M14-07]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
     test.setTimeout(300_000);
     void danceAdmin;
     await admin.setSetting('dance.learn', {});
@@ -1360,6 +1360,33 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       expect(player.y + player.height).toBeLessThanOrEqual(768);
       await page.waitForTimeout(3_000);
       await page.screenshot({ path: 'test-results/d196-scan-1366.png' });
+      // D-197: a machine pressed is seen beside the video: the player stays where it is and the scan goes on.
+      const seconds = async () => Number(/(\d+):(\d+)/.exec((await match.getByTestId('motion-progress').textContent())!)![2]);
+      const before = await seconds();
+      await match.getByTestId('strip-mv').click();
+      await expect(match.getByTestId('machine-panel')).toHaveAttribute('data-machine', 'mv');
+      expect(await match.getByTestId('match-tool-player').boundingBox()).toEqual(player);
+      await page.screenshot({ path: 'test-results/d197-beside-1366.png' });
+      // From another window the scan is seen to go on.
+      const other = await page.context().newPage();
+      await other.setViewportSize({ width: 1366, height: 768 });
+      await other.goto('/admin/#/map/scan');
+      await expect(other.getByTestId('machine-panel')).toHaveAttribute('data-state', 'running', { timeout: 15_000 });
+      await expect(other.getByTestId('machine-verdict')).toHaveAttribute('data-tone', 'success');
+      await expect(other.getByTestId('machine-progress')).toBeVisible();
+      await expect(other.getByTestId('machine-waiting')).toHaveAttribute('data-count', '0');
+      await other.screenshot({ path: 'test-results/d197-other-window-1366.png', fullPage: true });
+      await other.setViewportSize({ width: 390, height: 844 });
+      expect(await horizontalOverflow(other)).toBeLessThanOrEqual(0);
+      await other.screenshot({ path: 'test-results/d197-phone-390.png', fullPage: true });
+      await other.close();
+      await page.bringToFront();
+      await match.getByTestId('strip-scan').click();
+      await expect(match.getByTestId('machine-panel')).toHaveCount(0);
+      expect(await seconds()).toBeGreaterThan(before);
+      await match.getByTestId('strip-timing').click();
+      await match.getByTestId('machine-back').click();
+      expect(new URL(page.url()).hash).toBe('#/map');
       // Scanned and finished: the whole drawing between the songs, then the music video follows by itself.
       await expect(match.getByTestId('factory-review-store')).toHaveAttribute('data-count', '1', { timeout: 200_000 });
       // What is not whole is seen to go to the review store, and nothing is said to be scanned meanwhile.

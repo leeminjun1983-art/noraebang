@@ -153,7 +153,17 @@ test.describe('side menu: karaoke videos, dance videos, dance motion', () => {
       await link.click();
       await expect(page.getByTestId('site-map').getByTestId('factory')).toBeVisible();
       await expect(pop).toBeHidden();
+      // D-197: a machine pressed opens: whether it runs, and its songs, which lead on.
+      await page.getByTestId('site-map').getByTestId('factory-timing').click();
+      const panel = page.getByTestId('machine-panel');
+      await expect(panel).toHaveAttribute('data-machine', 'timing');
+      await expect(panel).toHaveAttribute('data-state', 'stopped');
+      await expect(panel.getByTestId('machine-waiting').locator('[data-song="fxdancekar1"] a')).toHaveAttribute('href', /dance-videos/);
+      await page.screenshot({ path: 'test-results/d197-stopped-1366.png' });
+      await page.goBack();
+      await expect(page.getByTestId('site-map').getByTestId('factory')).toBeVisible();
       await page.setViewportSize({ width: 375, height: 812 });
+      await expect(page.getByTestId('strip-timing')).toBeVisible();
       await expect(page.getByTestId('factory')).toBeHidden();
       await expect(page.locator('[data-testid="map-node"][data-node="timing"]')).toBeVisible();
       expect(pageErrors).toEqual([]);
