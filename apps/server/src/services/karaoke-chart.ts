@@ -34,6 +34,8 @@ const FOUND_KEEP_MS = 30 * 86_400_000;
 /** Of the day's search budget the program uses at most this share by itself (see D-168). */
 const FIND_SHARE = 0.7;
 const VIEW_KEEP_MS = 60_000;
+/** "일반인 노래방": videos of people singing in a noraebang. */
+const SOMEBODY_SINGING = /일반인/;
 
 interface Chart {
   source: string;
@@ -210,7 +212,7 @@ export class KaraokeChartService {
    * the singer is in the title. Somebody singing it (a cover, a live recording) is no backing track.
    */
   private isVideoOf(song: ChartSong, video: RawVideo): boolean {
-    if (songFit(video.title) !== 0) return false;
+    if (songFit(video.title) !== 0 || songFit(video.channelTitle) !== 0 || SOMEBODY_SINGING.test(video.title)) return false;
     const info = parseSongInfo(video.title, video.channelTitle);
     const key = chartTitleKey(song.title);
     if (chartTitleKey(info.songTitle) !== key && chartTitleKey(info.artist) !== key) return false;

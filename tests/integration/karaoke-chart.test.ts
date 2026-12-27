@@ -25,6 +25,8 @@ const CATALOG = (): FixtureVideo[] => [
   video('chother0001', '푸른 언덕 - 다른가수 (KY.90004) / 시험 노래방'),
   // Of channels that are not registered; the first is somebody singing.
   video('chsomeone01', '한솔비 - 먼 바다 [일반인 노래방 라이브]', { channelId: 'UCelsewhere02', channelTitle: '노래하는 사람' }),
+  video('chsomeone02', '먼 바다 - 한솔비 일반인 노래방', { channelId: 'UCelsewhere03', channelTitle: '노래하는 사람들' }),
+  video('chsomeone03', '먼 바다 - 한솔비 노래방', { channelId: 'UCelsewhere04', channelTitle: '시험라이브' }),
   video('chelsewhere', '먼 바다 - 한솔비 (MR) 노래방', { channelId: 'UCelsewhere01', channelTitle: '다른 반주' }),
 ];
 const SONGS: ChartSong[] = [
