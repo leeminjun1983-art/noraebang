@@ -8,7 +8,7 @@ import { leftToDo, videosLeft } from '../../apps/admin/src/lib/learn/through';
 import { buildMap, countIssues, type MapSources } from '../../apps/admin/src/lib/map';
 
 const find = (danceVideoId: string, extra: Partial<DanceFind> = {}): DanceFind => ({ danceVideoId, kind: 'dance', title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: 'sure', verdict: 'use', byProgram: true, reasons: [], note: '', solo: null, look: '', checks: null, ...extra });
-const song = (songVideoId: string, finds: DanceFind[], extra: Partial<FindSong> = {}): FindSong => ({ songVideoId, title: `Song ${songVideoId}`, durationSec: 200, mvLooked: true, playable: true, finds, ...extra });
+const song = (songVideoId: string, finds: DanceFind[], extra: Partial<FindSong> = {}): FindSong => ({ songVideoId, title: `Song ${songVideoId}`, durationSec: 200, mvLooked: true, playable: true, ordinary: true, finds, ...extra });
 const item = (id: number, extra: Partial<WorkItem> = {}): WorkItem => ({ id, songVideoId: `s${id}`, name: `Work ${id}`, sourceVideoId: '', priority: 2, status: 'waiting', reason: '', searched: true, scanned: false, done: false, ...extra });
 const fine: MapSources = {
   status: { database: { ok: true }, errors: { lastHour: 0, last24h: 0 } },
@@ -224,11 +224,23 @@ describe('stuck songs that are put right by themselves (D-168) [F-M12-63]', () =
   });
 });
 
+describe('songs without the ordinary backing track (D-194) [F-M14-15]', () => {
+  it('wait at the first machine to be changed, or say that none was found; they are not told to be fine', () => {
+    const sources: MapSources = { ...fine, finds: [song('a1', [], { ordinary: false }), song('a2', [], { ordinary: false })], repairs: { a1: 'queued', a2: 'given_up' } };
+    const line = factoryLine(sources)!;
+    expect(line.stations[0]!.held.map((one) => [one.id, one.text[0]])).toEqual([['a1', '일반 반주로 바꿀 차례']]);
+    expect(line.review.map((one) => [one.id, one.faults[0]!.text[0]])).toEqual([['a2', '일반 반주 못 찾음, 링크 필요']]);
+    expect(nodeOf(sources, 'karaoke').issues.map((issue) => issue.text[0])).toEqual(['일반 반주를 못 찾음, 링크 필요']);
+  });
+});
+
 describe('one press for all stuck songs (D-168) [F-M12-63]', () => {
   const ONE = { solo: true } as const;
   it('takes what the screen can take further, the operator’s songs first; leaves out what is finished, waits for a person, is put off or has nothing left', () => {
     const songs = [
       song('silent', [find('a', ONE)], { playable: false }),
+      // D-194: the melody removed: not worked on until it has the ordinary backing track.
+      song('nomelody', [find('k', ONE)], { ordinary: false }),
       song('toscan', [find('b', ONE)]),
       song('totime', [find('c', { ...ONE, verdict: '', sound: '' })]),
       song('guessed', [find('d', { ...ONE, verdict: '', sound: 'guess' })]),

@@ -5,7 +5,7 @@ import { songsLeft } from '../../apps/admin/src/lib/learn/through';
 import type { WorkBoard } from '../../apps/admin/src/lib/learn/work';
 
 const find: DanceFind = { danceVideoId: 'a', kind: 'dance', title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: '', verdict: '', byProgram: false, reasons: [], note: '', solo: null, look: null, checks: null };
-const song = (songVideoId: string, finds: DanceFind[]): FindSong => ({ songVideoId, title: songVideoId, durationSec: 200, mvLooked: true, playable: true, finds });
+const song = (songVideoId: string, finds: DanceFind[]): FindSong => ({ songVideoId, title: songVideoId, durationSec: 200, mvLooked: true, playable: true, ordinary: true, finds });
 
 describe('what became of the songs of a run (D-188)', () => {
   beforeEach(() => runLog.begin());

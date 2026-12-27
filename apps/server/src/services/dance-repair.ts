@@ -1,5 +1,5 @@
 import { worthScan } from '@gk/dance-coach';
-import { isDanceTitle } from '@gk/search';
+import { isDanceTitle, isOrdinaryTrack } from '@gk/search';
 import type { Db } from '../db';
 import type { DanceFind, DanceFindsService, FindSong } from './dance-finds';
 import type { DanceInboxService } from './dance-inbox';
@@ -19,11 +19,13 @@ export interface StuckSong {
   title: string;
   artist: string;
   need: RepairNeed;
+  /** D-194: its karaoke video plays, but is not the ordinary backing track. */
+  otherVersion: boolean;
   /** Dance videos that were found and set apart. */
   apart: number;
 }
 /** What became of the link given for a stuck song. several: more than one person dances in it; unfit: not the whole song, or no dancer. */
-export type GivenLink = 'taken' | 'unplayable' | 'not_karaoke' | 'unfit' | 'several' | 'busy' | 'gone';
+export type GivenLink = 'taken' | 'unplayable' | 'not_karaoke' | 'other_version' | 'unfit' | 'several' | 'busy' | 'gone';
 /** The ways to put it right, in order; when none helped, the song is for the operator. */
 export const REPAIR_WAYS: Record<RepairNeed, readonly RepairStep[]> = { karaoke: ['swap', 'swap_words'], dance: ['find', 'find_words'], solo: ['find', 'find_words'] };
 
@@ -57,8 +59,9 @@ const offBeat = (find: DanceFind) => find.verdict === '' && (find.sound === 'non
  * null: nothing the server could do. A dance nobody looked at yet may be of one person: the laptop
  * looks first. `failed` (D-187): scanned, and not good enough for visitors; another video is needed.
  */
-export function repairNeed(song: Pick<FindSong, 'playable' | 'finds'>, failed: ReadonlySet<string> = new Set()): RepairNeed | null {
-  if (!song.playable) return 'karaoke';
+export function repairNeed(song: Pick<FindSong, 'playable' | 'ordinary' | 'finds'>, failed: ReadonlySet<string> = new Set()): RepairNeed | null {
+  // D-194: one with the melody removed is as little use as one that does not play.
+  if (!song.playable || !song.ordinary) return 'karaoke';
   const dances = song.finds.filter(usable);
   if (dances.length === 0) return 'dance';
   return dances.some((find) => !offBeat(find) && !failed.has(find.danceVideoId) && (alone(find) || (find.look === null && find.solo === null && !find.group))) ? null : 'solo';
@@ -150,7 +153,7 @@ export class DanceRepairService {
     const waiting = await learned.toFinish();
     if (waiting.length === 0) return [];
     // One whose karaoke video does not play gets another one first (D-168).
-    const refused = new Set((await finds.list()).filter((song) => !song.playable).map((song) => song.songVideoId));
+    const refused = new Set((await finds.list()).filter((song) => !song.playable || !song.ordinary).map((song) => song.songVideoId));
     const finished: Array<{ danceVideoId: string; songVideoId: string }> = [];
     for (const one of waiting) if (!refused.has(one.songVideoId) && (await learned.finishByItself(one.danceVideoId, one.songVideoId)) === null) finished.push(one);
     return finished;
@@ -177,6 +180,7 @@ export class DanceRepairService {
       title: names[index]!.songTitle || song.title || song.songVideoId,
       artist: names[index]!.artist,
       need: repairNeed(song, failed)!,
+      otherVersion: song.playable && !song.ordinary,
       apart: song.finds.filter((find) => find.kind === 'dance' && (!usable(find) || offBeat(find) || failed.has(find.danceVideoId))).length,
     }));
     const order: readonly RepairNeed[] = ['karaoke', 'dance', 'solo'];
@@ -195,6 +199,7 @@ export class DanceRepairService {
       const video = await search.video(id, null).then((lookup) => (lookup.known ? lookup.video : null), () => null);
       if (!video || id === songVideoId || video.playback === 'blocked' || !(await search.karaokePlays({ videoId: id, title: video.title, channelId: video.channelId, channelTitle: video.channelTitle }))) return answer('unplayable');
       if (video.kind !== 'karaoke' && isDanceTitle(video.title)) return answer('not_karaoke');
+      if (!isOrdinaryTrack(video.title)) return answer('other_version');
       const now = await finds.swap(songVideoId, id);
       return now && now !== 'busy' ? answer('taken', now) : answer('unplayable');
     }
@@ -241,7 +246,8 @@ export class DanceRepairService {
       if (need !== 'karaoke' && shown.has(id)) continue;
       // What a person settled is not undone on the word of one visitor or for the channel's name.
       const settled = shown.has(id) || song.finds.some((find) => find.verdict === 'use' && !find.byProgram);
-      if (need === 'karaoke' && settled && !this.deps.refused(id)) continue;
+      // Another version is changed all the same (D-194): visitors keep what they have until the new one is timed.
+      if (need === 'karaoke' && song.ordinary && settled && !this.deps.refused(id)) continue;
       const step = REPAIR_WAYS[need].find((way) => !tried.has(`${id} ${way}`));
       plan.push({ song, step: step ?? null });
     }
@@ -253,14 +259,15 @@ export class DanceRepairService {
     const { db, finds } = this.deps;
     const shown = new Set((await db.query<{ id: string }>('SELECT DISTINCT song_video_id AS id FROM learned_song_links WHERE timing_confirmed')).map((row) => row.id));
     const tried = new Set((await db.query<{ id: string }>("SELECT song_video_id AS id FROM dance_repairs WHERE step = 'find_mv' AND again_at > $1", [new Date(this.deps.now()).toISOString()])).map((row) => row.id));
-    return (await finds.list()).filter((song) => song.playable && !song.mvLooked && shown.has(song.songVideoId) && !tried.has(song.songVideoId)).map((song) => ({ song, step: 'find_mv' }));
+    return (await finds.list()).filter((song) => song.playable && song.ordinary && !song.mvLooked && shown.has(song.songVideoId) && !tried.has(song.songVideoId)).map((song) => ({ song, step: 'find_mv' }));
   }
 
   /** The new karaoke video's id, whether it helped, or `busy` when there was no search left. */
   private async apply(song: FindSong, step: RepairStep, spare: boolean): Promise<string | boolean | 'busy'> {
     const { finds, inbox } = this.deps;
     const id = song.songVideoId;
-    if (step === 'swap') return (await finds.swap(id, undefined, spare)) ?? false;
+    // The same channel's ordinary version first: the start goes with it.
+    if (step === 'swap') return (song.ordinary ? null : await finds.toStandard(id)) ?? (await finds.swap(id, undefined, spare)) ?? false;
     if (step === 'swap_words') {
       const row = (await this.deps.db.query<{ title: string; channel_title: string }>('SELECT title, channel_title FROM dance_find_songs WHERE song_video_id = $1', [id]))[0];
       const other = await inbox.playableSongOther(row?.title || song.title, row?.channel_title ?? '');

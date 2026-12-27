@@ -1,4 +1,4 @@
-import { chartMatches, chartTitleKey, parseSongInfo, songVersion, versionRank, type ChartSong } from '@gk/search';
+import { chartMatches, chartTitleKey, parseSongInfo, isOrdinaryTrack, type ChartSong } from '@gk/search';
 import type { Db } from '../db';
 import type { ErrorLogService } from './error-log';
 import type { ReviewService } from './review';
@@ -19,8 +19,8 @@ const READ_AGAIN_MS = 25 * 86_400_000;
 const KEEP_MS = 30 * 86_400_000;
 /** After an error: from the first page again, but not at once. */
 const AFTER_ERROR_MS = 6 * 3_600_000;
-/** Versions of one song that join the review at a time. */
-const VERSIONS_PER_SONG = 6;
+/** Videos of one song that join the review at a time. */
+const VIDEOS_PER_SONG = 6;
 const LOOKUP = 50;
 
 interface Scan {
@@ -112,11 +112,11 @@ export class ChartCatalog {
     );
   }
 
-  /** Chart songs without an ordinary version in the review: what the names have of them joins it. */
-  private async list(country: string, songs: readonly ChartSong[]): Promise<void> {
+  /** Songs without an ordinary version in the review: what the names have of it joins it (only that one, D-194). */
+  async list(country: string, songs: readonly ChartSong[]): Promise<void> {
     const { db, search, review, spellings } = this.deps;
     const listed = review.chartVideos(country, songs);
-    const wanted = songs.filter((song) => !(listed.get(song.rank) ?? []).some((entry) => songVersion(entry.video.title) === 'standard'));
+    const wanted = songs.filter((song) => !listed.has(song.rank));
     if (wanted.length === 0) return;
     const channels = new Map(review.channelsOf(country).map((channel) => [channel.channelId, channel.title]));
     const rows = await db.query('SELECT video_id, channel_id, title, title_key FROM channel_titles WHERE channel_id = ANY($1::text[]) AND title_key = ANY($2::text[])', [[...channels.keys()], [...new Set(wanted.map((song) => chartTitleKey(song.title)))]]);
@@ -127,9 +127,8 @@ export class ChartCatalog {
     }
     const ids = wanted.flatMap((song) =>
       chartMatches(song, byKey.get(chartTitleKey(song.title)) ?? [], spellings)
-        .filter((entry) => !review.has(entry.videoId))
-        .sort((a, b) => versionRank(songVersion(a.title)) - versionRank(songVersion(b.title)))
-        .slice(0, VERSIONS_PER_SONG)
+        .filter((entry) => !review.has(entry.videoId) && isOrdinaryTrack(entry.title))
+        .slice(0, VIDEOS_PER_SONG)
         .map((entry) => entry.videoId),
     );
     for (let i = 0; i < ids.length; i += LOOKUP) {

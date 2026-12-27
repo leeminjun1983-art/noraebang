@@ -1,4 +1,4 @@
-import { parseSongInfo, songKey } from '@gk/search';
+import { isOrdinaryTrack, parseSongInfo, songKey } from '@gk/search';
 import { AppError } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { DanceFindsService } from './dance-finds';
@@ -56,7 +56,8 @@ export class DanceSongsService {
     private readonly finds: DanceFindsService,
   ) {}
 
-  private async done(): Promise<Map<string, DoneSong>> {
+  /** `other`: collects the songs finished with another version only (D-194), whose ordinary one is still to come. */
+  private async done(other: Set<string> = new Set()): Promise<Map<string, DoneSong>> {
     const rows = await this.db.query<Row>(
       `SELECT s.id, ${TITLES} FROM (SELECT song_video_id AS id, min(linked_at) AS at FROM learned_song_links WHERE timing_confirmed GROUP BY 1) s ${JOINS} ORDER BY s.at, s.id`,
     );
@@ -66,6 +67,8 @@ export class DanceSongsService {
       const own = keyOf(row);
       const key = songs.has(own) ? own : songs.has(turned(own)) ? turned(own) : own;
       const known = songs.get(key);
+      if (isOrdinaryTrack(row.title)) other.delete(key);
+      else if (!known) other.add(key);
       if (known) known.songVideoIds.push(row.id);
       else {
         // The key stays as it was read: the operator's groups go by it.
@@ -77,7 +80,8 @@ export class DanceSongsService {
   }
 
   async list(): Promise<DoneSongs> {
-    const songs = await this.done();
+    const other = new Set<string>();
+    const songs = await this.done(other);
     for (const row of await this.db.query<{ song_key: string; tag: string }>('SELECT song_key, tag FROM dance_song_tags ORDER BY tag')) songs.get(row.song_key)?.tags.push(row.tag);
     // On a list to be worked on, though the song has its dance already.
     const open = await this.db.query<Row>(
@@ -92,7 +96,7 @@ export class DanceSongsService {
     const again = open.flatMap((row) => {
       const own = keyOf(row);
       const song = own.startsWith('video:') ? undefined : (songs.get(own) ?? songs.get(turned(own)));
-      return song ? [{ songVideoId: row.id, title: row.title, channelTitle: row.channel_title, key: song.key }] : [];
+      return song && !(other.has(song.key) && isOrdinaryTrack(row.title)) ? [{ songVideoId: row.id, title: row.title, channelTitle: row.channel_title, key: song.key }] : [];
     });
     return { songs: [...songs.values()], again };
   }

@@ -1,4 +1,4 @@
-import { danceInboxSkip, danceTitleWords, mirroredTitle, parseSongInfo, partialTitle, scoreSongMatch, tokenize, songVersion, type NameAliases, type RawVideo } from '@gk/search';
+import { danceInboxSkip, danceTitleWords, mirroredTitle, parseSongInfo, partialTitle, scoreSongMatch, tokenize, isOrdinaryTrack, type NameAliases, type RawVideo } from '@gk/search';
 import { AppError, isVideoId, type Video } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { LearnedLibrary, SongMatch } from './dance-learned';
@@ -138,7 +138,8 @@ export function songCheck(danceTitle: string, songVideoTitle: string): 'sure' | 
  * none of them is the song the title names, the best one does not name the singer, or two songs
  * match equally well.
  */
-export type SongMiss = 'no_karaoke' | 'no_match' | 'no_artist' | 'tie';
+/** no_ordinary (D-194): the song is known, but only without its melody, with chorus or in another key. */
+export type SongMiss = 'no_karaoke' | 'no_match' | 'no_artist' | 'tie' | 'no_ordinary';
 
 export function songMiss(matches: readonly SongMatch[], karaoke: number): SongMiss {
   const [best, next] = matches;
@@ -158,6 +159,9 @@ export function surestSong(matches: readonly SongMatch[]): string | null {
   if (next && next.score >= best.score) return null;
   return best.videos[0].videoId;
 }
+
+/** D-194 — the ordinary backing track of that song; null when it is there in other versions only. */
+const ordinaryOf = (matches: readonly SongMatch[]): { videoId: string; title: string } | null => (surestSong(matches) ? (matches[0]!.videos.find((video) => isOrdinaryTrack(video.title)) ?? null) : null);
 
 /**
  * D-113 — video first: the operator pastes dance video links or registers whole channels of one
@@ -346,7 +350,7 @@ export class DanceInboxService {
     const words = danceTitleWords(name, aliases).slice(0, 6).join(' ').slice(0, 100);
     if (!info.songTitle || !words) return null;
     const results = await this.search.karaokeForSong(words, 'karaoke 반주 MR');
-    return results ? surestSong(this.rankSongs(name, aliases, results, 3).matches) : 'busy';
+    return results ? (ordinaryOf(this.rankSongs(name, aliases, results, 3).matches)?.videoId ?? null) : 'busy';
   }
 
   /** D-144 — the karaoke video of the song a title or a name ("singer - song") tells; `busy`: it could not be searched for now. */
@@ -377,7 +381,7 @@ export class DanceInboxService {
     const parts = danceTitleParts(danceTitle);
     for (const match of known) {
       const key = songKey(match.songTitle, match.artist, match.artistFound, parts);
-      const picks = match.videos.map((video, order) => ({ ...video, rank: -1, score: match.score, order: order - 1000, standard: songVersion(video.title) === 'standard' }));
+      const picks = match.videos.map((video, order) => ({ ...video, rank: -1, score: match.score, order: order - 1000, standard: isOrdinaryTrack(video.title) }));
       const group = groups.get(key);
       if (!group) groups.set(key, { songTitle: match.songTitle, artist: match.artist, score: match.score, artistFound: match.artistFound, picks });
       else group.picks.push(...picks.filter((pick) => !group.picks.some((have) => have.videoId === pick.videoId)));
@@ -396,7 +400,7 @@ export class DanceInboxService {
       // D-132: one song however a channel writes it ("SOLO(MR)", "SOLO 노래방", "제니 _ SOLO (-1키)"):
       // when the singer of the dance title is found, the song's own words decide; otherwise the singer too.
       const key = songKey(video.songTitle, video.artist, score.artist, parts);
-      const pick = { videoId: video.videoId, title: video.title, channelTitle: video.channelTitle, rank: (video.trusted ? 0 : 2) + (video.version ? 1 : 0), score: score.score, order: karaoke, standard: video.trusted === true && songVersion(video.title) === 'standard' };
+      const pick = { videoId: video.videoId, title: video.title, channelTitle: video.channelTitle, rank: (video.trusted ? 0 : 2) + (video.version ? 1 : 0), score: score.score, order: karaoke, standard: video.trusted === true && isOrdinaryTrack(video.title) };
       const group = groups.get(key);
       if (!group) {
         groups.set(key, { songTitle: video.songTitle, artist: video.artist, score: score.score, artistFound: score.artist, picks: [pick] });
@@ -458,33 +462,31 @@ export class DanceInboxService {
    * D-130: the catalogue first; when it names nothing, the song search — once per video a week at
    * most and while the day's searches last. `searched` says the search was asked.
    * D-153: it is asked too when the catalogue has the song only in another version (melody removed
-   * ...); that one is linked when the search has no ordinary one either.
+   * ...). D-194: such a version is never linked; without an ordinary one the song stays without.
    */
   private async matchSong(title: string, aliases: NameAliases, budget: { searches: number }, searchedAt: string | Date | null = null): Promise<{ song: string | null; searched: boolean; miss: SongMiss | ''; searches: number; detail: string; label: string }> {
     // D-133: the reviewed channels' lists, read several ways (both orders, one song however written,
     // the dance title's own words breaking a tie) before any search.
     const catalogue = await this.search.playableSongs(await this.learned.songsForDance(title, 5, aliases));
     const listed = this.rankSongs(title, aliases, [], 3, catalogue).matches;
-    const found = surestSong(listed);
-    const label = found ? (listed[0]?.videos[0]?.title ?? '') : '';
-    const settled = found !== null && songVersion(label) === 'standard';
+    const found = ordinaryOf(listed);
+    // The song is known, though only in another version.
+    const other = surestSong(listed);
     const recent = searchedAt !== null && new Date(searchedAt).getTime() > this.now() - SONG_RESEARCH_MS;
-    if (settled || budget.searches <= 0 || recent) return { song: found, searched: false, miss: '', searches: 0, detail: '', label };
+    const none = { song: null, searched: false, miss: '' as const, searches: 0, detail: '', label: '' };
+    if (found) return { ...none, song: found.videoId, label: found.title };
+    if (budget.searches <= 0 || recent) return none;
     // One search; its answers and the lists' are weighed together.
     const answer = await this.trySearchSongs(title, aliases, 3, catalogue);
     // Not searched (nothing to search, quota used up, provider down): not counted, tried again later.
-    if (!answer) return { song: found, searched: false, miss: '', searches: 0, detail: '', label };
+    if (!answer) return none;
     budget.searches -= 1;
-    if (found) {
-      // The song is known: only its ordinary version is taken from the search.
-      const best = answer.matches.find((match) => match.videos.some((video) => video.videoId === found))?.videos[0];
-      const better = best && songVersion(best.title) === 'standard' ? best : { videoId: found, title: label };
-      return { song: better.videoId, searched: true, miss: '', searches: 1, detail: '', label: better.title };
-    }
-    const song = surestSong(answer.matches);
+    const own = other ? answer.matches.find((match) => match.videos.some((video) => video.videoId === other)) : undefined;
+    const ordinary = own?.videos.find((video) => isOrdinaryTrack(video.title)) ?? ordinaryOf(answer.matches);
+    if (ordinary) return { song: ordinary.videoId, searched: true, miss: '', searches: 1, detail: '', label: ordinary.title };
     // D-133: the two best songs, for the public status (which songs it could not tell apart).
-    const detail = song ? '' : answer.matches.slice(0, 2).map((match) => `${match.songTitle} / ${match.artist} (${match.score}${match.artistFound ? ', singer' : ''})`).join(' | ').slice(0, 300);
-    return { song, searched: true, miss: song ? '' : songMiss(answer.matches, answer.karaoke), searches: 1, detail, label: song ? (answer.matches[0]?.videos[0]?.title ?? '') : '' };
+    const detail = answer.matches.slice(0, 2).map((match) => `${match.songTitle} / ${match.artist} (${match.score}${match.artistFound ? ', singer' : ''})`).join(' | ').slice(0, 300);
+    return { ...none, searched: true, miss: other || surestSong(answer.matches) ? 'no_ordinary' : songMiss(answer.matches, answer.karaoke), searches: 1, detail };
   }
 
   /** D-130: the song searches still left in the last 24 hours. */

@@ -1,4 +1,4 @@
-import { catalogNumber, chartMatches, chartTitleKey, isKaraokeNotice, isShortsPiece, parseSongInfo, songKey, songVersion, versionRank, type ChartSong, type RawVideo } from '@gk/search';
+import { catalogNumber, chartMatches, chartTitleKey, isKaraokeNotice, isShortsPiece, parseSongInfo, songKey, songVersion, type ChartSong, type RawVideo } from '@gk/search';
 import { AppError, SONG_VERSIONS, type PlaybackStatus, type SongVersion } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { PlaybackService } from './playback';
@@ -84,8 +84,8 @@ export interface ReviewCounts {
   songs: number;
   /** Songs of which no ordinary version ("standard") is listed — only other versions. */
   noStandard: number;
-  /** Ordinary versions not verified yet. */
-  standardUnverified: number;
+  /** Videos of other versions (melody removed, chorus, another key): in none of the numbers above but `songs`, as they are not tested by themselves (D-194). */
+  others: number;
 }
 
 export interface ReviewPace {
@@ -161,7 +161,7 @@ const WARNING_MIN_REFUSED = 3;
 const resultKey = (country: string, videoId: string) => `${country}|${videoId}`;
 const time = (value: unknown): number | null => (value instanceof Date ? value.getTime() : typeof value === 'string' && value ? Date.parse(value) || null : null);
 const codes = (value: unknown): string[] => (typeof value === 'string' && value ? value.split(',').filter((code) => /^[A-Z]{2}$/.test(code)) : []);
-const emptyCounts = (): ReviewCounts => ({ total: 0, verified: 0, unverified: 0, refused: 0, newToday: 0, songs: 0, noStandard: 0, standardUnverified: 0 });
+const emptyCounts = (): ReviewCounts => ({ total: 0, verified: 0, unverified: 0, refused: 0, newToday: 0, songs: 0, noStandard: 0, others: 0 });
 /** A channel numbers its songs when at least this share of its videos carries a catalogue number. */
 const NUMBERED_SHARE = 0.5;
 /** Videos a visitor's search brings into the list at most (per channel and run of the server). */
@@ -569,10 +569,10 @@ export class ReviewService {
     }
   }
 
-  /** Unverified videos of a channel in its own country. */
+  /** Unverified ordinary versions of a channel in its own country: what the review waits for. */
   private unverifiedOf(channel: ReviewChannel): number {
     let count = 0;
-    for (const video of this.videos.values()) if (video.channelId === channel.channelId && this.stateOf(video, channel.country) === 'unverified') count += 1;
+    for (const video of this.videos.values()) if (video.channelId === channel.channelId && video.version === 'standard' && this.stateOf(video, channel.country) === 'unverified') count += 1;
     return count;
   }
 
@@ -766,10 +766,11 @@ export class ReviewService {
         else counts.notSongs += 1;
         continue;
       }
-      counts.total += 1;
-      counts[state] += 1;
-      if (!video.initial && now - video.addedAt < DAY) counts.newToday += 1;
-      if (video.version === 'standard' && state === 'unverified') counts.standardUnverified += 1;
+      if (video.version === 'standard') {
+        counts.total += 1;
+        counts[state] += 1;
+        if (!video.initial && now - video.addedAt < DAY) counts.newToday += 1;
+      } else counts.others += 1;
       const songs = songsOf.get(video.channelId)!;
       const key = video.songKey || `video:${video.videoId}`;
       songs.set(key, (songs.get(key) ?? false) || video.version === 'standard');
@@ -790,7 +791,7 @@ export class ReviewService {
     for (const channel of channels) {
       const entry = byCountry.get(channel.country) ?? { ...emptyCounts(), country: channel.country, channels: 0 };
       entry.channels += 1;
-      for (const key of ['total', 'verified', 'unverified', 'refused', 'newToday', 'songs', 'noStandard', 'standardUnverified'] as const) {
+      for (const key of ['total', 'verified', 'unverified', 'refused', 'newToday', 'songs', 'noStandard', 'others'] as const) {
         entry[key] += channel[key];
         totals[key] += channel[key];
       }
@@ -846,7 +847,7 @@ export class ReviewService {
     return this.videos.has(videoId);
   }
 
-  /** The listed videos (every version) of chart songs, by rank; songs without one are left out. */
+  /** The listed ordinary versions of chart songs, by rank; songs without one are left out (D-194). */
   chartVideos(country: string, songs: readonly ChartSong[]): Map<number, Array<{ video: RawVideo; state: ReviewState }>> {
     const found = new Map<number, Array<{ video: RawVideo; state: ReviewState }>>();
     if (songs.length === 0) return found;
@@ -855,7 +856,7 @@ export class ReviewService {
     for (const song of songs) {
       const candidates = (index.get(chartTitleKey(song.title)) ?? []).flatMap((video) => {
         const channel = this.channels.get(video.channelId);
-        const state = channel?.country === where ? this.stateOf(video, where) : null;
+        const state = channel?.country === where && video.version === 'standard' ? this.stateOf(video, where) : null;
         return state ? [{ video, state, artist: parseSongInfo(video.title, channel!.title).artist }] : [];
       });
       const videos = chartMatches(song, candidates, this.deps.spellings);
@@ -879,19 +880,20 @@ export class ReviewService {
     };
   }
 
-  /** Unverified videos of the channels registered for a country — the songs of its chart first, then new uploads. */
+  /**
+   * Unverified videos of the channels registered for a country — the songs of its chart first, then
+   * new uploads. Ordinary backing tracks only (D-194): other versions are for visitors who choose them.
+   */
   async queue(country: string, limit: number, offset = 0): Promise<{ country: string; total: number; videos: ReviewQueueItem[] }> {
     await this.ready();
     const where = country.toUpperCase();
     const now = this.deps.now();
-    const open = [...this.videos.values()].filter((video) => this.channels.get(video.channelId)?.country === where && this.stateOf(video, where) === 'unverified');
+    const open = [...this.videos.values()].filter((video) => video.version === 'standard' && this.channels.get(video.channelId)?.country === where && this.stateOf(video, where) === 'unverified');
     const ranks = new Map<string, number>();
     for (const [rank, videos] of this.chartVideos(where, this.deps.chart?.(where) ?? [])) for (const { video } of videos) if (!ranks.has(video.videoId)) ranks.set(video.videoId, rank);
     const place = (video: ReviewVideo) => ranks.get(video.videoId) ?? Number.MAX_SAFE_INTEGER;
-    // What people sing now comes first (D-177): the chart's songs, each group in this order —
-    // the ordinary backing track first — it is what most people sing — then the other versions;
-    // within each, new uploads first.
-    open.sort((a, b) => Number(ranks.has(b.videoId)) - Number(ranks.has(a.videoId)) || versionRank(a.version) - versionRank(b.version) || place(a) - place(b) || Number(a.initial) - Number(b.initial) || b.addedAt - a.addedAt || a.rank - b.rank);
+    // What people sing now comes first (D-177): the chart's songs by rank, then new uploads.
+    open.sort((a, b) => Number(ranks.has(b.videoId)) - Number(ranks.has(a.videoId)) || place(a) - place(b) || Number(a.initial) - Number(b.initial) || b.addedAt - a.addedAt || a.rank - b.rank);
     return {
       country: where,
       total: open.length,

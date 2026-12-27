@@ -115,7 +115,7 @@ describe('D-141 less to listen to', () => {
 
   const base: DanceFind = { danceVideoId: '', kind: 'dance', title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: '', verdict: '', byProgram: false, reasons: [], note: '', solo: null, look: null, checks: null };
   const one: ScanChecks = { pictures: 36, one: 1, many: 0, none: 0, body: 1, height: 0.6, light: 130, contrast: 60, front: 0.9, diagonal: 0.1, side: 0, covered: 0, sharp: 1000, pixelsW: 1280, pixelsH: 720, cutsPerMin: 0, seconds: 12 };
-  const songOf = (finds: Array<Partial<DanceFind>>): FindSong => ({ songVideoId: 's', title: '', durationSec: 200, mvLooked: true, playable: true, finds: finds.map((find, i) => ({ ...base, danceVideoId: `v${i}`, ...find })) });
+  const songOf = (finds: Array<Partial<DanceFind>>): FindSong => ({ songVideoId: 's', title: '', durationSec: 200, mvLooked: true, playable: true, ordinary: true, finds: finds.map((find, i) => ({ ...base, danceVideoId: `v${i}`, ...find })) });
 
   it('[F-M12-47] pieces, angles, wrong lengths and videos without a person are neither looked at nor timed, unless a person chose them', () => {
     for (const bad of [{ partial: true }, { duplicate: true }, { fit: 'short' as const }, { fit: 'long' as const }, { look: 'no_dancer' as const }]) {
@@ -188,7 +188,7 @@ describe('D-141 less to listen to', () => {
 describe('D-139 what the dance motion review lists', () => {
   const find = (danceVideoId: string, extra: Partial<DanceFind> = {}): DanceFind => ({ danceVideoId, kind: 'dance', title: danceVideoId, channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 1, sections: [], sound: 'sure', verdict: 'use', byProgram: true, reasons: [], note: '', solo: true, look: '', checks: null, ...extra });
   const learned = (danceVideoId: string, extra: Partial<LearnedSummary> = {}): LearnedSummary => ({ danceVideoId, title: '', seconds: 200, coverage: 1, learnedAt: '', quality: { jitter: 2, switchesPerMin: 0, unclear: 0, dropped: 0, cutsPerMin: 0 }, ...extra });
-  const songs: FindSong[] = [{ songVideoId: 'song', title: '', durationSec: 200, mvLooked: true, playable: true, finds: [find('new'), find('group', { solo: false }), find('unsaid', { solo: null }), find('out', { verdict: 'drop' }), find('mv', { kind: 'mv' }), find('bad'), find('toCheck'), find('untimed', { verdict: '' }), find('weak'), find('shown'), find('merged')] }];
+  const songs: FindSong[] = [{ songVideoId: 'song', title: '', durationSec: 200, mvLooked: true, playable: true, ordinary: true, finds: [find('new'), find('group', { solo: false }), find('unsaid', { solo: null }), find('out', { verdict: 'drop' }), find('mv', { kind: 'mv' }), find('bad'), find('toCheck'), find('untimed', { verdict: '' }), find('weak'), find('shown'), find('merged')] }];
   const attempt = { danceVideoId: 'bad', songVideoId: 'song', title: '', status: 'review', reason: 'no_dancer', coverage: 0, triedAt: '' } satisfies LearnAttempt;
   const items = motionItems(
     songs,
@@ -238,7 +238,7 @@ describe('D-139 what the dance motion review lists', () => {
 
   it('[F-M12-61] one song needs one dance of one person and one music video: the look and the timing take turns until both are there (D-165)', () => {
     const base: DanceFind = { danceVideoId: 'v', kind: 'dance', title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: '', verdict: '', byProgram: false, reasons: [], note: '', solo: null, look: null, checks: null };
-    const make = (...finds: Array<Partial<DanceFind>>): FindSong => ({ songVideoId: 's', title: '', durationSec: 200, mvLooked: true, playable: true, finds: finds.map((find, i) => ({ ...base, danceVideoId: `v${i}`, ...find })) });
+    const make = (...finds: Array<Partial<DanceFind>>): FindSong => ({ songVideoId: 's', title: '', durationSec: 200, mvLooked: true, playable: true, ordinary: true, finds: finds.map((find, i) => ({ ...base, danceVideoId: `v${i}`, ...find })) });
     const next = (song: FindSong, skip: string[] = []) => {
       const found = nextForOne(song, new Set(skip));
       return found && `${found.step} ${found.find.danceVideoId}`;
@@ -294,7 +294,7 @@ describe('D-139 what the dance motion review lists', () => {
     const found: DanceFind = { danceVideoId: 'v', kind: 'dance', title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: '', verdict: '', byProgram: false, reasons: [], note: '', solo: null, look: null, checks: null };
     const steps = (work: WorkItem, song: FindSong | null) => workSteps(work, song).map((step) => [step.id, step.done]);
     expect(steps(item(1, { songVideoId: '' }), null).map((step) => step[1])).toEqual([false, false, false, false, false]);
-    expect(steps(item(1, { searched: true }), { songVideoId: 's', title: '', durationSec: 200, mvLooked: true, playable: true, finds: [{ ...found, verdict: 'use', solo: true }, found] })).toEqual([['karaoke', true], ['dance', true], ['mv', false], ['scan', false], ['done', false]]);
+    expect(steps(item(1, { searched: true }), { songVideoId: 's', title: '', durationSec: 200, mvLooked: true, playable: true, ordinary: true, finds: [{ ...found, verdict: 'use', solo: true }, found] })).toEqual([['karaoke', true], ['dance', true], ['mv', false], ['scan', false], ['done', false]]);
     // D-165: a scan that was not good enough is not a step done; a finished song has all of it behind it.
     expect(steps(item(1, { scanned: true }), null)[3]).toEqual(['scan', true]);
     expect(steps(item(1, { scanned: true, status: 'held', reason: 'no_moves' }), null)[3]).toEqual(['scan', false]);

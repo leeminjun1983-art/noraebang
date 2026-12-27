@@ -30,7 +30,7 @@ const REST_MS = 10 * 60_000;
 
 /**
  * D-191 — the play test of karaoke videos (노래방영상검수) as part of the one run of the dance songs:
- * on the same screen, in the pauses of the scans. Results are stored for the country this device is
+ * on the same screen, once no dance song is left to be worked on (D-194). Results are stored for the country this device is
  * in; when no channel is registered for it, nothing is played (a result would be about another place).
  */
 export class KaraokeTurns {
@@ -54,7 +54,7 @@ export class KaraokeTurns {
   }
 
   /** Plays what waits for its test, until `ms` have passed. False: nothing is left for now. */
-  async play(ms: number, /** Only the songs of the popularity chart. */ chartOnly = false): Promise<boolean> {
+  async play(ms: number): Promise<boolean> {
     const { deps } = this;
     const until = this.now() + ms;
     if (!deps.country || this.now() < this.restUntil) return false;
@@ -70,9 +70,8 @@ export class KaraokeTurns {
         const offset = this.passed.size;
         // Those passed over stay in the list: enough is asked for to get past them.
         const { videos } = await deps.call<{ videos: KaraokeVideo[] }>(`/review/queue?country=${deps.country}&limit=${Math.min(200, PAGE + offset)}&offset=0`);
-        const open = videos.filter((video) => !this.passed.has(video.videoId) && (!chartOnly || video.chartRank));
+        const open = videos.filter((video) => !this.passed.has(video.videoId));
         if (open.length === 0) {
-          if (chartOnly) return false;
           // The next older part of the channels, as in 노래방영상검수.
           const chunk = await deps.call<{ state: string }>('/review/next-chunk', { method: 'POST', body: { country: deps.country, skipped: this.passed.size } });
           if (chunk.state === 'added') continue;

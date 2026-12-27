@@ -14,7 +14,7 @@ import { hashFocus, hashTo } from '@/lib/focus';
 import { hearSections, hearTiming, SECTION_RATE, SongSound } from '@/lib/learn/align';
 import { drawPose } from '@/lib/learn/draw';
 import { PASSED_NOTE, judge } from '@/lib/learn/judge';
-import { guessToScan, guessedVideo, inOrder, isAlone, isOpen, isUnfit, isUnsent, minutes, nextForOne, nextOpen, nextToLook, nextToTime, nextVideo, type DanceFind, type FindIntake, type FindSong } from '@/lib/learn/finds';
+import { canGoOn, guessToScan, guessedVideo, inOrder, isAlone, isOpen, isUnfit, isUnsent, minutes, nextForOne, nextOpen, nextToLook, nextToTime, nextVideo, type DanceFind, type FindIntake, type FindSong } from '@/lib/learn/finds';
 import { motionDone, motionItems, motionNext, startGuessed, type MotionItem } from '@/lib/learn/motion';
 import { stoppedAt } from '@/lib/learn/resume';
 import { scanItem } from '@/lib/learn/scan';
@@ -115,8 +115,6 @@ const hasWork = (song: FindSong): boolean => nextToLook(song) !== null || nextTo
 const LOOK_AGAIN_SEC = 60;
 /** D-193: the live board between two songs: as long as a set is packed and carried away. */
 const PARADE_MS = 9_000;
-/** D-191: the karaoke videos of the chart are played this long at most between two dance songs. */
-const CHART_TURN_MS = 3 * 60_000;
 /** ... and a song that found no searches left is asked for again after this long. */
 const SEARCHES_AGAIN_MS = 30 * 60_000;
 /** Dances of one person by the look, that nobody sent on or took back yet (D-140). */
@@ -272,6 +270,8 @@ export function DanceMatchSection() {
   useRunningSignal(running ? machine : null, running?.name ?? ((running?.kind !== 'find' && song?.title) || ''), () => stop());
   useStayAwake(running !== null);
   const locked = busy || running !== null;
+  /** Karaoke videos are tested now: no dance song is open meanwhile. */
+  const testing = running?.kind === 'play';
   /** D-152: the scanned video whose timing 댄스모션검수 waits for: the way back stays on screen. */
   const awaited = focus[3] ? (all.find((item) => item.songVideoId === focus[1])?.finds.find((item) => item.danceVideoId === focus[3]) ?? null) : null;
   /** D-160: the open video does not play here, and the one to go on with. */
@@ -362,7 +362,7 @@ export function DanceMatchSection() {
       setMessage(
         answer.swapped
           ? { tone: 'success', text: tx('재생되는 노래방 영상으로 바꿨습니다. 안무 영상은 그대로 옮겼습니다.', 'Changed to a karaoke video that plays; the dances were kept.') }
-          : { tone: 'warning', text: tx('이 노래의 재생되는 노래방 영상을 찾지 못했습니다. 링크를 붙여 넣거나 노래를 숨겨 주세요.', 'No karaoke video of this song that plays was found. Paste a link or hide the song.') },
+          : { tone: 'warning', text: tx('이 노래의 재생되는 일반 반주 영상을 찾지 못했습니다. 링크를 붙여 넣거나 노래를 숨겨 주세요.', 'No karaoke video of this song that plays was found. Paste a link or hide the song.') },
       );
     });
   const nothingNew = tx('새로 찾은 안무 영상이 없습니다. 유튜브에서 찾아 링크를 붙여 넣어 주세요', 'Nothing new was found. Find one on YouTube and paste its link');
@@ -770,7 +770,7 @@ export function DanceMatchSection() {
       const gone = new Set<string>();
       /** Songs that waited for searches, until when they are left alone. */
       const later = new Map<number, number>();
-      /** D-191: the play test of the karaoke videos, in the pauses of the dance songs. */
+      /** D-191, D-194: the play test of the karaoke videos, only while there is no dance song to work on. */
       const karaoke = new KaraokeTurns({
         isOn: () => on.current,
         call: steady,
@@ -781,7 +781,7 @@ export function DanceMatchSection() {
           setJob(null);
           setChoice(null);
           setView('check');
-          setRunning({ kind: 'play', name: video.title, text: `${soFar()}${tx('노래방 영상이 재생되는지 보는 중', 'Checking that karaoke videos play')}${video.chartRank ? tx(` · 차트 ${video.chartRank}위`, ` · no. ${video.chartRank}`) : ''} · ${video.title}` });
+          setRunning({ kind: 'play', name: video.title, text: `${tx('댄스 스캔 아님 · 노래방 영상 재생 검사', 'Not a dance scan · play test of karaoke videos')}${video.chartRank ? tx(` · 차트 ${video.chartRank}위`, ` · no. ${video.chartRank}`) : ''} · ${video.title}` });
         },
       });
       const karaokeText = () => (karaoke.checked > 0 ? tx(`노래방 영상 ${karaoke.checked}개 검사(재생 안 됨 ${karaoke.refused}개)`, `${karaoke.checked} karaoke videos tested (${karaoke.refused} do not play)`) : '');
@@ -964,11 +964,9 @@ export function DanceMatchSection() {
         retried = false;
         setJob(null);
         through = true;
-        // D-191: the chart's karaoke videos in between: few, and first in the queue.
         const last = runLog.read().ends.at(-1);
         if (last?.end === 'done' && on.current) await showBoard(last.name);
         await musicVideos();
-        await karaoke.play(CHART_TURN_MS, true);
         if (!on.current) return halted();
         id = nextWaiting(board, taken)?.id ?? (await nextListed()) ?? (await nextFound());
         if (id === undefined) return on.current ? close() : halted();
@@ -1215,7 +1213,7 @@ export function DanceMatchSection() {
       ) : null}
       {scans && view === 'work' && !running ? (
         <p className="text-sm text-muted" data-testid="match-all-in-one">
-          {tx('한 번 누르면 이 창에서 차례로 다 합니다: 안무 고르기, 시간 맞추기, 스캔, 완료. 사이사이에 노래방 영상 재생 검사도 합니다.', 'One press does it all in this window, in turn: choosing, timing, scanning and finishing, with the play test of karaoke videos in between.')}
+          {tx('한 번 누르면 이 창에서 차례로 다 합니다: 안무 고르기, 시간 맞추기, 스캔, 완료. 할 댄스곡이 모두 끝나면 노래방에서 부를 노래의 영상이 재생되는지도 검사합니다.', 'One press does it all in this window, in turn: choosing, timing, scanning and finishing. Once no dance song is left, it tests that the karaoke videos people sing to play.')}
         </p>
       ) : null}
       {!scans && view === 'work' ? (
@@ -1300,8 +1298,14 @@ export function DanceMatchSection() {
         />
       ) : null}
 
-      <div className={cn('grid items-start gap-3', !scan && 'lg:grid-cols-[12rem_minmax(0,1fr)]', view !== 'check' && 'hidden')}>
-        <section className={cn(box, 'flex flex-col gap-2', scan && 'hidden')} aria-label={tx('노래', 'Songs')}>
+      {/* D-194: a ballad on this screen looks like a dance scan gone wrong: said plainly what it is. */}
+      {testing ? (
+        <Notice tone="info" title={tx('지금은 댄스 스캔이 아닙니다', 'This is not a dance scan')} testId="match-play-test">
+          {tx('할 댄스곡이 없어서, 노래방에서 부를 노래의 영상이 재생되는지 확인하고 있습니다. 발라드도 나옵니다. 새 댄스곡이 준비되면 그 곡부터 합니다.', 'No dance song is left to work on, so the videos people sing to are being tested: ballads too. A new dance song goes first as soon as it is ready.')}
+        </Notice>
+      ) : null}
+      <div className={cn('grid items-start gap-3', !scan && !testing && 'lg:grid-cols-[12rem_minmax(0,1fr)]', view !== 'check' && 'hidden')}>
+        <section className={cn(box, 'flex flex-col gap-2', (scan || testing) && 'hidden')} aria-label={tx('노래', 'Songs')}>
           <form
             className="flex flex-col gap-2"
             onSubmit={(event) => {
@@ -1362,13 +1366,13 @@ export function DanceMatchSection() {
 
         <section className="flex min-w-0 flex-col gap-3" aria-label={tx('안무 영상 확인', 'Check dance videos')} data-testid="match-main">
           {songs === null ? <p className="text-muted">{tx('불러오는 중…', 'Loading…')}</p> : null}
-          {songs && !song && !loadError && running?.kind !== 'play' ? (
+          {songs && !song && !loadError && !testing ? (
             <p className={cn(box, 'py-10 text-center text-muted')} data-testid="match-empty">
               {tx('아직 노래가 없습니다. "한 곡씩 작업"에서 링크나 곡명을 넣고 "작업 시작"을 누르세요.', 'No songs yet. Under "One song at a time" put in links or names and press "Start".')}
             </p>
           ) : null}
           {/* The steps of the song take this room while it is worked on: the whole player has to stay on screen. */}
-          {song && !job && running?.kind !== 'play' ? (
+          {song && !job && !testing ? (
             <div className="flex flex-wrap gap-2" role="group" aria-label={tx('영상 종류', 'Kind of video')}>
               {([
                 ['dance', tx('안무 영상', 'Dance videos')],
@@ -1385,12 +1389,12 @@ export function DanceMatchSection() {
               ) : null}
             </div>
           ) : null}
-          {song && !song.playable ? (
+          {song && !canGoOn(song) && !testing ? (
             <div className="flex flex-col gap-2 rounded-skin-md border border-warning p-3" data-testid="match-silent">
-              <p className="text-sm font-bold">{tx('이 노래방 영상은 우리 앱에서 재생되지 않습니다(영상 주인이 막음). 재생되는 노래방 영상으로 바꿔 주세요.', 'This karaoke video does not play in our app (its owner does not allow it). Change it to one that plays.')}</p>
+              <p className="text-sm font-bold">{song.playable ? tx('이 노래방 영상은 일반 반주가 아닙니다(멜로디 제거, 코러스, 키 변경). 일반 반주로 바뀔 때까지 이 곡은 작업하지 않습니다.', 'This karaoke video is not the ordinary backing track (no melody, chorus or another key). The song is not worked on until it has the ordinary one.') : tx('이 노래방 영상은 우리 앱에서 재생되지 않습니다(영상 주인이 막음). 재생되는 노래방 영상으로 바꿔 주세요.', 'This karaoke video does not play in our app (its owner does not allow it). Change it to one that plays.')}</p>
               <div className="flex flex-wrap gap-2">
                 <Button variant="primary" disabled={locked} onClick={() => void swap(song.songVideoId)} data-testid="match-swap">
-                  {tx('재생되는 영상 찾아 바꾸기', 'Find one that plays')}
+                  {tx('재생되는 일반 반주 찾아 바꾸기', 'Find an ordinary one that plays')}
                 </Button>
                 <input value={otherLink} onChange={(event) => setOtherLink(event.target.value)} placeholder={tx('또는 다른 노래방 영상 링크', 'or another karaoke video link')} aria-label={tx('다른 노래방 영상 링크', 'Another karaoke video link')} className={input} data-testid="match-swap-link" />
                 <Button variant="secondary" disabled={locked || !otherLink.trim()} onClick={() => void swap(song.songVideoId, otherLink)} data-testid="match-swap-link-save">
@@ -1399,7 +1403,7 @@ export function DanceMatchSection() {
               </div>
             </div>
           ) : null}
-          {song && !job && running?.kind !== 'play' ? (
+          {song && !job && !testing ? (
             <ul className="flex items-stretch gap-2 overflow-x-auto pb-1" aria-label={tx('이 노래의 영상', 'Videos of this song')} data-testid="match-videos">
               {finds.map(card)}
               {finds.length === 0 ? (
@@ -1551,7 +1555,7 @@ export function DanceMatchSection() {
             </div>
           ) : null}
 
-          {song && !job && running?.kind !== 'play' ? (
+          {song && !job && !testing ? (
             <div className={cn(box, 'flex flex-col gap-2')}>
               <div className="flex flex-wrap items-center gap-2">
                 <input value={links} onChange={(event) => setLinks(event.target.value)} placeholder={kind === 'mv' ? tx('이 노래의 뮤직비디오 링크 붙여넣기', 'Paste a music video link of this song') : tx('이 노래의 안무 영상 링크 붙여넣기 (여러 개 가능)', 'Paste dance video links of this song (several is fine)')} aria-label={tx('영상 링크', 'Video links')} className={input} data-testid="match-links" />

@@ -68,15 +68,6 @@ describe('the play test of karaoke videos within the run of the dance songs (D-1
     expect(state.seen).toEqual(['a', 'b', 'c', 'd']);
   });
 
-  it('between two dance songs plays those of the chart only', async () => {
-    const { turns, state } = setUp({ queue: [video('a', 3), video('b')] });
-    expect(await turns.play(600_000, true)).toBe(false);
-    expect(state.seen).toEqual(['a']);
-    // That there is no other of the chart does not hold back the rest.
-    expect(await turns.play(1000)).toBe(true);
-    expect(state.seen).toEqual(['a', 'b']);
-  });
-
   it('plays nothing where no channel is registered, at the day’s maximum, or when the server cannot be read', async () => {
     for (const options of [{ registered: ['JP'] }, { country: '' }, { remaining: 0 }, { fails: true }]) {
       const { turns, state } = setUp({ queue: [video('a')], ...options });

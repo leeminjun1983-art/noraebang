@@ -7,7 +7,7 @@ import { judge, judgeSoFar } from '../../apps/admin/src/lib/learn/judge';
 const good: ScanChecks = { pictures: 36, one: 1, many: 0, none: 0, body: 1, height: 0.6, light: 130, contrast: 60, front: 0.9, diagonal: 0.1, side: 0, back: 0, covered: 0, sharp: 5, pixelsW: 1280, pixelsH: 720, cutsPerMin: 0, seconds: 12 };
 const behind: ScanChecks = { ...good, front: 0.1, diagonal: 0.1, back: 0.8 };
 const find = (danceVideoId: string, extra: Partial<DanceFind> = {}): DanceFind => ({ danceVideoId, kind: 'dance', title: danceVideoId, channelTitle: '', durationSec: 180, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: '', verdict: '', byProgram: false, reasons: [], note: '', solo: null, look: null, checks: null, ...extra });
-const song = (finds: DanceFind[]): FindSong => ({ songVideoId: 'song', title: 'song', durationSec: 180, mvLooked: true, playable: true, finds });
+const song = (finds: DanceFind[]): FindSong => ({ songVideoId: 'song', title: 'song', durationSec: 180, mvLooked: true, playable: true, ordinary: true, finds });
 
 describe('the verdict told beside the video that is chosen (D-190) [F-M12-79]', () => {
   it('says whether a video passes and why', () => {

@@ -166,7 +166,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   review = new ReviewService({ db, now, search, playback, config: () => settings.get('review.config'), chart: (country) => karaokeChart?.songs(country) ?? [], spellings });
   const outbound = options.fetch ?? fetch;
   const chartSources = options.chartSources ?? (env.NODE_ENV === 'test' ? {} : { KR: { id: 'TJ', fetch: (at: number) => fetchTjChart(at, outbound) } });
-  karaokeChart = new KaraokeChartService({ db, now, search, review, errorLog, sources: chartSources, spellings });
+  karaokeChart = new KaraokeChartService({ db, now, search, review, errorLog, sources: chartSources, spellings, linked: () => danceFinds.otherVersions() });
 
   const learned = new LearnedLibrary(db, (video) => review?.isNotice(video) ?? false);
   const danceVideo = new DanceVideoService(db, search);

@@ -1,5 +1,5 @@
 import { PUBLISH_SCORE, learnedOutdated, scoreOf } from '@gk/dance-coach';
-import { mirroredTitle } from '@gk/search';
+import { isOrdinaryTrack, mirroredTitle } from '@gk/search';
 import { isUnfit, type DanceFind, type FindSong } from './finds';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from './types';
 
@@ -53,7 +53,7 @@ export function motionItems(songs: readonly FindSong[], learned: readonly Learne
   const listed = new Set(items.map((item) => item.key));
   const known = new Set(items.map((item) => item.find.danceVideoId));
   const add = (danceVideoId: string, songVideoId: string, title: string, link?: SongLinkView) => {
-    const song = songs.find((entry) => entry.songVideoId === songVideoId) ?? { songVideoId, title: link?.title ?? '', durationSec: null, mvLooked: true, playable: true, finds: [] };
+    const song = songs.find((entry) => entry.songVideoId === songVideoId) ?? { songVideoId, title: link?.title ?? '', durationSec: null, mvLooked: true, playable: true, ordinary: isOrdinaryTrack(link?.title ?? ''), finds: [] };
     const item = make(song, song.finds.find((find) => find.danceVideoId === danceVideoId) ?? scannedOnly(danceVideoId, title, link?.offsetSec ?? 0), false);
     // Turned down in 안무영상검수: nothing is to be done with it, unless visitors have it.
     if (listed.has(item.key) || (item.find.verdict === 'drop' && item.state !== 'shown')) return;
