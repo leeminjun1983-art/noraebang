@@ -2,6 +2,7 @@
 
 import { Badge, Button, Icon, Spinner, cn } from '@gk/ui';
 import { Factory, MachineCount } from '@/components/Factory';
+import { Stores } from '@/components/Stores';
 import { SectionHeader } from '@/components/Loadable';
 import { DOTS } from '@/components/SiteMap';
 import { useSiteMap } from '@/components/map-context';
@@ -111,6 +112,7 @@ export function SiteMapSection() {
               <Factory sources={sources} />
             </div>
           ) : null}
+          {sources ? <Stores sources={sources} /> : null}
           {lanes.map((lane) => (
             <section key={lane.id} aria-label={tx(...lane.title)} className="rounded-skin-md border border-line p-3" data-testid={`map-lane-${lane.id}`}>
               <h2 className="mb-3 font-display text-lg font-bold">{tx(...lane.title)}</h2>

@@ -1577,6 +1577,11 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     expect((await admin({ method: 'PUT', url: '/api/admin/running', payload: { id: 'w', step: 'sleep' } })).statusCode).toBe(400);
     await admin({ method: 'PUT', url: '/api/admin/running', payload: { id: 'w', step: 'scan', name: 'One' } });
     expect([(await read()).running, (await admin({ method: 'GET', url: '/api/admin/running' })).json()]).toEqual([[{ step: 'scan', name: 'One' }], { running: [{ step: 'scan', name: 'One' }] }]);
+    // D-193: the power switch of the live board: the window is told when it speaks next, once.
+    expect((await s.app.inject({ method: 'POST', url: '/api/admin/running/stop' })).statusCode).toBe(401);
+    expect((await admin({ method: 'POST', url: '/api/admin/running/stop', payload: {} })).json()).toEqual({ windows: 1 });
+    const say = async () => (await admin({ method: 'PUT', url: '/api/admin/running', payload: { id: 'w', step: 'mv', name: 'One' } })).json();
+    expect([await say(), await say()]).toEqual([{ ok: true, stop: true }, { ok: true, stop: false }]);
     await admin({ method: 'PUT', url: '/api/admin/running', payload: { id: 'w', step: null } });
     expect((await read()).running).toEqual([]);
     s.ctx.danceFinds.list = () => Promise.reject(new Error('no'));
@@ -1682,6 +1687,24 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       await s.db.query("UPDATE dance_repairs SET again_at = now() - interval '1 second'");
       expect(await s.ctx.danceRepair.states()).toEqual({ tjkaraoke02: 'queued' });
       expect(await s.ctx.danceRepair.step()).toMatchObject({ songVideoId: 'tjkaraoke02', step: 'swap' });
+    });
+
+    it('[F-M12-84] the music video of a song visitors dance to is looked for first; one that has none is not asked for again (D-193)', async () => {
+      const s = await start();
+      await listed(s, 'tjkaraoke01', STARLIT);
+      expect(await s.ctx.danceRepair.step()).toEqual({ songVideoId: 'fxdancekar1', step: 'swap', helped: true });
+      await s.db.query("INSERT INTO learned_choreography (dance_video_id, title, data, frames, coverage) VALUES ('fxdancecov1', '', '{}', 0, 0)");
+      expect(await s.ctx.danceRepair.step()).toEqual({ songVideoId: 'fxdancekar1', step: 'find', helped: true });
+      expect(await s.ctx.danceRepair.pending()).toBe(false);
+      await s.db.query("INSERT INTO learned_song_links (dance_video_id, song_video_id, offset_sec, timing_confirmed) VALUES ('fxdancecov1', 'fxdancekar1', 2, true)");
+      await s.db.query('UPDATE dance_find_songs SET mv_looked_at = NULL');
+      await s.db.query("DELETE FROM dance_finds WHERE kind = 'mv'");
+      expect(await s.ctx.danceRepair.pending()).toBe(true);
+      expect(await s.ctx.danceRepair.step()).toEqual({ songVideoId: 'fxdancekar1', step: 'find_mv', helped: true });
+      expect((await s.ctx.danceFinds.list())[0]!.finds.filter((find) => find.kind === 'mv').map((find) => find.danceVideoId)).toEqual(['fxdancemv01']);
+      expect(await s.ctx.danceRepair.step()).toBeNull();
+      // Not one of the states of the dances: the board tells it from the song itself.
+      expect(await s.ctx.danceRepair.states()).toEqual({});
     });
 
     it('[F-M12-73] the operator gives a link for a song nothing helped, or says that nobody dances to it (D-183)', async () => {

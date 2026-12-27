@@ -10,7 +10,7 @@ import { karaokeNames } from './song-names';
 
 /** What a song of the list lacks that the server can look for without the operator's laptop. */
 export type RepairNeed = 'karaoke' | 'dance' | 'solo';
-export type RepairStep = 'swap' | 'swap_words' | 'find' | 'find_words';
+export type RepairStep = 'swap' | 'swap_words' | 'find' | 'find_words' | 'find_mv';
 /** queued: the server will do it; no_searches: once there are searches again; given_up: every way was tried, the operator is needed. */
 export type RepairState = 'queued' | 'no_searches' | 'given_up';
 /** D-183 — a song every way of the server was tried for: the operator finds the video, or says that nobody dances to it. */
@@ -29,11 +29,11 @@ export const REPAIR_WAYS: Record<RepairNeed, readonly RepairStep[]> = { karaoke:
 
 const DAY_MS = 24 * 3_600_000;
 /** What did not help is tried again only after this long: new videos may be there by then. */
-const AGAIN_MS: Record<RepairStep, number> = { swap: 7 * DAY_MS, swap_words: 7 * DAY_MS, find: 30 * DAY_MS, find_words: 30 * DAY_MS };
+const AGAIN_MS: Record<RepairStep, number> = { swap: 7 * DAY_MS, swap_words: 7 * DAY_MS, find: 30 * DAY_MS, find_words: 30 * DAY_MS, find_mv: 30 * DAY_MS };
 /** After an error (not an empty answer): the same step again. */
 const AFTER_ERROR_MS = 6 * 3_600_000;
 /** Searches a step makes at most. */
-const SEARCHES: Record<RepairStep, number> = { swap: 1, swap_words: 1, find: 3, find_words: 1 };
+const SEARCHES: Record<RepairStep, number> = { swap: 1, swap_words: 1, find: 3, find_words: 1, find_mv: 1 };
 /** Titles and lengths read beside the searches, 1 unit each. */
 const LOOKUPS = 5;
 const costOf = (step: RepairStep, searchCost: number) => SEARCHES[step] * searchCost + LOOKUPS;
@@ -112,7 +112,8 @@ export class DanceRepairService {
     const { db, search } = this.deps;
     const now = this.deps.now();
     const plan = await this.plan();
-    for (const { song, step } of plan) {
+    // D-193: a finished dance only lacks its music video: one search makes the set whole, so it goes first.
+    for (const { song, step } of [...(await this.videoPlan()), ...plan]) {
       if (!step) continue;
       const id = song.songVideoId;
       const spare = await search.spare(costOf(step, search.searchCost), this.share());
@@ -209,7 +210,7 @@ export class DanceRepairService {
 
   /** Something is left that the server can do, now or once there are searches again: it must not fall asleep (D-175). */
   async pending(): Promise<boolean> {
-    return (await this.deps.enabled()) && (await this.plan()).some((entry) => entry.step !== null);
+    return (await this.deps.enabled()) && ((await this.videoPlan()).length > 0 || (await this.plan()).some((entry) => entry.step !== null));
   }
 
   /**
@@ -247,6 +248,14 @@ export class DanceRepairService {
     return plan;
   }
 
+  /** D-193: songs visitors dance to whose music video was not looked for yet. */
+  private async videoPlan(): Promise<Array<{ song: FindSong; step: RepairStep }>> {
+    const { db, finds } = this.deps;
+    const shown = new Set((await db.query<{ id: string }>('SELECT DISTINCT song_video_id AS id FROM learned_song_links WHERE timing_confirmed')).map((row) => row.id));
+    const tried = new Set((await db.query<{ id: string }>("SELECT song_video_id AS id FROM dance_repairs WHERE step = 'find_mv' AND again_at > $1", [new Date(this.deps.now()).toISOString()])).map((row) => row.id));
+    return (await finds.list()).filter((song) => song.playable && !song.mvLooked && shown.has(song.songVideoId) && !tried.has(song.songVideoId)).map((song) => ({ song, step: 'find_mv' }));
+  }
+
   /** The new karaoke video's id, whether it helped, or `busy` when there was no search left. */
   private async apply(song: FindSong, step: RepairStep, spare: boolean): Promise<string | boolean | 'busy'> {
     const { finds, inbox } = this.deps;
@@ -256,6 +265,10 @@ export class DanceRepairService {
       const row = (await this.deps.db.query<{ title: string; channel_title: string }>('SELECT title, channel_title FROM dance_find_songs WHERE song_video_id = $1', [id]))[0];
       const other = await inbox.playableSongOther(row?.title || song.title, row?.channel_title ?? '');
       return other === 'busy' ? other : other ? ((await finds.swap(id, other)) ?? false) : false;
+    }
+    if (step === 'find_mv') {
+      const { busy, added, known } = await finds.findMusicVideo(id);
+      return busy ? 'busy' : added + known > 0;
     }
     const { busy } = step === 'find' ? await finds.find(id) : await finds.findOther(id);
     const now = (await finds.list()).find((entry) => entry.songVideoId === id);

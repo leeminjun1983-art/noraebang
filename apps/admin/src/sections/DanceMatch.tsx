@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FIND_REASONS, PUBLISH_SCORE, findAdvice, learnedOutdated, type FindAdvice, type FindLook, type FindReason } from '@gk/dance-coach';
 import { isAppError, parseYouTubeVideoId } from '@gk/shared-types';
-import { Badge, Button, Notice, cn } from '@gk/ui';
+import { Badge, Button, Dialog, Notice, cn } from '@gk/ui';
 import { isVideoRefused } from '@gk/youtube-player';
 import { ConfirmButton } from '@/components/fields';
+import { Factory } from '@/components/Factory';
 import { useSiteMap } from '@/components/map-context';
 import { adminApi, patientApi } from '@/lib/api';
 import { deviceCountry } from '@/lib/device-country';
@@ -13,17 +14,17 @@ import { hashFocus, hashTo } from '@/lib/focus';
 import { hearSections, hearTiming, SECTION_RATE, SongSound } from '@/lib/learn/align';
 import { drawPose } from '@/lib/learn/draw';
 import { PASSED_NOTE, judge } from '@/lib/learn/judge';
-import { guessToScan, inOrder, isAlone, isOpen, isUnfit, isUnsent, minutes, nextForOne, nextOpen, nextToLook, nextToTime, type DanceFind, type FindIntake, type FindSong } from '@/lib/learn/finds';
+import { guessToScan, guessedVideo, inOrder, isAlone, isOpen, isUnfit, isUnsent, minutes, nextForOne, nextOpen, nextToLook, nextToTime, nextVideo, type DanceFind, type FindIntake, type FindSong } from '@/lib/learn/finds';
 import { motionDone, motionItems, motionNext, startGuessed, type MotionItem } from '@/lib/learn/motion';
 import { stoppedAt } from '@/lib/learn/resume';
 import { scanItem } from '@/lib/learn/scan';
 import { KaraokeTurns } from '@/lib/learn/karaoke';
 import { finishByItself, waitText } from '@/lib/learn/finish';
-import { runLog, takeSharing } from '@/lib/learn/run-log';
+import { SHARING_EVENT, runLog, takeSharing } from '@/lib/learn/run-log';
 import { handOver, nextWaiting, workLists, type StepId, type WorkBoard, type WorkItem, type WorkStep } from '@/lib/learn/work';
 import { canShareTab, notShared } from '@/lib/learn-capture';
 import { LearnSession } from '@/lib/learn/session';
-import { leftToDo, poorScan, songsLeft } from '@/lib/learn/through';
+import { leftToDo, poorScan, songsLeft, videosLeft } from '@/lib/learn/through';
 import type { DoneSongs } from '@/lib/learn/songs';
 import type { AttemptReason, LearnAttempt, LearnedSummary, LearnProgress, SongLinkView, SongMatch } from '@/lib/learn/types';
 import { useRunningSignal } from '@/lib/running';
@@ -112,6 +113,8 @@ const hasWork = (song: FindSong): boolean => nextToLook(song) !== null || nextTo
 
 /** D-187: while the server looks for videos, the work list is read again this often. */
 const LOOK_AGAIN_SEC = 60;
+/** D-193: the live board between two songs: as long as a set is packed and carried away. */
+const PARADE_MS = 9_000;
 /** D-191: the karaoke videos of the chart are played this long at most between two dance songs. */
 const CHART_TURN_MS = 3 * 60_000;
 /** ... and a song that found no searches left is asked for again after this long. */
@@ -155,19 +158,22 @@ export function DanceMatchSection() {
   const [matches, setMatches] = useState<SongMatch[] | null>(null);
   const [links, setLinks] = useState('');
   const [dropping, setDropping] = useState(false);
+  /** D-192: a finished dance would leave the visitors' songs: asked first. */
+  const [leaving, setLeaving] = useState<{ title: string; go: () => void } | null>(null);
   const [note, setNote] = useState('');
   const [otherLink, setOtherLink] = useState('');
   /** What the program does on its own now ('' when nothing), in words. */
   const [running, setRunning] = useState<{ kind: 'find' | 'sound' | 'look' | 'scan' | 'play'; name?: string; text: string; waits?: boolean } | null>(null);
-  /** D-166: which machine of the live board this window works at while `running`. */
   /** D-170: the server cannot be reached just now; what runs waits for it. */
   const [away, setAway] = useState(false);
-  const [machine, setMachine] = useState<'dance' | 'timing' | 'scan' | 'review'>('dance');
+  /** D-166: which machine of the live board this window works at while `running`. */
+  const [machine, setMachine] = useState<'dance' | 'timing' | 'scan' | 'review' | 'mv' | 'pack'>('dance');
   /** D-165: the song of the work list worked on and the step it is at; and the scan that runs. */
   const [job, setJob] = useState<{ id: number; step: StepId } | null>(null);
   const [scan, setScan] = useState<{ progress: LearnProgress | null; seconds: number | null } | null>(null);
   /** D-190: the video chosen from now, and those of the song seen before it in this run. */
   const [choice, showChoice] = useState<Choice | null>(null);
+  const [parade, setParade] = useState(false);
   const [viewed, setViewed] = useState<readonly string[]>([]);
   const choosing = useRef<Choice | null>(null);
   const setChoice = (next: Choice | null) => {
@@ -201,6 +207,8 @@ export function DanceMatchSection() {
     adminApi<StuckSongs>('/dance/stuck').then(setStuck, () => undefined);
   }, [work]);
 
+  /** The work of this screen, with a tab that was shared elsewhere (D-188, D-193). */
+  const goOnWith = useRef<(stream: MediaStream, board: WorkBoard) => Promise<void>>(() => Promise.resolve());
   const load = () => {
     const read = adminApi<{ songs: FindSong[] }>('/dance/finds')
       .then((answer) => {
@@ -223,11 +231,16 @@ export function DanceMatchSection() {
     // D-188: started in 댄스모션검수 with its shared tab: the work goes on here by itself.
     const stream = takeSharing();
     if (stream)
-      void loaded.then(async (board) => {
-        if (await tool().adopt(stream)) await workOn(() => Promise.resolve(nextWaiting(board, new Set())?.id), true);
-      }, () => stream.getTracks().forEach((track) => track.stop()));
+      void loaded.then((board) => goOnWith.current(stream, board), () => stream.getTracks().forEach((track) => track.stop()));
     else void loaded.catch(() => undefined);
+    // D-193: switched on from the live board while this screen is open.
+    const shared = () => {
+      const own = on.current ? null : takeSharing();
+      if (own) void load().then((board) => goOnWith.current(own, board), () => own.getTracks().forEach((track) => track.stop()));
+    };
+    window.addEventListener(SHARING_EVENT, shared);
     return () => {
+      window.removeEventListener(SHARING_EVENT, shared);
       on.current = false;
       session.current?.dispose();
       session.current = null;
@@ -256,7 +269,7 @@ export function DanceMatchSection() {
   const waiting = all.filter(hasWork).sort((a, b) => Number(b === song) - Number(a === song));
   const shown = everything.filter((task) => task.find.verdict === 'use');
   const suggested = unsentOf(all);
-  useRunningSignal(running ? machine : null, running?.name ?? ((running?.kind !== 'find' && song?.title) || ''));
+  useRunningSignal(running ? machine : null, running?.name ?? ((running?.kind !== 'find' && song?.title) || ''), () => stop());
   useStayAwake(running !== null);
   const locked = busy || running !== null;
   /** D-152: the scanned video whose timing 댄스모션검수 waits for: the way back stays on screen. */
@@ -445,7 +458,7 @@ export function DanceMatchSection() {
   const noSound: [string, string] = ['공유한 탭에 소리가 없습니다. 이 화면을 새로고침한 뒤 다시 누르고, 공유 창에서 "탭 오디오도 공유"를 켜 주세요.', 'The shared tab has no sound. Reload this page, press again and tick "Also share tab audio".'];
   /** The start of one video found from its sound; a sure one is shown to visitors at once (D-139). */
   const timeOne = async ({ song: target, find: video }: Task, sound: SongSound): Promise<'sure' | 'unsure' | 'kept' | 'unplayable' | 'song_unplayable' | 'no_sound' | 'stopped'> => {
-    setMachine('timing');
+    setMachine(video.kind === 'mv' ? 'mv' : 'timing');
     const heard = await hearTiming(tool(), { danceVideoId: video.danceVideoId, songVideoId: target.songVideoId, danceSeconds: video.durationSec ?? target.durationSec ?? 180, songSeconds: target.durationSec }, (stage) => {
       const now = choosing.current;
       if (now) setChoice({ ...now, hears: stage === 'rough' ? 'song' : 'dance' });
@@ -477,7 +490,7 @@ export function DanceMatchSection() {
    */
   const partsOne = async (task: Task, sound: SongSound): Promise<boolean | 'no_sound' | 'unplayable' | 'stopped'> => {
     const { song: target, find: video } = task;
-    setMachine('timing');
+    setMachine('mv');
     setRunning({ kind: 'sound', text: `${tx(`뮤직비디오를 끝까지 듣고 구간마다 맞추는 중 (약 ${sectionMinutes(task)}분)`, `Hearing the whole music video to match it part by part (about ${sectionMinutes(task)} min)`)} · ${video.title || video.danceVideoId}` });
     const heard = await hearSections(tool(), { videoId: video.danceVideoId, videoSeconds: video.durationSec ?? 240, songSeconds: target.durationSec ?? 240 }, sound);
     if (heard.kind === 'stopped' || !on.current || dropped(target.songVideoId, video.danceVideoId)) return 'stopped';
@@ -597,20 +610,24 @@ export function DanceMatchSection() {
     };
     const sound = new SongSound(tool(), id);
     const skip = new Set<string>();
+    // D-193: the music video comes after the dance is finished (`musicVideos`).
+    const nextDance = () => {
+      const target = songNow();
+      const next = target && nextForOne(target, skip);
+      return next?.find.kind === 'dance' ? next : null;
+    };
     const before = await itemsNow();
     // Finished before and taken up again: another dance is looked for, to make its moves surer.
     const finished = before.some(motionDone);
     if (finished) for (const item of before) if (item.learned) skip.add(item.find.danceVideoId);
-    // The long match is tried on one music video of a song.
-    let parted = false;
     let scans = 0;
     let failed: AttemptReason | null = null;
     let last: number | null = null;
     while (on.current) {
-      if (more && scans > 0 && (nextForOne(songNow()!, skip) || guessToScan(songNow(), skip))) return { kind: 'later', score: last };
-      for (let next = songNow() && nextForOne(songNow()!, skip); next && on.current; next = songNow() && nextForOne(songNow()!, skip)) {
+      if (more && scans > 0 && (nextDance() || guessToScan(songNow(), skip))) return { kind: 'later', score: last };
+      for (let next = nextDance(); next && on.current; next = nextDance()) {
         const task = { song: songNow()!, find: next.find };
-        say(next.find.kind === 'mv' ? 'mv' : 'dance', task);
+        say('dance', task);
         setChoice({ songVideoId: id, danceVideoId: next.find.danceVideoId, step: next.step });
         if (next.step === 'look') {
           await lookOne(task);
@@ -620,10 +637,6 @@ export function DanceMatchSection() {
         if (answer === 'no_sound') return { kind: 'message', message: { tone: 'warning', text: tx(...noSound) } };
         if (answer === 'song_unplayable') return { kind: 'song_unplayable' };
         if (answer === 'unplayable') skip.add(next.find.danceVideoId);
-        if (answer === 'unsure' && next.find.kind === 'mv' && !parted) {
-          parted = true;
-          if ((await partsOne(task, sound)) === 'no_sound') return { kind: 'message', message: { tone: 'warning', text: tx(...noSound) } };
-        }
       }
       if (!on.current) break;
       const target = songNow();
@@ -685,6 +698,49 @@ export function DanceMatchSection() {
   };
 
   /**
+   * D-193 — the music video of a song that has its dance: timed by its sound, the long match tried
+   * on one of them. When none is sure the best guess is taken, and the song waits in the review store.
+   */
+  const musicVideo = async (id: string, say: (task: Task) => void): Promise<'done' | 'none' | 'no_sound' | 'stopped'> => {
+    const songNow = () => latest.current.find((item) => item.songVideoId === id) ?? null;
+    const sound = new SongSound(tool(), id);
+    let parted = false;
+    for (let song = songNow(), next = song && nextVideo(song); song && next && on.current; song = songNow(), next = song && nextVideo(song)) {
+      const task = { song, find: next.find };
+      say(task);
+      setChoice(null);
+      const answer = await timeOne(task, sound);
+      if (answer === 'no_sound') return answer;
+      if (answer === 'song_unplayable') return 'none';
+      // It will not play the next time either.
+      if (answer === 'unplayable') await save(id, next.find.danceVideoId, { sound: 'none' });
+      if (answer === 'unsure' && !parted) {
+        parted = true;
+        const parts = await partsOne(task, sound);
+        if (parts === 'no_sound') return parts;
+        if (parts === true) await save(id, next.find.danceVideoId, { verdict: 'use', byProgram: true });
+      }
+    }
+    if (!on.current) return 'stopped';
+    const guess = guessedVideo(songNow());
+    if (guess) await save(id, guess.danceVideoId, { verdict: 'use', byProgram: true });
+    await sending.current.catch(() => undefined);
+    return songNow()?.finds.some((find) => find.kind === 'mv' && find.verdict === 'use') ? 'done' : 'none';
+  };
+
+  /** D-193: between two songs the live board is shown for a moment: what is done rides on, and a whole set is packed. */
+  const showBoard = async (name: string) => {
+    setView('work');
+    setMachine('pack');
+    setRunning({ kind: 'look', name, text: tx(`${name ? `"${name}" ` : ''}끝난 작업을 창고로 보내는 중 · 곧 저절로 이어서 합니다`, `${name ? `"${name}": ` : ''}the finished work goes to its store · the work goes on by itself in a moment`) });
+    setParade(true);
+    await new Promise((next) => setTimeout(next, 800));
+    await rereadMap();
+    for (let ms = 0; ms < PARADE_MS && on.current; ms += 200) await new Promise((next) => setTimeout(next, 200));
+    setParade(false);
+  };
+
+  /**
    * D-144, D-165 — the song pressed, from its links or name to moves that wait for a person's
    * look. One that cannot be taken further is put on hold with the reason, and the next song the
    * operator put on the list is taken up. D-168, D-170: so it is after one that is scanned, and after the
@@ -739,12 +795,34 @@ export function DanceMatchSection() {
         }
         return undefined;
       };
+      /** The tab has no sound: no music video can be timed, but the rest goes on. */
+      let mute: Message | null = null;
+      const filmed = new Set<string>();
+      /** The music videos of songs that have their dance. True: one song at least was gone through. */
+      const musicVideos = async (): Promise<boolean> => {
+        let any = false;
+        for (const target of videosLeft(latest.current, await readAll())) {
+          if (!on.current || mute) break;
+          if (filmed.has(target.songVideoId)) continue;
+          filmed.add(target.songVideoId);
+          any = true;
+          setView('check');
+          const answer = await musicVideo(target.songVideoId, (task) => {
+            open(task.song.songVideoId, task.find.danceVideoId, 'mv');
+            setRunning({ kind: 'sound', name: task.song.title, text: `${soFar()}"${task.song.title || task.song.songVideoId}" ${tx(...DOING.mv)} · ${task.find.title || task.find.danceVideoId}` });
+          });
+          if (answer === 'no_sound') mute = { tone: 'warning', text: tx(...noSound) };
+          if (answer === 'done') await showBoard(all.find((song) => song.songVideoId === target.songVideoId)?.title ?? '');
+        }
+        return any && mute === null && on.current;
+      };
       /**
        * D-187: nothing is left now, but the server still looks for videos: the shared screen waits for
        * them, so that nobody has to press again. Undefined: nothing more will come, or it was stopped.
        */
       const nextFound = async (): Promise<number | undefined> => {
         while (on.current) {
+          if (await musicVideos()) continue;
           const { looking } = await steady<StuckSongs>('/dance/stuck');
           const { work: board } = await steady<{ work: WorkBoard }>('/dance/work');
           setWork(board);
@@ -752,6 +830,7 @@ export function DanceMatchSection() {
           for (const [item, until] of later) if (until <= now) later.delete(item);
           // What was held and waits again, the server has found something for.
           const fresh = nextWaiting(board, new Set(later.keys()));
+          if (!fresh) setSongs((await steady<{ songs: FindSong[] }>('/dance/finds')).songs);
           if (fresh) {
             setSongs((await steady<{ songs: FindSong[] }>('/dance/finds')).songs);
             return fresh.id;
@@ -799,9 +878,13 @@ export function DanceMatchSection() {
         const waiting = ready.length > 0 ? tx(` 확인할 것이 있는 ${ready.length}곡은 댄스모션검수에서 "완료하기"를 누를 수 있습니다.`, ` ${ready.length} with something to check wait in the motion review for "Finish".`) : '';
         return { tone: 'info', text: `${tx('멈췄습니다. 위의 버튼을 누르면 하던 스캔을 멈춘 자리부터 이어서 합니다(새로고침하면 그 영상만 처음부터). 지금까지 스캔한 결과는 아래에 있습니다.', 'Stopped. The button above goes on where the scan stopped (after a reload, that video starts anew). What was scanned so far is below.')}${finished.length > 0 ? ` ${finishedText()}.` : ''}${karaoke.checked > 0 ? ` ${karaokeText()}.` : ''}${waiting}` };
       };
+      const close = (): Message | null => {
+        const said = allDone();
+        return mute && said ? { ...mute, text: `${said.text} ${mute.text}` } : said;
+      };
       if (through) {
         id = (await nextListed()) ?? (await nextFound());
-        if (id === undefined) return on.current ? allDone() : halted();
+        if (id === undefined) return on.current ? close() : halted();
       }
       while (on.current) {
         setMachine('dance');
@@ -882,13 +965,21 @@ export function DanceMatchSection() {
         setJob(null);
         through = true;
         // D-191: the chart's karaoke videos in between: few, and first in the queue.
+        const last = runLog.read().ends.at(-1);
+        if (last?.end === 'done' && on.current) await showBoard(last.name);
+        await musicVideos();
         await karaoke.play(CHART_TURN_MS, true);
         if (!on.current) return halted();
         id = nextWaiting(board, taken)?.id ?? (await nextListed()) ?? (await nextFound());
-        if (id === undefined) return on.current ? allDone() : halted();
+        if (id === undefined) return on.current ? close() : halted();
       }
       return halted();
     });
+  useEffect(() => {
+    goOnWith.current = async (stream, board) => {
+      if (await tool().adopt(stream)) await workOn(() => Promise.resolve(nextWaiting(board, new Set())?.id), true);
+    };
+  });
   /** The song that is open, whatever comes next on the list: put first there, and looked for anew when it was on hold. */
   const workOnSong = (target: FindSong) =>
     workOn(async () => {
@@ -931,9 +1022,17 @@ export function DanceMatchSection() {
 
   // ---- The operator's decision ---------------------------------------------------------------
 
-  const decide = (target: DanceFind, change: Change, goOn?: string | null) =>
+  const decide = (target: DanceFind, change: Change, goOn?: string | null, /** D-192: asked already. */ sure = false): Promise<void> =>
     act(async () => {
       if (!song) return;
+      if (!sure && target.kind === 'dance' && (change.verdict === 'drop' || change.solo === false)) {
+        // As the server has it now: it may have been finished since this screen was read.
+        const { links: linked } = await adminApi<{ links: Record<string, SongLinkView[]> }>('/dance/learned-links');
+        if (linked[target.danceVideoId]?.some((link) => link.timingConfirmed && (change.solo === false || link.songVideoId === song.songVideoId))) {
+          setLeaving({ title: song.title || song.songVideoId, go: () => void decide(target, change, goOn, true) });
+          return;
+        }
+      }
       const waits = change.verdict === 'use' || change.solo ? work?.items.find((item) => item.songVideoId === song.songVideoId && item.status === 'held') : undefined;
       // One person dances in it: with the O it is also the one to scan.
       await save(song.songVideoId, target.danceVideoId, waits && change.verdict === 'use' && target.kind === 'dance' && target.solo === null && isAlone(target) ? { ...change, solo: true } : change);
@@ -1036,6 +1135,35 @@ export function DanceMatchSection() {
   return (
     // D-165: while scanning it fills the window, as in 댄스모션검수.
     <div className={cn('flex flex-col gap-3', scan && 'fixed inset-0 z-40 overflow-y-auto bg-canvas p-3')} data-testid="dance-match" data-wide={scan !== null}>
+      <Dialog
+        open={leaving !== null}
+        onClose={() => setLeaving(null)}
+        title={tx('손님 화면에서 빠집니다', 'Visitors will no longer have it')}
+        closeLabel={tx('닫기', 'Close')}
+        size="sm"
+        testId="leave-visitors"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                leaving?.go();
+                setLeaving(null);
+              }}
+              data-testid="leave-visitors-yes"
+            >
+              {tx('그래도 빼기', 'Take it out')}
+            </Button>
+            <Button variant="primary" onClick={() => setLeaving(null)} data-testid="leave-visitors-no">
+              {tx('그대로 두기', 'Leave as it is')}
+            </Button>
+          </>
+        }
+      >
+        <p>
+          {tx(`스캔까지 끝난 안무입니다. 빼면 손님이 "${leaving?.title ?? ''}"에서 이 춤을 출 수 없습니다. 읽은 동작은 지우지 않습니다.`, `This dance is finished. Taken out, visitors cannot dance it to "${leaving?.title ?? ''}" any more. The moves read are kept.`)}
+        </p>
+      </Dialog>
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-display text-xl font-bold">{tx('안무영상검수', 'Dance video review')}</h2>
         <div className="flex flex-wrap gap-2" role="group" aria-label={tx('보기', 'View')}>
@@ -1130,7 +1258,8 @@ export function DanceMatchSection() {
           }}
         />
       ) : null}
-      {view === 'work' ? (
+      {view === 'work' && parade && sources ? <Factory sources={sources} /> : null}
+      {view === 'work' && !parade ? (
         <>
           <WorkPaste onAdded={setWork} disabled={locked} />
           {work ? (

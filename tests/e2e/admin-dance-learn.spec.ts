@@ -1314,6 +1314,127 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     }
   });
 
+  test('the power switch of the live board starts everything; what is done is packed or goes to the review store; switched off elsewhere, it stops (D-193) [F-M12-84][F-M14-07]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    test.setTimeout(300_000);
+    void danceAdmin;
+    await admin.setSetting('dance.learn', {});
+    await presetFakeYouTube(page, { defaultDuration: 60 });
+    await installFakes(page);
+    await page.addInitScript(() => {
+      localStorage.setItem('gk.admin.lang', 'ko');
+      const picture = navigator.mediaDevices.getDisplayMedia;
+      let asked = 0;
+      navigator.mediaDevices.getDisplayMedia = async () => {
+        const stream = await picture.call(navigator.mediaDevices);
+        asked += 1;
+        // The first time without the sound of the tab.
+        if (asked > 1) stream.addTrack(new AudioContext().createMediaStreamDestination().stream.getAudioTracks()[0]!);
+        return stream;
+      };
+    });
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const url = '/dance/finds/songs/fxdancekar1/videos';
+    try {
+      await admin.post(url, { text: 'https://youtu.be/fxdancecov1' });
+      await admin.post(url, { text: 'https://youtu.be/fxdancemv01', kind: 'mv' });
+      await admin.put(`${url}/fxdancecov1`, { verdict: 'use', solo: true, sound: 'sure' });
+      await admin.put(`${url}/fxdancemv01`, { verdict: '', sound: 'guess', offsetSec: 1 });
+      await openAdmin(page, adminSession);
+      await page.getByTestId('admin-nav-map').click();
+      const power = page.getByTestId('factory-power');
+      await expect(power).toHaveAttribute('aria-pressed', 'false');
+      await power.click();
+      await expect(page.getByTestId('factory-said')).toContainText('탭 오디오도 공유');
+      await power.click();
+      const match = page.getByTestId('dance-match');
+      await expect(match.getByTestId('match-running')).toBeVisible();
+      // Scanned and finished: the board is shown between the songs, then the music video follows by itself.
+      await expect(match.getByTestId('factory')).toBeVisible({ timeout: 200_000 });
+      await expect(match.getByTestId('factory-review-store')).toHaveAttribute('data-count', '1', { timeout: 60_000 });
+      // What is not whole is seen to go to the review store, and nothing is said to be scanned meanwhile.
+      await expect(match.getByTestId('factory-packing')).toHaveAttribute('data-packed', 'fxdancekar1');
+      await expect(match.getByTestId('match-running')).toContainText('창고로 보내는 중');
+      await lookAt(page, 'power-parade');
+      // Switched off on the board of another window.
+      await page.route('**/api/admin/dance/stuck', (route) => route.fulfill({ json: { songs: [], looking: 1 } }));
+      if (await match.getByTestId('match-running').isVisible()) await admin.post('/running/stop', {});
+      await expect(match.getByTestId('match-running')).toHaveCount(0, { timeout: 40_000 });
+      // The guessed start is weak; once the operator said that it fits, the set is whole.
+      await page.getByTestId('admin-nav-map').click();
+      const song = page.getByTestId('store-review').locator('[data-song="fxdancekar1"]');
+      await expect(song.locator('[data-part="mv"]')).toHaveAttribute('data-state', 'weak');
+      await admin.put(`${url}/fxdancemv01`, { verdict: 'use' });
+      await admin.post('/dance/learned/fxdancecov1/songs/fxdancekar1/review', { answer: 'ok' });
+      await page.getByTestId('map-reload').click();
+      await expect(page.getByTestId('store-products').locator('[data-song="fxdancekar1"]')).toBeVisible();
+      await expect(page.getByTestId('factory-products')).toHaveAttribute('data-count', '1');
+      await expect(page.getByTestId('factory-packing')).toHaveAttribute('data-packed', 'fxdancekar1');
+      await lookAt(page, 'power-packed');
+      await page.setViewportSize({ width: 390, height: 844 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+      await lookAt(page, 'power-phone');
+      expect(pageErrors).toEqual([]);
+    } finally {
+      const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
+      for (const { id } of work.items) await admin.delete(`/dance/work/${id}`).catch(() => undefined);
+      await admin.delete('/dance/learned/fxdancecov1').catch(() => undefined);
+      for (const id of ['fxdancecov1', 'fxdancemv01']) await admin.put(`${url}/${id}`, { verdict: '', offsetSec: 0, solo: null, sound: '' }).catch(() => undefined);
+      await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
+    }
+  });
+
+  test('a finished dance is not taken from visitors by a press without asking (D-192) [F-M12-83]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    await presetFakeYouTube(page, { defaultDuration: 60 });
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const url = '/dance/finds/songs/fxdancekar1/videos';
+    try {
+      await admin.post(url, { text: 'https://youtu.be/fxdancecov1' });
+      await admin.put(`${url}/fxdancecov1`, { solo: true, offsetSec: 1.9, verdict: 'use' });
+      await admin.put('/dance/learned/fxdancecov1', { document: learnedDocument('fxdancecov1', { seconds: 20 }), title: 'Starlit Steps cover', songVideoIds: ['fxdancekar1'] });
+      await admin.put('/dance/learned/fxdancecov1/songs/fxdancekar1', { timingConfirmed: true });
+      const shown = async () => (await admin.get<{ links: Record<string, Array<{ timingConfirmed: boolean }>> }>('/dance/learned-links')).links.fxdancecov1?.[0]?.timingConfirmed;
+      expect(await shown()).toBe(true);
+      await openAdmin(page, adminSession);
+      await page.getByTestId('admin-nav-dance-videos').click();
+      const match = page.getByTestId('dance-match');
+      await match.getByTestId('match-view-check').click();
+      await match.locator('[data-testid="match-video"][data-video-id="fxdancecov1"]').click();
+      const asks = page.getByTestId('leave-visitors');
+      await match.getByTestId('match-motion').click();
+      await expect(asks).toContainText('손님 화면에서 빠집니다');
+      for (const [width, height] of [[1440, 900], [360, 780]] as const) {
+        await page.setViewportSize({ width, height });
+        await expect(asks.getByTestId('leave-visitors-no')).toBeInViewport({ ratio: 1 });
+        await page.screenshot({ path: `test-results/d192-ask-${width}.png` });
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await asks.getByTestId('leave-visitors-no').click();
+      await expect(asks).toHaveCount(0);
+      expect(await shown()).toBe(true);
+      // Left out with X: asked too.
+      await match.getByTestId('match-drop').click();
+      await match.getByTestId('match-reason-picture').click();
+      await asks.getByTestId('leave-visitors-no').click();
+      expect(await shown()).toBe(true);
+      await match.getByTestId('match-motion').click();
+      await asks.getByTestId('leave-visitors-yes').click();
+      await expect(match.getByTestId('match-motion')).toHaveAttribute('aria-pressed', 'false');
+      await expect.poll(shown).toBe(false);
+      // Not with visitors any more: no question.
+      await match.getByTestId('match-motion').click();
+      await expect(match.getByTestId('match-motion')).toHaveAttribute('aria-pressed', 'true');
+      await match.getByTestId('match-motion').click();
+      await expect(match.getByTestId('match-motion')).toHaveAttribute('aria-pressed', 'false');
+      expect(pageErrors).toEqual([]);
+    } finally {
+      await admin.delete('/dance/learned/fxdancecov1').catch(() => undefined);
+      await admin.put(`${url}/fxdancecov1`, { verdict: '', offsetSec: 0, solo: null, sound: '' }).catch(() => undefined);
+      await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
+    }
+  });
+
   test('one press tests the karaoke videos too, takes up a dance song that comes in meanwhile, and another menu opens in a window of its own while it works (D-191) [F-M12-82]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
     test.setTimeout(300_000);
     void danceAdmin;

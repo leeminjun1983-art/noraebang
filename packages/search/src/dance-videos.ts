@@ -1,5 +1,5 @@
 import type { PlaybackStatus } from '@gk/shared-types';
-import { nameVariants } from './song-match';
+import { namedIn, nameVariants, type NameAliases } from './song-match';
 import { tokenize } from './text';
 import type { RawVideo } from './types';
 
@@ -156,19 +156,17 @@ const MUSIC_VIDEOS = 3;
  * D-139 — the provider's answers that are the song's own music video, can be played here and are
  * about as long as the karaoke video. The singer's (or label's) own upload names the singer.
  */
-export function pickMusicVideos(videos: readonly RawVideo[], song: DanceSong, context: { karaokeVideoId: string; excluded: (video: RawVideo) => boolean }): RawVideo[] {
-  const words = (text: string) => ` ${tokenize(text).join(' ')} `;
-  const songWords = words(song.songTitle);
-  const artistWords = words(song.artist);
-  if (songWords.trim() === '' || artistWords.trim() === '') return [];
+export function pickMusicVideos(videos: readonly RawVideo[], song: DanceSong, context: { karaokeVideoId: string; excluded: (video: RawVideo) => boolean; /** The names in other scripts ("제니", "JENNIE"). */ aliases?: NameAliases }): RawVideo[] {
+  const { aliases = [] } = context;
+  if (tokenize(song.songTitle).length === 0 || tokenize(song.artist).length === 0) return [];
   const seen = new Set<string>();
   return videos
     .filter((video) => {
       if (video.videoId === context.karaokeVideoId || seen.has(video.videoId)) return false;
       const title = video.title.normalize('NFKC');
       if (!MUSIC_VIDEO.test(title) || NOT_MUSIC_VIDEO.test(title) || UNSUITED.test(title) || COVER.test(title)) return false;
-      if (!words(title).includes(songWords)) return false;
-      if (!words(title).includes(artistWords) && !words(video.channelTitle).includes(artistWords)) return false;
+      if (!namedIn(title, song.songTitle, aliases)) return false;
+      if (!namedIn(title, song.artist, aliases) && !namedIn(video.channelTitle, song.artist, aliases)) return false;
       if (video.live || video.embeddable === false || context.excluded(video) || !lengthFits(video.durationSec, song.durationSec)) return false;
       seen.add(video.videoId);
       return true;

@@ -20,6 +20,7 @@ import {
   sanitizeQuery,
   scoreVideos,
   SEARCH_ERRORS,
+  nameVariants,
   toVideo,
   type KeywordProfile,
   playbackStatus,
@@ -76,6 +77,8 @@ export interface SearchServiceDeps {
   catalog?: (query: string) => RawVideo[];
   /** Every video a search returned (the review engine lists those of registered channels). */
   onVideos?: (videos: readonly RawVideo[]) => void;
+  /** D-193: a singer's or song's name in other scripts. */
+  spellings?: (name: string) => string[];
   /** D-185: an announcement, contest or the like of a karaoke channel: never offered as a song. */
   isNotice?: (video: RawVideo) => boolean;
   now: () => number;
@@ -622,7 +625,11 @@ export class SearchService {
     const max = 10;
     const result = await this.cachedCall('dance-search', { q: query.toLowerCase(), max }, rules, this.deps.provider.cost.search, () => this.deps.provider.search({ query, regionCode: null, maxResults: max }), undefined, false);
     if (result === 'budget') return null;
-    return pickMusicVideos(result.videos, song, { karaokeVideoId: videoId, excluded: (video) => exclusionReason(video, { country: null, rules: hardRulesOnly(rules) }) !== null || this.playbackOf(video, null, rules) === 'blocked' });
+    return pickMusicVideos(result.videos, song, {
+      karaokeVideoId: videoId,
+      excluded: (video) => exclusionReason(video, { country: null, rules: hardRulesOnly(rules) }) !== null || this.playbackOf(video, null, rules) === 'blocked',
+      aliases: [song.songTitle, song.artist].flatMap((name) => nameVariants(name).map((words) => words.join(' '))).map((name) => [name, ...(this.deps.spellings?.(name) ?? [])]),
+    });
   }
 
   /** Whether a choreography video may be offered to a visitor in this country, as far as is known now. */

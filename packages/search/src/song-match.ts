@@ -94,6 +94,13 @@ function found(variant: readonly string[], words: readonly string[], squashed: s
   return 0;
 }
 
+/** Whether the text names it, in any way of writing it, spaced differently or not ("한발짝두발짝", "한 발짝 두 발짝"). */
+export function namedIn(text: string, name: string, aliases: NameAliases = []): boolean {
+  const words = tokenize(text);
+  const whole = words.join('');
+  return nameVariants(name, aliases).some((variant) => found(variant, words, whole) > 0);
+}
+
 export interface SongMatchInput {
   songTitle: string;
   artist: string;

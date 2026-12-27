@@ -3,8 +3,8 @@ import { hashSection } from '../../apps/admin/src/lib/focus';
 import type { DanceFind, FindSong } from '../../apps/admin/src/lib/learn/finds';
 import type { LearnAttempt, LearnedSummary } from '../../apps/admin/src/lib/learn/types';
 import type { WorkItem } from '../../apps/admin/src/lib/learn/work';
-import { HOLDS, factoryLine, tankLevel } from '../../apps/admin/src/lib/board';
-import { leftToDo } from '../../apps/admin/src/lib/learn/through';
+import { factoryLine, faultCounts, tankLevel } from '../../apps/admin/src/lib/board';
+import { leftToDo, videosLeft } from '../../apps/admin/src/lib/learn/through';
 import { buildMap, countIssues, type MapSources } from '../../apps/admin/src/lib/map';
 
 const find = (danceVideoId: string, extra: Partial<DanceFind> = {}): DanceFind => ({ danceVideoId, kind: 'dance', title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: 'sure', verdict: 'use', byProgram: true, reasons: [], note: '', solo: null, look: '', checks: null, ...extra });
@@ -22,6 +22,7 @@ const fine: MapSources = {
   links: {},
   attempts: [],
   repairs: {},
+  problems: [],
   visitors: { dance: true, microphone: true, ads: false, skin: 'premium-dark' },
   running: [],
 };
@@ -104,62 +105,92 @@ describe('the factory of the site map (D-164) [F-M14-07]', () => {
 
   it('each song is at one step only, with why and where it is dealt with', () => {
     const line = factoryLine(sources)!;
-    const held = Object.fromEntries(line.stations.flatMap((station) => station.held.map((one) => [one.id, `${station.id} ${one.hold} ${one.href}`])));
+    const held = Object.fromEntries(line.stations.flatMap((station) => station.held.map((one) => [one.id, `${station.id} ${one.href}`])));
     expect(held).toEqual({
-      mute: 'karaoke stuck #/dance-videos/check/mute/dance',
-      lost: 'dance you #/dance-videos/check/lost/dance',
-      new: 'dance waiting #/dance-videos/check/new/dance',
-      hear: 'timing waiting #/dance-videos/check/hear/dance',
-      time: 'timing waiting #/dance-videos/check/time/dance',
-      scan: 'scan waiting #/dance/scan/s1',
-      fail: 'scan stuck #/dance/fail/f1',
+      new: 'dance #/dance-videos/check/new/dance',
+      hear: 'timing #/dance-videos/check/hear/dance',
+      time: 'timing #/dance-videos/check/time/dance',
+      scan: 'scan #/dance/scan/s1',
       // One of its videos could not be read, but the next one takes its turn by itself (D-187).
-      two: 'scan waiting #/dance/two/w2',
-      good: 'check waiting #/dance/good/g1',
+      two: 'scan #/dance/two/w2',
+      good: 'check #/dance/good/g1',
     });
-    expect(line.finished).toEqual(['Song done']);
+    // D-193: what the program cannot go on with is in the review store, with what is missing.
+    expect(line.review.map((one) => [one.id, one.faults[0]!.text[0], one.href])).toEqual([
+      ['mute', '재생 안 됨', '#/dance-videos/check/mute/dance'],
+      ['lost', '못 찾음', '#/dance-videos/check/lost/dance'],
+      ['fail', '동작 못 읽음', '#/dance/fail/f1'],
+      ['done', '맞는 뮤직비디오 못 찾음', '#/dance-videos/check/done/mv'],
+    ]);
   });
 
-  it('the counts add up: what is through a step is what came in less what is held there', () => {
+  it('the counts add up: every song is on the line or in one of the stores', () => {
     const line = factoryLine(sources)!;
-    let left = line.total;
-    for (const station of line.stations) {
-      left -= station.held.length;
-      expect(station.passed).toBe(left);
-      expect(station.held.map((one) => HOLDS.indexOf(one.hold))).toEqual(station.held.map((one) => HOLDS.indexOf(one.hold)).sort());
-    }
-    expect(left).toBe(line.finished.length);
-    expect(line.stations.map((station) => station.tone)).toEqual(['danger', 'warning', 'primary', 'danger', 'primary']);
+    const held = line.stations.reduce((sum, station) => sum + station.held.length, 0);
+    expect(held + line.review.length + line.products.length).toBe(line.total);
+    expect(line.stations.map((station) => station.passed)).toEqual([9, 7, 5, 2, 1, 0]);
+    expect(line.stations.map((station) => station.tone)).toEqual(['neutral', 'primary', 'primary', 'primary', 'primary', 'neutral']);
   });
 
   it('a machine runs only while a program says so; else it stands still and says why (D-166)', () => {
     const states = (from: MapSources) => factoryLine(from)!.stations.map((station) => station.state);
     // Songs have passed, nothing works: all stand still.
-    expect(states(sources)).toEqual(['stopped', 'stopped', 'stopped', 'stopped', 'stopped']);
-    expect(factoryLine(sources)!.stations.map((station) => station.sign![0].join(' '))).toEqual(['영상 1곡이 재생 안 됨', '1곡 안무 영상 못 찾음', '2곡 작업 시작 눌러야 함', '1곡 동작을 읽지 못함', '1곡 저절로 완료할 차례']);
+    expect(states(sources)).toEqual(['idle', 'stopped', 'stopped', 'stopped', 'stopped', 'idle']);
+    expect(factoryLine(sources)!.stations.map((station) => station.sign![0].join(' '))).toEqual(['들어온 노래 없음', '1곡이 작업 목록에 없음', '2곡 전원 켜기를 기다림', '2곡 전원 켜기를 기다림', '1곡 저절로 완료할 차례', '들어온 노래 없음']);
     const timing = factoryLine({ ...sources, running: [{ step: 'timing', name: 'Song time' }] })!.stations;
-    expect(timing.map((station) => station.state)).toEqual(['stopped', 'stopped', 'running', 'stopped', 'stopped']);
+    // D-193: one window does everything in turn: the others wait for their turn.
+    expect(timing.map((station) => station.state)).toEqual(['idle', 'queued', 'running', 'queued', 'queued', 'idle']);
     expect(timing[2]).toMatchObject({ now: 'Song time', tone: 'success', sign: null });
     // The review of karaoke videos is no machine of this line.
     expect(states({ ...sources, running: [{ step: 'review', name: '' }] })).not.toContain('running');
     // Everything through: idle, not stopped. Not heard: never said to run or to stand still.
-    expect(states({ ...sources, finds: [song('done', [find('d1', { solo: true })])], learned: [read('d1')], links: { d1: linked('done', true) }, attempts: [] })).toEqual(Array(5).fill('idle'));
-    expect(states({ ...sources, running: null })).toEqual(Array(5).fill('unread'));
+    expect(states({ ...sources, finds: [song('done', [find('d1', { solo: true })])], learned: [read('d1')], links: { d1: linked('done', true) }, attempts: [] })).toEqual(Array(6).fill('idle'));
+    expect(states({ ...sources, running: null })).toEqual(Array(6).fill('unread'));
   });
 
   it('the sign counts the same songs as the bin under it, also when their reasons differ (D-166)', () => {
-    const scan = factoryLine({ ...fine, finds: [song('a', [find('a1', { solo: true })]), song('b', [find('b1', { solo: true })])], learned: [{ ...read('b1'), quality: null }], links: { b1: linked('b', false) }, attempts: [tried('a1')] })!.stations[3]!;
-    expect([scan.held.length, scan.sign![0].join(' ')]).toEqual([2, '2곡 다시 스캔해야 함']);
     const dance = factoryLine({ ...fine, finds: [song('new', []), song('next', [])], work: { items: [item(1, { songVideoId: 'next' })], later: [] } })!.stations[1]!;
-    expect(dance.sign![0].join(' ')).toBe('2곡 기다림 이유 여러 가지');
+    expect([dance.held.length, dance.sign![0].join(' ')]).toEqual([2, '2곡 기다림 이유 여러 가지']);
   });
 
-  it('a song without a dance says whether "Start" would take it up (D-166)', () => {
-    const sign = (work: MapSources['work']) => factoryLine({ ...fine, finds: [song('new', [])], work })!.stations[1]!.sign![0].join(' ');
+  it('a song without a dance says whether the power would take it up (D-166)', () => {
+    const line = (work: MapSources['work']) => factoryLine({ ...fine, finds: [song('new', [])], work })!;
+    const sign = (work: MapSources['work']) => line(work).stations[1]!.sign![0].join(' ');
     expect(sign({ items: [], later: [] })).toBe('1곡이 작업 목록에 없음');
-    expect(sign({ items: [item(1, { songVideoId: 'new' })], later: [] })).toBe('1곡 작업 시작 눌러야 함');
-    expect(sign({ items: [], later: [{ songVideoId: 'new', title: '', videos: 1 }] })).toBe('1곡 작업 시작 눌러야 함');
-    expect(sign({ items: [item(1, { songVideoId: 'new', status: 'held', reason: 'operator' })], later: [] })).toBe('1곡 직접 미뤄 둠');
+    expect(sign({ items: [item(1, { songVideoId: 'new' })], later: [] })).toBe('1곡 전원 켜기를 기다림');
+    expect(sign({ items: [], later: [{ songVideoId: 'new', title: '', videos: 1 }] })).toBe('1곡 전원 켜기를 기다림');
+    expect(line({ items: [item(1, { songVideoId: 'new', status: 'held', reason: 'operator' })], later: [] }).review[0]!.faults[0]!.text[0]).toBe('직접 미뤄 둠');
+  });
+
+  it('a whole set is packed; with a part missing or weak it goes to the review store (D-193) [F-M12-84]', () => {
+    const mv = (extra: Partial<DanceFind> = {}) => find('m1', { kind: 'mv', look: null, ...extra });
+    const line = (video: DanceFind[], { mvLooked = true, review = 'wait', dance = {}, problems = [] as NonNullable<MapSources['problems']> }: { mvLooked?: boolean; review?: 'wait' | ''; dance?: Partial<DanceFind>; problems?: NonNullable<MapSources['problems']> } = {}) =>
+      factoryLine({ ...fine, finds: [song('one', [find('d1', { solo: true, ...dance }), ...video], { mvLooked })], learned: [{ ...read('d1'), quality: { ...read('d1').quality!, reader: 99 } }], links: { d1: [{ ...linked('one', true)[0]!, review }] }, problems })!;
+    const where = (from: ReturnType<typeof line>) => (from.products[0] ? 'product' : from.review[0] ? `review: ${from.review[0].faults.map((fault) => fault.text[0]).join(', ')}` : `mv: ${from.stations[5]!.held[0]!.text[0]}`);
+    expect(line([mv()]).products).toMatchObject([{ id: 'one', shown: true, faults: [], parts: { karaoke: 'ok', mv: 'ok', dance: 'ok' } }]);
+    // The program goes on with the music video first.
+    expect(where(line([], { mvLooked: false }))).toBe('mv: 뮤직비디오 찾을 차례');
+    expect(where(line([mv({ verdict: '', sound: '' })]))).toBe('mv: 뮤직비디오 맞출 차례');
+    // Nothing more can be done about it: missing. A guessed start is weak until a person heard it.
+    expect(where(line([]))).toBe('review: 맞는 뮤직비디오 못 찾음');
+    expect(where(line([mv({ verdict: '', sound: 'none' })]))).toBe('review: 뮤직비디오 시간을 못 맞춤');
+    expect(where(line([mv({ sound: 'guess' })]))).toBe('review: 뮤직비디오 시작 시간이 짐작');
+    expect(where(line([mv({ sound: 'guess', byProgram: false })]))).toBe('product');
+    // The dance: doubtful until the operator said that it is right; what the operator found wrong stays.
+    const wrong = (by: 'program' | 'person') => [{ songVideoId: 'one', danceVideoId: 'd1', problem: 'motion_arm' as const, by, tries: 0 }];
+    expect(where(line([mv()], { problems: wrong('program') }))).toBe('review: 춤 동작이 의심됨, 확인 필요');
+    expect(where(line([mv()], { problems: wrong('program'), review: '' }))).toBe('product');
+    expect(where(line([mv()], { problems: wrong('person'), review: '' }))).toBe('review: 춤에 문제가 있다고 표시됨');
+    const both = line([mv({ sound: 'guess' })], { dance: { sound: 'guess' } });
+    expect(both.review[0]).toMatchObject({ shown: true, parts: { karaoke: 'ok', mv: 'weak', dance: 'weak' } });
+    expect(faultCounts(both.review).map((fault) => fault.songs)).toEqual([1, 1]);
+  });
+
+  it('the run takes up the music video of a song that has its dance, once there is one to time (D-193) [F-M12-84]', () => {
+    const video = (sound: DanceFind['sound'], verdict: DanceFind['verdict'] = '') => find(`m-${sound}-${verdict}`, { kind: 'mv', sound, verdict });
+    const songs = [song('time', [find('a', { solo: true }), video('')]), song('guess', [find('b', { solo: true }), video('guess')]), song('has', [find('c', { solo: true }), video('sure', 'use')]), song('none', [find('d', { solo: true }), video('none')]), song('open', [find('e', { solo: true }), video('')])];
+    const links = Object.fromEntries(['a', 'b', 'c', 'd'].map((id, i) => [id, linked(songs[i]!.songVideoId, true)]));
+    expect(videosLeft(songs, { learned: ['a', 'b', 'c', 'd'].map(read), links, attempts: [] }).map((one) => one.songVideoId)).toEqual(['time', 'guess']);
   });
 
   it('nothing on the list, or not read: no machine is shown as fine', () => {
@@ -168,7 +199,7 @@ describe('the factory of the site map (D-164) [F-M14-07]', () => {
   });
 
   it('tanks: how much is left or done, and none for what is not counted or not read', () => {
-    expect([tankLevel('search', fine), tankLevel('review', fine), tankLevel('mv', fine), tankLevel('pronunciation', fine), tankLevel('search', { ...fine, search: null })]).toEqual([0.9, 1, 0, null, null]);
+    expect([tankLevel('search', fine), tankLevel('review', fine), tankLevel('pronunciation', fine), tankLevel('search', { ...fine, search: null })]).toEqual([0.9, 1, null, null]);
   });
 
   it('switches of the visitors: on, off, and the skin by its name', () => {
@@ -180,14 +211,14 @@ describe('the factory of the site map (D-164) [F-M14-07]', () => {
 describe('stuck songs that are put right by themselves (D-168) [F-M12-63]', () => {
   const sources: MapSources = { ...fine, finds: [song('a1', [], { playable: false }), song('a2', [], { playable: false }), song('a3', [], { playable: false }), song('b1', []), song('b2', [])], repairs: { a1: 'queued', a2: 'given_up', b1: 'queued', b2: 'given_up' } };
   it('one the server will change waits for its turn; only one it could not change is for the operator', () => {
-    const [karaoke, dance] = factoryLine(sources)!.stations;
-    expect(karaoke!.held.map((held) => [held.id, held.hold, held.why])).toEqual([['a3', 'stuck', 'unplayable'], ['a2', 'you', 'no_karaoke'], ['a1', 'waiting', 'changing']]);
-    expect(dance!.held.map((held) => [held.id, held.hold, held.why])).toEqual([['b2', 'you', 'not_found'], ['b1', 'waiting', 'finding']]);
+    const line = factoryLine(sources)!;
+    const [karaoke, dance] = line.stations;
+    expect([karaoke!.held, dance!.held].map((held) => held.map((one) => [one.id, one.why]))).toEqual([[['a1', 'changing']], [['b1', 'finding']]]);
     // D-183: what only the operator can find is together on one list.
-    expect([karaoke!.held[1]!.href, dance!.held[0]!.href, dance!.held[1]!.href]).toEqual(['#/dance-videos/find', '#/dance-videos/find', '#/dance-videos/check/b1/dance']);
+    expect(line.review.map((one) => [one.id, one.href])).toEqual([['a2', '#/dance-videos/find'], ['a3', '#/dance-videos/check/a3/dance'], ['b2', '#/dance-videos/find']]);
     // D-170: the day's searches are used up: nobody is needed, and it says when it goes on.
     const later = factoryLine({ ...sources, repairs: { a1: 'no_searches', b1: 'no_searches' }, finds: [song('a1', [], { playable: false }), song('b1', [])] })!.stations;
-    expect(later.slice(0, 2).map((station) => [station.held[0]!.hold, station.sign![0].join(' ')])).toEqual([['waiting', '1곡 오후 5시 뒤 이어서 함'], ['waiting', '1곡 오후 5시 뒤 이어서 함']]);
+    expect(later.slice(0, 2).map((station) => station.sign![0].join(' '))).toEqual(['1곡 오후 5시 뒤 이어서 함', '1곡 오후 5시 뒤 이어서 함']);
     expect(nodeOf(sources, 'karaoke').issues.map((issue) => [issue.name, issue.tone])).toEqual([['Song a2', 'warning'], ['Song a3', 'danger']]);
     expect(nodeOf({ ...sources, finds: [song('a1', [], { playable: false })] }, 'karaoke')).toMatchObject({ tone: 'primary', issues: [] });
   });

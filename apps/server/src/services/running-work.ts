@@ -3,7 +3,7 @@
  * and again; one that is silent is forgotten, so nothing is shown as running that is not. In memory
  * only: after a restart the windows say it again.
  */
-export const RUNNING_STEPS = ['review', 'dance', 'timing', 'scan'] as const;
+export const RUNNING_STEPS = ['review', 'dance', 'timing', 'scan', 'mv', 'pack'] as const;
 export interface RunningWork {
   step: (typeof RUNNING_STEPS)[number];
   name: string;
@@ -14,19 +14,34 @@ const SILENT_MS = 75_000;
 const MAX_STRETCHES = 20;
 
 export class RunningWorkService {
-  private readonly stretches = new Map<string, RunningWork & { at: number }>();
+  private readonly stretches = new Map<string, RunningWork & { window: string; at: number }>();
+
+  /** D-193: windows that are to stop, asked for on the live board. */
+  private readonly stops = new Map<string, number>();
 
   constructor(private readonly now: () => number) {}
 
-  /** `id` names one stretch of work in one window; null: it has ended. */
-  say(id: string, work: RunningWork | null): void {
+  /** `id` names one stretch of work in one window (`window`); null: it has ended. True: the window is to stop, said once. */
+  say(id: string, work: RunningWork | null, window = id): boolean {
     this.stretches.delete(id);
-    if (!work) return;
-    this.stretches.set(id, { ...work, at: this.now() });
+    if (!work) return false;
+    this.stretches.set(id, { ...work, window, at: this.now() });
     for (const oldest of this.stretches.keys()) {
       if (this.stretches.size <= MAX_STRETCHES) break;
       this.stretches.delete(oldest);
     }
+    const asked = this.stops.get(window);
+    this.stops.delete(window);
+    return asked !== undefined && this.now() - asked <= SILENT_MS;
+  }
+
+  /** Every window that works now stops when it speaks next. Returns how many. */
+  stopAll(): number {
+    this.list();
+    const windows = new Set([...this.stretches.values()].map((one) => one.window));
+    this.stops.clear();
+    for (const window of windows) this.stops.set(window, this.now());
+    return windows.size;
   }
 
   list(): RunningWork[] {
