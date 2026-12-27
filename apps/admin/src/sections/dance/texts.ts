@@ -1,5 +1,5 @@
 import { PUBLISH_SCORE } from '@gk/dance-coach';
-import type { AttemptReason } from '@/lib/learn/types';
+import type { AttemptReason } from '@gk/dance-board';
 import type { Tx } from '@/lib/tx';
 
 /** D-105 — why the visitors' list shows a learned song's ordinary backing track or not. */

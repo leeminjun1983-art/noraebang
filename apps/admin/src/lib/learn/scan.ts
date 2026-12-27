@@ -2,13 +2,12 @@ import { PUBLISH_SCORE, encodeLearned, learnedOutdated, reviewDance, type FeetSe
 import { adminApi, patientApi } from '../api';
 import { outcomeCoverage, outcomeScore, reviewReason } from './choose';
 import { isMirroredVideo } from './mirrored';
-import { MOTION_MIN_COVERAGE, motionDone, type MotionItem } from './motion';
+import { MOTION_MIN_COVERAGE, motionDone, type AttemptReason, type LearnedSummary, type LearnedUpgradeView, type LearnProgress, type MotionItem } from '@gk/dance-board';
 import { findProblems, lookedFor } from './problems';
 import { readDance } from './read';
 import { takeStopped } from './resume';
 import { logScan } from './scan-log';
 import type { FollowOptions, LearnSession } from './session';
-import type { AttemptReason, LearnedSummary, LearnedUpgradeView, LearnProgress } from './types';
 
 /** What came of one scan: `worse` than the one before, which was kept; `merged` into the same dance of another video. */
 export type ScanResult = { kind: 'stopped'; /** D-189: the score the whole readings before the stop reached, when they were stored. */ score?: number } | { kind: 'failed'; reason: AttemptReason } | { kind: 'worse'; score: number; before: number } | { kind: 'merged' } | { kind: 'stored'; score: number };

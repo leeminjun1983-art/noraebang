@@ -5,7 +5,7 @@ import { parseYouTubeVideoId } from '@gk/shared-types';
 import { Button } from '@gk/ui';
 import { ConfirmButton } from '@/components/fields';
 import { adminApi } from '@/lib/api';
-import type { InboxItem, SongMatch } from '@/lib/learn/types';
+import type { InboxItem, SongMatch } from '@gk/dance-board';
 import { useTx } from '@/lib/tx';
 import { VideoBox, youtubeUrl } from './VideoBox';
 import { Workbench, type WorkRow } from './Workbench';

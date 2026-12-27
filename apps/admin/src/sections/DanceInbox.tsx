@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { cn } from '@gk/ui';
 import { SectionHeader } from '@/components/Loadable';
 import { adminApi } from '@/lib/api';
-import type { DanceChannel, InboxItem, LearnAttempt } from '@/lib/learn/types';
+import type { DanceChannel, InboxItem, LearnAttempt } from '@gk/dance-board';
 import { useTx } from '@/lib/tx';
 import { AttemptStep } from './dance/AttemptStep';
 import { ChannelList } from './dance/ChannelList';

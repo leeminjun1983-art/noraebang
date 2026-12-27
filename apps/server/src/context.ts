@@ -21,6 +21,7 @@ import type { PronunciationService } from './services/pronunciation';
 import type { QaReportService } from './services/qa-report';
 import type { KaraokeChartService } from './services/karaoke-chart';
 import type { ReviewService } from './services/review';
+import type { RunningWorkService } from './services/running-work';
 import type { RoomService } from './services/rooms';
 import type { SearchService } from './services/search';
 import type { AliasService } from './services/aliases';
@@ -72,6 +73,8 @@ export interface ServerContext {
   /** D-168: puts stuck songs of the list right by itself. */
   danceRepair: DanceRepairService;
   danceSongs: DanceSongsService;
+  /** D-166: what the operator's windows work at right now. */
+  running: RunningWorkService;
   /** Choreography videos found for a song (D-095). */
   danceVideo: DanceVideoService;
 }

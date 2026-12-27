@@ -1,8 +1,6 @@
 import { checkLevels, type DanceReview, type LimbName, type ReviewStretch } from '@gk/dance-coach';
 import { songVersion } from '@gk/search';
-import { isUnfit, plainFirst, type DanceFind, type FindSong } from './finds';
-import type { MotionItem } from './motion';
-import type { LearnedSummary } from './types';
+import { isUnfit, plainFirst, type DanceFind, type FindSong, type LearnedSummary, type MotionItem } from '@gk/dance-board';
 
 /** D-157 — the four panels of 댄스모션검수 and what can be wrong in each (the server keeps the same names). */
 export type PanelId = 'song' | 'dance' | 'motion' | 'character';

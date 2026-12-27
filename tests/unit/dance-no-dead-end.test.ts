@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FindLook } from '@gk/dance-coach';
-import type { DanceFind, FindSong } from '../../apps/admin/src/lib/learn/finds';
-import { motionDone, motionItems, motionNext } from '../../apps/admin/src/lib/learn/motion';
+import { motionDone, motionItems, motionNext, type DanceFind, type FindSong, type LearnAttempt } from '@gk/dance-board';
 import { leftToDo } from '../../apps/admin/src/lib/learn/through';
-import type { LearnAttempt } from '../../apps/admin/src/lib/learn/types';
 import { repairNeed } from '../../apps/server/src/services/dance-repair';
 
 const base: DanceFind = { danceVideoId: 'a', kind: 'dance', title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: '', verdict: '', byProgram: false, reasons: [], note: '', solo: null, look: null, checks: null };

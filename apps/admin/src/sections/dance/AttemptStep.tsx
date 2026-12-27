@@ -5,7 +5,7 @@ import { Badge, Button } from '@gk/ui';
 import { ConfirmButton } from '@/components/fields';
 import { adminApi } from '@/lib/api';
 import { hashTo } from '@/lib/focus';
-import type { AttemptReason, InboxItem, LearnAttempt } from '@/lib/learn/types';
+import type { AttemptReason, InboxItem, LearnAttempt } from '@gk/dance-board';
 import { useTx } from '@/lib/tx';
 import { inboxSkipText, reasonText } from './texts';
 import { ChecksTable } from './ChecksTable';

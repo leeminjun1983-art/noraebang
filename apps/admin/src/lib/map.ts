@@ -1,18 +1,15 @@
 import { SKINS } from '@gk/themes';
-import { canGoOn, nextToLook, nextToTime, type FindSong } from './learn/finds';
-import { motionDone, motionItems, motionNext, type MotionItem } from './learn/motion';
+import { canGoOn, motionDone, motionItems, motionNext, nextToLook, nextToTime, type BoardSources, type FindSong, type MapTone, type MotionItem } from '@gk/dance-board';
 import type { ProblemBoard } from './learn/problems';
 import { leftToDo } from './learn/through';
-import type { LearnAttempt, LearnedSummary, SongLinkView } from './learn/types';
-import type { Running } from './running';
-import { workLists, type WorkBoard, type WorkItem } from './learn/work';
+import { workLists, type WorkItem } from './learn/work';
 
 /**
  * D-148 — the whole site on one map: every step with its state, what is wrong and what waits for
  * the operator, each with the address of the screen where it is dealt with. Pure: made from what
  * the other screens already read. A source that could not be read is `null` and says so.
  */
-export type MapTone = 'danger' | 'warning' | 'primary' | 'success' | 'neutral';
+export type { MapTone } from '@gk/dance-board';
 type Text = [string, string];
 
 /** Something wrong (danger) or waiting for the operator (warning). `name` is a title, shown as it is. */
@@ -37,28 +34,16 @@ export interface MapLane {
   nodes: MapNode[];
 }
 
-/** D-168, D-170: what the server does about a song by itself: soon, once there are searches again, or nothing more. */
-export type RepairState = 'queued' | 'no_searches' | 'given_up';
-
-export interface MapSources {
+export interface MapSources extends BoardSources {
   status: { database: { ok: boolean }; errors: { lastHour: number; last24h: number } } | null;
   search: { configured: boolean; state: string; unitsToday: number; dailyUnitBudget: number } | null;
   review: { totals: { total: number; verified: number; unverified: number }; channels: Array<{ channelId: string; title: string; lastError: string; warning: boolean }> } | null;
   pronunciation: { pendingSuggestions: number } | null;
   rooms: { total: number; enabled: boolean } | null;
-  work: WorkBoard | null;
-  finds: FindSong[] | null;
-  learned: LearnedSummary[] | null;
-  links: Record<string, SongLinkView[]> | null;
-  attempts: LearnAttempt[] | null;
-  /** D-168: songs the server puts right by itself: still to do, or every way tried. */
-  repairs: Record<string, RepairState> | null;
   /** D-157: what is wrong in the dances, as the program or the operator found. */
   problems: ProblemBoard['open'] | null;
   /** D-164: what visitors have switched on, and the skin they see first. */
   visitors: { dance: boolean; microphone: boolean; ads: boolean; skin: string } | null;
-  /** D-166: what programs work at right now, in the operator's windows. */
-  running: Running[] | null;
 }
 
 /** From this share of the day's search budget on, it is said that it runs low. */

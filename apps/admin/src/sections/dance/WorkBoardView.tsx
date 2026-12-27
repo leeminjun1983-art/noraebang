@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Badge, Button, cn } from '@gk/ui';
 import { ConfirmButton } from '@/components/fields';
 import { LIST_BOX } from '@/components/Board';
-import { type FindSong } from '@/lib/learn/finds';
+import { type FindSong } from '@gk/dance-board';
 import { workLists, workSteps, type StepId, type WorkBoard, type WorkItem } from '@/lib/learn/work';
 import { useTx } from '@/lib/tx';
 

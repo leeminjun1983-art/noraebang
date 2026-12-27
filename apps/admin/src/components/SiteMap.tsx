@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Icon, cn } from '@gk/ui';
 import { adminApi } from '@/lib/api';
-import type { Running } from '@/lib/running';
+import type { Running } from '@gk/dance-board';
 import { buildMap, countIssues, type MapSources, type MapTone } from '@/lib/map';
 import { useTx } from '@/lib/tx';
 import { FactoryPop } from './Factory';

@@ -1,9 +1,8 @@
 'use client';
 
 import type { ReactNode, RefObject } from 'react';
-import { minutes } from '@/lib/learn/finds';
+import { minutes, type LearnProgress } from '@gk/dance-board';
 import type { LearnSession } from '@/lib/learn/session';
-import type { LearnProgress } from '@/lib/learn/types';
 import { useTx } from '@/lib/tx';
 import { ChecksTable } from './ChecksTable';
 import { clock } from './QualityPanel';

@@ -29,6 +29,7 @@
     "@gk/lyrics": "workspace:*",
     "@gk/pronunciation": "workspace:*",
     "@gk/rooms": "workspace:*",
+    "@gk/dance-board": "workspace:*",
     "@gk/dance-coach": "workspace:*",
     "@gk/dance-characters": "workspace:*",
     "@gk/advertising": "workspace:*",

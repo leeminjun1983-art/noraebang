@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { PUBLISH_SCORE, learnedOutdated } from '@gk/dance-coach';
 import { parseYouTubeVideoId } from '@gk/shared-types';
 import { Button, cn } from '@gk/ui';
-import { motionNext, motionSteps, startGuessed, turnedDown, type MotionItem, type MotionNext } from '@/lib/learn/motion';
+import { motionNext, motionSteps, startGuessed, turnedDown, type MotionItem, type MotionNext } from '@gk/dance-board';
 import { useTx } from '@/lib/tx';
 
 const STEPS: ReadonlyArray<[string, string]> = [

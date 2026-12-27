@@ -24,6 +24,8 @@ const EnvSchema = z.object({
 
   /** Opens the read-only scan report (D-182); without it the report does not exist. */
   REPORT_KEY: z.preprocess(emptyToUndefined, z.string().trim().optional()),
+  /** Opens the read-only factory status, and nothing else (D-195); without it the status does not exist. */
+  STATUS_KEY: z.preprocess(emptyToUndefined, z.string().trim().optional()),
 
   YOUTUBE_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
   SEARCH_PROVIDER: z.enum(['youtube', 'fixture']).default('youtube'),
@@ -110,6 +112,11 @@ export function loadEnv(source: Record<string, string | undefined> = process.env
     // Too easy to guess: the report stays closed, the service itself goes on.
     warnings.push(`REPORT_KEY must be at least ${MIN_REPORT_KEY_LENGTH} characters — the scan report is closed`);
     env.REPORT_KEY = undefined;
+  }
+  if (env.STATUS_KEY && (env.STATUS_KEY.length < MIN_REPORT_KEY_LENGTH || [env.REPORT_KEY, env.ADMIN_PASSWORD].includes(env.STATUS_KEY))) {
+    // It is given to another site: it must open nothing but the status.
+    warnings.push(`STATUS_KEY must be at least ${MIN_REPORT_KEY_LENGTH} characters and differ from REPORT_KEY and the admin password — the factory status is closed`);
+    env.STATUS_KEY = undefined;
   }
   if (production && env.SEARCH_PROVIDER === 'fixture') {
     fatal.push('SEARCH_PROVIDER=fixture is test data and must not be used in production');

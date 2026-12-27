@@ -1,12 +1,10 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { decodeLearned, reviewDance } from '@gk/dance-coach';
-import { AppError, COMMON_ERRORS, VIDEO_ID_PATTERN } from '@gk/shared-types';
+import { VIDEO_ID_PATTERN } from '@gk/shared-types';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { ServerContext } from '../context';
 import { notFound, parseInput } from '../http/helpers';
-
-const digest = (value: string) => createHash('sha256').update(value).digest();
+import { requireKey } from '../http/key-guard';
 
 /**
  * D-182 — what the scans found, for a check from outside without the operator's password. Only
@@ -16,13 +14,9 @@ const digest = (value: string) => createHash('sha256').update(value).digest();
 export async function registerReportRoutes(app: FastifyInstance, ctx: ServerContext): Promise<void> {
   const key = ctx.env.REPORT_KEY;
   if (!key) return;
-  const expected = digest(`Bearer ${key}`);
 
   await app.register(async (report) => {
-    report.addHook('onRequest', async (req, reply) => {
-      reply.header('Cache-Control', 'no-store');
-      if (!timingSafeEqual(digest(req.headers.authorization ?? ''), expected)) throw new AppError(COMMON_ERRORS.UNAUTHORIZED, 'Report key required', { status: 401, module: 'M14' });
-    });
+    report.addHook('onRequest', requireKey(key, 'Report key required'));
     const limit = { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } };
 
     report.get('/api/report/dance', limit, async () => {

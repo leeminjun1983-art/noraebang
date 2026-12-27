@@ -31,6 +31,7 @@
     "@gk/advertising": "workspace:*",
     "@gk/car-mode": "workspace:*",
     "@gk/dance-characters": "workspace:*",
+    "@gk/dance-board": "workspace:*",
     "@gk/dance-coach": "workspace:*",
     "@gk/i18n": "workspace:*",
     "@gk/lyrics": "workspace:*",

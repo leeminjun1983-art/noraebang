@@ -1,8 +1,6 @@
 import { PUBLISH_SCORE } from '@gk/dance-coach';
-import type { FindSong } from './finds';
-import { motionDone, motionItems, motionNext } from './motion';
+import { motionDone, motionItems, motionNext, type AttemptReason, type FindSong, type LearnAttempt, type LearnedSummary, type SongLinkView } from '@gk/dance-board';
 import type { ScanRun } from './scan-log';
-import type { AttemptReason, LearnAttempt, LearnedSummary, SongLinkView } from './types';
 
 /**
  * D-189 — what became of a scanned video:

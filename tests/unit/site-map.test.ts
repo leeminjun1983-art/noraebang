@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { hashSection } from '../../apps/admin/src/lib/focus';
-import type { DanceFind, FindSong } from '../../apps/admin/src/lib/learn/finds';
-import type { LearnAttempt, LearnedSummary } from '../../apps/admin/src/lib/learn/types';
+import { factoryLine, factorySummary, faultCounts, type DanceFind, type FindSong, type LearnAttempt, type LearnedSummary } from '@gk/dance-board';
 import type { WorkItem } from '../../apps/admin/src/lib/learn/work';
-import { factoryLine, faultCounts, tankLevel } from '../../apps/admin/src/lib/board';
+import { tankLevel } from '../../apps/admin/src/lib/board';
 import { leftToDo, videosLeft } from '../../apps/admin/src/lib/learn/through';
 import { buildMap, countIssues, type MapSources } from '../../apps/admin/src/lib/map';
 
@@ -130,6 +129,18 @@ describe('the factory of the site map (D-164) [F-M14-07]', () => {
     expect(held + line.review.length + line.products.length).toBe(line.total);
     expect(line.stations.map((station) => station.passed)).toEqual([9, 7, 5, 2, 1, 0]);
     expect(line.stations.map((station) => station.tone)).toEqual(['neutral', 'primary', 'primary', 'primary', 'primary', 'neutral']);
+  });
+
+  it('told outside in numbers, with the same counts, signs and reasons (D-195) [F-M14-16]', () => {
+    const running = [{ step: 'timing' as const, name: 'Song time' }];
+    const line = factoryLine({ ...sources, running })!;
+    const told = factorySummary(line, running);
+    expect(told).toMatchObject({ running: true, working: [{ step: 'timing', song: 'Song time' }], songs: { total: 10, waiting: 6, products: 0, review: 4 } });
+    expect(told.stations.map(({ id, state, passed, waiting }) => [id, state, passed, waiting])).toEqual([['karaoke', 'idle', 9, 0], ['dance', 'queued', 7, 1], ['timing', 'running', 5, 2], ['scan', 'queued', 2, 2], ['check', 'queued', 1, 1], ['mv', 'idle', 0, 0]]);
+    expect(told.reviewReasons.map(({ text, songs }) => `${text} ${songs}`)).toEqual(['재생 안 됨 1', '못 찾음 1', '동작 못 읽음 1', '맞는 뮤직비디오 못 찾음 1']);
+    const still = factorySummary(factoryLine(sources)!, []);
+    expect(still.running).toBe(false);
+    expect(still.stations[2]).toMatchObject({ title: '시간 맞추기', state: 'stopped', song: '', reason: '2곡 전원 켜기를 기다림' });
   });
 
   it('a machine runs only while a program says so; else it stands still and says why (D-166)', () => {

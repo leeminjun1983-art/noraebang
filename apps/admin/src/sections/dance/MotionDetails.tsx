@@ -2,8 +2,7 @@
 
 import type { LearnedDance } from '@gk/dance-coach';
 import { Badge, cn } from '@gk/ui';
-import type { MotionItem } from '@/lib/learn/motion';
-import type { ListingCheck } from '@/lib/learn/types';
+import type { ListingCheck, MotionItem } from '@gk/dance-board';
 import { useTx } from '@/lib/tx';
 import { ChecksTable } from './ChecksTable';
 import { QualityPanel } from './QualityPanel';

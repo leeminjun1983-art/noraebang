@@ -3,7 +3,7 @@
 import { Badge } from '@gk/ui';
 import { ConfirmButton } from '@/components/fields';
 import { adminApi } from '@/lib/api';
-import type { DanceChannel } from '@/lib/learn/types';
+import type { DanceChannel } from '@gk/dance-board';
 import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
 
 /** D-113 — the registered channels of one person dancing songs (in 안무영상검수; a channel is added in the box at the top). */

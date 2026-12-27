@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { FindLook, ScanChecks } from '@gk/dance-coach';
 import { Badge, Button } from '@gk/ui';
-import { minutes, type DanceFind, type FindSong } from '@/lib/learn/finds';
+import { minutes, type DanceFind, type FindSong } from '@gk/dance-board';
 import { judge, judgeSoFar, type JudgeLevel, type Judged } from '@/lib/learn/judge';
 import { useTx } from '@/lib/tx';
 import { ChecksTable } from './ChecksTable';

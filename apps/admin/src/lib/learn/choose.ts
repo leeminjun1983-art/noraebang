@@ -1,5 +1,5 @@
 import { LEARNED_FPS, LEARNED_QUALITY_LIMITS, PUBLISH_SCORE, clearPerson, learnedCoverage, learnedScore } from '@gk/dance-coach';
-import type { AttemptReason, LearnAttempt, LearnOutcome } from './types';
+import type { AttemptReason, LearnAttempt, LearnOutcome } from '@gk/dance-board';
 
 /** Automatic learning keeps what saw the dancer at least this much of the time; the rest waits for the operator. */
 export const AUTO_KEEP_COVERAGE = 0.8;

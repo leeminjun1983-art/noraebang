@@ -1,8 +1,6 @@
 import { learnedOutdated } from '@gk/dance-coach';
-import type { DanceFind } from './finds';
-import type { MotionItem } from './motion';
+import type { DanceFind, LearnedSummary, MotionItem, SongLinkView } from '@gk/dance-board';
 import type { DanceProblem, ProblemBoard } from './problems';
-import type { LearnedSummary, SongLinkView } from './types';
 
 /** Same shapes as the server's dance songs service (apps/server/src/services/dance-songs.ts), D-158. */
 export interface DoneSong {

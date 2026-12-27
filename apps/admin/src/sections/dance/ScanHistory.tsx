@@ -6,11 +6,10 @@ import { Badge } from '@gk/ui';
 import { LIST_BOX } from '@/components/Board';
 import { adminApi } from '@/lib/api';
 import { hashTo } from '@/lib/focus';
-import type { FindSong } from '@/lib/learn/finds';
+import type { FindSong, LearnAttempt, LearnedSummary, SongLinkView } from '@gk/dance-board';
 import { scanRows, type ScanEnd, type ScanRow } from '@/lib/learn/history';
 import { stoppedAt } from '@/lib/learn/resume';
 import type { ScanRun } from '@/lib/learn/scan-log';
-import type { LearnAttempt, LearnedSummary, SongLinkView } from '@/lib/learn/types';
 import { useTx, type Tx } from '@/lib/tx';
 import { reasonText } from './texts';
 

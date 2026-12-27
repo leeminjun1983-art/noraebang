@@ -1,5 +1,5 @@
 import { mostlyBack, type FindLook, type ScanChecks } from '@gk/dance-coach';
-import { isAlone, type DanceFind } from './finds';
+import { isAlone, type DanceFind } from '@gk/dance-board';
 
 /** D-190: what the operator's "next video" writes with the video that was passed over. */
 export const PASSED_NOTE = '보다가 다음 영상으로 넘김';

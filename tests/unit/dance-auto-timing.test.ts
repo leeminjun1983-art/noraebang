@@ -1,11 +1,9 @@
 import { LEARNED_READER, sectionOffset, type AudioSample, type ScanChecks } from '@gk/dance-coach';
 import { describe, expect, it } from 'vitest';
 import { hearSections, hearTiming, SongSound } from '../../apps/admin/src/lib/learn/align';
-import { motionBlock, motionItems, motionNext, motionSteps, startGuessed } from '../../apps/admin/src/lib/learn/motion';
-import { AUTO_PLAN, inOrder, isUnfit, guessToScan, nextForOne, nextToLook, nextToTime, type DanceFind, type FindSong } from '../../apps/admin/src/lib/learn/finds';
+import { AUTO_PLAN, guessToScan, inOrder, isUnfit, motionBlock, motionItems, motionNext, motionSteps, nextForOne, nextToLook, nextToTime, startGuessed, type DanceFind, type FindSong, type LearnAttempt, type LearnedSummary, type SongLinkView } from '@gk/dance-board';
 import { KIDS_DANCE_DRAFT, nextWaiting, workLists, workSteps, type WorkItem } from '../../apps/admin/src/lib/learn/work';
 import type { LearnSession } from '../../apps/admin/src/lib/learn/session';
-import type { LearnAttempt, LearnedSummary, SongLinkView } from '../../apps/admin/src/lib/learn/types';
 
 function random(seed: number): () => number {
   let s = seed >>> 0;

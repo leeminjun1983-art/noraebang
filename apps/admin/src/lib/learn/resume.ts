@@ -1,5 +1,5 @@
 import type { LearnedDance } from '@gk/dance-coach';
-import type { LearnOutcome } from './types';
+import type { LearnOutcome } from '@gk/dance-board';
 
 /**
  * D-189 — a scan that was stopped half way: what was read so far stays on this page, and the next

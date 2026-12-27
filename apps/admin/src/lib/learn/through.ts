@@ -1,8 +1,6 @@
 import { learnedOutdated } from '@gk/dance-coach';
-import { canGoOn, guessToScan, guessedVideo, isUnsent, nextForOne, nextVideo, type FindSong } from './finds';
-import { motionDone, motionItems, motionNext, type MotionItem } from './motion';
+import { canGoOn, guessedVideo, guessToScan, isUnsent, motionDone, motionItems, motionNext, nextForOne, nextVideo, type FindSong, type LearnAttempt, type LearnedSummary, type MotionItem, type SongLinkView } from '@gk/dance-board';
 import { stoppedAt } from './resume';
-import type { LearnAttempt, LearnedSummary, SongLinkView } from './types';
 import type { WorkBoard } from './work';
 
 interface Read {
