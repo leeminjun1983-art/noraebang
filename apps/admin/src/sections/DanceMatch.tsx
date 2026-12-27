@@ -8,6 +8,7 @@ import { isVideoRefused } from '@gk/youtube-player';
 import { ConfirmButton } from '@/components/fields';
 import { Factory, INK } from '@/components/Factory';
 import { FactoryStrip } from '@/components/FactoryStrip';
+import { MachinePanel } from '@/components/MachinePanel';
 import { Stores } from '@/components/Stores';
 import { useSiteMap } from '@/components/map-context';
 import { adminApi, patientApi } from '@/lib/api';
@@ -16,7 +17,7 @@ import { hashFocus, hashTo } from '@/lib/focus';
 import { hearSections, hearTiming, SECTION_RATE, SongSound } from '@/lib/learn/align';
 import { drawPose } from '@/lib/learn/draw';
 import { PASSED_NOTE, judge } from '@/lib/learn/judge';
-import { canGoOn, guessedVideo, guessToScan, inOrder, isAlone, isOpen, isUnfit, isUnsent, minutes, motionDone, motionItems, motionNext, nextForOne, nextOpen, nextToLook, nextToTime, nextVideo, startGuessed, type AttemptReason, type DanceFind, type FindIntake, type FindSong, type LearnAttempt, type LearnedSummary, type LearnProgress, type MotionItem, type SongLinkView, type SongMatch } from '@gk/dance-board';
+import { canGoOn, guessedVideo, guessToScan, inOrder, isAlone, isOpen, isUnfit, isUnsent, minutes, motionDone, motionItems, motionNext, nextForOne, nextOpen, nextToLook, nextToTime, nextVideo, startGuessed, type AttemptReason, type DanceFind, type FindIntake, type StepId as MachineId, type FindSong, type LearnAttempt, type LearnedSummary, type LearnProgress, type MotionItem, type SongLinkView, type SongMatch } from '@gk/dance-board';
 import { stoppedAt } from '@/lib/learn/resume';
 import { scanItem } from '@/lib/learn/scan';
 import { KaraokeTurns } from '@/lib/learn/karaoke';
@@ -134,7 +135,7 @@ export function DanceMatchSection() {
  * The work of 안무영상검수. D-196: with `factory` it is the live board that is seen while it goes on, on
  * the factory's own screen: the drawing, or in one row above the video a machine works on.
  */
-export function DanceWork({ factory = false, onRunning }: { factory?: boolean; onRunning?: (running: boolean) => void }) {
+export function DanceWork({ factory = false, opened = null, onRunning }: { factory?: boolean; /** D-197: the machine of the factory that is looked at meanwhile. */ opened?: MachineId | null; onRunning?: (running: boolean) => void }) {
   const tx = useTx();
   const { lang } = useAdminLang();
   const [songs, showSongs] = useState<FindSong[] | null>(null);
@@ -1160,24 +1161,30 @@ export function DanceWork({ factory = false, onRunning }: { factory?: boolean; o
     // No video is read now: the whole drawing. What this window does is known here at once.
     const drawn = running !== null && (running.kind === 'find' || parade);
     const board = sources && running ? { ...sources, running: [{ step: machine, name: running.name ?? song?.title ?? '' }] } : null;
+    const beside = board && !drawn && opened !== machine ? opened : null;
     return (
       <div className={cn('flex flex-col gap-2', running && !drawn && 'fixed inset-0 z-40 overflow-y-auto bg-canvas p-3')} data-testid="dance-match" data-factory data-wide={scan !== null}>
-        {board && !drawn ? <FactoryStrip sources={board} onStop={stop} /> : null}
+        {board && (!drawn || opened) ? <FactoryStrip sources={board} opened={opened} onStop={stop} /> : null}
         {runningLine}
-        {board && drawn ? <Factory sources={board} onStop={stop} /> : null}
+        {board && drawn && opened ? <MachinePanel key={opened} step={opened} sources={board} /> : null}
+        {board && drawn && !opened ? <Factory sources={board} onStop={stop} /> : null}
         {!running && message ? (
           <Notice tone={message.tone} testId="match-message">
             {message.text}
           </Notice>
         ) : null}
         {!running && loadError ? <Notice tone="danger">{failure(tx, loadError)}</Notice> : null}
-        {!running || drawn ? <RunResults /> : null}
-        {board && drawn ? <Stores sources={board} /> : null}
+        {(!running || drawn) && !opened ? <RunResults /> : null}
+        {board && drawn && !opened ? <Stores sources={board} /> : null}
         {/* Always at this place: the player lives in it. */}
         <div className={cn('grid items-start gap-3', scan ? 'lg:grid-cols-[minmax(0,1fr)_14rem]' : 'lg:grid-cols-[minmax(0,1fr)_18rem]', (!running || drawn) && 'hidden')}>
           <div ref={playerBox} className="aspect-video min-h-[200px] min-w-[200px] justify-self-end overflow-hidden rounded-skin-sm bg-black" style={{ width: SCAN_PLAYER_WIDTH, outline: `3px solid ${INK.success}`, outlineOffset: 1 }} data-testid="match-tool-player" />
           {/* Scrolled by itself: the player must not move. */}
-          <div className="min-w-0 lg:max-h-[calc(100vh-9rem)] lg:overflow-y-auto">{playerSide}</div>
+          <div className="min-w-0 lg:max-h-[calc(100vh-9rem)] lg:overflow-y-auto">
+            {/* Another machine is looked at beside the video: the work, and what it draws, goes on behind it. */}
+            {beside ? <MachinePanel key={beside} step={beside} sources={board!} beside /> : null}
+            <div className={beside ? 'hidden' : undefined}>{playerSide}</div>
+          </div>
         </div>
       </div>
     );

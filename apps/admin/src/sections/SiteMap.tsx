@@ -3,11 +3,15 @@
 import { useEffect, useState } from 'react';
 import { Badge, Button, Icon, Spinner, cn } from '@gk/ui';
 import { Factory, MachineCount } from '@/components/Factory';
+import { FactoryStrip } from '@/components/FactoryStrip';
+import { MachinePanel } from '@/components/MachinePanel';
 import { Stores } from '@/components/Stores';
 import { SectionHeader } from '@/components/Loadable';
 import { DOTS } from '@/components/SiteMap';
 import { useSiteMap } from '@/components/map-context';
 import { countIssues, type MapNode, type MapTone } from '@/lib/map';
+import { STEPS, type StepId } from '@/lib/board';
+import { hashFocus } from '@/lib/focus';
 import { SHARING_EVENT, factoryAsked } from '@/lib/learn/run-log';
 import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
 import { DanceWork } from './DanceMatch';
@@ -73,6 +77,21 @@ function NodeBox({ node }: { node: MapNode }) {
   );
 }
 
+/** D-197: the machine the address names: `#/map/scan`. */
+function useOpened(): StepId | null {
+  const read = () => STEPS.find((id) => id === hashFocus('map')[0]) ?? null;
+  const [opened, setOpened] = useState(read);
+  useEffect(() => {
+    const sync = () => {
+      setOpened(read());
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+  return opened;
+}
+
 /** D-148 — 전체 맵: every step of the site in order, its state, and what needs the operator; a press opens the screen it is dealt with on. */
 export function SiteMapSection() {
   const tx = useTx();
@@ -81,6 +100,7 @@ export function SiteMapSection() {
   /** D-196: the power was switched on in this window: the work goes on here, on the factory's own screen. */
   const [started, setStarted] = useState(factoryAsked);
   const [works, setWorks] = useState(false);
+  const opened = useOpened();
   useEffect(() => {
     const asked = () => setStarted((before) => before || factoryAsked());
     window.addEventListener(SHARING_EVENT, asked);
@@ -91,10 +111,17 @@ export function SiteMapSection() {
     <div data-testid="site-map" data-works={works}>
       {started ? (
         <div className={works ? undefined : 'mb-4'}>
-          <DanceWork factory onRunning={setWorks} />
+          <DanceWork factory opened={opened} onRunning={setWorks} />
         </div>
       ) : null}
-      {works ? null : (<>
+      {!works && opened && sources ? (
+        <div className="flex flex-col gap-3">
+          <FactoryStrip sources={sources} opened={opened} />
+          <MachinePanel key={opened} step={opened} sources={sources} />
+        </div>
+      ) : null}
+      {!works && opened && !sources ? <Spinner label={tx('불러오는 중…', 'Loading…')} /> : null}
+      {works || opened ? null : (<>
       <SectionHeader
         title={tx('전체 맵', 'Site map')}
         description={tx('칸이나 문제를 누르면 그 화면이 열립니다.', 'Press a box or a problem to open its screen.')}
@@ -127,6 +154,12 @@ export function SiteMapSection() {
                 <MachineCount sources={sources} />
               </div>
               <Factory sources={sources} />
+            </div>
+          ) : null}
+          {/* D-197: on a phone the machines in a row, to be pressed. */}
+          {sources ? (
+            <div className="lg:hidden">
+              <FactoryStrip sources={sources} />
             </div>
           ) : null}
           {sources ? <Stores sources={sources} /> : null}
