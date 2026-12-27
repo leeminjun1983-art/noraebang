@@ -53,6 +53,8 @@ describe('the site map of the dashboard (D-148) [F-M14-07]', () => {
     // D-187: a start the program is not sure of asks nobody for an O.
     expect([...nodeOf(sources, 'timing').issues, ...nodeOf(sources, 'mv').issues]).toEqual([]);
     expect(nodeOf(sources, 'read')).toMatchObject({ tone: 'danger', issues: [{ href: '#/dance/s4/d4' }] });
+    // D-188 [F-M12-77]: the server looks for another video of it: nobody has to see to it.
+    expect(nodeOf({ ...sources, repairs: { s4: 'queued' } }, 'read').issues).toEqual([]);
     expect(countIssues(buildMap(sources))).toEqual({ danger: 2, warning: 1 });
   });
 

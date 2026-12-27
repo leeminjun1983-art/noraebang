@@ -16,7 +16,7 @@ export interface ScanHooks {
   progress: (progress: LearnProgress) => void;
   pose: (pose: Pose | null, feet?: FeetSeen | null) => void;
   /** Read once more, slower. */
-  again: (rate: number, pass: number) => void;
+  again: (rate: number, pass: number, score: number | null) => void;
   /** D-170: the server cannot be reached; what was read is kept and sent again. */
   away?: (waiting: boolean) => void;
 }

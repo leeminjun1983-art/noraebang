@@ -95,9 +95,10 @@ export function motionBlock(item: MotionItem): 'score' | 'song' | 'timing' | nul
  *  timing  scanned; its start against the song is to be confirmed in 안무영상검수
  *  finish  scanned and timed: a person looks whether the moves are right (D-167: and hears a guessed start)
  *  renew   in use, but scanned an earlier way (learnedOutdated)
+ *  spare   scanned, but only one verse or a short: not used (D-187)
  *  none    nothing
  */
-export type MotionNext = 'scan' | 'rescan' | 'song' | 'timing' | 'finish' | 'renew' | 'none';
+export type MotionNext = 'scan' | 'rescan' | 'song' | 'timing' | 'finish' | 'renew' | 'spare' | 'none';
 export function motionNext(item: MotionItem): MotionNext {
   if (item.state === 'read') return 'scan';
   if (item.state === 'failed') return 'rescan';
@@ -106,7 +107,7 @@ export function motionNext(item: MotionItem): MotionNext {
     if (turnedDown(item)) return 'rescan';
     const block = motionBlock(item);
     // D-187: one verse or a short that the automatic scan read: spare, nobody has to time it.
-    if (block === 'timing' && item.find.solo !== true && isUnfit(item.find)) return 'none';
+    if (block === 'timing' && item.find.solo !== true && isUnfit(item.find)) return 'spare';
     return block === 'score' ? 'rescan' : (block ?? 'finish');
   }
   return item.state === 'shown' && learnedOutdated(item.learned?.quality) ? 'renew' : 'none';

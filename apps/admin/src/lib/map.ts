@@ -1,6 +1,7 @@
 import { SKINS } from '@gk/themes';
 import { nextToLook, nextToTime, type FindSong } from './learn/finds';
-import { motionItems, type MotionItem } from './learn/motion';
+import { motionDone, motionItems, motionNext, type MotionItem } from './learn/motion';
+import { leftToDo } from './learn/through';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from './learn/types';
 import type { Running } from './running';
 import { workLists, type WorkBoard, type WorkItem } from './learn/work';
@@ -125,11 +126,15 @@ function danceNodes({ work, finds, learned, links, attempts, repairs }: MapSourc
     const items = motionItems(finds, learned, links, attempts);
     const of = (state: MotionItem['state']) => items.filter((item) => item.state === state);
     const issue = (tone: MapIssue['tone'], text: Text) => (item: MotionItem): MapIssue => ({ tone, name: nameOf(item.song), text, href: link('dance', item.song.songVideoId, item.find.danceVideoId) });
+    // D-188: only what nothing else goes on with: a dance taken back by hand, or a song nobody knows.
+    const mine = of('check').filter((item) => motionNext(item) === 'song' || (motionNext(item) === 'finish' && item.link?.review === 'back'));
+    const helped = new Set([...items.filter(motionDone).map((item) => item.song.songVideoId), ...(work ? leftToDo(finds, { learned, links, attempts, work }) : []), ...Object.entries(repairs ?? {}).flatMap(([id, state]) => (state === 'queued' || state === 'no_searches' ? [id] : []))]);
+    const failed = of('failed').filter((item) => !helped.has(item.song.songVideoId));
     const toRead = of('read').length;
     const shown = of('shown').length;
     nodes.push(
-      node('read', ['동작 읽기', 'Reading moves'], link('dance'), toRead > 0 ? [`${toRead}개 남음`, `${toRead} left`] : ['남은 것 없음', 'None left'], of('failed').map(issue('danger', ['동작을 읽지 못함', 'its moves could not be read'])), toRead > 0 ? 'primary' : 'neutral'),
-      node('check', ['동작 검사', 'Checking moves'], link('dance'), [`${of('check').length}개 확인할 것`, `${of('check').length} to check`], of('check').map(issue('warning', ['동작이 맞는지 봐 주세요', 'see whether the moves are right'])), 'neutral'),
+      node('read', ['동작 읽기', 'Reading moves'], link('dance'), toRead > 0 ? [`${toRead}개 남음`, `${toRead} left`] : ['남은 것 없음', 'None left'], failed.map(issue('danger', ['동작을 읽지 못함', 'its moves could not be read'])), toRead > 0 ? 'primary' : 'neutral'),
+      node('check', ['동작 검사', 'Checking moves'], link('dance'), [`${mine.length}개 확인할 것`, `${mine.length} to check`], mine.map(issue('warning', ['동작이 맞는지 봐 주세요', 'see whether the moves are right'])), 'neutral'),
       node('shown', ['손님에게 보임', 'Shown to visitors'], link('dance-songs'), count(shown, '개'), [], shown > 0 ? 'success' : 'neutral'),
     );
   } else nodes.push(unread('read', ['동작 읽기', 'Reading moves'], link('dance')), unread('check', ['동작 검사', 'Checking moves'], link('dance')), unread('shown', ['손님에게 보임', 'Shown to visitors'], link('dance')));
