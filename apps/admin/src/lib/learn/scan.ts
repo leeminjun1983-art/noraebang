@@ -5,6 +5,7 @@ import { isMirroredVideo } from './mirrored';
 import { MOTION_MIN_COVERAGE, motionDone, type MotionItem } from './motion';
 import { findProblems, lookedFor } from './problems';
 import { readDance } from './read';
+import { takeStopped } from './resume';
 import { logScan } from './scan-log';
 import type { FollowOptions, LearnSession } from './session';
 import type { AttemptReason, LearnedSummary, LearnedUpgradeView, LearnProgress } from './types';
@@ -18,6 +19,8 @@ export interface ScanHooks {
   pose: (pose: Pose | null, feet?: FeetSeen | null) => void;
   /** Read once more, slower. */
   again: (rate: number, pass: number, score: number | null) => void;
+  /** D-190: the operator passed the video over: nothing of it is kept. */
+  passed?: () => boolean;
   /** D-170: the server cannot be reached; what was read is kept and sent again. */
   away?: (waiting: boolean) => void;
 }
@@ -47,7 +50,7 @@ export async function scanItem(session: LearnSession, target: MotionItem, option
       },
     });
     // On the list before the next thing is shown.
-    await log.end(result.kind, 'score' in result ? (result.score ?? null) : null, result.kind === 'failed' ? result.reason : '');
+    await log.end(result.kind, 'score' in result ? (result.score ?? null) : null, result.kind === 'failed' ? result.reason : hooks.passed?.() ? 'passed' : '');
     return result;
   } catch (error) {
     void log.end('stopped', null, 'error');
@@ -63,6 +66,10 @@ async function scanAndStore(session: LearnSession, target: MotionItem, options: 
   const again = target.link?.review === 'scan';
   const noBetter = () => (again ? patientApi(`/dance/learned/${find.danceVideoId}/songs/${song.songVideoId}/review`, { method: 'POST', body: { answer: 'poor' } }, hooks.isOn, hooks.away) : Promise.resolve());
   const outcome = await readDance(session, find.danceVideoId, { mirrored, slow, follow: track && ask ? { track, ask } : undefined }, hooks);
+  if (hooks.passed?.()) {
+    takeStopped(find.danceVideoId);
+    return { kind: 'stopped' };
+  }
   if (outcome.kind === 'stopped') {
     // D-189: the whole readings before the stop are not lost.
     const dance = outcome.best?.kind === 'done' && outcomeCoverage(outcome.best) >= MOTION_MIN_COVERAGE ? outcome.best.dance : null;

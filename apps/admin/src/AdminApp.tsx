@@ -1,11 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { isAppError } from '@gk/shared-types';
-import { Button, ErrorBoundary, Icon, Notice, Panel, Spinner, TextField, cn } from '@gk/ui';
+import { Button, Dialog, ErrorBoundary, Icon, Notice, Panel, Spinner, TextField, cn } from '@gk/ui';
 import { APP_VERSION, adminApi, onUnauthorized } from '@/lib/api';
 import { SiteMapLink, SiteMapProvider } from '@/components/SiteMap';
 import { hashSection } from '@/lib/focus';
+import { isWorking } from '@/lib/running';
 import { AdminLangProvider, useAdminLang, useTx } from '@/lib/tx';
 import { GROUP_TITLES, SECTIONS, type AdminSection } from '@/sections';
 
@@ -108,6 +109,18 @@ function sectionFromHash(): string {
 function Dashboard({ onLogout }: { onLogout: () => void }) {
   const tx = useTx();
   const [active, setActive] = useState<string>(SECTIONS[0]!.id);
+  /** D-190: where the operator wants to go while this screen works: asked first, as the work stops. */
+  const [leaving, setLeaving] = useState<{ go: () => void; href: string | null } | null>(null);
+  const leave = (go: () => void, href: string | null = null) => (isWorking() ? setLeaving({ go, href }) : go());
+  const onLink = (event: MouseEvent) => {
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const href = event.target instanceof Element ? event.target.closest('a')?.getAttribute('href') : null;
+    if (!isWorking() || !href?.startsWith('#/') || hashSection(href) === active) return;
+    event.preventDefault();
+    leave(() => {
+      window.location.hash = href;
+    }, href);
+  };
 
   useEffect(() => {
     const sync = () => setActive(sectionFromHash());
@@ -160,7 +173,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
 
   return (
     <SiteMapProvider active={active}>
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-screen flex-col" onClickCapture={onLink}>
       <header className="sticky top-0 z-30 border-b border-line bg-canvas">
         <div className="flex flex-wrap items-center gap-2 px-3 py-2 lg:px-5">
           <p className="me-auto font-display text-lg font-bold" data-testid="admin-title">
@@ -171,7 +184,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
             {tx('서비스 열기', 'Open the app')}
           </a>
           <LanguageToggle />
-          <Button icon="lock" onClick={onLogout} data-testid="admin-logout">
+          <Button icon="lock" onClick={() => leave(onLogout)} data-testid="admin-logout">
             {tx('로그아웃', 'Sign out')}
           </Button>
         </div>
@@ -228,6 +241,46 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
         </main>
       </div>
     </div>
+    <Dialog
+      open={leaving !== null}
+      onClose={() => setLeaving(null)}
+      title={tx('지금 작업이 멈춥니다', 'The work will stop')}
+      closeLabel={tx('닫기', 'Close')}
+      size="sm"
+      testId="leave-work"
+      footer={
+        <>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              leaving?.go();
+              setLeaving(null);
+            }}
+            data-testid="leave-go"
+          >
+            {tx('멈추고 이동', 'Stop and go')}
+          </Button>
+          {leaving?.href ? (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                // A window of its own, not a tab: behind another tab the player would stand still.
+                window.open(leaving.href!, '_blank', 'popup,width=1000,height=800');
+                setLeaving(null);
+              }}
+              data-testid="leave-window"
+            >
+              {tx('새 창으로 보기', 'Open in a new window')}
+            </Button>
+          ) : null}
+          <Button variant="primary" onClick={() => setLeaving(null)} data-testid="leave-stay">
+            {tx('계속 작업하기', 'Keep working')}
+          </Button>
+        </>
+      }
+    >
+      <p>{tx('이 화면은 열려 있는 동안만 작업합니다. 다른 메뉴로 가면 하던 작업이 멈춥니다. 지금까지 끝난 곡은 저장되어 있습니다. "새 창으로 보기"를 누르면 작업은 이어집니다. 새 창이 이 창의 영상을 가리지 않게 옆에 두세요.', 'This screen works only while it is open. Going to another one stops the work. Songs finished so far are stored. In a new window you can look while the work goes on: keep it beside the video of this one, not over it.')}</p>
+    </Dialog>
     </SiteMapProvider>
   );
 }

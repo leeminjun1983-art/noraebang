@@ -37,7 +37,7 @@ function measured(key: CheckKey, c: ScanChecks, tx: (ko: string, en: string) => 
     case 'light':
       return c.light === null ? tx('잴 수 없음', 'not measured') : tx(`밝기 ${c.light}/255 · 대비 ${c.contrast ?? 0}`, `brightness ${c.light}/255 · contrast ${c.contrast ?? 0}`);
     case 'angle':
-      return tx(`정면 ${pct(c.front)} · 비스듬 ${pct(c.diagonal)} · 옆 ${pct(c.side)}`, `front ${pct(c.front)} · half turned ${pct(c.diagonal)} · side ${pct(c.side)}`);
+      return tx(`정면 ${pct(c.front)} · 비스듬 ${pct(c.diagonal)} · 옆 ${pct(c.side)}${c.back === undefined ? '' : ` · 뒷모습 ${pct(c.back)}`}`, `front ${pct(c.front)} · half turned ${pct(c.diagonal)} · side ${pct(c.side)}${c.back === undefined ? '' : ` · from behind ${pct(c.back)}`}`);
     case 'clothes':
       return tx(`팔다리 가려짐 ${pct(c.covered)}`, `arms and legs hidden ${pct(c.covered)}`);
     case 'picture':
@@ -54,12 +54,38 @@ function brief(key: CheckKey, c: ScanChecks, reading: boolean, tx: (ko: string, 
   return reading ? tx(`${cuts}번`, `${cuts} so far`) : measured('cuts', c, tx);
 }
 
+/** D-190 — the sheet in a line or two, for right above the videos: people and facing with the figure, the rest with the verdict. */
+export function ChecksLine({ checks }: { checks: ScanChecks }) {
+  const tx = useTx();
+  const levels = checkLevels(checks);
+  const turned = checks.back !== undefined && checks.back > Math.max(checks.front, checks.diagonal, checks.side);
+  return (
+    <ul className="flex flex-wrap gap-1" aria-label={tx('검토 상황표 요약', 'Check sheet in short')} data-testid="checks-line">
+      {CHECK_KEYS.map((key) => {
+        const level = LEVELS[levels[key]];
+        const [ko, en] = CHECK_NAMES[key];
+        const value =
+          key === 'people'
+            ? checks.many > 0.1 ? tx(`2명 이상 ${pct(checks.many)}`, `two or more ${pct(checks.many)}`) : tx(`1명 ${pct(checks.one)}`, `one ${pct(checks.one)}`)
+            : key === 'angle'
+              ? turned ? tx(`뒷모습 ${pct(checks.back ?? 0)}`, `from behind ${pct(checks.back ?? 0)}`) : tx(`정면 ${pct(checks.front)}`, `front ${pct(checks.front)}`)
+              : tx(level.ko, level.en);
+        return (
+          <li key={key} title={measured(key, checks, tx)} data-check={key} data-level={levels[key]}>
+            <Badge tone={level.tone}>{`${tx(ko.replace(/ \(.*\)/, ''), en.replace(/ \(.*\)/, ''))} ${value}`}</Badge>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /**
  * D-135 — the check sheet of a dance video: each item with what was measured and whether it is
  * good. It only shows: a video the operator put in is learned whatever it says (D-134).
  * `reading`: the video is still being read, so its cuts are not judged in the first minute (D-178).
  */
-export function ChecksTable({ checks, live = false, reading = false, testId = 'checks-table' }: { checks: ScanChecks | null | undefined; live?: boolean; reading?: boolean; testId?: string }) {
+export function ChecksTable({ checks, live = false, reading = false, figures = false, testId = 'checks-table' }: { checks: ScanChecks | null | undefined; live?: boolean; reading?: boolean; /** D-190: what was measured stands under every item. */ figures?: boolean; testId?: string }) {
   const tx = useTx();
   if (!checks || checks.pictures === 0) {
     return (
@@ -78,15 +104,16 @@ export function ChecksTable({ checks, live = false, reading = false, testId = 'c
           {CHECK_KEYS.map((key) => {
             const early = reading && key === 'cuts' && checks.seconds < CUTS_JUDGED_SEC;
             const level = LEVELS[early ? 'unknown' : levels[key]];
-            const figure = brief(key, checks, reading, tx);
+            const figure = figures && key !== 'cuts' ? null : brief(key, checks, reading, tx);
             return (
               <li key={key} className="flex items-center justify-between gap-2" title={early ? tx('1분을 읽은 뒤에 판정합니다', 'Judged after the first minute') : measured(key, checks, tx)} data-testid="checks-row" data-check={key} data-level={early ? 'early' : levels[key]}>
                 <span className="min-w-0 truncate">
                   {tx(...CHECK_NAMES[key])}
                   {figure ? <span className="text-muted"> · {figure}</span> : null}
+                  {figures && key !== 'cuts' ? <span className="block whitespace-normal text-muted">{measured(key, checks, tx)}</span> : null}
                 </span>
                 {/* D-179: turning is dancing: the figure stands where a verdict would. */}
-                {levels[key] === 'info' ? <span className="text-muted">{tx(`정면 ${pct(checks.front)}`, `front ${pct(checks.front)}`)}</span> : <Badge tone={level.tone}>{early ? tx('확인 중', 'Checking') : tx(level.ko, level.en)}</Badge>}
+                {levels[key] === 'info' ? figures ? null : <span className="text-muted">{tx(`정면 ${pct(checks.front)}`, `front ${pct(checks.front)}`)}</span> : <Badge tone={level.tone}>{early ? tx('확인 중', 'Checking') : tx(level.ko, level.en)}</Badge>}
               </li>
             );
           })}

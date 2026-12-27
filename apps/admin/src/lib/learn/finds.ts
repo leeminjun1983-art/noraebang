@@ -1,4 +1,4 @@
-import { doubtfulLook, worthScan, type FindLook, type FindReason, type FindVerdict, type ScanChecks, type TimeSection } from '@gk/dance-coach';
+import { doubtfulLook, mostlyBack, worthScan, type FindLook, type FindReason, type FindVerdict, type ScanChecks, type TimeSection } from '@gk/dance-coach';
 import { cameraRank, lengthGap } from '@gk/search';
 
 /** Same shapes as the server's dance finds service (apps/server/src/services/dance-finds.ts), D-138. */
@@ -84,8 +84,10 @@ export const AUTO_PLAN = { solo: 3, other: 2, mv: 1, misses: 2, looks: 8 } as co
 type Sort = 'solo' | 'other' | 'mv';
 const SORTS: readonly Sort[] = ['solo', 'other', 'mv'];
 const sortOf = (find: DanceFind): Sort => (find.kind === 'mv' ? 'mv' : worthScan(find.look, find.checks) ? 'solo' : 'other');
-/** Channels often wrong last (D-157); a body cut off before them (D-187); one person by the title first; then the closest in length (D-169, a moving camera after the others); mirrored videos last: mostly the same dance again. */
-export const plainFirst = (finds: DanceFind[], songSec: number | null): DanceFind[] => finds.sort((a, b) => Number(a.avoid ?? false) - Number(b.avoid ?? false) || Number(doubtfulLook(a.look)) - Number(doubtfulLook(b.look)) || Number(b.single) - Number(a.single) || closest(songSec)(a, b) || Number(a.mirrored) - Number(b.mirrored));
+/** Taken after the others: a body cut off (D-187), or seen mostly from behind (D-190). */
+const doubtful = (find: DanceFind): boolean => doubtfulLook(find.look) || mostlyBack(find.checks);
+/** Channels often wrong last (D-157); doubtful ones before them; one person by the title first; then the closest in length (D-169, a moving camera after the others); mirrored videos last: mostly the same dance again. */
+export const plainFirst = (finds: DanceFind[], songSec: number | null): DanceFind[] => finds.sort((a, b) => Number(a.avoid ?? false) - Number(b.avoid ?? false) || Number(doubtful(a)) - Number(doubtful(b)) || Number(b.single) - Number(a.single) || closest(songSec)(a, b) || Number(a.mirrored) - Number(b.mirrored));
 
 /** The next dance of the song to look at for one dancer; null when enough is known. A group by its title is not looked at. */
 export function nextToLook(song: FindSong): DanceFind | null {
@@ -152,7 +154,7 @@ export function nextForOne(song: FindSong, skip: ReadonlySet<string> = new Set()
     const tries = missed(alone) < misses;
     const mayLook = looked < AUTO_PLAN.looks || (!guessed && !alone.some(waits));
     for (const last of [false, true]) {
-      const tier = dances.filter((find) => ((find.avoid ?? false) || (find.solo === null && doubtfulLook(find.look))) === last);
+      const tier = dances.filter((find) => ((find.avoid ?? false) || (find.solo === null && doubtful(find))) === last);
       const own = tries ? time(tier.filter(isAlone), misses) : null;
       if (own) return own;
       const toLook = tries && mayLook ? plainFirst(tier.filter((find) => find.look === null && find.solo === null && !find.group && !(find.verdict === '' && (find.sound === 'none' || find.sound === 'drift'))), song.durationSec)[0] : undefined;

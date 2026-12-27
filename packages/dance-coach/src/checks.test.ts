@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ChecksCollector, checkLevels, clearPerson, facing, limbsCovered, pictureStats, readScanChecks, wholeBodySeen, type CheckSample } from './checks';
+import { ChecksCollector, checkLevels, clearPerson, facing, fromBehind, limbsCovered, mostlyBack, pictureStats, readScanChecks, wholeBodySeen, type CheckSample } from './checks';
 import { STANCE, solvePose } from './rig';
 import { landmarksFromRig, type Landmark } from './scoring';
 
@@ -65,6 +65,25 @@ describe('D-135 check sheet [F-M12-45]', () => {
     }
     const levels = checkLevels(sheet.result());
     expect(levels).toMatchObject({ people: 'bad', clothes: 'bad', light: 'bad', cuts: 'warn' });
+  });
+
+  it('a dancer seen from behind is not counted as facing the camera, and is bad when it is most of the video (D-190) [F-M12-79]', () => {
+    expect(fromBehind(dancer(), 16 / 9)).toBe(false);
+    expect(fromBehind(dancer(0.6, 180), 16 / 9)).toBe(true);
+    expect(fromBehind(dancer(0.6, 90), 16 / 9)).toBe(false);
+    const seen = (behind: number) => {
+      const sheet = new ChecksCollector();
+      for (let i = 0; i < 10; i += 1) sheet.add(sample({ dancer: dancer(0.6, i < behind ? 180 : 0) }));
+      return sheet.result();
+    };
+    expect(seen(7)).toMatchObject({ back: 0.7, front: 0.3 });
+    expect(checkLevels(seen(7)).angle).toBe('bad');
+    expect(checkLevels(seen(3)).angle).toBe('info');
+    expect(readScanChecks(JSON.parse(JSON.stringify(seen(7))))).toEqual(seen(7));
+    // Looked at before: not told, and no verdict.
+    const { back: _back, ...old } = seen(7);
+    expect(readScanChecks(old)).toEqual(old);
+    expect(mostlyBack(old)).toBe(false);
   });
 
   it('the black bars of an upright video count for nothing: light, contrast and sharpness are those of the video (D-179)', () => {

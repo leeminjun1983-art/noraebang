@@ -22,6 +22,7 @@ const ENDS: Record<ScanEnd, { text: [string, string]; tone: 'success' | 'warning
   failed: { text: ['못 읽음', 'Not read'], tone: 'warning' },
   running: { text: ['스캔 중', 'Scanning'], tone: 'primary' },
   stopped: { text: ['중간에 멈춤', 'Stopped'], tone: 'neutral' },
+  passed: { text: ['직접 넘김', 'Passed over'], tone: 'neutral' },
 };
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
@@ -36,6 +37,7 @@ const whyText = (tx: Tx, row: ScanRow): string => {
   if (row.end === 'spare') return tx('1절만 있거나 쇼츠라서 쓰지 않습니다. 긴 안무 영상을 찾습니다.', 'One verse or a short: not used. A whole dance is looked for.');
   if (row.end === 'waits') return tx('점수는 충분합니다. 시작 시간을 맞추면 완료됩니다.', 'It scored well and is finished once its start is timed.');
   if (row.end === 'failed' && row.reason) return `${reasonText(tx, row.reason)}. ${tx('이 곡의 다른 안무 영상을 스캔할 차례입니다.', 'Another dance video of the song is scanned next.')}`;
+  if (row.end === 'passed') return tx('보다가 다음 영상으로 넘겨서 쓰지 않습니다.', 'You passed it over: it is not used.');
   return '';
 };
 
