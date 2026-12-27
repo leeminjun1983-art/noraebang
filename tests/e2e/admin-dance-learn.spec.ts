@@ -1314,6 +1314,58 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     }
   });
 
+  test('a finished dance is not taken from visitors by a press without asking (D-192) [F-M12-83]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    await presetFakeYouTube(page, { defaultDuration: 60 });
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const url = '/dance/finds/songs/fxdancekar1/videos';
+    try {
+      await admin.post(url, { text: 'https://youtu.be/fxdancecov1' });
+      await admin.put(`${url}/fxdancecov1`, { solo: true, offsetSec: 1.9, verdict: 'use' });
+      await admin.put('/dance/learned/fxdancecov1', { document: learnedDocument('fxdancecov1', { seconds: 20 }), title: 'Starlit Steps cover', songVideoIds: ['fxdancekar1'] });
+      await admin.put('/dance/learned/fxdancecov1/songs/fxdancekar1', { timingConfirmed: true });
+      const shown = async () => (await admin.get<{ links: Record<string, Array<{ timingConfirmed: boolean }>> }>('/dance/learned-links')).links.fxdancecov1?.[0]?.timingConfirmed;
+      expect(await shown()).toBe(true);
+      await openAdmin(page, adminSession);
+      await page.getByTestId('admin-nav-dance-videos').click();
+      const match = page.getByTestId('dance-match');
+      await match.getByTestId('match-view-check').click();
+      await match.locator('[data-testid="match-video"][data-video-id="fxdancecov1"]').click();
+      const asks = page.getByTestId('leave-visitors');
+      await match.getByTestId('match-motion').click();
+      await expect(asks).toContainText('손님 화면에서 빠집니다');
+      for (const [width, height] of [[1440, 900], [360, 780]] as const) {
+        await page.setViewportSize({ width, height });
+        await expect(asks.getByTestId('leave-visitors-no')).toBeInViewport({ ratio: 1 });
+        await page.screenshot({ path: `test-results/d192-ask-${width}.png` });
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await asks.getByTestId('leave-visitors-no').click();
+      await expect(asks).toHaveCount(0);
+      expect(await shown()).toBe(true);
+      // Left out with X: asked too.
+      await match.getByTestId('match-drop').click();
+      await match.getByTestId('match-reason-picture').click();
+      await asks.getByTestId('leave-visitors-no').click();
+      expect(await shown()).toBe(true);
+      await match.getByTestId('match-motion').click();
+      await asks.getByTestId('leave-visitors-yes').click();
+      await expect(match.getByTestId('match-motion')).toHaveAttribute('aria-pressed', 'false');
+      await expect.poll(shown).toBe(false);
+      // Not with visitors any more: no question.
+      await match.getByTestId('match-motion').click();
+      await expect(match.getByTestId('match-motion')).toHaveAttribute('aria-pressed', 'true');
+      await match.getByTestId('match-motion').click();
+      await expect(match.getByTestId('match-motion')).toHaveAttribute('aria-pressed', 'false');
+      expect(pageErrors).toEqual([]);
+    } finally {
+      await admin.delete('/dance/learned/fxdancecov1').catch(() => undefined);
+      await admin.put(`${url}/fxdancecov1`, { verdict: '', offsetSec: 0, solo: null, sound: '' }).catch(() => undefined);
+      await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
+    }
+  });
+
   test('one press tests the karaoke videos too, takes up a dance song that comes in meanwhile, and another menu opens in a window of its own while it works (D-191) [F-M12-82]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
     test.setTimeout(300_000);
     void danceAdmin;

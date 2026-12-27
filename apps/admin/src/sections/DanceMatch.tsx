@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FIND_REASONS, PUBLISH_SCORE, findAdvice, learnedOutdated, type FindAdvice, type FindLook, type FindReason } from '@gk/dance-coach';
 import { isAppError, parseYouTubeVideoId } from '@gk/shared-types';
-import { Badge, Button, Notice, cn } from '@gk/ui';
+import { Badge, Button, Dialog, Notice, cn } from '@gk/ui';
 import { isVideoRefused } from '@gk/youtube-player';
 import { ConfirmButton } from '@/components/fields';
 import { useSiteMap } from '@/components/map-context';
@@ -155,6 +155,8 @@ export function DanceMatchSection() {
   const [matches, setMatches] = useState<SongMatch[] | null>(null);
   const [links, setLinks] = useState('');
   const [dropping, setDropping] = useState(false);
+  /** D-192: a finished dance would leave the visitors' songs: asked first. */
+  const [leaving, setLeaving] = useState<{ title: string; go: () => void } | null>(null);
   const [note, setNote] = useState('');
   const [otherLink, setOtherLink] = useState('');
   /** What the program does on its own now ('' when nothing), in words. */
@@ -931,9 +933,17 @@ export function DanceMatchSection() {
 
   // ---- The operator's decision ---------------------------------------------------------------
 
-  const decide = (target: DanceFind, change: Change, goOn?: string | null) =>
+  const decide = (target: DanceFind, change: Change, goOn?: string | null, /** D-192: asked already. */ sure = false): Promise<void> =>
     act(async () => {
       if (!song) return;
+      if (!sure && target.kind === 'dance' && (change.verdict === 'drop' || change.solo === false)) {
+        // As the server has it now: it may have been finished since this screen was read.
+        const { links: linked } = await adminApi<{ links: Record<string, SongLinkView[]> }>('/dance/learned-links');
+        if (linked[target.danceVideoId]?.some((link) => link.timingConfirmed && (change.solo === false || link.songVideoId === song.songVideoId))) {
+          setLeaving({ title: song.title || song.songVideoId, go: () => void decide(target, change, goOn, true) });
+          return;
+        }
+      }
       const waits = change.verdict === 'use' || change.solo ? work?.items.find((item) => item.songVideoId === song.songVideoId && item.status === 'held') : undefined;
       // One person dances in it: with the O it is also the one to scan.
       await save(song.songVideoId, target.danceVideoId, waits && change.verdict === 'use' && target.kind === 'dance' && target.solo === null && isAlone(target) ? { ...change, solo: true } : change);
@@ -1036,6 +1046,35 @@ export function DanceMatchSection() {
   return (
     // D-165: while scanning it fills the window, as in 댄스모션검수.
     <div className={cn('flex flex-col gap-3', scan && 'fixed inset-0 z-40 overflow-y-auto bg-canvas p-3')} data-testid="dance-match" data-wide={scan !== null}>
+      <Dialog
+        open={leaving !== null}
+        onClose={() => setLeaving(null)}
+        title={tx('손님 화면에서 빠집니다', 'Visitors will no longer have it')}
+        closeLabel={tx('닫기', 'Close')}
+        size="sm"
+        testId="leave-visitors"
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                leaving?.go();
+                setLeaving(null);
+              }}
+              data-testid="leave-visitors-yes"
+            >
+              {tx('그래도 빼기', 'Take it out')}
+            </Button>
+            <Button variant="primary" onClick={() => setLeaving(null)} data-testid="leave-visitors-no">
+              {tx('그대로 두기', 'Leave as it is')}
+            </Button>
+          </>
+        }
+      >
+        <p>
+          {tx(`스캔까지 끝난 안무입니다. 빼면 손님이 "${leaving?.title ?? ''}"에서 이 춤을 출 수 없습니다. 읽은 동작은 지우지 않습니다.`, `This dance is finished. Taken out, visitors cannot dance it to "${leaving?.title ?? ''}" any more. The moves read are kept.`)}
+        </p>
+      </Dialog>
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-display text-xl font-bold">{tx('안무영상검수', 'Dance video review')}</h2>
         <div className="flex flex-wrap gap-2" role="group" aria-label={tx('보기', 'View')}>
