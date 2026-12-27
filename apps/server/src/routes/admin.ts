@@ -11,7 +11,7 @@ import { registerAdminDanceRoutes } from './dance';
 import { registerAdminDanceLearnRoutes } from './dance-learn';
 import { registerAdminRoomRoutes } from './rooms';
 import { boardParts } from '../services/factory-status';
-import { RUNNING_STEPS } from '../services/running-work';
+import { RUN_ENDS, RUNNING_STEPS } from '../services/running-work';
 
 export const ADMIN_COOKIE = 'gk_admin';
 const ACTOR = 'admin';
@@ -110,9 +110,19 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
     // D-166: what the operator's windows work at right now; each says so again while it does.
     const { running } = ctx;
     admin.get('/api/admin/running', async () => ({ running: running.list() }));
-    admin.put('/api/admin/running', { bodyLimit: 2 * 1024 }, async (req) => {
+    admin.put('/api/admin/running', { bodyLimit: 2 * 1024 }, async (req, reply) => {
       const { id, window, step, name } = parseInput(z.object({ id: z.string().min(1).max(40), window: z.string().min(1).max(40).optional(), step: z.enum(RUNNING_STEPS).nullable(), name: z.string().max(200).default('') }), req.body);
+      // D-198: signed in for as long as it works. A sign that cannot be renewed now is renewed by the next one.
+      const token = cookieOf(req);
+      const renewed = step !== null && (await ctx.adminAuth.renew(token).catch(() => false));
+      if (renewed && token) reply.setCookie(ADMIN_COOKIE, token, cookieOptions(req, ctx.adminAuth.sessionMaxAgeSec));
       return { ok: true, stop: running.say(id, step ? { step, name } : null, window) };
+    });
+    // D-198: when the work began and why it ended. A start without an end: the window was closed, or the computer slept.
+    admin.post('/api/admin/running/log', { bodyLimit: 4 * 1024 }, async (req) => {
+      const { window, event, why, text } = parseInput(z.object({ window: z.string().min(1).max(40), event: z.enum(['start', 'end']), why: z.enum(RUN_ENDS).optional(), text: z.string().max(500).default('') }), req.body);
+      await ctx.settings.recordAudit(ACTOR, `factory.${event}`, window, { ...(why ? { after: { why } } : {}), note: text });
+      return { ok: true };
     });
     // D-193: the power switch of the live board: the windows hear it when they speak next.
     admin.post('/api/admin/running/stop', async () => ({ windows: running.stopAll() }));

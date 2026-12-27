@@ -10,6 +10,11 @@ const WINDOW = Math.random().toString(36).slice(2, 14);
 let works = 0;
 /** D-190: this window works now, and stops when its screen is left. */
 export const isWorking = (): boolean => works > 0;
+/** Same as RUN_ENDS of the server (apps/server/src/services/running-work.ts), D-198. */
+export type RunEndWhy = 'finished' | 'stopped' | 'elsewhere' | 'sharing' | 'left' | 'error';
+/** Written down for whoever asks later why the work stands still. What cannot be sent does not hold up the work. */
+export const logRun = (event: 'start' | 'end', why?: RunEndWhy, text = ''): void =>
+  void adminApi('/running/log', { method: 'POST', body: { window: WINDOW, event, ...(why ? { why } : {}), text: text.slice(0, 500) } }).catch(() => undefined);
 const askBrowser = (event: BeforeUnloadEvent) => event.preventDefault();
 
 /**

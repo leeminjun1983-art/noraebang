@@ -86,3 +86,41 @@ describe('Factory status read by another site (D-195) [F-M14-16]', () => {
     expect((await read(s, KEY)).statusCode).toBe(200);
   });
 });
+
+describe('The sign-in of a window that works (D-198) [F-M12-87]', () => {
+  const HOUR = 3_600_000;
+  it('goes on while it works and ends after 12 idle hours [F-M12-87]', async () => {
+    let now = Date.parse('2026-12-27T00:00:00Z');
+    const s = await open({}, () => now);
+    const admin = await s.admin();
+    const say = (step: string | null) => admin({ method: 'PUT', url: '/api/admin/running', payload: { id: 'w1', step } });
+    const inside = async () => (await admin({ method: 'GET', url: '/api/admin/running' })).statusCode;
+    // Not at every sign, only once an hour.
+    expect((await say('scan')).headers['set-cookie']).toBeUndefined();
+    now += 11 * HOUR;
+    // The end of a stretch is no work.
+    expect((await say(null)).headers['set-cookie']).toBeUndefined();
+    const renewed = String((await say('scan')).headers['set-cookie']);
+    expect(renewed).toContain('gk_admin=');
+    expect(renewed).toContain('HttpOnly');
+    expect(renewed).toContain('SameSite=Strict');
+    now += 11 * HOUR;
+    expect(await inside()).toBe(200);
+    now += 2 * HOUR;
+    // Idle for more than 12 hours: over, and work does not bring it back.
+    expect((await say('scan')).statusCode).toBe(401);
+  });
+
+  it('is over seven days after the password was typed, although it works [F-M12-87]', async () => {
+    let now = Date.parse('2026-12-27T00:00:00Z');
+    const again = await (await open({}, () => now)).admin();
+    const from = now;
+    let status = 200;
+    for (let hours = 0; hours < 200 && status === 200; hours += 6) {
+      now += 6 * HOUR;
+      status = (await again({ method: 'PUT', url: '/api/admin/running', payload: { id: 'w2', step: 'scan' } })).statusCode;
+    }
+    expect(status).toBe(401);
+    expect(now - from).toBe(7 * 24 * HOUR);
+  });
+});

@@ -22,6 +22,8 @@ const ACTION_LABELS: Record<string, [string, string]> = {
   'setting.reset_all': ['전체 기본값 복원', 'All settings restored'],
   'admin.login': ['관리자 로그인', 'Admin login'],
   'admin.login_failed': ['로그인 실패', 'Failed login'],
+  'factory.start': ['공장 작업 시작', 'Factory work started'],
+  'factory.end': ['공장 작업 끝남', 'Factory work ended'],
   'errors.clear': ['오류 기록 삭제', 'Error log cleared'],
   'search.cache_clear': ['검색 결과 저장분 삭제', 'Search cache cleared'],
   'lyrics.create': ['가사 등록', 'Lyrics registered'],

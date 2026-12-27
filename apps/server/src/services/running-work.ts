@@ -4,6 +4,13 @@
  * only: after a restart the windows say it again.
  */
 export const RUNNING_STEPS = ['review', 'dance', 'timing', 'scan', 'mv', 'pack'] as const;
+/**
+ * D-198, why a run ended. finished: nothing more could be done. stopped: a person stopped it here.
+ * elsewhere: the power was switched off in another window. sharing: the tab was no longer shared.
+ * left: its screen was left. error: it could not go on.
+ */
+export const RUN_ENDS = ['finished', 'stopped', 'elsewhere', 'sharing', 'left', 'error'] as const;
+
 export interface RunningWork {
   step: (typeof RUNNING_STEPS)[number];
   name: string;

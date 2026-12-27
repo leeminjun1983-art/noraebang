@@ -28,7 +28,7 @@ import { canShareTab, notShared } from '@/lib/learn-capture';
 import { LearnSession } from '@/lib/learn/session';
 import { leftToDo, poorScan, songsLeft, videosLeft } from '@/lib/learn/through';
 import type { DoneSongs } from '@/lib/learn/songs';
-import { useRunningSignal } from '@/lib/running';
+import { logRun, useRunningSignal, type RunEndWhy } from '@/lib/running';
 import { useStayAwake } from '@/lib/stay-awake';
 import { useAdminLang, useTx, type Tx } from '@/lib/tx';
 import { AgainSongs } from './dance/AgainSongs';
@@ -191,6 +191,12 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
   };
   const figure = useRef<HTMLCanvasElement | null>(null);
   const on = useRef(false);
+  /** D-198: what ended the run, the first that did; null: nothing did, it is through. */
+  const ended = useRef<RunEndWhy | null>(null);
+  const halt = (why: RunEndWhy) => {
+    on.current = false;
+    ended.current ??= why;
+  };
   /** Changes are sent one after another, so that the last press of a button wins. */
   const sending = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -201,7 +207,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       box: () => playerBox.current,
       locale: lang,
       onShareEnded: () => {
-        on.current = false;
+        halt('sharing');
       },
     }));
 
@@ -248,7 +254,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
     window.addEventListener(SHARING_EVENT, shared);
     return () => {
       window.removeEventListener(SHARING_EVENT, shared);
-      on.current = false;
+      halt('left');
       session.current?.dispose();
       session.current = null;
     };
@@ -276,7 +282,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
   const waiting = all.filter(hasWork).sort((a, b) => Number(b === song) - Number(a === song));
   const shown = everything.filter((task) => task.find.verdict === 'use');
   const suggested = unsentOf(all);
-  useRunningSignal(running ? machine : null, running?.name ?? ((running?.kind !== 'find' && song?.title) || ''), () => stop());
+  useRunningSignal(running ? machine : null, running?.name ?? ((running?.kind !== 'find' && song?.title) || ''), () => stop('elsewhere'));
   useStayAwake(running !== null);
   const works = running !== null;
   useEffect(() => onRunning?.(works), [works, onRunning]);
@@ -425,6 +431,8 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
   const run = async (kind: 'find' | 'sound' | 'look' | 'scan', text: string, work: () => Promise<Message | null>) => {
     if (on.current) return;
     on.current = true;
+    ended.current = null;
+    logRun('start');
     setMessage(null);
     setDropping(false);
     setMachine(kind === 'sound' ? 'timing' : kind === 'scan' ? 'scan' : 'dance');
@@ -434,8 +442,10 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       said = await work();
     } catch (error) {
       said = { tone: 'danger', text: failure(tx, error) };
+      halt('error');
     } finally {
       on.current = false;
+      logRun('end', ended.current ?? 'finished', said?.text);
       runLog.halt();
       setRunning(null);
       setAway(false);
@@ -446,8 +456,8 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       void rereadMap();
     }
   };
-  const stop = () => {
-    on.current = false;
+  const stop = (why: RunEndWhy = 'stopped') => {
+    halt(why);
     session.current?.stop(false);
   };
 
@@ -1164,10 +1174,10 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
     const beside = board && !drawn && opened !== machine ? opened : null;
     return (
       <div className={cn('flex flex-col gap-2', running && !drawn && 'fixed inset-0 z-40 overflow-y-auto bg-canvas p-3')} data-testid="dance-match" data-factory data-wide={scan !== null}>
-        {board && (!drawn || opened) ? <FactoryStrip sources={board} opened={opened} onStop={stop} /> : null}
+        {board && (!drawn || opened) ? <FactoryStrip sources={board} opened={opened} onStop={() => stop()} /> : null}
         {runningLine}
         {board && drawn && opened ? <MachinePanel key={opened} step={opened} sources={board} /> : null}
-        {board && drawn && !opened ? <Factory sources={board} onStop={stop} /> : null}
+        {board && drawn && !opened ? <Factory sources={board} onStop={() => stop()} /> : null}
         {!running && message ? (
           <Notice tone={message.tone} testId="match-message">
             {message.text}
@@ -1237,7 +1247,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
         </div>
         <span className="flex-1" />
         {running ? (
-          <Button variant="secondary" onClick={stop} data-testid="match-stop">
+          <Button variant="secondary" onClick={() => stop()} data-testid="match-stop">
             {tx('■ 멈추기', '■ Stop')}
           </Button>
         ) : (
