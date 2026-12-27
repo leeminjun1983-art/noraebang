@@ -2410,7 +2410,7 @@ describe('Scan report read from outside (D-182) [M12]', () => {
     return server;
   };
 
-  it('its own key opens what the scans found, and nothing else [F-M12-72]', async () => {
+  it('its own key opens what the scans found, and nothing else [F-M12-72][F-M12-87]', async () => {
     const s = await open(KEY);
     const recorder = new DanceRecorder();
     for (let i = 0; i <= 8 * LEARNED_FPS; i += 1) recorder.add(i / LEARNED_FPS, [landmarksFromRig(solvePose({ ...STANCE, armRaiseL: 60 + 40 * Math.sin(i / 8) }), { aspect: 16 / 9, scale: 0.4 })], 16 / 9);
@@ -2427,7 +2427,14 @@ describe('Scan report read from outside (D-182) [M12]', () => {
     expect((await admin({ method: 'PUT', url: '/api/admin/dance/scans/999999', payload: { result: 'stopped' } })).statusCode).toBe(404);
     expect((await admin({ method: 'PUT', url: `/api/admin/dance/scans/${scan}`, payload: { result: 'other' } })).statusCode).toBe(400);
 
+    // D-198 [F-M12-87]: when the work began and why it ended, in the words of the screen.
+    const log = (payload: object) => admin({ method: 'POST', url: '/api/admin/running/log', payload });
+    expect((await log({ window: 'w1', event: 'start' })).statusCode).toBe(200);
+    expect((await log({ window: 'w1', event: 'end', why: 'sharing', text: 'Stopped.' })).statusCode).toBe(200);
+    expect((await log({ window: 'w1', event: 'end', why: 'other' })).statusCode).toBe(400);
+
     const report = await read(s, '/api/report/dance', KEY);
+    expect((report.json() as { runs: unknown[] }).runs).toMatchObject([{ event: 'end', window: 'w1', why: 'sharing', text: 'Stopped.' }, { event: 'start', window: 'w1', why: '', text: '' }]);
     expect(report.statusCode).toBe(200);
     expect(report.headers['cache-control']).toBe('no-store');
     expect(report.json()).toMatchObject({ learned: [{ danceVideoId: OTHER_VIDEO }], attempts: [{ danceVideoId: 'danceAAAA01', reason: 'low_coverage' }], songs: [], problems: { open: [] }, scans: [{ danceVideoId: 'danceAAAA01', result: 'stopped', score: 88, pass: 2, seconds: 42, scores: [88] }] });

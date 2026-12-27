@@ -1314,7 +1314,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     }
   });
 
-  test('the power switch of the live board starts everything; what is done is packed or goes to the review store; switched off elsewhere, it stops (D-193, D-196, D-197) [F-M12-84][F-M12-85][F-M12-86][F-M14-07]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+  test('the power switch of the live board starts everything; what is done is packed or goes to the review store; switched off elsewhere, it stops (D-193, D-196, D-197, D-198) [F-M12-84][F-M12-85][F-M12-86][F-M12-87][F-M14-07]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
     test.setTimeout(300_000);
     void danceAdmin;
     await admin.setSetting('dance.learn', {});
@@ -1400,6 +1400,10 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       expect(new URL(page.url()).hash).toBe('#/map');
       await expect(page.getByTestId('factory-power')).toHaveAttribute('aria-pressed', 'false', { timeout: 20_000 });
       await expect(match.getByTestId('match-message')).not.toContainText('위의 버튼');
+      // D-198: that it was started and why it ended is written down.
+      const runs = await page.evaluate(async () => ((await (await fetch('/api/admin/audit?limit=50')).json()) as { entries: Array<{ action: string; after: { why?: string } | null }> }).entries.filter((entry) => entry.action.startsWith('factory.')));
+      expect(runs[0]).toMatchObject({ action: 'factory.end', after: { why: expect.stringMatching(/^(elsewhere|finished)$/) as unknown } });
+      expect(runs[1]).toMatchObject({ action: 'factory.start' });
       await expect(match.getByTestId('run-results')).toBeVisible();
       // The guessed start is weak; once the operator said that it fits, the set is whole.
       const song = page.getByTestId('store-review').locator('[data-song="fxdancekar1"]');

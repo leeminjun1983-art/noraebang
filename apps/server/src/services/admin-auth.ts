@@ -28,6 +28,11 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
 
+/** D-198: work goes on for so long at most without the password being typed again. */
+export const SESSION_MAX_MS = 7 * 24 * 60 * 60 * 1000;
+/** Moved on once an hour, not at every sign of the work. */
+const RENEW_STEP_MS = 60 * 60 * 1000;
+
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 
 export interface AdminAuthOptions {
@@ -115,8 +120,8 @@ export class AdminAuthService {
     const expires = new Date(now + this.sessionTtlMs);
     await this.db.query('DELETE FROM admin_sessions WHERE expires_at < $1', [new Date(now)]);
     await this.db.query(
-      'INSERT INTO admin_sessions (token_hash, expires_at, ip, user_agent) VALUES ($1, $2, $3, $4)',
-      [sha256(token), expires, ip.slice(0, 64), userAgent.slice(0, 256)],
+      'INSERT INTO admin_sessions (token_hash, created_at, expires_at, ip, user_agent) VALUES ($1, $2, $3, $4, $5)',
+      [sha256(token), new Date(now), expires, ip.slice(0, 64), userAgent.slice(0, 256)],
     );
     return { token, expiresAt: expires.toISOString() };
   }
@@ -130,6 +135,23 @@ export class AdminAuthService {
     } catch {
       return false;
     }
+  }
+
+  /**
+   * D-198: a window that works keeps its sign-in, or the work ends in the middle of the night. True:
+   * it ends later than before now. One that is over stays over, and seven days after the password was
+   * typed it is over in any case.
+   */
+  async renew(token: unknown): Promise<boolean> {
+    if (typeof token !== 'string') return false;
+    const now = this.now();
+    const rows = await this.db.query<{ created_at: Date; expires_at: Date }>('SELECT created_at, expires_at FROM admin_sessions WHERE token_hash = $1 AND expires_at > $2', [sha256(token), new Date(now)]);
+    const row = rows[0];
+    if (!row) return false;
+    const until = Math.min(now + this.sessionTtlMs, new Date(row.created_at).getTime() + SESSION_MAX_MS);
+    if (until - new Date(row.expires_at).getTime() < RENEW_STEP_MS) return false;
+    await this.db.query('UPDATE admin_sessions SET expires_at = $2 WHERE token_hash = $1', [sha256(token), new Date(until)]);
+    return true;
   }
 
   async logout(token: unknown): Promise<void> {

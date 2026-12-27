@@ -19,9 +19,19 @@ export async function registerReportRoutes(app: FastifyInstance, ctx: ServerCont
     report.addHook('onRequest', requireKey(key, 'Report key required'));
     const limit = { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } };
 
+    // D-198: when the work on the operator's screen began and why it ended, the newest first.
+    const factoryRuns = async () =>
+      (await ctx.db.query<{ at: Date; action: string; target: string; after_value: { why?: string } | null; note: string }>("SELECT at, action, target, after_value, note FROM audit_log WHERE action IN ('factory.start', 'factory.end') ORDER BY id DESC LIMIT 40")).map((row) => ({
+        at: new Date(row.at).toISOString(),
+        event: row.action.slice('factory.'.length),
+        window: row.target,
+        why: row.after_value?.why ?? '',
+        text: row.note,
+      }));
+
     report.get('/api/report/dance', limit, async () => {
-      const [learned, links, attempts, songs, problems, scans] = await Promise.all([ctx.learned.learnedList(), ctx.learned.songLinks(), ctx.learnQueue.learnAttempts(), ctx.danceFinds.list(), ctx.danceProblems.board(), ctx.scanLog.list()]);
-      return { build: ctx.build, learned, links, attempts, songs, problems, scans };
+      const [learned, links, attempts, songs, problems, scans, runs] = await Promise.all([ctx.learned.learnedList(), ctx.learned.songLinks(), ctx.learnQueue.learnAttempts(), ctx.danceFinds.list(), ctx.danceProblems.board(), ctx.scanLog.list(), factoryRuns()]);
+      return { build: ctx.build, learned, links, attempts, songs, problems, scans, runs };
     });
 
     // The moves read from one video (shown to visitors or not) and its doubtful stretches.
