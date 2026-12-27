@@ -1,5 +1,6 @@
 'use client';
 
+import { PUBLISH_SCORE } from '@gk/dance-coach';
 import { useState } from 'react';
 import { Button, Notice, Switch } from '@gk/ui';
 import { TextInput } from '@/components/fields';
@@ -87,8 +88,8 @@ export function LearnSettings() {
         disabled={!artists.meta || artists.saving}
         label={tx('스캔한 곡 저절로 완료하기', 'Finish scanned songs by itself')}
         description={tx(
-          '스캔이 90점 이상이면 "완료하기"를 누르지 않아도 손님에게 보입니다. 시간 날 때 "완성된 댄스곡"의 "검수할 것"에서 보고, 이상하면 반려하세요.',
-          'A dance that scored 90 or more is given to visitors without "Finish". Look at it under "To review" in "Finished dance songs" when you have time, and turn it down if it is not right.',
+          `스캔이 ${PUBLISH_SCORE}점 이상이면 "완료하기"를 누르지 않아도 손님에게 보입니다. 시간 날 때 "완성된 댄스곡"의 "검수할 것"에서 보고, 이상하면 반려하세요.`,
+          `A dance that scored ${PUBLISH_SCORE} or more is given to visitors without "Finish". Look at it under "To review" in "Finished dance songs" when you have time, and turn it down if it is not right.`,
         )}
         onChange={async (on) => {
           const value = artists.meta?.value;

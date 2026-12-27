@@ -901,7 +901,7 @@ describe('M12 automatic learning: what to learn next (D-102)', () => {
 });
 
 describe('M12 publishing needs a scan score of 95 (D-115)', () => {
-  it('[F-M12-29] a start is checked only for a scan scoring 90 or more (D-118); a scan without a score is not published', async () => {
+  it('[F-M12-29] a start is checked only for a scan scoring 85 or more (D-189); a scan without a score is not published', async () => {
     const s = await start();
     const admin = await s.admin();
     const frames = Array.from({ length: 100 }, (_, i) => ({ ...STANCE, armRaiseL: 20 + i }));
@@ -910,12 +910,12 @@ describe('M12 publishing needs a scan score of 95 (D-115)', () => {
       expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/${id}`, payload: { document, songVideoIds: ['SCOREsong01'] } })).statusCode).toBe(200);
     };
     await store('SCOREgood01', { jitter: 3, switchesPerMin: 0, unclear: 0.05, dropped: 0.02, cutsPerMin: 0 });
-    await store('SCOREshaky1', { jitter: 9, switchesPerMin: 0, unclear: 0.05, dropped: 0.02, cutsPerMin: 0 });
+    await store('SCOREshaky1', { jitter: 11, switchesPerMin: 0, unclear: 0.05, dropped: 0.02, cutsPerMin: 0 });
     await store('SCOREnone01');
     const confirm = (id: string) => admin({ method: 'PUT', url: `/api/admin/dance/learned/${id}/songs/SCOREsong01`, payload: { timingConfirmed: true } });
     const shaky = await confirm('SCOREshaky1');
     expect(shaky.statusCode).toBe(409);
-    expect(shaky.json()).toMatchObject({ error: { code: 'DANCE_SCORE_TOO_LOW', details: { needed: 90 } } });
+    expect(shaky.json()).toMatchObject({ error: { code: 'DANCE_SCORE_TOO_LOW', details: { needed: 85 } } });
     expect((await confirm('SCOREnone01')).statusCode).toBe(409);
     expect((await confirm('SCOREgood01')).statusCode).toBe(200);
     // Only the good one is served for the song; the start of the others can still be set.
@@ -2364,10 +2364,19 @@ describe('Scan report read from outside (D-182) [M12]', () => {
     expect((await admin({ method: 'PUT', url: `/api/admin/dance/learned/${OTHER_VIDEO}`, payload: { document: encodeLearned(recorder.finish(OTHER_VIDEO)!), title: 'Song (Dance Practice)' } })).statusCode).toBe(200);
     await admin({ method: 'PUT', url: '/api/admin/dance/learn-attempts/danceAAAA01', payload: { songVideoId: 'songAAAAA01', title: 'Dance A', status: 'review', reason: 'low_coverage', coverage: 0.42 } });
 
+    // D-189 [F-M12-78]: a scan is on the list from its start; how it ended comes later, or never.
+    const started = await admin({ method: 'POST', url: '/api/admin/dance/scans', payload: { songVideoId: 'songAAAAA01', danceVideoId: 'danceAAAA01', title: 'Dance A' } });
+    const scan = (started.json() as { id: number }).id;
+    expect((await admin({ method: 'GET', url: '/api/admin/dance/scans' })).json()).toMatchObject({ scans: [{ id: scan, result: 'running', score: null, pass: 1, seconds: 0, scores: [] }] });
+    await admin({ method: 'PUT', url: `/api/admin/dance/scans/${scan}`, payload: { pass: 2, seconds: 42, scores: [88] } });
+    expect((await admin({ method: 'PUT', url: `/api/admin/dance/scans/${scan}`, payload: { result: 'stopped', score: 88 } })).statusCode).toBe(200);
+    expect((await admin({ method: 'PUT', url: '/api/admin/dance/scans/999999', payload: { result: 'stopped' } })).statusCode).toBe(404);
+    expect((await admin({ method: 'PUT', url: `/api/admin/dance/scans/${scan}`, payload: { result: 'other' } })).statusCode).toBe(400);
+
     const report = await read(s, '/api/report/dance', KEY);
     expect(report.statusCode).toBe(200);
     expect(report.headers['cache-control']).toBe('no-store');
-    expect(report.json()).toMatchObject({ learned: [{ danceVideoId: OTHER_VIDEO }], attempts: [{ danceVideoId: 'danceAAAA01', reason: 'low_coverage' }], songs: [], problems: { open: [] } });
+    expect(report.json()).toMatchObject({ learned: [{ danceVideoId: OTHER_VIDEO }], attempts: [{ danceVideoId: 'danceAAAA01', reason: 'low_coverage' }], songs: [], problems: { open: [] }, scans: [{ danceVideoId: 'danceAAAA01', result: 'stopped', score: 88, pass: 2, seconds: 42, scores: [88] }] });
     const one = await read(s, `/api/report/dance/${OTHER_VIDEO}`, KEY);
     expect(one.statusCode).toBe(200);
     expect(decodeLearned((one.json() as { document: unknown }).document)?.frames.length).toBeGreaterThan(0);

@@ -13,6 +13,7 @@ import { hearSections, hearTiming, SECTION_RATE, SongSound } from '@/lib/learn/a
 import { drawPose } from '@/lib/learn/draw';
 import { guessToScan, inOrder, isAlone, isOpen, isUnfit, isUnsent, minutes, nextForOne, nextOpen, nextToLook, nextToTime, type DanceFind, type FindIntake, type FindSong } from '@/lib/learn/finds';
 import { motionDone, motionItems, motionNext, startGuessed, type MotionItem } from '@/lib/learn/motion';
+import { stoppedAt } from '@/lib/learn/resume';
 import { scanItem } from '@/lib/learn/scan';
 import { finishByItself, waitText } from '@/lib/learn/finish';
 import { runLog, takeSharing } from '@/lib/learn/run-log';
@@ -31,6 +32,7 @@ import { PairPlayer } from './dance/PairPlayer';
 import { youtubeUrl } from './dance/VideoBox';
 import { SCAN_PLAYER_WIDTH, ScanSide } from './dance/ScanSide';
 import { RunResults } from './dance/RunStatus';
+import { ScanHistory } from './dance/ScanHistory';
 import { reasonText } from './dance/texts';
 import { HELD, SongSteps, WorkBoardView } from './dance/WorkBoardView';
 import { WorkPaste } from './dance/WorkPaste';
@@ -44,7 +46,7 @@ interface Task {
 }
 
 /** D-165: how the work on one song ended. */
-type Whole = { kind: 'ready'; item: MotionItem } | { kind: 'finished' | 'stopped' | 'song_unplayable' } | { kind: 'blocked'; scan: AttemptReason | null } | { kind: 'message'; message: Message };
+type Whole = { kind: 'ready'; item: MotionItem } | { kind: 'finished' | 'stopped' | 'song_unplayable' } | { kind: 'blocked'; scan: AttemptReason | null } | { kind: 'message'; message: Message } | { kind: 'later'; score: number | null };
 /** Dances of a song scanned in one go before it is put on hold. */
 const SCANS_MAX = 2;
 const DOING: Record<StepId, [string, string]> = {
@@ -548,7 +550,7 @@ export function DanceMatchSection() {
    * D-165 — one song as far as the program can take it: one dance of one person, one music video,
    * then the scan of that dance. What does not do gives way to the next video, two scans at most.
    */
-  const wholeSong = async (id: string, say: (step: StepId, task: Task) => void, through: boolean): Promise<Whole> => {
+  const wholeSong = async (id: string, say: (step: StepId, task: Task) => void, through: boolean, /** D-189: other songs wait: one scan of this one, then theirs. */ more: boolean): Promise<Whole> => {
     const songNow = () => latest.current.find((item) => item.songVideoId === id) ?? null;
     const itemsNow = async (): Promise<MotionItem[]> => {
       const { learned, links, attempts } = await readAll();
@@ -564,7 +566,9 @@ export function DanceMatchSection() {
     let parted = false;
     let scans = 0;
     let failed: AttemptReason | null = null;
+    let last: number | null = null;
     while (on.current) {
+      if (more && scans > 0 && (nextForOne(songNow()!, skip) || guessToScan(songNow(), skip))) return { kind: 'later', score: last };
       for (let next = songNow() && nextForOne(songNow()!, skip); next && on.current; next = songNow() && nextForOne(songNow()!, skip)) {
         const task = { song: songNow()!, find: next.find };
         say(next.find.kind === 'mv' ? 'mv' : 'dance', task);
@@ -593,14 +597,17 @@ export function DanceMatchSection() {
       const ready = items.find((item) => motionNext(item) === 'finish');
       if (ready) return { kind: 'ready', item: ready };
       // Scanned before, not well enough: another video, unless scans have got better since. Pressed for this song: one that gave nothing is tried once more.
-      const poor = items.filter((item) => through ? poorScan(item) : motionNext(item) === 'rescan' && item.link?.review !== 'scan' && !learnedOutdated(item.learned?.quality));
-      const toScan = items.find((item) => !poor.includes(item) && item.sent && (item.find.verdict === 'use' || item.find.danceVideoId === guess?.danceVideoId) && ['scan', 'rescan'].includes(motionNext(item)));
+      const poor = items.filter((item) => through ? poorScan(item) : motionNext(item) === 'rescan' && stoppedAt(item.find.danceVideoId) === null && item.link?.review !== 'scan' && !learnedOutdated(item.learned?.quality));
+      const open = items.filter((item) => !poor.includes(item) && item.sent && (item.find.verdict === 'use' || item.find.danceVideoId === guess?.danceVideoId) && ['scan', 'rescan'].includes(motionNext(item)));
+      // D-189: one that was stopped half way goes on first.
+      const toScan = open.find((item) => stoppedAt(item.find.danceVideoId) !== null) ?? open[0];
       if (!toScan) {
         if (poor.length === 0) return finished ? { kind: 'finished' } : { kind: 'blocked', scan: failed };
         for (const item of poor) skip.add(item.find.danceVideoId);
         failed ??= poor[0]!.attempt?.reason ?? 'low_score';
         continue;
       }
+      if (more && scans > 0) return { kind: 'later', score: last };
       if (scans >= SCANS_MAX) return finished ? { kind: 'finished' } : { kind: 'blocked', scan: failed ?? 'low_score' };
       scans += 1;
       const task = { song: toScan.song, find: toScan.find };
@@ -619,6 +626,7 @@ export function DanceMatchSection() {
         if (result.kind === 'stopped') break;
         if (result.kind === 'merged') return { kind: 'finished' };
         if (result.kind === 'failed') failed = result.reason;
+        last = result.kind === 'failed' ? null : result.score;
         // Good enough or not is told by the list, which is read again; one that is not is passed over.
         if (result.kind === 'failed' || result.kind === 'worse' || result.score < PUBLISH_SCORE) skip.add(toScan.find.danceVideoId);
       } finally {
@@ -689,6 +697,8 @@ export function DanceMatchSection() {
           const listed = await nextListed();
           if (listed !== undefined) return listed;
           if (looking === 0 && later.size === 0) return undefined;
+          // What was scanned so far is there to look at meanwhile.
+          setView('work');
           const so = soFar().replace(/ · $/, '');
           setRunning({ kind: 'find', waits: true, text: `${tx(`서버가 ${looking + later.size}곡의 영상을 찾는 중 · 찾으면 저절로 이어서 스캔합니다`, `The server looks for videos of ${looking + later.size} songs · the scans go on by themselves`)}${so ? ` · ${so}` : ''}` });
           for (let sec = 0; sec < LOOK_AGAIN_SEC && on.current; sec += 1) await new Promise((next) => setTimeout(next, 1000));
@@ -702,6 +712,7 @@ export function DanceMatchSection() {
       const allDone = (): Message | null => {
         const [one] = ready;
         const before = `${finished.length > 0 ? `${finishedText()} · ` : ''}${passed.length > 0 ? `${told()} · ` : ''}`;
+        if (!one) setView('work');
         if (!one && finished.length > 0) return { tone: 'success', text: `${before}${tx('시간 날 때 "완성된 댄스곡"의 "검수할 것"에서 봐 주세요.', 'Look at them under "To review" in "Finished dance songs" when you have time.')}` };
         if (!one) return { tone: passed.length > 0 ? 'warning' : 'info', text: `${passed.length > 0 ? `${told()} · ` : ''}${tx('더 이어서 할 수 있는 곡이 없어 멈췄습니다.', 'No other song can be taken further, so the work stopped.')}` };
         const text: [string, string] =
@@ -716,8 +727,9 @@ export function DanceMatchSection() {
       };
       /** Stopped by the operator, or the sharing ended: what is ready is not lost. */
       const halted = (): Message | null => {
+        setView('work');
         const waiting = ready.length > 0 ? tx(` 확인할 것이 있는 ${ready.length}곡은 댄스모션검수에서 "완료하기"를 누를 수 있습니다.`, ` ${ready.length} with something to check wait in the motion review for "Finish".`) : '';
-        return { tone: 'info', text: `${tx('멈췄습니다. 하던 곡의 스캔은 저장하지 않았고, 끝난 곡은 그대로 남아 있습니다. 위의 버튼을 누르면 이어집니다.', 'Stopped. The scan that ran was not stored; songs that ended stay as they are. The button above goes on.')}${finished.length > 0 ? ` ${finishedText()}.` : ''}${waiting}` };
+        return { tone: 'info', text: `${tx('멈췄습니다. 위의 버튼을 누르면 하던 스캔을 멈춘 자리부터 이어서 합니다(새로고침하면 그 영상만 처음부터). 지금까지 스캔한 결과는 아래에 있습니다.', 'Stopped. The button above goes on where the scan stopped (after a reload, that video starts anew). What was scanned so far is below.')}${finished.length > 0 ? ` ${finishedText()}.` : ''}${waiting}` };
       };
       if (through) {
         id = (await nextListed()) ?? (await nextFound());
@@ -754,7 +766,7 @@ export function DanceMatchSection() {
             open(task.song.songVideoId, task.find.danceVideoId, task.find.kind);
             setJob({ id: item.id, step });
             setRunning({ kind: step === 'scan' ? 'scan' : 'look', text: `${soFar()}"${name}" ${tx(...DOING[step])} · ${task.find.title || task.find.danceVideoId}` });
-          }, through).catch((error: unknown) => ({ kind: 'failed' as const, error }));
+          }, through, after.length > 0).catch((error: unknown) => ({ kind: 'failed' as const, error }));
           setScan(null);
           if (!on.current || whole.kind === 'stopped') return halted();
           if (whole.kind === 'message') return whole.message;
@@ -771,7 +783,11 @@ export function DanceMatchSection() {
             id = item.id;
             continue;
           }
-          if (whole.kind !== 'failed') {
+          // D-189: it stays on the list, and its next video is taken up after the other songs.
+          if (whole.kind === 'later') {
+            setWork((board = (await steady<{ work: WorkBoard }>('/dance/work')).work));
+            ended('held', `${whole.score === null ? tx('못 읽음', 'Not read') : tx(`${whole.score}점 (${PUBLISH_SCORE}점 필요)`, `${whole.score} (${PUBLISH_SCORE} needed)`)}. ${tx('다른 곡을 먼저 하고, 이 곡은 다른 영상으로 다시 합니다.', 'Other songs first, then this one again with another video.')}`);
+          } else if (whole.kind !== 'failed') {
             const end = await steady<{ item: WorkItem; work: WorkBoard }>(`/dance/work/${item.id}/finish`, { method: 'POST', body: whole.kind === 'blocked' && whole.scan ? { noMoves: true } : {} });
             board = end.work;
             setWork(board);
@@ -1040,6 +1056,7 @@ export function DanceMatchSection() {
               songs={all}
               locked={locked}
               waits={running?.waits === true}
+              running={running !== null}
               initial={focus[0] === 'held' ? 'held' : null}
               onWork={scans ? (id) => void workOn(() => Promise.resolve(id)) : null}
               onOpen={(id) => {
@@ -1047,10 +1064,12 @@ export function DanceMatchSection() {
                 setView('check');
               }}
               onChange={changeWork}
+              finished={done?.songs.length ?? null}
             />
           ) : loadError ? null : (
             <p className="text-muted">{tx('불러오는 중…', 'Loading…')}</p>
           )}
+          <ScanHistory songs={all} stamp={running ? work : null} />
         </>
       ) : null}
 

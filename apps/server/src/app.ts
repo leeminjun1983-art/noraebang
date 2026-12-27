@@ -33,6 +33,7 @@ import { SongWorkService } from './services/song-work';
 import { DanceRepairService } from './services/dance-repair';
 import { DanceFindsService, FIND_AUTO_SONGS_PER_DAY } from './services/dance-finds';
 import { DanceProblemsService } from './services/dance-problems';
+import { ScanLogService } from './services/scan-log';
 import { DanceSongsService } from './services/dance-songs';
 import { DanceInboxService } from './services/dance-inbox';
 import { LearnQueueService } from './services/dance-learn-queue';
@@ -215,6 +216,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     danceVideo,
     danceFinds,
     danceProblems: new DanceProblemsService(db),
+    scanLog: new ScanLogService(db),
     danceRepair: new DanceRepairService({ db, search, finds: danceFinds, inbox: danceInbox, errorLog, enabled: async () => (await settings.get('dance.learn')).autoRepair, learned, finishing: async () => (await settings.get('dance.learn')).autoFinish, refused: (id) => playback.own(id, 'KR') === 'blocked', now, chartWaiting: () => karaokeChart?.waiting ?? false }),
     danceSongs: new DanceSongsService(db, danceFinds),
     songWork: new SongWorkService(db, search, danceInbox, danceFinds, danceVideo, FIND_AUTO_SONGS_PER_DAY, now),

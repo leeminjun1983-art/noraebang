@@ -26,8 +26,8 @@ export async function registerReportRoutes(app: FastifyInstance, ctx: ServerCont
     const limit = { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } };
 
     report.get('/api/report/dance', limit, async () => {
-      const [learned, links, attempts, songs, problems] = await Promise.all([ctx.learned.learnedList(), ctx.learned.songLinks(), ctx.learnQueue.learnAttempts(), ctx.danceFinds.list(), ctx.danceProblems.board()]);
-      return { build: ctx.build, learned, links, attempts, songs, problems };
+      const [learned, links, attempts, songs, problems, scans] = await Promise.all([ctx.learned.learnedList(), ctx.learned.songLinks(), ctx.learnQueue.learnAttempts(), ctx.danceFinds.list(), ctx.danceProblems.board(), ctx.scanLog.list()]);
+      return { build: ctx.build, learned, links, attempts, songs, problems, scans };
     });
 
     // The moves read from one video (shown to visitors or not) and its doubtful stretches.

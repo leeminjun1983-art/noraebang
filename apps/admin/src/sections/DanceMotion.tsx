@@ -14,6 +14,7 @@ import { finishScanned } from '@/lib/learn/finish';
 import { type FindIntake, type FindSong } from '@/lib/learn/finds';
 import { motionDone, motionItems, motionNext, startGuessed, type MotionItem, type MotionNext } from '@/lib/learn/motion';
 import { findProblems, lookedFor, nextDance, severalPeople, slowStretches, type DanceProblem, type Fix, type ProblemBoard } from '@/lib/learn/problems';
+import { stoppedAt } from '@/lib/learn/resume';
 import { scanItem } from '@/lib/learn/scan';
 import { canShareTab, notShared } from '@/lib/learn-capture';
 import { LearnSession, type FollowQuestion } from '@/lib/learn/session';
@@ -335,11 +336,14 @@ export function DanceMotionSection() {
         goesOn = byItself && !pick && on.current && now.work !== null && (songsLeft(now.songs, { ...now, work: now.work }).size > 0 || (await adminApi<StuckSongs>('/dance/stuck').then((answer) => answer.looking > 0, () => false)));
       }
       if (done < targets.length) {
-        const before = targets[done]!.score;
+        // The whole readings before the stop may have been stored.
+        const now = await load();
+        const before = itemsOf(now).find((entry) => entry.key === targets[done]!.key)?.score ?? null;
+        const halfway = stoppedAt(targets[done]!.find.danceVideoId) !== null;
         said = {
           tone: 'info',
           goOn: true,
-          text: `${tx('스캔을 멈췄습니다. 방금 멈춘 스캔은 저장하지 않았습니다.', 'Stopped. The scan that ran was not stored.')}${before === null ? '' : ` ${tx(`아래에 보이는 ${before}점은 전에 스캔한 결과입니다.`, `The score of ${before} below is from the scan before.`)}`}`,
+          text: `${tx('스캔을 멈췄습니다.', 'Stopped.')} ${halfway ? tx('다시 시작하면 멈춘 자리부터 이어집니다(새로고침하면 처음부터).', 'Started again it goes on where it stopped (after a reload, from the beginning).') : tx('방금 멈춘 스캔은 저장하지 않았습니다.', 'The scan that ran was not stored.')}${before === null ? '' : ` ${tx(`아래에 보이는 ${before}점은 끝까지 읽은 스캔의 결과입니다.`, `The score of ${before} below is of the last whole scan.`)}`}`,
         };
       }
     } catch (error) {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { LearnedDance } from '@gk/dance-coach';
+import { PUBLISH_SCORE, type LearnedDance } from '@gk/dance-coach';
 import { isAppError } from '@gk/shared-types';
 import { Badge, Button, Notice, Spinner, cn } from '@gk/ui';
 import { ConfirmButton } from '@/components/fields';
@@ -18,6 +18,7 @@ import { useTx, type Tx } from '@/lib/tx';
 import { AgainSongs } from './dance/AgainSongs';
 import { MotionPlayer } from './dance/MotionPlayer';
 import { PROBLEM_NAMES } from './dance/ProblemPanel';
+import { ScanHistory } from './dance/ScanHistory';
 
 interface Data {
   finds: FindSong[];
@@ -304,7 +305,7 @@ export function DanceSongsSection() {
 
       {done && data && rows.length === 0 ? (
         <p className="rounded-skin-md border border-line bg-surface py-10 text-center text-muted" data-testid="songs-none">
-          {tx('아직 완성된 노래가 없습니다. 스캔이 90점 이상으로 끝나면 여기로 옵니다.', 'No song is finished yet. One that is scanned with 90 or more comes here.')}
+          {tx(`아직 완성된 노래가 없습니다. 스캔이 ${PUBLISH_SCORE}점 이상으로 끝나면 여기로 옵니다.`, `No song is finished yet. One that is scanned with ${PUBLISH_SCORE} or more comes here.`)}
         </p>
       ) : null}
       {rows.length > 0 ? (
@@ -353,6 +354,7 @@ export function DanceSongsSection() {
           </ul>
         </div>
       ) : null}
+      {data ? <ScanHistory songs={data.finds} stamp={data} open /> : null}
     </div>
   );
 }

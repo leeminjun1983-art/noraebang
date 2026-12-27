@@ -6,6 +6,7 @@ import type { ApiUsageService } from './services/api-usage';
 import type { DanceService } from './services/dance';
 import type { SongWorkService } from './services/song-work';
 import type { DanceProblemsService } from './services/dance-problems';
+import type { ScanLogService } from './services/scan-log';
 import type { DanceRepairService } from './services/dance-repair';
 import type { DanceSongsService } from './services/dance-songs';
 import type { DanceFindsService } from './services/dance-finds';
@@ -67,6 +68,7 @@ export interface ServerContext {
   songWork: SongWorkService;
   /** D-157: what was wrong with a dance, and what became of it. */
   danceProblems: DanceProblemsService;
+  scanLog: ScanLogService;
   /** D-168: puts stuck songs of the list right by itself. */
   danceRepair: DanceRepairService;
   danceSongs: DanceSongsService;
