@@ -4,6 +4,13 @@ import { motionDone, motionItems, motionNext, type MotionItem } from './motion';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from './types';
 import type { WorkBoard } from './work';
 
+interface Read {
+  learned: readonly LearnedSummary[];
+  links: Readonly<Record<string, readonly SongLinkView[]>>;
+  attempts: readonly LearnAttempt[];
+  work: WorkBoard;
+}
+
 /** Tried and not good enough, and scans have not got better since: another video is needed, not the same again. */
 export const poorScan = (item: MotionItem): boolean => motionNext(item) === 'rescan' && item.link?.review !== 'scan' && !(item.learned && learnedOutdated(item.learned.quality));
 
@@ -12,7 +19,7 @@ export const poorScan = (item: MotionItem): boolean => motionNext(item) === 'res
  * scan), those the operator put in first. Left out: finished, waiting for a person's look, put off,
  * and those for which nothing is left to try here.
  */
-export function leftToDo(songs: readonly FindSong[], read: { learned: readonly LearnedSummary[]; links: Readonly<Record<string, readonly SongLinkView[]>>; attempts: readonly LearnAttempt[]; work: WorkBoard }): string[] {
+export function leftToDo(songs: readonly FindSong[], read: Read): string[] {
   const items = motionItems(songs, read.learned, read.links, read.attempts);
   const order = new Map(read.work.items.map((item, index) => [item.songVideoId, item.reason === 'operator' ? -1 : index]));
   const place = (song: FindSong) => order.get(song.songVideoId) ?? Number.MAX_SAFE_INTEGER;
@@ -27,3 +34,7 @@ export function leftToDo(songs: readonly FindSong[], read: { learned: readonly L
   });
   return open.sort((a, b) => place(a) - place(b)).map((song) => song.songVideoId);
 }
+
+/** The songs one press of "작업 시작" goes through, by id: those that wait on the work list, and the listed ones that can be taken further. */
+export const songsLeft = (songs: readonly FindSong[], read: Read): Set<string> =>
+  new Set([...read.work.items.filter((item) => item.status === 'waiting' || item.status === 'doing').map((item) => item.songVideoId || String(item.id)), ...leftToDo(songs, read)]);

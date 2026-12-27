@@ -15,10 +15,12 @@ import { type FindIntake, type FindSong } from '@/lib/learn/finds';
 import { motionDone, motionItems, motionNext, startGuessed, type MotionItem, type MotionNext } from '@/lib/learn/motion';
 import { findProblems, lookedFor, nextDance, severalPeople, slowStretches, type DanceProblem, type Fix, type ProblemBoard } from '@/lib/learn/problems';
 import { scanItem } from '@/lib/learn/scan';
-import { notShared } from '@/lib/learn-capture';
+import { canShareTab, notShared } from '@/lib/learn-capture';
 import { LearnSession, type FollowQuestion } from '@/lib/learn/session';
 import type { AttemptReason, LearnAttempt, LearnedSummary, LearnProgress, LearnQueue, ListingCheck, SongLinkView } from '@/lib/learn/types';
-import { takeHandover } from '@/lib/learn/work';
+import { passSharing, runLog } from '@/lib/learn/run-log';
+import { songsLeft } from '@/lib/learn/through';
+import { takeHandover, type WorkBoard } from '@/lib/learn/work';
 import { useRunningSignal } from '@/lib/running';
 import { useAdminLang, useTx, type Tx } from '@/lib/tx';
 import { AutoScanBar, QUEUE_SHOWN } from './dance/AutoScanBar';
@@ -30,9 +32,10 @@ import { PersonPicker } from './dance/PersonPicker';
 import { ProblemList } from './dance/ProblemList';
 import { SCAN_PLAYER_WIDTH, ScanSide } from './dance/ScanSide';
 import { SongVideos } from './dance/SongVideos';
+import type { StuckSongs } from './dance/StuckList';
 import { reasonText } from './dance/texts';
 
-type Message = { tone: 'info' | 'success' | 'warning' | 'danger'; text: string; /** D-165: this song is finished, on to the next one. */ next?: boolean };
+type Message = { tone: 'info' | 'success' | 'warning' | 'danger'; text: string; /** D-165: this song is finished, on to the next one. */ next?: boolean; /** D-188: the button that goes on with all songs stands beside it. */ goOn?: boolean };
 interface Data {
   songs: FindSong[];
   learned: LearnedSummary[];
@@ -43,6 +46,8 @@ interface Data {
   listing: Record<string, ListingCheck[]> | null;
   /** D-157: what is wrong, over all songs (null: could not be read). */
   board: ProblemBoard | null;
+  /** D-188: the songs of the work list, for the one button that goes through all (null: could not be read). */
+  work: WorkBoard | null;
 }
 type Tab = 'todo' | 'settings';
 const AUTO_OFF: AutoStatus = { running: false, kept: 0, review: 0, filtered: 0, timed: 0, current: '', note: '', dancers: null };
@@ -58,6 +63,7 @@ const TODO: Record<Exclude<MotionNext, 'none'>, StateBadge> = {
   timing: { ko: '시간 맞추기 필요', en: 'To time', tone: 'warning' },
   finish: { ko: '확인하고 완료', en: 'Check and finish', tone: 'primary' },
   renew: { ko: '다시 스캔 필요', en: 'Scan again', tone: 'warning' },
+  spare: { ko: '짧은 영상, 안 씀', en: 'Short, not used', tone: 'neutral' },
 };
 const badgeOf = (item: MotionItem): StateBadge => {
   const next = motionNext(item);
@@ -102,6 +108,8 @@ export function DanceMotionSection() {
   const [tab, setTab] = useState<Tab | null>(() => (hashFocus('dance')[0] === 'settings' ? 'settings' : null));
   const [query, setQuery] = useState('');
   const [auto, setAuto] = useState<AutoStatus>(AUTO_OFF);
+  /** D-188: the scan of collected videos was started here: what it did stays to be seen. */
+  const [autoRan, setAutoRan] = useState(false);
   const [busy, setBusy] = useState(false);
   const [running, setRunning] = useState<{ text: string; key: string } | null>(null);
   const [progress, setProgress] = useState<LearnProgress | null>(null);
@@ -135,7 +143,7 @@ export function DanceMotionSection() {
     }));
 
   const load = async (): Promise<Data> => {
-    const [finds, learned, links, attempts, queue, listing, board] = await Promise.all([
+    const [finds, learned, links, attempts, queue, listing, board, work] = await Promise.all([
       adminApi<{ songs: FindSong[] }>('/dance/finds'),
       adminApi<{ learned: LearnedSummary[] }>('/dance/learned'),
       adminApi<{ links: Record<string, SongLinkView[]> }>('/dance/learned-links'),
@@ -143,18 +151,20 @@ export function DanceMotionSection() {
       adminApi<LearnQueue>(`/dance/learn-queue?limit=${QUEUE_SHOWN}`).catch(() => null),
       adminApi<{ listing: Record<string, ListingCheck[]> }>('/dance/learned-listing').then((answer) => answer.listing, () => null),
       adminApi<ProblemBoard>('/dance/problems').catch(() => null),
+      adminApi<{ work: WorkBoard }>('/dance/work').then((answer) => answer.work, () => null),
     ]);
-    const loaded: Data = { songs: finds.songs, learned: learned.learned, links: links.links, attempts: attempts.attempts, queue, listing, board };
+    const loaded: Data = { songs: finds.songs, learned: learned.learned, links: links.links, attempts: attempts.attempts, queue, listing, board, work };
     setData(loaded);
     return loaded;
   };
   /** D-181: a scanned dance needs no press: given to visitors at once, and looked at in 완성된 댄스곡 when there is time. */
   const gone = useRef(false);
+  const finishedText = (count: number) => tx(`스캔이 끝난 ${count}곡을 완료했습니다. 시간 날 때 "완성된 댄스곡"의 "검수할 것"에서 봐 주세요.`, `${count} scanned songs are finished. Look at them under "To review" in "Finished dance songs" when you have time.`);
   const finishWaiting = async () => {
     const count = await finishScanned();
     if (gone.current || count === 0) return;
     await load();
-    const text = tx(`스캔이 끝난 ${count}곡을 완료했습니다. 시간 날 때 "완성된 댄스곡"의 "검수할 것"에서 봐 주세요.`, `${count} scanned songs are finished. Look at them under "To review" in "Finished dance songs" when you have time.`);
+    const text = finishedText(count);
     setMessage((before) => (before ? { ...before, text: `${before.text} ${text}` } : { tone: 'success', text }));
   };
   useEffect(() => {
@@ -177,7 +187,8 @@ export function DanceMotionSection() {
   const asked = items.find((entry) => entry.key === picked);
   // D-158: what is done is listed in "완성된 댄스곡"; one of them is opened here with its song's other videos.
   const view = tab === 'settings' ? tab : asked && motionDone(asked) && tab !== 'todo' ? 'done' : 'todo';
-  const lists = { todo: items.filter((entry) => !motionDone(entry)), done: items.filter(motionDone) };
+  // D-188: a spare one is nobody's work.
+  const lists = { todo: items.filter((entry) => !motionDone(entry) && (motionNext(entry) !== 'spare' || entry.key === picked)), done: items.filter(motionDone) };
   const listed = view === 'settings' ? [] : view === 'todo' ? lists.todo : lists.done.filter((entry) => entry.song.songVideoId === asked?.song.songVideoId);
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const matching = listed.filter((entry) => words.every((word) => `${entry.find.title} ${entry.song.title} ${entry.find.danceVideoId}`.toLowerCase().includes(word)));
@@ -186,6 +197,8 @@ export function DanceMotionSection() {
   useRunningSignal(running ? 'scan' : null, (running && items.find((entry) => entry.key === running.key)?.song.title) || '');
   const reading = running ? items.find((entry) => entry.key === running.key)?.find.durationSec : null;
   const unread = items.filter((entry) => entry.state === 'read');
+  /** D-188: how many songs "작업 시작" goes through, here as in 안무영상검수. */
+  const left = data?.work && canShareTab() ? songsLeft(data.songs, { ...data, work: data.work }).size : 0;
   const locked = busy || running !== null;
   // D-140: one sent by the program counts once a person confirmed its moves or took it back.
   const confirmed = new Set(items.filter((entry) => entry.state === 'shown').map((entry) => entry.find.danceVideoId));
@@ -253,7 +266,10 @@ export function DanceMotionSection() {
       isOn: () => on.current,
       progress: setProgress,
       pose: (pose: Pose | null, feet?: FeetSeen | null) => drawPose(figure.current, pose, feet),
-      again: (rate, pass) => setRunning({ key: target.key, text: tx(`${pass}번째 스캔 중 (${rate}배 속도로 더 천천히) · ${name}`, `Reading, pass ${pass} (${rate}×) · ${name}`) }),
+      again: (rate, pass, score) => {
+        runLog.pass(pass, score);
+        setRunning({ key: target.key, text: tx(`${pass}번째 스캔 중 (${rate}배 이하로 더 천천히) · ${name}`, `Reading, pass ${pass} (${rate}× at most) · ${name}`) });
+      },
     });
     if (result.kind === 'stopped') return null;
     if (result.kind === 'failed') return { kept: false, text: failedText(tx, result.reason) };
@@ -266,6 +282,19 @@ export function DanceMotionSection() {
     if (!(await tool().loadEngine())) return { tone: 'danger', text: tx('동작을 읽는 프로그램을 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 해 주세요.', 'The motion reader could not be loaded. Check the connection and try again.') };
     return null;
   };
+  /** D-188: the one button for many songs: 안무영상검수 does the work, with the tab shared here. */
+  const goOn = async () => {
+    if (on.current) return;
+    if (!tool().shared && !(await tool().share())) return setMessage({ tone: 'warning', text: tx(...notShared()) });
+    runLog.begin();
+    leave();
+  };
+  const leave = () => {
+    const stream = session.current?.release();
+    if (!stream) return;
+    passSharing(stream);
+    window.location.hash = hashTo('dance-videos');
+  };
   const readAll = async (targets: MotionItem[], slow: Array<{ fromSec: number; toSec: number }> = [], pick = false) => {
     if (on.current || targets.length === 0) return;
     on.current = true;
@@ -276,11 +305,17 @@ export function DanceMotionSection() {
     let kept = 0;
     let done = 0;
     let said: Message | null = null;
+    let goesOn = false;
+    runLog.begin();
     try {
       said = await prepare();
       if (said) return;
       for (const [index, target] of targets.entries()) {
         if (!on.current) break;
+        const others = data?.work ? [...songsLeft(data.songs, { ...data, work: data.work })].filter((id) => id !== target.song.songVideoId) : [];
+        const name = target.song.title || target.find.title || target.find.danceVideoId;
+        const following = others[0] ? data?.songs.find((one) => one.songVideoId === others[0])?.title || data?.work?.items.find((one) => (one.songVideoId || String(one.id)) === others[0])?.name || others[0] : '';
+        runLog.song({ name, next: following, after: others.length });
         setProgress(null);
         setPicked(target.key);
         setRunning({ key: target.key, text: tx(`동작 스캔 중 ${index + 1}/${targets.length} · ${target.find.title || target.find.danceVideoId}`, `Reading ${index + 1}/${targets.length} · ${target.find.title || target.find.danceVideoId}`) });
@@ -288,10 +323,25 @@ export function DanceMotionSection() {
         if (!result) break;
         done += 1;
         if (result.kept) kept += 1;
+        // D-181: given to visitors at once; said to be done only when it is.
+        const given = result.kept ? await finishScanned() : 0;
         said = { tone: result.kept ? 'success' : 'warning', text: targets.length === 1 ? result.text : tx(`스캔이 끝났습니다. ${done}개 가운데 ${kept}개를 저장했습니다. 하나씩 눌러 다음 할 일을 해 주세요.`, `Scanning is done: ${kept} of ${done} stored. Open each for what comes next.`) };
-        await load();
+        if (given > 0) said = { ...said, text: `${said.text} ${finishedText(given)}` };
+        const now = await load();
+        const after = itemsOf(now).find((entry) => entry.key === target.key);
+        runLog.end(after && motionDone(after) ? { name, end: 'done', text: after.score === null ? '' : tx(`${after.score}점`, `Scored ${after.score}`) } : { name, end: 'held', text: result.text });
+        // On with the other songs, as in 안무영상검수: with something to do, or being looked for. Not when the operator finishes each one.
+        const byItself = await adminApi<{ value: { autoFinish: boolean } }>('/settings/dance.learn').then(({ value }) => value.autoFinish, () => false);
+        goesOn = byItself && !pick && on.current && now.work !== null && (songsLeft(now.songs, { ...now, work: now.work }).size > 0 || (await adminApi<StuckSongs>('/dance/stuck').then((answer) => answer.looking > 0, () => false)));
       }
-      said ??= { tone: 'info', text: tx('스캔을 멈췄습니다. 끝까지 스캔한 것만 저장됩니다.', 'Stopped. Only what was read to the end is stored.') };
+      if (done < targets.length) {
+        const before = targets[done]!.score;
+        said = {
+          tone: 'info',
+          goOn: true,
+          text: `${tx('스캔을 멈췄습니다. 방금 멈춘 스캔은 저장하지 않았습니다.', 'Stopped. The scan that ran was not stored.')}${before === null ? '' : ` ${tx(`아래에 보이는 ${before}점은 전에 스캔한 결과입니다.`, `The score of ${before} below is from the scan before.`)}`}`,
+        };
+      }
     } catch (error) {
       said = failure(tx, error);
     } finally {
@@ -299,13 +349,16 @@ export function DanceMotionSection() {
       answer('absent');
       setRunning(null);
       setMessage(said);
-      if (done > 0 && !gone.current) await finishWaiting().catch(() => undefined);
+      runLog.halt();
+      if (goesOn && !gone.current && tool().shared) leave();
     }
   };
   /** D-154: what is not scanned under "할 일" first, then the collected videos, until nothing is left or it is turned off. */
   const autoScan = async (targets: MotionItem[]) => {
     if (on.current) return;
     on.current = true;
+    setAutoRan(true);
+    runLog.begin();
     setMessage(null);
     setTab('todo');
     setPicked(null);
@@ -543,6 +596,11 @@ export function DanceMotionSection() {
       return { tone: 'info', text: tx('목록에서 뺐습니다. 안무 영상으로는 그대로 볼 수 있습니다.', 'Off this list. It can still be watched as a dance video.') };
     });
 
+  const goOnButton = (
+    <Button variant="primary" disabled={locked} onClick={() => void goOn()} data-testid="motion-work-start">
+      {tx(`작업 시작 (${left}곡)`, `Start (${left} songs)`)}
+    </Button>
+  );
   const card = 'rounded-skin-md border border-line bg-surface p-3';
   const base = item?.learned?.mergedInto ? items.find((entry) => entry.find.danceVideoId === item.learned?.mergedInto) : null;
   return (
@@ -573,7 +631,14 @@ export function DanceMotionSection() {
           </Button>
         ) : null}
       </div>
-      {data && view === 'todo' && (!running || auto.running) ? <AutoScanBar status={auto} unread={unread} queue={data.queue} locked={locked} tight={listed.length > 0} onStart={() => void autoScan(unread)} onStop={stop} /> : null}
+      {data && view === 'todo' && !running && left > 0 && !message?.goOn ? (
+        <section className="flex flex-wrap items-center gap-3 rounded-skin-md border border-line bg-surface p-3" aria-label={tx('여러 곡 이어서 작업', 'Work through the songs')} data-testid="motion-go-on" data-count={left}>
+          <p className="min-w-52 flex-1 text-sm text-muted">{tx(`이어서 할 노래 ${left}곡을 한 곡씩 스캔하고 완료합니다. 한 곡이 끝나면 다음 곡으로 저절로 넘어갑니다.`, `Scans and finishes the ${left} songs left, one after another by itself.`)}</p>
+          {goOnButton}
+        </section>
+      ) : null}
+      {/* D-188: videos collected from channels are a work of their own, under the settings. */}
+      {data && (view === 'settings' || autoRan) && (!running || auto.running) ? <AutoScanBar status={auto} unread={unread} queue={data.queue} locked={locked} tight={false} onStart={() => void autoScan(unread)} onStop={stop} /> : null}
       {running?.text ? (
         <p className="shrink-0 truncate rounded-skin-sm border border-primary px-3 py-2 text-sm font-semibold" role="status" data-testid="motion-running">
           {running.text}
@@ -585,7 +650,9 @@ export function DanceMotionSection() {
           testId="motion-message"
           actionPlacement="end"
           action={
-            message.next ? (
+            message.goOn && left > 0 ? (
+              goOnButton
+            ) : message.next ? (
               <Button variant="primary" onClick={() => (window.location.hash = hashTo('dance-videos'))} data-testid="motion-next-song">
                 {tx('다음 곡 작업하러 가기', 'On to the next song')}
               </Button>
@@ -669,6 +736,7 @@ export function DanceMotionSection() {
                   locked={locked}
                   ready={dance !== null}
                   several={severalPeople(item)}
+                  quiet={left > 0}
                   onPick={() => void readAll([item], [], true)}
                   onScan={() => void readAll([item], learnedOutdated(item.learned?.quality) ? [] : doubtfulTimes(review?.stretches ?? []))}
                   onSong={(songVideoId) => void linkSong(item, songVideoId)}

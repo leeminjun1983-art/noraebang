@@ -154,6 +154,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     const song = (await admin.get<{ items: Array<{ danceVideoId: string; songVideoId: string }> }>('/dance/inbox')).items.find((entry) => entry.danceVideoId === COVER)!.songVideoId;
     try {
       const motion = await openMotion(page, adminSession);
+      await motion.getByTestId('motion-tab-settings').click();
       const row = motion.getByTestId('auto-scan');
       await expect(row).toHaveAttribute('data-waiting', '1');
       await expect(row).toContainText('Off');
@@ -249,6 +250,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await installFakes(page, 150);
     await admin.post('/dance/inbox', { text: COVER });
     const motion = await openMotion(page, adminSession);
+    await motion.getByTestId('motion-tab-settings').click();
     await motion.getByTestId('learn-auto-start').click();
     await expect(motion.getByTestId('motion-progress')).toHaveAttribute('data-rate', '0.25', { timeout: 20_000 });
     await motion.getByTestId('learn-auto-stop').click();
@@ -269,8 +271,10 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await presetFakeYouTube(page, { defaultDuration: 4 });
     await installFakes(page);
     const motion = await openMotion(page, adminSession);
+    await motion.getByTestId('motion-tab-settings').click();
     const status = motion.getByTestId('learn-auto-status');
     await expect(status).toContainText('1 sung songs have no dance video looked up yet');
+    await motion.getByTestId('motion-tab-settings').click();
     await motion.getByTestId('learn-auto-start').click();
     await expect(status).toHaveAttribute('data-running', 'true');
     // D-107, D-115: the cover shows one person in full view, so it is scanned and saved.
@@ -303,6 +307,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await presetFakeYouTube(page, { defaultDuration: 4 });
     await installFakes(page, 0, true);
     const motion = await openMotion(page, adminSession);
+    await motion.getByTestId('motion-tab-settings').click();
     await motion.getByTestId('learn-auto-start').click();
     const status = motion.getByTestId('learn-auto-status');
     await expect(status).toHaveAttribute('data-running', 'true');
@@ -347,6 +352,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await installFakes(page, 0, false, 0, 2000);
     await admin.post('/dance/inbox', { text: `https://youtu.be/${COVER}` });
     const motion = await openMotion(page, adminSession);
+    await motion.getByTestId('motion-tab-settings').click();
     await motion.getByTestId('learn-auto-start').click();
     const live = motion.getByTestId('motion-live-checks');
     const cuts = live.locator('[data-check="cuts"]');
@@ -372,6 +378,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await presetFakeYouTube(page, { defaultDuration: 4 });
     await installFakes(page, 0, false, 700);
     const motion = await openMotion(page, adminSession);
+    await motion.getByTestId('motion-tab-settings').click();
     await motion.getByTestId('learn-auto-start').click();
     const status = motion.getByTestId('learn-auto-status');
     await expect(status).toHaveAttribute('data-running', 'true');
@@ -505,6 +512,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     await expect(row).toHaveCount(0);
     // Now in the automatic learning's list, with the pasted ones.
     await page.getByTestId('admin-nav-dance').click();
+    await page.getByTestId('motion-tab-settings').click();
     const waits = page.getByTestId('learn-queue');
     await waits.locator('summary').click();
     await expect(waits.locator('[data-testid="learn-queue-item"][data-video-id="fxminaoth01"]')).toHaveAttribute('data-inbox', 'true');
@@ -938,6 +946,9 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await motion.getByTestId('motion-stop').click();
       await expect(motion).toHaveAttribute('data-wide', 'false');
       await expect(picker).toHaveCount(0);
+      // D-188: the score below is of the scan before.
+      await expect(motion.getByTestId('motion-message')).toContainText(/방금 멈춘 스캔은 저장하지 않았습니다\. 아래에 보이는 \d+점은 전에 스캔한 결과입니다/);
+      await page.screenshot({ path: 'test-results/d188-stopped.png' });
       expect(pageErrors).toEqual([]);
     } finally {
       await admin.put(`${url}/fxdancepr01`, { verdict: '', solo: null }).catch(() => undefined);
@@ -1280,6 +1291,58 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       for (const { id } of work.items) await admin.delete(`/dance/work/${id}`).catch(() => undefined);
       await admin.delete('/dance/learned/fxdancecov1').catch(() => undefined);
       for (const id of ['fxdancecov1', 'fxdancepr01', 'fxdancemir1', 'fxdancemv01']) await admin.put(`${url}/${id}`, { verdict: '', offsetSec: 0, solo: null, sound: '' }).catch(() => undefined);
+      await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
+    }
+  });
+
+  test('a scan tells what ended, what runs and what follows; a stopped one says it was not stored; a finished one goes on with the other songs (D-188) [F-M12-77]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    test.setTimeout(240_000);
+    void danceAdmin;
+    await admin.setSetting('dance.learn', {});
+    await presetFakeYouTube(page, { defaultDuration: 60, durations: { fxdancecov1: 20 } });
+    await installFakes(page);
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const url = '/dance/finds/songs/fxdancekar1/videos';
+    try {
+      await admin.post(url, { text: 'https://youtu.be/fxdancecov1' });
+      await admin.put(`${url}/fxdancecov1`, { solo: true, offsetSec: 1.9, verdict: 'use' });
+      // The server still looks for videos of another song: there is something to go on with.
+      await page.route('**/api/admin/dance/stuck', (route) => route.fulfill({ json: { songs: [], looking: 1 } }));
+      const motion = await openMotion(page, adminSession);
+      // One button for all songs, by the name it has in the dance video review.
+      await expect(motion.getByTestId('motion-work-start')).toContainText('작업 시작 (1곡)');
+      await expect(motion.getByTestId('learn-auto-start')).toHaveCount(0);
+      await lookAt(page, 'run-before');
+
+      await motion.getByTestId('motion-scan').click();
+      const run = motion.getByTestId('run-status');
+      await expect(run.getByTestId('run-now')).toContainText('지금 1번째 / 전체 1곡');
+      await expect(run.getByTestId('run-pass')).toHaveText('1번째 스캔');
+      await expect(run.getByTestId('run-last')).toContainText('아직 없음');
+      await expect(run.getByTestId('run-next')).toContainText('없음');
+      await expect(motion.getByTestId('motion-progress')).toContainText('보이는 사람 1명', { timeout: 20_000 });
+      await lookAt(page, 'run-scanning');
+      await motion.getByTestId('motion-stop').click();
+      await expect(motion.getByTestId('motion-message')).toContainText('방금 멈춘 스캔은 저장하지 않았습니다');
+      await expect(motion.getByTestId('motion-work-start')).toHaveCount(1);
+      await lookAt(page, 'run-stopped');
+
+      // Read to its end: finished, and on by itself with the tab still shared.
+      await motion.getByTestId('motion-scan').click();
+      const match = page.getByTestId('dance-match');
+      await expect(match.getByTestId('match-running')).toContainText('찾으면 저절로 이어서', { timeout: 90_000 });
+      expect((await admin.get<{ songs: Array<{ finds: Array<{ danceVideoId: string }> }> }>('/dance/finds')).songs.length).toBeGreaterThan(0);
+      await lookAt(page, 'run-goes-on');
+      await match.getByTestId('match-stop').click();
+      const result = match.getByTestId('run-result').first();
+      await expect(result).toHaveAttribute('data-end', 'done');
+      await expect(result).toContainText('점');
+      await lookAt(page, 'run-results');
+      expect(pageErrors).toEqual([]);
+    } finally {
+      await admin.delete('/dance/learned/fxdancecov1').catch(() => undefined);
+      await admin.put(`${url}/fxdancecov1`, { verdict: '', offsetSec: 0, solo: null, sound: '' }).catch(() => undefined);
       await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
     }
   });

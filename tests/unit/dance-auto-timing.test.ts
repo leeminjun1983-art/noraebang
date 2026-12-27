@@ -232,6 +232,8 @@ describe('D-139 what the dance motion review lists', () => {
     ]);
     expect(extra[0]!.find).toMatchObject({ offsetSec: 2.5, mirrored: true });
     expect(extra[0]!.song.title).toBe('a title');
+    // D-188: one verse only is a spare one, neither in use nor somebody's work.
+    expect(motionNext({ ...extra[0]!, find: { ...extra[0]!.find, solo: null, fit: 'short' } })).toBe('spare');
   });
 
   it('[F-M12-61] one song needs one dance of one person and one music video: the look and the timing take turns until both are there (D-165)', () => {

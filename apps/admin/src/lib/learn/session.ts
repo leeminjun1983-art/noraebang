@@ -132,7 +132,22 @@ export class LearnSession {
   /** Asks the browser to share this tab; false when the operator did not allow it. */
   async share(): Promise<boolean> {
     try {
-      const media = await shareThisTab();
+      return await this.adopt(await shareThisTab());
+    } catch {
+      return false;
+    }
+  }
+
+  /** D-188: the shared tab goes on to another screen's session; this one no longer ends it. */
+  release(): MediaStream | null {
+    const media = this.video ? this.stream : null;
+    if (media) this.stream = null;
+    return media;
+  }
+
+  /** Reads a tab that is shared already. */
+  async adopt(media: MediaStream): Promise<boolean> {
+    try {
       this.stream = media;
       const element = document.createElement('video');
       element.muted = true;

@@ -15,7 +15,7 @@ export interface ReadHooks {
   progress: (progress: LearnProgress) => void;
   pose: (pose: Pose | null, feet?: FeetSeen | null) => void;
   /** The video is read once more, slower (`pass`: 2, 3). */
-  again: (maxRate: number, pass: number) => void;
+  again: (maxRate: number, pass: number, /** D-188: the best so far. */ score: number | null) => void;
 }
 
 /**
@@ -32,7 +32,7 @@ export async function readDance(session: LearnSession, danceVideoId: string, opt
   const readings: LearnedDance[] = outcome.kind === 'done' && outcome.dance ? [outcome.dance] : [];
   for (const [index, maxRate] of RESCAN_RATES.entries()) {
     if (autoKeeps(outcome) || !rescanHelps(outcome)) break;
-    hooks.again(maxRate, index + 2);
+    hooks.again(maxRate, index + 2, outcomeScore(outcome));
     // D-122: the stretches where the dancer was seen too little are played slower still.
     const slow = outcome.kind === 'done' && outcome.dance ? rescanStretches(outcome.dance) : [];
     const again = await session.learnVideo(danceVideoId, report, { maxRate, slow, mirrored, ...follow });
