@@ -110,8 +110,8 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
   const tx = useTx();
   const [active, setActive] = useState<string>(SECTIONS[0]!.id);
   /** D-190: where the operator wants to go while this screen works: asked first, as the work stops. */
-  const [leaving, setLeaving] = useState<(() => void) | null>(null);
-  const leave = (go: () => void) => (isWorking() ? setLeaving(() => go) : go());
+  const [leaving, setLeaving] = useState<{ go: () => void; href: string | null } | null>(null);
+  const leave = (go: () => void, href: string | null = null) => (isWorking() ? setLeaving({ go, href }) : go());
   const onLink = (event: MouseEvent) => {
     if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const href = event.target instanceof Element ? event.target.closest('a')?.getAttribute('href') : null;
@@ -119,7 +119,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
     event.preventDefault();
     leave(() => {
       window.location.hash = href;
-    });
+    }, href);
   };
 
   useEffect(() => {
@@ -253,20 +253,33 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           <Button
             variant="secondary"
             onClick={() => {
-              leaving?.();
+              leaving?.go();
               setLeaving(null);
             }}
             data-testid="leave-go"
           >
             {tx('멈추고 이동', 'Stop and go')}
           </Button>
+          {leaving?.href ? (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                // A window of its own, not a tab: behind another tab the player would stand still.
+                window.open(leaving.href!, '_blank', 'popup,width=1000,height=800');
+                setLeaving(null);
+              }}
+              data-testid="leave-window"
+            >
+              {tx('새 창으로 보기', 'Open in a new window')}
+            </Button>
+          ) : null}
           <Button variant="primary" onClick={() => setLeaving(null)} data-testid="leave-stay">
             {tx('계속 작업하기', 'Keep working')}
           </Button>
         </>
       }
     >
-      <p>{tx('이 화면은 열려 있는 동안만 작업합니다. 다른 메뉴로 가면 하던 작업이 멈춥니다. 지금까지 끝난 곡은 저장되어 있습니다.', 'This screen works only while it is open. Going to another one stops the work. Songs finished so far are stored.')}</p>
+      <p>{tx('이 화면은 열려 있는 동안만 작업합니다. 다른 메뉴로 가면 하던 작업이 멈춥니다. 지금까지 끝난 곡은 저장되어 있습니다. "새 창으로 보기"를 누르면 작업은 이어집니다. 새 창이 이 창의 영상을 가리지 않게 옆에 두세요.', 'This screen works only while it is open. Going to another one stops the work. Songs finished so far are stored. In a new window you can look while the work goes on: keep it beside the video of this one, not over it.')}</p>
     </Dialog>
     </SiteMapProvider>
   );

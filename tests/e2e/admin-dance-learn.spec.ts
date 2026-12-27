@@ -1314,6 +1314,62 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     }
   });
 
+  test('one press tests the karaoke videos too, takes up a dance song that comes in meanwhile, and another menu opens in a window of its own while it works (D-191) [F-M12-82]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    test.setTimeout(300_000);
+    void danceAdmin;
+    await admin.setSetting('dance.learn', {});
+    await presetFakeYouTube(page, { defaultDuration: 60, durations: { fxdancecov1: 20 } });
+    await installFakes(page);
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const url = '/dance/finds/songs/fxdancekar1/videos';
+    try {
+      // The browser of these tests says it is in the US.
+      await admin.post('/review/channels', { channel: 'UCfxplayertest', country: 'US' });
+      await openAdmin(page, adminSession);
+      await page.getByTestId('admin-nav-dance-videos').click();
+      const match = page.getByTestId('dance-match');
+      await expect(match.getByTestId('match-all-in-one')).toContainText('노래방 영상 재생 검사');
+      await lookAt(page, 'all-in-one');
+      await match.getByTestId('work-karaoke').click();
+      const running = match.getByTestId('match-running');
+      await expect(running).toHaveAttribute('data-kind', 'play', { timeout: 60_000 });
+      await expect(match.getByTestId('match-tool-player')).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ path: 'test-results/d191-play-1366.png' });
+
+      // Another menu in a window of its own: the work goes on.
+      await page.getByTestId('admin-nav-overview').click();
+      const [other] = await Promise.all([page.context().waitForEvent('page'), page.getByTestId('leave-window').click()]);
+      await expect(other.getByTestId('admin-section-overview')).toBeVisible({ timeout: 30_000 });
+      await other.close();
+      await expect(page.getByTestId('leave-work')).toHaveCount(0);
+      await expect(running).toBeVisible();
+
+      // A dance song comes in while they play: it is finished without another press.
+      // The others are out: this tab has no sound to time them by.
+      const others = ['fxdancemir1', 'fxdancepr01', 'fxdancemv01'];
+      for (const id of others) await admin.post(url, { text: `https://youtu.be/${id}`, kind: id === 'fxdancemv01' ? 'mv' : 'dance' });
+      for (const id of others) await admin.put(`${url}/${id}`, { verdict: 'drop', reasons: ['same'] });
+      await admin.post(url, { text: 'https://youtu.be/fxdancecov1' });
+      await admin.put(`${url}/fxdancecov1`, { solo: true, offsetSec: 1.9, verdict: 'use' });
+      await admin.post('/dance/work', { text: 'https://youtu.be/fxdancecov1' });
+      await expect(running).toHaveAttribute('data-kind', 'scan', { timeout: 120_000 });
+      await expect(match.getByTestId('match-message')).toContainText('저절로 완료했습니다', { timeout: 120_000 });
+      await expect(match.getByTestId('match-message')).toContainText(/노래방 영상 \d+개 검사/);
+      await page.screenshot({ path: 'test-results/d191-done-1366.png' });
+      const { countries } = await admin.get<{ countries: Array<{ country: string; verified: number }> }>('/review');
+      expect(countries.find((entry) => entry.country === 'US')!.verified).toBeGreaterThan(0);
+      expect(pageErrors).toEqual([]);
+    } finally {
+      const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
+      for (const { id } of work.items) await admin.delete(`/dance/work/${id}`).catch(() => undefined);
+      await admin.delete('/review/channels/UCfxplayertest').catch(() => undefined);
+      await admin.delete('/dance/learned/fxdancecov1').catch(() => undefined);
+      for (const id of ['fxdancecov1', 'fxdancepr01', 'fxdancemir1', 'fxdancemv01']) await admin.put(`${url}/${id}`, { verdict: '', offsetSec: 0, solo: null, sound: '' }).catch(() => undefined);
+      await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
+    }
+  });
+
   test('a scan tells what ended, what runs and what follows; a stopped one says it was not stored; a finished one goes on with the other songs (D-188) [F-M12-77]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
     test.setTimeout(240_000);
     void danceAdmin;

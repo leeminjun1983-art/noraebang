@@ -1,7 +1,8 @@
 'use client';
 
 import { BoxWatch, CameraTilt, ChecksCollector, clearPerson, CutDetector, DanceRecorder, PersonFollower, mirrorLearned, LEARNED_FPS, nearestDancer, refineWithSecond, secondBox, faceBox, faceShapeOf, handBox, handShapeOf, LEARNED_LIMITS, PROBE_FPS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, severalSeen, type AskReason, type AudioSample, type FeetSeen, type FollowAnswer, type FollowTrack, type Landmark, type Pose, type ProbeResult, type ProbeSample, type ScanChecks } from '@gk/dance-coach';
-import { createPlayerController, type PlayerController } from '@gk/youtube-player';
+import { createPlayerController, judgePlayTest, type PlayTestOutcome, type PlayerController } from '@gk/youtube-player';
+import { onScreen } from '../on-screen';
 import { FACE_CROP_PX, HAND_CROP_PX, copyBox, cropTo, loadDetailEngine, loadMultiPoseEngine, shareThisTab, type DetailEngine, type MultiPoseEngine } from '../learn-capture';
 import { AudioFeatureReader, videoClock, type AudioReading } from './audio-features';
 import { isClear, learnRate } from './choose';
@@ -246,6 +247,55 @@ export class LearnSession {
     } catch {
       return null;
     }
+  }
+
+  /** D-191: plays a video for a moment, only while the player is on screen, and tells whether it plays here. */
+  tryPlay(videoId: string): Promise<PlayTestOutcome | 'stopped'> {
+    return new Promise((resolve) => {
+      const controller = this.player();
+      if (!controller) {
+        resolve({ verdict: 'unknown', reason: 'player_setup', ytCode: null });
+        return;
+      }
+      let playedMs = 0;
+      let waitedMs = 0;
+      let last = Date.now();
+      let held = false;
+      const end = (answer: PlayTestOutcome | 'stopped') => {
+        if (this.timer) clearInterval(this.timer);
+        this.timer = null;
+        this.finish = null;
+        controller.pause();
+        resolve(answer);
+      };
+      this.finish = () => end('stopped');
+      this.options.box()?.scrollIntoView({ block: 'center' });
+      controller.load(videoId);
+      this.timer = setInterval(() => {
+        const elapsed = Math.min(Date.now() - last, 1000); // a sleeping tab must not look like a long wait
+        last = Date.now();
+        const state = controller.getState();
+        if (state.videoId !== videoId) return;
+        if (!onScreen(this.options.box())) {
+          if (state.status === 'playing') {
+            controller.pause();
+            held = true;
+          }
+          return;
+        }
+        if (held) {
+          held = false;
+          controller.play();
+          return;
+        }
+        if (state.status === 'playing') playedMs += elapsed;
+        waitedMs += elapsed;
+        const verdict = judgePlayTest(state, playedMs, waitedMs);
+        // It asks for a tap: nobody may be here, so there is no verdict.
+        if (verdict === 'tap') end({ verdict: 'unknown', reason: 'timeout', ytCode: null });
+        else if (verdict !== 'wait') end(verdict);
+      }, 250);
+    });
   }
 
   /** The player's code when the last video listened to was refused; null when it was not. */

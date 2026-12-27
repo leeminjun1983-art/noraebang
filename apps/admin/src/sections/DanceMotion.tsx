@@ -23,6 +23,7 @@ import { passSharing, runLog } from '@/lib/learn/run-log';
 import { songsLeft } from '@/lib/learn/through';
 import { takeHandover, type WorkBoard } from '@/lib/learn/work';
 import { useRunningSignal } from '@/lib/running';
+import { useStayAwake } from '@/lib/stay-awake';
 import { useAdminLang, useTx, type Tx } from '@/lib/tx';
 import { AutoScanBar, QUEUE_SHOWN } from './dance/AutoScanBar';
 import { DanceSettings } from './dance/DanceSettings';
@@ -195,6 +196,7 @@ export function DanceMotionSection() {
   const matching = listed.filter((entry) => words.every((word) => `${entry.find.title} ${entry.song.title} ${entry.find.danceVideoId}`.toLowerCase().includes(word)));
   const renew = lists.done.filter((entry) => motionNext(entry) === 'renew').length;
   const item = (running && items.find((entry) => entry.key === running.key)) || (listed.find((entry) => entry.key === picked) ?? matching[0] ?? null);
+  useStayAwake(running !== null);
   useRunningSignal(running ? 'scan' : null, (running && items.find((entry) => entry.key === running.key)?.song.title) || '');
   const reading = running ? items.find((entry) => entry.key === running.key)?.find.durationSec : null;
   const unread = items.filter((entry) => entry.state === 'read');

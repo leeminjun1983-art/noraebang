@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { createPlayerController, judgePlayTest, type PlayerController, type PlayTestOutcome } from '@gk/youtube-player';
+import { onScreen } from './on-screen';
 import { useRunningSignal } from './running';
+import { useStayAwake } from './stay-awake';
 
 const TICK_MS = 250;
 
@@ -39,6 +41,7 @@ export function usePlayRunner(options: { videos: ReadonlyArray<{ videoId: string
   const [currentId, setCurrentId] = useState<string | null>(null);
   const [needTap, setNeedTap] = useState(false);
   const [held, setHeld] = useState(false);
+  useStayAwake(running);
   useRunningSignal(running && !held && !needTap ? 'review' : null, '');
   const gapMs = useRef(options.gapMs ?? DEFAULT_PLAY_GAP_MS);
   gapMs.current = options.gapMs ?? DEFAULT_PLAY_GAP_MS;
@@ -60,17 +63,6 @@ export function usePlayRunner(options: { videos: ReadonlyArray<{ videoId: string
     let last = Date.now();
     let nextAt = 0;
     let pausedHere = false;
-
-    /** More than half of the player is on screen, in a tab that is shown. */
-    const onScreen = (): boolean => {
-      const element = container.current;
-      if (!element || document.hidden) return false;
-      const box = element.getBoundingClientRect();
-      if (box.width === 0 || box.height === 0) return false;
-      const width = Math.max(0, Math.min(box.right, window.innerWidth) - Math.max(box.left, 0));
-      const height = Math.max(0, Math.min(box.bottom, window.innerHeight) - Math.max(box.top, 0));
-      return width * height > box.width * box.height * 0.5;
-    };
 
     const next = () => {
       const video = videos.find((item) => !finished.has(item.videoId) && !isDone.current(item.videoId));
@@ -94,7 +86,7 @@ export function usePlayRunner(options: { videos: ReadonlyArray<{ videoId: string
       const now = Date.now();
       const elapsed = Math.min(now - last, 1000); // a sleeping tab must not look like a long wait
       last = now;
-      const seen = onScreen();
+      const seen = onScreen(container.current);
       setHeld(!seen);
       if (!current) {
         // Between two videos: the next one starts after the pause, and only on screen.
@@ -130,19 +122,8 @@ export function usePlayRunner(options: { videos: ReadonlyArray<{ videoId: string
       player.pause();
     }, TICK_MS);
 
-    // Keep the screen on while the test runs, where the browser offers it.
-    let lock: { release: () => Promise<void> } | null = null;
-    const wakeLock = (navigator as Navigator & { wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock;
-    wakeLock?.request('screen').then(
-      (value) => {
-        lock = value;
-      },
-      () => undefined,
-    );
-
     return () => {
       clearInterval(timer);
-      void lock?.release().catch(() => undefined);
       player.destroy();
       controller.current = null;
       setCurrentId(null);

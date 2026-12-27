@@ -10,6 +10,8 @@ import { Help, Loadable, SectionHeader, useAdminData } from '@/components/Loadab
 import { adminApi } from '@/lib/api';
 import { nextBatch } from '@/lib/review-batch';
 import { formatDateTime, useAdminLang, useTx, type AdminLang } from '@/lib/tx';
+import { deviceCountry } from '@/lib/device-country';
+import { useStayAwake } from '@/lib/stay-awake';
 import { usePlayRunner } from '@/lib/usePlayRunner';
 import { KY_CHANNEL, parsePlayTestSource } from './PlayTest';
 
@@ -145,16 +147,6 @@ const SYNC_ERRORS: Record<string, [string, string]> = {
   not_configured: ['검색 제공자가 연결되지 않음', 'the search provider is not connected'],
   channel_not_found: ['채널을 찾을 수 없음', 'channel not found'],
 };
-
-/** The device's country as far as the browser tells (the region of its language setting). */
-function deviceCountry(): string {
-  try {
-    const region = new Intl.Locale(navigator.language).maximize().region;
-    return region && /^[A-Z]{2}$/.test(region) ? region : '';
-  } catch {
-    return '';
-  }
-}
 
 /**
  * Review engine. Registered channels are read once a day for new uploads; a video counts as
@@ -645,29 +637,7 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
   );
 
   // The screen stays on while a run waits too (between videos the player keeps it on itself).
-  useEffect(() => {
-    if (!waiting) return;
-    let lock: { release: () => Promise<void> } | null = null;
-    let gone = false;
-    const wakeLock = (navigator as Navigator & { wakeLock?: { request: (type: 'screen') => Promise<{ release: () => Promise<void> }> } }).wakeLock;
-    const ask = () => {
-      if (gone || document.visibilityState !== 'visible') return;
-      wakeLock?.request('screen').then(
-        (value) => {
-          if (gone) void value.release().catch(() => undefined);
-          else lock = value;
-        },
-        () => undefined,
-      );
-    };
-    ask();
-    document.addEventListener('visibilitychange', ask);
-    return () => {
-      gone = true;
-      document.removeEventListener('visibilitychange', ask);
-      void lock?.release().catch(() => undefined);
-    };
-  }, [waiting]);
+  useStayAwake(waiting !== null);
 
   const start = () => {
     setSaveError(null);
