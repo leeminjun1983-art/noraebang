@@ -607,6 +607,28 @@ describe('M12 learned links outlive the search results; unlinking; the start of 
     expect((await s.app.inject({ method: 'GET', url: '/api/admin/dance/mirrored?videoId=fxnewmirror' })).statusCode).toBe(401);
   });
 
+  it('[F-M12-75] D-186: videos the old look called cut off are looked at again; newer looks and what a person said stay', async () => {
+    const s = await start();
+    const old = '2026-12-26T12:00:00Z';
+    const add = (id: string, look: string, at: string, solo: boolean | null, verdict = '') =>
+      s.db.query("INSERT INTO dance_finds (song_video_id, dance_video_id, source, look, checks, looked_at, solo, verdict) VALUES ('fxdancekar1', $1, 'search', $2, '{}'::jsonb, $3, $4, $5)", [id, look, at, solo, verdict]);
+    await add('lookagain01', 'body_hidden', old, null, 'use');
+    await add('lookagain02', 'dancer_size', old, null);
+    await add('lookstays01', 'body_hidden', '2026-12-27T01:00:00Z', null);
+    await add('lookstays02', 'body_hidden', old, true);
+    await add('lookstays03', 'not_solo', old, null);
+    const { MIGRATIONS } = await import('../../apps/server/src/db/migrations');
+    await s.db.exec(MIGRATIONS.find((migration) => migration.id === '046_dance_finds_look_again')!.sql);
+    const rows = await s.db.query<{ id: string; look: string | null; bare: boolean; verdict: string }>("SELECT dance_video_id AS id, look, checks IS NULL AND looked_at IS NULL AS bare, verdict FROM dance_finds WHERE dance_video_id LIKE 'look%' ORDER BY 1");
+    expect(rows).toEqual([
+      { id: 'lookagain01', look: null, bare: true, verdict: 'use' },
+      { id: 'lookagain02', look: null, bare: true, verdict: '' },
+      { id: 'lookstays01', look: 'body_hidden', bare: false, verdict: '' },
+      { id: 'lookstays02', look: 'body_hidden', bare: false, verdict: '' },
+      { id: 'lookstays03', look: 'not_solo', bare: false, verdict: '' },
+    ]);
+  });
+
   it('[F-M12-42] D-130: a song the reviewed lists do not hold yet is found with the song search', async () => {
     const s = await start();
     const admin = await s.admin();

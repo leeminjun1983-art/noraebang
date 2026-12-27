@@ -544,6 +544,25 @@ describe('camera cuts in the picture (D-109) [F-M12-21]', () => {
     expect(blackBars(() => 0, 64, 36)).toEqual({ x: 0, y: 0 });
   });
 
+  it('the bars beside a Shorts video are left out although the player writes its logo, title and buttons on them (D-186)', () => {
+    const W = 640;
+    const H = 360;
+    const sign = (x: number, y: number) => (x > 10 && x < 56 && y > 8 && y < 24) || (x > 10 && x < 92 && ((y > 312 && y < 324) || (y > 334 && y < 346))) || (x > 610 && x < 630 && ((y > 8 && y < 24) || (y > 272 && y < 304) || (y > 316 && y < 342)));
+    const shorts = (inside: (x: number, y: number) => number) => (i: number) => {
+      const x = i % W;
+      const y = Math.floor(i / W);
+      return x >= 219 && x < 421 ? inside(x, y) : sign(x, y) ? 255 : 0;
+    };
+    expect(blackBars(shorts((x, y) => 110 + ((x + y) % 9)), W, H)).toEqual({ x: 219, y: 0 });
+    // A dancer in a pool of light on a dark stage, with a caption: all of it is the video.
+    const stage = (i: number) => {
+      const x = i % W;
+      const y = Math.floor(i / W);
+      return y > 330 ? 90 : Math.hypot(x - 320, y - 180) < 120 ? 150 : 0;
+    };
+    expect(blackBars(stage, W, H)).toEqual({ x: 0, y: 0 });
+  });
+
   it('a flash, a lamp that changes and a shaking camera are no cuts (D-179)', () => {
     const scene = (dx: number, light: number) =>
       picture((x, y) => {
