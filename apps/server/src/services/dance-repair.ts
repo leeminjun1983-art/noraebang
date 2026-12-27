@@ -43,6 +43,8 @@ const costOf = (step: RepairStep, searchCost: number) => SEARCHES[step] * search
 export const REPAIR_SHARE = 0.7;
 /** While songs of the popularity chart are still to be looked for, this much: the chart has the rest up to 70% (D-180). */
 export const REPAIR_SHARE_BESIDE_CHART = 0.5;
+/** D-199: the music video is all that a finished dance lacks to be a whole set: one search each, before anything else gets the rest of the day. */
+const SET_SHARE = 0.9;
 const EVERY_MS = 2 * 60_000;
 /** A song the operator's laptop works on is left alone this long after its last step. */
 const HANDS_OFF_MS = 3_600_000;
@@ -119,7 +121,7 @@ export class DanceRepairService {
     for (const { song, step } of [...(await this.videoPlan()), ...plan]) {
       if (!step) continue;
       const id = song.songVideoId;
-      const spare = await search.spare(costOf(step, search.searchCost), this.share());
+      const spare = await search.spare(costOf(step, search.searchCost), step === 'find_mv' ? SET_SHARE : this.share());
       if (spare) this.outOfSearches.delete(id);
       // The reviewed channels' lists cost nothing: these are asked all the same, once.
       else if (step !== 'swap' || this.outOfSearches.has(id)) continue;
@@ -168,7 +170,7 @@ export class DanceRepairService {
     return states;
   }
 
-  /** D-183: the songs only the operator can help, and how many the server still looks for. */
+  /** D-183: the songs only the operator can help, and how many the server still looks for (D-199: music videos of finished dances too: the shared screen waits for them). */
   async stuck(): Promise<{ songs: StuckSong[]; looking: number }> {
     const plan = await this.plan();
     const given = plan.filter((entry) => entry.step === null).map((entry) => entry.song);
@@ -184,7 +186,7 @@ export class DanceRepairService {
       apart: song.finds.filter((find) => find.kind === 'dance' && (!usable(find) || offBeat(find) || failed.has(find.danceVideoId))).length,
     }));
     const order: readonly RepairNeed[] = ['karaoke', 'dance', 'solo'];
-    return { songs: songs.sort((a, b) => order.indexOf(a.need) - order.indexOf(b.need)), looking: plan.length - given.length };
+    return { songs: songs.sort((a, b) => order.indexOf(a.need) - order.indexOf(b.need)), looking: plan.length - given.length + ((await this.deps.enabled()) ? (await this.videoPlan()).length : 0) };
   }
 
   /** D-183: the video the operator found for a stuck song. `songVideoId`: the song now, another one after its karaoke video was changed. */

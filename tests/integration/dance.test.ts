@@ -1700,6 +1700,9 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       await s.db.query('UPDATE dance_find_songs SET mv_looked_at = NULL');
       await s.db.query("DELETE FROM dance_finds WHERE kind = 'mv'");
       expect(await s.ctx.danceRepair.pending()).toBe(true);
+      // D-199: the shared screen waits for it, and it still gets its search when the rest of the day's share is used up.
+      expect(await s.ctx.danceRepair.stuck()).toEqual({ songs: [], looking: 1 });
+      await s.ctx.apiUsage.record('fixture', 'search', 7_000, true);
       expect(await s.ctx.danceRepair.step()).toEqual({ songVideoId: 'fxdancekar1', step: 'find_mv', helped: true });
       expect((await s.ctx.danceFinds.list())[0]!.finds.filter((find) => find.kind === 'mv').map((find) => find.danceVideoId)).toEqual(['fxdancemv01']);
       expect(await s.ctx.danceRepair.step()).toBeNull();
@@ -2374,13 +2377,14 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     const first = await step();
     expect(first.step).toMatchObject({ state: 'more', added: 1, songVideoId: '' });
     expect(first.songs[0]).toMatchObject({ songVideoId: 'fxdancekar1', finds: [{ danceVideoId: 'fxdancecov1', fit: 'fits' }] });
-    // Taken in once; then the music video of the listed song (D-139) and one person dancing it
-    // (D-142: that search brings two more dances here); no reviewed song is left.
+    // Taken in once; then one person dancing the listed song (D-142: that search brings two more dances
+    // here), but not its music video, which waits for a finished dance (D-199); no reviewed song is left.
     const music = await step();
-    expect(music.step).toMatchObject({ state: 'more', added: 3, songVideoId: 'fxdancekar1' });
+    expect(music.step).toMatchObject({ state: 'more', added: 2, songVideoId: 'fxdancekar1' });
     const kinds = music.songs[0]!.finds.map((find) => [find.danceVideoId, find.kind]);
-    expect(kinds).toHaveLength(4);
-    expect(kinds).toEqual(expect.arrayContaining([['fxdancecov1', 'dance'], ['fxdancepr01', 'dance'], ['fxdancemv01', 'mv']]));
+    expect(kinds).toHaveLength(3);
+    expect(kinds).toEqual(expect.arrayContaining([['fxdancecov1', 'dance'], ['fxdancepr01', 'dance']]));
+    expect(kinds.some(([, kind]) => kind === 'mv')).toBe(false);
     expect((await step()).step).toMatchObject({ state: 'done', added: 0 });
     await s.db.query("DELETE FROM dance_finds");
     await s.db.query("DELETE FROM dance_find_songs");
@@ -2437,6 +2441,12 @@ describe('Scan report read from outside (D-182) [M12]', () => {
     expect((report.json() as { runs: unknown[] }).runs).toMatchObject([{ event: 'end', window: 'w1', why: 'sharing', text: 'Stopped.' }, { event: 'start', window: 'w1', why: '', text: '' }]);
     expect(report.statusCode).toBe(200);
     expect(report.headers['cache-control']).toBe('no-store');
+    // D-199: the errors of the last day, without what came with them, and what used the searches.
+    await s.ctx.errorLog.record({ source: 'server', level: 'warn', module: 'M12', code: 'SOMETHING_FAILED', message: 'It failed', context: { detail: 'kept inside' } });
+    await s.ctx.apiUsage.record('fixture', 'search', 101, true);
+    const later = (await read(s, '/api/report/dance', KEY)).json() as { errors: unknown[]; usage: unknown[] };
+    expect(later.errors[0]).toEqual({ at: expect.any(String), source: 'server', level: 'warn', module: 'M12', code: 'SOMETHING_FAILED', message: 'It failed', version: expect.any(String) });
+    expect(later.usage).toContainEqual(expect.objectContaining({ endpoint: 'search', units: 101 }));
     expect(report.json()).toMatchObject({ learned: [{ danceVideoId: OTHER_VIDEO }], attempts: [{ danceVideoId: 'danceAAAA01', reason: 'low_coverage' }], songs: [], problems: { open: [] }, scans: [{ danceVideoId: 'danceAAAA01', result: 'stopped', score: 88, pass: 2, seconds: 42, scores: [88] }] });
     const one = await read(s, `/api/report/dance/${OTHER_VIDEO}`, KEY);
     expect(one.statusCode).toBe(200);

@@ -1,5 +1,5 @@
 import { learnedOutdated } from '@gk/dance-coach';
-import { canGoOn, guessToScan, guessedVideo, isUnfit, isUnsent, nextForOne, nextVideo, type FindSong } from './finds';
+import { canGoOn, guessToHear, guessToScan, guessedVideo, isUnfit, isUnsent, nextForOne, nextVideo, type FindSong } from './finds';
 import { motionItems, motionNext, type MotionItem } from './motion';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from './types';
 import type { WorkBoard, WorkItem } from './work';
@@ -31,7 +31,7 @@ export interface BoardSources {
   /** D-168: songs the server puts right by itself: still to do, or every way tried. */
   repairs: Record<string, RepairState> | null;
   /** D-157: what is wrong in the dances, as the program or the operator found. */
-  problems: ReadonlyArray<{ danceVideoId: string; by: 'program' | 'person' }> | null;
+  problems: ReadonlyArray<{ danceVideoId: string; problem: string; by: 'program' | 'person' }> | null;
   /** D-166: what programs work at right now, in the operator's windows. */
   running: Running[] | null;
 }
@@ -169,13 +169,19 @@ function videoPlace(song: FindSong): { waiting: Text; why: Why } | { fault: Text
   return { state: 'missing', fault: song.finds.some((find) => find.kind === 'mv' && find.verdict !== 'drop') ? ['뮤직비디오 시간을 못 맞춤', 'no music video could be timed'] : ['맞는 뮤직비디오 못 찾음', 'no music video found'] };
 }
 
+/**
+ * D-199: joints read unsurely for a moment are found in every scan there is (two stretches of 5 s are
+ * enough), and the score counts them already: a dance that visitors have scored enough.
+ */
+const inTheScore = (problem: string): boolean => problem.startsWith('motion_');
+
 /** What is weak in the dance visitors have; null: nothing, or the operator said that it is right. */
 function danceFault(shown: readonly MotionItem[], problems: BoardSources['problems']): Text | null {
   const faults = shown.map((item): Text | null => {
     const open = problems?.filter((one) => one.danceVideoId === item.find.danceVideoId) ?? [];
     if (open.some((one) => one.by === 'person')) return ['춤에 문제가 있다고 표시됨', 'you said its dance is wrong'];
     if (item.link?.review !== 'wait') return null;
-    if (open.length > 0) return ['춤 동작이 의심됨, 확인 필요', 'its moves are doubtful'];
+    if (open.some((one) => !inTheScore(one.problem))) return ['춤 영상이 의심됨, 확인 필요', 'its dance video is doubtful'];
     if (item.find.byProgram && item.find.sound === 'guess') return ['춤 시작 시간이 짐작', 'the start of its dance is a guess'];
     return item.learned && learnedOutdated(item.learned.quality) ? ['예전 방식으로 스캔됨', 'scanned the earlier way'] : null;
   });
@@ -222,8 +228,14 @@ export function factoryLine({ finds, learned, links, attempts, work, running, re
       held.mv.push({ id, name, text: video.waiting, why: video.why, href: to('dance-videos', 'check', id, 'mv') });
       continue;
     }
+    const shown = own.filter((item) => item.state === 'shown');
+    const dance = danceFault(shown, problems);
+    // D-199: a guessed start is heard once more, from beginning to end, before anybody is asked.
+    if (dance && canGoOn(song) && shown.some((item) => guessToHear(item.find))) {
+      held.timing.push({ id, name, text: ['춤 시작 시간을 다시 들을 차례', 'the start of its dance is to be heard again'], why: 'start', href: to('dance-videos', 'check', id, 'dance') });
+      continue;
+    }
     if (video?.state === 'missing') left.mv += 1;
-    const dance = danceFault(own.filter((item) => item.state === 'shown'), problems);
     // D-194: visitors keep it as it is until the ordinary backing track is there and timed.
     const track: Text | null = song.ordinary ? null : repairs?.[id] === 'given_up' ? ['일반 반주 못 찾음, 링크 필요', 'no ordinary backing track was found: paste a link'] : ['일반 반주로 바꿀 차례', 'gets the ordinary backing track'];
     const faults: Product['faults'] = [...(track ? [{ part: 'karaoke' as const, at: 'karaoke' as const, text: track }] : []), ...(dance ? [{ part: 'dance' as const, at: 'check' as const, text: dance }] : []), ...(video ? [{ part: 'mv' as const, at: 'mv' as const, text: video.fault }] : [])];

@@ -150,6 +150,10 @@ export function musicVideoQuery(song: Pick<DanceSong, 'songTitle' | 'artist'>): 
 const MUSIC_VIDEO = /m\/v|\bmv\b|music\s*video|official\s*video|뮤직\s*비디오|뮤비|ミュージックビデオ|官方/i;
 /** Named like a music video, but not the video of the whole song as released. */
 const NOT_MUSIC_VIDEO = /karaoke|노래방|instrumental|\binst\b|\bmr\b|lyrics?|가사|behind|비하인드|making|메이킹|sketch|fan\s*made|\bai\b|안무|dance|댄스|choreo|live\s*clip/i;
+/** Labels and distributors whose uploads are the video as released. */
+const LABEL = /1\s*the\s*k|원더케이|smtown|jyp|yg\s*entertainment|hybe|starship|stone\s*music|cj\s*enm|genie\s*music|지니뮤직|cube|pledis|dsp\s*media|wm\s*entertainment|kakao\s*ent|vevo|\bofficial\b/i;
+/** The same video made sharper or smoother and uploaded again by somebody. */
+const UPLOADED_AGAIN = /\b(?:4k|8k|uhd)\b|\d{2,3}\s*fps|upscal|remaster/i;
 const MUSIC_VIDEOS = 3;
 
 /**
@@ -160,6 +164,8 @@ export function pickMusicVideos(videos: readonly RawVideo[], song: DanceSong, co
   const { aliases = [] } = context;
   if (tokenize(song.songTitle).length === 0 || tokenize(song.artist).length === 0) return [];
   const seen = new Set<string>();
+  // D-199: the singer's or label's own upload first: it is the one that stays, and is as long as released.
+  const own = (video: RawVideo) => (namedIn(video.channelTitle, song.artist, aliases) || LABEL.test(video.channelTitle) ? 0 : UPLOADED_AGAIN.test(video.title) ? 2 : 1);
   return videos
     .filter((video) => {
       if (video.videoId === context.karaokeVideoId || seen.has(video.videoId)) return false;
@@ -172,7 +178,7 @@ export function pickMusicVideos(videos: readonly RawVideo[], song: DanceSong, co
       return true;
     })
     // The song as released first, another arrangement of it after that.
-    .sort((a, b) => Number(ARRANGED_ONCE.test(a.title.normalize('NFKC'))) - Number(ARRANGED_ONCE.test(b.title.normalize('NFKC'))))
+    .sort((a, b) => Number(ARRANGED_ONCE.test(a.title.normalize('NFKC'))) - Number(ARRANGED_ONCE.test(b.title.normalize('NFKC'))) || own(a) - own(b))
     .slice(0, MUSIC_VIDEOS);
 }
 

@@ -1300,7 +1300,12 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       for (const find of await finds()) await admin.put(`${url}/${find.danceVideoId}`, find.danceVideoId === 'fxdancemir1' ? { verdict: '', solo: true, sound: 'drift', offsetSec: -1.3 } : find.danceVideoId === 'fxdancecov1' ? { verdict: 'use', solo: null, sound: 'sure' } : { verdict: 'drop', reasons: ['same'] });
       await page.unroute('**/api/admin/dance/stuck');
       await admin.post('/dance/work', { text: 'https://youtu.be/fxdancecov1' });
-      await expect(match.getByTestId('match-message')).toContainText('저절로 완료했습니다', { timeout: 200_000 });
+      await expect(match.getByTestId('run-results')).toContainText('100점', { timeout: 200_000 });
+      // D-199: the server looks for its music video next (not here: the test server does not search by itself), and the run waits for that.
+      expect(await admin.get<{ looking: number }>('/dance/stuck')).toMatchObject({ looking: 1 });
+      await expect(match.getByTestId('match-running')).toContainText('찾으면 저절로 이어서', { timeout: 60_000 });
+      await page.route('**/api/admin/dance/stuck', (route) => route.fulfill({ json: { songs: [], looking: 0 } }));
+      await expect(match.getByTestId('match-message')).toContainText('저절로 완료했습니다', { timeout: 60_000 });
       expect((await finds()).find((find) => find.danceVideoId === 'fxdancecov1')).toMatchObject({ verdict: 'use' });
       expect((await finds()).find((find) => find.danceVideoId === 'fxdancemir1')).toMatchObject({ verdict: '', sound: 'drift' });
       expect((await admin.get<{ work: { items: Array<{ songVideoId: string; done: boolean }> } }>('/dance/work')).work.items.find((item) => item.songVideoId === 'fxdancekar1')).toMatchObject({ done: true });
@@ -1314,7 +1319,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     }
   });
 
-  test('the power switch of the live board starts everything; what is done is packed or goes to the review store; switched off elsewhere, it stops (D-193, D-196, D-197, D-198) [F-M12-84][F-M12-85][F-M12-86][F-M12-87][F-M14-07]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+  test('the power switch of the live board starts everything; what is done is packed or goes to the review store; switched off elsewhere, it stops (D-193, D-196, D-197, D-198, D-199) [F-M12-84][F-M12-85][F-M12-86][F-M12-87][F-M12-88][F-M14-07]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
     test.setTimeout(300_000);
     void danceAdmin;
     await admin.setSetting('dance.learn', {});
@@ -1337,7 +1342,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     try {
       await admin.post(url, { text: 'https://youtu.be/fxdancecov1' });
       await admin.post(url, { text: 'https://youtu.be/fxdancemv01', kind: 'mv' });
-      await admin.put(`${url}/fxdancecov1`, { verdict: 'use', solo: true, sound: 'sure' });
+      await admin.put(`${url}/fxdancecov1`, { verdict: 'use', byProgram: true, solo: true, sound: 'guess' });
       await admin.put(`${url}/fxdancemv01`, { verdict: '', sound: 'guess', offsetSec: 1 });
       await openAdmin(page, adminSession);
       await page.getByTestId('admin-nav-map').click();
@@ -1393,6 +1398,9 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await expect(match.getByTestId('factory-packing')).toHaveAttribute('data-packed', 'fxdancekar1');
       await expect(match.getByTestId('match-running')).toContainText('창고로 보내는 중');
       await lookAt(page, 'power-parade');
+      // D-199: the guessed start of its dance was heard once more before it was sent there.
+      const { songs } = await admin.get<{ songs: Array<{ songVideoId: string; finds: Array<{ danceVideoId: string; heardWhole?: boolean }> }> }>('/dance/finds');
+      expect(songs.find((one) => one.songVideoId === 'fxdancekar1')!.finds.find((find) => find.danceVideoId === 'fxdancecov1')).toMatchObject({ heardWhole: true, sound: 'guess' });
       // Switched off on the board of another window.
       await page.route('**/api/admin/dance/stuck', (route) => route.fulfill({ json: { songs: [], looking: 1 } }));
       if (await match.getByTestId('match-running').isVisible()) await admin.post('/running/stop', {});

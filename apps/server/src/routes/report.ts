@@ -29,9 +29,13 @@ export async function registerReportRoutes(app: FastifyInstance, ctx: ServerCont
         text: row.note,
       }));
 
+    // D-199: what went wrong in the last day (without what came with it), and what used the searches of the last two days.
+    const errors = async () =>
+      (await ctx.errorLog.list({ limit: 200 })).filter((entry) => Date.parse(entry.at) > ctx.now() - 86_400_000).map(({ at, source, level, module, code, message, version }) => ({ at, source, level, module, code, message: message.slice(0, 300), version }));
+
     report.get('/api/report/dance', limit, async () => {
-      const [learned, links, attempts, songs, problems, scans, runs] = await Promise.all([ctx.learned.learnedList(), ctx.learned.songLinks(), ctx.learnQueue.learnAttempts(), ctx.danceFinds.list(), ctx.danceProblems.board(), ctx.scanLog.list(), factoryRuns()]);
-      return { build: ctx.build, learned, links, attempts, songs, problems, scans, runs };
+      const [learned, links, attempts, songs, problems, scans, runs, failures, usage] = await Promise.all([ctx.learned.learnedList(), ctx.learned.songLinks(), ctx.learnQueue.learnAttempts(), ctx.danceFinds.list(), ctx.danceProblems.board(), ctx.scanLog.list(), factoryRuns(), errors(), ctx.apiUsage.list(2)]);
+      return { build: ctx.build, learned, links, attempts, songs, problems, scans, runs, errors: failures, usage };
     });
 
     // The moves read from one video (shown to visitors or not) and its doubtful stretches.

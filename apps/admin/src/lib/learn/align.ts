@@ -140,6 +140,32 @@ export async function hearSections(session: LearnSession, input: { videoId: stri
   return { kind: 'found', offsetSec, sections: result.sections.length > 1 ? result.sections.map((section) => ({ fromSec: section.fromSec, offsetSec: roundOffset(section.offsetSec - offsetSec) })) : [] };
 }
 
+/** D-199: the whole of two videos is matched in steps of 0.2 s: this near, it means the same start. */
+const SAME_START_SEC = 0.5;
+
+/**
+ * D-199 — the guessed start of a dance settled without a person (nothing is saved): both videos are
+ * heard from beginning to end. One start all through that is the guessed one makes it sure; another
+ * one is looked for again at normal speed, for the exact second. Null: still a guess.
+ */
+export async function settleGuess(session: LearnSession, input: { danceVideoId: string; danceSeconds: number; songSeconds: number; guessSec: number }, sound: SongSound): Promise<{ offsetSec: number } | null | 'no_sound' | 'unplayable' | 'stopped'> {
+  const whole = await hearSections(session, { videoId: input.danceVideoId, videoSeconds: input.danceSeconds, songSeconds: input.songSeconds }, sound);
+  if (whole.kind === 'unclear') return null;
+  if (whole.kind !== 'found') return whole.kind;
+  // Cut or lengthened somewhere: no single start is right.
+  if (whole.sections.length > 0) return null;
+  if (Math.abs(whole.offsetSec - input.guessSec) <= SAME_START_SEC) return { offsetSec: input.guessSec };
+  const from = Math.max(danceListenFrom(input.danceSeconds), Math.ceil(whole.offsetSec) + 3);
+  const heard = await session.listen(input.danceVideoId, from, DANCE_LISTEN_SEC, 1);
+  if (typeof heard === 'string') return heard;
+  const songFrom = Math.max(0, Math.floor(from - whole.offsetSec) - 3);
+  const songTrack = await sound.stretch(songFrom, DANCE_LISTEN_SEC + 7);
+  if (typeof songTrack === 'string') return songTrack;
+  const dance = toTrack(heard);
+  const result = dance && songTrack ? alignTracks(dance, songTrack, { min: whole.offsetSec - 1, max: whole.offsetSec + 1 }) : null;
+  return result && result.match >= ALIGN_LIMITS.minMatch && Math.abs(result.offsetSec - whole.offsetSec) <= SAME_START_SEC ? { offsetSec: roundOffset(result.offsetSec) } : null;
+}
+
 /**
  * D-120 — the start of a learned dance found from the sound, and saved.
  * `score`: the dance's score; only a sure answer for a dance at the publishing score or more checks

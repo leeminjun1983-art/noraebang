@@ -1,5 +1,5 @@
 import { learnedOutdated } from '@gk/dance-coach';
-import { canGoOn, guessedVideo, guessToScan, isUnsent, motionDone, motionItems, motionNext, nextForOne, nextVideo, type FindSong, type LearnAttempt, type LearnedSummary, type MotionItem, type SongLinkView } from '@gk/dance-board';
+import { canGoOn, guessedVideo, guessToHear, guessToScan, isUnsent, motionDone, motionItems, motionNext, nextForOne, nextVideo, type FindSong, type LearnAttempt, type LearnedSummary, type MotionItem, type SongLinkView } from '@gk/dance-board';
 import { stoppedAt } from './resume';
 import type { WorkBoard } from './work';
 
@@ -34,10 +34,13 @@ export function leftToDo(songs: readonly FindSong[], read: Read): string[] {
   return open.sort((a, b) => place(a) - place(b)).map((song) => song.songVideoId);
 }
 
-/** D-193: songs visitors dance to already, whose music video can be timed now. */
+/** D-193: songs visitors dance to already, whose music video can be timed now, or (D-199) whose dance has a guessed start to hear once more. */
 export function videosLeft(songs: readonly FindSong[], read: Omit<Read, 'work'>): FindSong[] {
   const items = motionItems(songs, read.learned, read.links, read.attempts);
-  return songs.filter((song) => (nextVideo(song) !== null || guessedVideo(song) !== null) && items.some((item) => item.song.songVideoId === song.songVideoId && item.state === 'shown'));
+  return songs.filter((song) => {
+    const shown = items.filter((item) => item.song.songVideoId === song.songVideoId && item.state === 'shown');
+    return shown.length > 0 && (nextVideo(song) !== null || guessedVideo(song) !== null || (canGoOn(song) && shown.some((item) => guessToHear(item.find))));
+  });
 }
 
 /** The songs one press of "작업 시작" goes through, by id: those that wait on the work list, and the listed ones that can be taken further. */

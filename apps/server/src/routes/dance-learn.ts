@@ -360,7 +360,7 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
 
   admin.post('/api/admin/dance/finds/songs/:songVideoId/search', { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
     const { songVideoId } = parseInput(SongParams, req.params);
-    const { busy, ...intake } = await ctx.danceFinds.find(songVideoId);
+    const { busy, ...intake } = await ctx.danceFinds.find(songVideoId, true);
     if (busy && intake.added === 0) throw quotaRefusal('budget');
     return { intake, ...(await findList()) };
   });
@@ -383,6 +383,7 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
         offsetSec: z.number().min(-LINK_OFFSET_MAX).max(LINK_OFFSET_MAX).optional(),
         sections: z.unknown().optional(),
         sound: z.enum(FIND_SOUNDS).optional(),
+        heardWhole: z.boolean().optional(),
         verdict: z.enum(['', 'use', 'drop']).optional(),
         byProgram: z.boolean().optional(),
         reasons: z.array(z.enum(FIND_REASONS)).max(FIND_REASONS.length).optional(),
