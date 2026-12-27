@@ -887,7 +887,7 @@ export function DanceWork({ factory = false, onRunning }: { factory?: boolean; o
       const halted = (): Message | null => {
         setView('work');
         const waiting = ready.length > 0 ? tx(` 확인할 것이 있는 ${ready.length}곡은 댄스모션검수에서 "완료하기"를 누를 수 있습니다.`, ` ${ready.length} with something to check wait in the motion review for "Finish".`) : '';
-        return { tone: 'info', text: `${tx('멈췄습니다. 위의 버튼을 누르면 하던 스캔을 멈춘 자리부터 이어서 합니다(새로고침하면 그 영상만 처음부터). 지금까지 스캔한 결과는 아래에 있습니다.', 'Stopped. The button above goes on where the scan stopped (after a reload, that video starts anew). What was scanned so far is below.')}${finished.length > 0 ? ` ${finishedText()}.` : ''}${karaoke.checked > 0 ? ` ${karaokeText()}.` : ''}${waiting}` };
+        return { tone: 'info', text: `${tx(`멈췄습니다. ${factory ? '공장 전원을 다시' : '위의 버튼을'} 누르면 하던 스캔을 멈춘 자리부터 이어서 합니다(새로고침하면 그 영상만 처음부터). 지금까지 스캔한 결과는 아래에 있습니다.`, factory ? 'Stopped. The power switch goes on where the scan stopped (after a reload, that video starts anew).' : 'Stopped. The button above goes on where the scan stopped (after a reload, that video starts anew). What was scanned so far is below.')}${finished.length > 0 ? ` ${finishedText()}.` : ''}${karaoke.checked > 0 ? ` ${karaokeText()}.` : ''}${waiting}` };
       };
       const close = (): Message | null => {
         const said = allDone();

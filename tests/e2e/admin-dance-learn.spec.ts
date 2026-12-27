@@ -1372,6 +1372,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await expect(match.getByTestId('match-running')).toHaveCount(0, { timeout: 40_000 });
       expect(new URL(page.url()).hash).toBe('#/map');
       await expect(page.getByTestId('factory-power')).toHaveAttribute('aria-pressed', 'false', { timeout: 20_000 });
+      await expect(match.getByTestId('match-message')).not.toContainText('위의 버튼');
       await expect(match.getByTestId('run-results')).toBeVisible();
       // The guessed start is weak; once the operator said that it fits, the set is whole.
       const song = page.getByTestId('store-review').locator('[data-song="fxdancekar1"]');
