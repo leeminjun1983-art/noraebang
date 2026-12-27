@@ -61,13 +61,20 @@ export const useRunLog = (): RunLog =>
 
 /** The shared tab, handed from one screen to the other, so that the work goes on without being asked again. */
 let sharing: MediaStream | null = null;
-/** Heard by 안무영상검수 when it is open already. */
+/** Who goes on with it: 안무영상검수, or the factory screen when its power was switched on (D-196). */
+export type SharedFor = 'videos' | 'factory';
+let sharedFor: SharedFor = 'videos';
+/** Heard by the screen that goes on, when it is open already. */
 export const SHARING_EVENT = 'gk-admin-sharing';
-export const passSharing = (stream: MediaStream): void => {
+export const passSharing = (stream: MediaStream, to: SharedFor = 'videos'): void => {
   sharing = stream;
+  sharedFor = to;
   if (typeof window !== 'undefined') window.dispatchEvent(new Event(SHARING_EVENT));
 };
-export const takeSharing = (): MediaStream | null => {
+/** The power was switched on and nobody took the tab yet. */
+export const factoryAsked = (): boolean => sharing !== null && sharedFor === 'factory';
+export const takeSharing = (by: SharedFor = 'videos'): MediaStream | null => {
+  if (by !== sharedFor) return null;
   const stream = sharing;
   sharing = null;
   return stream?.getVideoTracks()[0]?.readyState === 'live' ? stream : null;

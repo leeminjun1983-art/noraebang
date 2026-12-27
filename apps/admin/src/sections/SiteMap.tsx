@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { Badge, Button, Icon, Spinner, cn } from '@gk/ui';
 import { Factory, MachineCount } from '@/components/Factory';
 import { Stores } from '@/components/Stores';
@@ -7,7 +8,9 @@ import { SectionHeader } from '@/components/Loadable';
 import { DOTS } from '@/components/SiteMap';
 import { useSiteMap } from '@/components/map-context';
 import { countIssues, type MapNode, type MapTone } from '@/lib/map';
+import { SHARING_EVENT, factoryAsked } from '@/lib/learn/run-log';
 import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
+import { DanceWork } from './DanceMatch';
 
 /** Issues written out in one box; the rest are counted. */
 const ISSUES_SHOWN = 3;
@@ -75,9 +78,23 @@ export function SiteMapSection() {
   const tx = useTx();
   const { lang } = useAdminLang();
   const { sources, lanes, readAt, loading, reload } = useSiteMap();
+  /** D-196: the power was switched on in this window: the work goes on here, on the factory's own screen. */
+  const [started, setStarted] = useState(factoryAsked);
+  const [works, setWorks] = useState(false);
+  useEffect(() => {
+    const asked = () => setStarted((before) => before || factoryAsked());
+    window.addEventListener(SHARING_EVENT, asked);
+    return () => window.removeEventListener(SHARING_EVENT, asked);
+  }, []);
   const issues = lanes ? countIssues(lanes) : null;
   return (
-    <div data-testid="site-map">
+    <div data-testid="site-map" data-works={works}>
+      {started ? (
+        <div className={works ? undefined : 'mb-4'}>
+          <DanceWork factory onRunning={setWorks} />
+        </div>
+      ) : null}
+      {works ? null : (<>
       <SectionHeader
         title={tx('전체 맵', 'Site map')}
         description={tx('칸이나 문제를 누르면 그 화면이 열립니다.', 'Press a box or a problem to open its screen.')}
@@ -143,6 +160,7 @@ export function SiteMapSection() {
       ) : (
         <Spinner label={tx('불러오는 중…', 'Loading…')} />
       )}
+      </>)}
     </div>
   );
 }

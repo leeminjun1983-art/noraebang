@@ -6,7 +6,9 @@ import { isAppError, parseYouTubeVideoId } from '@gk/shared-types';
 import { Badge, Button, Dialog, Notice, cn } from '@gk/ui';
 import { isVideoRefused } from '@gk/youtube-player';
 import { ConfirmButton } from '@/components/fields';
-import { Factory } from '@/components/Factory';
+import { Factory, INK } from '@/components/Factory';
+import { FactoryStrip } from '@/components/FactoryStrip';
+import { Stores } from '@/components/Stores';
 import { useSiteMap } from '@/components/map-context';
 import { adminApi, patientApi } from '@/lib/api';
 import { deviceCountry } from '@/lib/device-country';
@@ -125,6 +127,14 @@ const unsentOf = (songs: readonly FindSong[]): Task[] => songs.flatMap((song) =>
  * on to the dance motion review.
  */
 export function DanceMatchSection() {
+  return <DanceWork />;
+}
+
+/**
+ * The work of 안무영상검수. D-196: with `factory` it is the live board that is seen while it goes on, on
+ * the factory's own screen: the drawing, or in one row above the video a machine works on.
+ */
+export function DanceWork({ factory = false, onRunning }: { factory?: boolean; onRunning?: (running: boolean) => void }) {
   const tx = useTx();
   const { lang } = useAdminLang();
   const [songs, showSongs] = useState<FindSong[] | null>(null);
@@ -225,13 +235,13 @@ export function DanceMatchSection() {
   useEffect(() => {
     const loaded = load();
     // D-188: started in 댄스모션검수 with its shared tab: the work goes on here by itself.
-    const stream = takeSharing();
+    const stream = takeSharing(factory ? 'factory' : 'videos');
     if (stream)
       void loaded.then((board) => goOnWith.current(stream, board), () => stream.getTracks().forEach((track) => track.stop()));
     else void loaded.catch(() => undefined);
     // D-193: switched on from the live board while this screen is open.
     const shared = () => {
-      const own = on.current ? null : takeSharing();
+      const own = on.current ? null : takeSharing(factory ? 'factory' : 'videos');
       if (own) void load().then((board) => goOnWith.current(own, board), () => own.getTracks().forEach((track) => track.stop()));
     };
     window.addEventListener(SHARING_EVENT, shared);
@@ -241,7 +251,7 @@ export function DanceMatchSection() {
       session.current?.dispose();
       session.current = null;
     };
-  }, []);
+  }, [factory]);
 
   const all = songs ?? [];
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -267,6 +277,8 @@ export function DanceMatchSection() {
   const suggested = unsentOf(all);
   useRunningSignal(running ? machine : null, running?.name ?? ((running?.kind !== 'find' && song?.title) || ''), () => stop());
   useStayAwake(running !== null);
+  const works = running !== null;
+  useEffect(() => onRunning?.(works), [works, onRunning]);
   const locked = busy || running !== null;
   /** Karaoke videos are tested now: no dance song is open meanwhile. */
   const testing = running?.kind === 'play';
@@ -867,6 +879,7 @@ export function DanceMatchSection() {
               ? [`"${one.name}" 스캔까지 끝났습니다. 이제 한 번만 확인하면 됩니다.`, `"${one.name}" is scanned. One check is left.`]
               : [`"${one.name}" 스캔까지 끝났습니다. 확인할 것: ${one.why}. 춤을 보고 괜찮으면 "완료하기"를 눌러 주세요.`, `"${one.name}" is scanned. To check: ${one.why}. Look at the dance and press "Finish" if it is right.`];
         handOver(`${before}${tx(...text)}`);
+        if (factory) return { tone: 'info', text: `${before}${tx(...text)}` };
         window.location.hash = hashTo('dance', one.item.song.songVideoId, one.item.find.danceVideoId);
         return null;
       };
@@ -874,7 +887,7 @@ export function DanceMatchSection() {
       const halted = (): Message | null => {
         setView('work');
         const waiting = ready.length > 0 ? tx(` 확인할 것이 있는 ${ready.length}곡은 댄스모션검수에서 "완료하기"를 누를 수 있습니다.`, ` ${ready.length} with something to check wait in the motion review for "Finish".`) : '';
-        return { tone: 'info', text: `${tx('멈췄습니다. 위의 버튼을 누르면 하던 스캔을 멈춘 자리부터 이어서 합니다(새로고침하면 그 영상만 처음부터). 지금까지 스캔한 결과는 아래에 있습니다.', 'Stopped. The button above goes on where the scan stopped (after a reload, that video starts anew). What was scanned so far is below.')}${finished.length > 0 ? ` ${finishedText()}.` : ''}${karaoke.checked > 0 ? ` ${karaokeText()}.` : ''}${waiting}` };
+        return { tone: 'info', text: `${tx(`멈췄습니다. ${factory ? '공장 전원을 다시' : '위의 버튼을'} 누르면 하던 스캔을 멈춘 자리부터 이어서 합니다(새로고침하면 그 영상만 처음부터). 지금까지 스캔한 결과는 아래에 있습니다.`, factory ? 'Stopped. The power switch goes on where the scan stopped (after a reload, that video starts anew).' : 'Stopped. The button above goes on where the scan stopped (after a reload, that video starts anew). What was scanned so far is below.')}${finished.length > 0 ? ` ${finishedText()}.` : ''}${karaoke.checked > 0 ? ` ${karaokeText()}.` : ''}${waiting}` };
       };
       const close = (): Message | null => {
         const said = allDone();
@@ -1128,6 +1141,48 @@ export function DanceMatchSection() {
   };
   const advice = find ? adviceOf(find) : null;
 
+  const runningLine = running ? (
+    <p className={cn('shrink-0 rounded-skin-sm border border-primary break-words px-3 text-sm font-semibold', factory ? 'truncate py-1' : 'py-2')} role="status" data-testid="match-running" data-kind={running.kind}>
+      {away ? tx('서버 연결을 기다리는 중 (자동으로 이어집니다) · ', 'Waiting for the server (it goes on by itself) · ') : ''}
+      {running.text}
+      {running.kind === 'find' ? '' : tx(' · 다른 탭으로 옮기거나 화면을 내리지 마세요', ' · do not switch tabs or scroll')}
+    </p>
+  ) : null;
+  const playerSide = scan ? (
+    <ScanSide figure={figure} progress={scan.progress} seconds={scan.seconds} session={session.current} top={<NextVideoButton onNext={passOver} />}>
+      {jobItem ? <SongSteps item={jobItem} song={song} now="scan" tight /> : null}
+    </ScanSide>
+  ) : choice && song && running && running.kind !== 'find' ? (
+    <ChoicePanel song={song} choice={choice} before={viewed} clock={playerClock} onNext={passOver} onPass={(id) => tell(id, { solo: true })} onBack={(id) => tell(id, { verdict: '', reasons: [], note: '' })} />
+  ) : null;
+
+  if (factory) {
+    // No video is read now: the whole drawing. What this window does is known here at once.
+    const drawn = running !== null && (running.kind === 'find' || parade);
+    const board = sources && running ? { ...sources, running: [{ step: machine, name: running.name ?? song?.title ?? '' }] } : null;
+    return (
+      <div className={cn('flex flex-col gap-2', running && !drawn && 'fixed inset-0 z-40 overflow-y-auto bg-canvas p-3')} data-testid="dance-match" data-factory data-wide={scan !== null}>
+        {board && !drawn ? <FactoryStrip sources={board} onStop={stop} /> : null}
+        {runningLine}
+        {board && drawn ? <Factory sources={board} onStop={stop} /> : null}
+        {!running && message ? (
+          <Notice tone={message.tone} testId="match-message">
+            {message.text}
+          </Notice>
+        ) : null}
+        {!running && loadError ? <Notice tone="danger">{failure(tx, loadError)}</Notice> : null}
+        {!running || drawn ? <RunResults /> : null}
+        {board && drawn ? <Stores sources={board} /> : null}
+        {/* Always at this place: the player lives in it. */}
+        <div className={cn('grid items-start gap-3', scan ? 'lg:grid-cols-[minmax(0,1fr)_14rem]' : 'lg:grid-cols-[minmax(0,1fr)_18rem]', (!running || drawn) && 'hidden')}>
+          <div ref={playerBox} className="aspect-video min-h-[200px] min-w-[200px] justify-self-end overflow-hidden rounded-skin-sm bg-black" style={{ width: SCAN_PLAYER_WIDTH, outline: `3px solid ${INK.success}`, outlineOffset: 1 }} data-testid="match-tool-player" />
+          {/* Scrolled by itself: the player must not move. */}
+          <div className="min-w-0 lg:max-h-[calc(100vh-9rem)] lg:overflow-y-auto">{playerSide}</div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     // D-165: while scanning it fills the window, as in 댄스모션검수.
     <div className={cn('flex flex-col gap-3', scan && 'fixed inset-0 z-40 overflow-y-auto bg-canvas p-3')} data-testid="dance-match" data-wide={scan !== null}>
@@ -1202,13 +1257,7 @@ export function DanceMatchSection() {
           </>
         )}
       </div>
-      {running ? (
-        <p className="shrink-0 rounded-skin-sm border border-primary break-words px-3 py-2 text-sm font-semibold" role="status" data-testid="match-running" data-kind={running.kind}>
-          {away ? tx('서버 연결을 기다리는 중 (자동으로 이어집니다) · ', 'Waiting for the server (it goes on by itself) · ') : ''}
-          {running.text}
-          {running.kind === 'find' ? '' : tx(' · 다른 탭으로 옮기거나 화면을 내리지 마세요', ' · do not switch tabs or scroll')}
-        </p>
-      ) : null}
+      {runningLine}
       {scans && view === 'work' && !running ? (
         <p className="text-sm text-muted" data-testid="match-all-in-one">
           {tx('한 번 누르면 이 창에서 차례로 다 합니다: 안무 고르기, 시간 맞추기, 스캔, 완료. 할 댄스곡이 모두 끝나면 노래방에서 부를 노래의 영상이 재생되는지도 검사합니다.', 'One press does it all in this window, in turn: choosing, timing, scanning and finishing. Once no dance song is left, it tests that the karaoke videos people sing to play.')}
@@ -1419,13 +1468,7 @@ export function DanceMatchSection() {
           {/* The program's own player: always in the page, seen only while it listens or looks. */}
           <div className={cn(scan ? 'grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_14rem]' : choice && 'grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_18rem]')}>
             <div ref={playerBox} className={cn('aspect-video min-h-[200px] overflow-hidden rounded-skin-sm bg-black', scan ? 'min-w-[200px] justify-self-end' : 'mx-auto w-full max-w-3xl', (!running || running.kind === 'find') && 'hidden')} style={scan ? { width: SCAN_PLAYER_WIDTH } : undefined} data-testid="match-tool-player" />
-            {scan ? (
-              <ScanSide figure={figure} progress={scan.progress} seconds={scan.seconds} session={session.current} top={<NextVideoButton onNext={passOver} />}>
-                {jobItem ? <SongSteps item={jobItem} song={song} now="scan" tight /> : null}
-              </ScanSide>
-            ) : choice && song && running && running.kind !== 'find' ? (
-              <ChoicePanel song={song} choice={choice} before={viewed} clock={playerClock} onNext={passOver} onPass={(id) => tell(id, { solo: true })} onBack={(id) => tell(id, { verdict: '', reasons: [], note: '' })} />
-            ) : null}
+            {playerSide}
           </div>
 
           {song && find ? (
