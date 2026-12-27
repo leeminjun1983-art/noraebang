@@ -104,7 +104,37 @@ export function blackBars(level: (index: number) => number, width: number, heigh
   while (x < width * 0.44 && column(x) && column(width - 1 - x)) x += 1;
   let y = 0;
   while (y < height * 0.44 && row(y) && row(height - 1 - y)) y += 1;
+  if (y === 0 && width - 2 * x > height) {
+    const wide = barsWithSigns(dark, width, height);
+    if (wide > 0) return { x: wide, y: 0 };
+  }
   return { x: x >= width * 0.44 ? 0 : x, y: y >= height * 0.44 ? 0 : y };
+}
+
+/** A column of a bar is dark in this share of its height at least: the player's own signs stand in the rest. */
+const BAR_DARK = 0.7;
+
+/**
+ * D-186: beside a Shorts video the player writes its logo, the title and its buttons on the bars, so
+ * they are not all dark. Such bars are told by what they leave: an upright picture in the middle that
+ * is not dark at both of its edges (a dark stage around a dancer has no such edges). 0: none.
+ */
+function barsWithSigns(dark: (index: number) => boolean, width: number, height: number): number {
+  const share = (x: number) => {
+    let count = 0;
+    for (let y = 0; y < height; y += 1) if (dark(y * width + x)) count += 1;
+    return count / height;
+  };
+  const side = (at: (x: number) => number) => {
+    let x = 0;
+    while (x < width * 0.44 && share(at(x)) >= BAR_DARK) x += 1;
+    // One column on: the first one of the video may be blurred into the bar.
+    return x < width * 0.44 && share(at(x + 1)) < 1 - BAR_DARK ? x : 0;
+  };
+  const left = side((x) => x);
+  const right = side((x) => width - 1 - x);
+  const x = Math.min(left, right);
+  return Math.abs(left - right) <= Math.max(1, width * 0.01) && width - 2 * x <= height * 0.9 ? x : 0;
 }
 
 /** One picture without its bars, as hsvOf gives it. */

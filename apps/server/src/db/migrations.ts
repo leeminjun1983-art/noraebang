@@ -812,6 +812,16 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE learned_song_links ADD COLUMN IF NOT EXISTS review_at timestamptz;
     `,
   },
+  {
+    // D-186: before D-179 the look called whole bodies cut off, and what was looked at once is not
+    // looked at again. Those looks are forgotten, so the videos are looked at with today's rules.
+    // What a person said (solo, verdict) stays.
+    id: '046_dance_finds_look_again',
+    sql: `
+      UPDATE dance_finds SET look = NULL, checks = NULL, looked_at = NULL
+       WHERE look IN ('body_hidden', 'dancer_size') AND solo IS NULL AND looked_at < '2026-12-26T22:16:00Z';
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {
