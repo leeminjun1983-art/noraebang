@@ -857,6 +857,16 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    // D-190: the looks before could not tell a dancer seen from behind from one facing the camera.
+    // Videos nobody has decided on, and that were not scanned, are looked at once more.
+    id: '049_dance_finds_look_for_backs',
+    sql: `
+      UPDATE dance_finds f SET look = NULL, checks = NULL, looked_at = NULL
+       WHERE f.kind = 'dance' AND f.solo IS NULL AND f.verdict = '' AND f.look IN ('', 'body_hidden', 'dancer_size', 'camera_cuts')
+         AND NOT EXISTS (SELECT 1 FROM learned_choreography l WHERE l.dance_video_id = f.dance_video_id);
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

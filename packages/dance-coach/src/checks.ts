@@ -27,6 +27,8 @@ export interface ScanChecks {
   front: number;
   diagonal: number;
   side: number;
+  /** ... and seen from behind (D-190; absent: looked at before it was told apart from the front). */
+  back?: number | undefined;
   /** Of the pictures with the dancer: the trunk seen but the arms and legs hidden (loose clothes, props). */
   covered: number;
   /** Usual sharpness of the picture (edges for its contrast; null: no picture could be read). */
@@ -57,6 +59,8 @@ export const CHECK_LIMITS = {
   clothes: { ok: 0.1, warn: 0.3 },
   picture: { ok: 3.5, warn: 2.5, pixels: 300 },
   cuts: { ok: 1, warn: 3 },
+  /** D-190: seen from behind in more than this share: the arms are hidden by the body. */
+  back: 0.5,
 } as const;
 
 /** D-178: while a video is read, its cuts are not judged before this much was watched: one cut in the first seconds is many "a minute". */
@@ -127,6 +131,15 @@ export function facing(points: readonly Landmark[], aspect: number): 'front' | '
   if (!(trunk > 0)) return null;
   const ratio = width / trunk;
   return ratio >= 0.55 ? 'front' : ratio >= 0.3 ? 'diagonal' : 'side';
+}
+
+/**
+ * D-190 — seen from behind: the left shoulder is on the left of the picture. The width of the
+ * shoulders alone (`facing`) is the same from the front and from behind.
+ */
+export function fromBehind(points: readonly Landmark[], aspect: number): boolean {
+  const way = facing(points, aspect);
+  return way !== null && way !== 'side' && points[LM.shoulderL]!.x < points[LM.shoulderR]!.x;
 }
 
 /** The trunk is seen but the arms and legs mostly are not (loose clothes, a long skirt, props). */
@@ -233,7 +246,7 @@ export class ChecksCollector {
     const share = (count: number, of = n) => (of ? round(count / of) : 0);
     const withDancer = samples.filter((s) => s.dancer);
     const d = withDancer.length;
-    const facings = withDancer.map((s) => facing(s.dancer!, s.aspect));
+    const facings = withDancer.map((s) => (fromBehind(s.dancer!, s.aspect) ? 'back' : facing(s.dancer!, s.aspect)));
     const pictures = samples.flatMap((s) => (s.picture ? [s.picture] : []));
     const minutes = this.watched / 60;
     const heights = withDancer.flatMap((s) => {
@@ -256,6 +269,7 @@ export class ChecksCollector {
       front: share(facings.filter((f) => f === 'front').length, d),
       diagonal: share(facings.filter((f) => f === 'diagonal').length, d),
       side: share(facings.filter((f) => f === 'side').length, d),
+      back: share(facings.filter((f) => f === 'back').length, d),
       covered: share(withDancer.filter((s) => limbsCovered(s.dancer!)).length, d),
       sharp: pick(pictures.map((p) => p.sharp), 2),
       pixelsW: Math.round(median(samples.map((s) => s.pixelsW)) ?? 0),
@@ -265,6 +279,9 @@ export class ChecksCollector {
     };
   }
 }
+
+/** D-190: the dancer is seen from behind most of the time (a room filmed towards its mirror). */
+export const mostlyBack = (checks: ScanChecks | null | undefined): boolean => (checks?.back ?? 0) > CHECK_LIMITS.back;
 
 /** Whether each item of the sheet is good, worth a look, or bad. */
 export function checkLevels(checks: ScanChecks): Record<CheckKey, CheckLevel> {
@@ -284,7 +301,8 @@ export function checkLevels(checks: ScanChecks): Record<CheckKey, CheckLevel> {
     size: band(checks.height, L.size.okMin, L.size.okMax, L.size.warnMin, L.size.warnMax),
     light: light === 'ok' && flat ? 'warn' : light,
     // D-179: turning is dancing, not a fault of the video: the figure is shown, without a verdict.
-    angle: seenDancer ? 'info' : 'unknown',
+    // D-190: seen from behind most of the time is one.
+    angle: !seenDancer ? 'unknown' : mostlyBack(checks) ? 'bad' : 'info',
     clothes: seenDancer ? atMost(checks.covered, L.clothes.ok, L.clothes.warn) : 'unknown',
     picture,
     cuts: checks.pictures === 0 ? 'unknown' : atMost(checks.cutsPerMin, L.cuts.ok, L.cuts.warn),
@@ -313,6 +331,7 @@ export function readScanChecks(raw: unknown): ScanChecks | undefined {
     front: front!,
     diagonal: diagonal!,
     side: side!,
+    ...(share('back') === null ? {} : { back: share('back')! }),
     covered: covered!,
     sharp: num(r.sharp, 1000),
     pixelsW: Math.round(num(r.pixelsW, 100_000) ?? 0),

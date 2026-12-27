@@ -142,6 +142,11 @@ export class LearnSession {
     return this.controller;
   }
 
+  /** D-190: where the video in the player is, and how long it is. */
+  clock(): { at: number; length: number } {
+    return { at: this.controller?.getCurrentTime() ?? 0, length: this.controller?.getDuration() ?? 0 };
+  }
+
   /** Asks the browser to share this tab; false when the operator did not allow it. */
   async share(): Promise<boolean> {
     try {
@@ -582,7 +587,7 @@ export class LearnSession {
    * scanned: one person, the whole body, a good size, no camera cuts. Null when it does not play.
    * Stops early once the video cannot pass any more.
    */
-  probeVideo(danceVideoId: string): Promise<ProbeResult | null | 'stopped'> {
+  probeVideo(danceVideoId: string, /** D-190: what was seen so far, and how much of the look is done. */ onLook?: (soFar: ProbeResult, share: number) => void): Promise<ProbeResult | null | 'stopped'> {
     return new Promise((resolve) => {
       const controller = this.player();
       if (!controller) {
@@ -718,6 +723,7 @@ export class LearnSession {
         sheet.time(time, false);
         sheet.add({ people: clear.length, dancer: largest?.points ?? null, aspect: read.crop.width / read.crop.height, picture, pixelsW: read.crop.width, pixelsH: read.crop.height });
         if (hopeless()) end(probeVerdict(samples));
+        else onLook?.({ ...probeVerdict(samples), checks: sheet.result() }, Math.min(1, samples.length / total));
       };
     });
   }

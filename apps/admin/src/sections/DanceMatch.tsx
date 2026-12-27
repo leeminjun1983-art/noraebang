@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FIND_REASONS, PUBLISH_SCORE, findAdvice, learnedOutdated, type FindAdvice, type FindLook, type FindReason } from '@gk/dance-coach';
 import { isAppError, parseYouTubeVideoId } from '@gk/shared-types';
 import { Badge, Button, Notice, cn } from '@gk/ui';
@@ -11,6 +11,7 @@ import { adminApi, patientApi } from '@/lib/api';
 import { hashFocus, hashTo } from '@/lib/focus';
 import { hearSections, hearTiming, SECTION_RATE, SongSound } from '@/lib/learn/align';
 import { drawPose } from '@/lib/learn/draw';
+import { PASSED_NOTE, judge } from '@/lib/learn/judge';
 import { guessToScan, inOrder, isAlone, isOpen, isUnfit, isUnsent, minutes, nextForOne, nextOpen, nextToLook, nextToTime, type DanceFind, type FindIntake, type FindSong } from '@/lib/learn/finds';
 import { motionDone, motionItems, motionNext, startGuessed, type MotionItem } from '@/lib/learn/motion';
 import { stoppedAt } from '@/lib/learn/resume';
@@ -27,7 +28,9 @@ import { useRunningSignal } from '@/lib/running';
 import { useAdminLang, useTx, type Tx } from '@/lib/tx';
 import { AgainSongs } from './dance/AgainSongs';
 import { StuckList, type StuckSongs } from './dance/StuckList';
-import { ChecksTable } from './dance/ChecksTable';
+import { ChoicePanel, NextVideoButton, VerdictBadge, type Choice } from './dance/ChoicePanel';
+import { ChecksLine, ChecksTable } from './dance/ChecksTable';
+import { CoverText } from './dance/VideoTime';
 import { PairPlayer } from './dance/PairPlayer';
 import { youtubeUrl } from './dance/VideoBox';
 import { SCAN_PLAYER_WIDTH, ScanSide } from './dance/ScanSide';
@@ -158,6 +161,16 @@ export function DanceMatchSection() {
   /** D-165: the song of the work list worked on and the step it is at; and the scan that runs. */
   const [job, setJob] = useState<{ id: number; step: StepId } | null>(null);
   const [scan, setScan] = useState<{ progress: LearnProgress | null; seconds: number | null } | null>(null);
+  /** D-190: the video chosen from now, and those of the song seen before it in this run. */
+  const [choice, showChoice] = useState<Choice | null>(null);
+  const [viewed, setViewed] = useState<readonly string[]>([]);
+  const choosing = useRef<Choice | null>(null);
+  const setChoice = (next: Choice | null) => {
+    if (next && next.songVideoId !== choosing.current?.songVideoId) setViewed([]);
+    choosing.current = next;
+    showChoice(next);
+    if (next) setViewed((before) => (before[0] === next.danceVideoId ? before : [next.danceVideoId, ...before.filter((id) => id !== next.danceVideoId)]));
+  };
   const figure = useRef<HTMLCanvasElement | null>(null);
   const on = useRef(false);
   /** Changes are sent one after another, so that the last press of a button wins. */
@@ -397,6 +410,7 @@ export function DanceMatchSection() {
       setRunning(null);
       setAway(false);
       setJob(null);
+      setChoice(null);
       setMessage(said);
       // What is left to do is counted from what the site map read.
       void rereadMap();
@@ -407,6 +421,17 @@ export function DanceMatchSection() {
     session.current?.stop(false);
   };
 
+  const dropped = (inSong: string, danceVideoId: string) => latest.current.find((item) => item.songVideoId === inSong)?.finds.find((item) => item.danceVideoId === danceVideoId)?.verdict === 'drop';
+  /** D-190: the operator's word on a video while the program works: what runs for it ends, and the work goes on with the next step. */
+  const tell = (danceVideoId: string, change: Change) => {
+    const now = choosing.current;
+    if (!now || !on.current) return;
+    save(now.songVideoId, danceVideoId, change).catch((error: unknown) => setMessage({ tone: 'danger', text: failure(tx, error) }));
+    if (danceVideoId === now.danceVideoId) session.current?.stop(false);
+  };
+  const playerClock = useCallback(() => session.current?.clock() ?? { at: 0, length: 0 }, []);
+  const passOver = () => choosing.current && tell(choosing.current.danceVideoId, { verdict: 'drop', reasons: ['other'], note: PASSED_NOTE });
+
   /** Shares this tab (asked on the operator's press). */
   const shareTab = async (): Promise<Message | null> =>
     tool().shared || (await tool().share()) ? null : { tone: 'warning', text: tx(...notShared()) };
@@ -415,8 +440,12 @@ export function DanceMatchSection() {
   /** The start of one video found from its sound; a sure one is shown to visitors at once (D-139). */
   const timeOne = async ({ song: target, find: video }: Task, sound: SongSound): Promise<'sure' | 'unsure' | 'kept' | 'unplayable' | 'song_unplayable' | 'no_sound' | 'stopped'> => {
     setMachine('timing');
-    const heard = await hearTiming(tool(), { danceVideoId: video.danceVideoId, songVideoId: target.songVideoId, danceSeconds: video.durationSec ?? target.durationSec ?? 180, songSeconds: target.durationSec }, () => undefined, sound);
-    if (heard.kind === 'stopped' || !on.current) return 'stopped';
+    const heard = await hearTiming(tool(), { danceVideoId: video.danceVideoId, songVideoId: target.songVideoId, danceSeconds: video.durationSec ?? target.durationSec ?? 180, songSeconds: target.durationSec }, (stage) => {
+      const now = choosing.current;
+      if (now) setChoice({ ...now, hears: stage === 'rough' ? 'song' : 'dance' });
+    }, sound);
+    // D-190: passed over meanwhile: what was heard changes nothing.
+    if (heard.kind === 'stopped' || !on.current || dropped(target.songVideoId, video.danceVideoId)) return 'stopped';
     if (heard.kind === 'unplayable' && heard.song) {
       if (heard.song.code && isVideoRefused(heard.song.code)) await songRefused(target.songVideoId, heard.song.code);
       return 'song_unplayable';
@@ -445,7 +474,7 @@ export function DanceMatchSection() {
     setMachine('timing');
     setRunning({ kind: 'sound', text: `${tx(`뮤직비디오를 끝까지 듣고 구간마다 맞추는 중 (약 ${sectionMinutes(task)}분)`, `Hearing the whole music video to match it part by part (about ${sectionMinutes(task)} min)`)} · ${video.title || video.danceVideoId}` });
     const heard = await hearSections(tool(), { videoId: video.danceVideoId, videoSeconds: video.durationSec ?? 240, songSeconds: target.durationSec ?? 240 }, sound);
-    if (heard.kind === 'stopped' || !on.current) return 'stopped';
+    if (heard.kind === 'stopped' || !on.current || dropped(target.songVideoId, video.danceVideoId)) return 'stopped';
     if (heard.kind === 'no_sound' || heard.kind === 'unplayable') return heard.kind;
     if (heard.kind !== 'found') return false;
     await save(target.songVideoId, video.danceVideoId, { offsetSec: heard.offsetSec, sections: heard.sections, sound: 'parts' });
@@ -465,7 +494,10 @@ export function DanceMatchSection() {
   /** Six short stretches looked at, jumping through the video: one person, several, nobody? */
   const lookOne = async ({ song: target, find: video }: Task): Promise<boolean> => {
     setMachine('dance');
-    const probe = await tool().probeVideo(video.danceVideoId);
+    const probe = await tool().probeVideo(video.danceVideoId, (soFar, share) => {
+      const now = choosing.current;
+      if (now?.step === 'look' && soFar.checks) setChoice({ ...now, seen: { look: soFar.reason ?? '', checks: soFar.checks, share } });
+    });
     if (probe === 'stopped' || !on.current) return false;
     await save(target.songVideoId, video.danceVideoId, probe ? { look: probe.reason ?? '', checks: probe.checks ?? null } : { look: 'unread', checks: null });
     return true;
@@ -486,6 +518,7 @@ export function DanceMatchSection() {
     const songNow = (id: string) => latest.current.find((item) => item.songVideoId === id) ?? null;
     const say = (kind: 'look' | 'sound', index: number, task: Task) => {
       open(task.song.songVideoId, task.find.danceVideoId, task.find.kind);
+      setChoice({ songVideoId: task.song.songVideoId, danceVideoId: task.find.danceVideoId, step: kind === 'look' ? 'look' : 'time' });
       const counts = tx(`노래 ${index + 1}/${ids.length} · 맞춘 것 ${sure}개`, `song ${index + 1}/${ids.length} · ${sure} timed`);
       setRunning({ kind, text: `${kind === 'look' ? tx('2단계 빠르게 훑어보는 중', 'Step 2, quick look') : tx('3단계 시간 맞추는 중', 'Step 3, timing')} · ${counts} · ${task.find.title || task.find.danceVideoId}` });
     };
@@ -572,6 +605,7 @@ export function DanceMatchSection() {
       for (let next = songNow() && nextForOne(songNow()!, skip); next && on.current; next = songNow() && nextForOne(songNow()!, skip)) {
         const task = { song: songNow()!, find: next.find };
         say(next.find.kind === 'mv' ? 'mv' : 'dance', task);
+        setChoice({ songVideoId: id, danceVideoId: next.find.danceVideoId, step: next.step });
         if (next.step === 'look') {
           await lookOne(task);
           continue;
@@ -612,17 +646,25 @@ export function DanceMatchSection() {
       scans += 1;
       const task = { song: toScan.song, find: toScan.find };
       say('scan', task);
+      setChoice({ songVideoId: id, danceVideoId: toScan.find.danceVideoId, step: 'scan' });
+      const passed = () => dropped(id, toScan.find.danceVideoId);
       setMachine('scan');
       setScan({ progress: null, seconds: toScan.find.durationSec });
       runLog.pass(1, null);
       try {
         const result = await scanItem(tool(), toScan, {}, {
-          isOn: () => on.current,
+          isOn: () => on.current && !passed(),
+          passed,
           progress: (progress) => setScan({ progress, seconds: toScan.find.durationSec }),
           pose: (pose, feet) => drawPose(figure.current, pose, feet),
           again: (_rate, pass, score) => runLog.pass(pass, score),
           away: setAway,
         });
+        // D-190: passed over by the operator: the next video of the song, and it was no try.
+        if (on.current && passed()) {
+          scans -= 1;
+          continue;
+        }
         if (result.kind === 'stopped') break;
         if (result.kind === 'merged') return { kind: 'finished' };
         if (result.kind === 'failed') failed = result.reason;
@@ -706,7 +748,7 @@ export function DanceMatchSection() {
         return undefined;
       };
       const soFar = () => {
-        const parts = [...(finished.length > 0 ? [tx(`완료 ${finished.length}곡`, `${finished.length} finished`)] : []), ...(ready.length > 0 ? [tx(`확인할 것 ${ready.length}곡`, `${ready.length} to check`)] : []), ...(passed.length > 0 ? [told()] : [])];
+        const parts = [...(finished.length > 0 ? [tx(`완료 ${finished.length}곡`, `${finished.length} finished`)] : []), ...(ready.length > 0 ? [tx(`확인할 것 ${ready.length}곡`, `${ready.length} to check`)] : []), ...(passed.length > 0 ? [tx(`보류·건너뜀 ${passed.length}곡`, `${passed.length} on hold or passed over`)] : [])];
         return parts.length > 0 ? `${parts.join(' · ')} · ` : '';
       };
       const allDone = (): Message | null => {
@@ -1002,7 +1044,7 @@ export function DanceMatchSection() {
         )}
       </div>
       {running ? (
-        <p className="shrink-0 truncate rounded-skin-sm border border-primary px-3 py-2 text-sm font-semibold" role="status" data-testid="match-running" data-kind={running.kind}>
+        <p className="shrink-0 rounded-skin-sm border border-primary break-words px-3 py-2 text-sm font-semibold" role="status" data-testid="match-running" data-kind={running.kind}>
           {away ? tx('서버 연결을 기다리는 중 (자동으로 이어집니다) · ', 'Waiting for the server (it goes on by itself) · ') : ''}
           {running.text}
           {running.kind === 'find' ? '' : tx(' · 다른 탭으로 옮기거나 화면을 내리지 마세요', ' · do not switch tabs or scroll')}
@@ -1019,7 +1061,8 @@ export function DanceMatchSection() {
           {message.text}
         </Notice>
       ) : null}
-      {!scan && view !== 'find' ? <RunResults /> : null}
+      {/* D-190: under "영상 확인" the videos and what was checked come first; the results stay under the work. */}
+      {!scan && (view === 'work' || (view === 'check' && running)) ? <RunResults /> : null}
       {loadError ? <Notice tone="danger">{failure(tx, loadError)}</Notice> : null}
       {awaited && !running && view !== 'find' ? (
         <Notice
@@ -1203,18 +1246,28 @@ export function DanceMatchSection() {
           ) : null}
 
           {/* The program's own player: always in the page, seen only while it listens or looks. */}
-          <div className={cn(scan && 'grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_14rem]')}>
+          <div className={cn(scan ? 'grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_14rem]' : choice && 'grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_18rem]')}>
             <div ref={playerBox} className={cn('aspect-video min-h-[200px] overflow-hidden rounded-skin-sm bg-black', scan ? 'min-w-[200px] justify-self-end' : 'mx-auto w-full max-w-3xl', (!running || running.kind === 'find') && 'hidden')} style={scan ? { width: SCAN_PLAYER_WIDTH } : undefined} data-testid="match-tool-player" />
             {scan ? (
-              <ScanSide figure={figure} progress={scan.progress} seconds={scan.seconds} session={session.current}>
+              <ScanSide figure={figure} progress={scan.progress} seconds={scan.seconds} session={session.current} top={<NextVideoButton onNext={passOver} />}>
                 {jobItem ? <SongSteps item={jobItem} song={song} now="scan" tight /> : null}
               </ScanSide>
+            ) : choice && song && running && running.kind !== 'find' ? (
+              <ChoicePanel song={song} choice={choice} before={viewed} clock={playerClock} onNext={passOver} onPass={(id) => tell(id, { solo: true })} onBack={(id) => tell(id, { verdict: '', reasons: [], note: '' })} />
             ) : null}
           </div>
 
           {song && find ? (
             <div className={cn('flex flex-col gap-2', running && running.kind !== 'find' && 'hidden')}>
-              <PairPlayer songVideoId={song.songVideoId} danceVideoId={find.danceVideoId} offsetSec={find.offsetSec} sections={find.sections} quiet={running !== null} music={find.kind === 'mv'} onSongRefused={(id, code) => void songRefused(id, code)}
+              {find.kind === 'dance' ? (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="match-judged">
+                  <VerdictBadge judged={judge(find)} />
+                  <CoverText songSec={song.durationSec} danceSec={find.durationSec} offsetSec={find.offsetSec} timed={find.verdict === 'use' || find.sound === 'sure'} partial={find.partial} />
+                  {find.checks && find.checks.pictures > 0 ? <ChecksLine checks={find.checks} /> : <span className="text-muted">{tx('아직 훑어보지 않아 인원과 각도를 모릅니다.', 'Not looked at yet: people and facing are not known.')}</span>}
+                </div>
+              ) : null}
+              <PairPlayer songVideoId={song.songVideoId} danceVideoId={find.danceVideoId} offsetSec={find.offsetSec} sections={find.sections} quiet={running !== null} music={find.kind === 'mv'} songSec={song.durationSec} danceSec={find.durationSec}
+                onSongRefused={(id, code) => void songRefused(id, code)}
                 onDanceRefused={(id) => setRefusedDances((before) => (before.has(id) ? before : new Set([...before, id])))}
                 refusedHelp={
                   find.verdict === 'drop' ? null : (

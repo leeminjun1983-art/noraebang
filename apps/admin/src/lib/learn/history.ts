@@ -13,8 +13,9 @@ import type { AttemptReason, LearnAttempt, LearnedSummary, SongLinkView } from '
  *  failed   nothing usable came out (`reason`)
  *  running  is being scanned now
  *  stopped  stopped before anything was stored
+ *  passed   passed over by the operator (D-190)
  */
-export type ScanEnd = 'done' | 'low' | 'spare' | 'waits' | 'failed' | 'running' | 'stopped';
+export type ScanEnd = 'done' | 'low' | 'spare' | 'waits' | 'failed' | 'running' | 'stopped' | 'passed';
 export interface ScanRow {
   key: string;
   songVideoId: string;
@@ -55,7 +56,8 @@ export function scanRows(songs: readonly FindSong[], read: Read, now = Date.now(
     // Only what left nothing else behind: stopped, or its page closed.
     if (known.has(run.danceVideoId) || (run.result !== 'stopped' && run.result !== 'running')) continue;
     known.add(run.danceVideoId);
-    rows.push({ key: `run ${run.id}`, songVideoId: run.songVideoId, danceVideoId: run.danceVideoId, song: songs.find((song) => song.songVideoId === run.songVideoId)?.title || run.songTitle, dance: run.title || run.danceVideoId, end: runs(run) ? 'running' : 'stopped', score: null, reason: null, at: run.updatedAt, cut: cutOf(run) });
+    const passed = run.reason === 'passed' || songs.some((song) => song.songVideoId === run.songVideoId && song.finds.some((find) => find.danceVideoId === run.danceVideoId && find.verdict === 'drop'));
+    rows.push({ key: `run ${run.id}`, songVideoId: run.songVideoId, danceVideoId: run.danceVideoId, song: songs.find((song) => song.songVideoId === run.songVideoId)?.title || run.songTitle, dance: run.title || run.danceVideoId, end: runs(run) ? 'running' : passed ? 'passed' : 'stopped', score: null, reason: null, at: run.updatedAt, cut: passed ? null : cutOf(run) });
   }
   return rows.sort((a, b) => b.at.localeCompare(a.at));
 }
