@@ -1,5 +1,5 @@
 import { FIND_LOOKS, FIND_REASONS, readScanChecks, readSections, type FindLook, type FindReason, type FindVerdict, type ScanChecks, type TimeSection } from '@gk/dance-coach';
-import { NAMED_ENOUGH, danceInboxSkip, danceLengthFit, groupTitle, mirroredTitle, namesSongAndSinger, ownSteps, parseSongInfo, partialTitle, sameUpload, soloTitle, type DanceLengthFit, type RawVideo } from '@gk/search';
+import { NAMED_ENOUGH, danceInboxSkip, danceLengthFit, groupTitle, isKaraokeNotice, mirroredTitle, namesSongAndSinger, ownSteps, parseSongInfo, partialTitle, sameUpload, soloTitle, type DanceLengthFit, type RawVideo } from '@gk/search';
 import { AppError, isVideoId } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { DanceVideoCandidate, DanceVideoService } from './dance-video';
@@ -149,6 +149,8 @@ export class DanceFindsService {
     private readonly now: () => number = () => Date.now(),
     /** D-143: another karaoke video of the song (by the title of one that does not play here). */
     private readonly findPlayable: (title: string, channelTitle: string, search?: boolean) => Promise<string | 'busy' | null> = async () => null,
+    /** D-185: an announcement of a karaoke channel, not a song. */
+    private readonly isNotice: (video: { title: string; channelId: string }) => boolean = () => false,
   ) {}
 
   async list(): Promise<FindSong[]> {
@@ -233,6 +235,33 @@ export class DanceFindsService {
   /** Off the list; what was decided stays, and so does what visitors get. */
   async removeSong(songVideoId: string): Promise<boolean> {
     return (await this.db.query('UPDATE dance_find_songs SET hidden = true WHERE song_video_id = $1 AND NOT hidden RETURNING song_video_id', [songVideoId])).length > 0;
+  }
+
+  /**
+   * D-185 — announcements and contests that came on the list as if they were songs (before D-138
+   * looked for a catalogue number, any new upload did) go off it. What a person settled stays, and
+   * so does a video "song - singer" the operator put in: its number may only be missing. Nothing is
+   * deleted. Returns how many went.
+   */
+  async dropNotices(): Promise<number> {
+    const rows = await this.db.query<{ id: string; title: string; channel_id: string; channel_title: string; given: boolean }>(
+      `SELECT s.id, COALESCE(NULLIF(f.title, ''), r.title, '') AS title, COALESCE(NULLIF(f.channel_id, ''), r.channel_id, '') AS channel_id, COALESCE(NULLIF(f.channel_title, ''), c.title, '') AS channel_title,
+              EXISTS (SELECT 1 FROM song_work w WHERE w.song_video_id = s.id AND w.priority <= 2) AS given
+         FROM (SELECT song_video_id AS id FROM dance_find_songs WHERE NOT hidden UNION SELECT song_video_id FROM song_work WHERE song_video_id <> '') s
+              LEFT JOIN dance_find_songs f ON f.song_video_id = s.id LEFT JOIN review_videos r ON r.video_id = s.id LEFT JOIN review_channels c ON c.channel_id = r.channel_id
+        WHERE NOT EXISTS (SELECT 1 FROM dance_finds d WHERE d.song_video_id = s.id AND d.verdict = 'use' AND NOT d.by_program)
+          AND NOT EXISTS (SELECT 1 FROM learned_song_links l WHERE l.song_video_id = s.id AND l.timing_confirmed)`,
+    );
+    const ids = rows
+      .filter((row) => row.title !== '' && this.isNotice({ title: row.title, channelId: row.channel_id }))
+      .filter((row) => !row.given || isKaraokeNotice(row.title) || parseSongInfo(row.title, row.channel_title).artist === '')
+      .map((row) => row.id);
+    if (ids.length === 0) return 0;
+    await this.db.tx(async (tx) => {
+      await tx.query('UPDATE dance_find_songs SET hidden = true WHERE song_video_id = ANY($1::text[])', [ids]);
+      await tx.query('DELETE FROM song_work WHERE song_video_id = ANY($1::text[])', [ids]);
+    });
+    return ids.length;
   }
 
   /** Looks for the song's dance videos (the singer's own and covers), and its music video. */
@@ -599,7 +628,7 @@ export class DanceFindsService {
       [listed],
     );
     // D-143: seen playing by the review first; one known not to play here is passed over.
-    for (const row of rows) if (await this.search.karaokePlays({ videoId: row.video_id, title: row.title, channelId: row.channel_id, channelTitle: row.channel_title })) return row.video_id;
+    for (const row of rows) if (!this.isNotice({ title: row.title, channelId: row.channel_id }) && (await this.search.karaokePlays({ videoId: row.video_id, title: row.title, channelId: row.channel_id, channelTitle: row.channel_title }))) return row.video_id;
     return null;
   }
 
@@ -744,6 +773,7 @@ export class DanceFindsService {
     const run = (): void => {
       this.refresh().catch((error: unknown) => onError?.(error));
       this.standardFirst().catch((error: unknown) => onError?.(error));
+      this.dropNotices().catch((error: unknown) => onError?.(error));
     };
     run();
     const timer = setInterval(run, 3_600_000);

@@ -1,4 +1,4 @@
-import { catalogNumber, chartMatches, chartTitleKey, parseSongInfo, songKey, songVersion, versionRank, type ChartSong, type RawVideo } from '@gk/search';
+import { catalogNumber, chartMatches, chartTitleKey, isKaraokeNotice, isShortsPiece, parseSongInfo, songKey, songVersion, versionRank, type ChartSong, type RawVideo } from '@gk/search';
 import { AppError, SONG_VERSIONS, type PlaybackStatus, type SongVersion } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { PlaybackService } from './playback';
@@ -292,9 +292,19 @@ export class ReviewService {
     return this.numberedCache;
   }
 
-  /** Announcements, challenges and the like of a channel that numbers its songs. */
+  /**
+   * D-185 — an announcement, a contest, a trailer …: a video without a number of a channel that
+   * numbers its songs, or one whose title says so. Also for videos that are not listed here.
+   */
+  isNotice(video: Pick<RawVideo, 'title' | 'channelId'>): boolean {
+    return catalogNumber(video.title) === null && (this.numbered().has(video.channelId) || isKaraokeNotice(video.title));
+  }
+
+  /** Not an announcement and not a piece for the shorts feed. */
   isSong(video: ReviewVideo): boolean {
-    return video.catalog !== '' || !this.numbered().has(video.channelId);
+    if (video.catalog !== '') return true;
+    // The title of an entry not refreshed for 30 days is gone: only the channel can tell then.
+    return !this.numbered().has(video.channelId) && !isKaraokeNotice(video.title) && !isShortsPiece(video);
   }
 
   /** State of a listed video in a country; null for removed videos and for videos that are not songs (not counted at all). */
@@ -938,7 +948,7 @@ export class ReviewService {
     const fresh = this.deps.now() - REVIEW_STALE_AFTER_MS;
     const found: RawVideo[] = [];
     for (const video of this.videos.values()) {
-      // Announcements and challenges of a channel that numbers its songs are no songs to sing.
+      // Announcements, challenges and the like are no songs to sing.
       if (video.goneAt !== null || !video.title || video.checkedAt < fresh || !this.isSong(video)) continue;
       const title = ` ${fold(video.title)} `;
       if (!words.every((word) => title.includes(wholeWords || SHORT_LATIN.test(word) ? ` ${word} ` : word))) continue;

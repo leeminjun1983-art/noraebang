@@ -1,4 +1,4 @@
-import { versionOfRemark } from './versions';
+import { catalogNumber, versionOfRemark } from './versions';
 import { normalizeText, type VideoKind } from '@gk/shared-types';
 import { containsKeyword, tokenize } from './text';
 import type { KeywordProfile, RawVideo, SearchRules, TrustedChannel } from './types';
@@ -73,6 +73,37 @@ export function songFit(title: string, query = ''): 0 | 1 | 2 {
   if (!asked(NOT_SONG_MARKERS) && NOT_SONG_MARKERS.some((marker) => containsKeyword(tokens, squashed, marker))) return 2;
   if (!asked(COVER_LIVE_QUERY_WORDS) && (BRACKETED_COVER_LIVE.test(title.normalize('NFKC')) || COVER_LIVE_MARKERS.some((marker) => containsKeyword(tokens, squashed, marker)))) return 1;
   return 0;
+}
+
+/**
+ * D-185 — what karaoke companies post beside their songs: contests, prize draws, announcements,
+ * how-tos. Such titles name the "노래방" too, so the word alone does not make a karaoke video.
+ * Only phrases written together count: "이벤트", "챌린지" or "공지사항" alone may be a song's name
+ * ("[TJ노래방] 이벤트 - 가수"), and what is asked for in "노래방 갈 사람" is a song too ("[TJ노래방] 갈사람 - 진성").
+ */
+const NOTICE_PHRASES: readonly RegExp[] = [
+  /노래방\s*(?:sns\s*)?(?:챌린지|이벤트|신기능|서포터즈)/i,
+  /챌린지\s*맛보기/,
+  /참여\s*방법|참여하는\s*방법/,
+  /(?:댓글(?:\s*달기)?|공유|기념|sns)\s*이벤트/i,
+  /이벤트\s*당첨|당첨자(?:를)?\s*발표|당첨\s*결과/,
+  /[[(【]\s*(?:공지|공지사항|안내)\s*[\])】]/,
+  /서비스\s*종료\s*안내/,
+  /노래방\s*(?:에\s*)?(?:같이\s*)?갈\s*사람(?!\s*[-–—/])/,
+];
+
+/** An announcement, contest or prize draw rather than a song to sing. A title with a catalogue number is always a song. */
+export function isKaraokeNotice(title: string): boolean {
+  if (catalogNumber(title)) return false;
+  // What is only tagged is not said: a backing track may carry "#금영노래방챌린지".
+  const text = title.normalize('NFKC').replace(/#\S+/g, ' ');
+  return NOTICE_PHRASES.some((phrase) => phrase.test(text));
+}
+
+/** A piece of a song made for the shorts feed ("… #shorts"), by its title and length; a song of its own is longer. */
+export const SHORTS_MAX_SEC = 90;
+export function isShortsPiece(video: Pick<RawVideo, 'title' | 'durationSec'>): boolean {
+  return video.durationSec !== null && video.durationSec <= SHORTS_MAX_SEC && !catalogNumber(video.title) && /#\s*(?:shorts?|쇼츠|숏츠|숏폼|릴스|reels)(?![\p{L}\p{N}])/iu.test(video.title.normalize('NFKC'));
 }
 
 const hasAny = (tokens: readonly string[], squashed: string, markers: readonly string[]) => markers.some((marker) => containsKeyword(tokens, squashed, marker));

@@ -7,7 +7,9 @@ import {
   danceVideoQuery,
   exclusionReason,
   pickDanceVideos,
+  catalogNumber,
   isNotASong,
+  isShortsPiece,
   songFit,
   groupVersions,
   profileFor,
@@ -74,6 +76,8 @@ export interface SearchServiceDeps {
   catalog?: (query: string) => RawVideo[];
   /** Every video a search returned (the review engine lists those of registered channels). */
   onVideos?: (videos: readonly RawVideo[]) => void;
+  /** D-185: an announcement, contest or the like of a karaoke channel: never offered as a song. */
+  isNotice?: (video: RawVideo) => boolean;
   now: () => number;
   /** What real players reported for a video or its channel (M03); absent = nothing is known. */
   playback?: PlaybackLookup;
@@ -339,12 +343,19 @@ export class SearchService {
     }
   }
 
+  private songsOnly(videos: RawVideo[]): RawVideo[] {
+    const { isNotice } = this.deps;
+    return isNotice ? videos.filter((video) => !isNotice(video)) : videos;
+  }
+
   private fetchStepFor(rules: SearchRules) {
     const { provider } = this.deps;
-    return (step: { query: string; regionCode: string | null }) =>
-      this.cachedCall('search', { q: step.query.toLowerCase(), region: step.regionCode, max: rules.providerMaxResults }, rules, provider.cost.search, () =>
+    return async (step: { query: string; regionCode: string | null }) => {
+      const result = await this.cachedCall('search', { q: step.query.toLowerCase(), region: step.regionCode, max: rules.providerMaxResults }, rules, provider.cost.search, () =>
         provider.search({ query: step.query, regionCode: step.regionCode, maxResults: rules.providerMaxResults }),
       );
+      return result === 'budget' ? result : { ...result, videos: this.songsOnly(result.videos) };
+    };
   }
 
   // ---- public operations ---------------------------------------------------------------------
@@ -555,8 +566,10 @@ export class SearchService {
       return null;
     }
     if (result === 'budget') return null;
-    return result.videos
+    return this.songsOnly(result.videos)
       .filter((video) => exclusionReason(video, { country: 'KR', rules: hardRulesOnly(rules) }) === null)
+      // D-185: taken without a person looking: no pieces of a song, and nobody singing it ("[COVER] … #노래방").
+      .filter((video) => !isShortsPiece(video) && (catalogNumber(video.title) !== null || songFit(video.title) === 0))
       .map((video) => toVideo(video, profile, rules, this.playbackOf(video, 'KR', rules)));
   }
 

@@ -950,7 +950,7 @@ function Channels({ data, lang, busy, act, onRegistered }: { data: ReviewPayload
                           ? ` · ${tx(`최신 ${channel.listed.toLocaleString()}곡까지 가져옴 (검수가 끝나면 다음 5,000곡)`, `newest ${channel.listed.toLocaleString()} listed (the next 5,000 once these are reviewed)`)}`
                           : ''}
                       {channel.gone > 0 ? ` · ${tx(`삭제·비공개 ${channel.gone}곡 제외`, `${channel.gone} removed or private left out`)}` : ''}
-                      {channel.notSongs > 0 ? ` · ${tx(`곡 번호 없는 영상(홍보 등) ${channel.notSongs}개 제외`, `${channel.notSongs} videos without a song number (announcements …) left out`)}` : ''}
+                      {channel.notSongs > 0 ? ` · ${tx(`노래가 아닌 영상(홍보·이벤트·쇼츠) ${channel.notSongs}개 제외`, `${channel.notSongs} videos that are not songs (announcements, contests, shorts) left out`)}` : ''}
                     </p>
                     <p className="text-xs text-muted">
                       {tx('마지막 수집', 'Last read')}: {formatDateTime(channel.lastSyncedAt, lang)}

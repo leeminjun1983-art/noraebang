@@ -8,7 +8,9 @@ import {
   editDistance,
   isTrusted,
   matchTrustedChannel,
+  isKaraokeNotice,
   isNotASong,
+  isShortsPiece,
   parseSongInfo,
   quickSearchProfile,
   profileFor,
@@ -230,5 +232,44 @@ describe('M02 keyword profiles [F-M02-04]', () => {
     const codes = DEFAULT_KEYWORD_PROFILES.map((profile) => profile.country);
     expect(new Set(codes).size).toBe(codes.length);
     for (const profile of DEFAULT_KEYWORD_PROFILES) expect(profile.karaoke.length, profile.country).toBeGreaterThan(0);
+  });
+});
+
+describe('what a karaoke channel posts beside its songs', () => {
+  // Titles as YouTube had them on 2026-12-27.
+  it('[F-M02-22] contests, prize draws and announcements are told from songs', () => {
+    for (const title of [
+      '🤍금영노래방 챌린지 : DK를 이겨라🤍',
+      '금영노래방 챌린지 : DK를 이겨라ㅣ참여방법 안내🤍',
+      '채로 - DK(디셈버)ㅣ금영노래방 챌린지 맛보기🤍',
+      'DK랑 노래방 갈 사람🤟',
+      '[TJ노래방 이벤트] 좋은건 친구와 함께! 🧡SNS 공유 이벤트🧡',
+      '[유튜브 TJ노래방 당첨자 발표] 🧡5억뷰 돌파🧡이벤트 당첨자 발표',
+      '[공지사항] "노래방레전드" 서비스 종료 안내😭',
+    ])
+      expect(isKaraokeNotice(title), title).toBe(true);
+  });
+
+  it('[F-M02-22] a song stays one, whatever words its name shares with them', () => {
+    for (const title of [
+      '채로 - DK(디셈버) (KY.52094) / KY KARAOKE',
+      '노래방 챌린지 - 가수 (KY.12345) / KY KARAOKE',
+      '[TJ노래방] 갈사람 - 진성 / TJ Karaoke',
+      '[JW노래방] 갈사람/ 진성 / JW Karaoke',
+      '[TJ노래방] 이벤트 - 가수 / TJ Karaoke',
+      '[TJ노래방] 챌린지 - 가수 / TJ Karaoke',
+      '[TJ노래방] 공지사항 - 가수 / TJ Karaoke',
+      '채로 - DK 노래방 MR #금영노래방챌린지',
+      '장범준 - 노래방에서 [가사/Lyrics]',
+    ])
+      expect(isKaraokeNotice(title), title).toBe(false);
+  });
+
+  it('[F-M02-22] a piece for the shorts feed is told by its tag and its length together', () => {
+    expect(isShortsPiece({ title: '【カラオケ】アドレナ/YOASOBI #shorts', durationSec: 59 })).toBe(true);
+    expect(isShortsPiece({ title: '[금영노래방] #ATEEZ #챌린지 #숏폼 #쇼츠', durationSec: 46 })).toBe(true);
+    expect(isShortsPiece({ title: '곰 세 마리 - 동요 노래방', durationSec: 50 })).toBe(false);
+    expect(isShortsPiece({ title: '밤편지 노래방 #shorts', durationSec: 250 })).toBe(false);
+    expect(isShortsPiece({ title: '밤편지 노래방 #shorts', durationSec: null })).toBe(false);
   });
 });

@@ -395,6 +395,46 @@ describe('review engine [F-M14-12]', () => {
     expect(switched!.versions!.find((entry) => entry.version === 'standard')).toMatchObject({ videoId: 'kystand0001', playback: 'blocked' });
   });
 
+  it('[F-M02-22] what a channel posts beside its songs is not offered to visitors, and leaves the dance list by itself', async () => {
+    const clock = { now: Date.parse('2026-12-27T00:00:00Z') };
+    const ky = (videoId: string, title: string, extra: Partial<FixtureVideo> = {}) => song(videoId, title, { searchText: `${title} moon`, ...extra });
+    const elsewhere = { channelId: 'UCplainkar001', channelTitle: 'Plain Karaoke' };
+    const videos = [
+      ky('kysong00001', '채로 - DK(디셈버) (KY.52094) / KY KARAOKE'),
+      ky('kysong00002', '달빛 - 가수 (KY.52095) / KY KARAOKE'),
+      ky('kysong00003', '별빛 - 가수 (KY.52096) / KY KARAOKE'),
+      ky('kysong00004', '[SEMI LIVE] 햇빛 - 가수 (KY.52097) / KY KARAOKE'),
+      ky('kynotice001', '🤍금영노래방 챌린지 : DK를 이겨라🤍', { durationSec: 440 }),
+      ky('kynotice002', 'DK랑 노래방 갈 사람🤟'),
+      ky('kynonum0001', '꽃길 - 가수 / KY KARAOKE'),
+      // A channel that does not number its songs: only the titles tell.
+      ky('plnotice001', '[노래방 이벤트] 당첨자 발표', elsewhere),
+      ky('plshort0001', '달빛 - 가수 노래방 #shorts', { ...elsewhere, durationSec: 59 }),
+      ky('plsong00001', '이벤트 - 가수 노래방', elsewhere),
+      ky('plsong00002', '동요 - 가수 노래방', { ...elsewhere, durationSec: 60 }),
+    ];
+    const { admin, dashboard, queue, server: s } = await start(videos, clock);
+    for (const channel of [CHANNEL, elsewhere.channelId]) expect((await admin({ method: 'POST', url: '/api/admin/review/channels', payload: { channel, country: 'KR' } })).statusCode).toBe(200);
+    expect((await queue('KR')).videos.map((video) => video.videoId).sort()).toEqual(['kysong00001', 'kysong00002', 'kysong00003', 'kysong00004', 'plsong00001', 'plsong00002']);
+    expect((await dashboard()).channels.map((channel) => channel.notSongs).sort()).toEqual([2, 3]);
+
+    const found = ((await s.app.inject({ method: 'GET', url: '/api/search?q=moon&country=KR' })).json() as { results: Video[] }).results.map((video) => video.videoId);
+    expect(found).toEqual(expect.arrayContaining(['kysong00001', 'kysong00004', 'plsong00001', 'plsong00002']));
+    for (const id of ['kynotice001', 'kynotice002', 'plnotice001']) expect(found).not.toContain(id);
+
+    // On the dance list from before, and on the work list.
+    const list = async () => (await s.db.query<{ id: string }>('SELECT song_video_id AS id FROM dance_find_songs WHERE NOT hidden ORDER BY 1')).map((row) => row.id);
+    for (const video of videos) await s.db.query('INSERT INTO dance_find_songs (song_video_id, title, channel_id, channel_title, duration_sec) VALUES ($1, $2, $3, $4, $5)', [video.videoId, video.title, video.channelId, video.channelTitle, video.durationSec]);
+    for (const [id, priority] of [['kynotice001', 1], ['kynotice002', 1], ['kynonum0001', 1], ['kysong00001', 3]] as const) await s.db.query("INSERT INTO song_work (song_video_id, name, source_video_id, priority, status, reason, added_at, updated_at) VALUES ($1, '', '', $2, 'waiting', '', now(), now())", [id, priority]);
+    expect(await s.ctx.danceFinds.dropNotices()).toBe(3);
+    // What the operator put in as "song - singer" stays, though its number is missing.
+    expect(await list()).toEqual(['kynonum0001', 'kysong00001', 'kysong00002', 'kysong00003', 'kysong00004', 'plshort0001', 'plsong00001', 'plsong00002']);
+    expect((await s.ctx.songWork.board()).items.map((item) => item.songVideoId).sort()).toEqual(['kynonum0001', 'kysong00001']);
+    expect(await s.ctx.danceFinds.dropNotices()).toBe(0);
+    // The automatic ways do not bring one back.
+    expect((await s.ctx.learned.songsForDance('DK - 금영노래방 챌린지')).flatMap((match) => match.videos.map((video) => video.videoId))).not.toContain('kynotice001');
+  });
+
   it('a search for a singer alone also lists the reviewed karaoke songs of that singer, at no extra quota [F-M02-19]', async () => {
     const clock = { now: Date.parse('2026-12-16T00:00:00Z') };
     const reviewed = [

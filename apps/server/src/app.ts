@@ -149,6 +149,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
       aliases.learn(videos);
       void review?.adopt(videos).catch(() => undefined);
     },
+    isNotice: (video) => review?.isNotice(video) ?? false,
     settings,
     apiUsage,
     errorLog,
@@ -165,10 +166,10 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   const chartSources = options.chartSources ?? (env.NODE_ENV === 'test' ? {} : { KR: { id: 'TJ', fetch: (at: number) => fetchTjChart(at, outbound) } });
   karaokeChart = new KaraokeChartService({ db, now, search, review, errorLog, sources: chartSources, spellings });
 
-  const learned = new LearnedLibrary(db);
+  const learned = new LearnedLibrary(db, (video) => review?.isNotice(video) ?? false);
   const danceVideo = new DanceVideoService(db, search);
   const danceInbox = new DanceInboxService(db, search, learned, async () => parseAliasLines((await settings.get('dance.learn')).nameAliases), now);
-  const danceFinds = new DanceFindsService(db, search, danceVideo, now, (title, channelTitle, search) => danceInbox.playableSong(title, channelTitle, search));
+  const danceFinds = new DanceFindsService(db, search, danceVideo, now, (title, channelTitle, search) => danceInbox.playableSong(title, channelTitle, search), (video) => review?.isNotice(video) ?? false);
   const ctx: ServerContext = {
     env,
     build,
@@ -239,6 +240,8 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   const stopDanceInboxMaintenance = ctx.danceInbox.startMaintenance((error) => app.log.warn({ err: error }, 'dance channel reading failed'));
   // The review engine reads its channels at start (a sleeping server wakes up as a new process) and hourly.
   await ctx.review.load().catch((error: unknown) => app.log.warn({ err: error }, 'review data could not be read at start'));
+  // D-185: only now is it known which channels number their songs.
+  await ctx.danceFinds.dropNotices().catch((error: unknown) => app.log.warn({ err: error }, 'announcements could not be taken off the dance list'));
   await ctx.aliases.load().catch((error: unknown) => app.log.warn({ err: error }, 'artist aliases could not be read at start'));
   await ctx.karaokeChart.load().catch((error: unknown) => app.log.warn({ err: error }, 'the popularity charts could not be read at start'));
   // Tests read the chart themselves: on a timer it would spend search quota they are counting.
