@@ -10,7 +10,8 @@ import { registerAdminLyricsRoutes } from './admin-lyrics';
 import { registerAdminDanceRoutes } from './dance';
 import { registerAdminDanceLearnRoutes } from './dance-learn';
 import { registerAdminRoomRoutes } from './rooms';
-import { RUNNING_STEPS, RunningWorkService } from '../services/running-work';
+import { boardParts } from '../services/factory-status';
+import { RUNNING_STEPS } from '../services/running-work';
 
 export const ADMIN_COOKIE = 'gk_admin';
 const ACTOR = 'admin';
@@ -107,7 +108,7 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
     admin.get('/api/admin/status', status);
 
     // D-166: what the operator's windows work at right now; each says so again while it does.
-    const running = new RunningWorkService(ctx.now);
+    const { running } = ctx;
     admin.get('/api/admin/running', async () => ({ running: running.list() }));
     admin.put('/api/admin/running', { bodyLimit: 2 * 1024 }, async (req) => {
       const { id, window, step, name } = parseInput(z.object({ id: z.string().min(1).max(40), window: z.string().min(1).max(40).optional(), step: z.enum(RUNNING_STEPS).nullable(), name: z.string().max(200).default('') }), req.body);
@@ -125,6 +126,7 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
             req.log.warn({ err: error }, 'site map: a part could not be read');
             return null;
           });
+      const board = boardParts(ctx);
       const [server, search, review, pronunciation, rooms, work, finds, learned, links, attempts, repairs, problems, visitors] = await Promise.all([
         part(status),
         part(() => ctx.search.adminStatus()),
@@ -134,13 +136,13 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
         }),
         part(async () => ({ pendingSuggestions: (await ctx.pronunciation.adminStatus()).pendingSuggestions })),
         part(async () => ({ total: (await ctx.rooms.adminList()).total, enabled: (await ctx.settings.get('features')).rooms })),
-        part(() => ctx.songWork.board()),
-        part(() => ctx.danceFinds.list()),
-        part(() => ctx.learned.learnedList()),
-        part(() => ctx.learned.songLinks()),
-        part(() => ctx.learnQueue.learnAttempts()),
-        part(() => ctx.danceRepair.states()),
-        part(async () => (await ctx.danceProblems.board()).open),
+        part(board.work),
+        part(board.finds),
+        part(board.learned),
+        part(board.links),
+        part(board.attempts),
+        part(board.repairs),
+        part(board.problems),
         // D-164: what visitors have switched on, and the skin they see first.
         part(async () => {
           const [features, themes] = await Promise.all([ctx.settings.get('features'), ctx.settings.get('themes.config')]);

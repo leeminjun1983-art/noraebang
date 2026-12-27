@@ -1,5 +1,5 @@
 import { adminApi } from '../api';
-import type { LearnProgress } from './types';
+import type { LearnProgress } from '@gk/dance-board';
 
 /** Same shape as the server's scan log (apps/server/src/services/scan-log.ts), D-189. */
 export interface ScanRun {

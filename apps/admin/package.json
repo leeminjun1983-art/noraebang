@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@gk/advertising": "workspace:*",
+    "@gk/dance-board": "workspace:*",
     "@gk/dance-characters": "workspace:*",
     "@gk/dance-coach": "workspace:*",
     "@gk/i18n": "workspace:*",

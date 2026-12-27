@@ -1,0 +1,15 @@
+{
+  "name": "@gk/dance-board",
+  "version": "0.1.0",
+  "private": true,
+  "description": "M12/M14 how far each dance song is: the live board, counted the same in the dashboard and the server",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@gk/dance-coach": "workspace:*",
+    "@gk/search": "workspace:*"
+  }
+}

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { ConfirmButton } from '@/components/fields';
 import { adminApi } from '@/lib/api';
-import type { InboxItem } from '@/lib/learn/types';
+import type { InboxItem } from '@gk/dance-board';
 import { useTx } from '@/lib/tx';
 import { VideoBox, youtubeUrl } from './VideoBox';
 import { Workbench, type WorkRow } from './Workbench';

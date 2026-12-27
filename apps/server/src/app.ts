@@ -21,6 +21,7 @@ import { registerAdminRoutes } from './routes/admin';
 import { registerDanceRoutes } from './routes/dance';
 import { registerLyricsRoutes } from './routes/lyrics';
 import { registerPublicRoutes } from './routes/public';
+import { registerFactoryStatusRoute } from './routes/factory-status';
 import { registerReportRoutes } from './routes/report';
 import { registerRoomRoutes } from './routes/rooms';
 import { registerSearchRoutes } from './routes/search';
@@ -33,6 +34,7 @@ import { SongWorkService } from './services/song-work';
 import { DanceRepairService } from './services/dance-repair';
 import { DanceFindsService, FIND_AUTO_SONGS_PER_DAY } from './services/dance-finds';
 import { DanceProblemsService } from './services/dance-problems';
+import { RunningWorkService } from './services/running-work';
 import { ScanLogService } from './services/scan-log';
 import { DanceSongsService } from './services/dance-songs';
 import { DanceInboxService } from './services/dance-inbox';
@@ -220,6 +222,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     scanLog: new ScanLogService(db),
     danceRepair: new DanceRepairService({ db, search, finds: danceFinds, inbox: danceInbox, errorLog, enabled: async () => (await settings.get('dance.learn')).autoRepair, learned, finishing: async () => (await settings.get('dance.learn')).autoFinish, refused: (id) => playback.own(id, 'KR') === 'blocked', now, chartWaiting: () => karaokeChart?.waiting ?? false }),
     danceSongs: new DanceSongsService(db, danceFinds),
+    running: new RunningWorkService(now),
     songWork: new SongWorkService(db, search, danceInbox, danceFinds, danceVideo, FIND_AUTO_SONGS_PER_DAY, now),
   };
   await ctx.apiUsage.warmUp();
@@ -335,6 +338,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   await registerRoomRoutes(app, ctx);
   await registerAdminRoutes(app, ctx);
   await registerReportRoutes(app, ctx);
+  await registerFactoryStatusRoute(app, ctx);
   await registerStatic(app, resolveStaticDirs(env, serverDir));
 
   // ---- Room connection (WebSocket on the same server and port) ---------------------------------

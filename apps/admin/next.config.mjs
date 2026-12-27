@@ -29,6 +29,7 @@ const nextConfig = {
     '@gk/lyrics',
     '@gk/pronunciation',
     '@gk/rooms',
+    '@gk/dance-board',
     '@gk/dance-coach',
     '@gk/dance-characters',
     '@gk/advertising',

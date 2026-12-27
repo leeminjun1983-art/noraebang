@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { clockTenths, songCover } from '@/lib/learn/cover';
-import { minutes } from '@/lib/learn/finds';
+import { minutes } from '@gk/dance-board';
 import { useTx } from '@/lib/tx';
 
 const SEEK_AFTER_MS = 150;

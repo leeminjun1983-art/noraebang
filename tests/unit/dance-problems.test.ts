@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { DanceReview, ReviewStretch } from '@gk/dance-coach';
-import type { DanceFind, FindSong } from '../../apps/admin/src/lib/learn/finds';
-import type { MotionItem } from '../../apps/admin/src/lib/learn/motion';
+import type { DanceFind, FindSong, LearnedSummary, MotionItem } from '@gk/dance-board';
 import { ALL_PROBLEMS, findProblems, fixFor, lookedFor, nextDance, scannedOfSong, slowStretches } from '../../apps/admin/src/lib/learn/problems';
-import type { LearnedSummary } from '../../apps/admin/src/lib/learn/types';
 import { DANCE_PROBLEMS } from '../../apps/server/src/services/dance-problems';
 
 const find = (danceVideoId: string, extra: Partial<DanceFind> = {}): DanceFind => ({ danceVideoId, kind: 'dance', title: danceVideoId, channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: '', verdict: '', byProgram: false, reasons: [], note: '', solo: null, look: null, checks: null, ...extra });

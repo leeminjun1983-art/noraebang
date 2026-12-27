@@ -1,23 +1,7 @@
-import { isAlone, isGuess, type FindIntake, type FindSong } from './finds';
+import { isAlone, isGuess, type FindIntake, type FindSong, type WorkBoard, type WorkItem } from '@gk/dance-board';
 
-/** Same shapes as the server's song work service (apps/server/src/services/song-work.ts), D-144. */
-export interface WorkItem {
-  id: number;
-  songVideoId: string;
-  name: string;
-  sourceVideoId: string;
-  priority: 1 | 2 | 3;
-  status: 'waiting' | 'doing' | 'motion' | 'held';
-  reason: '' | 'pick_song' | 'no_karaoke' | 'no_dance' | 'no_solo' | 'no_moves' | 'operator';
-  searched: boolean;
-  /** D-165: the moves of one of its dances were read. */
-  scanned: boolean;
-  done: boolean;
-}
-export interface WorkBoard {
-  items: WorkItem[];
-  later: Array<{ songVideoId: string; title: string; videos: number }>;
-}
+export type { WorkBoard, WorkItem } from '@gk/dance-board';
+
 export interface WorkIntake {
   songs: number;
   again: number;

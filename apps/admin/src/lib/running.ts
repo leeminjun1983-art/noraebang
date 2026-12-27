@@ -1,13 +1,6 @@
 import { useEffect, useRef } from 'react';
+import type { RunningStep } from '@gk/dance-board';
 import { adminApi } from './api';
-
-/** D-166 — a machine of the live board, or the review of karaoke videos, that a program works at; `pack`: a finished song is on its way to a store. */
-export type RunningStep = 'review' | 'dance' | 'timing' | 'scan' | 'mv' | 'pack';
-export interface Running {
-  step: RunningStep;
-  /** The song or video it is about; '' when it is not known yet. */
-  name: string;
-}
 
 /** Said again this often; the server forgets a window that has been silent for a minute or so. */
 const EVERY_MS = 10_000;

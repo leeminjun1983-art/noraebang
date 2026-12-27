@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { parseYouTubeVideoId } from '@gk/shared-types';
 import { Button, cn } from '@gk/ui';
 import { scannedOfSong } from '@/lib/learn/problems';
-import type { MotionItem } from '@/lib/learn/motion';
+import type { MotionItem } from '@gk/dance-board';
 import { useTx } from '@/lib/tx';
 
 /** Scanned videos of a song from which on most of them can tell what is right. */

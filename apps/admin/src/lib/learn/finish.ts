@@ -1,6 +1,6 @@
 import type { Tx } from '../tx';
 import { adminApi } from '../api';
-import type { MotionItem } from './motion';
+import type { MotionItem } from '@gk/dance-board';
 
 /** Why a scanned dance waits for a person (the server's names, D-181). `error`: it could not be asked. */
 export type FinishWait = 'off' | 'unknown' | 'another' | 'taken_back' | 'timing' | 'said' | 'score' | 'error';

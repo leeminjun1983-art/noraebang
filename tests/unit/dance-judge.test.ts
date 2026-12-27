@@ -1,6 +1,6 @@
 import type { ScanChecks } from '@gk/dance-coach';
 import { describe, expect, it } from 'vitest';
-import { nextForOne, type DanceFind, type FindSong } from '../../apps/admin/src/lib/learn/finds';
+import { nextForOne, type DanceFind, type FindSong } from '@gk/dance-board';
 import { clockTenths, songCover, songMoment } from '../../apps/admin/src/lib/learn/cover';
 import { judge, judgeSoFar } from '../../apps/admin/src/lib/learn/judge';
 

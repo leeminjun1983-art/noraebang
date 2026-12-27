@@ -8,7 +8,7 @@ import { AudioFeatureReader, videoClock, type AudioReading } from './audio-featu
 import { isClear, learnRate } from './choose';
 import { loadSecondEngine, secondReaderOn, type SecondEngine } from './second-engine';
 import { CUT_PICTURE, TILT_PICTURE, pictureOf, smallPicture, tiltPicture } from './draw';
-import type { LearnOutcome, LearnProgress } from './types';
+import type { LearnOutcome, LearnProgress } from '@gk/dance-board';
 
 /** A dance video that does not start playing within this time is passed over. */
 const START_TIMEOUT_MS = 20_000;

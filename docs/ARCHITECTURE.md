@@ -195,6 +195,7 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 - 스킨: Premium Dark(기본), Neon Club, Minimal Light, Luxury Gold. 선택은 브라우저에 저장하고 첫 화면부터 적용합니다(깜빡임 없음).
 
 ### M12 댄스 코치 / M13 캐릭터 (`@gk/dance-coach`, `@gk/dance-characters`) — F-M12-01~13, F-M13-01~05
+- `@gk/dance-board`(관리자 화면·서버 공용): 곡이 어느 단계에 있는지와 현황판의 계산. 관리자 전체 맵과 `/api/status/factory`(D-195)가 같이 쓴다
 - `@gk/dance-coach`(브라우저·서버 공용, 외부 라이브러리 없음)
   - 뼈대와 자세: `rig.ts`(관절 값 25개, `solvePose()`로 관절 위치 계산, `mirrorRig()`), `motion.ts`(동작 = 박자별 자세 목록)
   - 동작과 순서: `moves.ts`(직접 만든 동작), `routines.ts`(난이도별 연습 순서 — 속도가 아니라 **동작이 다름**), `timeline.ts`(지금 박자의 동작·자세, 복잡도 계산)

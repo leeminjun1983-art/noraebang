@@ -8,7 +8,7 @@ import { autoKeeps, outcomeCoverage, outcomeScore, reviewReason } from './choose
 import { readDance } from './read';
 import { logScan } from './scan-log';
 import type { LearnSession } from './session';
-import type { LearnProgress, LearnQueue, LearnQueueItem } from './types';
+import type { LearnProgress, LearnQueue, LearnQueueItem } from '@gk/dance-board';
 
 /** D-115: at most this many dance videos of a song are looked at before one is scanned. */
 const MAX_PROBED = 4;

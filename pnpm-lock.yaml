@@ -14,6 +14,9 @@ importers:
       '@gk/car-mode':
         specifier: workspace:*
         version: link:packages/car-mode
+      '@gk/dance-board':
+        specifier: workspace:*
+        version: link:packages/dance-board
       '@gk/dance-characters':
         specifier: workspace:*
         version: link:packages/dance-characters
@@ -116,6 +119,9 @@ importers:
       '@gk/advertising':
         specifier: workspace:*
         version: link:../../packages/advertising
+      '@gk/dance-board':
+        specifier: workspace:*
+        version: link:../../packages/dance-board
       '@gk/dance-characters':
         specifier: workspace:*
         version: link:../../packages/dance-characters
@@ -213,6 +219,9 @@ importers:
       '@gk/advertising':
         specifier: workspace:*
         version: link:../../packages/advertising
+      '@gk/dance-board':
+        specifier: workspace:*
+        version: link:../../packages/dance-board
       '@gk/dance-characters':
         specifier: workspace:*
         version: link:../../packages/dance-characters
@@ -398,6 +407,15 @@ importers:
       '@gk/shared-types':
         specifier: workspace:*
         version: link:../shared-types
+
+  packages/dance-board:
+    dependencies:
+      '@gk/dance-coach':
+        specifier: workspace:*
+        version: link:../dance-coach
+      '@gk/search':
+        specifier: workspace:*
+        version: link:../search
 
   packages/dance-characters:
     dependencies:

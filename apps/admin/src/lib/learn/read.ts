@@ -2,7 +2,7 @@ import { combineReadings, rescanStretches, type FeetSeen, type LearnedDance, typ
 import { autoKeeps, outcomeScore, reviewReason } from './choose';
 import { keepStopped, takeStopped } from './resume';
 import type { FollowOptions, LearnSession } from './session';
-import type { LearnOutcome, LearnProgress } from './types';
+import type { LearnOutcome, LearnProgress } from '@gk/dance-board';
 
 /** D-117: a scan under the publishing score (D-118: 90) is scanned again at these speeds (the official player's), and the readings combined. */
 export const RESCAN_RATES = [0.75, 0.5] as const;

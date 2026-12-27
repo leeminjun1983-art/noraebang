@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { isAppError } from '@gk/shared-types';
 import { Button, Notice } from '@gk/ui';
 import { adminApi } from '@/lib/api';
-import type { DanceChannel, InboxIntake } from '@/lib/learn/types';
+import type { DanceChannel, InboxIntake } from '@gk/dance-board';
 import { useTx } from '@/lib/tx';
 import { isChannelText } from '@/lib/learn/paste';
 

@@ -2,8 +2,7 @@
 
 import { Badge, Button } from '@gk/ui';
 import type { AutoStatus } from '@/lib/learn/auto';
-import type { MotionItem } from '@/lib/learn/motion';
-import type { LearnQueue } from '@/lib/learn/types';
+import type { LearnQueue, MotionItem } from '@gk/dance-board';
 import { useTx } from '@/lib/tx';
 
 /** The most waiting videos the server lists at once. */

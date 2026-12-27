@@ -30,6 +30,9 @@ services:
       # Opens the read-only scan report (D-182). Made by Render.
       - key: REPORT_KEY
         generateValue: true
+      # Opens the read-only factory status for another site's server, and nothing else (D-195). Made by Render.
+      - key: STATUS_KEY
+        generateValue: true
       # YouTube Data API v3 key. Without it search shows "not set up"; songs can still be added by link.
       - key: YOUTUBE_API_KEY
         sync: false

@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { motionNext, type MotionItem } from '../../apps/admin/src/lib/learn/motion';
+import { motionNext, type LearnedSummary, type MotionItem, type SongLinkView } from '@gk/dance-board';
 import type { ProblemBoard } from '../../apps/admin/src/lib/learn/problems';
 import { allTags, filterRows, songRows, type DoneSong } from '../../apps/admin/src/lib/learn/songs';
 import { poorScan } from '../../apps/admin/src/lib/learn/through';
-import type { LearnedSummary, SongLinkView } from '../../apps/admin/src/lib/learn/types';
 
 const song = (n: number, tags: string[] = []): DoneSong => ({ key: `singer${n}|song${n}`, title: `Song ${n}`, artist: `Singer ${n}`, songVideoIds: [`s${n}`], tags });
 const learned = (id: string, extra: Partial<LearnedSummary> = {}, reader = 3) => ({ danceVideoId: id, quality: { reader }, scans: 2, ...extra }) as unknown as LearnedSummary;

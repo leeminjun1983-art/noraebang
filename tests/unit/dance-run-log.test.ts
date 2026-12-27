@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { DanceFind, FindSong } from '../../apps/admin/src/lib/learn/finds';
+import type { DanceFind, FindSong } from '@gk/dance-board';
 import { passSharing, runLog, takeSharing } from '../../apps/admin/src/lib/learn/run-log';
 import { songsLeft } from '../../apps/admin/src/lib/learn/through';
 import type { WorkBoard } from '../../apps/admin/src/lib/learn/work';
