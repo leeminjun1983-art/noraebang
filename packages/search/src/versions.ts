@@ -3,10 +3,10 @@ import { normalizeText, SONG_VERSIONS, type PlaybackStatus, type SongVersion, ty
 /**
  * Karaoke channels publish one song several times: ordinary, without the guide melody, with
  * chorus, in a male or female key ("[멜로디제거] 밤 편지 - 아이유", "[女性キー+4カラオケガイドなし] …").
- * The version is named in a bracketed remark; "멜로디 제거" is read anywhere, as no song is called that.
+ * The version is named in a bracketed remark; "멜로디 제거" or "멜로디 미포함" is read anywhere, as no song is called that.
  */
 const VERSION_PATTERNS: Array<[Exclude<SongVersion, 'standard'>, RegExp]> = [
-  ['no_melody', /멜로디\s*제거|멜로디\s*없|무\s*멜로디|no[\s-]*melody|melody[\s-]*(removed|off|less)|without[\s-]*melody|ガイド(メロディ)?\s*なし|ガイド無し|无旋律|無旋律|去旋律/i],
+  ['no_melody', /멜로디\s*(?:제거|없|미\s*포함|불\s*포함|삭제|뺀)|(?:무|노)\s*멜로디|no[\s-]*melody|melody[\s-]*(removed|off|less)|without[\s-]*melody|ガイド(メロディ)?\s*なし|ガイド無し|无旋律|無旋律|去旋律/i],
   ['male_key', /남자\s*키|남성\s*키|male[\s-]*key|男性\s*キー|男调|男調|男key/i],
   ['female_key', /여자\s*키|여성\s*키|female[\s-]*key|女性\s*キー|女调|女調|女key/i],
   ['chorus', /코러스|chorus|コーラス|和声/i],
@@ -20,7 +20,7 @@ export function versionOfRemark(remark: string): Exclude<SongVersion, 'standard'
   return null;
 }
 
-const MELODY_REMOVED = /멜로디\s*제거/;
+const MELODY_REMOVED = /멜로디\s*(?:제거|미\s*포함|불\s*포함|삭제|뺀)|노\s*멜로디|ガイド(?:メロディ)?\s*(?:なし|無し)/;
 
 /** The version a video title names ("standard" when it names none). */
 export function songVersion(title: string): SongVersion {
