@@ -197,7 +197,7 @@ export function DanceMotionSection() {
   const renew = lists.done.filter((entry) => motionNext(entry) === 'renew').length;
   const item = (running && items.find((entry) => entry.key === running.key)) || (listed.find((entry) => entry.key === picked) ?? matching[0] ?? null);
   useStayAwake(running !== null);
-  useRunningSignal(running ? 'scan' : null, (running && items.find((entry) => entry.key === running.key)?.song.title) || '');
+  useRunningSignal(running ? 'scan' : null, (running && items.find((entry) => entry.key === running.key)?.song.title) || '', () => stop());
   const reading = running ? items.find((entry) => entry.key === running.key)?.find.durationSec : null;
   const unread = items.filter((entry) => entry.state === 'read');
   /** D-188: how many songs "작업 시작" goes through, here as in 안무영상검수. */

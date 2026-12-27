@@ -13,7 +13,7 @@
   animation: f-turn 4s linear infinite;
 }
 .factory .f-crate {
-  animation: f-ride 9s linear infinite;
+  animation: f-ride 7s linear infinite;
   animation-delay: var(--f-wait);
 }
 .factory .f-belt {
@@ -37,6 +37,27 @@
 .factory .f-press {
   animation: f-press 1.6s ease-in infinite;
 }
+.factory .f-film {
+  animation: f-pipe 1s linear infinite;
+}
+.factory .f-part {
+  animation: f-part 2.4s var(--f-wait) ease-in both;
+}
+.factory .f-parcel {
+  animation: f-parcel 9s ease-in-out both;
+}
+.factory .f-astray {
+  animation-name: f-astray;
+}
+.factory .f-power {
+  cursor: pointer;
+  outline: none;
+}
+.factory .f-power:hover .f-body,
+.factory .f-power:focus-visible .f-body {
+  stroke: rgb(var(--gk-color-fg));
+  stroke-width: 4;
+}
 .factory a {
   outline: none;
 }
@@ -50,7 +71,7 @@
 }
 @keyframes f-ride {
   from { transform: translateX(0); }
-  to { transform: translateX(215px); }
+  to { transform: translateX(158px); }
 }
 @keyframes f-belt {
   to { stroke-dashoffset: -24; }
@@ -68,6 +89,24 @@
 @keyframes f-scan {
   to { transform: translateY(46px); }
 }
+@keyframes f-part {
+  0% { opacity: 0; transform: translateY(-14px); }
+  40% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(34px); }
+}
+@keyframes f-parcel {
+  0%, 30% { opacity: 0; transform: none; }
+  40%, 62% { opacity: 1; transform: none; }
+  95% { opacity: 1; transform: translateX(142px); }
+  100% { opacity: 0; transform: translateX(150px); }
+}
+@keyframes f-astray {
+  0%, 30% { opacity: 0; transform: none; }
+  40%, 62% { opacity: 1; transform: none; }
+  80% { opacity: 1; transform: translateY(228px); }
+  95% { opacity: 1; transform: translate(100px, 228px); }
+  100% { opacity: 0; transform: translate(110px, 228px); }
+}
 @keyframes f-press {
   0%, 55%, 100% { transform: translateY(-7px); }
   70% { transform: translateY(9px); }
@@ -75,11 +114,11 @@
 @media (prefers-reduced-motion: reduce) {
   .factory .f-crate {
     /* Paused where its delay puts it, so that the songs stay spread over the belt. */
-    animation-duration: 9s !important;
+    animation-duration: 7s !important;
     animation-iteration-count: infinite !important;
     animation-play-state: paused !important;
   }
-  .factory :is(.f-spin, .f-hand, .f-belt, .f-pipe, .f-blink, .f-look, .f-scan, .f-press) {
+  .factory :is(.f-spin, .f-hand, .f-belt, .f-pipe, .f-blink, .f-look, .f-scan, .f-press, .f-film, .f-part, .f-parcel) {
     animation: none !important;
   }
 }

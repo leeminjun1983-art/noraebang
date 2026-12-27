@@ -1,6 +1,7 @@
 import { SKINS } from '@gk/themes';
 import { nextToLook, nextToTime, type FindSong } from './learn/finds';
 import { motionDone, motionItems, motionNext, type MotionItem } from './learn/motion';
+import type { ProblemBoard } from './learn/problems';
 import { leftToDo } from './learn/through';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from './learn/types';
 import type { Running } from './running';
@@ -52,6 +53,8 @@ export interface MapSources {
   attempts: LearnAttempt[] | null;
   /** D-168: songs the server puts right by itself: still to do, or every way tried. */
   repairs: Record<string, RepairState> | null;
+  /** D-157: what is wrong in the dances, as the program or the operator found. */
+  problems: ProblemBoard['open'] | null;
   /** D-164: what visitors have switched on, and the skin they see first. */
   visitors: { dance: boolean; microphone: boolean; ads: boolean; skin: string } | null;
   /** D-166: what programs work at right now, in the operator's windows. */

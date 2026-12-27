@@ -1,5 +1,5 @@
 import { learnedOutdated } from '@gk/dance-coach';
-import { guessToScan, isUnsent, nextForOne, type FindSong } from './finds';
+import { guessToScan, guessedVideo, isUnsent, nextForOne, nextVideo, type FindSong } from './finds';
 import { motionDone, motionItems, motionNext, type MotionItem } from './motion';
 import { stoppedAt } from './resume';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from './types';
@@ -36,6 +36,12 @@ export function leftToDo(songs: readonly FindSong[], read: Read): string[] {
   return open.sort((a, b) => place(a) - place(b)).map((song) => song.songVideoId);
 }
 
+/** D-193: songs visitors dance to already, whose music video can be timed now. */
+export function videosLeft(songs: readonly FindSong[], read: Omit<Read, 'work'>): FindSong[] {
+  const items = motionItems(songs, read.learned, read.links, read.attempts);
+  return songs.filter((song) => (nextVideo(song) !== null || guessedVideo(song) !== null) && items.some((item) => item.song.songVideoId === song.songVideoId && item.state === 'shown'));
+}
+
 /** The songs one press of "작업 시작" goes through, by id: those that wait on the work list, and the listed ones that can be taken further. */
 export const songsLeft = (songs: readonly FindSong[], read: Read): Set<string> =>
-  new Set([...read.work.items.filter((item) => item.status === 'waiting' || item.status === 'doing').map((item) => item.songVideoId || String(item.id)), ...leftToDo(songs, read)]);
+  new Set([...read.work.items.filter((item) => item.status === 'waiting' || item.status === 'doing').map((item) => item.songVideoId || String(item.id)), ...leftToDo(songs, read), ...videosLeft(songs, read).map((song) => song.songVideoId)]);

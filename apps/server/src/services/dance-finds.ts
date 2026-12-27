@@ -512,7 +512,7 @@ export class DanceFindsService {
   }
 
   /** D-139 — the song's music video: one search a month at most. */
-  private async findMusicVideo(songVideoId: string): Promise<FindIntake & { busy: boolean }> {
+  async findMusicVideo(songVideoId: string): Promise<FindIntake & { busy: boolean }> {
     const song = (await this.db.query<{ duration_sec: number | null; fresh: boolean | null }>('SELECT duration_sec, mv_looked_at > $2 AS fresh FROM dance_find_songs WHERE song_video_id = $1', [songVideoId, new Date(this.now() - REFRESH_MS).toISOString()]))[0];
     if (!song || song.fresh === true) return { ...none(), busy: false };
     // A karaoke video that is gone has none; anything else is tried again.

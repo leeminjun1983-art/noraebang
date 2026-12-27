@@ -146,6 +146,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
       }
       return [...found.values()];
     },
+    spellings: (name) => aliases.variants(name),
     onVideos: (videos) => {
       aliases.learn(videos);
       void review?.adopt(videos).catch(() => undefined);

@@ -2,9 +2,12 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type FocusEvent, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { cn } from '@gk/ui';
-import { EMPTY_STATIONS, HOLDS, STEPS, factoryLine, tankLevel, type FactoryLine, type Hold, type Station, type StepId } from '@/lib/board';
+import { Notice, cn } from '@gk/ui';
+import { adminApi } from '@/lib/api';
+import { EMPTY_STATIONS, PARTS, STEPS, factoryLine, faultCounts, tankLevel, type FactoryLine, type PartId, type PartState, type Product, type Station, type StepId } from '@/lib/board';
 import { buildMap, countIssues, type MapNode, type MapSources, type MapTone } from '@/lib/map';
+import { canShareTab, notShared, shareThisTab } from '@/lib/learn-capture';
+import { SHARING_EVENT, passSharing, runLog } from '@/lib/learn/run-log';
 import { formatDateTime, useAdminLang, useTx } from '@/lib/tx';
 import { useSiteMap } from './map-context';
 import './factory.css';
@@ -17,18 +20,21 @@ const MUTED = color('muted');
 const LINE = color('line');
 const CANVAS = color('canvas');
 const SURFACE = color('surface');
-const HOLD: Record<Hold, { ink: string; label: Text }> = {
-  stuck: { ink: INK.danger, label: ['막힘', 'Stuck'] },
-  you: { ink: INK.warning, label: ['내가 볼 것', 'For you'] },
-  waiting: { ink: INK.primary, label: ['차례 기다림', 'Waiting'] },
+const PART: Record<PartId, { mark: string; label: Text }> = {
+  karaoke: { mark: '♪', label: ['노래방 영상', 'Karaoke video'] },
+  mv: { mark: '▶', label: ['뮤직비디오', 'Music video'] },
+  dance: { mark: '♬', label: ['검수된 춤', 'Checked dance'] },
 };
+const PART_INK: Record<PartState, string> = { ok: INK.success, weak: INK.warning, missing: INK.danger };
 const KEY: Array<[MapTone, string, string]> = [['success', '돌아감·정상', 'Running, fine'], ['primary', '시작을 기다림', 'To be started'], ['warning', '내가 볼 것', 'For you'], ['danger', '막힘', 'Stuck'], ['neutral', '쉬는 중·꺼짐', 'Idle, off']];
 
 /** Drawing units: the first machine, from one to the next (also in factory.css), the top of the belt. */
-const FIRST = 150;
-const STEP = 215;
-const BELT = 440;
-const STAGE = FIRST + STEPS.length * STEP;
+const FIRST = 112;
+const STEP = 158;
+const BELT = 420;
+/** Behind the machines: where a set is packed, and the two stores. */
+const PACK = FIRST + STEPS.length * STEP;
+const STORE = 1162;
 /** Songs named in the box beside the mouse; crates on the belt before and behind a machine that runs. */
 const NAMED = 6;
 const RIDING = 2;
@@ -90,6 +96,31 @@ function useRunningWatch() {
   }, [askRunning]);
 }
 
+const PACKED_MS = 9_000;
+/** The set that was finished since the board was last read: shown being packed for a moment. */
+const placeOf = (one: Product): string => `${one.faults.length > 0 ? 'review' : 'products'} ${one.id}`;
+
+function useJustPacked(line: FactoryLine | null): Product | null {
+  const known = useRef<ReadonlySet<string> | null>(null);
+  const [packed, setPacked] = useState<Product | null>(null);
+  const products = line?.products;
+  // One that is not whole is seen to go to the other store.
+  const weak = line?.review.filter((one) => one.shown);
+  const ids = products && [...products, null, ...weak!].map((one) => one?.id ?? '|').join(' ');
+  useEffect(() => {
+    if (!products) return;
+    const now = [...products, ...weak!];
+    const fresh = known.current && now.find((one) => !known.current!.has(placeOf(one)));
+    known.current = new Set(now.map(placeOf));
+    if (!fresh) return;
+    setPacked(fresh);
+    const timer = setTimeout(() => setPacked(null), PACKED_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- by what is in the store, not by each reading of it
+  }, [ids]);
+  return packed;
+}
+
 /** What is seen at work in the window of each machine. */
 const WINDOWS: Record<StepId, ReactNode> = {
   karaoke: (
@@ -137,9 +168,58 @@ const WINDOWS: Record<StepId, ReactNode> = {
       </g>
     </>
   ),
+  mv: (
+    <>
+      <rect x="-38" y="-24" width="76" height="48" rx="4" fill={CANVAS} stroke={FG} strokeWidth="3" />
+      <path className="f-film" d="M-32-17H32M-32 17H32" stroke={INK.warning} strokeWidth="5" strokeDasharray="6 6" />
+      <path d="M-7-9V9L9 0z" fill={FG} />
+    </>
+  ),
 };
 
-const TANKS = ['work', 'search', 'review', 'pronunciation', 'mv'];
+const TANKS = ['work', 'search', 'review', 'pronunciation'];
+
+/** A whole set, packed: the three marks on it are what is inside. */
+function Parcel({ x, y, size = 1, ink = INK.success }: { x: number; y: number; size?: number; ink?: string }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${size})`}>
+      <rect x="-17" y="-34" width="34" height="34" rx="4" fill={ink} />
+      <path d="M0-34V0M-17-21H17" stroke={CANVAS} strokeOpacity="0.45" strokeWidth="4" />
+      <path d="M0-34C-10-46-16-36 0-34C16-36 10-46 0-34" fill="none" stroke={ink} strokeWidth="3" />
+    </g>
+  );
+}
+
+/** The last machine: the three parts of a set come together, the lid goes on, and the parcel leaves for the store. */
+function Packing({ packed }: { packed: Product | null }) {
+  const tx = useTx();
+  const ink = !packed ? INK.neutral : packed.faults.length > 0 ? INK.warning : INK.success;
+  return (
+    <g data-testid="factory-packing" data-packed={packed?.id ?? ''}>
+      <rect x={PACK - 68} y="240" width="136" height="188" rx="16" fill={SURFACE} stroke={ink} strokeWidth="3" />
+      <text x={PACK} y="266" fontSize={fitted(tx('세트 포장', 'Packing'), 120, 19)} fontWeight="700" textAnchor="middle" fill={FG}>{tx('세트 포장', 'Packing')}</text>
+      <rect x={PACK - 56} y="276" width="112" height="92" rx="10" fill={CANVAS} />
+      {packed ? (
+        <g key={packed.id}>
+          {PARTS.map((part, k) => (
+            <text key={part} className="f-part" style={{ '--f-wait': `${k * 0.7}s` } as CSSProperties} x={PACK - 32 + k * 32} y="304" fontSize="22" fontWeight="700" textAnchor="middle" fill={PART_INK[packed.parts[part]]}>{PART[part].mark}</text>
+          ))}
+          <g className={packed.faults.length > 0 ? 'f-parcel f-astray' : 'f-parcel'}>{packed.faults.length > 0 ? <Crate x={PACK} y={362} ink={ink} size={34} /> : <Parcel x={PACK} y={362} size={1.1} />}</g>
+        </g>
+      ) : (
+        <text x={PACK} y="328" fontSize="14" fontWeight="600" textAnchor="middle" fill={MUTED}>{tx('세 가지가 모이면', 'All three parts')}</text>
+      )}
+      {!packed ? <text x={PACK} y="347" fontSize="14" fontWeight="600" textAnchor="middle" fill={MUTED}>{tx('포장', 'make a set')}</text> : null}
+      {PARTS.map((part, k) => (
+        <g key={part}>
+          <text x={PACK - 58} y={386 + k * 17} fontSize="13" fill={packed ? PART_INK[packed.parts[part]] : MUTED} fontWeight="600">{PART[part].mark} {tx(...PART[part].label)}</text>
+          {packed ? <text x={PACK + 56} y={386 + k * 17} fontSize="13" fontWeight="700" textAnchor="end" fill={PART_INK[packed.parts[part]]}>{packed.parts[part] === 'ok' ? '✓' : '!'}</text> : null}
+        </g>
+      ))}
+    </g>
+  );
+}
+
 const ROOM = ['server', 'rooms', 'errors', 'microphone', 'skins', 'ads'];
 
 /**
@@ -150,13 +230,14 @@ const ROOM = ['server', 'rooms', 'errors', 'microphone', 'skins', 'ads'];
 export function Factory({ sources }: { sources: MapSources }) {
   const tx = useTx();
   useRunningWatch();
+  const [said, setSaid] = useState<Text | null>(null);
   const [tip, setTip] = useState<{ tip: Tip; at: DOMRect } | null>(null);
   const line: FactoryLine | null = factoryLine(sources);
   const nodes = new Map(buildMap(sources).flatMap((lane) => lane.nodes).map((node) => [node.id, node]));
   const stations = line?.stations ?? EMPTY_STATIONS;
   /** Karaoke videos are being played one after another in the review. */
   const reviewing = sources.running?.some((one) => one.step === 'review') ?? false;
-  const danceOn = sources.visitors?.dance !== false;
+  const packed = useJustPacked(line);
 
   /** A link of the drawing; the mouse or the keyboard on it opens its box. */
   const spot = (href: string, id: string, label: string, content: Tip) => {
@@ -172,92 +253,76 @@ export function Factory({ sources }: { sources: MapSources }) {
     rows: node.issues.length > 0 ? node.issues.slice(0, NAMED).map((issue) => ({ name: issue.name ?? '', text: issue.text, ink: INK[issue.tone] })) : [{ name: '', text: node.value, ink: INK[node.tone] }],
     note: node.issues.length > NAMED ? [`${node.issues.length - NAMED}개 더 있음`, `${node.issues.length - NAMED} more`] : undefined,
   });
-  const heldTip = (station: Station, holds: readonly Hold[]): Tip => {
-    const songs = station.held.filter((song) => holds.includes(song.hold));
-    const more = songs.length - NAMED;
-    return {
-      title: station.title,
-      rows: songs.slice(0, NAMED).map((song) => ({ name: song.name, text: song.text, ink: HOLD[song.hold].ink })),
-      note: more > 0 ? [`${more}곡 더 있음`, `${more} more songs`] : songs.length === 0 ? (line ? ['여기서 기다리는 노래가 없습니다', 'No song waits here'] : ['불러오지 못함', 'Not read']) : undefined,
-    };
-  };
+  const more = (n: number): Text | undefined => (n > NAMED ? [`${n - NAMED}곡 더 있음`, `${n - NAMED} more songs`] : undefined);
+  const heldTip = (station: Station): Tip => ({
+    title: station.title,
+    rows: station.held.slice(0, NAMED).map((song) => ({ name: song.name, text: song.text, ink: INK.primary })),
+    note: more(station.held.length) ?? (station.held.length > 0 ? undefined : line ? ['여기서 기다리는 노래가 없습니다', 'No song waits here'] : ['불러오지 못함', 'Not read']),
+  });
 
   const machine = (station: Station, i: number) => {
     const x = FIRST + i * STEP;
     const ink = INK[station.tone];
     const runs = station.state === 'running';
     const [top, below] = station.sign ? [tx(station.sign[0][0], station.sign[1][0]), tx(station.sign[0][1], station.sign[1][1])] : ['', ''];
-    const word = runs ? tx('돌아가는 중', 'Running') : station.state === 'stopped' ? tx('■ 멈춤', '■ Stopped') : station.state === 'idle' ? tx('쉬는 중', 'Idle') : tx('모름', 'Not known');
-    const bins = HOLDS.map((hold) => ({ hold, songs: station.held.filter((song) => song.hold === hold) })).filter((bin) => bin.songs.length > 0);
-    // Up to three bins of one machine share its place.
-    const width = bins.length > 2 ? 64 : bins.length > 1 ? 94 : 150;
-    const start = x - (bins.length * width + (bins.length - 1) * 8) / 2;
-    const row = Math.floor((width - 14) / 21);
+    const word = runs ? tx('돌아가는 중', 'Running') : station.state === 'stopped' ? tx('■ 멈춤', '■ Stopped') : station.state === 'queued' ? tx('다음 차례', 'In turn') : station.state === 'idle' ? tx('쉬는 중', 'Idle') : tx('모름', 'Not known');
+    const songs = station.held;
     return (
       <g key={station.id}>
-        <a {...spot(station.href, station.id, `${tx(...station.title)}: ${word} ${runs ? station.now : `${top} ${below}`}`.trim(), { ...heldTip(station, HOLDS), state: runs ? [`돌아가는 중${station.now && ` · ${station.now}`}`, `Running${station.now && ` · ${station.now}`}`] : station.sign && [station.sign[0].join(' '), station.sign[1].join(' ')] })} data-tone={station.tone} data-passed={station.passed} data-state={station.state}>
-          <rect x={x - 52} y="246" width="18" height="14" rx="3" fill={ink} />
-          <circle cx={x - 43} cy="246" r="11" fill={ink} className={runs ? 'f-blink' : undefined} />
-          {runs ? (
-            <>
-              <rect x={x - 66} y="196" width="132" height="30" rx="15" fill={ink} />
-              <text x={x} y="217" fontSize="16" fontWeight="700" textAnchor="middle" fill={CANVAS}>{word}</text>
-            </>
-          ) : null}
-          <rect className="f-body" x={x - 68} y="260" width="136" height="188" rx="16" fill={SURFACE} stroke={ink} strokeWidth="3" />
-          <text x={x} y="286" fontSize={fitted(tx(...station.title), 120, 19)} fontWeight="700" textAnchor="middle" fill={FG}>
+        <a {...spot(station.href, station.id, `${tx(...station.title)}: ${word} ${runs ? station.now : `${top} ${below}`}`.trim(), { ...heldTip(station), state: runs ? [`돌아가는 중${station.now && ` · ${station.now}`}`, `Running${station.now && ` · ${station.now}`}`] : station.sign && [station.sign[0].join(' '), station.sign[1].join(' ')] })} data-tone={station.tone} data-passed={station.passed} data-state={station.state}>
+          <rect x={x - 52} y="226" width="18" height="14" rx="3" fill={ink} />
+          <circle cx={x - 43} cy="226" r="11" fill={ink} className={runs ? 'f-blink' : undefined} />
+          {runs ? <text x={x + 14} y="230" fontSize="16" fontWeight="700" textAnchor="middle" fill={ink}>{word}</text> : null}
+          <rect className="f-body" x={x - 68} y="240" width="136" height="188" rx="16" fill={SURFACE} stroke={ink} strokeWidth="3" />
+          <text x={x} y="266" fontSize={fitted(tx(...station.title), 120, 19)} fontWeight="700" textAnchor="middle" fill={FG}>
             {tx(...station.title)}
           </text>
-          <rect x={x - 56} y="296" width="112" height="72" rx="10" fill={CANVAS} />
+          <rect x={x - 56} y="276" width="112" height="72" rx="10" fill={CANVAS} />
           {runs ? (
-            <g transform={`translate(${x} 332)`}>{WINDOWS[station.id]}</g>
+            <g transform={`translate(${x} 312)`}>{WINDOWS[station.id]}</g>
           ) : (
             <g fontWeight="700" textAnchor="middle">
-              <rect x={x - 56} y="296" width="112" height="24" rx="8" fill={ink} />
-              <text x={x} y="314" fontSize="16" fill={CANVAS}>{word}</text>
-              <text x={x} y="340" fontSize={fitted(top, 106, 14)} fill={FG}>{top}</text>
-              <text x={x} y="359" fontSize={fitted(below, 106, 14)} fill={FG}>{below}</text>
+              <rect x={x - 56} y="276" width="112" height="24" rx="8" fill={ink} />
+              <text x={x} y="294" fontSize="16" fill={CANVAS}>{word}</text>
+              <text x={x} y="320" fontSize={fitted(top, 106, 14)} fill={FG}>{top}</text>
+              <text x={x} y="339" fontSize={fitted(below, 106, 14)} fill={FG}>{below}</text>
             </g>
           )}
-          <text x={x - 54} y="405" fontSize="28" fontWeight="700" fill={FG}>
+          <text x={x - 54} y="385" fontSize="28" fontWeight="700" fill={FG}>
             {line ? station.passed : '–'}
             <tspan fontSize="14" fontWeight="500" fill={MUTED} dx="3">
-              {tx('곡 통과', 'through')}
+              {tx('통과', 'through')}
             </tspan>
           </text>
-          <Gear x={x + 46} y={396} ink={runs ? INK.success : LINE} turns={runs} />
-          <path d={`M${x - 50} 434H${x + 50}`} stroke={LINE} strokeWidth="6" strokeLinecap="round" strokeDasharray="10 8" />
+          <Gear x={x + 46} y={376} ink={runs ? INK.success : LINE} turns={runs} />
+          <path d={`M${x - 50} 414H${x + 50}`} stroke={LINE} strokeWidth="6" strokeLinecap="round" strokeDasharray="10 8" />
         </a>
-        {bins.map(({ hold, songs }, j) => {
-          const left = start + j * (width + 8);
-          const { ink: own, label } = HOLD[hold];
-          return (
-            <a key={hold} {...spot(songs[0]!.href, `${station.id}-${hold}`, `${tx(...station.title)}: ${tx(...label)} ${songs.length}`, heldTip(station, [hold]))} data-count={songs.length}>
-              <path d={`M${left + width / 2} 462V484`} stroke={own} strokeWidth="4" strokeDasharray="5 5" />
-              <rect className="f-body" x={left} y="500" width={width} height="106" rx="10" fill={CANVAS} fillOpacity="0.5" />
-              {songs.slice(0, row * 3).map((song, k) => (
-                <Crate key={song.id} x={left + 18 + (k % row) * 21} y={575 - Math.floor(k / row) * 21} ink={own} size={19} />
-              ))}
-              <path d={`M${left} 520V570a8 8 0 0 0 8 8H${left + width - 8}a8 8 0 0 0 8-8V520`} fill="none" stroke={own} strokeWidth="4" strokeLinecap="round" />
-              <text x={left + width / 2} y="599" fontSize={bins.length > 2 ? 12 : 15} fontWeight="700" textAnchor="middle" fill={own}>
-                {tx(...label)} {songs.length}
-              </text>
-            </a>
-          );
-        })}
+        {songs.length > 0 ? (
+          <a {...spot(songs[0]!.href, `${station.id}-waiting`, `${tx(...station.title)}: ${tx('차례 기다림', 'Waiting')} ${songs.length}`, heldTip(station))} data-count={songs.length}>
+            <path d={`M${x} 442V460`} stroke={INK.primary} strokeWidth="4" strokeDasharray="5 5" />
+            <rect className="f-body" x={x - 66} y="466" width="132" height="102" rx="10" fill={CANVAS} fillOpacity="0.5" />
+            {songs.slice(0, 15).map((song, k) => (
+              <Crate key={song.id} x={x - 44 + (k % 5) * 22} y={538 - Math.floor(k / 5) * 21} ink={INK.primary} size={19} />
+            ))}
+            <path d={`M${x - 64} 480V533a8 8 0 0 0 8 8H${x + 56}a8 8 0 0 0 8-8V480`} fill="none" stroke={INK.primary} strokeWidth="4" strokeLinecap="round" />
+            <text x={x} y="561" fontSize="15" fontWeight="700" textAnchor="middle" fill={INK.primary}>
+              {tx('차례 기다림', 'Waiting')} {songs.length}
+            </text>
+          </a>
+        ) : null}
       </g>
     );
   };
 
-  const finished = line?.finished.length ?? 0;
-  const total = line?.total ?? 0;
-  const stageInk = line && danceOn && finished > 0 ? INK.success : INK.neutral;
-  const stage = STAGE + 58;
-  const stageTip: Tip = {
-    title: ['손님에게 보임', 'Shown to visitors'],
-    rows: (line?.finished ?? []).slice(0, NAMED).map((name) => ({ name, text: danceOn ? ['공개 중', 'shown'] : ['꺼짐', 'off'], ink: stageInk })),
-    note: !line ? ['불러오지 못함', 'Not read'] : !danceOn ? ['춤 기능이 꺼져 있어 손님에게 안 보입니다', 'Dancing is switched off: visitors see none'] : finished > NAMED ? [`${finished - NAMED}곡 더 있음`, `${finished - NAMED} more songs`] : finished === 0 ? ['아직 없습니다', 'None yet'] : undefined,
-  };
+  const products = line?.products ?? [];
+  const review = line?.review ?? [];
+  const working = (sources.running?.length ?? 0) > 0;
+  const faults = faultCounts(review);
+  const productTip = (title: Text, list: readonly Product[], empty: Text): Tip => ({
+    title,
+    rows: list.slice(0, NAMED).map((one) => ({ name: one.name, text: one.faults[0] ? [one.faults.map((fault) => fault.text[0]).join(', '), one.faults.map((fault) => fault.text[1]).join(', ')] : ['한 세트 완성', 'a whole set'], ink: one.faults[0] ? INK.warning : INK.success })),
+    note: !line ? ['불러오지 못함', 'Not read'] : (more(list.length) ?? (list.length === 0 ? empty : undefined)),
+  });
 
   return (
     <div className="relative" data-testid="factory">
@@ -265,71 +330,78 @@ export function Factory({ sources }: { sources: MapSources }) {
         <svg className="factory block h-auto w-full min-w-[56rem]" viewBox="0 0 1400 730" role="group" aria-label={tx('노래가 벨트를 타고 단계를 지나는 현황판', 'Songs riding a belt through the steps')}>
           <path d="M0 178H1400M0 616H1400" stroke={LINE} strokeWidth="2" />
           <rect y="617" width="1400" height="113" fill={CANVAS} />
-          <text x="24" y="28" fontSize="16" fill={MUTED}>{tx('노래 준비', 'Songs')}</text>
           <text x="24" y="640" fontSize="16" fill={MUTED}>{tx('기계실', 'Engine room')}</text>
 
           {/* The tanks: what the line is fed from. */}
-          <path d={`M70 164H1195M70 164V${BELT - 10}`} fill="none" stroke={LINE} strokeWidth="16" strokeLinejoin="round" />
-          <path className={reviewing ? 'f-pipe' : undefined} d={`M1195 164H70V${BELT - 10}`} fill="none" stroke={reviewing ? INK.success : MUTED} strokeWidth="5" strokeDasharray="4 14" strokeLinecap="round" opacity={reviewing ? 1 : 0.5} />
+          <path d={`M330 160H1210M330 160H26V${BELT - 6}`} fill="none" stroke={LINE} strokeWidth="14" strokeLinejoin="round" />
+          <path className={reviewing ? 'f-pipe' : undefined} d={`M1210 160H26V${BELT - 6}`} fill="none" stroke={reviewing ? INK.success : MUTED} strokeWidth="5" strokeDasharray="4 14" strokeLinecap="round" opacity={reviewing ? 1 : 0.5} />
           {TANKS.map((id, i) => {
             const node = nodes.get(id)!;
-            const x = 100 + i * 262;
+            const x = 356 + i * 262;
             const fill = 84 * (tankLevel(id, sources) ?? (node.tone === 'success' ? 1 : 0));
             const ink = INK[node.tone];
             return (
               <a key={id} {...spot(node.href, id, `${tx(...node.title)}: ${tx(...node.value)}`, nodeTip(node))} data-tone={node.tone}>
-                <path d={`M${x + 45} 134V160`} stroke={LINE} strokeWidth="16" />
-                <rect className="f-body" x={x} y="44" width="90" height="94" rx="18" fill={CANVAS} stroke={ink} strokeWidth="3" />
-                <rect x={x + 6} y={132 - fill} width="78" height={fill} rx={Math.min(12, fill / 2)} fill={ink} opacity="0.5" />
-                <text x={x + 102} y="84" fontSize={fitted(tx(...node.title), 152, 17)} fontWeight="700" fill={FG}>{tx(...node.title)}</text>
-                <text x={x + 102} y="108" fontSize={fitted(tx(...node.value), 152, 15)} fontWeight="600" fill={ink}>{tx(...node.value)}</text>
-                {id === 'review' && reviewing ? <text x={x + 102} y="130" fontSize="14" fontWeight="700" fill={INK.success}>{tx('돌아가는 중', 'Running')}</text> : null}
+                <path d={`M${x + 45} 124V156`} stroke={LINE} strokeWidth="16" />
+                <rect className="f-body" x={x} y="34" width="90" height="94" rx="18" fill={CANVAS} stroke={ink} strokeWidth="3" />
+                <rect x={x + 6} y={122 - fill} width="78" height={fill} rx={Math.min(12, fill / 2)} fill={ink} opacity="0.5" />
+                <text x={x + 102} y="74" fontSize={fitted(tx(...node.title), 152, 17)} fontWeight="700" fill={FG}>{tx(...node.title)}</text>
+                <text x={x + 102} y="98" fontSize={fitted(tx(...node.value), 152, 15)} fontWeight="600" fill={ink}>{tx(...node.value)}</text>
+                {id === 'review' && reviewing ? <text x={x + 102} y="120" fontSize="14" fontWeight="700" fill={INK.success}>{tx('돌아가는 중', 'Running')}</text> : null}
               </a>
             );
           })}
+          <Power on={working} known={sources.running !== null} left={line ? line.stations.reduce((sum, station) => sum + station.held.length, 0) : 0} onSay={setSaid} />
 
           {/* The belt moves, with songs on it, only at a machine that runs. */}
-          <rect x="40" y={BELT} width={STAGE - 20} height="20" rx="10" fill={CANVAS} stroke={LINE} strokeWidth="3" />
-          <path d={`M52 ${BELT + 10}H${STAGE + 8}`} stroke={LINE} strokeWidth="5" strokeDasharray="14 10" />
+          <rect x="16" y={BELT} width={PACK - 16} height="20" rx="10" fill={CANVAS} stroke={LINE} strokeWidth="3" />
+          <path d={`M28 ${BELT + 10}H${PACK - 12}`} stroke={LINE} strokeWidth="5" strokeDasharray="14 10" />
           {stations.map((station, i) => {
             if (station.state !== 'running') return null;
             const x = FIRST + i * STEP;
+            const from = x - (i > 0 ? STEP : 84);
             return (
               <g key={station.id} data-testid="factory-moving">
-                <path d={`M${x - STEP} ${BELT + 10}H${x + STEP}`} stroke={CANVAS} strokeWidth="8" />
-                <path className="f-belt" d={`M${x - STEP} ${BELT + 10}H${x + STEP}`} stroke={INK.success} strokeWidth="5" />
-                {[x - STEP, x].flatMap((from) =>
+                <path d={`M${from} ${BELT + 10}H${x + STEP - 20}`} stroke={CANVAS} strokeWidth="8" />
+                <path className="f-belt" d={`M${from} ${BELT + 10}H${x + STEP - 20}`} stroke={INK.success} strokeWidth="5" />
+                {(i > 0 ? [x - STEP, x] : [x]).flatMap((start) =>
                   Array.from({ length: RIDING }, (_, k) => (
-                    <g key={`${from}${k}`} className="f-crate" style={{ '--f-wait': `${-9 * (k / RIDING + 0.45)}s` } as CSSProperties}>
-                      <Crate x={from} y={BELT - 1} ink={INK.success} dancer={i > 2} />
+                    <g key={`${start}${k}`} className="f-crate" style={{ '--f-wait': `${-7 * (k / RIDING + 0.45)}s` } as CSSProperties}>
+                      <Crate x={start} y={BELT - 1} ink={INK.success} dancer={i > 2} />
                     </g>
                   )),
                 )}
               </g>
             );
           })}
-          {stations.map(machine)}
 
-          <a {...spot('#/dance-songs', 'shown', `${tx('손님에게 보임', 'Shown to visitors')}: ${finished}`, stageTip)} data-count={finished}>
-            <rect className="f-body" x={stage - 82} y="232" width="172" height="228" rx="16" fill={CANVAS} stroke={stageInk} strokeWidth="3" />
-            <text x={stage + 4} y="262" fontSize="19" fontWeight="700" textAnchor="middle" fill={FG}>{tx('손님에게 보임', 'Visitors')}</text>
-            {finished > 0 && danceOn ? (
-              <>
-                <path d={`M${stage - 40} 292L${stage - 70} 412H${stage + 10}zM${stage + 48} 292L${stage - 2} 412H${stage + 78}z`} fill={INK.warning} opacity="0.13" />
-                <g><Dancer x={stage - 28} y={380} ink={FG} size={1.45} /></g>
-                <g><Dancer x={stage + 38} y={380} ink={INK.success} size={1.45} /></g>
-              </>
-            ) : (
-              <text x={stage + 4} y="350" fontSize="16" textAnchor="middle" fill={MUTED}>{!line ? tx('불러오지 못함', 'Not read') : danceOn ? tx('아직 없음', 'None yet') : tx('춤 기능 꺼짐', 'Dancing is off')}</text>
-            )}
-            <rect x={stage - 74} y="412" width="156" height="12" rx="4" fill={color('primary')} />
-            {[-56, -28, 0, 28, 56].map((dx) => (
-              <circle key={dx} cx={stage + 4 + dx} cy="446" r="8" fill={LINE} />
+          {/* What the program cannot go on with leaves the line for the review store. */}
+          <path d={`M${FIRST - 60} 590H${STORE}`} stroke={LINE} strokeWidth="12" strokeLinecap="round" />
+          <path className={working ? 'f-pipe' : undefined} d={`M${FIRST - 60} 590H${STORE}`} stroke={review.length > 0 ? INK.warning : MUTED} strokeWidth="4" strokeDasharray="4 14" strokeLinecap="round" />
+          <path d={`M${PACK + 66} 330H${STORE + 8}M${PACK} 428V590`} stroke={LINE} strokeWidth="12" fill="none" />
+          <path className={packed?.faults.length === 0 ? 'f-pipe' : undefined} d={`M${PACK + 66} 330H${STORE + 8}`} stroke={INK.success} strokeWidth="4" strokeDasharray="4 14" strokeLinecap="round" fill="none" />
+          <path className={working ? 'f-pipe' : undefined} d={`M${PACK} 428V590`} stroke={INK.warning} strokeWidth="4" strokeDasharray="4 14" strokeLinecap="round" fill="none" />
+          {stations.map(machine)}
+          <Packing packed={packed} />
+
+          <a {...spot('#/map', 'products', `${tx('제품 창고', 'Finished sets')}: ${products.length}`, productTip(['제품 창고', 'Finished sets'], products, ['아직 완성된 세트가 없습니다', 'No whole set yet']))} data-count={products.length}>
+            <path d={`M${STORE - 4} 232L${STORE + 110} 182L${STORE + 224} 232z`} fill={SURFACE} stroke={INK.success} strokeWidth="3" strokeLinejoin="round" />
+            <rect className="f-body" x={STORE} y="230" width="220" height="172" rx="8" fill={CANVAS} stroke={INK.success} strokeWidth="3" />
+            <text x={STORE + 110} y="223" fontSize="17" fontWeight="700" textAnchor="middle" fill={FG}>{tx('제품 창고', 'Finished sets')}</text>
+            <text x={STORE + 14} y="268" fontSize="30" fontWeight="700" fill={INK.success}>{line ? products.length : '–'}<tspan fontSize="15" fill={MUTED} dx="4">{tx(`세트 / ${line?.total ?? 0}곡`, `of ${line?.total ?? 0}`)}</tspan></text>
+            <path d={`M${STORE + 10} 332H${STORE + 210}M${STORE + 10} 390H${STORE + 210}`} stroke={LINE} strokeWidth="5" />
+            {products.slice(0, 10).map((one, k) => <Parcel key={one.id} x={STORE + 32 + (k % 5) * 39} y={(k < 5 ? 388 : 330)} />)}
+            {line && products.length === 0 ? <text x={STORE + 110} y="366" fontSize="14" textAnchor="middle" fill={MUTED}>{tx('아직 완성된 세트가 없음', 'No whole set yet')}</text> : null}
+          </a>
+          <a {...spot('#/map', 'review-store', `${tx('검수 대상 창고', 'To be looked at')}: ${review.length}`, productTip(['검수 대상 창고', 'To be looked at'], review, ['검수할 것이 없습니다', 'Nothing to look at']))} data-count={review.length}>
+            <rect className="f-body" x={STORE} y="420" width="220" height="184" rx="8" fill={CANVAS} stroke={review.length > 0 ? INK.warning : INK.neutral} strokeWidth="3" />
+            <text x={STORE + 14} y="446" fontSize="18" fontWeight="700" fill={FG}>{tx('검수 대상 창고', 'To be looked at')}</text>
+            <text x={STORE + 14} y="480" fontSize="28" fontWeight="700" fill={review.length > 0 ? INK.warning : MUTED}>{line ? review.length : '–'}<tspan fontSize="15" fill={MUTED} dx="4">{tx('곡', 'songs')}</tspan></text>
+            {review.slice(0, 5).map((one, k) => <Crate key={one.id} x={STORE + 104 + k * 24} y={480} ink={INK.warning} size={20} />)}
+            {faults.slice(0, faults.length > 5 ? 4 : 5).map(({ text, songs }, k) => (
+              <text key={text[0]} x={STORE + 14} y={504 + k * 20} fontSize={fitted(`${tx(...text)} ${songs}`, 192, 14)} fill={FG}>{tx(...text)} <tspan fontWeight="700" fill={INK.warning}>{songs}</tspan></text>
             ))}
-            <text x={stage + 4} y="506" fontSize="34" fontWeight="700" textAnchor="middle" fill={FG}>{line ? tx(`${finished}곡`, String(finished)) : '–'}</text>
-            <text x={stage + 4} y="530" fontSize="15" textAnchor="middle" fill={MUTED}>{tx(`${total}곡 중 완성`, `of ${total} finished`)}</text>
-            <rect x={stage - 66} y="544" width="140" height="10" rx="5" fill={LINE} />
-            <rect x={stage - 66} y="544" width={total > 0 ? (140 * finished) / total : 0} height="10" rx="5" fill={INK.success} />
+            {faults.length > 5 ? <text x={STORE + 14} y="584" fontSize="14" fill={MUTED}>{tx(`그 밖의 이유 ${faults.length - 4}가지`, `${faults.length - 4} other reasons`)}</text> : null}
           </a>
 
           <path d="M40 690H1360" stroke={LINE} strokeWidth="8" />
@@ -347,8 +419,75 @@ export function Factory({ sources }: { sources: MapSources }) {
           })}
         </svg>
       </div>
+      {said ? (
+        <div className="mt-2">
+          <Notice tone="warning" testId="factory-said">{tx(...said)}</Notice>
+        </div>
+      ) : null}
       {tip ? <TipBox {...tip} /> : null}
     </div>
+  );
+}
+
+const NO_SOUND: Text = ['탭의 소리가 공유되지 않아 시간을 맞출 수 없습니다. 다시 눌러 공유 창에서 "탭 오디오도 공유"를 켜 주세요.', 'The sound of the tab is not shared, so nothing can be timed. Press again and tick "Also share tab audio".'];
+
+/**
+ * D-193 — the switch of the whole factory. On: this tab is shared (the browser asks, only on a press),
+ * and 안무영상검수 opens and does everything in turn. Off: the window that works hears it within seconds.
+ */
+function Power({ on, known, left, onSay }: { on: boolean; known: boolean; left: number; onSay: (text: Text | null) => void }) {
+  const tx = useTx();
+  const { askRunning } = useSiteMap();
+  const [busy, setBusy] = useState(false);
+  const can = canShareTab();
+  const ink = on ? INK.success : known && can ? INK.danger : INK.neutral;
+  useEffect(() => setBusy(false), [on]);
+  const press = async () => {
+    if (busy || !known) return;
+    onSay(null);
+    setBusy(true);
+    if (on) {
+      await adminApi('/running/stop', { method: 'POST', body: {} }).catch(() => {
+        setBusy(false);
+        onSay(['멈추라는 말을 전하지 못했습니다. 다시 눌러 주세요.', 'It could not be told to stop. Press again.']);
+      });
+      return void askRunning();
+    }
+    const stream = can ? await shareThisTab().catch(() => null) : null;
+    setBusy(false);
+    if (!stream) return onSay(notShared());
+    if (stream.getAudioTracks().length === 0) {
+      stream.getTracks().forEach((track) => track.stop());
+      return onSay(NO_SOUND);
+    }
+    runLog.begin();
+    passSharing(stream);
+    window.location.hash = '#/dance-videos';
+  };
+  const below: Text = busy ? (on ? ['멈추는 중', 'Stopping'] : ['공유 창에서 허용', 'Allow the sharing']) : on ? ['누르면 멈춤', 'Press to stop'] : !known ? ['상태 모름', 'Not known'] : can ? ['지금 꺼져 있음', 'It is off now'] : ['PC에서 켜 주세요', 'Switch on at a PC'];
+  return (
+    <g
+      role="button"
+      tabIndex={0}
+      aria-pressed={on}
+      aria-label={`${tx('공장 전원', 'Factory power')}: ${on ? tx('켜짐', 'on') : tx('꺼짐', 'off')}`}
+      data-testid="factory-power"
+      className="f-power"
+      onClick={() => void press()}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        void press();
+      }}
+    >
+      <rect className="f-body" x="50" y="20" width="270" height="120" rx="20" fill={SURFACE} stroke={ink} strokeWidth="3" />
+      <circle cx="112" cy="80" r="46" fill={CANVAS} stroke={LINE} strokeWidth="6" />
+      <circle cx="112" cy="80" r="35" fill={ink} />
+      <path d="M112 58V78M99 66A18 18 0 1 0 125 66" fill="none" stroke={CANVAS} strokeWidth="6" strokeLinecap="round" />
+      <text x="172" y="66" fontSize="22" fontWeight="700" fill={FG}>{on ? tx('공장 도는 중', 'Running') : tx('공장 켜기', 'Switch on')}</text>
+      <text x="172" y="92" fontSize="15" fontWeight="600" fill={ink}>{tx(...below)}</text>
+      <text x="172" y="114" fontSize="14" fill={MUTED}>{tx(`차례 기다림 ${left}곡`, `${left} songs wait`)}</text>
+    </g>
   );
 }
 
@@ -358,10 +497,11 @@ export function MachineCount({ sources }: { sources: MapSources }) {
   const stations = factoryLine(sources)?.stations;
   if (!stations || !sources.running) return <span className="font-bold text-muted" data-testid="factory-count">{tx('기계 상태를 불러오지 못함', 'Machines not read')}</span>;
   const n = (state: Station['state']) => stations.filter((station) => station.state === state).length;
-  const [runs, stopped, idle] = [n('running'), n('stopped'), n('idle')];
+  const packing = sources.running.some((one) => one.step === 'pack');
+  const [runs, queued, stopped, idle] = [n('running'), n('queued'), n('stopped'), n('idle')];
   return (
-    <span className={cn('rounded-skin-pill border px-3 py-1 text-sm font-bold', runs > 0 ? 'border-success text-success' : stopped > 0 ? 'border-danger text-danger' : 'border-line text-muted')} data-testid="factory-count" data-running={runs} data-stopped={stopped}>
-      {[runs > 0 ? tx(`돌아가는 기계 ${runs}대`, `${runs} running`) : tx('돌아가는 기계 없음', 'None running'), stopped > 0 ? tx(`멈춘 기계 ${stopped}대`, `${stopped} stopped`) : '', idle > 0 ? tx(`쉬는 기계 ${idle}대`, `${idle} idle`) : ''].filter(Boolean).join(' · ')}
+    <span className={cn('rounded-skin-pill border px-3 py-1 text-sm font-bold', runs > 0 || packing ? 'border-success text-success' : stopped > 0 ? 'border-danger text-danger' : 'border-line text-muted')} data-testid="factory-count" data-running={runs} data-stopped={stopped}>
+      {[packing ? tx('끝난 곡을 창고로 보내는 중', 'Finished work goes to its store') : runs > 0 ? tx(`돌아가는 기계 ${runs}대`, `${runs} running`) : tx('돌아가는 기계 없음', 'None running'), queued > 0 ? tx(`다음 차례 ${queued}대`, `${queued} in turn`) : '', stopped > 0 ? tx(`멈춘 기계 ${stopped}대`, `${stopped} stopped`) : '', idle > 0 ? tx(`쉬는 기계 ${idle}대`, `${idle} idle`) : ''].filter(Boolean).join(' · ')}
     </span>
   );
 }
@@ -426,9 +566,11 @@ export function FactoryPop({ sources, readAt, children }: { sources: MapSources 
     };
     window.addEventListener('keydown', key);
     window.addEventListener('hashchange', close);
+    window.addEventListener(SHARING_EVENT, close);
     return () => {
       window.removeEventListener('keydown', key);
       window.removeEventListener('hashchange', close);
+      window.removeEventListener(SHARING_EVENT, close);
     };
   }, [open]);
   const issues = sources && open ? countIssues(buildMap(sources)) : null;

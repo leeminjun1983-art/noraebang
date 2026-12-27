@@ -112,7 +112,7 @@ test.describe('side menu: karaoke videos, dance videos, dance motion', () => {
       // D-166: a song is here and nothing works: the machine stands still and says why; then one works, then not.
       const machine = pop.getByTestId('factory-timing');
       await expect(machine).toHaveAttribute('data-state', 'stopped');
-      await expect(machine).toContainText('작업 시작');
+      await expect(machine).toContainText('전원');
       await expect(pop.getByTestId('factory-count')).toContainText('돌아가는 기계 없음');
       await expect(pop.getByTestId('factory-moving')).toHaveCount(0);
       await admin.put('/running', { id: 'other-window', step: 'timing', name: 'A song' });

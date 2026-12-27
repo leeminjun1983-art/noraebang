@@ -243,6 +243,19 @@ describe('the music video of a song (D-139)', () => {
     );
     expect(picked.map((item) => item.videoId)).toEqual(['mv000000001', 'mvlabel0001', 'retro000001']);
   });
+
+  it('[F-M12-84] names spaced differently, with a remark, or in another script are the same names (D-193)', () => {
+    const pick = (title: string, channelTitle: string, named: { songTitle: string; artist: string }, aliases: string[][] = []) =>
+      pickMusicVideos([video('mv000000001', title, { channelTitle })], { ...song, ...named }, { karaokeVideoId: 'karaoke0009', excluded: () => false, aliases }).length;
+    expect(pick("[MV] OH MY GIRL(오마이걸) _ 한 발짝 두 발짝(One Step Two Steps)", '1theK', { songTitle: '한발짝두발짝', artist: '오마이걸' })).toBe(1);
+    expect(pick("ITZY(있지) 'None of My Business' M/V", 'JYP Entertainment', { songTitle: 'None of My Business', artist: 'ITZY(있지)' })).toBe(1);
+    const jennie = { songTitle: 'like JENNIE', artist: '제니' };
+    expect(pick('JENNIE - like JENNIE (Official Video)', 'JENNIE', jennie)).toBe(0);
+    expect(pick('JENNIE - like JENNIE (Official Video)', 'JENNIE', jennie, [['제니', 'JENNIE']])).toBe(1);
+    // Another song of the singer, or the song of somebody else.
+    expect(pick('[MV] OH MY GIRL(오마이걸) _ 비밀정원', '1theK', { songTitle: '한발짝두발짝', artist: '오마이걸' })).toBe(0);
+    expect(pick('[MV] 한 발짝 두 발짝', 'Someone', { songTitle: '한발짝두발짝', artist: '오마이걸' })).toBe(0);
+  });
 });
 
 describe('a piece or an angle by its title (D-141)', () => {

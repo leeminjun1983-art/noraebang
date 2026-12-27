@@ -61,8 +61,11 @@ export const useRunLog = (): RunLog =>
 
 /** The shared tab, handed from one screen to the other, so that the work goes on without being asked again. */
 let sharing: MediaStream | null = null;
+/** Heard by 안무영상검수 when it is open already. */
+export const SHARING_EVENT = 'gk-admin-sharing';
 export const passSharing = (stream: MediaStream): void => {
   sharing = stream;
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(SHARING_EVENT));
 };
 export const takeSharing = (): MediaStream | null => {
   const stream = sharing;

@@ -16,6 +16,21 @@ describe('who works right now (D-166) [F-M14-07]', () => {
     expect(running.list()).toEqual([]);
   });
 
+  it('switched off on the live board: each window that works is told once, whatever step it is at by then (D-193)', () => {
+    let now = 0;
+    const running = new RunningWorkService(() => now);
+    running.say('a1', { step: 'scan', name: '' }, 'laptop');
+    expect(running.stopAll()).toBe(1);
+    expect(running.say('a1', null, 'laptop')).toBe(false);
+    expect(running.say('a2', { step: 'mv', name: '' }, 'laptop')).toBe(true);
+    expect(running.say('a2', { step: 'mv', name: '' }, 'laptop')).toBe(false);
+    // Started later, or silent too long: not meant.
+    expect(running.say('b1', { step: 'scan', name: '' }, 'other')).toBe(false);
+    running.stopAll();
+    now = 80_000;
+    expect(running.say('b2', { step: 'scan', name: '' }, 'other')).toBe(false);
+  });
+
   it('a late "ended" of one stretch leaves the next one; the number kept is limited', () => {
     const running = new RunningWorkService(() => 0);
     running.say('first', { step: 'dance', name: '' });

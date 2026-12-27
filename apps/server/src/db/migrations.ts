@@ -867,6 +867,15 @@ export const MIGRATIONS: readonly Migration[] = [
          AND NOT EXISTS (SELECT 1 FROM learned_choreography l WHERE l.dance_video_id = f.dance_video_id);
     `,
   },
+  {
+    // D-193: music videos were missed when a name was spaced differently or written in another
+    // script: songs that got none are looked for once more.
+    id: '050_dance_finds_music_videos_again',
+    sql: `
+      UPDATE dance_find_songs s SET mv_looked_at = NULL
+       WHERE mv_looked_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dance_finds f WHERE f.song_video_id = s.song_video_id AND f.kind = 'mv');
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

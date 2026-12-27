@@ -1,8 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { adminApi } from './api';
 
-/** D-166 — a machine of the live board, or the review of karaoke videos, that a program works at. */
-export type RunningStep = 'review' | 'dance' | 'timing' | 'scan';
+/** D-166 — a machine of the live board, or the review of karaoke videos, that a program works at; `pack`: a finished song is on its way to a store. */
+export type RunningStep = 'review' | 'dance' | 'timing' | 'scan' | 'mv' | 'pack';
 export interface Running {
   step: RunningStep;
   /** The song or video it is about; '' when it is not known yet. */
@@ -10,7 +10,9 @@ export interface Running {
 }
 
 /** Said again this often; the server forgets a window that has been silent for a minute or so. */
-const EVERY_MS = 20_000;
+const EVERY_MS = 10_000;
+/** This window, for as long as its page is open. */
+const WINDOW = Math.random().toString(36).slice(2, 14);
 
 let works = 0;
 /** D-190: this window works now, and stops when its screen is left. */
@@ -20,8 +22,13 @@ const askBrowser = (event: BeforeUnloadEvent) => event.preventDefault();
 /**
  * The work runs in this window only, and ends when its screen is left. While `step` is set, the
  * server is told so again and again: a window that is closed or crashes cannot leave "running" behind.
+ * `onStop` (D-193): the factory was switched off on the live board of another window.
  */
-export function useRunningSignal(step: RunningStep | null, name: string): void {
+export function useRunningSignal(step: RunningStep | null, name: string, onStop: () => void): void {
+  const stop = useRef(onStop);
+  useEffect(() => {
+    stop.current = onStop;
+  });
   const working = step !== null;
   useEffect(() => {
     if (!working) return;
@@ -41,7 +48,10 @@ export function useRunningSignal(step: RunningStep | null, name: string): void {
     // One after another: an "ended" that overtakes its "working" would leave the machine running.
     let last: Promise<unknown> = Promise.resolve();
     const send = (now: RunningStep | null) => {
-      last = last.then(() => adminApi('/running', { method: 'PUT', body: { id, step: now, name: name.slice(0, 200) } })).catch(() => undefined);
+      last = last
+        .then(() => adminApi<{ stop?: boolean }>('/running', { method: 'PUT', body: { id, window: WINDOW, step: now, name: name.slice(0, 200) } }))
+        .then((answer) => answer.stop && stop.current())
+        .catch(() => undefined);
     };
     send(step);
     const timer = setInterval(() => send(step), EVERY_MS);

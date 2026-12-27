@@ -42,7 +42,7 @@ export function usePlayRunner(options: { videos: ReadonlyArray<{ videoId: string
   const [needTap, setNeedTap] = useState(false);
   const [held, setHeld] = useState(false);
   useStayAwake(running);
-  useRunningSignal(running && !held && !needTap ? 'review' : null, '');
+  useRunningSignal(running && !held && !needTap ? 'review' : null, '', () => setRunning(false));
   const gapMs = useRef(options.gapMs ?? DEFAULT_PLAY_GAP_MS);
   gapMs.current = options.gapMs ?? DEFAULT_PLAY_GAP_MS;
   const container = useRef<HTMLDivElement | null>(null);
