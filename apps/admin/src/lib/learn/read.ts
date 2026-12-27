@@ -1,5 +1,6 @@
 import { combineReadings, rescanStretches, type FeetSeen, type LearnedDance, type Pose } from '@gk/dance-coach';
 import { autoKeeps, outcomeScore, reviewReason } from './choose';
+import { keepStopped, takeStopped } from './resume';
 import type { FollowOptions, LearnSession } from './session';
 import type { LearnOutcome, LearnProgress } from './types';
 
@@ -27,25 +28,40 @@ export async function readDance(session: LearnSession, danceVideoId: string, opt
   const { mirrored } = options;
   const follow = options.follow ? { follow: options.follow } : {};
   const report = { progress: hooks.progress, pose: hooks.pose };
-  let outcome = await session.learnVideo(danceVideoId, report, { mirrored, slow: options.slow ?? [], ...follow });
-  if (outcome.kind === 'stopped' || !hooks.isOn()) return { kind: 'stopped' };
-  const readings: LearnedDance[] = outcome.kind === 'done' && outcome.dance ? [outcome.dance] : [];
-  for (const [index, maxRate] of RESCAN_RATES.entries()) {
-    if (autoKeeps(outcome) || !rescanHelps(outcome)) break;
-    hooks.again(maxRate, index + 2, outcomeScore(outcome));
+  // D-189: stopped before: the readings made then count, and the one that ran goes on where it was.
+  const before = options.follow ? null : takeStopped(danceVideoId);
+  const readings: LearnedDance[] = before?.readings ?? [];
+  let outcome: LearnOutcome | null = before?.outcome ?? null;
+  const speeds = [null, ...RESCAN_RATES];
+  for (let pass = before?.pass ?? 0; pass < speeds.length; pass += 1) {
+    if (outcome && (autoKeeps(outcome) || !rescanHelps(outcome))) break;
+    const maxRate = speeds[pass];
+    if (maxRate) hooks.again(maxRate, pass + 1, outcome && outcomeScore(outcome));
     // D-122: the stretches where the dancer was seen too little are played slower still.
-    const slow = outcome.kind === 'done' && outcome.dance ? rescanStretches(outcome.dance) : [];
-    const again = await session.learnVideo(danceVideoId, report, { maxRate, slow, mirrored, ...follow });
-    if (again.kind === 'stopped' || !hooks.isOn()) return { kind: 'stopped' };
-    // A pass that does not play, sees nobody or cuts too often ends the scanning again (nothing to add).
-    if (!rescanHelps(again) && !autoKeeps(again)) break;
-    if (again.kind !== 'done' || !again.dance) break;
-    readings.push(again.dance);
-    // The best of what is known is kept: the scan so far, this pass alone, or all passes combined.
-    const combined = combineReadings(readings);
-    for (const option of [again, ...(combined ? [{ kind: 'done' as const, dance: combined.dance }] : [])]) {
-      if ((outcomeScore(option) ?? -1) > (outcomeScore(outcome) ?? -1)) outcome = option;
+    const slow = before?.pass === pass ? before.slow : !outcome ? (options.slow ?? []) : outcome.kind === 'done' && outcome.dance ? rescanStretches(outcome.dance) : [];
+    const again: LearnOutcome = await session.learnVideo(danceVideoId, report, { ...(maxRate ? { maxRate } : {}), slow, mirrored, ...follow, from: before?.pass === pass && before.seconds > 0 });
+    if (again.kind === 'stopped') {
+      if (!options.follow && (pass > 0 || (again.seconds ?? 0) > 0)) keepStopped({ danceVideoId, pass, readings, outcome, slow, seconds: again.seconds ?? 0 });
+      return { kind: 'stopped', best: outcome };
+    }
+    if (!outcome) {
+      outcome = again;
+      if (again.kind === 'done' && again.dance) readings.push(again.dance);
+    } else {
+      // A pass that does not play, sees nobody or cuts too often ends the scanning again (nothing to add).
+      if (!rescanHelps(again) && !autoKeeps(again)) break;
+      if (again.kind !== 'done' || !again.dance) break;
+      readings.push(again.dance);
+      // The best of what is known is kept: the scan so far, this pass alone, or all passes combined.
+      const combined = combineReadings(readings);
+      for (const option of [again, ...(combined ? [{ kind: 'done' as const, dance: combined.dance }] : [])]) {
+        if ((outcomeScore(option) ?? -1) > (outcomeScore(outcome) ?? -1)) outcome = option;
+      }
+    }
+    if (!hooks.isOn()) {
+      if (!options.follow && !autoKeeps(outcome) && rescanHelps(outcome) && pass + 1 < speeds.length) keepStopped({ danceVideoId, pass: pass + 1, readings, outcome, slow: outcome.kind === 'done' && outcome.dance ? rescanStretches(outcome.dance) : [], seconds: 0 });
+      return { kind: 'stopped', best: outcome };
     }
   }
-  return outcome;
+  return outcome ?? { kind: 'unplayable' };
 }

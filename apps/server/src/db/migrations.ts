@@ -837,6 +837,26 @@ export const MIGRATIONS: readonly Migration[] = [
       UPDATE song_work SET status = 'waiting', reason = '' WHERE status = 'held' AND reason IN ('check', 'timing', 'no_solo', 'no_moves');
     `,
   },
+  {
+    // D-189: every scan from its start, so that one that was stopped is seen too.
+    id: '048_scan_log',
+    sql: `
+      CREATE TABLE scan_log (
+        id bigserial PRIMARY KEY,
+        song_video_id text NOT NULL DEFAULT '',
+        dance_video_id text NOT NULL,
+        title text NOT NULL DEFAULT '',
+        started_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        result text NOT NULL DEFAULT 'running',
+        score integer,
+        reason text NOT NULL DEFAULT '',
+        pass integer NOT NULL DEFAULT 1,
+        seconds integer NOT NULL DEFAULT 0,
+        scores jsonb NOT NULL DEFAULT '[]'::jsonb
+      );
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

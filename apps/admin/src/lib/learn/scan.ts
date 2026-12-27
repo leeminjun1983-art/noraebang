@@ -5,11 +5,12 @@ import { isMirroredVideo } from './mirrored';
 import { MOTION_MIN_COVERAGE, motionDone, type MotionItem } from './motion';
 import { findProblems, lookedFor } from './problems';
 import { readDance } from './read';
+import { logScan } from './scan-log';
 import type { FollowOptions, LearnSession } from './session';
 import type { AttemptReason, LearnedSummary, LearnedUpgradeView, LearnProgress } from './types';
 
 /** What came of one scan: `worse` than the one before, which was kept; `merged` into the same dance of another video. */
-export type ScanResult = { kind: 'stopped' } | { kind: 'failed'; reason: AttemptReason } | { kind: 'worse'; score: number; before: number } | { kind: 'merged' } | { kind: 'stored'; score: number };
+export type ScanResult = { kind: 'stopped'; /** D-189: the score the whole readings before the stop reached, when they were stored. */ score?: number } | { kind: 'failed'; reason: AttemptReason } | { kind: 'worse'; score: number; before: number } | { kind: 'merged' } | { kind: 'stored'; score: number };
 
 export interface ScanHooks {
   isOn: () => boolean;
@@ -21,8 +22,40 @@ export interface ScanHooks {
   away?: (waiting: boolean) => void;
 }
 
+export interface ScanOptions {
+  slow?: Array<{ fromSec: number; toSec: number }>;
+  /** D-160: whom to follow is asked. */
+  pick?: boolean;
+  track?: FollowTrack | null;
+  ask?: FollowOptions['ask'];
+}
+
 /** Reads the moves of one dance video and stores what came out; for 댄스모션검수 and for the work on one song (D-165). */
-export async function scanItem(session: LearnSession, target: MotionItem, options: { slow?: Array<{ fromSec: number; toSec: number }>; /** D-160: whom to follow is asked. */ pick?: boolean; track?: FollowTrack | null; ask?: FollowOptions['ask'] }, hooks: ScanHooks): Promise<ScanResult> {
+export async function scanItem(session: LearnSession, target: MotionItem, options: ScanOptions, hooks: ScanHooks): Promise<ScanResult> {
+  const { song, find } = target;
+  const log = logScan(song.songVideoId, find.danceVideoId, find.title);
+  try {
+    const result = await scanAndStore(session, target, options, {
+      ...hooks,
+      progress: (progress) => {
+        log.progress(progress);
+        hooks.progress(progress);
+      },
+      again: (rate, pass, score) => {
+        log.again(pass, score);
+        hooks.again(rate, pass, score);
+      },
+    });
+    // On the list before the next thing is shown.
+    await log.end(result.kind, 'score' in result ? (result.score ?? null) : null, result.kind === 'failed' ? result.reason : '');
+    return result;
+  } catch (error) {
+    void log.end('stopped', null, 'error');
+    throw error;
+  }
+}
+
+async function scanAndStore(session: LearnSession, target: MotionItem, options: ScanOptions, hooks: ScanHooks): Promise<ScanResult> {
   const { song, find } = target;
   const { slow = [], pick = false, track, ask } = options;
   const mirrored = target.sent ? find.mirrored : await isMirroredVideo(find.danceVideoId);
@@ -30,7 +63,14 @@ export async function scanItem(session: LearnSession, target: MotionItem, option
   const again = target.link?.review === 'scan';
   const noBetter = () => (again ? patientApi(`/dance/learned/${find.danceVideoId}/songs/${song.songVideoId}/review`, { method: 'POST', body: { answer: 'poor' } }, hooks.isOn, hooks.away) : Promise.resolve());
   const outcome = await readDance(session, find.danceVideoId, { mirrored, slow, follow: track && ask ? { track, ask } : undefined }, hooks);
-  if (outcome.kind === 'stopped') return { kind: 'stopped' };
+  if (outcome.kind === 'stopped') {
+    // D-189: the whole readings before the stop are not lost.
+    const dance = outcome.best?.kind === 'done' && outcomeCoverage(outcome.best) >= MOTION_MIN_COVERAGE ? outcome.best.dance : null;
+    const reached = outcome.best ? outcomeScore(outcome.best) : null;
+    if (!dance || reached === null || again || (target.score !== null && reached <= target.score)) return { kind: 'stopped' };
+    const kept = await adminApi(`/dance/learned/${find.danceVideoId}`, { method: 'PUT', body: { document: encodeLearned(dance), title: find.title, songVideoIds: song.songVideoId ? [song.songVideoId] : [] } }).then(() => true, () => false);
+    return kept ? { kind: 'stopped', score: reached } : { kind: 'stopped' };
+  }
   const read = outcome.kind === 'done' ? outcome.dance : null;
   if (!read || outcomeCoverage(outcome) < MOTION_MIN_COVERAGE) {
     const reason: AttemptReason = read ? 'low_coverage' : reviewReason(outcome);

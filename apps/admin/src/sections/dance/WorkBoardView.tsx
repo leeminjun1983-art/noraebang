@@ -33,6 +33,9 @@ interface Props {
   locked: boolean;
   /** D-187: the running work has nothing to do until the server has found a video. */
   waits: boolean;
+  running: boolean;
+  /** Songs visitors can dance to, on the work list or not (D-189: the same number as in 완성된 댄스곡). */
+  finished: number | null;
   /** The list open at first. */
   initial?: ListId | null;
   /** Null where nothing can be scanned (a phone, D-184). */
@@ -56,7 +59,7 @@ export function SongSteps({ item, song, now = null, tight = false }: { item: Wor
 }
 
 /** D-144 — the one song being worked on, large, and the others as four cards that open to a list. */
-export function WorkBoardView({ work, songs, locked, waits, initial = null, onWork, onOpen, onChange }: Props) {
+export function WorkBoardView({ work, songs, locked, waits, running, finished, initial = null, onWork, onOpen, onChange }: Props) {
   const tx = useTx();
   const [list, setList] = useState<ListId | null>(initial);
   const [names, setNames] = useState<Record<number, string>>({});
@@ -68,7 +71,7 @@ export function WorkBoardView({ work, songs, locked, waits, initial = null, onWo
     { id: 'waiting', title: ['대기', 'Waiting'], count: lists.waiting.length, hint: [`후순위 채널 곡 ${work.later.length}`, `${work.later.length} more from channels`], tone: '' },
     { id: 'held', title: ['보류', 'On hold'], count: lists.held.length, hint: ['막힌 이유 보기', 'See why'], tone: lists.held.length > 0 ? 'text-warning' : '' },
     { id: 'motion', title: ['스캔·완료 처리', 'Scan and finish'], count: lists.motion.length, hint: ['저절로 완료로 넘어감', 'Finished by itself'], tone: '' },
-    { id: 'done', title: ['완료', 'Done'], count: lists.done.length, hint: [`전체 ${work.items.length}곡 중`, `of ${work.items.length}`], tone: 'text-success' },
+    { id: 'done', title: ['완료', 'Done'], count: finished ?? lists.done.length, hint: ['손님이 출 수 있는 곡', 'Visitors can dance them'], tone: 'text-success' },
   ];
   const row = (item: WorkItem) => (
     <li key={item.id} className="flex flex-col gap-2 border-b border-line py-2 last:border-b-0" data-testid="work-item" data-status={item.status} data-reason={item.reason} data-song={item.songVideoId}>
@@ -124,7 +127,7 @@ export function WorkBoardView({ work, songs, locked, waits, initial = null, onWo
         {now ? (
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-sm font-semibold text-muted">{now.status === 'doing' ? tx('지금 하는 곡', 'Working on') : tx('다음 곡', 'Next song')}</span>
+              <span className="text-sm font-semibold text-muted">{now.status === 'doing' ? (running ? tx('지금 하는 곡', 'Working on') : tx('이어서 할 곡', 'To go on with')) : tx('다음 곡', 'Next song')}</span>
               <Badge tone={now.priority === 1 ? 'primary' : 'neutral'}>{tx(...PRIORITY[now.priority])}</Badge>
               <span className="flex-1" />
               {songOf(now) ? (

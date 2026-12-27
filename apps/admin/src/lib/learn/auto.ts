@@ -6,6 +6,7 @@ import { isMirroredVideo } from './mirrored';
 import { findTiming, type TimingOutcome } from './align';
 import { autoKeeps, outcomeCoverage, outcomeScore, reviewReason } from './choose';
 import { readDance } from './read';
+import { logScan } from './scan-log';
 import type { LearnSession } from './session';
 import type { LearnProgress, LearnQueue, LearnQueueItem } from './types';
 
@@ -125,11 +126,16 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks): 
     const dancers = 1;
     hooks.status({ running: true, kept, review, filtered, timed, current: current.title || current.danceVideoId, note: '', dancers });
     const mirrored = await isMirroredVideo(current.danceVideoId);
+    const log = logScan(current.songVideoId, current.danceVideoId, current.title);
     const outcome = await readDance(session, current.danceVideoId, { mirrored }, {
       isOn: hooks.isOn,
-      progress: hooks.progress,
+      progress: (progress) => {
+        log.progress(progress);
+        hooks.progress(progress);
+      },
       pose: hooks.pose,
-      again: (maxRate, pass) =>
+      again: (maxRate, pass, score) => {
+        log.again(pass, score);
         hooks.status({
           running: true,
           kept,
@@ -139,9 +145,14 @@ export async function runAutoLearning(session: LearnSession, hooks: AutoHooks): 
           current: tx(`${PUBLISH_SCORE}점이 안 돼 ${maxRate}배 속도로 다시 스캔 (${pass}번째): ${current.title || current.danceVideoId}`, `Under ${PUBLISH_SCORE}: scanning again at ${maxRate}× (pass ${pass}): ${current.title || current.danceVideoId}`),
           note: '',
           dancers,
-        }),
+        });
+      },
     });
-    if (outcome.kind === 'stopped' || !hooks.isOn()) break;
+    if (outcome.kind === 'stopped' || !hooks.isOn()) {
+      await log.end('stopped');
+      break;
+    }
+    await log.end(autoKeeps(outcome) ? 'stored' : 'failed', outcomeScore(outcome), autoKeeps(outcome) ? '' : reviewReason(outcome));
     try {
       if (autoKeeps(outcome) && outcome.kind === 'done' && outcome.dance) {
         const saved = await adminApi<{ upgrade?: { status: string; baseVideoId: string } }>(`/dance/learned/${current.danceVideoId}`, {

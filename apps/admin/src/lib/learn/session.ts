@@ -19,6 +19,19 @@ const SEEK_TIMEOUT_MS = 5_000;
 /** D-122: the speed in the stretches where the dancer was seen too little the last time (WEAK_SEEN). */
 export const SLOW_RATE = 0.5;
 
+/** D-189: a reading stopped half way: the recorder and what goes with it, until the same video is read on. */
+interface HalfRead {
+  danceVideoId: string;
+  maxRate: number;
+  rec: DanceRecorder;
+  checks: ChecksCollector;
+  lastFollowed: readonly Landmark[] | null;
+  seconds: number;
+}
+let halfRead: HalfRead | null = null;
+/** Less than this is not worth going on with (seconds of the video). */
+const HALF_READ_FROM_SEC = 5;
+
 /** D-160: the picture just before the video resumes must not show the question any more (the shared tab comes a moment late). */
 const RESUME_MS = 500;
 
@@ -197,6 +210,8 @@ export class LearnSession {
   }
 
   dispose(): void {
+    // D-189: a scan that ran is kept half way, also when the operator goes to another screen.
+    this.finish?.(false);
     if (this.timer) clearInterval(this.timer);
     void this.audio?.context.close();
     this.audio = null;
@@ -360,7 +375,7 @@ export class LearnSession {
      * D-117: at most this speed (a scan again plays slower, so no moment is missed). D-122: `slow`
      * — stretches where the dancer was seen too little before: played at most at SLOW_RATE.
      */
-    options: { maxRate?: number; slow?: ReadonlyArray<{ fromSec: number; toSec: number }>; mirrored?: boolean; /** D-160: one person of several, pressed by the operator, instead of the centre. */ follow?: FollowOptions } = {},
+    options: { maxRate?: number; slow?: ReadonlyArray<{ fromSec: number; toSec: number }>; mirrored?: boolean; /** D-160: one person of several, pressed by the operator, instead of the centre. */ follow?: FollowOptions; /** D-189: goes on where the reading of this video was stopped. */ from?: boolean } = {},
   ): Promise<LearnOutcome> {
     const maxRate = options.maxRate ?? 1;
     const slow = options.slow ?? [];
@@ -373,18 +388,21 @@ export class LearnSession {
       }
       // The shared picture is the visible part of this tab: the player has to be in it.
       this.options.box()?.scrollIntoView({ block: 'center' });
-      controller.load(danceVideoId, { startSeconds: 0 });
-      const rec = new DanceRecorder();
+      const half = options.from && !options.follow && halfRead?.danceVideoId === danceVideoId && halfRead.maxRate === maxRate ? halfRead : null;
+      halfRead = null;
+      controller.load(danceVideoId, { startSeconds: half ? Math.max(0, Math.floor(half.seconds) - 1) : 0 });
+      const rec = half?.rec ?? new DanceRecorder();
       // D-109: camera cuts, told from a small copy of each picture read.
       const cuts = new CutDetector(CUT_PICTURE.width);
       const place = new BoxWatch();
       // D-173: a camera moving up or down is not a jump.
       const tilt = new CameraTilt(TILT_PICTURE.width, TILT_PICTURE.height);
       // D-135: the check sheet, from two pictures a second.
-      const checks = new ChecksCollector();
+      const checks = half?.checks ?? new ChecksCollector();
       let lastCheckAt = Number.NEGATIVE_INFINITY;
       this.lastChecks = null;
-      report.progress({ seconds: 0, frames: 0, people: 0, rate: maxRate, hidden: false, checks: null });
+      let reached = half?.seconds ?? 0;
+      report.progress({ seconds: Math.floor(reached), frames: rec.frameCount, people: 0, rate: maxRate, hidden: false, checks: null });
       const startedAt = Date.now();
       let played = false;
       let lastSlot = -1;
@@ -415,8 +433,11 @@ export class LearnSession {
         // D-129: learned from a mirrored video: turned back, so the dance is the original one.
         resolve(options.mirrored && out.kind === 'done' && out.dance ? { ...out, dance: mirrorLearned(out.dance) } : out);
       };
-      this.finish = (keep) => end(keep ? { kind: 'done', dance: rec.finish(danceVideoId) } : { kind: 'stopped' });
-      let lastFollowed: readonly Landmark[] | null = null;
+      let lastFollowed: readonly Landmark[] | null = half?.lastFollowed ?? null;
+      this.finish = (keep) => {
+        if (!keep && !options.follow && reached >= HALF_READ_FROM_SEC) halfRead = { danceVideoId, maxRate, rec, checks, lastFollowed, seconds: reached };
+        end(keep ? { kind: 'done', dance: rec.finish(danceVideoId) } : { kind: 'stopped', seconds: halfRead?.seconds ?? 0 });
+      };
       let follower: PersonFollower | null = null;
       const second = secondReaderOn() ? this.second : null;
       this.timer = setInterval(() => {
@@ -447,6 +468,8 @@ export class LearnSession {
           end({ kind: 'too_long' });
           return;
         }
+        // D-189: read before the stop.
+        if (half && time <= half.seconds) return;
         const slot = Math.round(time * LEARNED_FPS);
         if (slot === lastSlot) return;
         lastSlot = slot;
@@ -512,6 +535,7 @@ export class LearnSession {
           }
         }
         const pose = rec.add(time, people, aspect, cut, person);
+        reached = time;
         checks.time(time, cutSeen);
         let sheetChanged = false;
         if (time - lastCheckAt >= 0.5 || time < lastCheckAt) {

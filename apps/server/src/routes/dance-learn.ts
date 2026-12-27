@@ -9,6 +9,7 @@ import { DanceInboxService, INBOX_PASTE_MAX } from '../services/dance-inbox';
 import { FIND_KINDS, FIND_SOUNDS } from '../services/dance-finds';
 import { DANCE_PROBLEMS } from '../services/dance-problems';
 import { TAG_MAX } from '../services/dance-songs';
+import { SCAN_RESULTS } from '../services/scan-log';
 import { LEARN_ATTEMPT_REASONS, LEARN_ATTEMPT_STATUSES } from '../services/dance-learn-queue';
 import { LINK_OFFSET_MAX, SONG_LINKS_MAX } from '../services/dance-learned';
 
@@ -491,6 +492,23 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     const answer = await ctx.danceVideo.forVideo(videoId, null).catch(() => ({ candidates: [], reason: 'unavailable' as const }));
     const solo = answer.reason === 'busy' ? 'busy' : await ctx.danceVideo.addSolo(videoId).catch(() => 'unavailable' as const);
     return { candidates: await ctx.danceVideo.allFor(videoId), busy: answer.reason === 'busy' || solo === 'busy' };
+  });
+
+  // D-189: every scan from its start, so that a stopped one is seen too.
+  const ScanScore = z.number().int().min(0).max(100).nullable();
+  admin.get('/api/admin/dance/scans', async () => ({ scans: await ctx.scanLog.list() }));
+  admin.post('/api/admin/dance/scans', async (req) => {
+    const { songVideoId, danceVideoId, title } = parseInput(z.object({ songVideoId: VideoId.or(z.literal('')), danceVideoId: VideoId, title: z.string().max(300).default('') }), req.body);
+    return { id: await ctx.scanLog.start(songVideoId, danceVideoId, title) };
+  });
+  admin.put('/api/admin/dance/scans/:id', async (req) => {
+    const { id } = parseInput(z.object({ id: z.coerce.number().int().positive() }), req.params);
+    const change = parseInput(
+      z.object({ result: z.enum(SCAN_RESULTS).optional(), score: ScanScore.optional(), reason: z.string().max(40).optional(), pass: z.number().int().min(1).max(9).optional(), seconds: z.number().int().min(0).max(3600).optional(), scores: z.array(ScanScore).max(9).optional() }),
+      req.body,
+    );
+    if (!(await ctx.scanLog.change(id, change))) throw notFound('No such scan');
+    return { ok: true };
   });
 
   admin.get('/api/admin/dance/learn-attempts', async () => ({ attempts: await ctx.learnQueue.learnAttempts() }));
