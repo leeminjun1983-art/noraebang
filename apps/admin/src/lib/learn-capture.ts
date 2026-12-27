@@ -145,6 +145,19 @@ export function copyBox(source: HTMLCanvasElement, box: CropBox, target: HTMLCan
 }
 
 /**
+ * Whether this browser can share its tab, which every scan needs. D-184: Chrome on Android has the
+ * call but always turns it down, so a phone or tablet is known by its name.
+ */
+export function canShareTab(browser: Pick<Navigator, 'userAgent'> & { mediaDevices?: Partial<MediaDevices> } = navigator): boolean {
+  return typeof browser.mediaDevices?.getDisplayMedia === 'function' && !/Android|iPhone|iPad|iPod|Mobile/i.test(browser.userAgent);
+}
+/** What to say when the tab is not shared: to press again helps on a computer only. */
+export const notShared = (): [string, string] =>
+  canShareTab()
+    ? ['화면 공유가 허락되지 않았습니다. 다시 눌러 공유 창에서 "이 탭"을 골라 주세요.', 'Sharing was not allowed. Press again and pick "this tab".']
+    : ['휴대폰에서는 화면 공유가 되지 않아 스캔할 수 없습니다. 노트북이나 PC의 Chrome에서 눌러 주세요.', 'A phone cannot share its screen, so it cannot scan. Press this in Chrome on a computer.'];
+
+/**
  * Asks the browser to share this tab. Chrome offers "this tab" first; the operator must pick it
  * (another tab or window would not show the player). D-119: 30 pictures a second (was 15), so
  * the picture read for each tenth of a second of the video is at most 1/30 s old.

@@ -1392,6 +1392,38 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test('the list of songs to find has no start button of another song; a phone, which cannot share its screen, is told where to scan (D-184) [F-M12-74]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    await presetFakeYouTube(page, { defaultDuration: 60 });
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    await page.route('**/api/admin/dance/stuck', (route) => route.fulfill({ json: { songs: [{ songVideoId: 'stuckkarao1', title: 'So Bright', artist: 'Nova Seven', need: 'karaoke', apart: 0 }], looking: 0 } }));
+    try {
+      await admin.post('/dance/work', { text: 'No Such Singer - No Such Song' });
+      await openAdmin(page, adminSession);
+      await page.getByTestId('admin-nav-dance-videos').click();
+      const match = page.getByTestId('dance-match');
+      await expect(match.getByTestId('work-start')).toContainText('No Such Song');
+      await expect(match.getByTestId('match-no-scan')).toHaveCount(0);
+      await match.getByTestId('match-view-find').click();
+      await expect(match.getByTestId('stuck-song')).toBeVisible();
+      await expect(match.getByTestId('work-start')).toHaveCount(0);
+      await expect(match.getByTestId('match-message')).toHaveCount(0);
+      await lookAt(page, 'find-only');
+      // Chrome on Android has the call to share, and turns it down each time.
+      await page.addInitScript(() => Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36' }));
+      await page.reload();
+      await match.getByTestId('match-view-work').click();
+      await expect(match.getByTestId('match-no-scan')).toContainText('노트북이나 PC에서');
+      await expect(match.getByText('No Such Song').first()).toBeVisible();
+      for (const id of ['work-start', 'work-through', 'work-this']) await expect(match.getByTestId(id)).toHaveCount(0);
+      await lookAt(page, 'phone-work');
+      expect(pageErrors).toEqual([]);
+    } finally {
+      const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
+      for (const { id } of work.items) await admin.delete(`/dance/work/${id}`).catch(() => undefined);
+    }
+  });
+
   test('a dance whose start is only guessed is scanned without an O first; heard with its song at the end, one press confirms both (D-167) [F-M12-62]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
     test.setTimeout(240_000);
     void danceAdmin;
