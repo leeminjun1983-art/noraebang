@@ -17,4 +17,12 @@ describe('what a stuck song lacks', () => {
     expect(need([find({ look: 'not_solo' }), find({ group: true })])).toBe('solo');
     expect(need([find({ look: 'not_solo' }), find({ solo: true, look: 'not_solo' })])).toBeNull();
   });
+  it('[F-M12-76] only dances out of time or scanned too badly: another video is searched for, unless one is left to try (D-187)', () => {
+    expect(need([find({ solo: true, sound: 'none' }), find({ solo: true, sound: 'drift' })])).toBe('solo');
+    expect(need([find({ solo: true, sound: 'none' }), find()])).toBeNull();
+    expect(need([find({ solo: true, sound: 'drift', verdict: 'use' })])).toBeNull();
+    const scanned = { playable: true, finds: [find({ danceVideoId: 'bad', solo: true, verdict: 'use' })] };
+    expect(repairNeed(scanned, new Set(['bad']))).toBe('solo');
+    expect(repairNeed({ ...scanned, finds: [...scanned.finds, find({ danceVideoId: 'next', solo: true })] }, new Set(['bad']))).toBeNull();
+  });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ScanChecks } from './checks';
-import { badItems, findAdvice, findAgreement, oneDancer } from './finds';
+import { badItems, findAdvice, doubtfulLook, findAgreement, oneDancer, worthScan } from './finds';
 
 const good: ScanChecks = { pictures: 36, one: 1, many: 0, none: 0, body: 1, height: 0.6, light: 130, contrast: 60, front: 0.9, diagonal: 0.1, side: 0, covered: 0, sharp: 1000, pixelsW: 1280, pixelsH: 720, cutsPerMin: 0, seconds: 12 };
 
@@ -30,6 +30,16 @@ describe('D-138 what the look says of a dance video', () => {
     for (const look of ['not_solo', 'no_dancer', 'body_hidden', 'dancer_size', 'unread'] as const) expect(oneDancer(look, good)).toBe(false);
     expect(oneDancer('', null)).toBe(false);
     expect(oneDancer(null, null)).toBe(false);
+  });
+
+  it('[F-M12-76] a dance of one person whose feet were missed is scanned all the same: its scan tells; several people, nobody or nothing seen never (D-187)', () => {
+    const cover = { ...good, one: 0.83, many: 0.14 };
+    for (const look of ['', 'camera_cuts', 'body_hidden', 'dancer_size'] as const) expect(worthScan(look, cover)).toBe(true);
+    for (const look of ['not_solo', 'no_dancer', 'unread', null] as const) expect(worthScan(look, cover)).toBe(false);
+    expect(worthScan('body_hidden', { ...good, one: 0.7, many: 0.3 })).toBe(false);
+    expect(worthScan('body_hidden', { ...good, one: 0.6, many: 0 })).toBe(false);
+    expect(worthScan('body_hidden', null)).toBe(false);
+    expect([doubtfulLook('body_hidden'), doubtfulLook('dancer_size'), doubtfulLook(''), doubtfulLook('not_solo')]).toEqual([true, true, false, false]);
   });
 
   it('counts agreement only where the look was sure and the operator decided', () => {

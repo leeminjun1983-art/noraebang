@@ -24,7 +24,7 @@ type Text = [string, string];
 const NEEDS: Record<StuckSong['need'], { badge: Text; words: string; why: Text }> = {
   karaoke: { badge: ['노래방 영상 필요', 'Karaoke video needed'], words: '노래방 MR', why: ['지금 영상은 우리 사이트에서 재생되지 않습니다. TJ 말고 다른 채널의 노래방 영상이 필요합니다.', 'Its video does not play in this site. One from another channel than TJ is needed.'] },
   dance: { badge: ['안무 영상 필요', 'Dance video needed'], words: '안무 커버 1인', why: ['처음부터 끝까지 추는 안무 영상을 못 찾았습니다. 쇼츠나 1절만 있는 영상은 쓸 수 없습니다.', 'No dance video of the whole song was found. Shorts and first verses do not do.'] },
-  solo: { badge: ['1인 안무 필요', 'Solo dance needed'], words: '안무 커버 1인', why: ['여러 명이 추는 영상만 있습니다. 한 사람이 추는 영상이 필요합니다.', 'Only videos of several dancers were found. One of a single dancer is needed.'] },
+  solo: { badge: ['1인 안무 필요', 'Solo dance needed'], words: '안무 커버 1인', why: ['찾은 영상은 여러 명이 추거나, 노래와 맞지 않거나, 스캔이 잘 안 됐습니다. 한 사람이 처음부터 끝까지 추는 영상이 필요합니다.', 'The videos found show several dancers, do not fit the song or could not be read well. One of a single dancer, from start to end, is needed.'] },
 };
 const REFUSED: Record<Exclude<Given, 'taken'>, Text> = {
   unplayable: ['이 영상은 우리 사이트에서 재생되지 않습니다. 다른 영상을 넣어 주세요.', 'This video does not play in this site. Try another one.'],

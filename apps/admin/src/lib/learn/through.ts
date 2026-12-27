@@ -1,5 +1,5 @@
 import { learnedOutdated } from '@gk/dance-coach';
-import { guessToScan, nextForOne, type FindSong } from './finds';
+import { guessToScan, isUnsent, nextForOne, type FindSong } from './finds';
 import { motionDone, motionItems, motionNext, type MotionItem } from './motion';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from './types';
 import type { WorkBoard } from './work';
@@ -23,7 +23,7 @@ export function leftToDo(songs: readonly FindSong[], read: { learned: readonly L
     const scan = own.filter((item) => ['scan', 'rescan'].includes(motionNext(item)));
     const poor = scan.filter((item) => poorScan(item));
     const skip = new Set(poor.map((item) => item.find.danceVideoId));
-    return scan.some((item) => !poor.includes(item) && item.sent && item.find.verdict === 'use') || guessToScan(song, skip) !== null || nextForOne(song, skip)?.find.kind === 'dance';
+    return scan.some((item) => !poor.includes(item) && item.sent && item.find.verdict === 'use') || song.finds.some((find) => isUnsent(find) && !skip.has(find.danceVideoId)) || guessToScan(song, skip) !== null || nextForOne(song, skip)?.find.kind === 'dance';
   });
   return open.sort((a, b) => place(a) - place(b)).map((song) => song.songVideoId);
 }

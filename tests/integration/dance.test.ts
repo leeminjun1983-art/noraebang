@@ -629,6 +629,43 @@ describe('M12 learned links outlive the search results; unlinking; the start of 
     ]);
   });
 
+  it('[F-M12-76] D-187: looks that ended early and starts by chance are made again, held songs wait for their turn; what a person said or visitors have stays', async () => {
+    const s = await start();
+    const add = (id: string, look: string | null, pictures: number, sound: string, more: { solo?: boolean; verdict?: string } = {}) =>
+      s.db.query("INSERT INTO dance_finds (song_video_id, dance_video_id, source, kind, look, checks, looked_at, sound, solo, verdict) VALUES ('fxdancekar1', $1, 'search', 'dance', $2, $3::jsonb, now(), $4, $5, $6)", [id, look, JSON.stringify({ pictures }), sound, more.solo ?? null, more.verdict ?? '']);
+    await add('again000001', 'not_solo', 30, '');
+    await add('again000002', 'camera_cuts', 2, '');
+    await add('again000003', '', 36, 'guess');
+    await add('stays000001', '', 36, 'sure', { verdict: 'use' });
+    await add('stays000002', 'not_solo', 4, 'guess', { solo: true });
+    await add('stays000003', 'not_solo', 4, '', { verdict: 'drop' });
+    const held = (id: string, reason: string) => s.db.query("INSERT INTO song_work (song_video_id, status, reason, added_at, updated_at) VALUES ($1, 'held', $2, now(), now())", [id, reason]);
+    await held('heldcheck01', 'check');
+    await held('heldtiming1', 'timing');
+    await held('heldputoff1', 'operator');
+    const { MIGRATIONS } = await import('../../apps/server/src/db/migrations');
+    await s.db.exec(MIGRATIONS.find((migration) => migration.id === '047_no_waiting_for_a_press')!.sql);
+    const rows = await s.db.query<{ id: string; look: string | null; sound: string }>("SELECT dance_video_id AS id, look, sound FROM dance_finds WHERE dance_video_id ~ '^(again|stays)' ORDER BY 1");
+    expect(rows.map((row) => [row.id, row.look, row.sound])).toEqual([
+      ['again000001', null, ''],
+      ['again000002', null, ''],
+      ['again000003', '', ''],
+      ['stays000001', '', 'sure'],
+      ['stays000002', 'not_solo', 'guess'],
+      ['stays000003', 'not_solo', ''],
+    ]);
+    expect((await s.db.query<{ id: string; status: string }>('SELECT song_video_id AS id, status FROM song_work ORDER BY 1')).map((row) => [row.id, row.status])).toEqual([['heldcheck01', 'waiting'], ['heldputoff1', 'held'], ['heldtiming1', 'waiting']]);
+  });
+
+  it('[F-M12-76] D-187: a dance that was scanned in vain, or turned down again after another scan, is one another video is needed for', async () => {
+    const s = await start();
+    const quality = (frames: number) => JSON.stringify({ quality: null, frames });
+    await s.db.query("INSERT INTO learn_attempts (dance_video_id, song_video_id, title, status, reason, coverage, tried_at) VALUES ('invain00001', 'fxdancekar1', '', 'review', 'low_score', 0, now()), ('leftout0001', 'fxdancekar1', '', 'skipped', 'operator', 0, now())");
+    for (const id of ['poordance01', 'usedance001']) await s.db.query("INSERT INTO learned_choreography (dance_video_id, title, data, frames, coverage) VALUES ($1, '', $2, 0, 0)", [id, quality(0)]);
+    await s.db.query("INSERT INTO learned_song_links (dance_video_id, song_video_id, auto, offset_sec, timing_confirmed, review, review_at) VALUES ('poordance01', 'fxdancekar1', true, 0, false, 'poor', now()), ('usedance001', 'fxdancekar1', true, 0, true, '', NULL)");
+    expect([...(await s.ctx.learned.poorScans())].sort()).toEqual(['invain00001', 'poordance01']);
+  });
+
   it('[F-M12-42] D-130: a song the reviewed lists do not hold yet is found with the song search', async () => {
     const s = await start();
     const admin = await s.admin();
@@ -2112,13 +2149,13 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       // The same song again is the same row.
       expect((await call('POST', '', { text: 'https://youtu.be/fxdancekar1' })).work.items).toHaveLength(3);
 
-      expect((await call('POST', `/${id}/finish`)).item).toMatchObject({ status: 'held', reason: 'timing' });
+      expect((await call('POST', `/${id}/finish`)).item).toMatchObject({ status: 'held', reason: 'no_solo' });
       const put = async (payload: object) => expect((await admin({ method: 'PUT', url: pair('fxdancecov1'), payload })).statusCode).toBe(200);
       await put({ solo: true });
-      expect((await call('POST', `/${id}/finish`)).item).toMatchObject({ status: 'held', reason: 'check' });
+      expect((await call('POST', `/${id}/finish`)).item).toMatchObject({ status: 'held', reason: 'no_solo' });
       // D-167: scanned with a start the sound guessed: heard at the end, not on hold.
       await put({ sound: 'guess', offsetSec: -0.6 });
-      expect((await call('POST', `/${id}/finish`)).item).toMatchObject({ status: 'held', reason: 'check' });
+      expect((await call('POST', `/${id}/finish`)).item).toMatchObject({ status: 'held', reason: 'no_solo' });
       await s.db.query("INSERT INTO learned_choreography (dance_video_id, title, data, frames, coverage) VALUES ('fxdancecov1', '', '{}', 0, 0)");
       await s.db.query("INSERT INTO learned_song_links (dance_video_id, song_video_id, auto, offset_sec, timing_confirmed) VALUES ('fxdancecov1', 'fxdancekar1', false, 0, false)");
       expect((await call('POST', `/${id}/finish`)).item).toMatchObject({ status: 'motion', scanned: true, done: false });

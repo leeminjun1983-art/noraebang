@@ -40,6 +40,24 @@ export function oneDancer(look: FindLook | null, checks: ScanChecks | null): boo
   return checks !== null && checks.pictures > 0 && checkLevels(checks).people === 'ok';
 }
 
+/** D-187: the look saw one person, only cut off at the feet, or small or large in the picture. */
+export const doubtfulLook = (look: FindLook | null): boolean => look === 'body_hidden' || look === 'dancer_size';
+/** Several people in at most this share of the pictures of the look (a doubled picture, a mirror for a moment) ... */
+const SEVERAL_AT_MOST = 0.17;
+/** ... and one person in at least this share. */
+const ONE_AT_LEAST = 0.75;
+
+/**
+ * D-187 — one person dances, as far as twelve seconds tell. The look puts the videos in order; it is
+ * the scan of the whole video that tells whether the moves can be read, by its score. Solo covers
+ * that scan at 90 and more were kept back for good by a look that missed a foot in some pictures.
+ */
+export function worthScan(look: FindLook | null, checks: ScanChecks | null): boolean {
+  if (oneDancer(look, checks)) return true;
+  if (look !== '' && look !== 'camera_cuts' && !doubtfulLook(look)) return false;
+  return checks !== null && checks.pictures > 0 && checks.one >= ONE_AT_LEAST && checks.many <= SEVERAL_AT_MOST;
+}
+
 /** The items of the sheet that are bad, in its order. */
 export function badItems(checks: ScanChecks): CheckKey[] {
   const levels = checkLevels(checks);

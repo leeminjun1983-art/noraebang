@@ -48,6 +48,8 @@ export interface ProbeSample {
   bars?: Bars | undefined;
   /** The camera cut to another shot at this picture. */
   cut: boolean;
+  /** Which of the stretches it is from (D-187; absent: not told apart). */
+  stretch?: number | undefined;
 }
 
 export type ProbeReason = 'no_dancer' | 'not_solo' | 'body_hidden' | 'dancer_size' | 'camera_cuts';
@@ -79,6 +81,16 @@ export function dancerHeight(points: readonly Landmark[]): number | null {
   return (foot - nose.y) * 1.1;
 }
 
+/**
+ * D-187: several people are seen, and not in one stretch only while another shows one: a doubled
+ * picture or a scene before the dance kept solo covers back after four pictures.
+ */
+export function severalSeen(samples: readonly ProbeSample[], pictures = samples.length): boolean {
+  const several = samples.filter((s) => s.people > 1);
+  if (pictures === 0 || several.length <= pictures * (1 - PROBE_LIMITS.solo)) return false;
+  return new Set(samples.map((s) => s.stretch)).size < 2 || new Set(several.map((s) => s.stretch)).size >= 2;
+}
+
 export function probeVerdict(samples: readonly ProbeSample[]): ProbeResult {
   const n = samples.length;
   const share = (count: number) => (n ? count / n : 0);
@@ -100,7 +112,7 @@ export function probeVerdict(samples: readonly ProbeSample[]): ProbeResult {
   const round = (value: number) => Math.round(value * 1000) / 1000;
   let reason: ProbeReason | null = null;
   if (n === 0 || samples.every((s) => s.people === 0)) reason = 'no_dancer';
-  else if (solo < PROBE_LIMITS.solo) reason = 'not_solo';
+  else if (severalSeen(samples)) reason = 'not_solo';
   else if (body < PROBE_LIMITS.body || wrists < PROBE_LIMITS.wrists) reason = 'body_hidden';
   else if (sized < PROBE_LIMITS.sized) reason = 'dancer_size';
   else if (cuts > PROBE_LIMITS.cuts) reason = 'camera_cuts';

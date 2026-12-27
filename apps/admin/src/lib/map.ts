@@ -1,9 +1,9 @@
 import { SKINS } from '@gk/themes';
-import { guessToScan, isUnfit, nextToLook, nextToTime, type DanceFind, type FindSong } from './learn/finds';
+import { nextToLook, nextToTime, type FindSong } from './learn/finds';
 import { motionItems, type MotionItem } from './learn/motion';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from './learn/types';
 import type { Running } from './running';
-import { needsPress, workLists, type WorkBoard } from './learn/work';
+import { workLists, type WorkBoard, type WorkItem } from './learn/work';
 
 /**
  * D-148 — the whole site on one map: every step with its state, what is wrong and what waits for
@@ -69,8 +69,6 @@ const HELD: Record<string, Text> = {
   no_karaoke: ['노래방 영상을 못 찾음', 'no karaoke video found'],
   no_dance: ['안무 영상을 못 찾음', 'no dance video found'],
   no_solo: ['1인 안무 영상을 못 찾음', 'no dance of one person found'],
-  check: ['시간을 확인해 주세요', 'check its timing'],
-  timing: ['시간을 확인해 주세요', 'check its timing'],
   no_moves: ['모션 스캔 품질이 부족함', 'its scans were not good enough'],
   operator: ['직접 미뤄 둠', 'put off by you'],
 };
@@ -82,9 +80,6 @@ function node(id: string, title: Text, href: string, value: Text, issues: MapIss
 }
 const unread = (id: string, title: Text, href: string): MapNode => ({ id, title, href, value: ['불러오지 못함', 'Not read'], tone: 'neutral', issues: [] });
 
-/** Heard by the program, but only a person can say whether it fits. */
-export const unsure = (find: DanceFind) => find.verdict === '' && !isUnfit(find) && find.sound !== '' && find.sound !== 'sure';
-
 function danceNodes({ work, finds, learned, links, attempts, repairs }: MapSources): MapNode[] {
   const nodes: MapNode[] = [];
   const page = 'dance-videos';
@@ -92,14 +87,15 @@ function danceNodes({ work, finds, learned, links, attempts, repairs }: MapSourc
   if (work) {
     const lists = workLists(work);
     const left = lists.waiting.length + (lists.now ? 1 : 0);
-    const held = [...lists.press, ...lists.held].map((item): MapIssue => ({ tone: 'warning', name: item.name || item.sourceVideoId || item.songVideoId, text: HELD[item.reason] ?? ['확인해 주세요', 'needs a look'], href: needsPress(item) && item.songVideoId ? link(page, 'check', item.songVideoId, 'dance') : link(page, 'held') }));
+    // D-187: one the server still looks for is nobody's work yet.
+    const sought = (item: WorkItem) => item.reason !== 'operator' && ['queued', 'no_searches'].includes(repairs?.[item.songVideoId] ?? '');
+    const held = lists.held.filter((item) => !sought(item)).map((item): MapIssue => ({ tone: 'warning', name: item.name || item.sourceVideoId || item.songVideoId, text: HELD[item.reason] ?? ['확인해 주세요', 'needs a look'], href: ['no_dance', 'no_solo', 'no_moves', 'no_karaoke'].includes(item.reason) && item.songVideoId ? link(page, 'find') : link(page, 'held') }));
     nodes.push(node('work', ['작업할 노래', 'Songs to work on'], link(page), left > 0 ? [`${left}곡 남음`, `${left} left`] : ['남은 곡 없음', 'None left'], held, left > 0 ? 'primary' : 'neutral'));
   } else nodes.push(unread('work', ['작업할 노래', 'Songs to work on'], link(page)));
 
   if (finds) {
     const at = (song: FindSong, kind: 'dance' | 'mv') => link(page, 'check', song.songVideoId, kind);
     const playable = finds.filter((song) => song.playable);
-    const usable = (song: FindSong, kind: 'dance' | 'mv') => song.finds.filter((find) => find.kind === kind && !isUnfit(find));
     const shown = (song: FindSong, kind: 'dance' | 'mv') => song.finds.some((find) => find.kind === kind && find.verdict === 'use');
 
     // D-168: one the server is going to change needs nobody.
@@ -114,12 +110,10 @@ function danceNodes({ work, finds, learned, links, attempts, repairs }: MapSourc
       );
     nodes.push(node('karaoke', ['노래방 영상', 'Karaoke videos'], link(page, 'check'), count(playable.length), silent, changing ? 'primary' : playable.length > 0 ? 'success' : 'neutral'));
 
-    // One line for each song and kind: nothing of it is shown yet and the program could not tell.
-    const doubt = (kind: 'dance' | 'mv') => playable.filter((song) => !shown(song, kind) && usable(song, kind).some(unsure) && (kind === 'mv' || !guessToScan(song))).map((song): MapIssue => ({ tone: 'warning', name: nameOf(song), text: ['시간이 맞는지 들어 보고 O·X', 'hear whether it fits, then O or X'], href: at(song, kind) }));
     const waits = (kind: 'dance' | 'mv') => playable.some((song) => nextToTime({ ...song, finds: song.finds.filter((find) => find.kind === kind) }) !== null);
     const timed = (kind: 'dance' | 'mv') => playable.filter((song) => shown(song, kind)).length;
     for (const [id, kind, title] of [['timing', 'dance', ['안무 시간 맞추기', 'Dance timing']], ['mv', 'mv', ['뮤직비디오', 'Music videos']]] as const) {
-      nodes.push(node(id, [...title], link(page, 'check', '', kind), [`${timed(kind)}곡 맞춤`, `${timed(kind)} timed`], doubt(kind), waits(kind) ? 'primary' : timed(kind) > 0 ? 'success' : 'neutral'));
+      nodes.push(node(id, [...title], link(page, 'check', '', kind), [`${timed(kind)}곡 맞춤`, `${timed(kind)} timed`], [], waits(kind) ? 'primary' : timed(kind) > 0 ? 'success' : 'neutral'));
     }
     const solo = playable.filter((song) => song.finds.some((find) => find.kind === 'dance' && find.verdict !== 'drop' && find.solo === true)).length;
     nodes.push(node('solo', ['1인 안무 찾기', 'One dancer'], link(page, 'check'), count(solo), [], playable.some((song) => nextToLook(song) !== null) ? 'primary' : solo > 0 ? 'success' : 'neutral'));

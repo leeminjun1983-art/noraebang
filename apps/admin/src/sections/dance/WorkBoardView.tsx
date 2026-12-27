@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { Badge, Button, cn } from '@gk/ui';
 import { ConfirmButton } from '@/components/fields';
 import { LIST_BOX } from '@/components/Board';
-import { guessToScan, type FindSong } from '@/lib/learn/finds';
-import { needsPress, workLists, workSteps, type StepId, type WorkBoard, type WorkItem } from '@/lib/learn/work';
+import { type FindSong } from '@/lib/learn/finds';
+import { workLists, workSteps, type StepId, type WorkBoard, type WorkItem } from '@/lib/learn/work';
 import { useTx } from '@/lib/tx';
 
 const STEPS: Record<StepId, [string, string]> = {
@@ -19,21 +19,20 @@ export const HELD: Record<WorkItem['reason'], [string, string]> = {
   '': ['', ''],
   pick_song: ['어떤 노래인지 모릅니다. 아래에 "가수 - 곡명"을 써 주세요.', 'Its song is not known: write "singer - song" below.'],
   no_karaoke: ['우리 앱에서 재생되는 노래방 영상을 찾지 못했습니다.', 'No karaoke video that plays in our app was found.'],
-  no_dance: ['맞는 안무 영상을 찾지 못했습니다. 링크를 넣으면 다시 시작합니다.', 'No fitting dance video was found. Paste a link to start again.'],
-  no_solo: ['1인 안무 영상을 찾지 못했습니다. 링크를 넣으면 다시 시작합니다.', 'No dance of one person was found. Paste a link to start again.'],
-  check: ['1인 안무를 찾았지만 노래와 소리가 맞지 않게 들립니다. 들어 보고 박자가 맞으면 O, 안 맞으면 X를 눌러 주세요.', 'A solo dance was found, but it does not sound like the song. Hear it: O if it is in time, X if not.'],
-  timing: ['안무 영상을 찾았지만 노래와 박자가 맞는지 모르겠습니다. "둘 다 소리 듣기"로 들어 보고 박자가 맞으면 O, 안 맞으면 X를 눌러 주세요.', 'Dances were found, but not whether they are in time. Press "Hear both": O if in time, X if not.'],
-  no_moves: ['안무 영상을 스캔했지만 품질이 부족합니다. 다른 1인 안무 링크를 넣으면 다시 시작합니다.', 'Its dances were scanned, but not well enough. Paste another solo dance to start again.'],
+  no_dance: ['맞는 안무 영상을 찾지 못했습니다. 서버가 더 찾아보고, 그래도 없으면 "찾아 줄 곡"에 올립니다.', 'No fitting dance video was found. The server looks further; what it cannot find is under "To find".'],
+  no_solo: ['쓸 수 있는 1인 안무 영상을 찾지 못했습니다. 서버가 더 찾아보고, 그래도 없으면 "찾아 줄 곡"에 올립니다.', 'No solo dance that does was found. The server looks further; what it cannot find is under "To find".'],
+  no_moves: ['스캔했지만 품질이 부족합니다. 서버가 다른 1인 안무를 찾아보고, 그래도 없으면 "찾아 줄 곡"에 올립니다.', 'Its dances were scanned, but not well enough. The server looks for another; what it cannot find is under "To find".'],
   operator: ['직접 미뤄 둔 곡입니다.', 'Put off by you.'],
 };
-const GOES_ON: [string, string] = ['O·X는 누르지 않아도 됩니다. 먼저 스캔하고, 박자는 마지막에 한 번만 확인합니다.', 'No O or X needed: it is scanned first, and you check the timing once at the end.'];
 const PRIORITY: Record<1 | 2 | 3, [string, string]> = { 1: ['1순위 링크', 'First: link'], 2: ['곡 목록', 'Song list'], 3: ['후순위', 'Last'] };
 
-type ListId = 'press' | 'waiting' | 'held' | 'motion' | 'done';
+type ListId = 'waiting' | 'held' | 'motion' | 'done';
 interface Props {
   work: WorkBoard;
   songs: readonly FindSong[];
   locked: boolean;
+  /** D-187: the running work has nothing to do until the server has found a video. */
+  waits: boolean;
   /** The list open at first. */
   initial?: ListId | null;
   /** Null where nothing can be scanned (a phone, D-184). */
@@ -57,21 +56,18 @@ export function SongSteps({ item, song, now = null, tight = false }: { item: Wor
 }
 
 /** D-144 — the one song being worked on, large, and the others as four cards that open to a list. */
-export function WorkBoardView({ work, songs, locked, initial = null, onWork, onOpen, onChange }: Props) {
+export function WorkBoardView({ work, songs, locked, waits, initial = null, onWork, onOpen, onChange }: Props) {
   const tx = useTx();
   const [list, setList] = useState<ListId | null>(initial);
   const [names, setNames] = useState<Record<number, string>>({});
   const lists = workLists(work);
   const { now } = lists;
   const songOf = (item: WorkItem) => songs.find((song) => song.songVideoId === item.songVideoId) ?? null;
-  /** D-167: put on hold for its timing before; now it can be scanned first and heard at the end. */
-  const goesOn = (item: WorkItem) => needsPress(item) && guessToScan(songOf(item)) !== null;
   const label = (item: WorkItem) => item.name || item.sourceVideoId || item.songVideoId;
   const cards: Array<{ id: ListId; title: [string, string]; count: number; hint: [string, string]; tone: string }> = [
-    { id: 'press', title: ['시간 확인', 'Timing'], count: lists.press.length, hint: ['여기서 멈춘 곡', 'Stopped here'], tone: lists.press.length > 0 ? 'text-primary' : '' },
     { id: 'waiting', title: ['대기', 'Waiting'], count: lists.waiting.length, hint: [`후순위 채널 곡 ${work.later.length}`, `${work.later.length} more from channels`], tone: '' },
     { id: 'held', title: ['보류', 'On hold'], count: lists.held.length, hint: ['막힌 이유 보기', 'See why'], tone: lists.held.length > 0 ? 'text-warning' : '' },
-    { id: 'motion', title: ['댄스모션검수', 'Motion review'], count: lists.motion.length, hint: ['동작 읽고 O 누르기', 'Read the moves, press O'], tone: '' },
+    { id: 'motion', title: ['스캔·완료 처리', 'Scan and finish'], count: lists.motion.length, hint: ['저절로 완료로 넘어감', 'Finished by itself'], tone: '' },
     { id: 'done', title: ['완료', 'Done'], count: lists.done.length, hint: [`전체 ${work.items.length}곡 중`, `of ${work.items.length}`], tone: 'text-success' },
   ];
   const row = (item: WorkItem) => (
@@ -82,11 +78,11 @@ export function WorkBoardView({ work, songs, locked, initial = null, onWork, onO
         </span>
         <Badge tone={item.priority === 1 ? 'primary' : 'neutral'}>{tx(...PRIORITY[item.priority])}</Badge>
         {item.songVideoId && songOf(item) ? (
-          <Button size="sm" variant={needsPress(item) && !goesOn(item) ? 'primary' : 'ghost'} onClick={() => onOpen(item.songVideoId)} data-testid="work-open">
-            {needsPress(item) && !goesOn(item) ? tx('듣고 O 누르기', 'Hear it, press O') : tx('영상 확인', 'Videos')}
+          <Button size="sm" variant="ghost" onClick={() => onOpen(item.songVideoId)} data-testid="work-open">
+            {tx('영상 확인', 'Videos')}
           </Button>
         ) : null}
-        {onWork && ((item.status === 'motion' && !item.scanned) || goesOn(item)) ? (
+        {onWork && item.status === 'motion' && !item.scanned ? (
           <Button size="sm" variant="secondary" disabled={locked} onClick={() => onWork(item.id)} data-testid="work-scan">
             {tx('이 곡 스캔까지 하기', 'Go on to its scan')}
           </Button>
@@ -104,7 +100,7 @@ export function WorkBoardView({ work, songs, locked, initial = null, onWork, onO
         )}
         <ConfirmButton label={tx('빼기', 'Remove')} confirmLabel={tx('정말 빼기', 'Really')} onConfirm={() => onChange(item.id, null)} disabled={locked} testId="work-remove" />
       </div>
-      {item.status === 'held' ? <p className="text-sm text-warning">{tx(...(goesOn(item) ? GOES_ON : HELD[item.reason]))}</p> : null}
+      {item.status === 'held' ? <p className="text-sm text-warning">{tx(...HELD[item.reason])}</p> : null}
       {item.reason === 'pick_song' || item.reason === 'no_karaoke' ? (
         <form
           className="flex flex-wrap gap-2"
@@ -147,34 +143,15 @@ export function WorkBoardView({ work, songs, locked, initial = null, onWork, onO
               <SongSteps item={now} song={songOf(now)} />
             </div>
           </>
-        ) : lists.press[0] && songOf(lists.press[0]) ? (
-          <div className="flex flex-wrap items-center gap-3" data-testid="work-press" data-song={lists.press[0].songVideoId}>
-            <div className="min-w-60 flex-1">
-              <p className="text-sm font-semibold text-muted">{tx(`시간 확인으로 멈춘 곡 ${lists.press.length}곡`, `${lists.press.length} stopped for their timing`)}</p>
-              <p className="break-words font-display text-2xl font-bold" translate="no">
-                {label(lists.press[0])}
-              </p>
-              <p className="text-sm text-muted">{tx(...(goesOn(lists.press[0]) ? GOES_ON : HELD[lists.press[0].reason]))}</p>
-            </div>
-            {goesOn(lists.press[0]) ? (
-              onWork && (
-                <Button variant="primary" disabled={locked} onClick={() => onWork(lists.press[0]!.id)} data-testid="work-press-go">
-                  {tx('이 곡 스캔까지 하기', 'Go on to its scan')}
-                </Button>
-              )
-            ) : (
-              <Button variant="primary" onClick={() => onOpen(lists.press[0]!.songVideoId)} data-testid="work-press-open">
-                {tx('듣고 O 누르기', 'Hear it, press O')}
-              </Button>
-            )}
-          </div>
+        ) : waits ? (
+          <p data-testid="work-waits">{tx('서버가 영상을 찾고 있습니다. 이 화면과 화면 공유를 켜 두면, 찾는 대로 저절로 이어서 스캔합니다.', 'The server is looking for videos. Leave this screen and its sharing on: the scans go on by themselves once there are some.')}</p>
         ) : work.later.length > 0 ? (
           <p data-testid="work-later-next">{tx(`넣은 곡을 모두 마쳤습니다. 위 버튼을 누르면 채널에서 모은 곡 ${work.later.length}곡 가운데 첫 곡을 작업합니다.`, `All songs put in are done. The button above takes up the first of the ${work.later.length} songs from channels.`)}</p>
         ) : (
           <p className="text-muted" data-testid="work-none">{tx('작업할 곡이 없습니다. 위 칸에 1인 안무 영상 링크나 "가수 - 곡명"을 넣어 주세요.', 'No song to work on. Put in a link of a solo dance or "singer - song" above.')}</p>
         )}
       </section>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {cards.map((card) => (
           <button key={card.id} type="button" aria-expanded={list === card.id} onClick={() => setList(list === card.id ? null : card.id)} className={cn('gk-focusable flex flex-col rounded-skin-md border bg-surface p-3 text-start hover:bg-surface-alt', list === card.id ? 'border-primary' : 'border-line')} data-testid={`work-card-${card.id}`} data-count={card.count}>
             <span className="text-sm font-semibold text-muted">{tx(...card.title)}</span>

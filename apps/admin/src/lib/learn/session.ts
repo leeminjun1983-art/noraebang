@@ -1,6 +1,6 @@
 'use client';
 
-import { BoxWatch, CameraTilt, ChecksCollector, clearPerson, CutDetector, DanceRecorder, PersonFollower, mirrorLearned, LEARNED_FPS, nearestDancer, refineWithSecond, secondBox, faceBox, faceShapeOf, handBox, handShapeOf, LEARNED_LIMITS, PROBE_FPS, PROBE_LIMITS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, type AskReason, type AudioSample, type FeetSeen, type FollowAnswer, type FollowTrack, type Landmark, type Pose, type ProbeResult, type ProbeSample, type ScanChecks } from '@gk/dance-coach';
+import { BoxWatch, CameraTilt, ChecksCollector, clearPerson, CutDetector, DanceRecorder, PersonFollower, mirrorLearned, LEARNED_FPS, nearestDancer, refineWithSecond, secondBox, faceBox, faceShapeOf, handBox, handShapeOf, LEARNED_LIMITS, PROBE_FPS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, severalSeen, type AskReason, type AudioSample, type FeetSeen, type FollowAnswer, type FollowTrack, type Landmark, type Pose, type ProbeResult, type ProbeSample, type ScanChecks } from '@gk/dance-coach';
 import { createPlayerController, type PlayerController } from '@gk/youtube-player';
 import { FACE_CROP_PX, HAND_CROP_PX, copyBox, cropTo, loadDetailEngine, loadMultiPoseEngine, shareThisTab, type DetailEngine, type MultiPoseEngine } from '../learn-capture';
 import { AudioFeatureReader, videoClock, type AudioReading } from './audio-features';
@@ -564,17 +564,9 @@ export class LearnSession {
       let windowFrom = 0;
       let lastTime = -1;
       const total = PROBE_WINDOWS.length * PROBE_WINDOW_SEC * PROBE_FPS;
-      // Pictures allowed to break a rule before the video cannot pass any more.
-      const allowed = (limit: number) => Math.floor(total * (1 - limit));
-      const hopeless = () => {
-        const bad = (test: (sample: ProbeSample) => boolean) => samples.filter(test).length;
-        return (
-          // D-135: only what cannot change later ends the look early (a cut, several people in
-          // too many pictures); a body hidden in the first stretches (a title card, an intro) may
-          // still be seen in the rest, so all six are looked at.
-          bad((sample) => sample.people > 1) > allowed(PROBE_LIMITS.solo)
-        );
-      };
+      // D-135: only what cannot change later ends the look early: several people in too many pictures.
+      // D-187: seen in two stretches at least; and a cut ends it no more, as a scan can follow cuts.
+      const hopeless = () => window > 0 && severalSeen(samples, total);
       // D-135: the check sheet of what the look saw.
       const sheet = new ChecksCollector();
       this.lastChecks = null;
@@ -669,7 +661,6 @@ export class LearnSession {
         if (small && cuts.feed(small, time) && last && seenFrom < cuts.lastCutSec) {
           last.cut = true;
           sheet.time(time, true);
-          end(probeVerdict(samples));
           return;
         }
         // A little under a third of a second: so three a second are read.
@@ -684,7 +675,7 @@ export class LearnSession {
           return !best || height > best.height ? { points, height } : best;
         }, null);
         const picture = pictureOf(read.crop);
-        samples.push({ people: clear.length, landmarks: largest?.points ?? null, bars: picture?.bars, cut: false });
+        samples.push({ people: clear.length, landmarks: largest?.points ?? null, bars: picture?.bars, cut: false, stretch: window });
         sheet.time(time, false);
         sheet.add({ people: clear.length, dancer: largest?.points ?? null, aspect: read.crop.width / read.crop.height, picture, pixelsW: read.crop.width, pixelsH: read.crop.height });
         if (hopeless()) end(probeVerdict(samples));

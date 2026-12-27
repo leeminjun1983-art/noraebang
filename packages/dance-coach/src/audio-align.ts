@@ -201,6 +201,13 @@ export const ALIGN_PARTS = 3;
 export const ALIGN_LIMITS = Object.freeze({ minMatch: 0.35, minMargin: 0.06, minOnsets: 0.2, partTolerance: 0.3 });
 
 /**
+ * D-187 — an answer that is not sure, but no chance either: parts of the stretch say the same, or it
+ * clearly beats every other start. Two different songs give some best start too: that is no guess.
+ */
+export const credibleStart = (result: AlignResult): boolean =>
+  result.sure || result.agreeing >= ALIGN_PARTS - 1 || (result.match >= ALIGN_LIMITS.minMatch && result.margin >= ALIGN_LIMITS.minMargin);
+
+/**
  * The offset of `dance` against `karaoke` (dance time = karaoke time + offset), searched within
  * `range` (seconds, default ±ALIGN_RANGE_SEC). Null when the tracks are too short or overlap too little.
  */

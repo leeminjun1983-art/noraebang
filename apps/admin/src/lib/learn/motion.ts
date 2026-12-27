@@ -1,6 +1,6 @@
 import { PUBLISH_SCORE, learnedOutdated, scoreOf } from '@gk/dance-coach';
 import { mirroredTitle } from '@gk/search';
-import type { DanceFind, FindSong } from './finds';
+import { isUnfit, type DanceFind, type FindSong } from './finds';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from './types';
 
 /**
@@ -105,6 +105,8 @@ export function motionNext(item: MotionItem): MotionNext {
     // D-181: turned down by the operator: the same scan is not used again.
     if (turnedDown(item)) return 'rescan';
     const block = motionBlock(item);
+    // D-187: one verse or a short that the automatic scan read: spare, nobody has to time it.
+    if (block === 'timing' && item.find.solo !== true && isUnfit(item.find)) return 'none';
     return block === 'score' ? 'rescan' : (block ?? 'finish');
   }
   return item.state === 'shown' && learnedOutdated(item.learned?.quality) ? 'renew' : 'none';
