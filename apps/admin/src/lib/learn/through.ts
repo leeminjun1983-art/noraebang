@@ -1,5 +1,5 @@
 import { learnedOutdated } from '@gk/dance-coach';
-import { guessToScan, guessedVideo, isUnsent, nextForOne, nextVideo, type FindSong } from './finds';
+import { canGoOn, guessToScan, guessedVideo, isUnsent, nextForOne, nextVideo, type FindSong } from './finds';
 import { motionDone, motionItems, motionNext, type MotionItem } from './motion';
 import { stoppedAt } from './resume';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from './types';
@@ -25,7 +25,7 @@ export function leftToDo(songs: readonly FindSong[], read: Read): string[] {
   const order = new Map(read.work.items.map((item, index) => [item.songVideoId, item.reason === 'operator' ? -1 : index]));
   const place = (song: FindSong) => order.get(song.songVideoId) ?? Number.MAX_SAFE_INTEGER;
   const open = songs.filter((song) => {
-    if (!song.playable || place(song) < 0) return false;
+    if (!canGoOn(song) || place(song) < 0) return false;
     const own = items.filter((item) => item.song.songVideoId === song.songVideoId);
     if (own.some((item) => motionDone(item) || motionNext(item) === 'finish')) return false;
     const scan = own.filter((item) => ['scan', 'rescan'].includes(motionNext(item)));

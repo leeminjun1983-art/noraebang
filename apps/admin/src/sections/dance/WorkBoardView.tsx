@@ -18,7 +18,7 @@ const STEPS: Record<StepId, [string, string]> = {
 export const HELD: Record<WorkItem['reason'], [string, string]> = {
   '': ['', ''],
   pick_song: ['어떤 노래인지 모릅니다. 아래에 "가수 - 곡명"을 써 주세요.', 'Its song is not known: write "singer - song" below.'],
-  no_karaoke: ['우리 앱에서 재생되는 노래방 영상을 찾지 못했습니다.', 'No karaoke video that plays in our app was found.'],
+  no_karaoke: ['우리 앱에서 재생되는 일반 반주를 찾지 못했습니다.', 'No ordinary backing track that plays in our app was found.'],
   no_dance: ['맞는 안무 영상을 찾지 못했습니다. 서버가 더 찾아보고, 그래도 없으면 "찾아 줄 곡"에 올립니다.', 'No fitting dance video was found. The server looks further; what it cannot find is under "To find".'],
   no_solo: ['쓸 수 있는 1인 안무 영상을 찾지 못했습니다. 서버가 더 찾아보고, 그래도 없으면 "찾아 줄 곡"에 올립니다.', 'No solo dance that does was found. The server looks further; what it cannot find is under "To find".'],
   no_moves: ['스캔했지만 품질이 부족합니다. 서버가 다른 1인 안무를 찾아보고, 그래도 없으면 "찾아 줄 곡"에 올립니다.', 'Its dances were scanned, but not well enough. The server looks for another; what it cannot find is under "To find".'],

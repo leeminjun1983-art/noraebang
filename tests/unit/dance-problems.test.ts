@@ -7,7 +7,7 @@ import type { LearnedSummary } from '../../apps/admin/src/lib/learn/types';
 import { DANCE_PROBLEMS } from '../../apps/server/src/services/dance-problems';
 
 const find = (danceVideoId: string, extra: Partial<DanceFind> = {}): DanceFind => ({ danceVideoId, kind: 'dance', title: danceVideoId, channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: '', verdict: '', byProgram: false, reasons: [], note: '', solo: null, look: null, checks: null, ...extra });
-const song = (title: string, finds: DanceFind[] = [], playable = true): FindSong => ({ songVideoId: 'song', title, durationSec: 200, mvLooked: true, playable, finds });
+const song = (title: string, finds: DanceFind[] = [], playable = true): FindSong => ({ songVideoId: 'song', title, durationSec: 200, mvLooked: true, playable, ordinary: true, finds });
 const learned = (danceVideoId: string, extra: Partial<LearnedSummary> = {}): LearnedSummary => ({ danceVideoId, title: '', seconds: 60, coverage: 1, learnedAt: '2026-12-25T00:00:00Z', quality: null, ...extra }) as LearnedSummary;
 const item = (one: DanceFind, of: FindSong, extra: Partial<MotionItem> = {}): MotionItem => ({ key: `${of.songVideoId}>${one.danceVideoId}`, song: of, find: one, state: 'check', learned: null, attempt: null, score: 90, sent: true, link: null, ...extra });
 const stretch = (fromSec: number, extra: Partial<ReviewStretch> = {}): ReviewStretch => ({ fromSec, toSec: fromSec + 5, reasons: [], limbs: [], ...extra }) as ReviewStretch;

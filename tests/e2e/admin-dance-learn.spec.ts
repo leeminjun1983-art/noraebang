@@ -1450,11 +1450,15 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await openAdmin(page, adminSession);
       await page.getByTestId('admin-nav-dance-videos').click();
       const match = page.getByTestId('dance-match');
-      await expect(match.getByTestId('match-all-in-one')).toContainText('노래방 영상 재생 검사');
+      await expect(match.getByTestId('match-all-in-one')).toContainText('할 댄스곡이 모두 끝나면');
       await lookAt(page, 'all-in-one');
       await match.getByTestId('work-karaoke').click();
       const running = match.getByTestId('match-running');
       await expect(running).toHaveAttribute('data-kind', 'play', { timeout: 60_000 });
+      // D-194: it is said to be no dance scan, and no dance song is shown as open.
+      await expect(running).toContainText('댄스 스캔 아님');
+      await expect(match.getByTestId('match-play-test')).toBeVisible();
+      await expect(match.getByTestId('match-song-query')).toBeHidden();
       await expect(match.getByTestId('match-tool-player')).toBeInViewport({ ratio: 1 });
       await page.screenshot({ path: 'test-results/d191-play-1366.png' });
 

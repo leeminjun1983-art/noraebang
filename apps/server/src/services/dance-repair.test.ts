@@ -6,11 +6,13 @@ const find = (more: Partial<DanceFind> = {}): DanceFind => ({
   danceVideoId: 'a', kind: 'dance', title: '', channelTitle: '', durationSec: 200, given: false, fit: 'fits', mirrored: false, avoid: false, group: false, partial: false, duplicate: false, single: false,
   offsetSec: 0, sections: [], sound: '', verdict: '', byProgram: false, reasons: [], note: '', solo: null, look: null, checks: null, ...more,
 });
-const need = (finds: DanceFind[], playable = true) => repairNeed({ playable, finds });
+const need = (finds: DanceFind[], playable = true, ordinary = true) => repairNeed({ playable, ordinary, finds });
 
 describe('what a stuck song lacks', () => {
   it('[F-M12-63] the karaoke video first, then a dance, then a dance of one person; what the laptop has still to look at is not searched for again', () => {
     expect(need([find()], false)).toBe('karaoke');
+    // D-194: one with the melody removed is as little use.
+    expect(need([find()], true, false)).toBe('karaoke');
     expect(need([])).toBe('dance');
     expect(need([find({ kind: 'mv' }), find({ verdict: 'drop' }), find({ fit: 'short' }), find({ partial: true }), find({ look: 'no_dancer' })])).toBe('dance');
     expect(need([find()])).toBeNull();
@@ -21,7 +23,7 @@ describe('what a stuck song lacks', () => {
     expect(need([find({ solo: true, sound: 'none' }), find({ solo: true, sound: 'drift' })])).toBe('solo');
     expect(need([find({ solo: true, sound: 'none' }), find()])).toBeNull();
     expect(need([find({ solo: true, sound: 'drift', verdict: 'use' })])).toBeNull();
-    const scanned = { playable: true, finds: [find({ danceVideoId: 'bad', solo: true, verdict: 'use' })] };
+    const scanned = { playable: true, ordinary: true, finds: [find({ danceVideoId: 'bad', solo: true, verdict: 'use' })] };
     expect(repairNeed(scanned, new Set(['bad']))).toBe('solo');
     expect(repairNeed({ ...scanned, finds: [...scanned.finds, find({ danceVideoId: 'next', solo: true })] }, new Set(['bad']))).toBeNull();
   });

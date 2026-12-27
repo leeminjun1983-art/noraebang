@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Video } from '@gk/shared-types';
 import { parseSongInfo } from './classify';
-import { catalogNumber, groupVersions, pickVersion, preferVersion, songVersion } from './versions';
+import { catalogNumber, groupVersions, pickVersion, preferVersion, isOrdinaryTrack, songVersion } from './versions';
 
 const KY = 'UCDqaUIUSJP5EVMEI178Zfag';
 const video = (videoId: string, title: string, extra: Partial<Video> = {}): Video => {
@@ -22,6 +22,11 @@ describe('versions of one song [F-M02-17]', () => {
     expect(songVersion('밤 편지 - 아이유 (KY.49492) / KY Karaoke')).toBe('standard');
     // A song named "Chorus" is not a version.
     expect(songVersion('Chorus - Erasure (Karaoke)')).toBe('standard');
+  });
+
+  it('[F-M14-15] tells the ordinary backing track from one without the melody, with chorus or in another key, however it is written', () => {
+    for (const title of ['밤 편지 - 아이유 (KY.49492) / KY Karaoke', '좋은날 (원키/C) MR', '그 남자 키스 - 누군가', 'Key - Good & Great', '10키로 - 누구', '2024 - 가수 (KY.123)']) expect(isOrdinaryTrack(title), title).toBe(true);
+    for (const title of ['[멜로디제거] 밤 편지 - 아이유', '밤 편지 멜로디 제거 MR', '밤 편지 (코러스)', '[여자키] 밤 편지', '밤 편지 여자키 MR', '밤 편지 #2키내림', '밤 편지 (원키-2/C)', '밤 편지 (원키+2/B)', '밤 편지 (남자키Eb/-2)', 'SOLO (-1키)', 'SOLO [Key -2]', 'SOLO (+3 key)', '밤 편지 2키 낮춘 반주']) expect(isOrdinaryTrack(title), title).toBe(false);
   });
 
   it('reads song and singer without the version and without the translation in brackets', () => {

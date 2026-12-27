@@ -50,7 +50,7 @@ describe('a scan that is stopped goes on where it was (D-189)', () => {
 });
 
 const find = (danceVideoId: string, extra: Partial<DanceFind> = {}): DanceFind => ({ danceVideoId, kind: 'dance', title: `Dance ${danceVideoId}`, channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: 'guess', verdict: '', byProgram: false, reasons: [], note: '', solo: true, look: '', checks: null, ...extra });
-const song = (songVideoId: string, finds: DanceFind[]): FindSong => ({ songVideoId, title: `Song ${songVideoId}`, durationSec: 200, mvLooked: true, playable: true, finds });
+const song = (songVideoId: string, finds: DanceFind[]): FindSong => ({ songVideoId, title: `Song ${songVideoId}`, durationSec: 200, mvLooked: true, playable: true, ordinary: true, finds });
 const learned = (danceVideoId: string, jitter: number, learnedAt: string) => ({ danceVideoId, title: '', seconds: 200, coverage: 1, learnedAt, quality: quality(jitter), mergedInto: '' }) as unknown as LearnedSummary;
 const run = (id: number, danceVideoId: string, result: ScanRun['result'], updatedAt: string, extra: Partial<ScanRun> = {}): ScanRun => ({ id, songVideoId: 's6', danceVideoId, title: '', songTitle: '', startedAt: updatedAt, updatedAt, result, score: null, reason: '', pass: 1, seconds: 75, scores: [], ...extra });
 

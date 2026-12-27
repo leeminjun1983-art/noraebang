@@ -85,13 +85,14 @@ export class LearnQueueService {
     // videos named first, then the other videos of their channels. Nothing else, nothing searched.
     if (focus) return { items: await this.focused(limit, focus), notLookedUp: [] };
     type Row = { video_id: string; plays: number; song_key: string; candidates: unknown; found: boolean | null; solo_searched: boolean | null };
-    // Songs sung here, most sung first; the singer comes from the title as the review engine read it.
+    // Songs sung here, most sung first (D-194: a version a visitor chose, such as melody removed, is not worked on); the singer comes from the title as the review engine read it.
     const sungRows = await this.db.query<{ video_id: string; plays: string | number; song_key: string | null; candidates: unknown; found: boolean | null; solo_searched: boolean | null }>(
       `WITH plays AS (
          SELECT video_id, SUM(ok_count) AS plays FROM playback_reports GROUP BY video_id HAVING SUM(ok_count) > 0
        )
        SELECT p.video_id, p.plays, r.song_key, l.candidates, l.found, l.solo_searched
        FROM plays p LEFT JOIN dance_video_links l ON l.video_id = p.video_id LEFT JOIN review_videos r ON r.video_id = p.video_id
+       WHERE COALESCE(r.version, 'standard') = 'standard'
        ORDER BY p.plays DESC, p.video_id LIMIT 2000`,
     );
     const sung: Row[] = sungRows.map((row) => ({ ...row, plays: Number(row.plays), song_key: row.song_key ?? '' }));
@@ -129,6 +130,7 @@ export class LearnQueueService {
     const inbox = await this.db.query<{ dance_video_id: string; song_video_id: string; title: string }>(
       `SELECT i.dance_video_id, i.song_video_id, i.title FROM dance_inbox i
         WHERE i.status = 'ready' AND i.song_video_id <> ''
+          AND NOT EXISTS (SELECT 1 FROM review_videos r WHERE r.video_id = i.song_video_id AND r.version <> 'standard')
           AND NOT EXISTS (SELECT 1 FROM learned_choreography l WHERE l.dance_video_id = i.dance_video_id)
           AND NOT EXISTS (SELECT 1 FROM learn_attempts a WHERE a.dance_video_id = i.dance_video_id)
         ORDER BY i.added_at, i.dance_video_id LIMIT $1`,

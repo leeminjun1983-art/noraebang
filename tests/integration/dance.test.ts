@@ -1508,7 +1508,7 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     expect((matches.json() as { songs: Array<{ videos: Array<{ videoId: string }> }> }).songs.flatMap((song) => song.videos.map((video) => video.videoId))).toContain('fxdancekar1');
 
     const added = (await admin({ method: 'PUT', url: `${url}/songs/fxdancekar1` })).json() as Answer;
-    expect(added.songs).toEqual([{ songVideoId: 'fxdancekar1', title: 'Starlit Steps - Neon Comet (Karaoke Version)', durationSec: 208, mvLooked: false, playable: true, finds: [] }]);
+    expect(added.songs).toEqual([{ songVideoId: 'fxdancekar1', title: 'Starlit Steps - Neon Comet (Karaoke Version)', durationSec: 208, mvLooked: false, playable: true, ordinary: true, finds: [] }]);
     const found = await admin({ method: 'POST', url: `${url}/songs/fxdancekar1/search`, payload: {} });
     expect(found.statusCode, found.body).toBe(200);
     // The practice video and the cover.
@@ -1719,7 +1719,7 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       expect(await stuck()).toEqual({ songs: [], looking: 1 });
       expect([401, 403]).toContain((await s.app.inject({ method: 'GET', url: '/api/admin/dance/stuck' })).statusCode);
       await tried('tjkaraoke02', ['swap', 'swap_words']);
-      expect(await stuck()).toEqual({ songs: [{ songVideoId: 'tjkaraoke02', title: 'No Such Song', artist: 'No Such Singer', need: 'karaoke', apart: 0 }], looking: 0 });
+      expect(await stuck()).toEqual({ songs: [{ songVideoId: 'tjkaraoke02', title: 'No Such Song', artist: 'No Such Singer', need: 'karaoke', otherVersion: false, apart: 0 }], looking: 0 });
 
       // Its karaoke video: none that does not play, and no dance video.
       expect((await give('tjkaraoke02', 'hello')).statusCode).toBe(400);
@@ -2111,29 +2111,60 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       expect(await s.ctx.danceFinds.standardFirst()).toBe(0);
     });
 
-    it('[F-M12-51] a new dance video: the ordinary version of the lists, else one search for it, else the other version', async () => {
+    it('[F-M12-51] a new dance video: the ordinary version of the lists, else one search for it; never another version (D-194)', async () => {
       const s = await start();
       const TITLE = 'Neon Comet - Starlit Steps dance cover';
       const inbox = (id: string) => s.db.query("INSERT INTO dance_inbox (dance_video_id, source, title, status, added_at, read_at) VALUES ($1, 'link', $2, 'no_song', now(), now())", [id, TITLE]);
       const song = async (id: string) => (await s.db.query<{ song_video_id: string; status: string }>('SELECT song_video_id, status FROM dance_inbox WHERE dance_video_id = $1', [id]))[0];
       await s.db.query("INSERT INTO review_videos (video_id, channel_id, title, song_key, version, added_at, checked_at) VALUES ('nomelody001', 'UCky', '[멜로디제거] Starlit Steps - Neon Comet', 'UCky|starlitsteps|neoncomet', 'no_melody', now(), now())");
-      // The search's only ordinary one is from a channel nobody vouched for: the reviewed video stays.
+      // The search's ordinary one is taken, though from a channel nobody vouched for.
       await inbox('fxstandard1');
       expect(await s.ctx.danceInbox.rematch()).toBe(1);
-      expect(await song('fxstandard1')).toEqual({ song_video_id: 'nomelody001', status: 'ready' });
+      expect(await song('fxstandard1')).toEqual({ song_video_id: 'fxdancekar1', status: 'ready' });
       expect((await s.db.query("SELECT 1 FROM dance_inbox WHERE dance_video_id = 'fxstandard1' AND song_searches = 1")).length).toBe(1);
-      // From a trusted channel it is taken.
-      const rules = await s.ctx.settings.get('search.rules');
-      expect((await setSetting(s, 'search.rules', { ...rules, trustedChannels: [...rules.trustedChannels, { match: 'id', value: 'UCfxsamplekar', countries: [] }] })).statusCode).toBe(200);
+      // None anywhere: it stays without a song, and says why.
+      await s.db.query("UPDATE dance_inbox SET status = 'skipped'");
+      const search = s.ctx.search.karaokeForSong.bind(s.ctx.search);
+      s.ctx.search.karaokeForSong = async () => [];
       await inbox('fxstandard2');
-      expect(await s.ctx.danceInbox.rematch()).toBe(1);
-      expect(await song('fxstandard2')).toEqual({ song_video_id: 'fxdancekar1', status: 'ready' });
+      expect(await s.ctx.danceInbox.rematch()).toBe(0);
+      expect(await song('fxstandard2')).toEqual({ song_video_id: '', status: 'no_song' });
+      expect((await s.db.query<{ song_miss: string }>("SELECT song_miss FROM dance_inbox WHERE dance_video_id = 'fxstandard2'"))[0]!.song_miss).toBe('no_ordinary');
+      await s.db.query("DELETE FROM dance_inbox WHERE dance_video_id = 'fxstandard2'");
+      s.ctx.search.karaokeForSong = search;
       // On the lists: no search.
       await s.db.query("INSERT INTO review_videos (video_id, channel_id, title, song_key, version, added_at, checked_at) VALUES ('standard001', 'UCky', 'Starlit Steps - Neon Comet', 'UCky|starlitsteps|neoncomet', 'standard', now(), now())");
       await inbox('fxstandard3');
       expect(await s.ctx.danceInbox.rematch()).toBe(1);
       expect(await song('fxstandard3')).toEqual({ song_video_id: 'standard001', status: 'ready' });
       expect((await s.db.query("SELECT 1 FROM dance_inbox WHERE dance_video_id = 'fxstandard3' AND song_searched_at IS NULL")).length).toBe(1);
+    });
+
+    it('[F-M12-51] a song linked to another version is not gone on with: the server finds its ordinary one by itself, also where that needs a new start; what visitors have stays (D-194)', async () => {
+      const s = await start();
+      await review(s, 'nomelody001', 'no_melody');
+      await worked(s);
+      await s.db.query("UPDATE dance_find_songs SET title = ''");
+      const mine = async () => (await s.ctx.danceFinds.list()).map((song) => [song.songVideoId, song.playable, song.ordinary]);
+      expect(await mine()).toEqual([['nomelody001', true, false]]);
+      expect(await s.ctx.danceFinds.plays('nomelody001')).toBe(false);
+      expect((await s.ctx.danceFinds.otherVersions()).map((song) => [song.title, song.artist].sort())).toEqual([['ITZY', 'None of My Business']]);
+      // Nothing anywhere: said so, for the operator to find one.
+      s.ctx.search.karaokeForSong = async () => [];
+      expect(await s.ctx.danceRepair.step()).toMatchObject({ songVideoId: 'nomelody001', step: 'swap', helped: false });
+      expect(await s.ctx.danceRepair.step()).toMatchObject({ step: 'swap_words', helped: false });
+      expect((await s.ctx.danceRepair.stuck()).songs).toMatchObject([{ songVideoId: 'nomelody001', need: 'karaoke', otherVersion: true }]);
+      // Another channel has it by now.
+      await review(s, 'otherchan01', 'standard', { channel: 'UCtj' });
+      await s.db.query('DELETE FROM dance_repairs');
+      expect(await s.ctx.danceFinds.standardFirst()).toBe(0);
+      expect(await s.ctx.danceRepair.step()).toEqual({ songVideoId: 'otherchan01', step: 'swap', helped: true });
+      expect(await mine()).toEqual([['otherchan01', true, true]]);
+      const now = await state(s);
+      expect(now.links).toEqual([{ song: 'nomelody001', start: 3.5, shown: true }]);
+      expect(now.finds).toEqual([{ song: 'otherchan01', start: 0, verdict: '', solo: true }]);
+      // Not taken for a second song beside the finished one.
+      expect((await s.ctx.danceSongs.list()).again).toEqual([]);
     });
 
     it('[F-M12-51] a song whose turn comes is worked on with its ordinary version', async () => {

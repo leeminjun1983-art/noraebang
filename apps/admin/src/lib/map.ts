@@ -1,5 +1,5 @@
 import { SKINS } from '@gk/themes';
-import { nextToLook, nextToTime, type FindSong } from './learn/finds';
+import { canGoOn, nextToLook, nextToTime, type FindSong } from './learn/finds';
 import { motionDone, motionItems, motionNext, type MotionItem } from './learn/motion';
 import type { ProblemBoard } from './learn/problems';
 import { leftToDo } from './learn/through';
@@ -70,7 +70,7 @@ const count = (n: number, one = '곡'): Text => [`${n}${one}`, String(n)];
 
 const HELD: Record<string, Text> = {
   pick_song: ['어떤 노래인지 알려 주세요', 'say which song it is'],
-  no_karaoke: ['노래방 영상을 못 찾음', 'no karaoke video found'],
+  no_karaoke: ['일반 반주를 못 찾음', 'no ordinary backing track found'],
   no_dance: ['안무 영상을 못 찾음', 'no dance video found'],
   no_solo: ['1인 안무 영상을 못 찾음', 'no dance of one person found'],
   no_moves: ['모션 스캔 품질이 부족함', 'its scans were not good enough'],
@@ -99,16 +99,18 @@ function danceNodes({ work, finds, learned, links, attempts, repairs }: MapSourc
 
   if (finds) {
     const at = (song: FindSong, kind: 'dance' | 'mv') => link(page, 'check', song.songVideoId, kind);
-    const playable = finds.filter((song) => song.playable);
+    const playable = finds.filter(canGoOn);
     const shown = (song: FindSong, kind: 'dance' | 'mv') => song.finds.some((find) => find.kind === kind && find.verdict === 'use');
 
     // D-168: one the server is going to change needs nobody.
     const byItself = (song: FindSong) => ['queued', 'no_searches'].includes(repairs?.[song.songVideoId] ?? '');
-    const changing = finds.some((song) => !song.playable && byItself(song));
+    const changing = finds.some((song) => !canGoOn(song) && byItself(song));
     const silent = finds
-      .filter((song) => !song.playable && !byItself(song))
+      .filter((song) => !canGoOn(song) && !byItself(song))
       .map((song): MapIssue =>
-        repairs?.[song.songVideoId] === 'given_up'
+        song.playable
+          ? { tone: 'warning', name: nameOf(song), text: repairs?.[song.songVideoId] === 'given_up' ? ['일반 반주를 못 찾음, 링크 필요', 'no ordinary backing track was found: paste a link'] : ['일반 반주가 아님', 'not the ordinary backing track'], href: at(song, 'dance') }
+          : repairs?.[song.songVideoId] === 'given_up'
           ? { tone: 'warning', name: nameOf(song), text: ['재생되는 노래방 영상을 못 찾음, 링크 필요', 'no karaoke video that plays was found: paste a link'], href: at(song, 'dance') }
           : { tone: 'danger', name: nameOf(song), text: ['노래방 영상이 재생 안 됨', 'its karaoke video does not play'], href: at(song, 'dance') },
       );

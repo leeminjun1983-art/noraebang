@@ -23,7 +23,7 @@ interface Counts {
   newToday: number;
   songs: number;
   noStandard: number;
-  standardUnverified: number;
+  others: number;
 }
 
 type Version = 'standard' | 'no_melody' | 'chorus' | 'male_key' | 'female_key';
@@ -39,9 +39,9 @@ const VERSION_NAMES: Record<Version, [string, string]> = {
 function SongLine({ counts }: { counts: Counts }) {
   const tx = useTx();
   return (
-    <p className="text-sm text-muted" data-testid="review-songs" data-songs={counts.songs} data-no-standard={counts.noStandard} data-standard-unverified={counts.standardUnverified}>
-      {tx(`곡 ${counts.songs}개 (버전 포함 영상 ${counts.total}개)`, `${counts.songs} songs (${counts.total} videos with all versions)`)}
-      {counts.standardUnverified > 0 ? tx(` · 일반 반주 미검수 ${counts.standardUnverified}개`, ` · ${counts.standardUnverified} standard versions unverified`) : ''}
+    <p className="text-sm text-muted" data-testid="review-songs" data-songs={counts.songs} data-no-standard={counts.noStandard} data-others={counts.others}>
+      {tx(`곡 ${counts.songs}개 · 일반 반주 영상 ${counts.total}개`, `${counts.songs} songs · ${counts.total} ordinary backing tracks`)}
+      {counts.others > 0 ? tx(` · 검사하지 않는 다른 버전 ${counts.others}개(멜로디 제거·코러스·키 변경)`, ` · ${counts.others} other versions, not tested (no melody, chorus, another key)`) : ''}
       {counts.noStandard > 0 ? tx(` · 일반 반주가 목록에 없는 곡 ${counts.noStandard}개`, ` · ${counts.noStandard} songs without a listed standard version`) : ''}
     </p>
   );
@@ -85,7 +85,7 @@ interface ChartPayload {
   source: string;
   fetchedAt: number;
   failed: boolean;
-  songs: Array<{ rank: number; title: string; artist: string; state: 'verified' | 'unverified' | 'refused' | 'missing' }>;
+  songs: Array<{ rank: number; title: string; artist: string; state: 'verified' | 'unverified' | 'refused' | 'elsewhere' | 'missing' }>;
 }
 
 /** The flag of a country as two regional-indicator characters (shown as letters where a system has no flag pictures). */
@@ -391,11 +391,12 @@ const QUEUE_BATCH = 100;
 /** The most the server lists in one answer. */
 const QUEUE_PAGE = 200;
 
-const CHART_STATES: Record<ChartPayload['songs'][number]['state'], { tone: 'success' | 'primary' | 'danger' | 'neutral'; text: [string, string] }> = {
+const CHART_STATES: Record<ChartPayload['songs'][number]['state'], { tone: 'success' | 'primary' | 'danger' | 'warning'; text: [string, string] }> = {
   verified: { tone: 'success', text: ['검수 완료', 'Verified'] },
   unverified: { tone: 'primary', text: ['미검수', 'Unverified'] },
   refused: { tone: 'danger', text: ['거부', 'Refused'] },
-  missing: { tone: 'neutral', text: ['등록 채널에 없음', 'Not in the channels'] },
+  elsewhere: { tone: 'success', text: ['다른 채널 영상 사용', 'From another channel'] },
+  missing: { tone: 'warning', text: ['일반 반주 못 찾음', 'No ordinary track found'] },
 };
 
 /** The popularity chart of the country and how much of it is reviewed. */
@@ -408,8 +409,8 @@ function ChartProgress({ chart, lang }: { chart: ChartPayload; lang: AdminLang }
         <span className="font-semibold">{tx(`인기차트 ${chart.songs.length}곡 (${chart.source})`, `Popularity chart, ${chart.songs.length} songs (${chart.source})`)}</span>
         <span data-testid="review-chart-counts">
           {tx(
-            `검수 완료 ${count('verified')} · 미검수 ${count('unverified')} · 거부 ${count('refused')} · 등록 채널에 없음 ${count('missing')}`,
-            `${count('verified')} verified · ${count('unverified')} unverified · ${count('refused')} refused · ${count('missing')} not in the channels`,
+            `검수 완료 ${count('verified')} · 미검수 ${count('unverified')} · 거부 ${count('refused')} · 다른 채널 영상 ${count('elsewhere')} · 일반 반주 못 찾음 ${count('missing')}`,
+            `${count('verified')} verified · ${count('unverified')} unverified · ${count('refused')} refused · ${count('elsewhere')} from other channels · ${count('missing')} without an ordinary track`,
           )}
         </span>
         <span className="text-xs text-muted">
@@ -698,7 +699,7 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
           </span>
         </div>
         <p className="text-xs text-muted">
-          {tx('순서: 인기차트에 있는 곡을 순위대로 먼저, 그다음 나머지 곡. 각각 일반 반주부터, 그다음 멜로디 제거·코러스·남자 키·여자 키. 차트에 없는 곡은 새 영상부터.', 'Order: the songs of the popularity chart by rank, then all others. In both, the standard version first, then no melody, chorus, male key, female key; songs outside the chart: new uploads first.')}
+          {tx('순서: 인기차트에 있는 곡을 순위대로 먼저, 그다음 나머지 곡을 새 영상부터. 일반 반주만 검사합니다. 멜로디 제거·코러스·키 변경 영상은 손님이 직접 고를 때만 나옵니다.', 'Order: the songs of the popularity chart by rank, then all others, new uploads first. Only ordinary backing tracks are tested; versions without the melody, with chorus or in another key are for visitors who choose them.')}
         </p>
         {queue?.chart ? <ChartProgress chart={queue.chart} lang={lang} /> : null}
         <p className="text-sm" data-testid="review-queue-pace" data-done={pace.doneToday} data-max={pace.dailyMax} data-session={sessionDone}>

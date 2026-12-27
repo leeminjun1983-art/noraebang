@@ -53,17 +53,18 @@ async function start(read: () => Promise<ChartSong[]>, clock = { now: Date.parse
 }
 
 describe('noraebang chart in the review [F-M14-14]', () => {
-  it('offers the songs of the chart first, by rank, the ordinary version before the others', async () => {
+  it('offers the songs of the chart first, by rank; versions without the melody and the like are never offered [F-M14-15]', async () => {
     const { s, queue, admin } = await start(async () => SONGS);
     expect((await queue()).videos[0]!.videoId).toBe('chnewsong01');
     await s.ctx.karaokeChart.run();
     const { videos, chart } = await queue();
-    expect(videos.slice(0, 3).map((entry) => [entry.videoId, entry.chartRank])).toEqual([['chfirst0001', 1], ['chsecond001', 2], ['chfirst0mel', 1]]);
+    expect(videos.slice(0, 2).map((entry) => [entry.videoId, entry.chartRank])).toEqual([['chfirst0001', 1], ['chsecond001', 2]]);
+    expect(videos.map((entry) => entry.videoId)).not.toContain('chfirst0mel');
     expect(videos.find((entry) => entry.videoId === 'chother0001')!.chartRank).toBeNull();
-    expect(chart!.songs.map((song) => song.state)).toEqual(['unverified', 'unverified', 'missing', 'missing']);
+    expect(chart!.songs.map((song) => song.state)).toEqual(['unverified', 'unverified', 'elsewhere', 'missing']);
 
     await admin({ method: 'POST', url: '/api/admin/review/results', payload: { country: 'KR', results: [{ videoId: 'chfirst0001', verdict: 'verified' }, { videoId: 'chsecond001', verdict: 'refused' }] } });
-    expect((await queue()).chart!.songs.map((song) => song.state)).toEqual(['verified', 'refused', 'missing', 'missing']);
+    expect((await queue()).chart!.songs.map((song) => song.state)).toEqual(['verified', 'refused', 'elsewhere', 'missing']);
   });
 
   it('a country without a noraebang chart follows the music chart of the country', async () => {
@@ -105,12 +106,18 @@ describe('noraebang chart in the app [F-M02-21]', () => {
     expect((await home()).chart!.songs[2]!.video?.videoId).toBe('chelsewhere');
   });
 
-  it('a video that is refused here is not offered; the next version is', async () => {
-    const { s, home, admin, clock } = await start(async () => SONGS);
+  it('a video that is refused here is not offered, nor one without the melody in its place: the ordinary one is looked for elsewhere [F-M14-15]', async () => {
+    const { s, home, admin, clock, calls } = await start(async () => SONGS);
     await s.ctx.karaokeChart.run();
     await admin({ method: 'POST', url: '/api/admin/review/results', payload: { country: 'KR', results: [{ videoId: 'chfirst0001', verdict: 'refused' }] } });
     clock.now += 61_000;
-    expect((await home()).chart!.songs[0]!.video?.videoId).toBe('chfirst0mel');
+    expect((await home()).chart!.songs[0]!.video).toBeNull();
+    const searches = () => calls.filter((endpoint) => endpoint === 'search.list').length;
+    const before = searches();
+    clock.now += 3 * 86_400_000;
+    await s.ctx.karaokeChart.run();
+    expect(searches()).toBe(before + 1);
+    expect((await home()).chart!.songs[0]!.video).toBeNull();
   });
 
   it('is read again every hour; a failed reading keeps the last chart, also after a restart; the operator can hide it', async () => {
@@ -154,8 +161,8 @@ describe('older chart songs of the registered channels [F-M14-14]', () => {
     await s.ctx.karaokeChart.run();
     const { videos, chart } = await queue();
     expect(chart!.songs.map((song) => song.state)).toEqual(['unverified', 'unverified', 'unverified']);
-    expect(videos.filter((entry) => entry.chartRank === 3).map((entry) => entry.videoId)).toEqual(['cholder0001', 'cholder0002']);
-    expect(videos).toHaveLength(before + 2);
+    expect(videos.filter((entry) => entry.chartRank === 3).map((entry) => entry.videoId)).toEqual(['cholder0001']);
+    expect(videos).toHaveLength(before + 1);
     expect(calls).not.toContain('search.list');
     expect((await home()).chart!.songs[2]!.video?.videoId).toBe('cholder0001');
     expect(s.ctx.karaokeChart.waiting).toBe(false);

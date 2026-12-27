@@ -1,5 +1,5 @@
 import { learnedOutdated } from '@gk/dance-coach';
-import { guessToScan, guessedVideo, isUnfit, isUnsent, nextForOne, nextVideo, type FindSong } from './learn/finds';
+import { canGoOn, guessToScan, guessedVideo, isUnfit, isUnsent, nextForOne, nextVideo, type FindSong } from './learn/finds';
 import { motionItems, motionNext, type MotionItem } from './learn/motion';
 import type { WorkItem } from './learn/work';
 import type { MapSources, MapTone, RepairState } from './map';
@@ -88,9 +88,14 @@ type Place = { at: StepId; hold: 'waiting'; text: Text; why: Why; item?: MotionI
 
 /** Where the song is on its way to a dance; null: visitors have it. */
 function placeOf(song: FindSong, items: readonly MotionItem[], work: WorkItem | undefined, listed: boolean, repair: RepairState | undefined): Place {
+  // D-194: visitors have its dance already; what is left is told with the song itself (`factoryLine`).
+  const other = song.playable && !song.ordinary;
+  if (other && items.some((item) => item.state === 'shown')) return null;
+  const goesOn = canGoOn(song);
   // D-170: the day's searches come back at midnight Pacific time: 17:00 in Korea, 16:00 in summer.
-  if (repair === 'no_searches') return { at: song.playable ? (song.finds.some((find) => find.kind === 'dance' && find.verdict !== 'drop' && !isUnfit(find)) ? 'scan' : 'dance') : 'karaoke', hold: 'waiting', text: song.playable ? ['오후 5시 뒤에 이어서 찾음', 'searched on once there are searches'] : ['재생 안 돼 바꿀 차례 (오후 5시 뒤)', 'does not play: changed once there are searches'], why: 'searches' };
+  if (repair === 'no_searches') return { at: goesOn ? (song.finds.some((find) => find.kind === 'dance' && find.verdict !== 'drop' && !isUnfit(find)) ? 'scan' : 'dance') : 'karaoke', hold: 'waiting', text: goesOn ? ['오후 5시 뒤에 이어서 찾음', 'searched on once there are searches'] : other ? ['일반 반주로 바꿀 차례 (오후 5시 뒤)', 'gets the ordinary backing track once there are searches'] : ['재생 안 돼 바꿀 차례 (오후 5시 뒤)', 'does not play: changed once there are searches'], why: 'searches' };
   // D-168: what the server puts right by itself waits for its turn; what it could not is for the operator.
+  if (other) return repair === 'given_up' ? { at: 'karaoke', hold: 'you', text: ['일반 반주 못 찾음, 링크 필요', 'no ordinary backing track was found: paste a link'] } : { at: 'karaoke', hold: 'waiting', text: ['일반 반주로 바꿀 차례', 'gets the ordinary backing track'], why: 'changing' };
   if (!song.playable && repair === 'queued') return { at: 'karaoke', hold: 'waiting', text: ['재생 안 돼 바꿀 차례', 'does not play: to be changed'], why: 'changing' };
   if (!song.playable && repair === 'given_up') return { at: 'karaoke', hold: 'you', text: ['재생되는 영상 못 찾음, 링크 필요', 'none that plays was found: paste a link'] };
   if (!song.playable) return { at: 'karaoke', hold: 'stuck', text: ['재생 안 됨', 'does not play'] };
@@ -133,6 +138,7 @@ function videoPlace(song: FindSong): { waiting: Text; why: Why } | { fault: Text
   // A start that a person set or heard, or that the sound settled.
   if (used.some((find) => !find.byProgram || find.sound !== 'guess')) return null;
   if (used.length > 0) return { state: 'weak', fault: ['뮤직비디오 시작 시간이 짐작', 'the start of its music video is a guess'] };
+  if (!song.ordinary) return { state: 'missing', fault: ['뮤직비디오는 일반 반주로 바꾼 뒤 맞춤', 'its music video is timed to the ordinary backing track'] };
   if (nextVideo(song) || guessedVideo(song)) return { waiting: ['뮤직비디오 맞출 차례', 'its music video is to be timed'], why: 'start' };
   if (!song.mvLooked) return { waiting: ['뮤직비디오 찾을 차례', 'its music video is to be searched'], why: 'mv' };
   return { state: 'missing', fault: song.finds.some((find) => find.kind === 'mv' && find.verdict !== 'drop') ? ['뮤직비디오 시간을 못 맞춤', 'no music video could be timed'] : ['맞는 뮤직비디오 못 찾음', 'no music video found'] };
@@ -193,8 +199,10 @@ export function factoryLine({ finds, learned, links, attempts, work, running, re
     }
     if (video?.state === 'missing') left.mv += 1;
     const dance = danceFault(own.filter((item) => item.state === 'shown'), problems);
-    const faults: Product['faults'] = [...(dance ? [{ part: 'dance' as const, text: dance }] : []), ...(video ? [{ part: 'mv' as const, text: video.fault }] : [])];
-    const product: Product = { id, name, shown: true, parts: { karaoke: 'ok', mv: video?.state ?? 'ok', dance: dance ? 'weak' : 'ok' }, faults, href: faults[0]?.part === 'mv' ? to('dance-videos', 'check', id, 'mv') : to('dance-songs') };
+    // D-194: visitors keep it as it is until the ordinary backing track is there and timed.
+    const track: Text | null = song.ordinary ? null : repairs?.[id] === 'given_up' ? ['일반 반주 못 찾음, 링크 필요', 'no ordinary backing track was found: paste a link'] : ['일반 반주로 바꿀 차례', 'gets the ordinary backing track'];
+    const faults: Product['faults'] = [...(track ? [{ part: 'karaoke' as const, text: track }] : []), ...(dance ? [{ part: 'dance' as const, text: dance }] : []), ...(video ? [{ part: 'mv' as const, text: video.fault }] : [])];
+    const product: Product = { id, name, shown: true, parts: { karaoke: track ? 'weak' : 'ok', mv: video?.state ?? 'ok', dance: dance ? 'weak' : 'ok' }, faults, href: faults[0]?.part === 'karaoke' ? (repairs?.[id] === 'given_up' ? to('dance-videos', 'find') : to('dance-videos', 'check', id, 'dance')) : faults[0]?.part === 'mv' ? to('dance-videos', 'check', id, 'mv') : to('dance-songs') };
     (faults.length > 0 ? review : products).push(product);
   }
   let past = songs.size;

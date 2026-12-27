@@ -3,7 +3,7 @@ import { normalizeText, SONG_VERSIONS, type PlaybackStatus, type SongVersion, ty
 /**
  * Karaoke channels publish one song several times: ordinary, without the guide melody, with
  * chorus, in a male or female key ("[멜로디제거] 밤 편지 - 아이유", "[女性キー+4カラオケガイドなし] …").
- * The version is named in a bracketed remark; everything here reads those remarks only.
+ * The version is named in a bracketed remark; "멜로디 제거" is read anywhere, as no song is called that.
  */
 const VERSION_PATTERNS: Array<[Exclude<SongVersion, 'standard'>, RegExp]> = [
   ['no_melody', /멜로디\s*제거|멜로디\s*없|무\s*멜로디|no[\s-]*melody|melody[\s-]*(removed|off|less)|without[\s-]*melody|ガイド(メロディ)?\s*なし|ガイド無し|无旋律|無旋律|去旋律/i],
@@ -20,13 +20,27 @@ export function versionOfRemark(remark: string): Exclude<SongVersion, 'standard'
   return null;
 }
 
+const MELODY_REMOVED = /멜로디\s*제거/;
+
 /** The version a video title names ("standard" when it names none). */
 export function songVersion(title: string): SongVersion {
-  for (const match of title.normalize('NFKC').matchAll(BRACKETED)) {
+  const text = title.normalize('NFKC');
+  for (const match of text.matchAll(BRACKETED)) {
     const version = versionOfRemark(match[1] ?? '');
     if (version) return version;
   }
-  return 'standard';
+  return MELODY_REMOVED.test(text) ? 'no_melody' : 'standard';
+}
+
+/** "#2키내림", "(-1키)", "(원키+2/B)", "[Key -2]", "남자키": sung in another key. "(원키/C)" is the song's own. */
+const KEY_CHANGED = /[-+#♯♭]\s*\d{1,2}\s*(?:키|key\b)|\d\s*키\s*(?:내|올|낮|높|down|up)|(?:내린|올린|낮춘|높인)\s*키|(?:키|key)\s*[-+#♯♭]\s*\d|[남여](?:자|성)?\s*키(?!스)/i;
+
+/**
+ * D-194 — the ordinary backing track, by its title: no version with something left out or added,
+ * and in the song's own key. Whatever is chosen without a person asking for it is one of these.
+ */
+export function isOrdinaryTrack(title: string): boolean {
+  return songVersion(title) === 'standard' && !KEY_CHANGED.test(title.normalize('NFKC'));
 }
 
 /**

@@ -76,7 +76,7 @@ describe('review engine [F-M14-12]', () => {
 
     const view = await dashboard();
     // Not embeddable, blocked in Korea, only allowed in Japan: refused for Korea without playing anything.
-    expect(view.countries).toEqual([{ country: 'KR', channels: 1, total: 5, verified: 0, unverified: 2, refused: 3, newToday: 0, songs: 5, noStandard: 0, standardUnverified: 2 }]);
+    expect(view.countries).toEqual([{ country: 'KR', channels: 1, total: 5, verified: 0, unverified: 2, refused: 3, newToday: 0, songs: 5, noStandard: 0, others: 0 }]);
     expect(view.channels[0]).toMatchObject({ channelId: CHANNEL, country: 'KR', total: 5, unverified: 2, refused: 3, gone: 0, notSongs: 0, warning: true, lastError: '' });
     expect(view.totals).toMatchObject({ total: 5, unverified: 2 });
     expect((await queue('KR')).videos.map((video) => video.videoId)).toEqual(['rvsong00001', 'rvsong00002']);
@@ -347,7 +347,7 @@ describe('review engine [F-M14-12]', () => {
     expect(back?.title).toBe('Review Engine Song Two (Karaoke)');
   });
 
-  it('reviews the standard versions first, leaves announcements out, counts songs, and lists what searches turn up [F-M14-13] [F-M02-17]', async () => {
+  it('reviews the standard versions only, leaves announcements out, counts songs, and lists what searches turn up [F-M14-13] [F-M14-15] [F-M02-17]', async () => {
     const clock = { now: Date.parse('2026-12-14T00:00:00Z') };
     const ky = (videoId: string, title: string, extra: Partial<FixtureVideo> = {}) => song(videoId, title, { searchText: `${title} night letter`, ...extra });
     const videos = [
@@ -362,14 +362,11 @@ describe('review engine [F-M14-12]', () => {
 
     // The announcement is not a song; 2 songs in 4 videos; "재회" has no standard version listed.
     let channel = (await dashboard()).channels[0]!;
-    expect(channel).toMatchObject({ total: 4, songs: 2, noStandard: 1, standardUnverified: 1, notSongs: 1 });
-    // The standard version comes first in the queue, then the other versions.
+    expect(channel).toMatchObject({ total: 1, unverified: 1, songs: 2, noStandard: 1, others: 3, notSongs: 1 });
+    // Only the standard version waits for the review (D-194).
     const first = await queue('KR');
     expect(first.videos.map((video) => [video.videoId, video.version])).toEqual([
       ['kystand0001', 'standard'],
-      ['kynomel0001', 'no_melody'],
-      ['kynomel0002', 'no_melody'],
-      ['kychorus001', 'chorus'],
     ]);
 
     // An older standard version, beyond what was read, turns up in a visitor's search: it is listed.
@@ -378,7 +375,7 @@ describe('review engine [F-M14-12]', () => {
     expect(found.statusCode, found.body).toBe(200);
     await s.ctx.review.run({ force: true }); // waits for the writes in line before it
     channel = (await dashboard()).channels[0]!;
-    expect(channel).toMatchObject({ total: 5, songs: 2, noStandard: 0, standardUnverified: 2, newToday: 0 });
+    expect(channel).toMatchObject({ total: 2, unverified: 2, songs: 2, noStandard: 0, others: 3, newToday: 0 });
 
     // The search shows one card per song: the standard version, the others on the card.
     const answer = (await s.app.inject({ method: 'GET', url: `/api/search?q=${encodeURIComponent('밤 편지 아이유')}&country=KR` })).json() as { results: Video[] };

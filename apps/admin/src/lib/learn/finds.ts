@@ -43,6 +43,8 @@ export interface FindSong {
   mvLooked: boolean;
   /** D-143: false when its karaoke video does not play inside this site: nothing can be timed to it. */
   playable: boolean;
+  /** D-194: false when its karaoke video has the melody removed, chorus or another key. */
+  ordinary: boolean;
   finds: DanceFind[];
 }
 export interface FindIntake {
@@ -55,6 +57,9 @@ export interface FindAutoStep extends FindIntake {
   songVideoId: string;
   state: 'more' | 'done' | 'busy';
 }
+
+/** D-194: the program goes on with it: its karaoke video plays, and is the ordinary backing track. */
+export const canGoOn = (song: Pick<FindSong, 'playable' | 'ordinary'>): boolean => song.playable && song.ordinary;
 
 /** Too short or too long to be played beside the song, a piece or an angle by its title, or nobody seen in it, and not chosen all the same. */
 export const isUnfit = (find: DanceFind): boolean => find.verdict !== 'use' && (find.fit === 'short' || find.fit === 'long' || find.partial || find.duplicate || (find.kind === 'dance' && find.look === 'no_dancer'));
@@ -91,7 +96,7 @@ export const plainFirst = (finds: DanceFind[], songSec: number | null): DanceFin
 
 /** The next dance of the song to look at for one dancer; null when enough is known. A group by its title is not looked at. */
 export function nextToLook(song: FindSong): DanceFind | null {
-  if (!song.playable) return null;
+  if (!canGoOn(song)) return null;
   const dances = song.finds.filter((find) => find.kind === 'dance' && find.verdict !== 'drop' && !isUnfit(find));
   if (dances.filter((find) => sortOf(find) === 'solo').length >= AUTO_PLAN.solo) return null;
   if (song.finds.filter((find) => find.kind === 'dance' && find.look !== null).length >= AUTO_PLAN.looks) return null;
@@ -100,7 +105,7 @@ export function nextToLook(song: FindSong): DanceFind | null {
 
 /** The next video of the song to time by its sound; null when enough are shown or too many did not match. */
 export function nextToTime(song: FindSong, skip: ReadonlySet<string> = new Set()): DanceFind | null {
-  if (!song.playable) return null;
+  if (!canGoOn(song)) return null;
   for (const sort of SORTS) {
     const finds = song.finds.filter((find) => sortOf(find) === sort && !isUnfit(find));
     if (finds.filter((find) => find.verdict === 'use').length >= AUTO_PLAN[sort]) continue;
@@ -121,7 +126,7 @@ export const isUnsent = (find: DanceFind): boolean => find.kind === 'dance' && f
 export const isGuess = (find: DanceFind): boolean => find.kind === 'dance' && find.verdict === '' && find.sound === 'guess' && !isUnfit(find) && isAlone(find);
 /** D-167: the dance to scan although its start is not sure; null when a sure one of one person is there, or none at all. */
 export function guessToScan(song: FindSong | null, skip: ReadonlySet<string> = new Set()): DanceFind | null {
-  if (!song?.playable) return null;
+  if (!song || !canGoOn(song)) return null;
   const finds = song.finds.filter((find) => !skip.has(find.danceVideoId));
   if (finds.some((find) => find.kind === 'dance' && find.verdict === 'use' && isAlone(find))) return null;
   return plainFirst(finds.filter(isGuess), song.durationSec)[0] ?? null;
@@ -136,7 +141,7 @@ export const ONE_MISSES = 3;
  * taken last (`avoid`, such as a line dance) only when the others give nothing. `skip`: does not play, or its scan was no good. null: found, or nothing left to try.
  */
 export function nextForOne(song: FindSong, skip: ReadonlySet<string> = new Set()): { step: 'look' | 'time'; find: DanceFind } | null {
-  if (!song.playable) return null;
+  if (!canGoOn(song)) return null;
   const usable = song.finds.filter((find) => find.verdict !== 'drop' && !isUnfit(find) && !skip.has(find.danceVideoId));
   const waits = (find: DanceFind) => isOpen(find) && (find.sound === '' || find.sound === 'sure');
   const missed = (finds: DanceFind[]) => finds.filter((find) => isOpen(find) && !waits(find)).length;
@@ -169,7 +174,7 @@ export function nextForOne(song: FindSong, skip: ReadonlySet<string> = new Set()
 
 /** The music video of the song to time next; null: it has one, or nothing is left to try. */
 export function nextVideo(song: FindSong, skip: ReadonlySet<string> = new Set()): { step: 'time'; find: DanceFind } | null {
-  if (!song.playable) return null;
+  if (!canGoOn(song)) return null;
   const videos = song.finds.filter((find) => find.kind === 'mv' && find.verdict !== 'drop' && !isUnfit(find) && !skip.has(find.danceVideoId));
   if (videos.some((find) => find.verdict === 'use')) return null;
   const open = videos.filter(isOpen);
@@ -179,6 +184,6 @@ export function nextVideo(song: FindSong, skip: ReadonlySet<string> = new Set())
 }
 /** D-193: no music video could be timed for sure: the one whose start the sound guessed is taken, and marked for a look. */
 export function guessedVideo(song: FindSong | null): DanceFind | null {
-  if (!song?.playable || song.finds.some((find) => find.kind === 'mv' && find.verdict === 'use')) return null;
+  if (!song || !canGoOn(song) || song.finds.some((find) => find.kind === 'mv' && find.verdict === 'use')) return null;
   return plainFirst(song.finds.filter((find) => find.kind === 'mv' && isOpen(find) && find.sound === 'guess'), song.durationSec)[0] ?? null;
 }

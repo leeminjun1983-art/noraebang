@@ -1,5 +1,5 @@
 import { FIND_LOOKS, FIND_REASONS, readScanChecks, readSections, type FindLook, type FindReason, type FindVerdict, type ScanChecks, type TimeSection } from '@gk/dance-coach';
-import { NAMED_ENOUGH, danceInboxSkip, danceLengthFit, groupTitle, isKaraokeNotice, mirroredTitle, namesSongAndSinger, ownSteps, parseSongInfo, partialTitle, sameUpload, soloTitle, type DanceLengthFit, type RawVideo } from '@gk/search';
+import { NAMED_ENOUGH, danceInboxSkip, danceLengthFit, groupTitle, isKaraokeNotice, isOrdinaryTrack, mirroredTitle, namesSongAndSinger, ownSteps, parseSongInfo, partialTitle, sameUpload, soloTitle, type DanceLengthFit, type RawVideo } from '@gk/search';
 import { AppError, isVideoId } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { DanceVideoCandidate, DanceVideoService } from './dance-video';
@@ -63,6 +63,8 @@ export interface FindSong {
   mvLooked: boolean;
   /** D-143: false when its karaoke video is known not to play inside this site. */
   playable: boolean;
+  /** D-194: false when its karaoke video has the melody removed, chorus or another key: nothing goes on by itself until it has the ordinary one. */
+  ordinary: boolean;
   finds: DanceFind[];
 }
 
@@ -120,6 +122,13 @@ const clean = (value: string) => value.slice(0, 200);
 const strings = (value: unknown): string[] | null => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : null);
 const regionOf = (video: RawVideo) => JSON.stringify({ embeddable: video.embeddable, blockedIn: video.blockedIn, allowedIn: video.allowedIn, channelId: video.channelId });
 
+/** Karaoke videos (r) of the dance work that are not the ordinary backing track. */
+const OTHER_VERSION = `r.version <> 'standard' AND r.song_key <> '' AND r.video_id IN (
+         SELECT song_video_id FROM dance_find_songs WHERE NOT hidden
+         UNION SELECT song_video_id FROM learned_song_links
+         UNION SELECT song_video_id FROM dance_inbox WHERE status = 'ready'
+         UNION SELECT song_video_id FROM song_work)`;
+
 /** Which of two uploads stays: a person's choice, then what is shown, then the one found first. */
 const standing = (find: DanceFind): number => (find.verdict === 'use' ? (find.byProgram ? 1 : 0) : 2);
 /** D-142 — of the same video uploaded several times, one stays; a person's O always does. */
@@ -154,8 +163,8 @@ export class DanceFindsService {
   ) {}
 
   async list(): Promise<FindSong[]> {
-    const songs = await this.db.query<{ song_video_id: string; title: string; duration_sec: number | null; mv_looked: boolean; channel_id: string; channel_title: string }>(
-      `SELECT s.song_video_id, COALESCE(NULLIF(s.channel_id, ''), r.channel_id, '') AS channel_id, s.channel_title, s.mv_looked_at IS NOT NULL AS mv_looked, COALESCE(NULLIF(s.title, ''), r.title, '') AS title, s.duration_sec
+    const songs = await this.db.query<{ song_video_id: string; title: string; duration_sec: number | null; mv_looked: boolean; channel_id: string; channel_title: string; other: boolean }>(
+      `SELECT s.song_video_id, COALESCE(NULLIF(s.channel_id, ''), r.channel_id, '') AS channel_id, s.channel_title, s.mv_looked_at IS NOT NULL AS mv_looked, COALESCE(NULLIF(s.title, ''), r.title, '') AS title, s.duration_sec, COALESCE(r.version <> 'standard', false) AS other
          FROM dance_find_songs s LEFT JOIN review_videos r ON r.video_id = s.song_video_id WHERE NOT s.hidden ORDER BY s.added_at DESC, s.song_video_id`,
     );
     const rows = await this.db.query<{ song_video_id: string; dance_video_id: string; kind: string; by_program: boolean; title: string; channel_title: string; duration_sec: number | null; mirrored: boolean; is_group: boolean; offset_sec: number; sections: unknown; sound: string; verdict: string; reasons: string[]; note: string; solo: boolean | null; look: string | null; checks: unknown; given: boolean }>(
@@ -211,7 +220,7 @@ export class DanceFindsService {
       const dances = finds.filter((find) => find.kind === 'dance');
       const both = new Set(dances.filter((find) => namesSongAndSinger(find, name)));
       if (both.size >= NAMED_ENOUGH) for (const find of dances) if (!both.has(find)) find.avoid = true;
-      out.push({ songVideoId: song.song_video_id, title: song.title, durationSec: song.duration_sec, mvLooked: song.mv_looked, playable, finds });
+      out.push({ songVideoId: song.song_video_id, title: song.title, durationSec: song.duration_sec, mvLooked: song.mv_looked, playable, ordinary: !song.other && isOrdinaryTrack(song.title), finds });
     }
     return out;
   }
@@ -274,14 +283,15 @@ export class DanceFindsService {
     return { added: intake.added + more.added, known: intake.known + more.known, unfit: intake.unfit + more.unfit, unplayable: 0, busy: more.busy };
   }
 
-  /** D-143 — does the karaoke video of a listed song play here, as far as is known? */
+  /** D-143, D-194 — can a listed song be worked on: its karaoke video plays here, as far as is known, and is the ordinary backing track? */
   async plays(songVideoId: string): Promise<boolean> {
-    return (await this.list()).find((song) => song.songVideoId === songVideoId)?.playable ?? true;
+    const song = (await this.list()).find((entry) => entry.songVideoId === songVideoId);
+    return !song || (song.playable && song.ordinary);
   }
 
   /** D-143 — the next song whose karaoke video does not play here gets one that does; its id, or null when none is waiting. */
   private async swapNext(): Promise<string | null> {
-    const silent = (await this.list()).filter((song) => !song.playable).map((song) => song.songVideoId);
+    const silent = (await this.list()).filter((song) => !song.playable || !song.ordinary).map((song) => song.songVideoId);
     if (silent.length === 0) return null;
     const rows = await this.db.query<{ song_video_id: string }>('SELECT song_video_id FROM dance_find_songs WHERE song_video_id = ANY($1::text[]) AND (swap_looked_at IS NULL OR swap_looked_at < $2) ORDER BY added_at, song_video_id LIMIT 1', [silent, new Date(this.now() - SWAP_AGAIN_MS).toISOString()]);
     if (!rows[0]) return null;
@@ -469,14 +479,16 @@ export class DanceFindsService {
     });
   }
 
+  /** D-194 — the songs of the dance work that are linked to another version, by name. */
+  async otherVersions(): Promise<Array<{ title: string; artist: string }>> {
+    const rows = await this.db.query<{ title: string; channel_title: string }>(`SELECT r.title, COALESCE(c.title, '') AS channel_title FROM review_videos r LEFT JOIN review_channels c ON c.channel_id = r.channel_id WHERE r.title <> '' AND ${OTHER_VERSION}`);
+    return rows.map((row) => parseSongInfo(row.title, row.channel_title)).filter((info) => info.songTitle && info.artist).map((info) => ({ title: info.songTitle, artist: info.artist }));
+  }
+
   /** D-153 — every dance linked to another version gets the ordinary one the catalogue has by now. Returns how many songs changed. */
   async standardFirst(): Promise<number> {
     const rows = await this.db.query<{ id: string }>(
-      `SELECT r.video_id AS id FROM review_videos r WHERE r.version <> 'standard' AND r.song_key <> '' AND r.video_id IN (
-         SELECT song_video_id FROM dance_find_songs WHERE NOT hidden
-         UNION SELECT song_video_id FROM learned_song_links
-         UNION SELECT song_video_id FROM dance_inbox WHERE status = 'ready'
-         UNION SELECT song_video_id FROM song_work) ORDER BY r.video_id`,
+      `SELECT r.video_id AS id FROM review_videos r WHERE ${OTHER_VERSION} ORDER BY r.video_id`,
     );
     let changed = 0;
     for (const row of rows) if (await this.toStandard(row.id)) changed += 1;

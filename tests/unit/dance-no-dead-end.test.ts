@@ -23,11 +23,11 @@ describe('a song always goes on by itself (D-187)', () => {
   it('[F-M12-76] whatever became of its videos, the program on the laptop, the server or a finished scan takes it further: no state waits for an O', () => {
     const lost: string[] = [];
     const check = (finds: Array<DanceFind & { failed: boolean }>) => {
-      const song: FindSong = { songVideoId: 's', title: '', durationSec: 200, mvLooked: true, playable: true, finds };
+      const song: FindSong = { songVideoId: 's', title: '', durationSec: 200, mvLooked: true, playable: true, ordinary: true, finds };
       const attempts = finds.filter((find) => find.failed).map((find): LearnAttempt => ({ danceVideoId: find.danceVideoId, songVideoId: 's', title: '', status: 'review', reason: 'low_score', coverage: 0, triedAt: '' }));
       const goes = leftToDo([song], { learned: [], links: {}, attempts, work: { items: [], later: [] } }).length > 0;
       const done = motionItems([song], [], {}, attempts).some((item) => motionDone(item) || motionNext(item) === 'finish');
-      if (!goes && !done && repairNeed({ playable: true, finds: finds.map((find) => ({ ...find, given: false, avoid: find.avoid ?? false })) }, new Set(attempts.map((one) => one.danceVideoId))) === null) lost.push(finds.map((find) => JSON.stringify([find.look, find.checks?.one, find.sound, find.verdict, find.solo, find.fit, find.group, find.failed])).join(' + '));
+      if (!goes && !done && repairNeed({ playable: true, ordinary: true, finds: finds.map((find) => ({ ...find, given: false, avoid: find.avoid ?? false })) }, new Set(attempts.map((one) => one.danceVideoId))) === null) lost.push(finds.map((find) => JSON.stringify([find.look, find.checks?.one, find.sound, find.verdict, find.solo, find.fit, find.group, find.failed])).join(' + '));
     };
     for (const state of states) check([state]);
     expect(states.length).toBeGreaterThan(5000);

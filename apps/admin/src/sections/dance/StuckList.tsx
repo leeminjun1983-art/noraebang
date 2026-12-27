@@ -12,13 +12,15 @@ export interface StuckSong {
   title: string;
   artist: string;
   need: 'karaoke' | 'dance' | 'solo';
+  /** D-194: its karaoke video plays, but has the melody removed, chorus or another key. */
+  otherVersion: boolean;
   apart: number;
 }
 export interface StuckSongs {
   songs: StuckSong[];
   looking: number;
 }
-type Given = 'taken' | 'unplayable' | 'not_karaoke' | 'unfit' | 'several' | 'gone';
+type Given = 'taken' | 'unplayable' | 'not_karaoke' | 'other_version' | 'unfit' | 'several' | 'gone';
 type Text = [string, string];
 
 const NEEDS: Record<StuckSong['need'], { badge: Text; words: string; why: Text }> = {
@@ -26,9 +28,14 @@ const NEEDS: Record<StuckSong['need'], { badge: Text; words: string; why: Text }
   dance: { badge: ['안무 영상 필요', 'Dance video needed'], words: '안무 커버 1인', why: ['처음부터 끝까지 추는 안무 영상을 못 찾았습니다. 쇼츠나 1절만 있는 영상은 쓸 수 없습니다.', 'No dance video of the whole song was found. Shorts and first verses do not do.'] },
   solo: { badge: ['1인 안무 필요', 'Solo dance needed'], words: '안무 커버 1인', why: ['찾은 영상은 여러 명이 추거나, 노래와 맞지 않거나, 스캔이 잘 안 됐습니다. 한 사람이 처음부터 끝까지 추는 영상이 필요합니다.', 'The videos found show several dancers, do not fit the song or could not be read well. One of a single dancer, from start to end, is needed.'] },
 };
+const OTHER_VERSION: Pick<(typeof NEEDS)['karaoke'], 'badge' | 'why'> = {
+  badge: ['일반 반주 못 찾음', 'No ordinary backing track'],
+  why: ['멜로디 제거, 코러스, 키 변경 영상만 있어서 이 곡은 작업하지 않습니다. 일반 반주 영상이 필요합니다.', 'Only versions without the melody, with chorus or in another key were found, so this song is not worked on. It needs the ordinary backing track.'],
+};
 const REFUSED: Record<Exclude<Given, 'taken'>, Text> = {
   unplayable: ['이 영상은 우리 사이트에서 재생되지 않습니다. 다른 영상을 넣어 주세요.', 'This video does not play in this site. Try another one.'],
   not_karaoke: ['안무 영상으로 보입니다. 이 곡에는 노래방 영상 링크가 필요합니다.', 'This looks like a dance video. The song needs a karaoke video.'],
+  other_version: ['멜로디 제거, 코러스, 키 변경 영상입니다. 일반 반주 영상을 넣어 주세요.', 'This one has the melody removed, chorus or another key. Paste the ordinary backing track.'],
   unfit: ['노래 길이와 맞지 않거나 일부만 나오는 영상이라 쓸 수 없습니다. 다른 영상을 넣어 주세요.', 'Its length does not match the song, or it shows only a part. Try another one.'],
   several: ['여러 명이 추는 영상으로 보입니다. 한 사람이 추는 영상을 넣어 주세요.', 'Several people seem to dance in it. Try one with a single dancer.'],
   gone: ['목록에서 빠진 곡입니다. 새로고침해 주세요.', 'This song is not on the list any more. Reload the page.'],
@@ -111,10 +118,10 @@ export function StuckList({ data, locked, onChanged, onOpen }: { data: StuckSong
                   <p className="font-semibold break-words">{song.title}</p>
                   {song.artist ? <p className="text-sm text-muted">{song.artist}</p> : null}
                 </div>
-                <Badge tone="warning">{tx(...NEEDS[song.need].badge)}</Badge>
+                <Badge tone="warning">{tx(...(song.otherVersion ? OTHER_VERSION : NEEDS[song.need]).badge)}</Badge>
               </div>
               <p className="text-sm text-muted">
-                {tx(...NEEDS[song.need].why)}{' '}
+                {tx(...(song.otherVersion ? OTHER_VERSION : NEEDS[song.need]).why)}{' '}
                 {song.apart > 0 ? (
                   <button type="button" className="gk-focusable underline" disabled={locked} onClick={() => onOpen(song.songVideoId)} data-testid="stuck-apart">
                     {tx(`찾았지만 뺀 영상 ${song.apart}개 보기`, `See the ${song.apart} set apart`)}
