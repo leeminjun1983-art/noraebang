@@ -184,7 +184,11 @@ const invalid = (code: string, message: string, status = 400, details?: unknown)
  * linked to them and where the moves start against each one. Nothing here searches.
  */
 export class LearnedLibrary {
-  constructor(private readonly db: Db) {}
+  constructor(
+    private readonly db: Db,
+    /** D-185: an announcement of a karaoke channel, not a song. */
+    private readonly isNotice: (video: { title: string; channelId: string }) => boolean = () => false,
+  ) {}
 
   /**
    * The learned choreography for a video, in its stored form, or null: the video's own when it is
@@ -690,7 +694,7 @@ export class LearnedLibrary {
     const rejected = new Set<string>();
     for (const row of rows) {
       const song = row.song_key.split('|').slice(1).join('|');
-      if (rejected.has(song)) continue;
+      if (rejected.has(song) || this.isNotice({ title: row.title, channelId: row.channel_id })) continue;
       let group = groups.get(song);
       if (!group) {
         const info = parseSongInfo(row.title, row.channel_title ?? '');
