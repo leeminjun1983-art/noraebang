@@ -1,7 +1,7 @@
 import { isChangedTrack, songVersion } from './versions';
 import type { PlaybackStatus, Video, VideoKind } from '@gk/shared-types';
 import { classifyVideo, KARAOKE_MARKERS, matchTrustedChannel, isSomebodySinging, parseSongInfo, songFit } from './classify';
-import { containsKeyword, queryMatch, tokenMatch, tokenize } from './text';
+import { containsKeyword, queryMatch, scriptsOf, tokenMatch, tokenize } from './text';
 import type { KeywordProfile, RawVideo, SearchRules } from './types';
 
 export interface RankContext {
@@ -150,6 +150,27 @@ export interface ScoredVideo {
   parts: { tier: number; title: number; artist: number; region: number; verified: number };
 }
 
+/** The two names of a title, song and singer, whichever comes first, without remarks in brackets. */
+const namesOf = ({ songTitle, artist }: Pick<Video, 'songTitle' | 'artist'>): string[] =>
+  [songTitle, artist].map((name) => squash(name.replace(/[(（\[【][^)）\]】]*[)）\]】]/g, ' ')) || squash(name)).filter((name) => name !== '');
+
+/**
+ * D-213: do two titles name the same song? One name is the same, and the other one is too, is missing,
+ * or is written in another script, where it cannot be compared ("팀 - 사랑한 만큼" and "사랑한만큼 - Tim").
+ */
+export function mayBeSameSong(a: Pick<Video, 'songTitle' | 'artist'>, b: Pick<Video, 'songTitle' | 'artist'>): boolean {
+  const [first, second] = [namesOf(a), namesOf(b)];
+  return first.some((name, i) =>
+    second.some((other, j) => {
+      if (name !== other) return false;
+      const [rest, otherRest] = [first[1 - i], second[1 - j]];
+      if (!rest || !otherRest || rest.includes(otherRest) || otherRest.includes(rest)) return true;
+      const scripts = scriptsOf(otherRest);
+      return !scriptsOf(rest).some((script) => scripts.includes(script));
+    }),
+  );
+}
+
 /** The base score of a video type; trusted karaoke sources are lifted (work order §4.3 order). */
 export function tierScore(kind: VideoKind, trusted: boolean, rules: SearchRules): number {
   const base = rules.kindWeights[kind] ?? 0;
@@ -170,7 +191,7 @@ export function scoreVideos(videos: readonly RawVideo[], context: RankContext): 
   const { rules } = context;
   const queryTokens = contentTokens(context.query, context.profile);
   const seen = new Set<string>();
-  const scored: Array<ScoredVideo & { order: number }> = [];
+  const scored: Array<ScoredVideo & { order: number; changed: boolean }> = [];
   videos.forEach((raw, order) => {
     if (seen.has(raw.videoId)) return;
     seen.add(raw.videoId);
@@ -196,6 +217,7 @@ export function scoreVideos(videos: readonly RawVideo[], context: RankContext): 
     };
     scored.push({
       order,
+      changed,
       parts,
       score: parts.tier + parts.title + parts.artist + parts.region + parts.verified,
       video,
@@ -208,6 +230,16 @@ export function scoreVideos(videos: readonly RawVideo[], context: RankContext): 
   // A karaoke video is the song, whatever else its title says — but for a person singing in a noraebang.
   const fitOf = ({ video }: ScoredVideo) => (video.kind !== 'karaoke' ? songFit(video.title, context.query) : !video.trusted && isSomebodySinging(video.title, context.query) ? 1 : 0);
   const fit = new Map(scored.map((entry) => [entry, fitOf(entry)]));
+  // D-213: the ordinary track may name the singer otherwise than the search ("팀" for "Tim") and so match
+  // it less than a track in another key: that one still comes after it.
+  const ordinary = scored.filter((entry) => entry.video.kind === 'karaoke' && !entry.changed && fit.get(entry) === 0);
+  for (const entry of scored) {
+    if (!entry.changed) continue;
+    const least = Math.min(...ordinary.filter((other) => blocked(other) === blocked(entry) && mayBeSameSong(other.video, entry.video)).map((other) => other.score));
+    if (entry.score < least) continue;
+    entry.parts.tier -= entry.score - least + 1;
+    entry.score = least - 1;
+  }
   scored.sort((a, b) => blocked(a) - blocked(b) || fit.get(a)! - fit.get(b)! || b.score - a.score || a.order - b.order);
   return scored.map(({ video, score, parts }) => ({ video, score, parts }));
 }
