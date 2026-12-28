@@ -131,6 +131,8 @@ describe('every dance song has somebody who takes it on, and a deadline (D-200)'
       await s.ctx.danceInbox.round();
       return (await s.db.query<{ id: string }>("SELECT dance_video_id AS id FROM dance_inbox WHERE song_searched_at IS NOT NULL ORDER BY 1")).map((row) => row.id);
     };
+    // The round the server makes when it starts is over.
+    await round();
     await inbox('fromchannel', 'channel');
     await inbox('pastedvideo', 'link');
     expect(await s.ctx.danceRepair.pending()).toBe(true);

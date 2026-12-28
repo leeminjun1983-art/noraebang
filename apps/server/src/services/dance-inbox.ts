@@ -548,7 +548,15 @@ export class DanceInboxService {
   }
 
   /** Reads the channels that are due and matches again; titles past their age are cleared whatever failed. */
-  async round(): Promise<void> {
+  round(): Promise<void> {
+    // One after another: two at a time would search for the same videos twice.
+    this.rounds = this.rounds.catch(() => undefined).then(() => this.oneRound());
+    return this.rounds;
+  }
+
+  private rounds: Promise<void> = Promise.resolve();
+
+  private async oneRound(): Promise<void> {
     try {
       const search = await this.mayUseSearches();
       await this.daily(search);
