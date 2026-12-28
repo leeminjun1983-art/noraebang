@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FindLook } from '@gk/dance-coach';
-import { dutiesOf, factoryLine, motionItems, type DanceFind, type FindSong, type LearnAttempt, type LearnedSummary, type SongLinkView } from '@gk/dance-board';
-import { good, LUCK, traceSong } from '../../scripts/lib/factory-trace';
+import { dutiesOf, factoryLine, good, liveFaults, LUCK, motionItems, songFaults, traceSong, type DanceFind, type FindSong, type LearnAttempt, type LearnedSummary, type SongLinkView } from '@gk/dance-board';
 import { leftToDo, videosLeft } from '../../apps/admin/src/lib/learn/through';
 
 const base: DanceFind = { danceVideoId: 'a', kind: 'dance', title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: '', verdict: '', byProgram: false, reasons: [], note: '', solo: null, look: null, checks: null };
@@ -86,5 +85,15 @@ describe('one judgement of what is next, and who does it (D-200) [F-M12-89]', ()
     expect(states).toBeGreaterThan(17_000);
     expect(wrong.slice(0, 15)).toEqual([]);
     expect(wrong).toHaveLength(0);
+  });
+});
+
+describe('the check of the real songs (D-201, D-203) [F-M12-94]', () => {
+  it('a song that reaches its end has no fault; what the clock laid aside unseen and an old window have', () => {
+    expect(songFaults(state(song([{ ...base, danceVideoId: 'one' }])))).toEqual([]);
+    const songs = [song([{ ...base, danceVideoId: 'unseen' }, { ...base, danceVideoId: 'seen', look: 'not_solo' }])];
+    expect(liveFaults(songs, [{ songVideoId: 's', danceVideoId: 'unseen', step: 'look' }, { songVideoId: 's', danceVideoId: 'seen', step: 'look' }], [])).toEqual([expect.stringContaining('unseen')]);
+    expect(liveFaults([], [], [{ step: 'dance', name: '' }])).toEqual([]);
+    expect(liveFaults([], [], [{ step: 'dance', name: '', old: true }])).toHaveLength(1);
   });
 });

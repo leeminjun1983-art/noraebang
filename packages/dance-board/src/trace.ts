@@ -1,10 +1,15 @@
-import { dutiesOf, motionItems, type DanceFind, type Duty, type FindSong, type LearnAttempt, type LearnedSummary, type SongLinkView } from '@gk/dance-board';
+import type { Running } from './board';
+import { dutiesOf, type Duty } from './duty';
+import type { DanceFind, FindSong } from './finds';
+import { motionItems } from './motion';
+import type { LearnAttempt, LearnedSummary, SongLinkView } from './types';
 
 /**
  * D-200 — follows a dance song through the factory without a browser or searches: each duty is
  * done, well or badly, and the shared judgement is asked again, until visitors have the song or
  * every way was tried. A song that nobody takes, or that goes round in circles, is found before it
- * happens on the live site. Used by the tests and by `scripts/factory-trace.ts` (real songs).
+ * happens on the live site. Used by the tests, by `scripts/factory-trace.ts` (before a deployment) and by the server
+ * itself every day (D-203).
  */
 export interface FactoryState {
   song: FindSong;
@@ -95,4 +100,27 @@ export function traceSong(start: FactoryState, luck: Luck, putOff = false): Trac
     state = after(state, duty, well, n);
   }
   return { end: 'circle', steps };
+}
+
+/** What is wrong with one real song: each kind of luck is tried on it. Empty: it reaches its end. */
+export function songFaults(state: FactoryState, putOff = false): string[] {
+  const name = state.song.title || state.song.songVideoId;
+  const wrong: string[] = [];
+  for (const [index, luck] of LUCK.entries()) {
+    const { end, steps } = traceSong(state, luck, putOff);
+    if (end === 'lost' && steps.length === 0) return [`${name}: nobody has it`];
+    if (end === 'lost' || end === 'circle' || (luck === good && end !== 'done' && !putOff)) wrong.push(`${name}: ${end} (run ${index}): ${steps.slice(-6).join(' > ')}`);
+  }
+  return wrong;
+}
+
+/** D-201: following the songs supposes that everybody does their part. Here is what the clock and the windows really did. */
+export function liveFaults(songs: readonly FindSong[], asides: ReadonlyArray<{ songVideoId: string; danceVideoId: string; step: string }>, running: readonly Running[]): string[] {
+  const wrong: string[] = [];
+  for (const { songVideoId, danceVideoId, step } of asides) {
+    const find = songs.find((song) => song.songVideoId === songVideoId)?.finds.find((one) => one.danceVideoId === danceVideoId);
+    if (step === 'look' && find && find.look === null && !find.checks) wrong.push(`${songVideoId}/${danceVideoId}: laid aside, and nobody ever looked at it`);
+  }
+  for (const one of running) if (one.old) wrong.push(`the window that works at "${one.step}" was opened before the last change of the program`);
+  return wrong;
 }

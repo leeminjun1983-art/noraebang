@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { MIGRATIONS } from '../../apps/server/src/db/migrations';
+import { asWork } from '../../apps/server/src/services/api-usage';
 import { createTestServer, type TestServer } from '../support/server';
 
 const servers: TestServer[] = [];
@@ -172,5 +173,40 @@ describe('every dance song has somebody who takes it on, and a deadline (D-200)'
     expect(steps).toEqual(['hasashort01 find', 'hasashort01 find_words', 'nodancing01 find', undefined]);
     expect(await s.ctx.danceRepair.states()).toEqual({ hasashort01: 'given_up', nodancing01: 'given_up' });
     expect((await s.ctx.danceRepair.tries()).map((one) => `${one.songVideoId} ${one.step}`).sort()).toEqual([...steps.slice(0, 3)].sort());
+  });
+
+  it('[F-M12-94] every real song is followed to its end once a day; what would get stuck is in the error log', async () => {
+    const { s, song, find, clock } = await open();
+    await find('unlooked001', { sound: '', verdict: '' });
+    expect(await s.ctx.factoryCheck.runIfDue()).toMatchObject({ day: '2026-12-28', songs: 1, wrong: [] });
+    expect(await s.ctx.factoryCheck.runIfDue()).toBeNull();
+    const told = async () => (await s.ctx.errorLog.list()).filter((entry) => entry.code === 'FACTORY_CHECK_WRONG').length;
+    expect(await told()).toBe(0);
+    await s.db.query("INSERT INTO dance_aside (song_video_id, dance_video_id, step, at, until) VALUES ($1, 'unlooked001', 'look', $2, $3)", [song, new Date(clock.now).toISOString(), new Date(clock.now + 14 * DAY).toISOString()]);
+    // Midnight in Korea is 15:00 UTC.
+    clock.now += 16 * 60 * MINUTE;
+    const next = await s.ctx.factoryCheck.runIfDue();
+    expect(next?.day).toBe('2026-12-29');
+    expect(next?.wrong).toEqual([expect.stringContaining('unlooked001')]);
+    expect(await told()).toBe(1);
+    expect(await s.ctx.factoryCheck.list()).toHaveLength(2);
+  });
+
+  it('[F-M12-94] the searches are counted for the work that spent them: visitors, the operator, the server', async () => {
+    const { s } = await open();
+    const admin = await s.admin();
+    expect((await s.app.inject({ method: 'GET', url: '/api/search?q=starlit' })).statusCode).toBe(200);
+    await s.ctx.danceRepair.step();
+    // The repair only looked videos up here; a search under a name is counted as one.
+    await asWork('dance_find_mv', () => s.ctx.search.direct(100, (provider) => provider.search({ query: 'counted for its work', regionCode: 'KR', maxResults: 5 })));
+    const { rows, works } = (await admin({ method: 'GET', url: '/api/admin/usage' })).json() as { rows: Array<{ endpoint: string; calls: number; units: number }>; works: Array<{ work: string; searches: number; lookups: number }> };
+    expect(works.find((one) => one.work === 'visitor')?.searches).toBeGreaterThan(0);
+    expect(works.find((one) => one.work === 'dance_find')?.lookups).toBeGreaterThan(0);
+    expect(works.find((one) => one.work === 'dance_find_mv')).toMatchObject({ searches: 1, lookups: 1 });
+    // Nothing is left out, and searches are kept apart from look-ups (D-202).
+    const sum = (list: number[]) => list.reduce((total, one) => total + one, 0);
+    const search = (endpoint: string) => endpoint.startsWith('search.list');
+    expect(sum(works.map((one) => one.searches))).toBe(sum(rows.filter((row) => search(row.endpoint)).map((row) => row.calls)));
+    expect(sum(works.map((one) => one.lookups))).toBe(sum(rows.filter((row) => !search(row.endpoint)).map((row) => row.units)));
   });
 });

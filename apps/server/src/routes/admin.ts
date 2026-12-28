@@ -361,7 +361,8 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
 
     admin.get('/api/admin/usage', async (req) => {
       const query = parseInput(z.object({ days: z.coerce.number().int().min(1).max(90).default(14) }), req.query);
-      return { rows: await ctx.apiUsage.list(query.days) };
+      const [rows, works] = await Promise.all([ctx.apiUsage.list(query.days), ctx.apiUsage.byWork(query.days)]);
+      return { rows, works };
     });
 
     // M05 / M06 — lyrics, pronunciation corrections and suggestions.

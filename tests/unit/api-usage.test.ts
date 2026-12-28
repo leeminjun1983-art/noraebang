@@ -10,7 +10,7 @@ describe('counting the calls of the video provider', () => {
         if (!sql.startsWith('INSERT')) return [...rows];
         // A slow database: the row is there a moment later.
         await new Promise((resolve) => setTimeout(resolve, 50));
-        rows.push({ endpoint: String(values[2]), calls: 1 });
+        if (sql.startsWith('INSERT INTO api_usage (')) rows.push({ endpoint: String(values[2]), calls: 1 });
         return [];
       },
     } as unknown as Db;

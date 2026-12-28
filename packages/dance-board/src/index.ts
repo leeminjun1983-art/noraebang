@@ -5,3 +5,4 @@ export * from './motion';
 export * from './types';
 export * from './work';
 export * from './summary';
+export * from './trace';
