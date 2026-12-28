@@ -140,6 +140,21 @@ describe('M02 video classification [F-M02-05]', () => {
     expect(matchTrustedChannel({ channelId: 'x', channelTitle: 'x' }, [{ match: 'name', value: '   ', countries: [] }])).toBeNull();
   });
 
+  it('[F-M12-95] what the maker of the karaoke video writes behind a name is not part of it (D-206)', () => {
+    const read = (title: string, channel: string) => Object.values(parseSongInfo(title, channel)).join(' | ');
+    expect(read('Neon Skyline - LANE (레인) (고퀄리티 MRㅣ멜로디 포함 | 가사 Kor+Rom) 싱잇 노래방, Singit Karaoke', '싱잇 Singit')).toBe('Neon Skyline | LANE (레인)');
+    expect(read('Neon Skyline - LANE (레인) (원키Gm) 여기MR / Karaoke / Music / 노래방', '여기MR 노래방 Karaoke music')).toBe('Neon Skyline | LANE (레인)');
+    expect(read('오로라 (AURORA) - 네온 불빛 (Neon Light) 노래방/Karaoke/Instrumental with bg vocals', 'Somebody')).toBe('오로라 (AURORA) | 네온 불빛 (Neon Light)');
+    expect(read("Skyline - Neon Lane 'A & B' [Karaoke / Instrumental] By Music", 'By Music')).toBe("Neon Lane 'A & B' | Skyline");
+    expect(read('[고음질 MR] 네온 불빛(Neon) - 오로라 (KY.12345) / KY Karaoke', '금영 노래방')).toBe('네온 불빛(Neon) | 오로라');
+    expect(read('긴 밤(Long Night) (Feat.오로라(Aurora)) - Lane (KY.12345) / KY Karaoke', '금영 노래방')).toBe('긴 밤(Long Night) | Lane');
+    expect(read('오로라(AURORA) - "Neon U" ( karaoke/lyrics )', 'Somebody')).toBe('"Neon U" | 오로라(AURORA)'.replaceAll('"', ''));
+    // Names that only look like it stay whole.
+    expect(read('[TJ노래방] Mr. Mr. - 오로라 / TJ Karaoke', 'TJ')).toBe('Mr. Mr. | 오로라');
+    expect(read('[TJ노래방] 노래방에서 - 오로라 / TJ Karaoke', 'TJ')).toBe('노래방에서 | 오로라');
+    expect(read('Aurora Lane - By Music', 'Aurora Lane')).toBe('By Music | Aurora Lane');
+  });
+
   it('guesses song title and artist from common title layouts', () => {
     expect(parseSongInfo('[TJ노래방] 좋은 날 - 아이유 / TJ Karaoke')).toEqual({ songTitle: '좋은 날', artist: '아이유' });
     expect(parseSongInfo('Aurora Lane - Neon Skyline (Karaoke Version)')).toEqual({ songTitle: 'Neon Skyline', artist: 'Aurora Lane' });

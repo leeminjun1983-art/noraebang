@@ -246,9 +246,11 @@ export function pickDanceVideos(
     // The song's name must be in the title: a dance video of another song does not help.
     // Whole words in order, so that "On" is not found inside "Another Song".
     const words = ` ${tokenize(title).join(' ')} `;
-    if (!songName || !words.includes(songWords)) continue;
+    if (!songName) continue;
+    // D-206: a song written in two ways ("LALALILALA (라라리라라)") is named by one of them, when its singer is named too.
+    if (!words.includes(songWords) && !namesSongAndSinger(video, song)) continue;
     const channelWords = ` ${tokenize(video.channelTitle).join(' ')} `;
-    if (needsArtist && !words.includes(artistWords) && !channelWords.includes(artistWords)) continue;
+    if (needsArtist && !namesSongAndSinger(video, song) && !words.includes(artistWords) && !channelWords.includes(artistWords)) continue;
     if (video.live || video.embeddable === false || context.excluded(video)) continue;
     if (context.playback?.(video) === 'blocked') continue;
     if (!lengthFits(video.durationSec, song.durationSec)) continue;

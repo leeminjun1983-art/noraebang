@@ -108,6 +108,22 @@ describe('every dance song has somebody who takes it on, and a deadline (D-200)'
     expect((await s.db.query<{ id: string }>('SELECT dance_video_id AS id FROM dance_aside')).map((row) => row.id)).toEqual(['lookedat001']);
   });
 
+  it('[F-M12-95] what was searched for in vain with a wrong name is searched for once more; what was found is not (D-206)', async () => {
+    const { s, song, find } = await open();
+    const again = async () => {
+      await s.db.query('UPDATE dance_find_songs SET mv_looked_at = now(), solo_looked_at = now()');
+      for (const step of ['find', 'find_mv', 'swap']) await s.db.query("INSERT INTO dance_repairs (song_video_id, step, tried_at, again_at) VALUES ($1, $2, now(), now() + interval '30 days') ON CONFLICT DO NOTHING", [song, step]);
+      await s.db.exec(MIGRATIONS.find((one) => one.id === '055_dance_search_again_with_right_names')!.sql);
+      const row = (await s.db.query<{ mv: boolean; solo: boolean }>('SELECT mv_looked_at IS NULL AS mv, solo_looked_at IS NULL AS solo FROM dance_find_songs'))[0]!;
+      return [row.mv, row.solo, (await s.db.query<{ step: string }>('SELECT step FROM dance_repairs ORDER BY step')).map((one) => one.step).join(' ')];
+    };
+    expect(await again()).toEqual([true, true, 'swap']);
+    await find('founddance1');
+    expect(await again()).toEqual([true, false, 'find swap']);
+    await s.db.query("INSERT INTO dance_finds (song_video_id, dance_video_id, source, kind, title, channel_title, duration_sec, fit) VALUES ($1, 'foundvideo1', 'search', 'mv', 'MV', 'c', 200, 'fits')", [song]);
+    expect(await again()).toEqual([false, false, 'find find_mv swap']);
+  });
+
   it('[F-M12-91] the laptop says when it tried in vain: the next video at once; what has changed meanwhile is left alone', async () => {
     const { s, song, find } = await open();
     const admin = await s.admin();
