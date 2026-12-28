@@ -19,8 +19,8 @@ describe('[F-M19-06] scripts start without a shell on every system', () => {
   it.each(SCRIPT_FILES)('%s does not spawn a launcher that is a batch file on Windows', (file) => {
     const source = readFileSync(resolve(ROOT, file), 'utf8');
     const spawned = [...source.matchAll(/\b(?:spawn|spawnSync|execFile|execFileSync)\(\s*(['"`])([^'"`]+)\1/g)].map((match) => match[2]);
-    // git is a real program (git.exe) and its absence is handled; everything else must go through process.execPath.
-    expect(spawned.filter((command) => command !== 'git')).toEqual([]);
+    // git and ffmpeg (films of the stage preview) are real programs (.exe); everything else must go through process.execPath.
+    expect(spawned.filter((command) => command !== 'git' && command !== 'ffmpeg')).toEqual([]);
   });
 
   it('finds the script of every tool the build, dev and QA scripts run', () => {

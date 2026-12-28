@@ -644,6 +644,61 @@ test.describe('dance characters [M13]', () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test('the visitor chooses a stage; everybody dances on it in one picture, and it is kept on this device [F-M13-08][F-M13-09]', async ({ page, pageErrors }) => {
+    test.slow(); // Each stage is drawn on the processor here.
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await openDance(page);
+      const stage = danceStage(page);
+      const place = page.getByTestId('dance-place');
+      // Held still: a computer without a graphics chip loses the stage after some seconds of dancing.
+      await pauseSong(page);
+      await place.selectOption('classic');
+      await expect(stage).toHaveAttribute('data-scenery', 'none');
+      await option(page, 'dance-crew-count', '3').click();
+      await expect(page.getByTestId('dance-stage-backup')).toHaveCount(2);
+      const plain = (await stage.screenshot()).toString('base64');
+
+      const pictures = new Set([plain]);
+      for (const id of ['street', 'concert']) {
+        await place.selectOption(id);
+        await expect(stage).toHaveAttribute('data-scenery', id, { timeout: 20_000 });
+        await expect(stage).toHaveAttribute('data-renderer', '3d');
+        await expect(stage).toHaveAttribute('data-partners', '2');
+        await expect(page.getByTestId('dance-stage-backup')).toHaveCount(0);
+        await expect(page.getByTestId('dance-place-notice')).toHaveCount(0);
+        await page.waitForTimeout(1500);
+        pictures.add((await stage.screenshot({ path: process.env.STAGE_SHOTS ? `${process.env.STAGE_SHOTS}/${id}-${viewport.width}.png` : undefined })).toString('base64'));
+      }
+      expect(pictures.size).toBe(3);
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+      if (process.env.STAGE_SHOTS) await page.screenshot({ path: `${process.env.STAGE_SHOTS}/page-${viewport.width}.png` });
+    }
+    await page.reload();
+    await page.getByTestId('dance-toggle').click();
+    await expect(page.getByTestId('dance-place')).toHaveValue('concert');
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('a stage that is too slow for the device is taken away with a notice, and the dance goes on [F-M13-08][F-M13-09]', async ({ page, pageErrors }) => {
+    test.slow();
+    // Pictures that come only every 100 ms, whatever this computer can do.
+    await page.addInitScript(() => {
+      const next = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (run) => window.setTimeout(() => next(run), 100);
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openDance(page);
+    await page.getByTestId('dance-place').selectOption('street');
+    await expect(page.getByTestId('dance-place-notice').or(page.getByTestId('dance-notice'))).toBeVisible({ timeout: 30_000 });
+    const stage = danceStage(page);
+    await expect(stage).toHaveAttribute('data-scenery', 'none');
+    await expect(page.getByTestId('dance-stage-backup')).toHaveCount(2);
+    const beat = await panelNumber(page, 'data-beat');
+    await waitForBeat(page, beat + 2);
+    expect(pageErrors).toEqual([]);
+  });
+
   test('a phone starts with the coach alone and can add the others [F-M13-06]', async ({ page, pageErrors }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await openDance(page);
@@ -1183,6 +1238,9 @@ async function tvRemoteDance(tv: Page, openDevice: OpenDevice, pageErrors: strin
   // Changed on the TV itself, the remote follows.
   await tv.getByTestId('dance-character').selectOption('ninja');
   await expect(phone.getByTestId('screen-dance-character')).toHaveValue('ninja');
+  // D-215: the stage is chosen on the TV.
+  await expect(tv.getByTestId('dance-place')).toBeVisible();
+  expect(await tv.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
 
   // And off again.
   await phone.getByTestId('screen-dance').click();

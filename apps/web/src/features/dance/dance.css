@@ -80,7 +80,7 @@
   opacity: 1;
 }
 
-.gk-dance-crew[data-crew='2'] .gk-dance-canvas {
+.gk-dance-crew[data-crew='2']:not([data-staged='true']) .gk-dance-canvas {
   transform: translateX(var(--shift));
 }
 
