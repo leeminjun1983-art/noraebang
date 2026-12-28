@@ -11,6 +11,7 @@ import {
   profileFor,
   queryHasKaraokeMarker,
   isChangedTrack,
+  mayBeSameSong,
   isSomebodySinging,
   rankVideos,
   CATALOG_MATCHES_MAX,
@@ -252,6 +253,24 @@ describe('M02 changed tracks and people singing go behind the ordinary track [F-
     expect(titles.indexOf(lyrics)).toBeGreaterThan(titles.indexOf(chorus));
     expect(titles.indexOf(other)).toBeGreaterThan(titles.indexOf(ordinary));
     expect(titles.at(-1)).toBe(person);
+  });
+
+  it('also when the ordinary track writes the singer in another script than the search, or puts the names the other way round', () => {
+    // The titles behind the search "사랑한만큼 Tim" on 2026-12-28.
+    const lowered = ['#2키내림 [TJ노래방] 사랑한만큼 - Tim / TJ Karaoke', '#3키내림 [TJ노래방] 사랑한만큼 - Tim / TJ Karaoke'];
+    const plain = ['사랑한 만큼 - 팀 (TIM) (원키D) 여기MR / KPOP / Karaoke / Music / 노래방', '팀 - 사랑한 만큼 | 원곡노래방 Karaoke MR 가사'];
+    const another = '사랑한 마음 - 다른가수 노래방';
+    for (const country of ['KR', 'US']) {
+      const titles = titlesOf(rankVideos([...lowered, another, ...plain].map((title) => raw(title)), { ...context('사랑한만큼 Tim', country), playback: () => null }));
+      expect(titles.slice(0, 2).sort(), country).toEqual([...plain].sort());
+      // Another song does not come before them for that.
+      expect(titles.slice(2), country).toEqual([...lowered, another]);
+    }
+    const name = (songTitle: string, artist: string) => ({ songTitle, artist });
+    expect(mayBeSameSong(name('눈사람', '정승환'), name('정승환', '눈사람 (Acoustic MR)'))).toBe(true);
+    expect(mayBeSameSong(name('눈사람', '정승환'), name('눈사람', ''))).toBe(true);
+    expect(mayBeSameSong(name('눈사람', '정승환'), name('눈사람', '다른가수'))).toBe(false);
+    expect(mayBeSameSong(name('눈사람', '정승환'), name('이 바보야', '정승환'))).toBe(false);
   });
 
   it('what the search asks for is not held back', () => {
