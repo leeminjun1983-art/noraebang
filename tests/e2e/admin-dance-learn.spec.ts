@@ -1311,7 +1311,8 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await expect(match.getByTestId('run-results')).toContainText('100점', { timeout: 200_000 });
       expect((await Promise.all(begun))[0]).toEqual({ begun: true });
       // D-199: the server looks for its music video next (not here: the test server does not search by itself), and the run waits for that.
-      expect(await admin.get<{ looking: number }>('/dance/stuck')).toMatchObject({ looking: 1 });
+      // The points are on screen a moment before the server has kept the dance.
+      await expect.poll(async () => (await admin.get<{ looking: number }>('/dance/stuck')).looking, { timeout: 30_000 }).toBe(1);
       await expect(match.getByTestId('match-running')).toContainText('찾으면 저절로 이어서', { timeout: 60_000 });
       await page.route('**/api/admin/dance/stuck', (route) => route.fulfill({ json: { songs: [], looking: 0 } }));
       // The run asks the server again once a minute.
