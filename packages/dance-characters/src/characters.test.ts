@@ -312,6 +312,23 @@ describe('stage fallbacks [F-M13-04] [F-M13-05]', () => {
     expect(other.view).toBe('3d');
   });
 
+  it('a device that draws two frames a second, or less, gets the 2D view within seconds, not minutes (D-209)', async () => {
+    for (const frame of [150, 500, 1500]) {
+      const t = fakeEnv();
+      const stage = await CharacterStage.create(t.env, t.stageOptions);
+      let waited = 0;
+      for (; stage.view === '3d' && waited < 60_000; waited += frame) stage.reportFrame(frame);
+      expect(stage.view, `${frame} ms`).toBe('2d');
+      expect(waited, `${frame} ms`).toBeLessThanOrEqual(12_000);
+      expect(t.notices).toEqual(['slow']);
+    }
+    // A slow second while things load is forgiven.
+    const t = fakeEnv();
+    const stage = await CharacterStage.create(t.env, t.stageOptions);
+    for (const frame of [900, 900, 700, ...Array.from({ length: 400 }, () => 20)]) stage.reportFrame(frame);
+    expect(stage.view).toBe('3d');
+  });
+
   it('in 2D a character that cannot be painted gives way to the basic dancer; nothing happens after dispose', async () => {
     const t = fakeEnv({ webgl: false, break2dOn: ninjaTop });
     const stage = await CharacterStage.create(t.env, t.stageOptions);

@@ -37,6 +37,10 @@ async function waitForBeat(page: Page, atLeast: number): Promise<void> {
   await expect.poll(() => panelNumber(page, 'data-beat'), { timeout: 10_000 }).toBeGreaterThanOrEqual(atLeast);
 }
 
+// One after another: without a graphics chip each page draws its dancers on the processor, and three
+// of them at once leave no time for the buttons on a small computer (D-209).
+test.describe.configure({ mode: 'default' });
+
 test.describe('Dance Coach [M12]', () => {
   // These tests are about the coach before D-104: practice routine and registered choreography.
   test.beforeEach(async ({ admin }) => useLegacyDance(admin));
@@ -518,6 +522,7 @@ test.describe('dance characters [M13]', () => {
   test.beforeEach(async ({ admin }) => useLegacyDance(admin));
 
   test('twenty characters to choose from; the choice stays when the song changes and is reset in the settings [S17][F-M13-01][F-M13-03]', async ({ page, pageErrors }) => {
+    test.slow(); // Twenty models are loaded.
     await page.setViewportSize({ width: 1440, height: 900 });
     await openDance(page);
     const select = page.getByTestId('dance-character');
@@ -882,6 +887,8 @@ test.describe('camera motion analysis [M12 §16]', () => {
     await expect(page.getByTestId('dance-camera')).toHaveAttribute('data-state', 'off');
     await expect(dancePanel(page)).toHaveAttribute('data-playing', 'true');
     await waitForBeat(page, 2);
+    // Nobody looks at this one any more: it need not go on dancing beside the next ones.
+    await page.close();
 
     // No camera at all, and an estimator that cannot be loaded.
     for (const [camera, engine, code] of [

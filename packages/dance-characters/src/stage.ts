@@ -45,6 +45,17 @@ export const SLOW_FRAME_MS = 70;
 /** Frames looked at before the verdict (a few seconds: loading and the first frames are left out). */
 export const SLOW_WINDOW = 150;
 const SLOW_SKIP = 30;
+const SLOW_SKIP_MS = 3000;
+/**
+ * D-209: a device far too slow is told by seconds. At two frames a second the frames above would
+ * take a minute and a half, and the buttons of the page hardly answer meanwhile.
+ */
+export const HOPELESS_FRAME_MS = 2 * SLOW_FRAME_MS;
+const HOPELESS_AFTER_MS = 5000;
+/** So few frames say nothing. */
+const HOPELESS_LEAST = 5;
+/** Longer than this is a pause or a hidden page, not a frame. */
+const PAUSE_MS = 3000;
 
 const REST: RigState = solvePose(STANCE);
 
@@ -67,6 +78,9 @@ export class CharacterStage {
   private size = { width: 300, height: 300, pixelRatio: 1 };
   private frames = 0;
   private frameTime = 0;
+  /** The first frames, while things load, are not looked at. */
+  private skipped = 0;
+  private skippedTime = 0;
   private disposed = false;
 
   private constructor(
@@ -174,16 +188,22 @@ export class CharacterStage {
 
   /** Tell the stage how long a frame took; a 3D view that stays too slow gives way to the 2D view. */
   reportFrame(milliseconds: number): void {
-    if (this.disposed || this.renderer.kind !== '3d' || !(milliseconds > 0) || milliseconds > 1000) return;
-    this.frames += 1;
-    if (this.frames <= SLOW_SKIP) return;
-    this.frameTime += milliseconds;
-    if (this.frames - SLOW_SKIP >= SLOW_WINDOW) {
-      const average = this.frameTime / (this.frames - SLOW_SKIP);
-      this.frames = 0;
-      this.frameTime = 0;
-      if (average > SLOW_FRAME_MS) this.use2d('slow');
+    if (this.disposed || this.renderer.kind !== '3d' || !(milliseconds > 0) || milliseconds > PAUSE_MS) return;
+    if (this.skipped < SLOW_SKIP && this.skippedTime < SLOW_SKIP_MS) {
+      this.skipped += 1;
+      this.skippedTime += milliseconds;
+      return;
     }
+    this.frames += 1;
+    this.frameTime += milliseconds;
+    const average = this.frameTime / this.frames;
+    const hopeless = this.frameTime >= HOPELESS_AFTER_MS && this.frames >= HOPELESS_LEAST && average > HOPELESS_FRAME_MS;
+    if (!hopeless && this.frames < SLOW_WINDOW) return;
+    this.frames = 0;
+    this.frameTime = 0;
+    this.skipped = 0;
+    this.skippedTime = 0;
+    if (average > SLOW_FRAME_MS) this.use2d('slow');
   }
 
   /** Change to the 2D view (also offered to the user as a choice). */

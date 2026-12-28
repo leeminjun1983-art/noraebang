@@ -335,6 +335,11 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     const size = page.viewportSize()!;
     await page.setViewportSize({ width: 360, height: 740 });
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    // Also with a wider typeface, on a device without the one of the design (D-209).
+    const wide = await page.addStyleTag({ content: '* { font-family: "DejaVu Sans", Verdana, sans-serif !important; }' });
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: 'test-results/d209-checks-360.png' });
+    await wide.evaluate((element) => (element as Element).remove());
     await page.setViewportSize(size);
     await filtered.getByTestId('learn-review-manual').click();
     // D-154: it waits in the motion review, and is scanned there without being looked at first.
