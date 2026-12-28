@@ -49,7 +49,7 @@ export const stage: StageModule = {
       object: street.group,
       background: 0x120f28,
       fog: { color: LOW_AIR(THREE), near: 6, far: 78 },
-      floor: { surface: 'asphalt', color: 0x1a1c24, size: [STREET.road * 2 + 0.2, 74], center: [0, -26], wet: 0.9, reflect: 0.65, repeat: [2, 42] },
+      floor: { surface: 'asphalt', color: 0x1a1c24, size: [STREET.road * 2 + 0.2, 74], center: [0, -26], wet: 0.9, reflect: 0.65 },
       air: {
         beams: layout.lamps.slice(0, 8).map((lamp): BeamSpec => ({ from: lamp.at, to: [lamp.at[0], 0, lamp.at[2]], color: lamp.color, angle: 26, strength: 0.4 })),
         rain: { amount: 0.6, min: [-4, 0, -16], max: [4, 4.5, 2.4], color: 0xaebcff, wind: 0.25 },

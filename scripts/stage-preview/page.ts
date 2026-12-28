@@ -14,6 +14,17 @@ interface Setup {
   mood: Mood;
 }
 
+/** The picture on the model is the last thing to be read before the model is shown. */
+let modelRead: () => void = () => undefined;
+const model = new Promise<void>((resolve) => (modelRead = resolve));
+const readImage = window.createImageBitmap.bind(window) as (source: ImageBitmapSource, options?: ImageBitmapOptions) => Promise<ImageBitmap>;
+window.createImageBitmap = (async (source: ImageBitmapSource, options?: ImageBitmapOptions) => {
+  const picture = await readImage(source, options);
+  // Models are PNG, the signs of a stage are not.
+  if (source instanceof Blob && source.type === 'image/png') setTimeout(modelRead, 300);
+  return picture;
+}) as typeof window.createImageBitmap;
+
 let clock = 0;
 performance.now = () => clock * 1000;
 
@@ -40,7 +51,7 @@ const api = {
     const tier = setup.stage === 'classic' ? 'none' : await built;
     draw(0);
     // The model of the character arrives a little later than the simple shapes.
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await Promise.race([model, new Promise((resolve) => setTimeout(resolve, 60_000))]);
     return {
       tier,
       at(time: number, type: string) {
