@@ -27,10 +27,11 @@ import { registerRoomRoutes } from './routes/rooms';
 import { registerSearchRoutes } from './routes/search';
 import { AdminAuthService } from './services/admin-auth';
 import { AliasService } from './services/aliases';
-import { ApiUsageService } from './services/api-usage';
+import { ApiUsageService, asWork, workOfRequest } from './services/api-usage';
 import { ErrorLogService } from './services/error-log';
 import { DanceService } from './services/dance';
 import { SongWorkService } from './services/song-work';
+import { FactoryCheckService } from './services/factory-check';
 import { DanceDutiesService } from './services/dance-duties';
 import { DanceRepairService } from './services/dance-repair';
 import { DanceFindsService, FIND_AUTO_SONGS_PER_DAY } from './services/dance-finds';
@@ -225,6 +226,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     danceProblems: new DanceProblemsService(db),
     scanLog: new ScanLogService(db),
     danceDuties,
+    factoryCheck: new FactoryCheckService({ db, finds: danceFinds, learned, learnQueue, duties: danceDuties, errorLog, running: () => running.list(), build: build.fingerprint, now }),
     danceRepair: new DanceRepairService({ db, search, duties: danceDuties, finds: danceFinds, inbox: danceInbox, errorLog, enabled: async () => (await settings.get('dance.learn')).autoRepair, learned, finishing: async () => (await settings.get('dance.learn')).autoFinish, refused: (id) => playback.own(id, 'KR') === 'blocked', now, chartWaiting: () => karaokeChart?.waiting ?? false }),
     danceSongs: new DanceSongsService(db, danceFinds),
     running,
@@ -242,13 +244,15 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   // Playback reports and stored searches are read at start and old ones removed on a timer.
   const stopPlaybackMaintenance = ctx.playback.startMaintenance((error) => app.log.warn({ err: error }, 'playback report clean-up failed'));
   const stopSuggestMaintenance = ctx.suggest.startMaintenance((error) => app.log.warn({ err: error }, 'search suggestion clean-up failed'));
-  const stopDanceVideoMaintenance = ctx.danceVideo.startMaintenance((error) => app.log.warn({ err: error }, 'dance video clean-up failed'));
-  const stopDanceFindsMaintenance = ctx.danceFinds.startMaintenance((error) => app.log.warn({ err: error }, 'dance finds clean-up failed'));
+  const stopDanceVideoMaintenance = asWork('dance_videos', () => ctx.danceVideo.startMaintenance((error) => app.log.warn({ err: error }, 'dance video clean-up failed')));
+  const stopDanceFindsMaintenance = asWork('dance_videos', () => ctx.danceFinds.startMaintenance((error) => app.log.warn({ err: error }, 'dance finds clean-up failed')));
   // Tests take its steps themselves: on a timer it would add videos to the songs they are working with.
   const stopDanceRepair = env.NODE_ENV === 'test' ? () => undefined : ctx.danceRepair.startMaintenance((error) => app.log.warn({ err: error }, 'putting a stuck dance song right failed'));
+  // D-203: once a day, and after each change of the program.
+  const stopFactoryCheck = env.NODE_ENV === 'test' ? () => undefined : ctx.factoryCheck.startMaintenance((error) => app.log.warn({ err: error }, 'the daily check of the dance songs failed'));
   const keepAwake = new KeepAwakeService({ url: env.KEEP_AWAKE_URL, needed: () => ctx.danceRepair.pending(), apiUsage });
   const stopKeepAwake = env.NODE_ENV === 'test' ? () => undefined : keepAwake.startMaintenance((error) => app.log.warn({ err: error }, 'keeping the server awake failed'));
-  const stopDanceInboxMaintenance = ctx.danceInbox.startMaintenance((error) => app.log.warn({ err: error }, 'dance channel reading failed'));
+  const stopDanceInboxMaintenance = asWork('dance_channels', () => ctx.danceInbox.startMaintenance((error) => app.log.warn({ err: error }, 'dance channel reading failed')));
   // The review engine reads its channels at start (a sleeping server wakes up as a new process) and hourly.
   await ctx.review.load().catch((error: unknown) => app.log.warn({ err: error }, 'review data could not be read at start'));
   // D-185: only now is it known which channels number their songs.
@@ -256,9 +260,9 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   await ctx.aliases.load().catch((error: unknown) => app.log.warn({ err: error }, 'artist aliases could not be read at start'));
   await ctx.karaokeChart.load().catch((error: unknown) => app.log.warn({ err: error }, 'the popularity charts could not be read at start'));
   // Tests read the chart themselves: on a timer it would spend search quota they are counting.
-  const stopChart = env.NODE_ENV === 'test' ? () => undefined : ctx.karaokeChart.startMaintenance((error) => app.log.warn({ err: error }, 'reading the popularity charts failed'));
-  const stopPopular = env.NODE_ENV === 'test' ? () => undefined : ctx.search.startPopularMaintenance((error) => app.log.warn({ err: error }, 'reading popular music ahead failed'));
-  const stopReviewMaintenance = ctx.review.startMaintenance((error) => app.log.warn({ err: error }, 'review run failed'));
+  const stopChart = env.NODE_ENV === 'test' ? () => undefined : asWork('chart', () => ctx.karaokeChart.startMaintenance((error) => app.log.warn({ err: error }, 'reading the popularity charts failed')));
+  const stopPopular = env.NODE_ENV === 'test' ? () => undefined : asWork('popular', () => ctx.search.startPopularMaintenance((error) => app.log.warn({ err: error }, 'reading popular music ahead failed')));
+  const stopReviewMaintenance = asWork('karaoke_review', () => ctx.review.startMaintenance((error) => app.log.warn({ err: error }, 'review run failed')));
   app.addHook('onClose', async () => {
     stopReviewMaintenance();
     stopChart();
@@ -269,8 +273,12 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     stopDanceFindsMaintenance();
     stopDanceInboxMaintenance();
     stopDanceRepair();
+    stopFactoryCheck();
     stopKeepAwake();
   });
+
+  // D-203: what a request spends is counted for who asked.
+  app.addHook('onRequest', (req, _reply, done) => asWork(workOfRequest(req.url), done));
 
   // ---- Security middleware --------------------------------------------------------------
   await app.register(helmet, {

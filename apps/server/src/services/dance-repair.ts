@@ -1,6 +1,7 @@
 import { offBeat, repairNeed, spentDances, toFinish, usableDance, type RepairNeed, type RepairState } from '@gk/dance-board';
 import { isDanceTitle, isOrdinaryTrack } from '@gk/search';
 import type { Db } from '../db';
+import { asWork } from './api-usage';
 import type { DanceDutiesService, SongDuties } from './dance-duties';
 import type { DanceFindsService, FindSong } from './dance-finds';
 import type { DanceInboxService } from './dance-inbox';
@@ -121,7 +122,7 @@ export class DanceRepairService {
       else if (step !== 'swap' || this.outOfSearches.has(id)) continue;
       let answer: string | boolean | 'busy';
       try {
-        answer = await this.apply(song, step, spare);
+        answer = await asWork(`dance_${step}`, () => this.apply(song, step, spare));
       } catch (error) {
         await this.remember(id, step, now, AFTER_ERROR_MS, true);
         throw error;

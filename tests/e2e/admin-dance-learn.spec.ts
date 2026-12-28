@@ -1309,7 +1309,8 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       expect(await admin.get<{ looking: number }>('/dance/stuck')).toMatchObject({ looking: 1 });
       await expect(match.getByTestId('match-running')).toContainText('찾으면 저절로 이어서', { timeout: 60_000 });
       await page.route('**/api/admin/dance/stuck', (route) => route.fulfill({ json: { songs: [], looking: 0 } }));
-      await expect(match.getByTestId('match-message')).toContainText('저절로 완료했습니다', { timeout: 60_000 });
+      // The run asks the server again once a minute.
+      await expect(match.getByTestId('match-message')).toContainText('저절로 완료했습니다', { timeout: 120_000 });
       expect((await finds()).find((find) => find.danceVideoId === 'fxdancecov1')).toMatchObject({ verdict: 'use' });
       expect((await finds()).find((find) => find.danceVideoId === 'fxdancemir1')).toMatchObject({ verdict: '', sound: 'drift' });
       expect((await admin.get<{ work: { items: Array<{ songVideoId: string; done: boolean }> } }>('/dance/work')).work.items.find((item) => item.songVideoId === 'fxdancekar1')).toMatchObject({ done: true });

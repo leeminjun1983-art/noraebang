@@ -114,6 +114,22 @@ test.describe('admin dashboard [M14]', () => {
     await expect(page.getByTestId('status-errors')).toBeVisible();
     await page.getByTestId('admin-nav-usage').click();
     await expect(page.getByTestId('usage-empty')).toBeVisible();
+    // D-203: what spent the searches of a day, on a phone too.
+    await page.unroute('**/api/admin/usage?**');
+    const works = [['dance_find_mv', 14, 14], ['visitor', 9, 31], ['dance_find_words', 2, 2], ['karaoke_review', 0, 706]].map(([work, searches, lookups]) => ({ day: '2026-12-28', provider: 'youtube', work, searches, lookups }));
+    await page.route('**/api/admin/usage?**', (route) => route.fulfill({ json: { rows: [{ day: '2026-12-28', provider: 'youtube', endpoint: 'search.list', calls: 25, units: 2500, errors: 0 }], works } }));
+    const before = page.viewportSize()!;
+    await page.evaluate(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    for (const [width, height] of [[1440, 900], [360, 740]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.reload();
+      await expect(page.getByTestId('usage-works').locator('[data-work="visitor"]')).toContainText('931');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+      await page.screenshot({ path: `test-results/d203-usage-${width}.png` });
+    }
+    await page.setViewportSize(before);
+    await page.evaluate(() => localStorage.removeItem('gk.admin.lang'));
+    await page.reload();
     await page.unroute('**/api/admin/usage?**');
 
     // 2. After a search that reached the provider, its real numbers are listed.
