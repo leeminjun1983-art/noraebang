@@ -1,4 +1,4 @@
-import { DEFAULT_RENDER_OPTIONS, CHARACTERS, buildFigure, createThreeRenderer, shadowUnder, type EffectName, type StageId, type Tier } from '@gk/dance-characters';
+import { DEFAULT_RENDER_OPTIONS, CHARACTERS, buildFigure, createThreeRenderer, shadowUnder, type EffectName, type Mood, type StageId, type Tier } from '@gk/dance-characters';
 import { practiceTimeline, solvePose, timelinePerformPose } from '@gk/dance-coach';
 
 /** The page behind scripts/stage-preview.mjs: one dancer on one stage, at any moment, on a clock that is set by hand. */
@@ -11,7 +11,19 @@ interface Setup {
   height: number;
   ratio: number;
   calm: boolean;
+  mood: Mood;
 }
+
+/** The picture on the model is the last thing to be read before the model is shown. */
+let modelRead: () => void = () => undefined;
+const model = new Promise<void>((resolve) => (modelRead = resolve));
+const readImage = window.createImageBitmap.bind(window) as (source: ImageBitmapSource, options?: ImageBitmapOptions) => Promise<ImageBitmap>;
+window.createImageBitmap = (async (source: ImageBitmapSource, options?: ImageBitmapOptions) => {
+  const picture = await readImage(source, options);
+  // Models are PNG, the signs of a stage are not.
+  if (source instanceof Blob && source.type === 'image/png') setTimeout(modelRead, 300);
+  return picture;
+}) as typeof window.createImageBitmap;
 
 let clock = 0;
 performance.now = () => clock * 1000;
@@ -25,7 +37,7 @@ const api = {
     const built = new Promise<Tier | 'none'>((resolve) => (ready = resolve));
     const renderer = await createThreeRenderer(canvas, {
       modelUrl: (id) => `/models/${id}.glb`,
-      scenery: setup.stage === 'classic' ? undefined : { stage: setup.stage, tier: setup.tier, fixed: true, without: setup.without, calm: setup.calm, now: () => clock, onTier: (tier) => ready(tier) },
+      scenery: setup.stage === 'classic' ? undefined : { stage: setup.stage, tier: setup.tier, fixed: true, without: setup.without, calm: setup.calm, mood: setup.mood, now: () => clock, onTier: (tier) => ready(tier) },
     });
     renderer.resize(setup.width, setup.height, setup.ratio);
     const timeline = practiceTimeline('hard');
@@ -39,7 +51,7 @@ const api = {
     const tier = setup.stage === 'classic' ? 'none' : await built;
     draw(0);
     // The model of the character arrives a little later than the simple shapes.
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await Promise.race([model, new Promise((resolve) => setTimeout(resolve, 60_000))]);
     return {
       tier,
       at(time: number, type: string) {

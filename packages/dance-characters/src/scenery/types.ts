@@ -1,4 +1,5 @@
 import type * as Three from 'three';
+import type { Mood } from './effects/moods';
 import type { QualityProfile } from './quality';
 
 /**
@@ -179,6 +180,8 @@ export interface Picture extends SceneryPart {
   render(frame: SceneryFrame): void;
   /** CSS size and the pixel ratio. */
   resize(width: number, height: number, pixelRatio: number): void;
+  /** Colours by the mood of the song, over those of the stage. */
+  setMood?(mood: Mood): void;
 }
 
 // ---- stage -----------------------------------------------------------------------------------

@@ -4,7 +4,7 @@ import type { Part } from './figure';
 import { VIEW, viewHeight } from './render2d';
 import { CHARACTER_LOOK, hasCharacterModel, loadCharacterModel, type LoadedModel } from './model3d';
 import type { CharacterRenderer, RenderOptions } from './renderer';
-import { QUALITY, cameraDistance, createGovernor, createScenery, readHints, startTier, type EffectName, type Scenery, type SceneryFrame, type StageId, type Tier } from './scenery';
+import { QUALITY, cameraDistance, createGovernor, createScenery, readHints, startTier, type EffectName, type Mood, type Scenery, type SceneryFrame, type StageId, type Tier } from './scenery';
 
 /**
  * M13 — the 3D view (work order §20 "3D 캐릭터: Three.js"). Each shape of the figure is one or a
@@ -50,6 +50,8 @@ export interface SceneryChoice {
   fixed?: boolean;
   /** Effects to leave out. */
   without?: readonly EffectName[];
+  /** Colours by the mood of the song (default: the stage as it is). */
+  mood?: Mood;
   /** Fewer movements and no flashing. */
   calm?: boolean;
   /** Seconds, for pictures of a chosen moment (default: the clock of the device). */
@@ -337,7 +339,7 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
     leaveStage();
     if (tier !== 'none') {
       try {
-        const made = await createScenery({ THREE, renderer, scene, camera, stage: choice.stage, tier, without: choice.without });
+        const made = await createScenery({ THREE, renderer, scene, camera, stage: choice.stage, tier, without: choice.without, mood: choice.mood });
         if (disposed || turn !== building) {
           made.dispose();
           return;

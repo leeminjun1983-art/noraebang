@@ -31,7 +31,7 @@ export interface QualityProfile {
 
 export const QUALITY: Readonly<Record<Tier, QualityProfile>> = Object.freeze({
   light: { tier: 'light', maxPixels: 600_000, crowd: 0.35, textureSize: 256, detailMaps: false, bloom: false, samples: 0, mirrorSize: 0, beams: 3, raindrops: 250, lamps: 0 },
-  medium: { tier: 'medium', maxPixels: 1_200_000, crowd: 0.7, textureSize: 512, detailMaps: true, bloom: true, samples: 0, mirrorSize: 384, beams: 6, raindrops: 700, lamps: 2 },
+  medium: { tier: 'medium', maxPixels: 1_200_000, crowd: 0.7, textureSize: 512, detailMaps: true, bloom: true, samples: 4, mirrorSize: 384, beams: 6, raindrops: 700, lamps: 2 },
   high: { tier: 'high', maxPixels: 2_600_000, crowd: 1, textureSize: 1024, detailMaps: true, bloom: true, samples: 4, mirrorSize: 1024, beams: 12, raindrops: 1800, lamps: 4 },
 });
 
