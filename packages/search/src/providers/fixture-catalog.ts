@@ -265,6 +265,15 @@ const SINGER_SONGS: readonly FixtureVideo[] = [
   singer('fxsingerLy2', 'Velvet Orbit (벨벳 오빗) - Paper Moon [Lyrics]', { channelId: 'UCfxlyricrm1', channelTitle: 'Lyric Room [sample]', durationSec: 231, viewCount: 4000, searchText: '벨벳 오빗 velvet orbit' }),
 ];
 
+/** A karaoke channel that posts an announcement beside its song (D-185). */
+const notice = (videoId: string, title: string): FixtureVideo =>
+  special(videoId, title, { channelId: 'UCfxnoticelab', channelTitle: 'Notice Lab Karaoke [sample]', durationSec: 200, viewCount: 3000, searchText: 'maple harvest tidewell' });
+
+const NOTICE_CHANNEL: readonly FixtureVideo[] = [
+  notice('fxnotice001', 'Maple Harvest - Tidewell (NL.80001) / Notice Lab Karaoke'),
+  notice('fxnotice002', '[노래방 이벤트] Maple Harvest 당첨자 발표'),
+];
+
 /**
  * A made-up song with dance practice videos, for the dance coach's choreography video (D-095).
  * The most viewed one is refused by the player, so the next one has to be tried.
@@ -310,6 +319,7 @@ export const FIXTURE_SPECIAL_VIDEOS: readonly FixtureVideo[] = [
   ...REFUSED_SONG,
   ...VERSIONED_SONG,
   ...SINGER_SONGS,
+  ...NOTICE_CHANNEL,
   ...DANCE_VIDEO_SONG,
 ];
 

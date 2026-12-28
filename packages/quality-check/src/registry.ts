@@ -36,7 +36,7 @@ export const MODULES: readonly ModuleInfo[] = [
  */
 const LOGIC_ONLY = new Set([
   'F-M01-04',
-  'F-M02-03', 'F-M02-04', 'F-M02-10', 'F-M02-12',
+  'F-M02-03', 'F-M02-04', 'F-M02-10', 'F-M02-12', 'F-M02-25',
   'F-M03-07',
   'F-M04-05', 'F-M04-08',
   'F-M05-06',
