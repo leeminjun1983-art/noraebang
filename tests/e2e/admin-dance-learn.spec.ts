@@ -1,5 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
-import { LM, STANCE, landmarksFromRig, solvePose } from '@gk/dance-coach';
+import { LEARNED_READER, LM, STANCE, landmarksFromRig, solvePose } from '@gk/dance-coach';
 import { horizontalOverflow, openAdmin, type AdminSession } from '../support/e2e';
 import { expect, learnedDocument, publishLearned, test } from '../support/dance';
 import { presetFakeYouTube } from '../support/fake-youtube';
@@ -819,7 +819,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await expect(next).toHaveAttribute('data-next', 'none');
       await expect(item).toHaveAttribute('data-state', 'shown');
       const anew = (await (await request.get(`${server.url}/api/dance/learned?videoId=fxdancekar1`)).json()) as { quality?: { reader?: number } };
-      expect(anew.quality?.reader).toBe(3);
+      expect(anew.quality?.reader).toBe(LEARNED_READER);
 
       await motion.getByTestId('motion-unpublish').click();
       await expect(motion.getByTestId('motion-tab-todo')).toHaveAttribute('aria-pressed', 'true');
@@ -1179,7 +1179,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
     for (const [i, id] of ['DONEdance01', 'DONEdance02', 'DONEdance03'].entries()) {
       const { quality, ...document } = learnedDocument(id, { seconds: 2 }) as { quality?: Record<string, unknown> };
-      await admin.put(`/dance/learned/${id}`, { document: { ...document, ...(quality ? { quality: { ...quality, reader: i === 2 ? undefined : 3 } } : {}) }, title: `Dance ${i + 1}` });
+      await admin.put(`/dance/learned/${id}`, { document: { ...document, ...(quality ? { quality: { ...quality, reader: i === 2 ? undefined : LEARNED_READER } } : {}) }, title: `Dance ${i + 1}` });
       await publishLearned(admin, id, `DONEsongs0${i + 1}`);
     }
     try {
@@ -1498,6 +1498,58 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     } finally {
       await admin.delete('/dance/learned/fxdancecov1').catch(() => undefined);
       await admin.put(`${url}/fxdancecov1`, { verdict: '', offsetSec: 0, solo: null, sound: '' }).catch(() => undefined);
+      await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
+    }
+  });
+
+  test('one press scans a finished dance again that was scanned an earlier way, without picking it; visitors keep having it (D-214) [F-M12-98]', async ({ page, admin, adminSession, danceAdmin, request, server, pageErrors }) => {
+    test.setTimeout(180_000);
+    void danceAdmin;
+    await admin.setSetting('dance.learn', {});
+    await presetFakeYouTube(page, { defaultDuration: 60, durations: { fxdancecov1: 20 } });
+    await installFakes(page);
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const url = '/dance/finds/songs/fxdancekar1/videos';
+    const served = async () => (await (await request.get(`${server.url}/api/dance/learned?videoId=fxdancekar1`)).json()) as { sourceVideoId?: string; off?: number[][]; quality?: { reader?: number } };
+    try {
+      // Nothing else is to be done for the song.
+      const others = ['fxdancemir1', 'fxdancepr01', 'fxdancemv01'];
+      for (const id of others) await admin.post(url, { text: `https://youtu.be/${id}`, kind: id === 'fxdancemv01' ? 'mv' : 'dance' });
+      for (const id of others) await admin.put(`${url}/${id}`, { verdict: 'drop', reasons: ['same'] });
+      await admin.post(url, { text: 'https://youtu.be/fxdancecov1' });
+      await admin.put(`${url}/fxdancecov1`, { solo: true, offsetSec: 1.9, verdict: 'use' });
+      const { quality, ...document } = learnedDocument('fxdancecov1', { seconds: 18 }) as { quality?: Record<string, unknown> };
+      const { reader: _reader, ...earlier } = quality ?? {};
+      await admin.put('/dance/learned/fxdancecov1', { document: { ...document, ...(quality ? { quality: earlier } : {}) }, title: 'Starlit Steps cover' });
+      await publishLearned(admin, 'fxdancecov1', 'fxdancekar1');
+      expect((await served()).quality?.reader).not.toBe(LEARNED_READER);
+      await page.route('**/api/admin/dance/stuck', (route) => route.fulfill({ json: { songs: [], looking: 0 } }));
+      await openAdmin(page, adminSession);
+      await page.getByTestId('admin-nav-dance-videos').click();
+      const match = page.getByTestId('dance-match');
+      await expect(match.getByTestId('work-through')).toHaveText('완성된 춤 다시 스캔 (1곡)');
+      await lookAt(page, 'renew-start');
+      await match.getByTestId('work-through').click();
+      const running = match.getByTestId('match-running');
+      await expect(running).toContainText('더 나아진 방식으로 다시 스캔', { timeout: 60_000 });
+      for (const [name, width, height] of [['pc', 1366, 768], ['phone', 360, 740]] as const) {
+        await page.setViewportSize({ width, height });
+        expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+        await page.screenshot({ path: `test-results/d214-renew-${name}.png` });
+      }
+      await page.setViewportSize({ width: 1366, height: 768 });
+      // A finished dance is not passed over for another video by a press here.
+      await expect(match.getByTestId('choice-next')).toHaveCount(0);
+      expect((await served()).sourceVideoId).toBe('fxdancecov1');
+      await expect.poll(async () => (await served()).quality?.reader, { timeout: 90_000 }).toBe(LEARNED_READER);
+      // Where the moves are elsewhere than the limbs were seen is kept with them.
+      expect((await served()).sourceVideoId).toBe('fxdancecov1');
+      expect((await served()).off).toBeDefined();
+      expect(pageErrors).toEqual([]);
+    } finally {
+      await admin.delete('/dance/learned/fxdancecov1').catch(() => undefined);
+      for (const id of ['fxdancecov1', 'fxdancepr01', 'fxdancemir1', 'fxdancemv01']) await admin.put(`${url}/${id}`, { verdict: '', offsetSec: 0, solo: null, sound: '' }).catch(() => undefined);
       await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
     }
   });

@@ -155,14 +155,17 @@ interface Observed {
 const GUESS_VISIBLE = 0.25;
 /**
  * D-155 — a hand on the hip can be read as hardly seen at all (3% on a real video) and still be in
- * the right place. While its elbow is clearly seen (VISIBLE), a wrist under GUESS_VISIBLE counts
- * for GUESS_VISIBLE, unless the second reading saw it elsewhere. Without the elbow it stays out.
+ * the right place. D-214: so can an elbow behind the body. On 17 real videos, checked with another
+ * model, 87% of the elbows and 81% of the wrists under GUESS_VISIBLE were within a quarter of the
+ * torso of their place; left out, the arm stayed as in the pose before, for as long as it was
+ * hidden. A wrist with a clearly seen elbow counts for GUESS_VISIBLE, the others for less (at 0.15
+ * fewer moves that were right got worse than at 0.25), unless the second reading saw them elsewhere.
  */
-const WRISTS: ReadonlyArray<readonly [wrist: number, elbow: number]> = [
-  [LM.wristL, LM.elbowL],
-  [LM.wristR, LM.elbowR],
-];
-/** D-155: the second reading looks at every third frame only: what it said of a wrist holds this long (seconds). */
+const HIDDEN_WEIGHT = 0.15;
+const ELBOW_OF: Partial<Record<FitPoint, number>> = { wristL: LM.elbowL, wristR: LM.elbowR };
+const HIDDEN: ReadonlySet<FitPoint> = new Set<FitPoint>(['elbowL', 'elbowR', 'wristL', 'wristR']);
+const HIDDEN_POINTS: readonly number[] = [LM.elbowL, LM.elbowR, LM.wristL, LM.wristR];
+/** D-155: the second reading looks at every third frame only: what it said of a wrist (D-214: or an elbow) holds this long (seconds). */
 const DISPUTE_SEC = 0.2;
 const GUESSED: ReadonlySet<FitPoint> = new Set<FitPoint>(['elbowL', 'elbowR', 'wristL', 'wristR', 'kneeL', 'kneeR', 'ankleL', 'ankleR']);
 
@@ -189,12 +192,13 @@ function observe(landmarks: readonly Landmark[], aspect: number): Observed | nul
   for (const [index, joint] of FIT_POINTS) {
     const sure = at(index);
     const raw = landmarks[index];
-    const elbow = WRISTS.find(([wrist]) => wrist === index)?.[1];
-    const least = elbow !== undefined && at(elbow) && !raw?.disputed ? 0 : GUESS_VISIBLE;
+    const least = HIDDEN.has(joint) && !raw?.disputed ? 0 : GUESS_VISIBLE;
     const p = sure ?? (GUESSED.has(joint) && raw && raw.x >= 0 && raw.x <= 1 && raw.y >= 0 && raw.y <= 1 ? at(index, least) : null);
     if (!p) continue;
     points[joint] = scaled(p);
-    if (!sure) unsure[joint] = Math.max(raw!.visibility, GUESS_VISIBLE);
+    const elbow = ELBOW_OF[joint];
+    const floor = elbow !== undefined && at(elbow) ? GUESS_VISIBLE : HIDDEN_WEIGHT;
+    if (!sure) unsure[joint] = raw!.visibility >= GUESS_VISIBLE ? raw!.visibility : floor;
   }
   for (const [index, point] of HEEL_POINTS) {
     const p = at(index);
@@ -276,6 +280,31 @@ function errorOf(pose: Pose, observed: Observed, start: Pose, bones: typeof BONE
   const back = Math.max(0, Math.abs(wrapAngle(pose.turn)) - 90) / 90;
   const twisted = ((pose.legTwistL ?? 0) / 180) ** 2 + ((pose.legTwistR ?? 0) / 180) ** 2;
   return error + weights.stay * stay + weights.front * back * back + TWIST_REST_WEIGHT * twisted;
+}
+
+/** The bones of each limb (LIMB_NAMES order) that tell whether it is where it was seen. */
+const LIMB_BONES: ReadonlyArray<ReadonlyArray<readonly [FitPoint, FitPoint]>> = (['L', 'R'] as const).flatMap((side) => [
+  [[`shoulder${side}`, `elbow${side}`], [`elbow${side}`, `wrist${side}`]] as const,
+  [[`hip${side}`, `knee${side}`], [`knee${side}`, `ankle${side}`]] as const,
+]);
+/** D-214: a bone this far from where it was seen, in its own length, is wrong: about 45 degrees in the picture. */
+const OFF_BONE = 0.765;
+
+/** D-214 — for each limb: whether the pose has it elsewhere than the picture showed (null: it was not seen). */
+function limbsOff(pose: Pose, observed: Observed): Array<boolean | null> {
+  const r = rigPoints(pose);
+  return LIMB_BONES.map((bones) => {
+    let off: boolean | null = null;
+    for (const [from, to] of bones) {
+      const a = observed.points[from];
+      const b = observed.points[to];
+      if (!a || !b) continue;
+      const full = dist(r[from], r[to]);
+      const seen = Math.max(full, Math.hypot(b[0] - a[0], b[1] - a[1]));
+      off = off === true || Math.hypot((r[to][0] - r[from][0]) / full - (b[0] - a[0]) / seen, (r[to][1] - r[from][1]) / full - (b[1] - a[1]) / seen) > OFF_BONE;
+    }
+    return off;
+  });
 }
 
 const STEPS = [12, 6, 3, 1.5, 0.75];
@@ -493,8 +522,8 @@ export const QUALITY_FPS = 10;
 /** Every how many frames a dance of this frame rate is looked at for its quality figures. */
 export const qualityStep = (fps: number): number => Math.max(1, Math.round(fps / QUALITY_FPS));
 
-/** The way of reading now (2: D-151, the head and quick moves; 3: D-155, hands on the hips). Raised when a new scan of the same video is worth making. */
-export const LEARNED_READER = 3;
+/** The way of reading now (2: D-151, the head and quick moves; 3: D-155, hands on the hips; 4: D-214, arms hidden by the body). Raised when a new scan of the same video is worth making. */
+export const LEARNED_READER = 4;
 /** D-151: learned with an earlier way of reading: scanning the video again gives truer moves, whatever its score. */
 export const learnedOutdated = (quality: LearnedQuality | null | undefined): boolean => (quality?.reader ?? 1) < LEARNED_READER;
 
@@ -560,12 +589,20 @@ export interface LearnedDance {
   quality?: LearnedQuality | undefined;
   /** D-123: per frame, how well each part (PART_NAMES) was seen, 0 – 100; null where nobody was seen. */
   seen?: Array<number[] | null> | undefined;
+  /**
+   * D-214: per stretch of OFF_STRETCH_SEC, for how many tenths of a second each limb (LIMB_NAMES) of the
+   * stored moves is elsewhere than it was seen in the video (absent before D-214: not known).
+   */
+  off?: number[][] | undefined;
   /** D-123: per frame, the dancer's own left and right hand (HAND_VALUES); null where not read. */
   handL?: Array<number[] | null> | undefined;
   handR?: Array<number[] | null> | undefined;
   /** D-123: per frame, the facial expression (FACE_VALUES); null where not read. */
   face?: Array<number[] | null> | undefined;
 }
+
+/** D-214: the stretches `off` is told for (as long as those of the review, SEEN_STRETCH_SEC). */
+export const OFF_STRETCH_SEC = 5;
 
 /** Share of a new depth reading in the smoothed depth (D-105). */
 const DEPTH_SMOOTHING = 0.4;
@@ -684,6 +721,8 @@ export class DanceRecorder {
   private readonly frames = new Map<number, Pose>();
   /** D-123: what was seen of each part, the hands and the face, on the same grid as the frames. */
   private readonly seenParts = new Map<number, number[]>();
+  /** D-214: where the followed dancer's joints were seen, and how the camera's view is turned from the dancer's own facing, on the same grid. */
+  private readonly sights = new Map<number, { observed: Observed; turned: number }>();
   private readonly hands = { L: new Map<number, number[]>(), R: new Map<number, number[]>() };
   private readonly faces = new Map<number, number[]>();
   /** D-123: the hands / the face were looked for (their figures are kept even when nothing could be read). */
@@ -692,7 +731,7 @@ export class DanceRecorder {
   /** D-124: joints checked by the second reading, and those both models agreed on. */
   private secondChecked = 0;
   private secondAgreed = 0;
-  /** D-155: until when (video time) the second reading's "it is elsewhere" holds for each wrist. */
+  /** D-155: until when (video time) the second reading's "it is elsewhere" holds for each elbow and wrist. */
   private readonly disputedUntil = new Map<number, number>();
   private last: Pose | null = null;
   private hipStart: number | null = null;
@@ -775,6 +814,9 @@ export class DanceRecorder {
     const group = agreeingDancers(dancers, index, aspect);
     const agreed = group.members.length >= 3 ? agreedLandmarks(dancers, group.members, dancer, aspect) : null;
     const own = this.fit(dancer, group.withFollowed && agreed ? agreed : dancer.landmarks, aspect);
+    // Also of a reading that is dropped below: what is put in its place may be wrong.
+    const observed = observe(dancer.landmarks, aspect);
+    if (observed) this.sights.set(Math.round(videoSec * LEARNED_FPS), { observed, turned: this.turnOffset });
     const ownSteady = own !== null && this.steady(own, videoSec);
     // A change the followed dancer keeps up is real (a part of their own, or a big move): accept it.
     this.rejectedSince = ownSteady ? null : (this.rejectedSince ?? videoSec);
@@ -820,7 +862,7 @@ export class DanceRecorder {
   /** D-160: another person was followed by mistake from this video time on: those frames go. */
   dropFrom(videoSec: number): void {
     const from = Math.round(videoSec * LEARNED_FPS);
-    for (const map of [this.frames, this.seenParts, this.hands.L, this.hands.R, this.faces, this.levels]) {
+    for (const map of [this.frames, this.seenParts, this.hands.L, this.hands.R, this.faces, this.levels, this.sights]) {
       for (const slot of [...map.keys()]) {
         if (slot < from) continue;
         map.delete(slot);
@@ -832,14 +874,14 @@ export class DanceRecorder {
     this.restart();
   }
 
-  /** D-155: a wrist the second reading saw elsewhere is not guessed in the frames it does not look at either. */
+  /** D-155: a wrist (D-214: or an elbow) the second reading saw elsewhere is not guessed in the frames it does not look at either. */
   private holdDisputes(landmarks: Landmark[], videoSec: number): void {
-    for (const [wrist] of WRISTS) {
-      const point = landmarks[wrist];
+    for (const index of HIDDEN_POINTS) {
+      const point = landmarks[index];
       if (!point) continue;
-      if (point.disputed === true) this.disputedUntil.set(wrist, videoSec + DISPUTE_SEC);
-      else if (point.disputed === false) this.disputedUntil.delete(wrist);
-      else if (videoSec < (this.disputedUntil.get(wrist) ?? 0)) landmarks[wrist] = { ...point, disputed: true };
+      if (point.disputed === true) this.disputedUntil.set(index, videoSec + DISPUTE_SEC);
+      else if (point.disputed === false) this.disputedUntil.delete(index);
+      else if (videoSec < (this.disputedUntil.get(index) ?? 0)) landmarks[index] = { ...point, disputed: true };
     }
   }
 
@@ -878,6 +920,28 @@ export class DanceRecorder {
     // The same limit across a frame or two that were dropped: a misreading often lasts more than one frame.
     for (const dof of SPIKE_DOFS) if (Math.abs(pose[dof] - this.last[dof]) > SPIKE_DEGREES) return false;
     return true;
+  }
+
+  /** D-214: for each stretch, the tenths of a second in which each limb of the moves is elsewhere than it was seen. */
+  private offTenths(frames: ReadonlyArray<Pose | null>, first: number): number[][] {
+    const per = OFF_STRETCH_SEC * LEARNED_FPS;
+    return Array.from({ length: Math.ceil(frames.length / per) }, (_, stretch) => {
+      const end = Math.min(frames.length, (stretch + 1) * per);
+      const seen = LIMB_BONES.map(() => 0);
+      const off = LIMB_BONES.map(() => 0);
+      for (let i = stretch * per; i < end; i += 1) {
+        const pose = frames[i];
+        const sight = this.sights.get(first + i);
+        if (!pose || !sight) continue;
+        limbsOff({ ...pose, turn: wrapAngle(pose.turn - sight.turned) }, sight.observed).forEach((wrong, limb) => {
+          if (wrong === null) return;
+          seen[limb]! += 1;
+          if (wrong) off[limb]! += 1;
+        });
+      }
+      // Not every frame of the video is read on a slow laptop: the share of those that were, of the time.
+      return off.map((count, limb) => (seen[limb] ? Math.round((count / seen[limb]!) * ((end - stretch * per) / LEARNED_FPS) * 10) : 0));
+    });
   }
 
   get frameCount(): number {
@@ -957,6 +1021,7 @@ export class DanceRecorder {
       ...clean,
       frames: out,
       quality: detailQuality,
+      off: this.offTenths(out, first),
       ...(seen ? { seen } : {}),
       ...(handL ? { handL } : {}),
       ...(handR ? { handR } : {}),
@@ -1180,6 +1245,7 @@ export interface StoredLearnedDance {
   quality?: LearnedQuality;
   /** D-123: the details, one list per frame (see LearnedDance). */
   seen?: Array<number[] | null>;
+  off?: number[][];
   handL?: Array<number[] | null>;
   handR?: Array<number[] | null>;
   face?: Array<number[] | null>;
@@ -1196,6 +1262,7 @@ export function encodeLearned(dance: LearnedDance): StoredLearnedDance {
     frames: dance.frames.map((pose) => (pose ? DOFS.map((dof) => pose[dof]) : null)),
     ...(dance.quality ? { quality: dance.quality } : {}),
     ...(dance.seen ? { seen: dance.seen } : {}),
+    ...(dance.off ? { off: dance.off } : {}),
     ...(dance.handL ? { handL: dance.handL } : {}),
     ...(dance.handR ? { handR: dance.handR } : {}),
     ...(dance.face ? { face: dance.face } : {}),
@@ -1297,6 +1364,7 @@ export function decodeLearned(raw: unknown): LearnedDance | null {
   const quality = readLearnedQuality(r.quality);
   // D-123: a detail track that is not well formed is left out (the moves still read).
   const seen = r.seen === undefined ? null : readDetailTrack(r.seen, frames.length, PART_NAMES.length);
+  const off = r.off === undefined ? null : readDetailTrack(r.off, Math.ceil(frames.length / (OFF_STRETCH_SEC * fps)), LIMB_BONES.length);
   const handL = r.handL === undefined ? null : readDetailTrack(r.handL, frames.length, HAND_VALUES.length);
   const handR = r.handR === undefined ? null : readDetailTrack(r.handR, frames.length, HAND_VALUES.length);
   const face = r.face === undefined ? null : readDetailTrack(r.face, frames.length, FACE_VALUES.length);
@@ -1308,6 +1376,7 @@ export function decodeLearned(raw: unknown): LearnedDance | null {
     frames,
     ...(quality ? { quality } : {}),
     ...(seen ? { seen } : {}),
+    ...(off ? { off: off.map((row) => row ?? LIMB_BONES.map(() => 0)) } : {}),
     ...(handL ? { handL } : {}),
     ...(handR ? { handR } : {}),
     ...(face ? { face } : {}),

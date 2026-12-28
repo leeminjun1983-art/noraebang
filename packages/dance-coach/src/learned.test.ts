@@ -3,7 +3,7 @@ import { DOFS, FACE, STANCE, solvePose, type Pose } from './rig';
 import { LM, landmarksFromRig, type Landmark } from './scoring';
 import { CentreTracker, DanceRecorder, agreeingDancers, LEARNED_FPS, cleanLearned, decodeLearned, dancersOf, encodeLearned, feetSeen, fitPose, heelOf, jitterOf, learnedCoverage, learnedPose, learnedQualityOk, levelHead, learnedOutdated, LEARNED_READER, type LearnedDance } from './learned';
 import { getMove } from './moves';
-import { combineReadings, mergeLearned } from './compare';
+import { combineReadings, mergeLearned, mirrorLearned } from './compare';
 import { BoxWatch, blackBars, CUT_SHARE, CUT_THRESHOLD, CutDetector, contentChange, hsvOf, oneEuroBoth } from './scene';
 import { trackPose, buildTrack } from './motion';
 
@@ -284,14 +284,13 @@ describe('hands on the hips (D-146) [F-M12-15]', () => {
     for (const wrists of [0.95, 0.45, 0.3, 0.2, 0.03, 0]) for (const side of outward(wrists)) expect(side, String(wrists)).toBeLessThan(-0.05);
   });
 
-  it('a wrist hardly seen is not believed when its elbow is unclear or the second reading saw it elsewhere (D-155)', () => {
+  it('a wrist hardly seen is not believed when the second reading saw it elsewhere (D-155)', () => {
     const forearm = (change: (points: Landmark[]) => void): number => {
       const points = picture(0.03);
       change(points);
       const { joints } = solvePose(fitPose(points, { aspect: 16 / 9, continuous: true })!);
       return joints.wristL[0] - joints.elbowL[0];
     };
-    expect(forearm((points) => { points[LM.elbowL] = { ...points[LM.elbowL]!, visibility: 0.4 }; })).toBeGreaterThan(0);
     expect(forearm((points) => { points[LM.wristL] = { ...points[LM.wristL]!, disputed: true }; })).toBeGreaterThan(0);
   });
 
@@ -319,6 +318,38 @@ describe('hands on the hips (D-146) [F-M12-15]', () => {
     for (const side of stored(() => undefined)) expect(side).toBeLessThan(-0.05);
     for (const side of stored((i) => (i % 3 === 0 ? false : undefined))) expect(side).toBeLessThan(-0.05);
     for (const side of stored((i) => (i % 3 === 0 ? true : undefined))) expect(side).toBeGreaterThan(0);
+  });
+});
+
+describe('an arm hidden by the body (D-214) [F-M12-15]', () => {
+  const up: Pose = { ...STANCE, armRaiseL: 170 };
+  const across: Pose = { ...STANCE, armRaiseL: 40, armSwingL: 60, elbowL: 110 };
+  const hidden = (more: Partial<Landmark> = {}): Landmark[] => landmarksFromRig(solvePose(across)).map((p, k) => (k === LM.elbowL || k === LM.wristL ? { ...p, visibility: 0.02, ...more } : p));
+  const elbowHeight = (pose: Pose): number => {
+    const { joints } = solvePose(pose);
+    return joints.elbowL[1] - joints.shoulderL[1];
+  };
+  /** Half a second with the arm up and clear, then two seconds folded in front, hardly seen. */
+  const record = (later: Landmark[]) => {
+    const recorder = new DanceRecorder();
+    for (let i = 0; i < 75; i += 1) recorder.add(i / LEARNED_FPS, [i < 15 ? landmarksFromRig(solvePose(up)) : later.map((p) => ({ ...p }))], 16 / 9);
+    return recorder.finish('abcdefghijk')!;
+  };
+
+  it('goes where the reader places it, instead of staying as it was when last seen; not where the second reading saw it elsewhere', () => {
+    expect(elbowHeight(record(hidden()).frames[60]!)).toBeLessThan(0);
+    expect(elbowHeight(record(hidden({ disputed: true })).frames[60]!)).toBeGreaterThan(0);
+  });
+
+  it('the seconds in which a limb is elsewhere than it was seen are kept with the dance, for its own side, also turned over and stored', () => {
+    expect(record(hidden()).off).toEqual([[expect.any(Number), 0, 0, 0]]);
+    expect(record(hidden()).off![0]![0]).toBeLessThan(5);
+    // Wrong moves: one arm up from the 5th second on, while it was seen hanging down.
+    const dance = record(hidden());
+    const off = { ...dance, off: [[21, 0, 0, 3]] };
+    expect(decodeLearned(JSON.parse(JSON.stringify(encodeLearned(off))))!.off).toEqual([[21, 0, 0, 3]]);
+    expect(mirrorLearned(off).off).toEqual([[0, 3, 21, 0]]);
+    expect(decodeLearned({ ...encodeLearned(off), off: [[1, 2]] })!.off).toBeUndefined();
   });
 });
 

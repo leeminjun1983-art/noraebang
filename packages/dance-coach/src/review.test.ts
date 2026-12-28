@@ -49,8 +49,20 @@ describe('where a person should look at a scanned dance (D-139)', () => {
     expect(reviewDance(dance(), [other])).toMatchObject({ compared: 0 });
   });
 
+  it('[F-M12-48] a limb seen unsurely is not said to be wrong; one that is elsewhere than it was seen for a second is (D-214)', () => {
+    const wrong = (one: LearnedDance) => reviewDance(one).stretches.flatMap((s) => s.wrong.map((limb) => [s.fromSec, limb]));
+    const seen = Array.from({ length: 30 * FPS }, () => [20, 90, 90, 90, 90]);
+    expect(wrong(dance(undefined, { seen }))).toEqual([]);
+    expect(reviewDance(dance(undefined, { seen })).measured).toBe(false);
+    const off = [[0, 0, 0, 0], [9, 0, 0, 0], [0, 0, 10, 0], [0, 0, 0, 0], [0, 32, 0, 0], [0, 0, 0, 0]];
+    const told = dance(undefined, { off });
+    expect(wrong(told)).toEqual([[10, 'armR'], [20, 'legL']]);
+    expect(marked(reviewDance(told))).toEqual([[10, ['off'], ['armR']], [20, ['off'], ['legL']]]);
+    expect(reviewDance(told).measured).toBe(true);
+  });
+
   it('[F-M12-48] doubtful stretches that touch are one', () => {
-    const s = (fromSec: number, doubtful: boolean) => ({ fromSec, toSec: fromSec + 5, reasons: doubtful ? (['shaky'] as const).slice() : [], limbs: [] });
+    const s = (fromSec: number, doubtful: boolean) => ({ fromSec, toSec: fromSec + 5, reasons: doubtful ? (['shaky'] as const).slice() : [], limbs: [], wrong: [] });
     expect(doubtfulTimes([s(0, true), s(5, true), s(10, false), s(15, true)])).toEqual([{ fromSec: 0, toSec: 10 }, { fromSec: 15, toSec: 20 }]);
   });
 });
