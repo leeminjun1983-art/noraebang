@@ -1,5 +1,5 @@
 import { learnedOutdated } from '@gk/dance-coach';
-import { canGoOn, guessToHear, guessToScan, guessedVideo, isAlone, isUnfit, isUnsent, nextForOne, nextVideo, type DanceFind, type FindSong } from './finds';
+import { canGoOn, guessToScan, guessedVideo, isAlone, isUnfit, isUnsent, nextForOne, nextVideo, toSettle, type DanceFind, type FindSong } from './finds';
 import { motionNext, type MotionItem } from './motion';
 
 /**
@@ -94,12 +94,13 @@ export function dutiesOf(song: FindSong, own: readonly MotionItem[], { putOff = 
   if (!canGoOn(song)) return [search('karaoke')];
   if (shown.length > 0) {
     const film = nextVideo(song)?.find ?? guessedVideo(song);
-    const doubt = shown.find((item) => guessToHear(item.find));
+    // D-216: together with the music video, once that is there.
+    const doubt = film ? null : toSettle(song);
     const old = shown.find((item) => motionNext(item) === 'renew' && !item.find.aside);
     return [
       ...(film ? [{ who: 'laptop', step: 'time_mv', videoId: film.danceVideoId } as const] : []),
       ...(!film && !song.mvLooked && !song.finds.some((find) => find.kind === 'mv' && find.verdict === 'use') ? [search('find_mv')] : []),
-      ...(doubt ? [{ who: 'laptop', step: 'hear', videoId: doubt.find.danceVideoId } as const] : []),
+      ...(doubt ? [{ who: 'laptop', step: 'hear', videoId: doubt.dance.danceVideoId } as const] : []),
       ...(old ? [{ who: 'laptop', step: 'renew', videoId: old.find.danceVideoId } as const] : []),
     ];
   }

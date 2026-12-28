@@ -264,6 +264,8 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     if (id === null) throw notFound('This song is not on the list');
     return { id, ...(await board()) };
   });
+  // D-217: nothing is left to do for the songs of the list: one of a registered channel.
+  admin.post('/api/admin/dance/work/channel', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => ({ id: await ctx.songWork.takeFromChannel() }));
   admin.post('/api/admin/dance/work/step', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const { id } = parseInput(z.object({ id: z.number().int().positive().optional() }), req.body);
     const step = await ctx.songWork.step(id);

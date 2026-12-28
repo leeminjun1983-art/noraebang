@@ -2314,6 +2314,37 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       expect((await takeUp('fxdancekar1')).statusCode).toBe(404);
       expect((await takeUp('fxdancekar9')).statusCode).toBe(404);
     });
+
+    it('[F-M12-100] with nothing left on the list a channel song with a dance as long as the song is taken up, without a search (D-217)', async () => {
+      const s = await start();
+      const admin = await s.admin();
+      const take = async () => ((await admin({ method: 'POST', url: `${work}/channel` })).json() as { id: number | null }).id;
+      expect(await take()).toBeNull();
+      const song = (id: string, key: string) => s.db.query("INSERT INTO review_videos (video_id, channel_id, title, song_key, version, duration_sec, added_at, checked_at, rank) VALUES ($1, 'UCk', $1, $2, 'standard', 206, now(), now(), 0) ON CONFLICT (video_id) DO UPDATE SET song_key = EXCLUDED.song_key, duration_sec = 206", [id, key]);
+      const video = (id: string, songId: string, title: string, seconds: number | null, order: number, mirrored = false) => s.db.query("INSERT INTO dance_inbox (dance_video_id, source, title, song_video_id, status, added_at, read_at, duration_sec, mirrored) VALUES ($1, 'channel', $2, $3, 'ready', now() + $4 * interval '1 second', now(), $5, $6)", [id, title, songId, order, seconds, mirrored]);
+      await song('chankar0001', 'UCk|onesong|singer');
+      await song('chankar0002', 'UCk|twosong|singer');
+      await song('chankar0003', 'UCk|offsong|singer');
+      await song('chankar0004', 'UCx|offsong|singer');
+      await song('fxdancekar1', 'UCk|starlitsteps|neoncomet');
+      // A clip of a minute, a group, and a song the operator took off the list in another karaoke video.
+      await video('chanclip001', 'chankar0001', 'One Song dance cover', 61, 0);
+      await video('changroup01', 'chankar0002', 'Two Song dance practice 4인', 205, 1);
+      await video('chanoff0001', 'chankar0003', 'Off Song dance cover', 205, 2);
+      await s.db.query("INSERT INTO dance_find_songs (song_video_id, title, added_at, read_at, hidden) VALUES ('chankar0004', 'Off Song', now(), now(), true)");
+      expect(await take()).toBeNull();
+      // Put in before lengths were kept: read now.
+      await video('fxdancecov1', 'fxdancekar1', 'Starlit Steps dance cover', null, 3);
+      const searches = () => s.db.query("SELECT 1 FROM api_usage WHERE endpoint = 'search'");
+      const before = (await searches()).length;
+      const id = await take();
+      expect(id).not.toBeNull();
+      expect(await s.db.query('SELECT song_video_id, source_video_id, priority, status, from_channel FROM song_work')).toEqual([{ song_video_id: 'fxdancekar1', source_video_id: 'fxdancecov1', priority: 3, status: 'waiting', from_channel: true }]);
+      expect(((await admin({ method: 'POST', url: `${work}/step`, payload: { id } })).json() as Work).step).toMatchObject({ state: 'ready', added: 1 });
+      expect((await searches()).length).toBe(before);
+      // Never the same one again.
+      expect(await take()).toBeNull();
+    });
   });
 
   it('[F-M12-47] the reviewed songs are taken with a video seen playing first, never one that was refused (D-143)', async () => {
@@ -2476,6 +2507,9 @@ describe('Scan report read from outside (D-182) [M12]', () => {
     expect((report.json() as { runs: unknown[] }).runs).toMatchObject([{ event: 'end', window: 'w1', why: 'sharing', text: 'Stopped.' }, { event: 'start', window: 'w1', why: '', text: '' }]);
     expect(report.statusCode).toBe(200);
     expect(report.headers['cache-control']).toBe('no-store');
+    // D-216: the whole sets as the operator's screen counts them.
+    const { line } = report.json() as { line: { products: unknown[]; review: unknown[]; held: unknown[] } };
+    expect([line.products, line.review, line.held].every(Array.isArray)).toBe(true);
     // D-199: the errors of the last day, without what came with them, and what used the searches.
     await s.ctx.errorLog.record({ source: 'server', level: 'warn', module: 'M12', code: 'SOMETHING_FAILED', message: 'It failed', context: { detail: 'kept inside' } });
     await s.ctx.apiUsage.record('fixture', 'search', 101, true);

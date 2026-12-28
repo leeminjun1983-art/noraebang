@@ -46,7 +46,7 @@ describe('M16 feature registry [F-M16-01]', () => {
     expect(new Set(ids).size).toBe(ids.length);
     const modules = new Set(MODULES.map((m) => m.id));
     for (const feature of FEATURES) {
-      expect(feature.id).toMatch(/^F-M\d\d-\d\d$/);
+      expect(feature.id).toMatch(/^F-M\d\d-\d{2,3}$/);
       expect(modules.has(feature.module)).toBe(true);
       expect(feature.id.slice(2, 5)).toBe(feature.module);
     }

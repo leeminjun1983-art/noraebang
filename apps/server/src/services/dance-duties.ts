@@ -1,4 +1,4 @@
-import { dutiesOf, itemsOf, motionItems, type Duty, type DutyStep, type MotionItem } from '@gk/dance-board';
+import { dutiesOf, guessToHear, itemsOf, motionItems, type Duty, type DutyStep, type MotionItem } from '@gk/dance-board';
 import type { Db } from '../db';
 import type { DanceFindsService, FindSong } from './dance-finds';
 import type { LearnQueueService } from './dance-learn-queue';
@@ -166,8 +166,9 @@ export class DanceDutiesService {
       const first = await db.query('UPDATE dance_duties SET told_at = $2 WHERE song_video_id = $1 AND told_at IS NULL RETURNING song_video_id', [songVideoId, at]);
       if (first.length === 0) return false;
     } else if (duty.step === 'hear') {
-      // Visitors have it: its start stays a guess, and the operator is asked.
-      await finds.change(songVideoId, duty.videoId, { heardWhole: true });
+      // Visitors have it: its start, and that of its music video (D-216), stays a guess, and the operator is asked.
+      const guessed = (await finds.list()).find((song) => song.songVideoId === songVideoId)?.finds.filter(guessToHear) ?? [];
+      for (const find of guessed) await finds.change(songVideoId, find.danceVideoId, { heardWhole: true });
     } else {
       await db.query(
         `INSERT INTO dance_aside (song_video_id, dance_video_id, step, at, until) VALUES ($1, $2, $3, $4, $5)

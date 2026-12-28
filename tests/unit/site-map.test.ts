@@ -193,7 +193,9 @@ describe('the factory of the site map (D-164) [F-M14-07]', () => {
     // Nothing more can be done about it: missing. A guessed start is weak until a person heard it.
     expect(where(line([]))).toBe('review: 맞는 뮤직비디오 못 찾음');
     expect(where(line([mv({ verdict: '', sound: 'none' })]))).toBe('review: 뮤직비디오 시간을 못 맞춤');
-    expect(where(line([mv({ sound: 'guess' })]))).toBe('review: 뮤직비디오 시작 시간이 짐작');
+    expect(where(line([mv({ sound: 'guess', heardWhole: true })]))).toBe('review: 뮤직비디오 시작 시간이 짐작');
+    // D-216: heard from beginning to end before anybody is asked.
+    expect(line([mv({ sound: 'guess' })]).stations[2]!.held.map((one) => one.text[0])).toEqual(['뮤직비디오 시작 시간을 다시 들을 차례']);
     expect(where(line([mv({ sound: 'guess', byProgram: false })]))).toBe('product');
     // The dance: doubtful until the operator said that it is right; what the operator found wrong stays.
     const wrong = (by: 'program' | 'person', problem: 'motion_arm' | 'dance_many' = 'motion_arm') => [{ songVideoId: 'one', danceVideoId: 'd1', problem, by, tries: 0 }];
@@ -206,7 +208,7 @@ describe('the factory of the site map (D-164) [F-M14-07]', () => {
     const again = line([mv()], { dance: { sound: 'guess' } });
     expect([again.review, again.products, again.stations[2]!.held.map((one) => one.text[0])]).toEqual([[], [], ['춤 시작 시간을 다시 들을 차례']]);
     expect(where(line([mv()], { dance: { sound: 'guess', byProgram: false } }))).toBe('product');
-    const both = line([mv({ sound: 'guess' })], { dance: { sound: 'guess', heardWhole: true } });
+    const both = line([mv({ sound: 'guess', heardWhole: true })], { dance: { sound: 'guess', heardWhole: true } });
     expect(both.review[0]).toMatchObject({ shown: true, parts: { karaoke: 'ok', mv: 'weak', dance: 'weak' } });
     expect(faultCounts(both.review).map((fault) => fault.songs)).toEqual([1, 1]);
   });

@@ -260,6 +260,51 @@ export function alignTracks(dance: AudioTrack, karaoke: AudioTrack, range: { min
   return { offsetSec: round(fine.offset), match: round(best.value), margin: round(margin), onsets: round(onsets), agreeing, keyShift: best.shift, sure };
 }
 
+export interface WholeAlign {
+  offsetSec: number;
+  match: number;
+  margin: number;
+  /** Parts of the song whose own best start is this one. */
+  agreeing: number;
+  /** A part of the song has clearly another start: something was cut out or put in there. */
+  drifts: boolean;
+  sure: boolean;
+}
+
+/**
+ * D-216 — when a start found by hearing both videos from beginning to end is sure. Measured on 20
+ * real videos (the first minute of each, at normal and double speed): the right start had a margin
+ * of 0.06 to 0.30 and at least two of three parts agreeing; of 299 pairs that do not belong
+ * together none had more than 0.043. A stretch of 20 s was not enough: in
+ * WANNABE it gave the next phrase, 15.7 s off.
+ */
+export const WHOLE_LIMITS = Object.freeze({ minMatch: 0.15, minMargin: 0.05, minParts: 2, driftGain: 0.12 });
+
+/** How far a part is looked for to either side: a scene put in is seldom longer. */
+const DRIFT_STEPS = Math.round(40 / COARSE_STEP);
+
+/** D-216 — the start of `video` against `karaoke` (video time = karaoke time + offset), both heard as a whole. */
+export function alignWhole(video: AudioTrack, karaoke: AudioTrack, range: { min?: number; max?: number } = {}): WholeAlign | null {
+  const result = alignTracks(video, karaoke, range);
+  if (!result) return null;
+  const { offsetSec, match, margin, agreeing } = result;
+  const vc = pooledChroma(video, COARSE_PER);
+  const kc = pooledChroma(karaoke, COARSE_PER);
+  const part = Math.floor(vc.length / ALIGN_PARTS);
+  const near: number[] = [];
+  for (let step = -DRIFT_STEPS; step <= DRIFT_STEPS; step += 1) near.push(offsetSec + step * COARSE_STEP);
+  let drifts = false;
+  for (let p = 0; p < ALIGN_PARTS; p += 1) {
+    const curve = chromaCurve(vc, kc, video.startSec, karaoke.startSec, near, result.keyShift, p * part, (p + 1) * part);
+    const here = curve[DRIFT_STEPS]!;
+    if (!Number.isFinite(here)) continue;
+    const best = curve.reduce((top, value) => (value > top ? value : top), Number.NEGATIVE_INFINITY);
+    const at = curve.indexOf(best);
+    if (best - here >= WHOLE_LIMITS.driftGain && Math.abs(near[at]! - offsetSec) > ALIGN_LIMITS.partTolerance) drifts = true;
+  }
+  return { offsetSec, match, margin, agreeing, drifts, sure: !drifts && match >= WHOLE_LIMITS.minMatch && margin >= WHOLE_LIMITS.minMargin && agreeing >= WHOLE_LIMITS.minParts };
+}
+
 /**
  * D-120 — the answer of a rough pass (fast playback) checked by a second one at normal speed
  * around it: sure only when both are and they agree within `tolerance` seconds (0.4: the rough pass

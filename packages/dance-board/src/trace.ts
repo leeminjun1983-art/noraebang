@@ -1,6 +1,6 @@
 import type { Running } from './board';
 import { dutiesOf, type Duty } from './duty';
-import type { DanceFind, FindSong } from './finds';
+import { guessToHear, type DanceFind, type FindSong } from './finds';
 import { motionItems } from './motion';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from './types';
 
@@ -60,7 +60,8 @@ function after(state: FactoryState, duty: Duty, well: boolean, n: number): Facto
     case 'time_mv':
       return change(well ? { sound: 'sure', verdict: 'use', byProgram: true } : { sound: 'guess', verdict: song.finds.find((find) => find.danceVideoId === id)?.sound === 'guess' ? 'use' : '', byProgram: true });
     case 'hear':
-      return change({ heardWhole: true, ...(well ? { sound: 'sure' as const } : {}) });
+      // D-216: its music video with it.
+      return { ...state, song: { ...song, finds: song.finds.map((find) => (guessToHear(find) ? { ...find, heardWhole: true, ...(well ? { sound: 'sure' as const } : {}) } : find)) } };
     case 'scan': {
       const sent = change({ solo: true });
       // Turned down before, and no better now: said so (`noBetter` in apps/admin/src/lib/learn/scan.ts), not scanned over and over.

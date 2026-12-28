@@ -42,7 +42,7 @@ export function workSteps(item: WorkItem, song: FindSong | null): Array<{ id: St
   ];
 }
 
-/** The next song the operator put on the list, not taken up in this run yet; songs from channels are never taken up by themselves (D-165). */
+/** The next song the operator put on the list, not taken up in this run yet; songs from channels wait until nothing is left to do for these (D-217). */
 export const nextWaiting = (board: WorkBoard, taken: ReadonlySet<number>): WorkItem | null => board.items.find((item) => item.status === 'waiting' && !taken.has(item.id)) ?? null;
 
 /** What 댄스모션검수 is to say when the work on a song opens it there. */
