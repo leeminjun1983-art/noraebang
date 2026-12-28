@@ -321,13 +321,19 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     return { swapped, ...(await findList()) };
   });
 
-  // D-183: the songs the server found nothing for: the operator gives a link, or takes the song off for good.
+  // D-201: it begins with it now: only then can the clock say that nothing came of it.
+  const LaptopDuty = z.object({ songVideoId: VideoId, step: z.enum(['look', 'time', 'scan', 'watch', 'time_mv', 'hear']), videoId: VideoId });
+  admin.post('/api/admin/dance/duties/begun', async (req) => {
+    const { songVideoId, step, videoId } = parseInput(LaptopDuty, req.body);
+    return { begun: await ctx.danceDuties.begun(songVideoId, step, videoId) };
+  });
   // D-200: the program on the operator's screen did what it could; whether the song goes on without that video now.
   admin.post('/api/admin/dance/duties/tried', async (req) => {
-    const { songVideoId, step, videoId } = parseInput(z.object({ songVideoId: VideoId, step: z.enum(['look', 'time', 'scan', 'watch', 'time_mv', 'hear']), videoId: VideoId }), req.body);
+    const { songVideoId, step, videoId } = parseInput(LaptopDuty, req.body);
     return { aside: await ctx.danceDuties.tried(songVideoId, step, videoId) };
   });
 
+  // D-183: the songs the server found nothing for: the operator gives a link, or takes the song off for good.
   admin.get('/api/admin/dance/stuck', async () => ctx.danceRepair.stuck());
   admin.post('/api/admin/dance/stuck/:songVideoId/link', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const { songVideoId } = parseInput(SongParams, req.params);

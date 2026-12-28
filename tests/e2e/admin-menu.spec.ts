@@ -94,6 +94,29 @@ test.describe('side menu: karaoke videos, dance videos, dance motion', () => {
     }
   });
 
+  test('a working window opened before the last change of the program is told on the site map, on a phone too (D-201) [F-M12-93]', async ({ page, admin, adminSession, pageErrors }) => {
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openAdmin(page, adminSession);
+    await page.goto('/admin/#/map');
+    const notice = page.getByTestId('site-map').getByTestId('old-window');
+    await expect(page.getByTestId('map-reload')).toBeVisible();
+    await expect(notice).toHaveCount(0);
+    await admin.put('/running', { id: 'old-page', step: 'dance', name: '', build: 'before-the-change' });
+    try {
+      for (const [width, height] of [[1440, 900], [360, 740]] as const) {
+        await page.setViewportSize({ width, height });
+        await page.reload();
+        await expect(notice).toContainText('새로고침하고 전원을 다시 켜');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+        await page.screenshot({ path: `test-results/d201-old-window-${width}.png` });
+      }
+    } finally {
+      await admin.put('/running', { id: 'old-page', step: null });
+    }
+    expect(pageErrors).toEqual([]);
+  });
+
   test('the mouse on the site map shows the factory; its machines name their songs and lead to them (D-164) [F-M14-07]', async ({ page, admin, adminSession, pageErrors }) => {
     await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
     await page.setViewportSize({ width: 1366, height: 768 });
@@ -119,6 +142,8 @@ test.describe('side menu: karaoke videos, dance videos, dance motion', () => {
       await expect(machine).toHaveAttribute('data-state', 'running', { timeout: 15_000 });
       await expect(pop.getByTestId('factory-count')).toHaveAttribute('data-running', '1');
       await expect(pop.getByTestId('factory-moving')).toHaveCount(1);
+      // D-201: that window did not say which program it has, so it is one of before the last change.
+      expect((await admin.get<{ running: Array<{ old?: boolean }> }>('/running')).running[0]?.old).toBe(true);
       await admin.put('/running', { id: 'other-window', step: null });
       await expect(machine).toHaveAttribute('data-state', 'stopped', { timeout: 15_000 });
       const box = (await bin.locator('.f-body').boundingBox())!;

@@ -7,6 +7,7 @@ import { Badge, Button, Dialog, Notice, cn } from '@gk/ui';
 import { isVideoRefused } from '@gk/youtube-player';
 import { ConfirmButton } from '@/components/fields';
 import { Factory, INK } from '@/components/Factory';
+import { OldWindow } from '@/components/OldWindow';
 import { FactoryStrip } from '@/components/FactoryStrip';
 import { MachinePanel } from '@/components/MachinePanel';
 import { Stores } from '@/components/Stores';
@@ -624,7 +625,10 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
     const song = latest.current.find((item) => item.songVideoId === id);
     if (!song) return null;
     const { learned, links, attempts } = await readAll();
-    return dutiesOf(song, itemsOf(motionItems(latest.current, learned, links, attempts), id)).find((duty) => duty.who === 'laptop') ?? null;
+    const duty = dutiesOf(song, itemsOf(motionItems(latest.current, learned, links, attempts), id)).find((one) => one.who === 'laptop') ?? null;
+    // D-201: said before the work: a video is laid aside only after somebody worked at it.
+    if (duty) await adminApi('/dance/duties/begun', { method: 'POST', body: { songVideoId: id, step: duty.step, videoId: duty.videoId } }).catch(() => undefined);
+    return duty;
   };
   /** It was worked at. If nothing came of it, the server lays the video aside (true), so that it is not tried over and over. */
   const triedDuty = async (id: string, duty: Duty | null): Promise<boolean> => {
@@ -814,7 +818,10 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       /** D-181: scanned well: finished without a press, to be looked at later. */
       const finished: string[] = [];
       const finishedText = () => (finished.length > 1 ? tx(`${finished.length}곡을 저절로 완료했습니다`, `${finished.length} songs finished by themselves`) : tx(`"${finished[0]}" 저절로 완료했습니다`, `"${finished[0]}" finished by itself`));
-      let failures = 0;
+      /** Songs that ended in an error since the last that did not. */
+      const failures = new Set<string>();
+      /** D-201: once more after an error, which may have been the network. */
+      const again = new Set<string>();
       const gone = new Set<string>();
       /** Songs that waited for searches, until when they are left alone. */
       const later = new Map<number, number>();
@@ -977,11 +984,15 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
           if (whole.kind === 'message') return whole.message;
           if (whole.kind === 'failed') {
             // Signed out, or three songs in a row: it is not the song.
-            failures += 1;
-            if (failures >= 3 || (isAppError(whole.error) && whole.error.status === 401)) throw whole.error;
+            failures.add(item.songVideoId);
+            if (failures.size >= 3 || (isAppError(whole.error) && whole.error.status === 401)) throw whole.error;
             ended('passed', tx('오류가 나서 건너뜀', 'Passed over after an error'));
             passed.push(`"${name}" ${tx('오류로 건너뜀', 'passed over after an error')}`);
-          } else failures = 0;
+            if (!again.has(item.songVideoId)) {
+              again.add(item.songVideoId);
+              gone.delete(item.songVideoId);
+            }
+          } else failures.clear();
           if (whole.kind === 'song_unplayable' && !retried) {
             // Its karaoke video was refused while timing: once more with another one.
             retried = true;
@@ -1307,6 +1318,8 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
           </>
         )}
       </div>
+      {/* Not beside a video that is read: nothing may move there. */}
+      {!running || running.kind === 'find' ? <OldWindow /> : null}
       {runningLine}
       {scans && view === 'work' && !running ? (
         <p className="text-sm text-muted" data-testid="match-all-in-one">

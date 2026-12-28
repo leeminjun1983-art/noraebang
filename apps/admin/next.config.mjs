@@ -39,6 +39,7 @@ const nextConfig = {
   ],
   env: {
     NEXT_PUBLIC_APP_VERSION: process.env.APP_VERSION ?? rootPackage.version,
+    NEXT_PUBLIC_BUILD: process.env.SOURCE_FINGERPRINT ?? '',
     NEXT_PUBLIC_API_BASE: process.env.NEXT_PUBLIC_API_BASE ?? '',
   },
 };

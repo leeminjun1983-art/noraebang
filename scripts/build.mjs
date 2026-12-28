@@ -11,6 +11,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { copyPoseAssets } from './copy-pose-assets.mjs';
+import { sourceFingerprint } from './lib/fingerprint.mjs';
 import { describeFailure, packageBin } from './lib/bin.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -33,6 +34,8 @@ const env = {
   NEXT_TELEMETRY_DISABLED: '1',
   GIT_SHA: process.env.GIT_SHA || git(['rev-parse', '--short=12', 'HEAD']) || 'unknown',
   BUILD_TIME: process.env.BUILD_TIME || new Date().toISOString(),
+  // D-201: the same mark in the server and in the admin page: a window opened before a change is known by it.
+  SOURCE_FINGERPRINT: process.env.SOURCE_FINGERPRINT || sourceFingerprint(root).fingerprint,
 };
 
 /** Runs a Node.js script with this same Node.js program (works without a shell on every system). */

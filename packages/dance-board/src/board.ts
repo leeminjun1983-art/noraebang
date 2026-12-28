@@ -21,6 +21,8 @@ export interface Running {
   step: RunningStep;
   /** The song or video it is about; '' when it is not known yet. */
   name: string;
+  /** D-201: a window whose page was opened before the last change of the program. */
+  old?: boolean;
 }
 /** What the line is made from; a part that could not be read is null. */
 export interface BoardSources {

@@ -47,7 +47,7 @@ export function useRunningSignal(step: RunningStep | null, name: string, onStop:
     let last: Promise<unknown> = Promise.resolve();
     const send = (now: RunningStep | null) => {
       last = last
-        .then(() => adminApi<{ stop?: boolean }>('/running', { method: 'PUT', body: { id, window: WINDOW, step: now, name: name.slice(0, 200) } }))
+        .then(() => adminApi<{ stop?: boolean }>('/running', { method: 'PUT', body: { id, window: WINDOW, build: process.env.NEXT_PUBLIC_BUILD ?? '', step: now, name: name.slice(0, 200) } }))
         .then((answer) => answer.stop && stop.current())
         .catch(() => undefined);
     };

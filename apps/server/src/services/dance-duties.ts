@@ -18,6 +18,8 @@ export interface DutyRecord extends Duty {
   /** Minutes the laptop ran since then: all in all, and with nothing to do. */
   ran: number;
   idle: number;
+  /** D-201: how often the laptop began with it. */
+  begun: number;
 }
 export interface AsideRecord {
   songVideoId: string;
@@ -34,10 +36,13 @@ const DAY_MS = 24 * 60 * MINUTE_MS;
  * tried in vain (`tried`); for what it never came to, only the minutes in which it runs count, few when
  * it says that it has nothing to do, many when it is busy with the songs before this one. A search may
  * wait for the searches of some days.
+ * D-201: minutes prove nothing against a video nobody began with. Its song is told, and the video stays.
  */
 export const DEADLINES = { finishMs: 30 * MINUTE_MS, idleMin: 10, ranMin: 12 * 60, searchMs: 7 * DAY_MS } as const;
 /** A video that nothing came of is left alone this long; the program may do better with it by then. */
 const ASIDE_MS = 14 * DAY_MS;
+/** Begun so often without a word that it is done: the video ends the work each time (once may be the network). */
+const BEGUN_IN_VAIN = 2;
 /** Two readings further apart than this: the server slept in between, and what the laptop did is not known. */
 const TICK_MAX_MIN = 5;
 
@@ -92,7 +97,8 @@ export class DanceDutiesService {
     await this.listScanned();
     const passed = this.last === null ? 0 : (now - this.last) / MINUTE_MS;
     this.last = now;
-    const works = this.deps.running();
+    // D-201: a window with a page of before the last change does not know what is asked of it now.
+    const works = this.deps.running().filter((work) => !work.old);
     const ran = passed > TICK_MAX_MIN || works.length === 0 ? 0 : passed;
     const idle = hasNothing(works) ? ran : 0;
     const known = new Map((await this.records()).map((record) => [record.songVideoId, record]));
@@ -112,7 +118,7 @@ export class DanceDutiesService {
       if (!before || before.step !== duty.step || before.videoId !== duty.videoId) {
         await db.query(
           `INSERT INTO dance_duties (song_video_id, who, step, video_id, since) VALUES ($1, $2, $3, $4, $5)
-           ON CONFLICT (song_video_id) DO UPDATE SET who = EXCLUDED.who, step = EXCLUDED.step, video_id = EXCLUDED.video_id, since = EXCLUDED.since, ran = 0, idle = 0, told_at = NULL`,
+           ON CONFLICT (song_video_id) DO UPDATE SET who = EXCLUDED.who, step = EXCLUDED.step, video_id = EXCLUDED.video_id, since = EXCLUDED.since, ran = 0, idle = 0, begun = 0, told_at = NULL`,
           [songVideoId, duty.who, duty.step, duty.videoId, at],
         );
         continue;
@@ -121,31 +127,45 @@ export class DanceDutiesService {
       if (ran > 0) await db.query('UPDATE dance_duties SET ran = $2, idle = $3 WHERE song_video_id = $1', [songVideoId, spent.ran, spent.idle]);
       const age = now - Date.parse(before.since);
       const isLate = duty.step === 'finish' ? finishing && age > DEADLINES.finishMs : duty.who === 'laptop' ? !NEEDS_SOUND.includes(duty.step) && !unsearched.has(songVideoId) && (spent.idle >= DEADLINES.idleMin || spent.ran >= DEADLINES.ranMin) : duty.who === 'server' && age > DEADLINES.searchMs;
-      if (isLate && (await this.passOn(songVideoId, duty, now))) late.push({ songVideoId, ...duty });
+      if (isLate && (await this.passOn(songVideoId, duty, now, duty.who !== 'laptop' || before.begun >= BEGUN_IN_VAIN))) late.push({ songVideoId, ...duty });
     }
     for (const gone of known.keys()) await this.forget(gone);
     return late;
   }
 
+  /** D-201: the laptop begins with this duty of the song now. */
+  async begun(songVideoId: string, step: DutyStep, videoId: string): Promise<boolean> {
+    const duty = (await this.of(songVideoId))[0];
+    if (duty?.who !== 'laptop' || duty.step !== step || duty.videoId !== videoId) return false;
+    await this.deps.db.query(
+      `INSERT INTO dance_duties AS d (song_video_id, who, step, video_id, since, begun) VALUES ($1, $2, $3, $4, $5, 1)
+       ON CONFLICT (song_video_id) DO UPDATE SET who = EXCLUDED.who, step = EXCLUDED.step, video_id = EXCLUDED.video_id,
+         since = CASE WHEN d.step = EXCLUDED.step AND d.video_id = EXCLUDED.video_id THEN d.since ELSE EXCLUDED.since END,
+         begun = CASE WHEN d.step = EXCLUDED.step AND d.video_id = EXCLUDED.video_id THEN d.begun + 1 ELSE 1 END, ran = 0, idle = 0, told_at = NULL`,
+      [songVideoId, duty.who, step, videoId, new Date(this.deps.now()).toISOString()],
+    );
+    return true;
+  }
+
   /** The laptop did what it could for this duty of the song. Still the same: nothing came of it, and the song goes on without the video. */
   async tried(songVideoId: string, step: DutyStep, videoId: string): Promise<boolean> {
     const duty = (await this.of(songVideoId)).find((one) => one.who === 'laptop' && one.step === step && one.videoId === videoId);
-    return duty !== undefined && this.passOn(songVideoId, duty, this.deps.now());
+    return duty !== undefined && this.passOn(songVideoId, duty, this.deps.now(), true);
   }
 
-  /** What is late, or was done in vain: told once, and its video laid aside, so that the next one gets its turn. */
-  private async passOn(songVideoId: string, duty: Duty, now: number): Promise<boolean> {
+  /** What is late, or was done in vain: told once, and its video laid aside, so that the next one gets its turn. Not `worked` at: only told, for the video is not at fault. */
+  private async passOn(songVideoId: string, duty: Duty, now: number, worked: boolean): Promise<boolean> {
     const { db, errorLog, finds } = this.deps;
     const at = new Date(now).toISOString();
-    if (!duty.videoId) {
-      // A search has no video to go on without: only told, once.
+    const aside = worked && duty.videoId !== '';
+    if (!aside) {
+      // A search has no video to go on without.
       const first = await db.query('UPDATE dance_duties SET told_at = $2 WHERE song_video_id = $1 AND told_at IS NULL RETURNING song_video_id', [songVideoId, at]);
       if (first.length === 0) return false;
-    }
-    if (duty.step === 'hear') {
+    } else if (duty.step === 'hear') {
       // Visitors have it: its start stays a guess, and the operator is asked.
       await finds.change(songVideoId, duty.videoId, { heardWhole: true });
-    } else if (duty.videoId) {
+    } else {
       await db.query(
         `INSERT INTO dance_aside (song_video_id, dance_video_id, step, at, until) VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (song_video_id, dance_video_id) DO UPDATE SET step = EXCLUDED.step, at = EXCLUDED.at, until = EXCLUDED.until`,
@@ -153,8 +173,8 @@ export class DanceDutiesService {
       );
     }
     // Its turn comes again, with what is left.
-    if (duty.videoId) await db.query("UPDATE song_work SET status = 'waiting', reason = '', updated_at = $2 WHERE song_video_id = $1 AND status = 'held' AND reason <> 'operator'", [songVideoId, at]);
-    await errorLog.record({ source: 'server', level: 'warn', module: 'M12', code: 'DANCE_DUTY_LATE', message: `"${duty.step}" of a dance song came to nothing or was not done in time${duty.videoId ? '; the song goes on without this video' : ''}`, context: { songVideoId, ...duty } });
+    if (aside) await db.query("UPDATE song_work SET status = 'waiting', reason = '', updated_at = $2 WHERE song_video_id = $1 AND status = 'held' AND reason <> 'operator'", [songVideoId, at]);
+    await errorLog.record({ source: 'server', level: 'warn', module: 'M12', code: 'DANCE_DUTY_LATE', message: `"${duty.step}" of a dance song ${worked ? 'came to nothing or was not done in time' : 'was not begun by the laptop, which is on'}${aside ? '; the song goes on without this video' : ''}`, context: { songVideoId, ...duty } });
     return true;
   }
 
@@ -169,8 +189,8 @@ export class DanceDutiesService {
   }
 
   async records(): Promise<DutyRecord[]> {
-    const rows = await this.deps.db.query<{ song_video_id: string; who: string; step: string; video_id: string; since: Date; ran: number; idle: number }>('SELECT song_video_id, who, step, video_id, since, ran, idle FROM dance_duties ORDER BY since, song_video_id');
-    return rows.map((row) => ({ songVideoId: row.song_video_id, who: row.who as Duty['who'], step: row.step as DutyStep, videoId: row.video_id, since: new Date(row.since).toISOString(), ran: row.ran, idle: row.idle }));
+    const rows = await this.deps.db.query<{ song_video_id: string; who: string; step: string; video_id: string; since: Date; ran: number; idle: number; begun: number }>('SELECT song_video_id, who, step, video_id, since, ran, idle, begun FROM dance_duties ORDER BY since, song_video_id');
+    return rows.map((row) => ({ songVideoId: row.song_video_id, who: row.who as Duty['who'], step: row.step as DutyStep, videoId: row.video_id, since: new Date(row.since).toISOString(), ran: row.ran, idle: row.idle, begun: row.begun }));
   }
 
   /** Videos their songs go on without for now. */
