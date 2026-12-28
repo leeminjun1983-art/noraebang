@@ -63,8 +63,6 @@ export interface CharacterSpec {
   trousers: 'long' | 'short' | 'none';
   eyes: 'dots' | 'big' | 'none';
   extras: readonly CharacterExtra[];
-  /** The other one of a pair (D-205): dances beside this character when two dance. */
-  partner?: string;
 }
 
 const DEFAULT_BUILD: CharacterBuild = { arm: 0.033, leg: 0.045, torso: 0.085, depth: 0.06, neck: 0.026, hand: 0.036, foot: 0.036 };
@@ -283,22 +281,9 @@ const NEO = performer('neo', { skin: '#fee6d3', hair: '#48c0d8', top: '#26262e',
 /** Hangyeol: a boy in a pale blue hanbok, black hair in a topknot. */
 const HANGYEOL = performer('hangyeol', { skin: '#fbdcc4', hair: '#26242a', top: '#a8c8e4', bottom: '#f4f1ea', shoes: '#3a3a44', accent: '#28407a', eye: '#3a2a24' }, { proportions: sized(BROAD, 0.97), build: BROAD_BUILD, extras: ['bangs', 'headband'] });
 
-/**
- * A pair (D-205) for dances made for two, in the street clothes of the early nineties. Drawn for
- * this project: neither shows a real person.
- */
-/**
- * A pair (D-205) for dances made for two, in the stage clothes of the early nineties. Drawn for
- * this project: no face, name, brand or lettering of real people or makers is copied.
- */
-/** Roy: short black hair brushed up, narrow sunglasses, black high collar, racing shirt with stars and stripes, thick black gloves. */
-const ROY = performer('roy', { skin: '#f2c6a2', hair: '#2e2a30', top: '#d8262e', bottom: '#2a2a32', shoes: '#24242a', accent: '#fbfaf8', eye: '#4a3020' }, { proportions: sized(BROAD, 1.02), build: BROAD_BUILD, partner: 'jet' });
-/** Jet: goggles above parted black hair, denim jacket and wide jeans, white high collar, a big red rucksack. */
-const JET = performer('jet', { skin: '#fbd8ba', hair: '#38302e', top: '#5580b8', bottom: '#6690c4', shoes: '#fbf9f6', accent: '#d8262e', eye: '#48291a' }, { build: BROAD_BUILD, proportions: BROAD, extras: ['bangs', 'headband'], partner: 'roy' });
-
 export const BASIC_CHARACTER_ID = 'basic';
-/** In the order they are offered, which is the order of the picture they follow (D-166), then the second ten and the pair (D-205). */
-export const CHARACTERS: readonly CharacterSpec[] = Object.freeze([BASIC, IDOL, HARU, NINJA, ANIMAL, BELLA, ROBOT, MORI, CHERRY, RENA, LUNA, KAI, TEO, MING, ELIA, LEO, ZARA, MOMO, NEO, HANGYEOL, ROY, JET]);
+/** In the order they are offered, which is the order of the picture they follow (D-166), then the second ten (D-205). */
+export const CHARACTERS: readonly CharacterSpec[] = Object.freeze([BASIC, IDOL, HARU, NINJA, ANIMAL, BELLA, ROBOT, MORI, CHERRY, RENA, LUNA, KAI, TEO, MING, ELIA, LEO, ZARA, MOMO, NEO, HANGYEOL]);
 export const CHARACTER_IDS: readonly string[] = CHARACTERS.map((character) => character.id);
 export const BASIC_CHARACTER: CharacterSpec = BASIC;
 
@@ -366,26 +351,12 @@ export function validateCharacter(spec: CharacterSpec): string[] {
 /**
  * D-108 — the characters dancing beside the coach: the other offered characters in catalog order
  * (repeated when there are too few), `count` in all with the coach, so `count - 1` of them.
- * The coach's partner comes first when it is offered (D-205).
  */
 export function crewCharacters(coachId: string, catalog: CharacterCatalog, count: number): CharacterSpec[] {
-  const partner = getCharacter(coachId)?.partner;
   const others = catalog.enabled
     .filter((id) => id !== coachId)
     .map(getCharacter)
-    .filter((spec): spec is CharacterSpec => spec !== null)
-    .sort((a, b) => Number(b.id === partner) - Number(a.id === partner));
+    .filter((spec): spec is CharacterSpec => spec !== null);
   const pool = others.length > 0 ? others : [getCharacter(coachId) ?? BASIC_CHARACTER];
   return Array.from({ length: Math.max(0, count - 1) }, (_, index) => pool[index % pool.length]!);
-}
-
-/** D-205: this character is one of a pair and the other one is offered too. */
-export function hasPartner(id: string, catalog: CharacterCatalog): boolean {
-  const partner = getCharacter(id)?.partner;
-  return partner !== undefined && catalog.enabled.includes(partner);
-}
-
-/** D-205: the offered pair for a dance made for two (the first of the two leads), or null when either is not offered. */
-export function offeredPair(catalog: CharacterCatalog): string | null {
-  return catalog.enabled.find((id) => hasPartner(id, catalog)) ?? null;
 }

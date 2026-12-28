@@ -64,8 +64,6 @@ const CHARACTER_NAMES: Record<string, [string, string]> = {
   momo: ['모모', 'Momo'],
   neo: ['네오', 'Neo'],
   hangyeol: ['한결', 'Hangyeol'],
-  roy: ['로이', 'Roy'],
-  jet: ['제트', 'Jet'],
 };
 const characterName = (id: string, tx: Tx) => (CHARACTER_NAMES[id] ? tx(CHARACTER_NAMES[id][0], CHARACTER_NAMES[id][1]) : id);
 

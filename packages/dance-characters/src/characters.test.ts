@@ -20,8 +20,6 @@ import {
   paintFigure,
   resolveCharacter,
   crewCharacters,
-  hasPartner,
-  offeredPair,
   sanitizeCharacterCatalog,
   shade,
   validateCharacter,
@@ -35,8 +33,8 @@ import {
 const REST = solvePose(STANCE);
 
 describe('character definitions [F-M13-01]', () => {
-  it('offers the five characters of the work order, the five of D-166 and the twelve of D-205, all valid', () => {
-    expect(CHARACTER_IDS).toEqual(['basic', 'idol', 'haru', 'ninja', 'animal', 'bella', 'robot', 'mori', 'cherry', 'rena', 'luna', 'kai', 'teo', 'ming', 'elia', 'leo', 'zara', 'momo', 'neo', 'hangyeol', 'roy', 'jet']);
+  it('offers the five characters of the work order, the five of D-166 and the ten of D-205, all valid', () => {
+    expect(CHARACTER_IDS).toEqual(['basic', 'idol', 'haru', 'ninja', 'animal', 'bella', 'robot', 'mori', 'cherry', 'rena', 'luna', 'kai', 'teo', 'ming', 'elia', 'leo', 'zara', 'momo', 'neo', 'hangyeol']);
     for (const spec of CHARACTERS) expect(validateCharacter(spec), spec.id).toEqual([]);
     expect(getCharacter('robot')!.sleeves).toBe('none');
     expect(getCharacter('nobody')).toBeNull();
@@ -53,8 +51,7 @@ describe('character definitions [F-M13-01]', () => {
 describe('appearance and motion are separate [F-M13-02]', () => {
   it('contains no motion: a character is drawn from the joints of the common rig only', () => {
     for (const spec of CHARACTERS) {
-      // `partner` only names who dances beside it.
-      expect(Object.keys(spec).filter((key) => key !== 'partner').sort(), spec.id).toEqual(['build', 'colors', 'extras', 'eyes', 'head', 'id', 'proportions', 'sleeves', 'torso', 'trousers']);
+      expect(Object.keys(spec).sort(), spec.id).toEqual(['build', 'colors', 'extras', 'eyes', 'head', 'id', 'proportions', 'sleeves', 'torso', 'trousers']);
     }
   });
 
@@ -343,20 +340,5 @@ describe('characters dancing beside the coach [F-M13-06]', () => {
     expect(five).not.toContain('idol');
     expect(crewCharacters('robot', { enabled: ['basic', 'robot'], defaultId: 'basic' }, 5).map((spec) => spec.id)).toEqual(['basic', 'basic', 'basic', 'basic']);
     expect(crewCharacters('basic', { enabled: ['basic'], defaultId: 'basic' }, 3).map((spec) => spec.id)).toEqual(['basic', 'basic']);
-  });
-
-  it('[F-M13-07] puts the partner of a pair first, and offers a pair only when both are offered', () => {
-    const all = defaultCharacterCatalog();
-    expect(crewCharacters('roy', all, 2).map((spec) => spec.id)).toEqual(['jet']);
-    expect(crewCharacters('jet', all, 3).map((spec) => spec.id)).toEqual(['roy', 'basic']);
-    expect(crewCharacters('mori', all, 2)).toHaveLength(1);
-    expect(offeredPair(all)).toBe('roy');
-    expect(hasPartner('jet', all)).toBe(true);
-    expect(hasPartner('mori', all)).toBe(false);
-    const alone = { enabled: ['basic', 'jet'], defaultId: 'basic' };
-    expect(offeredPair(alone)).toBeNull();
-    expect(hasPartner('jet', alone)).toBe(false);
-    expect(crewCharacters('jet', alone, 2).map((spec) => spec.id)).toEqual(['basic']);
-    for (const spec of CHARACTERS) if (spec.partner) expect(getCharacter(spec.partner)?.partner, spec.id).toBe(spec.id);
   });
 });

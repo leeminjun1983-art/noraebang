@@ -3,7 +3,7 @@
 import './dance.css';
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { MOVES, TAPS_NEEDED, summarizeProgress, type TimelineMove, type TimelineSection } from '@gk/dance-coach';
-import { crewCharacters, hasPartner, offeredPair, resolveCharacter, type StageNotice } from '@gk/dance-characters';
+import { crewCharacters, resolveCharacter, type StageNotice } from '@gk/dance-characters';
 import type { MessageKey } from '@gk/i18n';
 import { Badge, Button, EmptyState, Icon, Notice, Segmented, SelectField, Spinner, Switch, cn } from '@gk/ui';
 import { useLocale, useT } from '@/i18n/I18nProvider';
@@ -321,18 +321,16 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
   const [controlsOpen, setControlsOpen] = useState(true);
 
   const { timeline, live, support, learned } = session;
-  // D-205: a dance made for two is danced by the pair, unless the visitor chose a character.
+  // D-205: a dance made for two is danced by two, unless the visitor chose a number.
   const duet = useDance((state) => state.info.duet === true && state.learned !== null) && learned !== null;
-  const chosenId = prefs.characterId ?? (duet ? offeredPair(danceConfig.characters) : null);
-  const resolved = useMemo(() => resolveCharacter(chosenId, danceConfig.characters), [chosenId, danceConfig.characters]);
+  const resolved = useMemo(() => resolveCharacter(prefs.characterId, danceConfig.characters), [prefs.characterId, danceConfig.characters]);
   const skillScore = useDance((state) => (state.learned ? state.skillScore : null));
   const current = learned ? { name: t('dance.support.learned'), guide: t('dance.learned.guide') } : moveText(t, live.move);
   const upcoming = moveText(t, live.next);
   const speed = session.speeds.includes(prefs.speed) ? prefs.speed : 1;
   // D-108: phones keep one character (speed); computers and the TV get three unless chosen.
   const roomy = useLayout('tablet-up');
-  // D-205: two for a dance made for two and for a character who is one of a pair.
-  const crew: DanceCrew = prefs.crew ?? (duet || hasPartner(resolved.spec.id, danceConfig.characters) ? 2 : compact || roomy ? 3 : 1);
+  const crew: DanceCrew = prefs.crew ?? (duet ? 2 : compact || roomy ? 3 : 1);
   const backups = useMemo(() => crewCharacters(resolved.spec.id, danceConfig.characters, crew), [resolved.spec.id, danceConfig.characters, crew]);
   const notice: StageNotice | 'unavailable' | null = stageNotice ?? (resolved.fallback ? 'unavailable' : null);
 

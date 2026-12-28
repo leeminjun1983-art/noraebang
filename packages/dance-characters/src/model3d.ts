@@ -66,8 +66,6 @@ export const CHARACTER_MODELS: Readonly<Record<string, ShoulderLift>> = Object.f
   momo: CROWNED,
   neo: CROWNED,
   hangyeol: CROWNED,
-  roy: CROWNED,
-  jet: CROWNED,
 });
 
 export const hasCharacterModel = (id: string): boolean => Object.prototype.hasOwnProperty.call(CHARACTER_MODELS, id);

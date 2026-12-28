@@ -517,12 +517,12 @@ test.describe('dance characters [M13]', () => {
   // These tests are about the coach before D-104: practice routine and registered choreography.
   test.beforeEach(async ({ admin }) => useLegacyDance(admin));
 
-  test('twenty-two characters to choose from; the choice stays when the song changes and is reset in the settings [S17][F-M13-01][F-M13-03]', async ({ page, pageErrors }) => {
+  test('twenty characters to choose from; the choice stays when the song changes and is reset in the settings [S17][F-M13-01][F-M13-03]', async ({ page, pageErrors }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openDance(page);
     const select = page.getByTestId('dance-character');
     const stage = danceStage(page);
-    expect((await select.locator('option').allTextContents()).sort()).toEqual(['Bella', 'Cherry', 'Elia', 'Hangyeol', 'Haru', 'Jet', 'Kai', 'Leo', 'Luna', 'Ming', 'Momo', 'Mori', 'Neo', 'Nyra', 'Onel', 'Rena', 'Roy', 'Seya', 'Tavi', 'Teo', 'Veyr', 'Zara']);
+    expect((await select.locator('option').allTextContents()).sort()).toEqual(['Bella', 'Cherry', 'Elia', 'Hangyeol', 'Haru', 'Kai', 'Leo', 'Luna', 'Ming', 'Momo', 'Mori', 'Neo', 'Nyra', 'Onel', 'Rena', 'Seya', 'Tavi', 'Teo', 'Veyr', 'Zara']);
     await expect(stage).toHaveAttribute('data-character', 'basic');
 
     // Every character is drawn by the same stage and dances the same move.
@@ -530,14 +530,14 @@ test.describe('dance characters [M13]', () => {
     await pauseSong(page);
     const move = await moveOf(page);
     const pictures = new Set<string>();
-    for (const id of ['idol', 'haru', 'ninja', 'animal', 'bella', 'robot', 'mori', 'cherry', 'rena', 'luna', 'kai', 'teo', 'ming', 'elia', 'leo', 'zara', 'momo', 'neo', 'hangyeol', 'roy', 'jet', 'basic']) {
+    for (const id of ['idol', 'haru', 'ninja', 'animal', 'bella', 'robot', 'mori', 'cherry', 'rena', 'luna', 'kai', 'teo', 'ming', 'elia', 'leo', 'zara', 'momo', 'neo', 'hangyeol', 'basic']) {
       await select.selectOption(id);
       await expect(stage).toHaveAttribute('data-character', id);
       await expect(stage).toHaveAttribute('data-renderer', '3d');
       await page.waitForTimeout(250);
       pictures.add((await stage.screenshot()).toString('base64'));
     }
-    expect(pictures.size).toBe(22);
+    expect(pictures.size).toBe(20);
     expect(await moveOf(page)).toBe(move);
     await expect(page.getByTestId('dance-notice')).toHaveCount(0);
 
@@ -604,16 +604,16 @@ test.describe('dance characters [M13]', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('a pair dances side by side at the same size; choosing one brings the other [F-M13-07]', async ({ page, pageErrors }) => {
+  test('two dance side by side at the same size [F-M13-07]', async ({ page, pageErrors }) => {
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
       await openDance(page);
-      await page.getByTestId('dance-character').selectOption('jet');
+      await page.getByTestId('dance-character').selectOption('kai');
+      await option(page, 'dance-crew-count', '2').click();
       const partner = page.getByTestId('dance-stage-backup');
       await expect(page.getByTestId('dance-crew')).toHaveAttribute('data-crew', '2');
       await expect(partner).toHaveCount(1);
-      await expect(partner).toHaveAttribute('data-character', 'roy');
-      await expect(danceStage(page)).toHaveAttribute('data-character', 'jet');
+      await expect(danceStage(page)).toHaveAttribute('data-character', 'kai');
       // Two canvases of one size, as far left of the middle as right of it.
       const stage = await boxOf(danceStage(page));
       const coach = await boxOf(danceStage(page).locator('canvas'));
@@ -1018,7 +1018,7 @@ test.describe('songs the coach can dance [M12 D-105]', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('a song learned from a dance for two is danced by the pair, unless the visitor chose otherwise [F-M13-07]', async ({ page, admin, danceAdmin, pageErrors }) => {
+  test('a song learned from a dance for two is danced by two, unless the visitor chose otherwise [F-M13-07]', async ({ page, admin, danceAdmin, pageErrors }) => {
     void danceAdmin;
     await presetFakeYouTube(page, { defaultDuration: SONG_SECONDS });
     await page.setViewportSize({ width: 390, height: 844 });
@@ -1029,8 +1029,8 @@ test.describe('songs the coach can dance [M12 D-105]', () => {
     await page.getByTestId('dance-toggle').click();
     await expect(dancePanel(page)).toHaveAttribute('data-source', 'learned');
     await expect(page.getByTestId('dance-crew')).toHaveAttribute('data-crew', '2');
-    await expect(danceStage(page)).toHaveAttribute('data-character', 'roy');
-    await expect(page.getByTestId('dance-stage-backup')).toHaveAttribute('data-character', 'jet');
+    await expect(danceStage(page)).toHaveAttribute('data-character', 'basic');
+    await expect(page.getByTestId('dance-stage-backup')).toHaveCount(1);
     // A choice of the visitor comes first.
     await page.getByTestId('dance-character').selectOption('mori');
     await expect(danceStage(page)).toHaveAttribute('data-character', 'mori');

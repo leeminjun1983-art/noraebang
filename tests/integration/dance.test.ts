@@ -178,7 +178,7 @@ describe('M12 dance coach API', () => {
   it('[F-M14-10] character and dance settings are validated and reach the browser', async () => {
     const s = await start();
     const config = async () => (await s.app.inject({ method: 'GET', url: '/api/config' })).json<PublicConfig>();
-    expect((await config()).dance).toEqual({ characters: { enabled: ['basic', 'idol', 'haru', 'ninja', 'animal', 'bella', 'robot', 'mori', 'cherry', 'rena', 'luna', 'kai', 'teo', 'ming', 'elia', 'leo', 'zara', 'momo', 'neo', 'hangyeol', 'roy', 'jet'], defaultId: 'basic' }, learnedOnly: true, basicPractice: true, defaultBpm: 100, prefer3d: true, cameraModelPath: '' });
+    expect((await config()).dance).toEqual({ characters: { enabled: ['basic', 'idol', 'haru', 'ninja', 'animal', 'bella', 'robot', 'mori', 'cherry', 'rena', 'luna', 'kai', 'teo', 'ming', 'elia', 'leo', 'zara', 'momo', 'neo', 'hangyeol'], defaultId: 'basic' }, learnedOnly: true, basicPractice: true, defaultBpm: 100, prefer3d: true, cameraModelPath: '' });
 
     const saved = await setSetting(s, 'dance.config', { characters: { enabled: ['robot', 'animal'], defaultId: 'robot' }, defaultBpm: 120, prefer3d: false, cameraModelPath: '/pose/pose_landmarker_lite.task' });
     expect(saved.statusCode, saved.body).toBe(200);
