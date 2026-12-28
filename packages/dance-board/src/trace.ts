@@ -9,7 +9,7 @@ import type { LearnAttempt, LearnedSummary, SongLinkView } from './types';
  * done, well or badly, and the shared judgement is asked again, until visitors have the song or
  * every way was tried. A song that nobody takes, or that goes round in circles, is found before it
  * happens on the live site. Used by the tests, by `scripts/factory-trace.ts` (before a deployment) and by the server
- * itself every day (D-202).
+ * itself every day (D-203).
  */
 export interface FactoryState {
   song: FindSong;

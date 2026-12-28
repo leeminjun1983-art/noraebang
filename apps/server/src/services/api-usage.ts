@@ -10,7 +10,7 @@ export interface ApiUsageRow {
   errors: number;
 }
 
-/** D-202: which work of the site spent it. */
+/** D-203: which work of the site spent it. */
 export interface WorkUsageRow {
   day: string;
   provider: string;
@@ -118,7 +118,7 @@ export class ApiUsageService {
     await Promise.all(this.writing);
   }
 
-  /** D-202: the same days by the work that spent it, the most first. */
+  /** D-203: the same days by the work that spent it, the most first. */
   async byWork(days = 14): Promise<WorkUsageRow[]> {
     await this.settled();
     const since = quotaDay(this.now() - (Math.max(1, Math.min(90, Math.floor(days))) - 1) * 86_400_000);

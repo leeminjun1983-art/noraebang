@@ -916,7 +916,7 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
   },
   {
-    // D-202: what spent the searches of a day; and the daily check that follows every dance song to its end.
+    // D-203: what spent the searches of a day; and the daily check that follows every dance song to its end.
     id: '054_usage_work_factory_checks',
     sql: `
       CREATE TABLE IF NOT EXISTS api_usage_work (

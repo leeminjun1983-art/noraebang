@@ -248,7 +248,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   const stopDanceFindsMaintenance = asWork('dance_videos', () => ctx.danceFinds.startMaintenance((error) => app.log.warn({ err: error }, 'dance finds clean-up failed')));
   // Tests take its steps themselves: on a timer it would add videos to the songs they are working with.
   const stopDanceRepair = env.NODE_ENV === 'test' ? () => undefined : ctx.danceRepair.startMaintenance((error) => app.log.warn({ err: error }, 'putting a stuck dance song right failed'));
-  // D-202: once a day, and after each change of the program.
+  // D-203: once a day, and after each change of the program.
   const stopFactoryCheck = env.NODE_ENV === 'test' ? () => undefined : ctx.factoryCheck.startMaintenance((error) => app.log.warn({ err: error }, 'the daily check of the dance songs failed'));
   const keepAwake = new KeepAwakeService({ url: env.KEEP_AWAKE_URL, needed: () => ctx.danceRepair.pending(), apiUsage });
   const stopKeepAwake = env.NODE_ENV === 'test' ? () => undefined : keepAwake.startMaintenance((error) => app.log.warn({ err: error }, 'keeping the server awake failed'));
@@ -275,7 +275,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     stopKeepAwake();
   });
 
-  // D-202: what a request spends is counted for who asked.
+  // D-203: what a request spends is counted for who asked.
   app.addHook('onRequest', (req, _reply, done) => asWork(workOfRequest(req.url), done));
 
   // ---- Security middleware --------------------------------------------------------------

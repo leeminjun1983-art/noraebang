@@ -13,7 +13,7 @@ interface UsageRow {
   errors: number;
 }
 
-/** D-202: the units a kind of work spent. */
+/** D-203: the units a kind of work spent. */
 interface WorkRow {
   day: string;
   provider: string;

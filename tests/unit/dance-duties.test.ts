@@ -88,7 +88,7 @@ describe('one judgement of what is next, and who does it (D-200) [F-M12-89]', ()
   });
 });
 
-describe('the check of the real songs (D-201, D-202) [F-M12-94]', () => {
+describe('the check of the real songs (D-201, D-203) [F-M12-94]', () => {
   it('a song that reaches its end has no fault; what the clock laid aside unseen and an old window have', () => {
     expect(songFaults(state(song([{ ...base, danceVideoId: 'one' }])))).toEqual([]);
     const songs = [song([{ ...base, danceVideoId: 'unseen' }, { ...base, danceVideoId: 'seen', look: 'not_solo' }])];

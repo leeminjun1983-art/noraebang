@@ -21,7 +21,7 @@ const FIRST_AFTER_MS = 5 * 60_000;
 const EVERY_MS = 60 * 60_000;
 
 /**
- * D-202 — every real dance song is followed to its end once a day, and once after each change of the
+ * D-203 — every real dance song is followed to its end once a day, and once after each change of the
  * program, without a person or a search. What would get stuck goes to the error log before it does.
  */
 export class FactoryCheckService {
