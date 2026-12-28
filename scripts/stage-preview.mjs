@@ -16,7 +16,7 @@ const { values: v } = parseArgs({
   options: {
     stage: { type: 'string', default: 'street' }, tier: { type: 'string', default: 'high' }, size: { type: 'string', default: '1280x720' },
     ratio: { type: 'string', default: '1' }, at: { type: 'string', default: '2' }, film: { type: 'string' }, fps: { type: 'string', default: '30' },
-    without: { type: 'string', default: '' }, character: { type: 'string', default: 'haru' }, calm: { type: 'boolean', default: false }, out: { type: 'string', default: '/tmp/stage' },
+    without: { type: 'string', default: '' }, character: { type: 'string', default: 'haru' }, mood: { type: 'string', default: 'stage' }, calm: { type: 'boolean', default: false }, out: { type: 'string', default: '/tmp/stage' },
   },
 });
 const [width, height] = v.size.split('x').map(Number);
@@ -40,7 +40,7 @@ try {
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   await page.waitForFunction('window.preview');
   const tier = await page.evaluate(async (setup) => { window.shown = await window.preview.start(setup); return window.shown.tier; }, {
-    stage: v.stage, tier: v.tier, without: v.without.split(',').filter(Boolean), character: v.character, width, height, ratio: Number(v.ratio), calm: v.calm,
+    stage: v.stage, tier: v.tier, without: v.without.split(',').filter(Boolean), character: v.character, width, height, ratio: Number(v.ratio), calm: v.calm, mood: v.mood,
   });
   if (v.stage !== 'classic' && tier !== v.tier) { failed = true; console.log(`the stage was not shown (${tier})`); }
   const shot = async (time, type) => Buffer.from((await page.evaluate(([t, kind]) => window.shown.at(t, kind), [time, type])).split(',')[1], 'base64');

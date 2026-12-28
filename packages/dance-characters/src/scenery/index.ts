@@ -1,8 +1,10 @@
 import type * as Three from 'three';
+import type { Mood } from './effects/moods';
 import { QUALITY, type Tier } from './quality';
 import { STAGE_VIEW, AIR_LAYER, type SceneryFrame, type SceneryPart, type StageModule, type StageView, type ThreeModule } from './types';
 
 export * from './quality';
+export { MOODS, type Mood } from './effects/moods';
 export { AIR_LAYER, STAGE_VIEW, type SceneryFrame, type StageModule, type StageView } from './types';
 
 /** The stages there are. Each is downloaded when it is first shown. */
@@ -48,13 +50,14 @@ export interface SceneryInput {
   stage: StageId;
   tier: Tier;
   without?: readonly EffectName[];
+  mood?: Mood;
 }
 
 /**
  * Build a stage with its effects into the scene. Nothing is added to the scene until all of it is
  * ready. Fails only when the stage itself cannot be built; a failing effect is left out.
  */
-export async function createScenery({ THREE, renderer, scene, camera, stage, tier, without = [] }: SceneryInput): Promise<Scenery> {
+export async function createScenery({ THREE, renderer, scene, camera, stage, tier, without = [], mood = 'stage' }: SceneryInput): Promise<Scenery> {
   const quality = QUALITY[tier];
   const module = await STAGES[stage]();
   const [{ createMaterials }, { createFloor }, { createAir }, { createPicture }] = await Promise.all([
@@ -106,6 +109,7 @@ export async function createScenery({ THREE, renderer, scene, camera, stage, tie
     scene.fog = build.fog ? new THREE.Fog(build.fog.color, build.fog.near, build.fog.far) : null;
     camera.layers.enable(AIR_LAYER);
     const picture = attempt('picture', () => createPicture({ THREE, renderer, scene, camera, quality }, build.picture));
+    if (mood !== 'stage') picture?.setMood?.(mood);
 
     return {
       tier,

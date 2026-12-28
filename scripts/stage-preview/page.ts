@@ -1,4 +1,4 @@
-import { DEFAULT_RENDER_OPTIONS, CHARACTERS, buildFigure, createThreeRenderer, shadowUnder, type EffectName, type StageId, type Tier } from '@gk/dance-characters';
+import { DEFAULT_RENDER_OPTIONS, CHARACTERS, buildFigure, createThreeRenderer, shadowUnder, type EffectName, type Mood, type StageId, type Tier } from '@gk/dance-characters';
 import { practiceTimeline, solvePose, timelinePerformPose } from '@gk/dance-coach';
 
 /** The page behind scripts/stage-preview.mjs: one dancer on one stage, at any moment, on a clock that is set by hand. */
@@ -11,6 +11,7 @@ interface Setup {
   height: number;
   ratio: number;
   calm: boolean;
+  mood: Mood;
 }
 
 let clock = 0;
@@ -25,7 +26,7 @@ const api = {
     const built = new Promise<Tier | 'none'>((resolve) => (ready = resolve));
     const renderer = await createThreeRenderer(canvas, {
       modelUrl: (id) => `/models/${id}.glb`,
-      scenery: setup.stage === 'classic' ? undefined : { stage: setup.stage, tier: setup.tier, fixed: true, without: setup.without, calm: setup.calm, now: () => clock, onTier: (tier) => ready(tier) },
+      scenery: setup.stage === 'classic' ? undefined : { stage: setup.stage, tier: setup.tier, fixed: true, without: setup.without, calm: setup.calm, mood: setup.mood, now: () => clock, onTier: (tier) => ready(tier) },
     });
     renderer.resize(setup.width, setup.height, setup.ratio);
     const timeline = practiceTimeline('hard');
