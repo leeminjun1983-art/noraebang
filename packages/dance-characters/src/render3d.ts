@@ -4,6 +4,7 @@ import type { Part } from './figure';
 import { VIEW, viewHeight } from './render2d';
 import { CHARACTER_LOOK, hasCharacterModel, loadCharacterModel, type LoadedModel } from './model3d';
 import type { CharacterRenderer, RenderOptions } from './renderer';
+import { QUALITY, cameraDistance, createGovernor, createScenery, readHints, startTier, type EffectName, type Scenery, type SceneryFrame, type StageId, type Tier } from './scenery';
 
 /**
  * M13 — the 3D view (work order §20 "3D 캐릭터: Three.js"). Each shape of the figure is one or a
@@ -38,7 +39,30 @@ export interface ThreeRendererOptions {
    * with it once it has loaded; until then, and if it fails to load, with the simple shapes.
    */
   modelUrl?: (characterId: string) => string | null;
+  /** A stage round the dancer. Without it the canvas stays see-through, as the page paints it. */
+  scenery?: SceneryChoice;
 }
+
+export interface SceneryChoice {
+  stage: StageId;
+  /** The level to start at (default: guessed from the device), and whether it stays there whatever the speed. */
+  tier?: Tier;
+  fixed?: boolean;
+  /** Effects to leave out. */
+  without?: readonly EffectName[];
+  /** Fewer movements and no flashing. */
+  calm?: boolean;
+  /** Seconds, for pictures of a chosen moment (default: the clock of the device). */
+  now?: () => number;
+  /** The level on screen changed; 'none': no stage is shown. */
+  onTier?: (tier: Tier | 'none') => void;
+}
+
+/** Beats a minute the lights move at while no song tells its own. */
+const STAGE_BPM = 120;
+
+/** How much the simple shapes shine by themselves on a stage, whose lamps are dim. */
+const STAND_IN_GLOW = 0.6;
 
 /** Pixels a small stage may be drawn with to keep thin lines whole on a screen of ordinary sharpness. */
 const FINE_PIXELS = 900_000;
@@ -76,10 +100,15 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
   const camera = new THREE.PerspectiveCamera(LENS_DEG, 1, 0.1, 30);
   // Light that a white surface facing the lamp gives back in full.
   const brightness = (Math.PI * 1.08) / (CHARACTER_LOOK.ambient + CHARACTER_LOOK.key);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xb8b4d0, CHARACTER_LOOK.ambient * brightness));
+  const sky = new THREE.HemisphereLight(0xffffff, 0xb8b4d0, CHARACTER_LOOK.ambient * brightness);
+  scene.add(sky);
   const key = new THREE.DirectionalLight(0xffffff, CHARACTER_LOOK.key * brightness);
   key.position.set(...CHARACTER_LOOK.keyDirection);
   scene.add(key);
+
+  let scenery: Scenery | null = null;
+  const choice = options.scenery;
+  const seconds = choice?.now ?? (() => performance.now() / 1000);
 
   const sphere = new THREE.SphereGeometry(1, 24, 16);
   const tube = new THREE.CylinderGeometry(1, 1, 1, 20, 1, true);
@@ -89,7 +118,8 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
   const material = (color: string) => {
     let found = materials.get(color);
     if (!found) {
-      found = new THREE.MeshLambertMaterial({ color: new THREE.Color(color) });
+      found = new THREE.MeshLambertMaterial({ color: new THREE.Color(color), fog: false });
+      if (scenery) found.emissive.set(color).multiplyScalar(STAND_IN_GLOW);
       materials.set(color, found);
     }
     return found;
@@ -108,6 +138,7 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.002;
   shadow.visible = false;
+  shadow.renderOrder = 1;
   scene.add(shadow);
 
   const figure = new THREE.Group();
@@ -140,6 +171,11 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
           model.dispose();
           return;
         }
+        // The fog of a stage is for what stands behind the dancer.
+        model.root.traverse((node) => {
+          const paint = (node as Three.Mesh).material as Three.MeshLambertMaterial | undefined;
+          if (paint) paint.fog = false;
+        });
         models.set(id, model);
         // Show it now, even while the dance stands still.
         if (last?.view.figure?.characterId === id) {
@@ -234,18 +270,115 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
   let slice = 0;
   const frame = (height: number) => {
     slice = height;
+    const view = scenery?.view;
+    const floor = view?.floor ?? VIEW.floor;
+    // A jump needs more height; a stage shows more round the dancer than the plain view.
+    const shown = view ? Math.max(view.height, height - VIEW.floor + view.floor) : height;
+    camera.fov = view?.lensDeg ?? LENS_DEG;
     camera.aspect = aspect;
     // As near as the height and the width of the slice allow, in wide and in tall canvases.
-    const half = Math.max(height, VIEW.width / aspect) / 2;
+    const half = Math.max(shown, VIEW.width / aspect) / 2;
     const distance = half / Math.tan((camera.fov * Math.PI) / 360);
     // The floor stays near the bottom of the slice; in a tall canvas the slice is centred.
-    const middle = height / 2 - VIEW.floor;
-    camera.position.set(0, middle + distance * Math.sin((VIEW.tiltDeg * Math.PI) / 180), distance);
+    const middle = shown / 2 - floor;
+    camera.position.set(0, middle + distance * Math.sin(((view?.tiltDeg ?? VIEW.tiltDeg) * Math.PI) / 180), distance);
     camera.lookAt(0, middle, 0);
+    camera.far = view ? 120 : 30;
     camera.updateProjectionMatrix();
+    // The fog is described for a camera at the usual distance; in a tall canvas it stands further away.
+    if (view && scene.fog && fogRange) {
+      const further = distance - cameraDistance(view);
+      (scene.fog as Three.Fog).near = fogRange[0] + further;
+      (scene.fog as Three.Fog).far = fogRange[1] + further;
+    }
   };
+  let fogRange: readonly [number, number] | null = null;
   aspect = (canvas.clientWidth || 300) / (canvas.clientHeight || 300);
   frame(VIEW.height);
+
+  let size = { width: canvas.clientWidth || 300, height: canvas.clientHeight || 300, pixelRatio: 1 };
+  let fine = true;
+  const fit = () => {
+    const { width, height, pixelRatio } = size;
+    let ratio = fine ? finePixels(width, height, pixelRatio) : pixelRatio;
+    if (scenery) ratio = Math.min(ratio, Math.sqrt(QUALITY[scenery.tier].maxPixels / (width * height)));
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(width, height, false);
+    aspect = width / height;
+    frame(slice);
+    scenery?.resize(width, height, ratio);
+  };
+
+  /** The stage: built beside the picture on screen and put in its place when it is ready. */
+  const governor = choice ? createGovernor(choice.tier ?? startTier(readHints(renderer.getContext()))) : null;
+  let building = 0;
+  let started = Number.NaN;
+  let drawnAt = 0;
+  const moment = (view: RenderOptions): SceneryFrame => {
+    const now = seconds();
+    if (Number.isNaN(started)) started = now;
+    const time = now - started;
+    const delta = Math.min(0.1, Math.max(0, time - drawnAt));
+    drawnAt = time;
+    const beat = (time * STAGE_BPM) / 60;
+    return { time, delta, beat, pulse: choice?.calm ? 0 : (1 - (beat % 1)) ** 2, dancer: { x: view.shadow?.x ?? 0, z: view.shadow?.z ?? 0 }, calm: choice?.calm ?? false };
+  };
+  const leaveStage = () => {
+    scenery?.dispose();
+    scenery = null;
+    fogRange = null;
+    sky.visible = key.visible = true;
+    for (const paint of materials.values()) paint.emissive.set(0x000000);
+  };
+  const setStage = async (tier: Tier | 'none') => {
+    if (!choice) return;
+    const turn = ++building;
+    // Take the slow one away first: two stages at once would be slower still.
+    leaveStage();
+    if (tier !== 'none') {
+      try {
+        const made = await createScenery({ THREE, renderer, scene, camera, stage: choice.stage, tier, without: choice.without });
+        if (disposed || turn !== building) {
+          made.dispose();
+          return;
+        }
+        scenery = made;
+        const fog = scene.fog as Three.Fog | null;
+        fogRange = fog ? [fog.near, fog.far] : null;
+        // The stage has its own lamps; the dancer brings its own shading.
+        sky.visible = key.visible = false;
+        for (const [color, paint] of materials) paint.emissive.set(color).multiplyScalar(STAND_IN_GLOW);
+        governor?.settle();
+      } catch (error) {
+        // The dancer goes on without a stage.
+        console.warn('stage not shown', error);
+        leaveStage();
+      }
+    }
+    fit();
+    choice.onTier?.(scenery ? tier : 'none');
+    if (last) draw?.(last.parts, last.view);
+  };
+  const show = (view: RenderOptions) => {
+    if (!scenery) {
+      renderer.render(scene, camera);
+      return;
+    }
+    try {
+      const now = moment(view);
+      scenery.update(now);
+      scenery.render(now);
+    } catch (error) {
+      // The stage broke, not the dancer: go on without it.
+      console.warn('stage taken away', error);
+      building += 1;
+      leaveStage();
+      renderer.setRenderTarget(null);
+      fit();
+      choice?.onTier?.('none');
+      renderer.render(scene, camera);
+    }
+  };
 
   draw = (parts: readonly Part[], view: RenderOptions) => {
     last = { parts, view };
@@ -268,7 +401,7 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
         model.pose(view.figure);
         modelSpot.visible = true;
         figure.visible = false;
-        renderer.render(scene, camera);
+        show(view);
         drawn = true;
       } catch {
         // This model cannot be drawn: forget it and draw the simple shapes. Only a failure of the
@@ -291,32 +424,35 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
         signature = next;
       }
       update(parts);
-      renderer.render(scene, camera);
+      show(view);
     }
   };
 
   const isSlow = createSlowWatch();
-  let fine = true;
-  let screenRatio = 1;
+  // Not waited for: the dancer is there first.
+  if (governor) void setStage(governor.tier());
 
   return {
     kind: '3d',
     render(parts: readonly Part[], view: RenderOptions) {
-      if (fine && isSlow(performance.now() / 1000)) {
+      const now = performance.now() / 1000;
+      if (fine && isSlow(now)) {
         fine = false;
-        renderer.setPixelRatio(screenRatio);
+        fit();
+      }
+      if (scenery && !choice?.fixed) {
+        const next = governor?.frame(now);
+        if (next) void setStage(next);
       }
       draw!(parts, view);
     },
     resize(width, height, pixelRatio) {
-      screenRatio = pixelRatio;
-      renderer.setPixelRatio(fine ? finePixels(width, height, pixelRatio) : pixelRatio);
-      renderer.setSize(Math.max(1, width), Math.max(1, height), false);
-      aspect = Math.max(1, width) / Math.max(1, height);
-      frame(slice);
+      size = { width: Math.max(1, width), height: Math.max(1, height), pixelRatio };
+      fit();
     },
     dispose() {
       disposed = true;
+      leaveStage();
       loads.abort();
       canvas.removeEventListener('webglcontextlost', onLost);
       modelSpot.clear();
