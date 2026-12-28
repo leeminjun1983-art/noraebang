@@ -54,13 +54,15 @@ export interface SceneryChoice {
   mood?: Mood;
   /** Fewer movements and no flashing. */
   calm?: boolean;
+  /** Beats of the song now, or null when its tempo is not known: the lights then sway instead of hitting a wrong beat. */
+  beat?: () => number | null;
   /** Seconds, for pictures of a chosen moment (default: the clock of the device). */
   now?: () => number;
   /** The level on screen changed; 'none': no stage is shown. */
   onTier?: (tier: Tier | 'none') => void;
 }
 
-/** Beats a minute the lights move at while no song tells its own. */
+/** Beats a minute the lights move at when nobody tells the beat. */
 const STAGE_BPM = 120;
 
 /** How much the simple shapes shine by themselves on a stage, whose lamps are dim. */
@@ -316,14 +318,19 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
   let building = 0;
   let started = Number.NaN;
   let drawnAt = 0;
+  let lastBeat = Number.NaN;
   const moment = (view: RenderOptions): SceneryFrame => {
     const now = seconds();
     if (Number.isNaN(started)) started = now;
     const time = now - started;
     const delta = Math.min(0.1, Math.max(0, time - drawnAt));
     drawnAt = time;
-    const beat = (time * STAGE_BPM) / 60;
-    return { time, delta, beat, pulse: choice?.calm ? 0 : (1 - (beat % 1)) ** 2, dancer: { x: view.shadow?.x ?? 0, z: view.shadow?.z ?? 0 }, calm: choice?.calm ?? false };
+    // A beat that stands still tells the stage that there is none (a paused or an unknown song).
+    const told = choice?.beat?.();
+    const beat = told === undefined ? (time * STAGE_BPM) / 60 : (told ?? 0);
+    const still = beat === lastBeat;
+    lastBeat = beat;
+    return { time, delta, beat, pulse: choice?.calm || still ? 0 : (1 - (beat - Math.floor(beat))) ** 2, dancer: { x: view.shadow?.x ?? 0, z: view.shadow?.z ?? 0 }, calm: choice?.calm ?? false };
   };
   const leaveStage = () => {
     scenery?.dispose();

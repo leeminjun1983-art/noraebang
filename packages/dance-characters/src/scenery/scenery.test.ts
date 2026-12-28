@@ -53,6 +53,13 @@ describe('stages round the dancer [F-M13-08]', () => {
     expect(second.now).toBeLessThan(8);
   });
 
+  it('a device that hardly draws at all loses the stage after a few pictures', () => {
+    const governor = createGovernor('high');
+    const change = run(governor, 0.9)!;
+    expect(change.next).toBe('none');
+    expect(change.now).toBeLessThan(5);
+  });
+
   it('every level draws no more than the one above it', () => {
     for (const [lower, upper] of [['light', 'medium'], ['medium', 'high']] as const)
       for (const key of ['maxPixels', 'crowd', 'textureSize', 'samples', 'mirrorSize', 'beams', 'raindrops', 'lamps'] as const) expect(QUALITY[lower][key]).toBeLessThanOrEqual(QUALITY[upper][key]);

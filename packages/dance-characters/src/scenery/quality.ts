@@ -81,9 +81,12 @@ export function readHints(gl: WebGLRenderingContext | WebGL2RenderingContext, vi
 export const EASE_FRAME = 0.03;
 /** Slower than this, there is no point in trying the levels in between. */
 export const DROP_FRAME = 0.075;
+/** So slow that the buttons of the page hardly answer: no stage at all, and no waiting to be sure. */
+export const FROZEN_FRAME = 0.4;
 const PAUSE = 3;
-/** The first pictures of a level build shaders and textures and are not counted. */
+/** The first pictures of a level build shaders and textures and are not counted: so many, or for so long. */
 const SETTLE = 4;
+const SETTLE_SECONDS = 1.5;
 const LOOK_SECONDS = 1.5;
 const LEAST = 4;
 
@@ -95,10 +98,12 @@ export function createGovernor(start: Tier): { tier(): Tier | 'none'; frame(now:
   let tier: Tier | 'none' = start;
   let last = Number.NaN;
   let skip = SETTLE;
+  let skipped = 0;
   let count = 0;
   let sum = 0;
   const settle = () => {
     skip = SETTLE;
+    skipped = 0;
     count = 0;
     sum = 0;
     last = Number.NaN;
@@ -110,18 +115,20 @@ export function createGovernor(start: Tier): { tier(): Tier | 'none'; frame(now:
       const gap = now - last;
       last = now;
       if (tier === 'none' || !(gap > 0) || gap > PAUSE) return null;
-      if (skip > 0) {
+      if (skip > 0 && skipped < SETTLE_SECONDS) {
         skip -= 1;
+        skipped += gap;
         return null;
       }
       count += 1;
       sum += gap;
-      if (sum < LOOK_SECONDS || count < LEAST) return null;
       const average = sum / count;
+      const frozen = count >= 2 && average > FROZEN_FRAME;
+      if (!frozen && (sum < LOOK_SECONDS || count < LEAST)) return null;
       count = 0;
       sum = 0;
       if (average <= EASE_FRAME) return null;
-      const next: Tier | 'none' = tier === 'light' ? (average > DROP_FRAME ? 'none' : 'light') : average > DROP_FRAME || tier === 'medium' ? 'light' : 'medium';
+      const next: Tier | 'none' = frozen ? 'none' : tier === 'light' ? (average > DROP_FRAME ? 'none' : 'light') : average > DROP_FRAME || tier === 'medium' ? 'light' : 'medium';
       if (next === tier) return null;
       tier = next;
       settle();
