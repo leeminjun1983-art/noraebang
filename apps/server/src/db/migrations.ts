@@ -937,6 +937,20 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    // D-206: singers were read together with the maker's name ("TWICE 싱잇 노래방, Singit Karaoke") and
+    // a song written in two ways had to be named in both: what was searched for in vain is searched for once more.
+    id: '055_dance_search_again_with_right_names',
+    sql: `
+      UPDATE dance_find_songs s SET mv_looked_at = NULL
+       WHERE mv_looked_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dance_finds f WHERE f.song_video_id = s.song_video_id AND f.kind = 'mv');
+      DELETE FROM dance_repairs r
+       WHERE (r.step = 'find_mv' AND NOT EXISTS (SELECT 1 FROM dance_finds f WHERE f.song_video_id = r.song_video_id AND f.kind = 'mv'))
+          OR (r.step IN ('find', 'find_words') AND NOT EXISTS (SELECT 1 FROM dance_finds f WHERE f.song_video_id = r.song_video_id AND f.kind = 'dance' AND f.verdict <> 'drop' AND f.fit IN ('fits', 'unknown')));
+      UPDATE dance_find_songs s SET solo_looked_at = NULL
+       WHERE solo_looked_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dance_finds f WHERE f.song_video_id = s.song_video_id AND f.kind = 'dance' AND f.verdict <> 'drop' AND f.fit IN ('fits', 'unknown'));
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

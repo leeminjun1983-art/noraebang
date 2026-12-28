@@ -202,6 +202,19 @@ describe('D-138 the length of a dance video against its karaoke video', () => {
   });
 });
 
+describe('a song written in two ways (D-206)', () => {
+  it('[F-M12-95] a dance names it in one of them, but then its singer too', () => {
+    const both = { songTitle: 'STARLIT (스타릿)', artist: 'Neon (네온)', durationSec: 200 };
+    const found = [
+      video('latin000001', 'NEON - STARLIT dance cover', { durationSec: 200 }),
+      video('hangul00001', '네온 스타릿 커버댄스', { durationSec: 200 }),
+      video('another0001', 'Somebody - STARLIT dance cover', { durationSec: 200 }),
+      video('othersong01', 'NEON - Daylight dance cover', { durationSec: 200 }),
+    ];
+    expect(pickDanceVideos(found, both, { ...context, solo: true, max: 8 }).map((v) => v.videoId)).toEqual(['latin000001', 'hangul00001']);
+  });
+});
+
 describe('the closest in length first (D-169) [F-M12-64]', () => {
   it('within five seconds is as good as equal; not known comes after all others', () => {
     expect([lengthGap(205, 200), lengthGap(195, 200), lengthGap(206, 200), lengthGap(180, 200)]).toEqual([0, 0, 6, 20]);

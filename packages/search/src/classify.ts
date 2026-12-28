@@ -237,6 +237,8 @@ export function parseSongInfo(title: string, channelTitle = ''): { songTitle: st
     if (/\s[-–—]\s/.test(inner)) return true;
     // Japanese key and guide remarks: "【原曲キー±8】", "【女性キー+4】", "【ガイドメロディ付】", "【音程バー付】".
     if (/キー|ガイド|音程バー|ふりがな/.test(inner)) return true;
+    // "[고음질 MR]", "(원키Gm)": what kind of backing track it is, not a name.
+    if (/^\s*(?:고음질|고퀄리티)|^\s*원\s*키/.test(inner)) return true;
     return ALL_MARKERS.some((marker) => containsKeyword(tokens, squashed, marker));
   };
   // A title segment is dropped only when it consists of nothing but such words ("TJ Karaoke"),
@@ -276,6 +278,7 @@ export function parseSongInfo(title: string, channelTitle = ''): { songTitle: st
   }
   const parts = splitOutsideBrackets(text)
     .map((part) => trimRemark(part).replace(/\s+/g, ' ').trim())
+    .map((part) => (karaokeStyle || KARAOKE_WORD.test(title) ? trimMaker(part, channelTitle) : part))
     // "from『… Tour …』", "from 読売テレビ": where it was recorded, not the song or the singer.
     .filter((part) => part && !isNoisePart(part) && !/^from\b/i.test(part));
   if (parts.length === 0) {
@@ -302,6 +305,42 @@ export function parseSongInfo(title: string, channelTitle = ''): { songTitle: st
     if (firstIsChannel && !secondIsChannel) return { songTitle: second.slice(0, 200), artist: cleanArtist(first).slice(0, 200) };
   }
   return karaokeStyle ? { songTitle: first.slice(0, 200), artist: second.slice(0, 200) } : { songTitle: second.slice(0, 200), artist: first.slice(0, 200) };
+}
+
+/** Says "karaoke track" when it stands outside a name ("Mr. Taxi" is a song: only capitals, without a dot). */
+const KARAOKE_WORD = /노래방|karaoke|カラオケ|instrumental/i;
+const TRACK_WORD = /^(?:\S*노래방\S*|karaoke\S*|カラオケ\S*|instrumental\S*)$/i;
+const MR_WORD = /^[가-힣]*MR$/;
+
+/**
+ * D-206 — what the maker of a karaoke video writes behind the name, without brackets: "TWICE 싱잇
+ * 노래방, Singit Karaoke", "TWICE 여기MR", "보라빛밤 노래방", "Red Velvet By Music" (on the channel
+ * "By Music"). Taken for a part of the singer's name, it made every search and comparison fail.
+ */
+function trimMaker(part: string, channelTitle: string): string {
+  // A bracket left over from one inside another: "긴밤(The Long Night) )".
+  let depth = 0;
+  const closed = [...part].filter((char) => {
+    if (char === '(') depth += 1;
+    if (char !== ')') return true;
+    depth -= 1;
+    if (depth >= 0) return true;
+    depth = 0;
+    return false;
+  }).join('');
+  const words = closed.replace(/^["“](.+)["”]$/, '$1').trim().split(/\s+/);
+  const channel = tokenize(channelTitle);
+  const ofChannel = (word: string) => tokenize(word).length > 0 && tokenize(word).every((token) => channel.includes(token));
+  // From the first such word on, but the name itself is never taken away ("노래방에서" may be a song).
+  let end = words.findIndex((word, i) => i > 0 && (TRACK_WORD.test(word) || (MR_WORD.test(word) && i === words.length - 1)));
+  if (end > 0) {
+    if (end > 1 && ofChannel(words[end - 1]!)) end -= 1;
+  } else {
+    // The whole name of the channel at the end.
+    const count = channelTitle.trim().split(/\s+/).length;
+    end = count > 1 && words.length > count && words.slice(-count).join(' ').toLowerCase() === channelTitle.trim().replace(/\s+/g, ' ').toLowerCase() ? words.length - count : words.length;
+  }
+  return words.slice(0, end).join(' ');
 }
 
 /** Words of a channel name that do not name the artist. */
