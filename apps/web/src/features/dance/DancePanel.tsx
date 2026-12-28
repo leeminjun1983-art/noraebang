@@ -285,6 +285,9 @@ const BACKUP_PLACES: readonly CSSProperties[] = [
   { '--x': '92%', '--s': 0.64 },
 ] as unknown as CSSProperties[];
 
+/** D-205: two dance side by side, both as big as the coach, each a little off the middle. */
+const PAIR_SHIFT = { coach: '-17%', partner: '17%' } as const;
+
 const ignoreNotice = () => undefined;
 const NO_VIDEOS: readonly DanceVideoCandidate[] = [];
 /** How many characters beside the coach are drawn in 3D (the rest in 2D): at most three WebGL views in all. */
@@ -317,15 +320,17 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
   const [stageNotice, setStageNotice] = useState<StageNotice | null>(null);
   const [controlsOpen, setControlsOpen] = useState(true);
 
-  const resolved = useMemo(() => resolveCharacter(prefs.characterId, danceConfig.characters), [prefs.characterId, danceConfig.characters]);
   const { timeline, live, support, learned } = session;
+  // D-205: a dance made for two is danced by two, unless the visitor chose a number.
+  const duet = useDance((state) => state.info.duet === true && state.learned !== null) && learned !== null;
+  const resolved = useMemo(() => resolveCharacter(prefs.characterId, danceConfig.characters), [prefs.characterId, danceConfig.characters]);
   const skillScore = useDance((state) => (state.learned ? state.skillScore : null));
   const current = learned ? { name: t('dance.support.learned'), guide: t('dance.learned.guide') } : moveText(t, live.move);
   const upcoming = moveText(t, live.next);
   const speed = session.speeds.includes(prefs.speed) ? prefs.speed : 1;
   // D-108: phones keep one character (speed); computers and the TV get three unless chosen.
   const roomy = useLayout('tablet-up');
-  const crew: DanceCrew = prefs.crew ?? (compact || roomy ? 3 : 1);
+  const crew: DanceCrew = prefs.crew ?? (duet ? 2 : compact || roomy ? 3 : 1);
   const backups = useMemo(() => crewCharacters(resolved.spec.id, danceConfig.characters, crew), [resolved.spec.id, danceConfig.characters, crew]);
   const notice: StageNotice | 'unavailable' | null = stageNotice ?? (resolved.fallback ? 'unavailable' : null);
 
@@ -503,11 +508,12 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
                   skinId={skinId}
                   onNotice={ignoreNotice}
                   label=""
-                  style={BACKUP_PLACES[index]}
+                  style={crew === 2 ? ({ '--shift': PAIR_SHIFT.partner } as CSSProperties) : BACKUP_PLACES[index]}
                 />
               ))}
               <DanceStage
                 spec={resolved.spec}
+                style={crew === 2 ? ({ '--shift': PAIR_SHIFT.coach } as CSSProperties) : undefined}
                 mirror={prefs.mirror}
                 prefer3d={danceConfig.prefer3d}
                 frame={session.frame}

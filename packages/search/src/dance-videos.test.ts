@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { danceLengthFit, lengthGap, DANCE_VIDEO_CANDIDATES, cameraRank, danceInboxSkip, danceTitle, groupTitle, mirroredTitle, danceSoloQuery, danceVideoQuery, musicVideoQuery, ownSteps, partialTitle, pickDanceVideos, pickMusicVideos, sameUpload, soloTitle } from './dance-videos';
+import { danceLengthFit, lengthGap, DANCE_VIDEO_CANDIDATES, cameraRank, danceInboxSkip, danceTitle, duetTitle, groupTitle, mirroredTitle, danceSoloQuery, danceVideoQuery, musicVideoQuery, ownSteps, partialTitle, pickDanceVideos, pickMusicVideos, sameUpload, soloTitle } from './dance-videos';
 import type { RawVideo } from './types';
 
 const video = (videoId: string, title: string, extra: Partial<RawVideo> = {}): RawVideo => ({
@@ -168,6 +168,11 @@ describe('D-113 pasted or channel dance videos', () => {
     expect(danceInboxSkip(video('a', 'Starlit Steps', { durationSec: null }))).toBeNull();
     expect(danceInboxSkip(video('a', 'Starlit Steps', { live: true }))).toBe('live');
     expect(danceInboxSkip(video('a', 'Starlit Steps', { embeddable: false }))).toBe('not_embeddable');
+  });
+
+  it('[F-M13-07] D-205: a title that says exactly two people dance', () => {
+    for (const title of ['Starlit Steps 2인 안무', 'Starlit Steps 커버댄스 (2명)', '듀오 커버 Starlit Steps', 'Starlit Steps two-person dance', 'Starlit Steps (2 people)', 'Starlit Steps DUO ver.']) expect(duetTitle(title), title).toBe(true);
+    for (const title of ['Starlit Steps 12인 안무', 'Starlit Steps 1인 안무', 'Starlit Steps 5인 듀오 커버', 'Starlit Steps 2024', 'Starlit Steps 2인조 신곡', 'Starlit Steps crew duo', '']) expect(duetTitle(title), title).toBe(false);
   });
 
   it('[F-M12-31] D-127: groups, stages, music videos and long videos are no longer left out by their title', () => {
