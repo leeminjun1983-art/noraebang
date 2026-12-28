@@ -22,7 +22,7 @@ export interface ProblemBoard {
 
 /** After this many scans for the same problem another dance video is offered instead of one more scan. */
 export const TRIES_MAX = 2;
-/** A limb is said to be wrong from this many doubtful stretches on, or this share of the dance. */
+/** The moves are said to be shaky from this many doubtful stretches on, or this share of the dance. */
 const STRETCHES = { count: 2, share: 0.1 } as const;
 /** Fingers and face read in fewer of the frames than this: as good as not read. */
 const DETAIL_SEEN = 0.05;
@@ -65,9 +65,10 @@ export function findProblems(item: MotionItem, review: DanceReview | null, refus
       ['motion_arm', ['armL', 'armR']],
       ['motion_leg', ['legL', 'legR']],
     ] as const) {
-      const where = review.stretches.filter((stretch) => stretch.limbs.some((limb) => (limbs as readonly LimbName[]).includes(limb)));
-      const named = limbs.filter((limb) => where.some((stretch) => stretch.limbs.includes(limb)));
-      if (often(where)) add(problem, where, named.length === 1 ? named[0]! : null);
+      const where = review.stretches.filter((stretch) => stretch.wrong.some((limb) => (limbs as readonly LimbName[]).includes(limb)));
+      const named = limbs.filter((limb) => where.some((stretch) => stretch.wrong.includes(limb)));
+      // D-214: each of these is a second or more of wrong moves: one is enough.
+      if (where.length > 0) add(problem, where, named.length === 1 ? named[0]! : null);
     }
     const shaky = review.stretches.filter((stretch) => stretch.reasons.includes('shaky'));
     if (often(shaky)) add('motion_shaky', shaky);
@@ -87,7 +88,8 @@ export function severalPeople(item: MotionItem): boolean {
 /** What the program can judge for this dance now: only of these is one not found any more put right. */
 export function lookedFor(review: DanceReview | null): DanceProblem[] {
   const always: DanceProblem[] = ['song_no_melody', 'song_male_key', 'song_female_key', 'song_chorus', 'dance_many', 'dance_blurry', 'dance_cropped', 'dance_timing', 'dance_other'];
-  return review ? [...always, 'motion_arm', 'motion_leg', 'motion_shaky', 'motion_detail'] : always;
+  // D-214: whether a limb is wrong cannot be told of an earlier scan: what was said of it stays until the next one.
+  return review ? [...always, ...(review.measured ? (['motion_arm', 'motion_leg'] as const) : []), 'motion_shaky', 'motion_detail'] : always;
 }
 
 export type Fix = 'swapSong' | 'standard' | 'songLink' | 'nextDance' | 'timing' | 'rescan' | 'mirror';

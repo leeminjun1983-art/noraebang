@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { LEARNED_READER } from '@gk/dance-coach';
 import { MIGRATIONS } from '../../apps/server/src/db/migrations';
 import { asWork } from '../../apps/server/src/services/api-usage';
 import { createTestServer, type TestServer } from '../support/server';
@@ -198,6 +199,29 @@ describe('every dance song has somebody who takes it on, and a deadline (D-200)'
     // What the server then checks before it gives it to visitors agrees (the moves are not kept in this test).
     expect(await s.ctx.learned.finishByItself('scanned0001', song)).toBe('score');
     expect(await s.db.query('SELECT 1 FROM learned_song_links')).toHaveLength(1);
+  });
+
+  it('[F-M12-98] a dance visitors have, scanned an earlier way, waits for the laptop without being late; no better, it is left alone for two weeks and visitors keep it (D-214)', async () => {
+    const { s, song, clock, find, pass, errors, begun } = await open();
+    const quality = { jitter: 2, switchesPerMin: 0, unclear: 0, dropped: 0, grouped: 0, cutsPerMin: 0 };
+    await find('scanned0001', { solo: true });
+    await s.db.query("INSERT INTO learned_choreography (dance_video_id, title, data, frames, coverage) VALUES ('scanned0001', '', $1, 100, 1)", [JSON.stringify({ quality })]);
+    await s.db.query("INSERT INTO learned_song_links (dance_video_id, song_video_id, auto, offset_sec, timing_confirmed) VALUES ('scanned0001', $1, true, 0, true)", [song]);
+    expect(await s.ctx.danceDuties.of(song)).toEqual([{ who: 'laptop', step: 'renew', videoId: 'scanned0001' }]);
+    // The laptop is on for a day with other songs, or with none: this one can wait.
+    expect(await pass(12 * 60, { step: 'scan', name: 'Another song' })).toEqual([]);
+    expect(await pass(12 * 60, { step: 'dance', name: '' })).toEqual([]);
+    expect(await errors()).toBe(0);
+    expect(await begun('renew', 'scanned0001')).toBe(true);
+    const admin = await s.admin();
+    expect((await admin({ method: 'POST', url: '/api/admin/dance/duties/tried', payload: { songVideoId: song, step: 'renew', videoId: 'scanned0001' } })).json()).toEqual({ aside: true });
+    expect(await s.ctx.danceDuties.of(song)).toEqual([]);
+    expect(await s.db.query('SELECT 1 FROM learned_song_links WHERE timing_confirmed')).toHaveLength(1);
+    clock.now += 15 * DAY;
+    expect(await s.ctx.danceDuties.of(song)).toMatchObject([{ step: 'renew' }]);
+    // Scanned the newest way: nothing is left to do.
+    await s.db.query('UPDATE learned_choreography SET data = $1', [JSON.stringify({ quality: { ...quality, reader: LEARNED_READER } })]);
+    expect(await s.ctx.danceDuties.of(song)).toEqual([]);
   });
 
   it('[F-M12-92] searches go first to the songs nearest to a whole set; one without a sign of a dance comes last, and is not searched for in other words', async () => {

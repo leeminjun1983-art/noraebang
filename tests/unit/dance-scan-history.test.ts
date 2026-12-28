@@ -1,4 +1,4 @@
-import { STANCE, type LearnedDance } from '@gk/dance-coach';
+import { LEARNED_READER, STANCE, type LearnedDance } from '@gk/dance-coach';
 import { describe, expect, it } from 'vitest';
 import type { DanceFind, FindSong, LearnAttempt, LearnedSummary, LearnOutcome, SongLinkView } from '@gk/dance-board';
 import { scanRows } from '../../apps/admin/src/lib/learn/history';
@@ -7,7 +7,7 @@ import { stoppedAt } from '../../apps/admin/src/lib/learn/resume';
 import type { ScanRun } from '../../apps/admin/src/lib/learn/scan-log';
 import type { LearnSession } from '../../apps/admin/src/lib/learn/session';
 
-const quality = (jitter: number) => ({ jitter, switchesPerMin: 0, unclear: 0, dropped: 0, grouped: 0, cutsPerMin: 0, reader: 3 });
+const quality = (jitter: number) => ({ jitter, switchesPerMin: 0, unclear: 0, dropped: 0, grouped: 0, cutsPerMin: 0, reader: LEARNED_READER });
 /** 12 a second back and forth takes the 20 points of a steady reading. */
 const dance = (jitter: number): LearnedDance => ({ version: 1, fps: 30, startSec: 0, frames: Array.from({ length: 300 }, () => ({ ...STANCE })), sourceVideoId: 'dance', quality: quality(jitter) }) as unknown as LearnedDance;
 const done = (jitter: number): LearnOutcome => ({ kind: 'done', dance: dance(jitter) });

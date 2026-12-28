@@ -2,7 +2,7 @@ import { PUBLISH_SCORE, encodeLearned, learnedOutdated, reviewDance, type FeetSe
 import { adminApi, patientApi } from '../api';
 import { outcomeCoverage, outcomeScore, reviewReason } from './choose';
 import { isMirroredVideo } from './mirrored';
-import { MOTION_MIN_COVERAGE, motionDone, type AttemptReason, type LearnedSummary, type LearnedUpgradeView, type LearnProgress, type MotionItem } from '@gk/dance-board';
+import { MOTION_MIN_COVERAGE, type AttemptReason, type LearnedSummary, type LearnedUpgradeView, type LearnProgress, type MotionItem } from '@gk/dance-board';
 import { findProblems, lookedFor } from './problems';
 import { readDance } from './read';
 import { takeStopped } from './resume';
@@ -95,11 +95,9 @@ async function scanAndStore(session: LearnSession, target: MotionItem, options: 
   }
   const saved = await patientApi<LearnedSummary & { upgrade?: LearnedUpgradeView }>(`/dance/learned/${find.danceVideoId}`, { method: 'PUT', body: { document: encodeLearned(read), title: find.title, songVideoIds: song.songVideoId ? [song.songVideoId] : [] } }, hooks.isOn, hooks.away);
   if (saved.upgrade?.status === 'merged') return { kind: 'merged' };
-  // D-157: looked through at once, also when nobody opens it.
-  if (!motionDone(target)) {
-    const seen = reviewDance(read, []);
-    const now = findProblems({ ...target, learned: saved, attempt: null }, seen).map((one) => one.problem);
-    await adminApi(`/dance/problems/${find.danceVideoId}`, { method: 'PUT', body: { songVideoId: song.songVideoId, found: now, looked: lookedFor(seen) } }).catch(() => undefined);
-  }
+  // D-157: looked through at once, also when nobody opens it (D-214: and one that visitors have: what was said of the earlier scan counts no more).
+  const seen = reviewDance(read, []);
+  const now = findProblems({ ...target, learned: saved, attempt: null }, seen).map((one) => one.problem);
+  await adminApi(`/dance/problems/${find.danceVideoId}`, { method: 'PUT', body: { songVideoId: song.songVideoId, found: now, looked: lookedFor(seen) } }).catch(() => undefined);
   return { kind: 'stored', score };
 }

@@ -46,8 +46,11 @@ const BEGUN_IN_VAIN = 2;
 /** Two readings further apart than this: the server slept in between, and what the laptop did is not known. */
 const TICK_MAX_MIN = 5;
 
-/** Not measured in minutes: a shared tab without sound can time no music video, which is not the video's fault. */
-const NEEDS_SOUND: readonly DutyStep[] = ['time_mv', 'hear'];
+/**
+ * Not measured in minutes: a shared tab without sound can time no music video, which is not the video's
+ * fault; and a dance that visitors have is scanned again (D-214) only when no other song waits.
+ */
+const NO_HURRY: readonly DutyStep[] = ['time_mv', 'hear', 'renew'];
 /** The laptop is on, but works at no dance song: it waits for the server, or tests karaoke videos meanwhile. */
 const hasNothing = (works: readonly RunningWork[]): boolean => works.length > 0 && works.every((work) => work.name === '' || work.step === 'review');
 
@@ -126,7 +129,7 @@ export class DanceDutiesService {
       const spent = { ran: before.ran + ran, idle: before.idle + idle };
       if (ran > 0) await db.query('UPDATE dance_duties SET ran = $2, idle = $3 WHERE song_video_id = $1', [songVideoId, spent.ran, spent.idle]);
       const age = now - Date.parse(before.since);
-      const isLate = duty.step === 'finish' ? finishing && age > DEADLINES.finishMs : duty.who === 'laptop' ? !NEEDS_SOUND.includes(duty.step) && !unsearched.has(songVideoId) && (spent.idle >= DEADLINES.idleMin || spent.ran >= DEADLINES.ranMin) : duty.who === 'server' && age > DEADLINES.searchMs;
+      const isLate = duty.step === 'finish' ? finishing && age > DEADLINES.finishMs : duty.who === 'laptop' ? !NO_HURRY.includes(duty.step) && !unsearched.has(songVideoId) && (spent.idle >= DEADLINES.idleMin || spent.ran >= DEADLINES.ranMin) : duty.who === 'server' && age > DEADLINES.searchMs;
       if (isLate && (await this.passOn(songVideoId, duty, now, duty.who !== 'laptop' || before.begun >= BEGUN_IN_VAIN))) late.push({ songVideoId, ...duty });
     }
     for (const gone of known.keys()) await this.forget(gone);
