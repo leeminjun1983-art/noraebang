@@ -15,6 +15,8 @@ export interface DanceInfo {
   learned: boolean;
   /** Where the learned moves start against this song's video, in seconds (set by the operator; a visitor's own shift is added). */
   learnedOffsetSec?: number;
+  /** D-202: the dance video it was learned from shows a dance for two. */
+  duet?: boolean;
 }
 
 /** What a song gets when the coach has nothing to dance for it. */
@@ -26,12 +28,12 @@ export const BASIC_DANCE_INFO: DanceInfo = Object.freeze({ support: 'basic', cho
 /** Read an answer from the network. Choreography that does not validate is dropped (the practice routine remains). */
 export function sanitizeDanceInfo(raw: unknown): DanceInfo {
   if (typeof raw !== 'object' || raw === null) return BASIC_DANCE_INFO;
-  const source = raw as { support?: unknown; choreography?: unknown; learned?: unknown; learnedOffsetSec?: unknown };
+  const source = raw as { support?: unknown; choreography?: unknown; learned?: unknown; learnedOffsetSec?: unknown; duet?: unknown };
   const support = isDanceSupport(source.support) ? source.support : 'basic';
   if (support === 'none') return NO_DANCE_INFO;
   if (source.learned === true) {
     const offset = typeof source.learnedOffsetSec === 'number' && Number.isFinite(source.learnedOffsetSec) ? Math.max(-120, Math.min(120, source.learnedOffsetSec)) : 0;
-    return { support: 'full', choreography: null, learned: true, learnedOffsetSec: offset };
+    return { support: 'full', choreography: null, learned: true, learnedOffsetSec: offset, ...(source.duet === true ? { duet: true } : {}) };
   }
   const given = (typeof source.choreography === 'object' && source.choreography !== null ? source.choreography : null) as { id?: unknown; title?: unknown; artist?: unknown; document?: unknown } | null;
   const parsed = given ? parseChoreography(given.document) : null;

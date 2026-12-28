@@ -517,12 +517,12 @@ test.describe('dance characters [M13]', () => {
   // These tests are about the coach before D-104: practice routine and registered choreography.
   test.beforeEach(async ({ admin }) => useLegacyDance(admin));
 
-  test('ten characters to choose from; the choice stays when the song changes and is reset in the settings [S17][F-M13-01][F-M13-03]', async ({ page, pageErrors }) => {
+  test('twenty-two characters to choose from; the choice stays when the song changes and is reset in the settings [S17][F-M13-01][F-M13-03]', async ({ page, pageErrors }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openDance(page);
     const select = page.getByTestId('dance-character');
     const stage = danceStage(page);
-    expect((await select.locator('option').allTextContents()).sort()).toEqual(['Bella', 'Cherry', 'Haru', 'Mori', 'Nyra', 'Onel', 'Rena', 'Seya', 'Tavi', 'Veyr']);
+    expect((await select.locator('option').allTextContents()).sort()).toEqual(['Bella', 'Cherry', 'Elia', 'Hangyeol', 'Haru', 'Jet', 'Kai', 'Leo', 'Luna', 'Ming', 'Momo', 'Mori', 'Neo', 'Nyra', 'Onel', 'Rena', 'Roy', 'Seya', 'Tavi', 'Teo', 'Veyr', 'Zara']);
     await expect(stage).toHaveAttribute('data-character', 'basic');
 
     // Every character is drawn by the same stage and dances the same move.
@@ -530,14 +530,14 @@ test.describe('dance characters [M13]', () => {
     await pauseSong(page);
     const move = await moveOf(page);
     const pictures = new Set<string>();
-    for (const id of ['idol', 'haru', 'ninja', 'animal', 'bella', 'robot', 'mori', 'cherry', 'rena', 'basic']) {
+    for (const id of ['idol', 'haru', 'ninja', 'animal', 'bella', 'robot', 'mori', 'cherry', 'rena', 'luna', 'kai', 'teo', 'ming', 'elia', 'leo', 'zara', 'momo', 'neo', 'hangyeol', 'roy', 'jet', 'basic']) {
       await select.selectOption(id);
       await expect(stage).toHaveAttribute('data-character', id);
       await expect(stage).toHaveAttribute('data-renderer', '3d');
       await page.waitForTimeout(250);
       pictures.add((await stage.screenshot()).toString('base64'));
     }
-    expect(pictures.size).toBe(10);
+    expect(pictures.size).toBe(22);
     expect(await moveOf(page)).toBe(move);
     await expect(page.getByTestId('dance-notice')).toHaveCount(0);
 
@@ -562,7 +562,7 @@ test.describe('dance characters [M13]', () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test('other characters dance the same moves beside and behind the coach; 1, 3 or 5, kept on this device [F-M13-06]', async ({ page, pageErrors }) => {
+  test('other characters dance the same moves beside and behind the coach; 1, 2, 3 or 5, kept on this device [F-M13-06]', async ({ page, pageErrors }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openDance(page);
     const crew = page.getByTestId('dance-crew');
@@ -601,6 +601,29 @@ test.describe('dance characters [M13]', () => {
     await page.getByTestId('dance-toggle').click();
     await expect(crew).toHaveAttribute('data-crew', '1');
     await expect(backups).toHaveCount(0);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('a pair dances side by side at the same size; choosing one brings the other [F-M13-07]', async ({ page, pageErrors }) => {
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      await page.setViewportSize(viewport);
+      await openDance(page);
+      await page.getByTestId('dance-character').selectOption('jet');
+      const partner = page.getByTestId('dance-stage-backup');
+      await expect(page.getByTestId('dance-crew')).toHaveAttribute('data-crew', '2');
+      await expect(partner).toHaveCount(1);
+      await expect(partner).toHaveAttribute('data-character', 'roy');
+      await expect(danceStage(page)).toHaveAttribute('data-character', 'jet');
+      // Two canvases of one size, as far left of the middle as right of it.
+      const stage = await boxOf(danceStage(page));
+      const coach = await boxOf(danceStage(page).locator('canvas'));
+      const other = await boxOf(partner.locator('canvas'));
+      expect(other.height).toBeCloseTo(coach.height, 0);
+      expect(other.width).toBeCloseTo(coach.width, 0);
+      expect(other.x - coach.x).toBeGreaterThan(stage.width * 0.3);
+      expect((coach.x + other.x) / 2).toBeCloseTo(stage.x, 0);
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    }
     expect(pageErrors).toEqual([]);
   });
 
@@ -992,6 +1015,27 @@ test.describe('songs the coach can dance [M12 D-105]', () => {
       await expect.poll(jumping, { timeout: 20_000, intervals: [30] }).toBe('false');
       expect(await horizontalOverflow(page), name).toBeLessThanOrEqual(0);
     }
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('a song learned from a dance for two is danced by the pair, unless the visitor chose otherwise [F-M13-07]', async ({ page, admin, danceAdmin, pageErrors }) => {
+    void danceAdmin;
+    await presetFakeYouTube(page, { defaultDuration: SONG_SECONDS });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/en/');
+    const video = await videoIdOf(page, DANCE_SONG.query, DANCE_SONG.title);
+    await admin.put(`/dance/learned/${video}`, { document: learnedDocument(video), title: 'Amazing Grace 2인 안무' });
+    await playSong(page, DANCE_SONG.query, DANCE_SONG.title);
+    await page.getByTestId('dance-toggle').click();
+    await expect(dancePanel(page)).toHaveAttribute('data-source', 'learned');
+    await expect(page.getByTestId('dance-crew')).toHaveAttribute('data-crew', '2');
+    await expect(danceStage(page)).toHaveAttribute('data-character', 'roy');
+    await expect(page.getByTestId('dance-stage-backup')).toHaveAttribute('data-character', 'jet');
+    // A choice of the visitor comes first.
+    await page.getByTestId('dance-character').selectOption('mori');
+    await expect(danceStage(page)).toHaveAttribute('data-character', 'mori');
+    await option(page, 'dance-crew-count', '1').click();
+    await expect(page.getByTestId('dance-stage-backup')).toHaveCount(0);
     expect(pageErrors).toEqual([]);
   });
 

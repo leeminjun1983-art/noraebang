@@ -178,7 +178,7 @@ describe('M12 dance coach API', () => {
   it('[F-M14-10] character and dance settings are validated and reach the browser', async () => {
     const s = await start();
     const config = async () => (await s.app.inject({ method: 'GET', url: '/api/config' })).json<PublicConfig>();
-    expect((await config()).dance).toEqual({ characters: { enabled: ['basic', 'idol', 'haru', 'ninja', 'animal', 'bella', 'robot', 'mori', 'cherry', 'rena'], defaultId: 'basic' }, learnedOnly: true, basicPractice: true, defaultBpm: 100, prefer3d: true, cameraModelPath: '' });
+    expect((await config()).dance).toEqual({ characters: { enabled: ['basic', 'idol', 'haru', 'ninja', 'animal', 'bella', 'robot', 'mori', 'cherry', 'rena', 'luna', 'kai', 'teo', 'ming', 'elia', 'leo', 'zara', 'momo', 'neo', 'hangyeol', 'roy', 'jet'], defaultId: 'basic' }, learnedOnly: true, basicPractice: true, defaultBpm: 100, prefer3d: true, cameraModelPath: '' });
 
     const saved = await setSetting(s, 'dance.config', { characters: { enabled: ['robot', 'animal'], defaultId: 'robot' }, defaultBpm: 120, prefer3d: false, cameraModelPath: '/pose/pose_landmarker_lite.task' });
     expect(saved.statusCode, saved.body).toBe(200);
@@ -316,6 +316,19 @@ describe('M12 choreography learned from a dance video (D-100, D-101)', () => {
     expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id)).toBe(units);
     // A video that never looked for its dance video gets nothing (nothing is searched here).
     expect((await learnedOf(s, VIDEO)).statusCode).toBe(404);
+  });
+
+  it('[F-M13-07] a song learned from a dance for two says so (D-202)', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    const found = await s.app.inject({ method: 'GET', url: '/api/dance/video?videoId=fxdancekar1' });
+    const dance = (found.json() as { candidates: Array<{ videoId: string }> }).candidates[0]!.videoId;
+    const learn = (title: string) => admin({ method: 'PUT', url: `/api/admin/dance/learned/${dance}`, payload: { document: learned(dance), title } });
+    expect((await learn('Starlit Steps 2인 안무 커버')).statusCode).toBe(200);
+    await publish(s, dance, 'fxdancekar1');
+    const info = await danceOf(s, 'fxdancekar1');
+    expect(info.body).toEqual({ support: 'full', choreography: null, learned: true, learnedOffsetSec: 0, duet: true });
+    expect(sanitizeDanceInfo(info.body)).toEqual(info.body);
   });
 
   it('[F-M12-17] the coach dances only learned songs by default; songs say whether they were learned (D-104)', async () => {

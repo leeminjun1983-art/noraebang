@@ -54,6 +54,18 @@ const CHARACTER_NAMES: Record<string, [string, string]> = {
   bella: ['벨라', 'Bella'],
   mori: ['모리', 'Mori'],
   cherry: ['체리', 'Cherry'],
+  luna: ['루나', 'Luna'],
+  kai: ['카이', 'Kai'],
+  teo: ['태오', 'Teo'],
+  ming: ['밍', 'Ming'],
+  elia: ['엘리아', 'Elia'],
+  leo: ['레오', 'Leo'],
+  zara: ['자라', 'Zara'],
+  momo: ['모모', 'Momo'],
+  neo: ['네오', 'Neo'],
+  hangyeol: ['한결', 'Hangyeol'],
+  roy: ['로이', 'Roy'],
+  jet: ['제트', 'Jet'],
 };
 const characterName = (id: string, tx: Tx) => (CHARACTER_NAMES[id] ? tx(CHARACTER_NAMES[id][0], CHARACTER_NAMES[id][1]) : id);
 

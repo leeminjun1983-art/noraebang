@@ -32,7 +32,7 @@ export interface DancePrefs {
   crew: DanceCrew | null;
 }
 
-export const DANCE_CREWS = [1, 3, 5] as const;
+export const DANCE_CREWS = [1, 2, 3, 5] as const;
 export type DanceCrew = (typeof DANCE_CREWS)[number];
 
 export interface UserPrefs {

@@ -36,11 +36,13 @@
   z-index: 2;
 }
 
+.gk-dance-crew[data-crew='2'] > .gk-dance-stage,
 .gk-dance-crew[data-crew='3'] > .gk-dance-stage,
 .gk-dance-crew[data-crew='5'] > .gk-dance-stage {
   background: transparent;
 }
 
+.gk-dance-crew[data-crew='2']::before,
 .gk-dance-crew[data-crew='3']::before,
 .gk-dance-crew[data-crew='5']::before {
   content: '';
@@ -64,6 +66,22 @@
   left: calc(var(--x) - var(--s) * 30%);
   width: calc(var(--s) * 60%);
   height: calc(var(--s) * 100%);
+}
+
+/* D-202: two dance side by side, equally big. Each has the whole stage to move in; only its middle is shifted. */
+.gk-dance-crew[data-crew='2'] {
+  overflow: hidden;
+}
+
+.gk-dance-crew[data-crew='2'] > .gk-dance-backup {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 1;
+}
+
+.gk-dance-crew[data-crew='2'] .gk-dance-canvas {
+  transform: translateX(var(--shift));
 }
 
 .gk-dance-canvas {
