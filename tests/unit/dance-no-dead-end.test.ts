@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FindLook } from '@gk/dance-coach';
-import { motionDone, motionItems, motionNext, type DanceFind, type FindSong, type LearnAttempt } from '@gk/dance-board';
+import { motionDone, motionItems, motionNext, repairNeed, type DanceFind, type FindSong, type LearnAttempt } from '@gk/dance-board';
 import { leftToDo } from '../../apps/admin/src/lib/learn/through';
-import { repairNeed } from '../../apps/server/src/services/dance-repair';
 
 const base: DanceFind = { danceVideoId: 'a', kind: 'dance', title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: '', verdict: '', byProgram: false, reasons: [], note: '', solo: null, look: null, checks: null };
 const checks = (one: number, many: number) => ({ pictures: 36, one, many, none: 0, body: 0.8, front: 0.8, sizeMedian: 0.6, sizeMin: 0.5, sizeMax: 0.7, sharp: 4, light: 120, tilt: 0, readSec: 12, cuts: 0 }) as unknown as NonNullable<DanceFind['checks']>;

@@ -881,6 +881,30 @@ export const MIGRATIONS: readonly Migration[] = [
     id: '051_dance_finds_heard_whole',
     sql: 'ALTER TABLE dance_finds ADD COLUMN IF NOT EXISTS heard_whole boolean NOT NULL DEFAULT false;',
   },
+  {
+    // D-200: what is next for each dance song, who does it and since when; and the videos nothing came of in time.
+    id: '052_dance_duties',
+    sql: `
+      CREATE TABLE IF NOT EXISTS dance_duties (
+        song_video_id text PRIMARY KEY,
+        who text NOT NULL,
+        step text NOT NULL,
+        video_id text NOT NULL DEFAULT '',
+        since timestamptz NOT NULL,
+        ran real NOT NULL DEFAULT 0,
+        idle real NOT NULL DEFAULT 0,
+        told_at timestamptz
+      );
+      CREATE TABLE IF NOT EXISTS dance_aside (
+        song_video_id text NOT NULL,
+        dance_video_id text NOT NULL,
+        step text NOT NULL,
+        at timestamptz NOT NULL,
+        until timestamptz NOT NULL,
+        PRIMARY KEY (song_video_id, dance_video_id)
+      );
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

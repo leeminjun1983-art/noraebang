@@ -1,5 +1,6 @@
 import { learnedOutdated } from '@gk/dance-coach';
-import { canGoOn, guessToHear, guessToScan, guessedVideo, isUnfit, isUnsent, nextForOne, nextVideo, type FindSong } from './finds';
+import { dutiesOf, usableDance, type Duty } from './duty';
+import type { FindSong } from './finds';
 import { motionItems, motionNext, type MotionItem } from './motion';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from './types';
 import type { WorkBoard, WorkItem } from './work';
@@ -111,61 +112,81 @@ export const EMPTY_STATIONS: readonly Station[] = STEPS.map((id) => ({ id, title
 
 type Place = { at: StepId; hold: 'waiting'; text: Text; why: Why; item?: MotionItem } | { at: StepId; hold: 'stuck' | 'you'; text: Text; item?: MotionItem } | null;
 
-/** Where the song is on its way to a dance; null: visitors have it. */
+/**
+ * Where the song is on its way to a dance; null: visitors have it. What is next comes from
+ * `dutiesOf` (D-200), the same that the server and the laptop go by; here it is only put into words.
+ */
 function placeOf(song: FindSong, items: readonly MotionItem[], work: WorkItem | undefined, listed: boolean, repair: RepairState | undefined): Place {
   // D-194: visitors have its dance already; what is left is told with the song itself (`factoryLine`).
-  const other = song.playable && !song.ordinary;
-  if (other && items.some((item) => item.state === 'shown')) return null;
-  const goesOn = canGoOn(song);
-  // D-170: the day's searches come back at midnight Pacific time: 17:00 in Korea, 16:00 in summer.
-  if (repair === 'no_searches') return { at: goesOn ? (song.finds.some((find) => find.kind === 'dance' && find.verdict !== 'drop' && !isUnfit(find)) ? 'scan' : 'dance') : 'karaoke', hold: 'waiting', text: goesOn ? ['오후 5시 뒤에 이어서 찾음', 'searched on once there are searches'] : other ? ['일반 반주로 바꿀 차례 (오후 5시 뒤)', 'gets the ordinary backing track once there are searches'] : ['재생 안 돼 바꿀 차례 (오후 5시 뒤)', 'does not play: changed once there are searches'], why: 'searches' };
-  // D-168: what the server puts right by itself waits for its turn; what it could not is for the operator.
-  if (other) return repair === 'given_up' ? { at: 'karaoke', hold: 'you', text: ['일반 반주 못 찾음, 링크 필요', 'no ordinary backing track was found: paste a link'] } : { at: 'karaoke', hold: 'waiting', text: ['일반 반주로 바꿀 차례', 'gets the ordinary backing track'], why: 'changing' };
-  if (!song.playable && repair === 'queued') return { at: 'karaoke', hold: 'waiting', text: ['재생 안 돼 바꿀 차례', 'does not play: to be changed'], why: 'changing' };
-  if (!song.playable && repair === 'given_up') return { at: 'karaoke', hold: 'you', text: ['재생되는 영상 못 찾음, 링크 필요', 'none that plays was found: paste a link'] };
-  if (!song.playable) return { at: 'karaoke', hold: 'stuck', text: ['재생 안 됨', 'does not play'] };
-  if (items.some((item) => item.state === 'shown')) return null;
-
-  const dances = song.finds.filter((find) => find.kind === 'dance' && find.verdict !== 'drop' && !isUnfit(find));
-  const reason = work?.status === 'held' ? work.reason : '';
-  if (dances.length === 0 && items.length === 0) {
-    if (reason === 'operator') return { at: 'dance', hold: 'you', text: ['직접 미뤄 둠', 'put off by you'] };
-    if (repair === 'queued') return { at: 'dance', hold: 'waiting', text: ['자동으로 찾을 차례', 'to be searched by itself'], why: 'finding' };
-    if (repair === 'given_up') return { at: 'dance', hold: 'you', text: ['안무 영상 못 찾음, 링크 필요', 'no dance found: paste a link'] };
-    return reason === 'no_dance' || reason === 'no_solo' ? { at: 'dance', hold: 'you', text: ['못 찾음', 'not found'] } : { at: 'dance', hold: 'waiting', text: listed ? ['찾을 차례', 'to be found'] : ['작업 목록에 없음', 'not on the work list'], why: listed ? 'start' : 'unlisted' };
+  if (song.playable && items.some((item) => item.state === 'shown')) return null;
+  const [duty, second] = dutiesOf(song, items, { putOff: work?.status === 'held' && work.reason === 'operator' });
+  if (!duty) return null;
+  const item = items.find((one) => one.find.danceVideoId === duty.videoId);
+  switch (duty.step) {
+    case 'put_off':
+      return { at: 'dance', hold: 'you', text: ['직접 미뤄 둠', 'put off by you'] };
+    case 'back':
+      return { at: 'check', hold: 'you', text: ['직접 손님에게서 내림', 'taken back by you'], ...(item ? { item } : {}) };
+    // D-181: the server finishes it within minutes.
+    case 'finish':
+      return { at: 'check', hold: 'waiting', text: ['저절로 완료할 차례', 'to be finished by itself'], why: 'finish', ...(item ? { item } : {}) };
+    case 'scan':
+      // D-181: turned down in 완성된 댄스곡; "작업 시작" scans it again.
+      if (item?.link?.review === 'scan') return { at: 'scan', hold: 'waiting', text: ['반려함, 다시 스캔할 차례', 'turned down: to be scanned again'], why: 'start', item };
+      return { at: 'scan', hold: 'waiting', text: ['스캔할 차례', 'to be scanned'], why: item ? 'scan' : 'start', ...(item ? { item } : {}) };
+    // Looked at and timed by the program once "작업 시작" is pressed: nobody has to hear it (D-187).
+    case 'look':
+    case 'time':
+    case 'watch':
+      return { at: 'timing', hold: 'waiting', text: ['맞출 차례', 'to be timed'], why: 'start' };
+    case 'karaoke':
+      return karaokePlace(song, repair);
+    default:
+      return dancePlace(song, items, repair, second !== undefined, listed, work);
   }
+}
 
-  // The video that is furthest along speaks for the song.
-  const next = (...wanted: Array<ReturnType<typeof motionNext>>) => items.find((item) => wanted.includes(motionNext(item)));
-  // D-181: the server finishes it within minutes, unless a person took it back.
-  const finish = next('finish');
-  if (finish) return finish.link?.review === 'back' ? { at: 'check', hold: 'you', text: ['직접 손님에게서 내림', 'taken back by you'], item: finish } : { at: 'check', hold: 'waiting', text: ['저절로 완료할 차례', 'to be finished by itself'], why: 'finish', item: finish };
+/** The server looks for another karaoke video. D-170: the day's searches come back at midnight Pacific time: 17:00 in Korea, 16:00 in summer. */
+function karaokePlace(song: FindSong, repair: RepairState | undefined): Place {
+  // It plays, but is another version (D-194).
+  const other = song.playable;
+  if (repair === 'no_searches') return { at: 'karaoke', hold: 'waiting', text: other ? ['일반 반주로 바꿀 차례 (오후 5시 뒤)', 'gets the ordinary backing track once there are searches'] : ['재생 안 돼 바꿀 차례 (오후 5시 뒤)', 'does not play: changed once there are searches'], why: 'searches' };
+  // D-168: what the server puts right by itself waits for its turn; what it could not is for the operator.
+  if (repair === 'given_up') return { at: 'karaoke', hold: 'you', text: other ? ['일반 반주 못 찾음, 링크 필요', 'no ordinary backing track was found: paste a link'] : ['재생되는 영상 못 찾음, 링크 필요', 'none that plays was found: paste a link'] };
+  if (other) return { at: 'karaoke', hold: 'waiting', text: ['일반 반주로 바꿀 차례', 'gets the ordinary backing track'], why: 'changing' };
+  return repair === 'queued' ? { at: 'karaoke', hold: 'waiting', text: ['재생 안 돼 바꿀 차례', 'does not play: to be changed'], why: 'changing' } : { at: 'karaoke', hold: 'stuck', text: ['재생 안 됨', 'does not play'] };
+}
+
+/** The server looks for a dance, or for another one of one person; `watch`: meanwhile the laptop times one of several people. */
+function dancePlace(song: FindSong, items: readonly MotionItem[], repair: RepairState | undefined, watch: boolean, listed: boolean, work: WorkItem | undefined): Place {
+  const some = items.length > 0 || song.finds.some(usableDance);
+  if (repair === 'no_searches') return { at: some ? 'scan' : 'dance', hold: 'waiting', text: ['오후 5시 뒤에 이어서 찾음', 'searched on once there are searches'], why: 'searches' };
+  if (!some) {
+    if (repair === 'queued') return { at: 'dance', hold: 'waiting', text: ['자동으로 찾을 차례', 'to be searched by itself'], why: 'finding' };
+    // D-200: not even a short or a piece of one: most likely nobody dances to it.
+    if (repair === 'given_up') return { at: 'dance', hold: 'you', text: song.finds.some((find) => find.kind === 'dance') ? ['안무 영상 못 찾음, 링크 필요', 'no dance found: paste a link'] : ['댄스곡이 아닌 듯 (춤 없음)', 'nobody seems to dance to it'] };
+    // The automatic searches are switched off, and the one of the work list found none.
+    if (work?.status === 'held' && (work.reason === 'no_dance' || work.reason === 'no_solo')) return { at: 'dance', hold: 'you', text: ['못 찾음', 'not found'] };
+    return { at: 'dance', hold: 'waiting', text: listed ? ['찾을 차례', 'to be found'] : ['작업 목록에 없음', 'not on the work list'], why: listed ? 'start' : 'unlisted' };
+  }
   // D-187: what the server looks for by itself, or could not find, is said before what did not come out well.
-  const sought: Place =
-    repair === 'queued' ? { at: 'scan', hold: 'waiting', text: ['다른 1인 안무 자동으로 찾을 차례', 'another solo dance to be searched by itself'], why: 'finding' } : repair === 'given_up' ? { at: 'scan', hold: 'you', text: ['쓸 수 있는 1인 안무 못 찾음, 링크 필요', 'no solo dance that does was found: paste a link'] } : null;
-  const again = next('rescan');
-  // D-181: turned down in 완성된 댄스곡; "작업 시작" scans it again.
-  if (again?.link?.review === 'scan') return { at: 'scan', hold: 'waiting', text: ['반려함, 다시 스캔할 차례', 'turned down: to be scanned again'], why: 'start', item: again };
-  const scan = next('scan');
-  if (scan) return { at: 'scan', hold: 'waiting', text: ['스캔할 차례', 'to be scanned'], why: 'scan', item: scan };
-  if (song.finds.some((find) => isUnsent(find) && find !== again?.find) || guessToScan(song, new Set(again ? [again.find.danceVideoId] : []))) return { at: 'scan', hold: 'waiting', text: ['스캔할 차례', 'to be scanned'], why: 'start' };
-  if (sought) return sought;
-  // Looked at and timed by the program once "작업 시작" is pressed: nobody has to hear it (D-187).
-  if (nextForOne(song, new Set(again ? [again.find.danceVideoId] : []))?.find.kind === 'dance') return { at: 'timing', hold: 'waiting', text: ['맞출 차례', 'to be timed'], why: 'start' };
+  if (repair === 'queued') return { at: 'scan', hold: 'waiting', text: ['다른 1인 안무 자동으로 찾을 차례', 'another solo dance to be searched by itself'], why: 'finding' };
+  if (repair === 'given_up') return { at: 'scan', hold: 'you', text: ['쓸 수 있는 1인 안무 못 찾음, 링크 필요', 'no solo dance that does was found: paste a link'] };
+  if (watch) return { at: 'timing', hold: 'waiting', text: ['맞출 차례', 'to be timed'], why: 'start' };
+  const again = items.find((item) => motionNext(item) === 'rescan');
   if (again) return { at: 'scan', hold: 'stuck', text: again.state === 'failed' ? ['동작 못 읽음', 'moves not read'] : ['다시 스캔 필요', 'scan it again'], item: again };
-  if (reason === 'operator') return { at: 'dance', hold: 'you', text: ['직접 미뤄 둠', 'put off by you'] };
   return { at: 'scan', hold: 'you', text: ['1인 안무 없음', 'no dance of one'] };
 }
 
 /** What is wrong with the music video of a song that has its dance: null, it is fine. */
-function videoPlace(song: FindSong): { waiting: Text; why: Why } | { fault: Text; state: PartState } | null {
+function videoPlace(song: FindSong, duties: readonly Duty[]): { waiting: Text; why: Why } | { fault: Text; state: PartState } | null {
   const used = song.finds.filter((find) => find.kind === 'mv' && find.verdict === 'use');
   // A start that a person set or heard, or that the sound settled.
   if (used.some((find) => !find.byProgram || find.sound !== 'guess')) return null;
   if (used.length > 0) return { state: 'weak', fault: ['뮤직비디오 시작 시간이 짐작', 'the start of its music video is a guess'] };
   if (!song.ordinary) return { state: 'missing', fault: ['뮤직비디오는 일반 반주로 바꾼 뒤 맞춤', 'its music video is timed to the ordinary backing track'] };
-  if (nextVideo(song) || guessedVideo(song)) return { waiting: ['뮤직비디오 맞출 차례', 'its music video is to be timed'], why: 'start' };
-  if (!song.mvLooked) return { waiting: ['뮤직비디오 찾을 차례', 'its music video is to be searched'], why: 'mv' };
+  if (duties.some((duty) => duty.step === 'time_mv')) return { waiting: ['뮤직비디오 맞출 차례', 'its music video is to be timed'], why: 'start' };
+  if (duties.some((duty) => duty.step === 'find_mv')) return { waiting: ['뮤직비디오 찾을 차례', 'its music video is to be searched'], why: 'mv' };
   return { state: 'missing', fault: song.finds.some((find) => find.kind === 'mv' && find.verdict !== 'drop') ? ['뮤직비디오 시간을 못 맞춤', 'no music video could be timed'] : ['맞는 뮤직비디오 못 찾음', 'no music video found'] };
 }
 
@@ -194,8 +215,9 @@ export function factoryLine({ finds, learned, links, attempts, work, running, re
   if (!finds || !learned || !links || !attempts) return null;
   const items = motionItems(finds, learned, links, attempts);
   const songs = new Map(finds.map((song) => [song.songVideoId, song]));
-  // Read by the automatic scan, without being on the list of 안무영상검수.
-  for (const item of items) if (item.song.songVideoId && !songs.has(item.song.songVideoId)) songs.set(item.song.songVideoId, { ...item.song, finds: [item.find] });
+  // Read by the automatic scan, without being on the list of 안무영상검수. D-200: the server puts those that are new on
+  // it, so what visitors do not have was taken off the list by the operator: nobody works on it.
+  for (const item of items) if (item.state === 'shown' && item.song.songVideoId && !songs.has(item.song.songVideoId)) songs.set(item.song.songVideoId, { ...item.song, finds: [item.find] });
 
   const held: Record<StepId, HeldSong[]> = { karaoke: [], dance: [], timing: [], scan: [], check: [], mv: [] };
   /** Songs that left the line at a machine, for the review store. */
@@ -211,7 +233,8 @@ export function factoryLine({ finds, learned, links, attempts, work, running, re
     // The program takes the songs of the list, then those collected from channels. Not read: not said to be missing.
     const listed = !work || entry?.status === 'waiting' || entry?.status === 'doing' || work.later.some((item) => item.songVideoId === id);
     const place = placeOf(song, own, entry, listed, repairs?.[id]);
-    const video = videoPlace(song);
+    const duties = dutiesOf(song, own);
+    const video = videoPlace(song, duties);
     if (place) {
       // D-183: those only the operator can find a video for are together on one list.
       const href = place.item ? to('dance', id, place.item.find.danceVideoId) : repairs?.[id] === 'given_up' ? to('dance-videos', 'find') : to('dance-videos', 'check', id, 'dance');
@@ -231,7 +254,7 @@ export function factoryLine({ finds, learned, links, attempts, work, running, re
     const shown = own.filter((item) => item.state === 'shown');
     const dance = danceFault(shown, problems);
     // D-199: a guessed start is heard once more, from beginning to end, before anybody is asked.
-    if (dance && canGoOn(song) && shown.some((item) => guessToHear(item.find))) {
+    if (dance && duties.some((duty) => duty.step === 'hear')) {
       held.timing.push({ id, name, text: ['춤 시작 시간을 다시 들을 차례', 'the start of its dance is to be heard again'], why: 'start', href: to('dance-videos', 'check', id, 'dance') });
       continue;
     }

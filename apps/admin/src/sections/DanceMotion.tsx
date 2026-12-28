@@ -67,6 +67,8 @@ const TODO: Record<Exclude<MotionNext, 'none'>, StateBadge> = {
 };
 const badgeOf = (item: MotionItem): StateBadge => {
   const next = motionNext(item);
+  // D-200: taken off the motion review by a person.
+  if (next === 'spare' && item.find.solo === false) return { ko: '댄스모션에서 뺌', en: 'Taken off', tone: 'neutral' };
   if (next !== 'none') return TODO[next];
   return item.state === 'merged' ? { ko: '다른 영상에 합쳐짐', en: 'Merged', tone: 'primary' } : { ko: '손님이 쓰는 중', en: 'In use', tone: 'success' };
 };

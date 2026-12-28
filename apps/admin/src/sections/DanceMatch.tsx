@@ -17,7 +17,7 @@ import { hashFocus, hashTo } from '@/lib/focus';
 import { hearSections, hearTiming, SECTION_RATE, settleGuess, SongSound } from '@/lib/learn/align';
 import { drawPose } from '@/lib/learn/draw';
 import { PASSED_NOTE, judge } from '@/lib/learn/judge';
-import { canGoOn, guessedVideo, guessToHear, guessToScan, inOrder, isAlone, isOpen, isUnfit, isUnsent, minutes, motionDone, motionItems, motionNext, nextForOne, nextOpen, nextToLook, nextToTime, nextVideo, startGuessed, type AttemptReason, type DanceFind, type FindIntake, type StepId as MachineId, type FindSong, type LearnAttempt, type LearnedSummary, type LearnProgress, type MotionItem, type SongLinkView, type SongMatch } from '@gk/dance-board';
+import { canGoOn, dutiesOf, guessedVideo, guessToHear, guessToScan, inOrder, isAlone, isOpen, isUnfit, isUnsent, itemsOf, minutes, motionDone, motionItems, motionNext, nextForOne, nextOpen, nextToLook, nextToTime, nextVideo, startGuessed, toFinish, type AttemptReason, type DanceFind, type Duty, type FindIntake, type StepId as MachineId, type FindSong, type LearnAttempt, type LearnedSummary, type LearnProgress, type MotionItem, type SongLinkView, type SongMatch } from '@gk/dance-board';
 import { stoppedAt } from '@/lib/learn/resume';
 import { scanItem } from '@/lib/learn/scan';
 import { KaraokeTurns } from '@/lib/learn/karaoke';
@@ -619,6 +619,21 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
     return { learned: learned.learned, links: links.links, attempts: attempts.attempts, work: board.work };
   };
 
+  /** D-200: what the shared judgement gives this window to do for the song now. */
+  const dutyNow = async (id: string): Promise<Duty | null> => {
+    const song = latest.current.find((item) => item.songVideoId === id);
+    if (!song) return null;
+    const { learned, links, attempts } = await readAll();
+    return dutiesOf(song, itemsOf(motionItems(latest.current, learned, links, attempts), id)).find((duty) => duty.who === 'laptop') ?? null;
+  };
+  /** It was worked at. If nothing came of it, the server lays the video aside (true), so that it is not tried over and over. */
+  const triedDuty = async (id: string, duty: Duty | null): Promise<boolean> => {
+    if (!duty || !on.current) return false;
+    const { aside } = await steady<{ aside: boolean }>('/dance/duties/tried', { method: 'POST', body: { songVideoId: id, step: duty.step, videoId: duty.videoId } }).catch(() => ({ aside: false }));
+    if (aside) setSongs((await steady<{ songs: FindSong[] }>('/dance/finds')).songs);
+    return aside;
+  };
+
   /**
    * D-165 — one song as far as the program can take it: one dance of one person, one music video,
    * then the scan of that dance. What does not do gives way to the next video, two scans at most.
@@ -668,11 +683,11 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       const guess = guessToScan(songNow(), skip);
       if (guess && guess.solo === null) await save(id, guess.danceVideoId, { solo: true });
       const items = (await itemsNow()).filter((item) => !skip.has(item.find.danceVideoId) && (item.find.verdict !== '' || !startGuessed(item) || item.find.danceVideoId === guess?.danceVideoId));
-      const ready = items.find((item) => motionNext(item) === 'finish');
+      const ready = toFinish(items) ?? items.find((item) => motionNext(item) === 'finish' && !item.find.aside);
       if (ready) return { kind: 'ready', item: ready };
       // Scanned before, not well enough: another video, unless scans have got better since. Pressed for this song: one that gave nothing is tried once more.
       const poor = items.filter((item) => through ? poorScan(item) : motionNext(item) === 'rescan' && stoppedAt(item.find.danceVideoId) === null && item.link?.review !== 'scan' && !learnedOutdated(item.learned?.quality));
-      const open = items.filter((item) => !poor.includes(item) && item.sent && (item.find.verdict === 'use' || item.find.danceVideoId === guess?.danceVideoId) && ['scan', 'rescan'].includes(motionNext(item)));
+      const open = items.filter((item) => !poor.includes(item) && !item.find.aside && item.sent && (item.find.verdict === 'use' || item.find.danceVideoId === guess?.danceVideoId) && ['scan', 'rescan'].includes(motionNext(item)));
       // D-189: one that was stopped half way goes on first.
       const toScan = open.find((item) => stoppedAt(item.find.danceVideoId) !== null) ?? open[0];
       if (!toScan) {
@@ -840,12 +855,15 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
           filmed.add(target.songVideoId);
           any = true;
           setView('check');
+          const duty = await dutyNow(target.songVideoId);
           const answer = await musicVideo(target.songVideoId, (task) => {
             const { kind } = task.find;
             open(task.song.songVideoId, task.find.danceVideoId, kind);
             setRunning({ kind: 'sound', name: task.song.title, text: `${soFar()}"${task.song.title || task.song.songVideoId}" ${kind === 'mv' ? tx(...DOING.mv) : tx('춤 시작 시간을 처음부터 끝까지 다시 듣는 중', 'hearing its dance from beginning to end to be sure of the start')} · ${task.find.title || task.find.danceVideoId}` });
           });
           if (answer === 'no_sound') mute = { tone: 'warning', text: tx(...noSound) };
+          // The next one of the song has its turn at once.
+          if ((answer === 'done' || answer === 'none') && (await triedDuty(target.songVideoId, duty))) filmed.delete(target.songVideoId);
           if (answer === 'done') await showBoard(all.find((song) => song.songVideoId === target.songVideoId)?.title ?? '');
         }
         return any && mute === null && on.current;
@@ -948,6 +966,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
         else {
           setView('check');
           open(item.songVideoId);
+          const duty = await dutyNow(item.songVideoId);
           const whole: Whole | { kind: 'failed'; error: unknown } = await wholeSong(item.songVideoId, (step, task) => {
             open(task.song.songVideoId, task.find.danceVideoId, task.find.kind);
             setJob({ id: item.id, step });
@@ -976,6 +995,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
           } else if (whole.kind !== 'failed') {
             const end = await steady<{ item: WorkItem; work: WorkBoard }>(`/dance/work/${item.id}/finish`, { method: 'POST', body: whole.kind === 'blocked' && whole.scan ? { noMoves: true } : {} });
             board = end.work;
+            if ((whole.kind === 'blocked' || whole.kind === 'finished') && (await triedDuty(item.songVideoId, duty))) board = (await steady<{ work: WorkBoard }>('/dance/work')).work;
             setWork(board);
             if (whole.kind === 'ready') {
               const why = await finishByItself(whole.item, steady);

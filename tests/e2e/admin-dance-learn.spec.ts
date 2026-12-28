@@ -1532,6 +1532,8 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await admin.put(`${url}/fxdancecov1`, { solo: true, offsetSec: 1.9, verdict: 'use' });
       await admin.post('/dance/work', { text: 'https://youtu.be/fxdancecov1' });
       await expect(running).toHaveAttribute('data-kind', 'scan', { timeout: 120_000 });
+      // D-199: else the run waits for its music video, which the test server does not look for by itself.
+      await page.route('**/api/admin/dance/stuck', (route) => route.fulfill({ json: { songs: [], looking: 0 } }));
       await expect(match.getByTestId('match-message')).toContainText('저절로 완료했습니다', { timeout: 120_000 });
       await expect(match.getByTestId('match-message')).toContainText(/노래방 영상 \d+개 검사/);
       await page.screenshot({ path: 'test-results/d191-done-1366.png' });
@@ -2050,6 +2052,8 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await expect(match.getByTestId('work-start')).toContainText('No Such Song');
       await page.screenshot({ path: 'test-results/d165-work.png' });
       await lookAt(page, 'work-one');
+      // D-199: else the run waits for its music video, which the test server does not look for by itself.
+      await page.route('**/api/admin/dance/stuck', (route) => route.fulfill({ json: { songs: [], looking: 0 } }));
       await match.getByTestId('work-start').click();
       await expect(match.getByTestId('match-message')).toContainText('멈췄습니다', { timeout: 60_000 });
       await match.getByTestId('match-view-check').click();

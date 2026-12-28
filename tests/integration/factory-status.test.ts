@@ -60,7 +60,7 @@ describe('Factory status read by another site (D-195) [F-M14-16]', () => {
   it('asked again and again, by many at once, it reads the database seldom; a failure is said and tried again [F-M14-16]', async () => {
     let now = Date.parse('2026-12-27T00:00:00Z');
     const s = await open(undefined, () => now);
-    const list = vi.spyOn(s.ctx.learnQueue, 'learnAttempts');
+    const list = vi.spyOn(s.ctx.songWork, 'board');
     await Promise.all(Array.from({ length: 8 }, () => read(s, KEY)));
     now += 29_000;
     await read(s, KEY);

@@ -31,6 +31,7 @@ import { ApiUsageService } from './services/api-usage';
 import { ErrorLogService } from './services/error-log';
 import { DanceService } from './services/dance';
 import { SongWorkService } from './services/song-work';
+import { DanceDutiesService } from './services/dance-duties';
 import { DanceRepairService } from './services/dance-repair';
 import { DanceFindsService, FIND_AUTO_SONGS_PER_DAY } from './services/dance-finds';
 import { DanceProblemsService } from './services/dance-problems';
@@ -174,6 +175,9 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   const danceVideo = new DanceVideoService(db, search);
   const danceInbox = new DanceInboxService(db, search, learned, async () => parseAliasLines((await settings.get('dance.learn')).nameAliases), now);
   const danceFinds = new DanceFindsService(db, search, danceVideo, now, (title, channelTitle, search) => danceInbox.playableSong(title, channelTitle, search), (video) => review?.isNotice(video) ?? false);
+  const learnQueue = new LearnQueueService(db);
+  const running = new RunningWorkService(now);
+  const danceDuties = new DanceDutiesService({ db, finds: danceFinds, learned, learnQueue, errorLog, running: () => running.list(), finishing: async () => (await settings.get('dance.learn')).autoFinish, now });
   const ctx: ServerContext = {
     env,
     build,
@@ -214,15 +218,16 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     }),
     dance: new DanceService(db, settings, learned),
     learned,
-    learnQueue: new LearnQueueService(db),
+    learnQueue,
     danceInbox,
     danceVideo,
     danceFinds,
     danceProblems: new DanceProblemsService(db),
     scanLog: new ScanLogService(db),
-    danceRepair: new DanceRepairService({ db, search, finds: danceFinds, inbox: danceInbox, errorLog, enabled: async () => (await settings.get('dance.learn')).autoRepair, learned, finishing: async () => (await settings.get('dance.learn')).autoFinish, refused: (id) => playback.own(id, 'KR') === 'blocked', now, chartWaiting: () => karaokeChart?.waiting ?? false }),
+    danceDuties,
+    danceRepair: new DanceRepairService({ db, search, duties: danceDuties, finds: danceFinds, inbox: danceInbox, errorLog, enabled: async () => (await settings.get('dance.learn')).autoRepair, learned, finishing: async () => (await settings.get('dance.learn')).autoFinish, refused: (id) => playback.own(id, 'KR') === 'blocked', now, chartWaiting: () => karaokeChart?.waiting ?? false }),
     danceSongs: new DanceSongsService(db, danceFinds),
-    running: new RunningWorkService(now),
+    running,
     songWork: new SongWorkService(db, search, danceInbox, danceFinds, danceVideo, FIND_AUTO_SONGS_PER_DAY, now),
   };
   await ctx.apiUsage.warmUp();

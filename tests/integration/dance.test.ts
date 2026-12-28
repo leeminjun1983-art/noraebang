@@ -663,7 +663,12 @@ describe('M12 learned links outlive the search results; unlinking; the start of 
     await s.db.query("INSERT INTO learn_attempts (dance_video_id, song_video_id, title, status, reason, coverage, tried_at) VALUES ('invain00001', 'fxdancekar1', '', 'review', 'low_score', 0, now()), ('leftout0001', 'fxdancekar1', '', 'skipped', 'operator', 0, now())");
     for (const id of ['poordance01', 'usedance001']) await s.db.query("INSERT INTO learned_choreography (dance_video_id, title, data, frames, coverage) VALUES ($1, '', $2, 0, 0)", [id, quality(0)]);
     await s.db.query("INSERT INTO learned_song_links (dance_video_id, song_video_id, auto, offset_sec, timing_confirmed, review, review_at) VALUES ('poordance01', 'fxdancekar1', true, 0, false, 'poor', now()), ('usedance001', 'fxdancekar1', true, 0, true, '', NULL)");
-    expect([...(await s.ctx.learned.poorScans())].sort()).toEqual(['invain00001', 'poordance01']);
+    await s.ctx.danceFinds.addSong('fxdancekar1');
+    const { spentDances } = await import('@gk/dance-board');
+    const { own, duties } = (await s.ctx.danceDuties.read())[0]!;
+    expect([...spentDances(own)].sort()).toEqual(['invain00001', 'poordance01']);
+    // Visitors have one: only its music video is left.
+    expect(duties).toEqual([{ who: 'server', step: 'find_mv', videoId: '' }]);
   });
 
   it('[F-M12-42] D-130: a song the reviewed lists do not hold yet is found with the song search', async () => {

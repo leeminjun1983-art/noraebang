@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import type { FindLook } from '@gk/dance-coach';
+import { dutiesOf, factoryLine, motionItems, type DanceFind, type FindSong, type LearnAttempt, type LearnedSummary, type SongLinkView } from '@gk/dance-board';
+import { good, LUCK, traceSong } from '../../scripts/lib/factory-trace';
+import { leftToDo, videosLeft } from '../../apps/admin/src/lib/learn/through';
+
+const base: DanceFind = { danceVideoId: 'a', kind: 'dance', title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: '', verdict: '', byProgram: false, reasons: [], note: '', solo: null, look: null, checks: null };
+const alone = { pictures: 36, one: 1, many: 0, none: 0, body: 0.8, front: 0.8, sizeMedian: 0.6, sizeMin: 0.5, sizeMax: 0.7, sharp: 4, light: 120, tilt: 0, readSec: 12, cuts: 0 } as unknown as NonNullable<DanceFind['checks']>;
+const read = (danceVideoId: string, extra: Partial<LearnedSummary> = {}): LearnedSummary => ({ danceVideoId, title: '', seconds: 200, coverage: 1, learnedAt: '', quality: { jitter: 2, switchesPerMin: 0, unclear: 0, dropped: 0, cutsPerMin: 0, reader: 99 } as unknown as LearnedSummary['quality'], ...extra });
+const song = (finds: DanceFind[], more: Partial<FindSong> = {}): FindSong => ({ songVideoId: 's', title: 'Song', durationSec: 200, mvLooked: true, playable: true, ordinary: true, finds, ...more });
+const link = (review: SongLinkView['review'] = '', timingConfirmed = false): SongLinkView => ({ songVideoId: 's', auto: true, title: '', timingConfirmed, review });
+interface State { song: FindSong; learned: LearnedSummary[]; links: Record<string, SongLinkView[]>; attempts: LearnAttempt[] }
+const state = (one: FindSong, more: Partial<Omit<State, 'song'>> = {}): State => ({ song: one, learned: [], links: {}, attempts: [], ...more });
+const dutyOf = (now: State) => dutiesOf(now.song, motionItems([now.song], now.learned, now.links, now.attempts))[0];
+
+describe('one judgement of what is next, and who does it (D-200) [F-M12-89]', () => {
+  it('a dance that was scanned well but taken off the motion review belongs to nobody no longer: another one is taken, or searched for', () => {
+    const scanned = { ...base, danceVideoId: 'eleven', verdict: 'use' as const, solo: false, look: '' as const, checks: alone };
+    const only = state(song([scanned]), { learned: [read('eleven')], links: { eleven: [link('wait')] } });
+    expect(dutyOf(only)).toEqual({ who: 'server', step: 'solo', videoId: '' });
+    expect(dutyOf({ ...only, song: song([scanned, { ...base, danceVideoId: 'other' }]) })).toEqual({ who: 'laptop', step: 'look', videoId: 'other' });
+    // Nobody said anything: it goes to visitors, as the scan followed one person.
+    expect(dutyOf({ ...only, song: song([{ ...scanned, solo: null }]) })).toEqual({ who: 'server', step: 'finish', videoId: 'eleven' });
+    // One that is given back to the operator, or gone into another dance, is not waited for.
+    expect(dutyOf({ ...only, song: song([{ ...scanned, solo: true }]), links: { eleven: [link('back')] } })).toMatchObject({ who: 'person', step: 'back' });
+    expect(dutyOf({ ...only, song: song([{ ...scanned, solo: true }]), learned: [read('eleven', { mergedInto: 'x' })] })).toMatchObject({ who: 'server', step: 'solo' });
+  });
+
+  it('what was laid aside as late is not waited for any more, whatever it was about', () => {
+    const next = { ...base, danceVideoId: 'next' };
+    for (const find of [{ ...base }, { ...base, look: '' as const, checks: alone }, { ...base, solo: true, verdict: 'use' as const }, { ...base, solo: true, sound: 'guess' as const }]) {
+      expect(dutyOf(state(song([find, next])))?.videoId).toBe('a');
+      expect(dutyOf(state(song([{ ...find, aside: true }, next])))?.videoId).toBe('next');
+    }
+    const finished = state(song([{ ...base, solo: true, verdict: 'use', aside: true }]), { learned: [read('a')], links: { a: [link()] } });
+    expect(dutyOf(finished)).toMatchObject({ who: 'server', step: 'dance' });
+    const film = { ...base, danceVideoId: 'film', kind: 'mv' as const };
+    const shown = (mv: DanceFind) => state(song([{ ...base, solo: true, verdict: 'use' }, mv]), { learned: [read('a')], links: { a: [link('', true)] } });
+    expect(dutyOf(shown(film))).toEqual({ who: 'laptop', step: 'time_mv', videoId: 'film' });
+    expect(dutyOf(shown({ ...film, aside: true }))).toBeUndefined();
+  });
+
+  it('the live board and the laptop say the same as it, for every state of a song; no song is without an owner; each reaches its end [F-M12-90]', () => {
+    const videos: DanceFind[] = [];
+    for (const look of [null, '', 'body_hidden', 'not_solo', 'no_dancer', 'unread'] as Array<FindLook | null>)
+      for (const sound of ['', 'sure', 'guess', 'none'] as const)
+        for (const verdict of ['', 'use', 'drop'] as const)
+          for (const solo of [null, true, false]) for (const more of [{}, { fit: 'short' as const }, { group: true }, { aside: true }]) videos.push({ ...base, look, checks: look === null || look === 'unread' ? null : alone, sound, verdict, solo, ...more });
+    const scans: Array<Partial<Omit<State, 'song'>>> = [
+      {},
+      { attempts: [{ danceVideoId: 'a', songVideoId: 's', title: '', status: 'review', reason: 'low_score', coverage: 0, triedAt: '' }] },
+      { learned: [read('a')], links: { a: [link()] } },
+      { learned: [read('a')] },
+      { learned: [read('a', { coverage: 0.2 })], links: { a: [link()] } },
+      { learned: [read('a')], links: { a: [link('scan')] } },
+      { learned: [read('a')], links: { a: [link('poor')] } },
+      { learned: [read('a')], links: { a: [link('back')] } },
+      { learned: [read('a')], links: { a: [link('wait', true)] } },
+      { learned: [read('a', { mergedInto: 'b' })], links: { a: [link()] } },
+    ];
+    const work = { items: [], later: [] };
+    const wrong: string[] = [];
+    let states = 0;
+    for (const find of videos)
+      for (const scan of scans)
+        for (const other of [[], [{ ...base, danceVideoId: 'b' }]]) {
+          states += 1;
+          const now = state(song([find, ...other]), scan);
+          const items = motionItems([now.song], now.learned, now.links, now.attempts);
+          const duties = dutiesOf(now.song, items);
+          const shown = items.some((item) => item.state === 'shown');
+          const line = factoryLine({ work, finds: [now.song], learned: now.learned, links: now.links, attempts: now.attempts, repairs: duties[0]?.who === 'server' && duties[0].step !== 'finish' && !shown ? { s: 'queued' } : {}, problems: [], running: [] })!;
+          const held = line.stations.flatMap((station) => station.held);
+          const laptop = leftToDo([now.song], { ...now, work }).length + videosLeft([now.song], now).length > 0;
+          const say = (text: string) => wrong.push(`${text}: ${JSON.stringify([find.look, find.sound, find.verdict, find.solo, find.fit, find.group, find.aside, scans.indexOf(scan), other.length])}`);
+          if (duties.length === 0 && !shown) say('nobody has it');
+          if (laptop !== duties.some((duty) => duty.who === 'laptop')) say('the laptop thinks otherwise');
+          // On the line exactly while the server or the laptop has something to do.
+          if ((held.length > 0) !== duties.some((duty) => duty.who !== 'person')) say('the live board says otherwise');
+          if (held.some((one) => one.why === 'finish') !== (duties[0]?.step === 'finish')) say('finished by itself, or not');
+          for (const luck of LUCK) {
+            const { end, steps } = traceSong(now, luck);
+            if (end === 'lost' || end === 'circle' || (luck === good && end !== 'done' && !(scan.links?.a?.[0]?.review === 'back'))) say(`${end} after ${steps.slice(-4).join(' > ')}`);
+          }
+        }
+    expect(states).toBeGreaterThan(17_000);
+    expect(wrong.slice(0, 15)).toEqual([]);
+    expect(wrong).toHaveLength(0);
+  });
+});

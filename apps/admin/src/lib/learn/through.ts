@@ -1,5 +1,4 @@
-import { learnedOutdated } from '@gk/dance-coach';
-import { canGoOn, guessedVideo, guessToHear, guessToScan, isUnsent, motionDone, motionItems, motionNext, nextForOne, nextVideo, type FindSong, type LearnAttempt, type LearnedSummary, type MotionItem, type SongLinkView } from '@gk/dance-board';
+import { dutiesOf, itemsOf, motionItems, poorScan as poor, type FindSong, type LearnAttempt, type LearnedSummary, type MotionItem, type SongLinkView } from '@gk/dance-board';
 import { stoppedAt } from './resume';
 import type { WorkBoard } from './work';
 
@@ -10,26 +9,23 @@ interface Read {
   work: WorkBoard;
 }
 
-/** Tried and not good enough, and scans have not got better since: another video is needed, not the same again. */
-export const poorScan = (item: MotionItem): boolean => motionNext(item) === 'rescan' && stoppedAt(item.find.danceVideoId) === null && item.link?.review !== 'scan' && !(item.learned && learnedOutdated(item.learned.quality));
+/** D-189: a scan that was stopped half way in this window goes on from there. */
+const halfRead = (danceVideoId: string): boolean => stoppedAt(danceVideoId) !== null;
+/** Tried and not good enough: another video is needed, not the same again. */
+export const poorScan = (item: MotionItem): boolean => poor(item, halfRead);
 
 /**
  * D-168 — the listed songs that the program on the operator's screen can take further (look, time,
- * scan), those the operator put in first. Left out: finished, waiting for a person's look, put off,
- * and those for which nothing is left to try here.
+ * scan), those the operator put in first: the ones with a duty of the laptop (`dutiesOf`, D-200)
+ * and no finished dance yet.
  */
 export function leftToDo(songs: readonly FindSong[], read: Read): string[] {
   const items = motionItems(songs, read.learned, read.links, read.attempts);
   const order = new Map(read.work.items.map((item, index) => [item.songVideoId, item.reason === 'operator' ? -1 : index]));
   const place = (song: FindSong) => order.get(song.songVideoId) ?? Number.MAX_SAFE_INTEGER;
   const open = songs.filter((song) => {
-    if (!canGoOn(song) || place(song) < 0) return false;
-    const own = items.filter((item) => item.song.songVideoId === song.songVideoId);
-    if (own.some((item) => motionDone(item) || motionNext(item) === 'finish')) return false;
-    const scan = own.filter((item) => ['scan', 'rescan'].includes(motionNext(item)));
-    const poor = scan.filter((item) => poorScan(item));
-    const skip = new Set(poor.map((item) => item.find.danceVideoId));
-    return scan.some((item) => !poor.includes(item) && item.sent && item.find.verdict === 'use') || song.finds.some((find) => isUnsent(find) && !skip.has(find.danceVideoId)) || guessToScan(song, skip) !== null || nextForOne(song, skip)?.find.kind === 'dance';
+    const own = itemsOf(items, song.songVideoId);
+    return !own.some((item) => item.state === 'shown') && dutiesOf(song, own, { putOff: place(song) < 0, halfRead }).some((duty) => duty.who === 'laptop');
   });
   return open.sort((a, b) => place(a) - place(b)).map((song) => song.songVideoId);
 }
@@ -38,8 +34,8 @@ export function leftToDo(songs: readonly FindSong[], read: Read): string[] {
 export function videosLeft(songs: readonly FindSong[], read: Omit<Read, 'work'>): FindSong[] {
   const items = motionItems(songs, read.learned, read.links, read.attempts);
   return songs.filter((song) => {
-    const shown = items.filter((item) => item.song.songVideoId === song.songVideoId && item.state === 'shown');
-    return shown.length > 0 && (nextVideo(song) !== null || guessedVideo(song) !== null || (canGoOn(song) && shown.some((item) => guessToHear(item.find))));
+    const own = itemsOf(items, song.songVideoId);
+    return own.some((item) => item.state === 'shown') && dutiesOf(song, own).some((duty) => duty.who === 'laptop');
   });
 }
 

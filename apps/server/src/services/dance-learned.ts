@@ -1,4 +1,5 @@
-import { PUBLISH_SCORE, compareLearned, decodeLearned, encodeLearned, learnedCoverage, learnedOutdated, learnedScore, LEARNED_LIMITS, mergeLearned, mirrorLearned, readLearnedQuality, scoreOf, voteLearned, type LearnedComparison, type LearnedDance, type LearnedQuality, type StoredLearnedDance } from '@gk/dance-coach';
+import { PUBLISH_SCORE, compareLearned, decodeLearned, encodeLearned, learnedCoverage, learnedScore, LEARNED_LIMITS, mergeLearned, mirrorLearned, readLearnedQuality, voteLearned, type LearnedComparison, type LearnedDance, type LearnedQuality, type StoredLearnedDance } from '@gk/dance-coach';
+import { canBeShown, type DanceFind } from '@gk/dance-board';
 import { danceTitleWords, parseSongInfo, scoreSongMatch, songKey, toVideo, type NameAliases, type RawVideo } from '@gk/search';
 import { AppError, isVideoId, type Video } from '@gk/shared-types';
 import type { Db } from '../db';
@@ -47,8 +48,6 @@ export type FinishRefusal = 'off' | 'unknown' | 'another' | 'taken_back' | 'timi
  */
 export type LinkReview = '' | 'wait' | 'back' | 'scan' | 'poor';
 const TURNED_DOWN = "(s.review IN ('scan', 'poor') AND l.learned_at <= s.review_at)";
-/** Dances of one person (`f`) that are timed, or at least guessed by the sound (D-167). */
-const TIMED = "(f.kind = 'dance' AND f.solo AND (f.verdict = 'use' OR (f.verdict = '' AND f.sound = 'guess')))";
 
 export interface SongLink {
   songVideoId: string;
@@ -284,9 +283,15 @@ export class LearnedLibrary {
    * given, or why not.
    */
   async finishByItself(danceVideoId: string, songVideoId: string): Promise<FinishRefusal | null> {
+    // D-200: scanned for another karaoke video, but on the list of this song too: it is this one's as well.
+    await this.db.query(
+      `INSERT INTO learned_song_links (dance_video_id, song_video_id, auto) SELECT l.dance_video_id, f.song_video_id, true
+         FROM learned_choreography l JOIN dance_finds f ON f.dance_video_id = l.dance_video_id WHERE l.dance_video_id = $1 AND f.song_video_id = $2 ON CONFLICT DO NOTHING`,
+      [danceVideoId, songVideoId],
+    );
     const row = (
-      await this.db.query<{ shown: boolean; back: boolean; merged: boolean; timed: boolean; start: number | null; said: boolean; other: boolean }>(
-        `SELECT s.timing_confirmed AS shown, s.review = 'back' OR ${TURNED_DOWN} AS back, l.merged_into <> '' AS merged, COALESCE(${TIMED}, false) AS timed, f.offset_sec AS start,
+      await this.db.query<{ shown: boolean; back: boolean; merged: boolean; kind: string | null; solo: boolean | null; verdict: string; sound: string; start: number | null; said: boolean; other: boolean }>(
+        `SELECT s.timing_confirmed AS shown, s.review = 'back' OR ${TURNED_DOWN} AS back, l.merged_into <> '' AS merged, f.kind, f.solo, f.verdict, f.sound, f.offset_sec AS start,
                 EXISTS (SELECT 1 FROM dance_problems p WHERE p.dance_video_id = $1 AND p.song_video_id = $2 AND p.by_person AND p.fixed_at IS NULL) AS said,
                 EXISTS (SELECT 1 FROM learned_song_links o WHERE o.song_video_id = $2 AND o.dance_video_id <> $1 AND o.timing_confirmed) AS other
            FROM learned_song_links s JOIN learned_choreography l ON l.dance_video_id = s.dance_video_id
@@ -299,7 +304,8 @@ export class LearnedLibrary {
     if (row.shown) return null;
     if (row.merged || row.other) return 'another';
     if (row.back) return 'taken_back';
-    if (!row.timed) return 'timing';
+    // The same question the live board and the laptop ask (D-200).
+    if (!row.kind || !canBeShown(row as Pick<DanceFind, 'kind' | 'solo' | 'verdict' | 'sound'>)) return 'timing';
     if (row.said) return 'said';
     const score = await this.score(danceVideoId);
     if (score === 'missing' || score === null || score < PUBLISH_SCORE) return 'score';
@@ -308,34 +314,6 @@ export class LearnedLibrary {
     // A guessed start is used as it is, and still known as a guess.
     await this.db.query("UPDATE dance_finds SET verdict = 'use', by_program = true, decided_at = now() WHERE dance_video_id = $1 AND song_video_id = $2 AND verdict = ''", [danceVideoId, songVideoId]);
     return null;
-  }
-
-  /** D-181: scanned dances of songs visitors have no dance for, those with the fewest doubts first. */
-  async toFinish(): Promise<Array<{ danceVideoId: string; songVideoId: string }>> {
-    const rows = await this.db.query<{ dance: string; song: string; coverage: number; quality: unknown }>(
-      `SELECT s.dance_video_id AS dance, s.song_video_id AS song, l.coverage, l.data->'quality' AS quality
-         FROM learned_song_links s JOIN learned_choreography l ON l.dance_video_id = s.dance_video_id
-         JOIN dance_finds f ON f.song_video_id = s.song_video_id AND f.dance_video_id = s.dance_video_id
-        WHERE NOT s.timing_confirmed AND l.merged_into = '' AND ${TIMED} AND s.review <> 'back' AND NOT ${TURNED_DOWN}
-          AND NOT EXISTS (SELECT 1 FROM learned_song_links o WHERE o.song_video_id = s.song_video_id AND o.timing_confirmed)
-          AND NOT EXISTS (SELECT 1 FROM dance_problems p WHERE p.dance_video_id = s.dance_video_id AND p.song_video_id = s.song_video_id AND p.by_person AND p.fixed_at IS NULL)
-        ORDER BY f.verdict = 'use' DESC, (SELECT count(*) FROM dance_problems p WHERE p.dance_video_id = s.dance_video_id AND p.song_video_id = s.song_video_id AND p.fixed_at IS NULL), l.learned_at DESC, s.dance_video_id`,
-    );
-    return rows.filter((row) => (scoreOf(row.coverage, readLearnedQuality(row.quality) ?? null)?.score ?? 0) >= PUBLISH_SCORE).map((row) => ({ danceVideoId: row.dance, songVideoId: row.song }));
-  }
-
-  /** D-187: dances scanned as well as scans go now that did not come out well enough for visitors: only another video helps. */
-  async poorScans(): Promise<Set<string>> {
-    const poor = new Set((await this.db.query<{ id: string }>("SELECT dance_video_id AS id FROM learn_attempts a WHERE status = 'review' AND NOT EXISTS (SELECT 1 FROM learned_choreography l WHERE l.dance_video_id = a.dance_video_id)")).map((row) => row.id));
-    const rows = await this.db.query<{ id: string; coverage: number; quality: unknown; poor: boolean }>(
-      `SELECT l.dance_video_id AS id, l.coverage, l.data->'quality' AS quality, EXISTS (SELECT 1 FROM learned_song_links s WHERE s.dance_video_id = l.dance_video_id AND s.review = 'poor' AND ${TURNED_DOWN}) AS poor
-         FROM learned_choreography l WHERE l.merged_into = '' AND NOT EXISTS (SELECT 1 FROM learned_song_links s WHERE s.dance_video_id = l.dance_video_id AND s.timing_confirmed)`,
-    );
-    for (const row of rows) {
-      const quality = readLearnedQuality(row.quality) ?? null;
-      if (row.poor || (!learnedOutdated(quality) && (scoreOf(row.coverage, quality)?.score ?? 0) < PUBLISH_SCORE)) poor.add(row.id);
-    }
-    return poor;
   }
 
   /** D-181: the operator looked at a finished dance: right, or taken from visitors to be scanned again (`poor`: that did not make it better). */

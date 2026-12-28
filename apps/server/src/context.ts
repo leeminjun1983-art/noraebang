@@ -7,6 +7,7 @@ import type { DanceService } from './services/dance';
 import type { SongWorkService } from './services/song-work';
 import type { DanceProblemsService } from './services/dance-problems';
 import type { ScanLogService } from './services/scan-log';
+import type { DanceDutiesService } from './services/dance-duties';
 import type { DanceRepairService } from './services/dance-repair';
 import type { DanceSongsService } from './services/dance-songs';
 import type { DanceFindsService } from './services/dance-finds';
@@ -71,6 +72,8 @@ export interface ServerContext {
   danceProblems: DanceProblemsService;
   scanLog: ScanLogService;
   /** D-168: puts stuck songs of the list right by itself. */
+  /** D-200: what is next for each dance song, and who does it. */
+  danceDuties: DanceDutiesService;
   danceRepair: DanceRepairService;
   danceSongs: DanceSongsService;
   /** D-166: what the operator's windows work at right now. */

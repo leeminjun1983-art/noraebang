@@ -1,18 +1,15 @@
-import { worthScan } from '@gk/dance-coach';
+import { offBeat, repairNeed, spentDances, toFinish, usableDance, type RepairNeed, type RepairState } from '@gk/dance-board';
 import { isDanceTitle, isOrdinaryTrack } from '@gk/search';
 import type { Db } from '../db';
-import type { DanceFind, DanceFindsService, FindSong } from './dance-finds';
+import type { DanceDutiesService, SongDuties } from './dance-duties';
+import type { DanceFindsService, FindSong } from './dance-finds';
 import type { DanceInboxService } from './dance-inbox';
 import type { LearnedLibrary } from './dance-learned';
 import type { ErrorLogService } from './error-log';
 import type { SearchService } from './search';
 import { karaokeNames } from './song-names';
 
-/** What a song of the list lacks that the server can look for without the operator's laptop. */
-export type RepairNeed = 'karaoke' | 'dance' | 'solo';
 export type RepairStep = 'swap' | 'swap_words' | 'find' | 'find_words' | 'find_mv';
-/** queued: the server will do it; no_searches: once there are searches again; given_up: every way was tried, the operator is needed. */
-export type RepairState = 'queued' | 'no_searches' | 'given_up';
 /** D-183 — a song every way of the server was tried for: the operator finds the video, or says that nobody dances to it. */
 export interface StuckSong {
   songVideoId: string;
@@ -51,22 +48,17 @@ const HANDS_OFF_MS = 3_600_000;
 /** From this many songs nothing helped, it is more than those songs: it goes to the error log, once a day. */
 export const REPEATED_FROM = 5;
 
-/** Can be timed beside the song, as far as is known. */
-const usable = (find: DanceFind) => find.kind === 'dance' && find.verdict !== 'drop' && (find.verdict === 'use' || (!find.partial && !find.duplicate && find.fit !== 'short' && find.fit !== 'long' && find.look !== 'no_dancer'));
-const alone = (find: DanceFind) => find.solo === true || (find.solo === null && worthScan(find.look, find.checks));
-/** D-187: its sound is not the song's, or runs away from it: heard, and no use. */
-const offBeat = (find: DanceFind) => find.verdict === '' && (find.sound === 'none' || find.sound === 'drift');
-
-/**
- * null: nothing the server could do. A dance nobody looked at yet may be of one person: the laptop
- * looks first. `failed` (D-187): scanned, and not good enough for visitors; another video is needed.
- */
-export function repairNeed(song: Pick<FindSong, 'playable' | 'ordinary' | 'finds'>, failed: ReadonlySet<string> = new Set()): RepairNeed | null {
-  // D-194: one with the melody removed is as little use as one that does not play.
-  if (!song.playable || !song.ordinary) return 'karaoke';
-  const dances = song.finds.filter(usable);
-  if (dances.length === 0) return 'dance';
-  return dances.some((find) => !offBeat(find) && !failed.has(find.danceVideoId) && (alone(find) || (find.look === null && find.solo === null && !find.group))) ? null : 'solo';
+/** What the server is to look for, as the shared judgement says (D-200). */
+const needOf = ({ duties }: SongDuties): RepairNeed | null => {
+  const step = duties.find((duty) => duty.who === 'server')?.step;
+  return step === 'karaoke' || step === 'dance' || step === 'solo' ? step : null;
+};
+interface Planned {
+  entry: SongDuties;
+  song: FindSong;
+  need: RepairNeed;
+  /** Null: every way was tried. */
+  step: RepairStep | null;
 }
 
 /**
@@ -87,7 +79,9 @@ export class DanceRepairService {
       inbox: DanceInboxService;
       errorLog: ErrorLogService;
       enabled: () => Promise<boolean>;
-      learned: Pick<LearnedLibrary, 'toFinish' | 'finishByItself' | 'poorScans'>;
+      learned: Pick<LearnedLibrary, 'finishByItself'>;
+      /** What is next for each song, and who does it. */
+      duties: Pick<DanceDutiesService, 'read' | 'of' | 'watch'>;
       /** D-181: scanned dances are finished without a press. */
       finishing: () => Promise<boolean>;
       /** The player surely refused this karaoke video in Korea (not only a guess). */
@@ -150,14 +144,15 @@ export class DanceRepairService {
 
   /** D-181: gives every scanned dance that waits to visitors, one a song; the operator looks at them later. */
   async finishScanned(): Promise<Array<{ danceVideoId: string; songVideoId: string }>> {
-    const { finds, learned } = this.deps;
+    const { duties, learned } = this.deps;
     if (!(await this.deps.finishing())) return [];
-    const waiting = await learned.toFinish();
-    if (waiting.length === 0) return [];
-    // One whose karaoke video does not play gets another one first (D-168).
-    const refused = new Set((await finds.list()).filter((song) => !song.playable || !song.ordinary).map((song) => song.songVideoId));
     const finished: Array<{ danceVideoId: string; songVideoId: string }> = [];
-    for (const one of waiting) if (!refused.has(one.songVideoId) && (await learned.finishByItself(one.danceVideoId, one.songVideoId)) === null) finished.push(one);
+    for (const { song, own, duties: next } of await duties.read()) {
+      const item = next.some((duty) => duty.step === 'finish') ? toFinish(own) : null;
+      if (!item) continue;
+      const one = { danceVideoId: item.find.danceVideoId, songVideoId: song.songVideoId };
+      if ((await learned.finishByItself(one.danceVideoId, one.songVideoId)) === null) finished.push(one);
+    }
     return finished;
   }
 
@@ -173,17 +168,21 @@ export class DanceRepairService {
   /** D-183: the songs only the operator can help, and how many the server still looks for (D-199: music videos of finished dances too: the shared screen waits for them). */
   async stuck(): Promise<{ songs: StuckSong[]; looking: number }> {
     const plan = await this.plan();
-    const given = plan.filter((entry) => entry.step === null).map((entry) => entry.song);
-    const failed = await this.deps.learned.poorScans();
+    const left = plan.filter((entry) => entry.step === null);
+    const given = left.map((entry) => entry.song);
     const rows = new Map((await this.deps.db.query<{ id: string; channel_title: string; song_key: string | null }>("SELECT s.song_video_id AS id, s.channel_title, r.song_key FROM dance_find_songs s LEFT JOIN review_videos r ON r.video_id = s.song_video_id WHERE s.song_video_id = ANY($1::text[])", [given.map((song) => song.songVideoId)])).map((row) => [row.id, row]));
     const names = await karaokeNames(this.deps.db, given.map((song) => ({ videoId: song.songVideoId, title: song.title, channelTitle: rows.get(song.songVideoId)?.channel_title ?? '', songKey: rows.get(song.songVideoId)?.song_key ?? null })));
+    const apart = ({ song, own }: SongDuties) => {
+      const spent = spentDances(own);
+      return song.finds.filter((find) => find.kind === 'dance' && (!usableDance(find) || offBeat(find) || spent.has(find.danceVideoId))).length;
+    };
     const songs = given.map((song, index): StuckSong => ({
       songVideoId: song.songVideoId,
       title: names[index]!.songTitle || song.title || song.songVideoId,
       artist: names[index]!.artist,
-      need: repairNeed(song, failed)!,
+      need: left[index]!.need,
       otherVersion: song.playable && !song.ordinary,
-      apart: song.finds.filter((find) => find.kind === 'dance' && (!usable(find) || offBeat(find) || failed.has(find.danceVideoId))).length,
+      apart: apart(left[index]!.entry),
     }));
     const order: readonly RepairNeed[] = ['karaoke', 'dance', 'solo'];
     return { songs: songs.sort((a, b) => order.indexOf(a.need) - order.indexOf(b.need)), looking: plan.length - given.length + ((await this.deps.enabled()) ? (await this.videoPlan()).length : 0) };
@@ -211,8 +210,8 @@ export class DanceRepairService {
     // Left out before, but wanted now: heard once more, too.
     for (const find of (await read())?.finds ?? []) if (videoIds.includes(find.danceVideoId) && (find.verdict === 'drop' || offBeat(find))) await finds.change(songVideoId, find.danceVideoId, { verdict: '', sound: '' });
     const now = await read();
-    if (now && repairNeed(now, await this.deps.learned.poorScans()) === null) return answer('taken');
-    return answer(now?.finds.some((find) => videoIds.includes(find.danceVideoId) && usable(find)) ? 'several' : 'unfit');
+    if (now && !(await this.lacks(songVideoId))) return answer('taken');
+    return answer(now?.finds.some((find) => videoIds.includes(find.danceVideoId) && usableDance(find)) ? 'several' : 'unfit');
   }
 
   /** Something is left that the server can do, now or once there are searches again: it must not fall asleep (D-175). */
@@ -220,48 +219,58 @@ export class DanceRepairService {
     return (await this.deps.enabled()) && ((await this.videoPlan()).length > 0 || (await this.plan()).some((entry) => entry.step !== null));
   }
 
+  /** The song still lacks what the server looks for. */
+  private async lacks(songVideoId: string): Promise<boolean> {
+    return (await this.deps.duties.of(songVideoId)).some((duty) => duty.who === 'server' && duty.step !== 'finish' && duty.step !== 'find_mv');
+  }
+
   /**
    * The songs that lack something, with what is to be tried next (null: everything was). First those
-   * the operator put in that wait for their turn, then karaoke videos (D-170: one search gives back a
-   * song whose dances are there already; a dance takes up to four and is often not found), then the rest.
+   * the operator put in that wait for their turn; then those nearest to a whole set (D-200), as the
+   * searches of a day are not enough for all: a karaoke video for dances that are there already takes
+   * one search (D-170), a song somebody is known to dance to up to three; last, those without a sign
+   * of a dance.
    */
-  private async plan(): Promise<Array<{ song: FindSong; step: RepairStep | null }>> {
-    const { db, finds } = this.deps;
+  private async plan(): Promise<Planned[]> {
+    const { db } = this.deps;
     const now = this.deps.now();
     const at = new Date(now).toISOString();
-    const listed = await finds.list();
     const work = new Map(
-      (await db.query<{ song_video_id: string; status: string; reason: string; busy: boolean; chosen: boolean }>("SELECT song_video_id, status, reason, status = 'doing' AND updated_at > $1 AS busy, status IN ('waiting', 'doing') AND priority <= 2 AS chosen FROM song_work WHERE song_video_id <> '' ORDER BY priority, id", [new Date(now - HANDS_OFF_MS).toISOString()])).map((row, order) => [row.song_video_id, { ...row, order }]),
+      (await db.query<{ song_video_id: string; busy: boolean; chosen: boolean }>("SELECT song_video_id, status = 'doing' AND updated_at > $1 AS busy, status IN ('waiting', 'doing') AND priority <= 2 AS chosen FROM song_work WHERE song_video_id <> '' ORDER BY priority, id", [new Date(now - HANDS_OFF_MS).toISOString()])).map((row, order) => [row.song_video_id, { ...row, order }]),
     );
-    const tried = new Set((await db.query<{ key: string }>("SELECT song_video_id || ' ' || step AS key FROM dance_repairs WHERE again_at > $1", [at])).map((row) => row.key));
-    const shown = new Set((await db.query<{ id: string }>('SELECT DISTINCT song_video_id AS id FROM learned_song_links WHERE timing_confirmed')).map((row) => row.id));
-    const turn = (song: FindSong) => work.get(song.songVideoId)?.order ?? Number.MAX_SAFE_INTEGER;
-    const group = (song: FindSong) => (work.get(song.songVideoId)?.chosen ? 0 : song.playable ? 2 : 1);
-    const failed = await this.deps.learned.poorScans();
-    const plan: Array<{ song: FindSong; step: RepairStep | null }> = [];
-    for (const song of [...listed].sort((a, b) => group(a) - group(b) || turn(a) - turn(b))) {
+    const tried = new Map((await db.query<{ key: string; failed: boolean }>("SELECT song_video_id || ' ' || step AS key, failed FROM dance_repairs WHERE again_at > $1", [at])).map((row) => [row.key, row.failed]));
+    const danced = (song: FindSong) => song.finds.some((find) => find.kind === 'dance');
+    const plan: Array<Planned & { turn: readonly number[] }> = [];
+    for (const entry of await this.deps.duties.read()) {
+      const { song, own } = entry;
       const id = song.songVideoId;
-      const need = repairNeed(song, failed);
+      const need = needOf(entry);
       const job = work.get(id);
-      // Put off by the operator, or in the laptop's hands now.
-      if (!need || job?.busy || (job?.status === 'held' && job.reason === 'operator')) continue;
-      if (need !== 'karaoke' && shown.has(id)) continue;
+      // In the laptop's hands now.
+      if (!need || job?.busy) continue;
       // What a person settled is not undone on the word of one visitor or for the channel's name.
-      const settled = shown.has(id) || song.finds.some((find) => find.verdict === 'use' && !find.byProgram);
+      const settled = own.some((item) => item.state === 'shown') || song.finds.some((find) => find.verdict === 'use' && !find.byProgram);
       // Another version is changed all the same (D-194): visitors keep what they have until the new one is timed.
       if (need === 'karaoke' && song.ordinary && settled && !this.deps.refused(id)) continue;
-      const step = REPAIR_WAYS[need].find((way) => !tried.has(`${id} ${way}`));
-      plan.push({ song, step: step ?? null });
+      const left = REPAIR_WAYS[need].filter((way) => !tried.has(`${id} ${way}`));
+      // D-200: looked for, and not even a short or a piece of a dance came up: most likely nobody dances to it, and the searches go to other songs.
+      const noDance = need === 'dance' && !danced(song) && tried.get(`${id} find`) === false;
+      const near = !danced(song) ? 3 : need === 'karaoke' ? 1 : 2;
+      plan.push({ entry, song, need, step: noDance ? null : (left[0] ?? null), turn: [job?.chosen ? 0 : near, left.reduce((sum, way) => sum + SEARCHES[way], 0), job?.order ?? Number.MAX_SAFE_INTEGER] });
     }
-    return plan;
+    return plan.sort((a, b) => a.turn[0]! - b.turn[0]! || a.turn[1]! - b.turn[1]! || a.turn[2]! - b.turn[2]!);
   }
 
   /** D-193: songs visitors dance to whose music video was not looked for yet. */
   private async videoPlan(): Promise<Array<{ song: FindSong; step: RepairStep }>> {
-    const { db, finds } = this.deps;
-    const shown = new Set((await db.query<{ id: string }>('SELECT DISTINCT song_video_id AS id FROM learned_song_links WHERE timing_confirmed')).map((row) => row.id));
-    const tried = new Set((await db.query<{ id: string }>("SELECT song_video_id AS id FROM dance_repairs WHERE step = 'find_mv' AND again_at > $1", [new Date(this.deps.now()).toISOString()])).map((row) => row.id));
-    return (await finds.list()).filter((song) => song.playable && song.ordinary && !song.mvLooked && shown.has(song.songVideoId) && !tried.has(song.songVideoId)).map((song) => ({ song, step: 'find_mv' }));
+    const tried = new Set((await this.deps.db.query<{ id: string }>("SELECT song_video_id AS id FROM dance_repairs WHERE step = 'find_mv' AND again_at > $1", [new Date(this.deps.now()).toISOString()])).map((row) => row.id));
+    return (await this.deps.duties.read()).filter(({ song, duties }) => duties.some((duty) => duty.step === 'find_mv') && !tried.has(song.songVideoId)).map(({ song }) => ({ song, step: 'find_mv' }));
+  }
+
+  /** D-200: what the server tried for each song, and when it may try again: for the read-only report. */
+  async tries(): Promise<Array<{ songVideoId: string; step: string; failed: boolean; at: string; againAt: string }>> {
+    const rows = await this.deps.db.query<{ song_video_id: string; step: string; failed: boolean; tried_at: Date; again_at: Date }>('SELECT song_video_id, step, failed, tried_at, again_at FROM dance_repairs ORDER BY tried_at DESC, song_video_id, step LIMIT 1000');
+    return rows.map((row) => ({ songVideoId: row.song_video_id, step: row.step, failed: row.failed, at: new Date(row.tried_at).toISOString(), againAt: new Date(row.again_at).toISOString() }));
   }
 
   /** The new karaoke video's id, whether it helped, or `busy` when there was no search left. */
@@ -281,7 +290,7 @@ export class DanceRepairService {
     }
     const { busy } = step === 'find' ? await finds.find(id) : await finds.findOther(id);
     const now = (await finds.list()).find((entry) => entry.songVideoId === id);
-    if (now && repairNeed(now, await this.deps.learned.poorScans()) === null) return true;
+    if (now && !(await this.lacks(id))) return true;
     return busy ? 'busy' : false;
   }
 
@@ -302,7 +311,7 @@ export class DanceRepairService {
 
   startMaintenance(onError?: (error: unknown) => void): () => void {
     const timer = setInterval(() => {
-      this.finishScanned().then(() => this.step()).catch((error: unknown) => {
+      this.finishScanned().then(() => this.step()).then(() => this.deps.duties.watch()).catch((error: unknown) => {
         onError?.(error);
         void this.deps.errorLog.record({ source: 'server', level: 'warn', module: 'M12', code: 'DANCE_REPAIR_FAILED', message: error instanceof Error ? error.message : String(error) });
       });
