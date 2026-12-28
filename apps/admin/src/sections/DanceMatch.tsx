@@ -15,10 +15,10 @@ import { useSiteMap } from '@/components/map-context';
 import { adminApi, patientApi } from '@/lib/api';
 import { deviceCountry } from '@/lib/device-country';
 import { hashFocus, hashTo } from '@/lib/focus';
-import { hearSections, hearTiming, SECTION_RATE, settleGuess, SongSound } from '@/lib/learn/align';
+import { hearSections, hearTiming, hearWhole, SECTION_RATE, settleTogether, SongSound } from '@/lib/learn/align';
 import { drawPose } from '@/lib/learn/draw';
 import { PASSED_NOTE, judge } from '@/lib/learn/judge';
-import { canGoOn, dutiesOf, guessedVideo, guessToHear, guessToScan, inOrder, isAlone, isOpen, isUnfit, isUnsent, itemsOf, minutes, motionDone, motionItems, motionNext, nextForOne, nextOpen, nextToLook, nextToTime, nextVideo, startGuessed, toFinish, type AttemptReason, type DanceFind, type Duty, type FindIntake, type StepId as MachineId, type FindSong, type LearnAttempt, type LearnedSummary, type LearnProgress, type MotionItem, type SongLinkView, type SongMatch } from '@gk/dance-board';
+import { canGoOn, dutiesOf, guessedVideo, guessToScan, inOrder, isAlone, isOpen, isUnfit, isUnsent, itemsOf, minutes, motionDone, motionItems, motionNext, nextForOne, nextOpen, nextToLook, nextToTime, nextVideo, startGuessed, toFinish, toSettle, isGuessedStart, type AttemptReason, type DanceFind, type Duty, type FindIntake, type StepId as MachineId, type FindSong, type LearnAttempt, type LearnedSummary, type LearnProgress, type MotionItem, type SongLinkView, type SongMatch } from '@gk/dance-board';
 import { stoppedAt } from '@/lib/learn/resume';
 import { scanItem } from '@/lib/learn/scan';
 import { KaraokeTurns } from '@/lib/learn/karaoke';
@@ -494,14 +494,26 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       return 'song_unplayable';
     }
     if (heard.kind === 'no_sound' || heard.kind === 'unplayable') return heard.kind;
-    const sure = heard.kind === 'found' && heard.sure;
+    let sure = heard.kind === 'found' && heard.sure;
+    let found = heard.kind === 'found' ? { offsetSec: heard.offsetSec, drifts: heard.drifts } : null;
+    if (!sure) {
+      // D-216: twenty seconds did not tell: both are heard from beginning to end, once for each video.
+      setRunning({ kind: 'sound', name: target.title, text: `${tx('짧게 들어서는 확실하지 않아 처음부터 끝까지 듣는 중 (약 3분)', 'A short stretch did not settle it: hearing both from beginning to end (about 3 min)')} · ${video.title || video.danceVideoId}` });
+      const whole = await hearWhole(tool(), { videoId: video.danceVideoId, videoSeconds: video.durationSec ?? target.durationSec ?? 180, songSeconds: target.durationSec ?? 200, kind: video.kind, guessSec: found?.offsetSec }, sound);
+      if (whole.kind === 'stopped' || !on.current || dropped(target.songVideoId, video.danceVideoId)) return 'stopped';
+      if (whole.kind === 'no_sound') return whole.kind;
+      if (whole.kind === 'found') {
+        sure = true;
+        found = { offsetSec: whole.offsetSec, drifts: false };
+      } else if (whole.kind === 'drifts' && found) found.drifts = true;
+    }
     // D-156: visitors go on with the start they have; only a sure answer replaces it.
     const shown = latest.current.find((item) => item.songVideoId === target.songVideoId)?.finds.find((item) => item.danceVideoId === video.danceVideoId) ?? video;
     if (!sure && shown.verdict === 'use') return 'kept';
     await save(
       target.songVideoId,
       video.danceVideoId,
-      heard.kind === 'found' ? { offsetSec: heard.offsetSec, sections: [], sound: heard.sure ? 'sure' : heard.drifts ? 'drift' : 'guess', ...(sure && isOpen(video) ? { verdict: 'use', byProgram: true } : {}) } : { sound: 'none' },
+      found ? { offsetSec: found.offsetSec, sections: [], sound: sure ? 'sure' : found.drifts ? 'drift' : 'guess', ...(sure && isOpen(video) ? { verdict: 'use', byProgram: true } : {}) } : { sound: 'none' },
     );
     return sure ? 'sure' : 'unsure';
   };
@@ -742,22 +754,11 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
   /**
    * D-193 — the music video of a song that has its dance: timed by its sound, the long match tried
    * on one of them. When none is sure the best guess is taken, and the song waits in the review store.
-   * D-199: a guessed start of its dance is settled first.
+   * D-216: then what is still a guess is settled.
    */
   const musicVideo = async (id: string, say: (task: Task) => void): Promise<'done' | 'none' | 'no_sound' | 'stopped'> => {
     const songNow = () => latest.current.find((item) => item.songVideoId === id) ?? null;
     const sound = new SongSound(tool(), id);
-    // D-199: its dance has a start that was only guessed: heard once more, all of it, instead of asking a person.
-    for (const find of songNow()?.finds.filter(guessToHear) ?? []) {
-      const song = songNow();
-      if (!song || !on.current) break;
-      say({ song, find });
-      setMachine('timing');
-      setChoice(null);
-      const settled = await settleGuess(tool(), { danceVideoId: find.danceVideoId, danceSeconds: find.durationSec ?? song.durationSec ?? 200, songSeconds: song.durationSec ?? 200, guessSec: find.offsetSec }, sound);
-      if (settled === 'no_sound' || settled === 'stopped') return settled;
-      await save(id, find.danceVideoId, { heardWhole: true, ...(settled && settled !== 'unplayable' ? { offsetSec: settled.offsetSec, sections: [], sound: 'sure' } : {}) });
-    }
     let parted = false;
     for (let song = songNow(), next = song && nextVideo(song); song && next && on.current; song = songNow(), next = song && nextVideo(song)) {
       const task = { song, find: next.find };
@@ -778,6 +779,24 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
     if (!on.current) return 'stopped';
     const guess = guessedVideo(songNow());
     if (guess) await save(id, guess.danceVideoId, { verdict: 'use', byProgram: true });
+    // D-216: what is still a guess, of the dance or the music video, is settled by hearing all of them against each other.
+    for (let song = songNow(), pair = song && toSettle(song); song && pair && on.current; song = songNow(), pair = song && toSettle(song)) {
+      const { dance, film } = pair;
+      const shown = song;
+      say({ song, find: dance });
+      setMachine('timing');
+      setChoice(null);
+      const beside = (find: DanceFind) => ({ videoId: find.danceVideoId, seconds: find.durationSec ?? shown.durationSec ?? 200, offsetSec: find.offsetSec, sections: find.sections, sure: !isGuessedStart(find) });
+      const settled = await settleTogether(tool(), { songSeconds: song.durationSec ?? 200, dance: beside(dance), film: film && beside(film) }, sound);
+      if (settled === 'no_sound' || settled === 'stopped') return settled;
+      const result = settled === 'unplayable' ? { dance: null, film: null } : settled;
+      if (isGuessedStart(dance)) await save(id, dance.danceVideoId, { heardWhole: true, ...(result.dance ?? {}) });
+      if (film && isGuessedStart(film)) {
+        // Another recording of the song: it goes, and the next one of the list has its turn.
+        if (result.film === 'other') await save(id, film.danceVideoId, { verdict: 'drop', reasons: ['other'], note: tx('노래와 다른 녹음이라 프로그램이 뺌', 'taken off by the program: another recording'), sound: 'none', heardWhole: true });
+        else await save(id, film.danceVideoId, { heardWhole: true, ...(result.film ?? {}) });
+      }
+    }
     await sending.current.catch(() => undefined);
     return songNow()?.finds.some((find) => find.kind === 'mv' && find.verdict === 'use') ? 'done' : 'none';
   };
@@ -937,6 +956,9 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
           // One of the list that nobody put in, and that could not go on before.
           const listed = await nextListed();
           if (listed !== undefined) return listed;
+          // D-217: nothing is left for the songs of the list: one of a registered channel, before the finished ones are scanned again.
+          const { id: channelSong } = await steady<{ id: number | null }>('/dance/work/channel', { method: 'POST' });
+          if (channelSong !== null) return channelSong;
           if (await renewOne()) continue;
           // D-191: meanwhile the karaoke videos are tested, and the dance songs looked for again in between.
           const tested = karaoke.checked;

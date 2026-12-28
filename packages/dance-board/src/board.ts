@@ -256,8 +256,9 @@ export function factoryLine({ finds, learned, links, attempts, work, running, re
     const shown = own.filter((item) => item.state === 'shown');
     const dance = danceFault(shown, problems);
     // D-199: a guessed start is heard once more, from beginning to end, before anybody is asked.
-    if (dance && duties.some((duty) => duty.step === 'hear')) {
-      held.timing.push({ id, name, text: ['춤 시작 시간을 다시 들을 차례', 'the start of its dance is to be heard again'], why: 'start', href: to('dance-videos', 'check', id, 'dance') });
+    // D-216: that of the music video, too.
+    if ((dance || video?.state === 'weak') && duties.some((duty) => duty.step === 'hear')) {
+      held.timing.push({ id, name, text: dance ? ['춤 시작 시간을 다시 들을 차례', 'the start of its dance is to be heard again'] : ['뮤직비디오 시작 시간을 다시 들을 차례', 'the start of its music video is to be heard again'], why: 'start', href: to('dance-videos', 'check', id, dance ? 'dance' : 'mv') });
       continue;
     }
     if (video?.state === 'missing') left.mv += 1;

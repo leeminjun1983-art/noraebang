@@ -640,9 +640,9 @@ export class DanceInboxService {
       // its song it waits under "곡 확인" and is never learned (D-118).
       const status: InboxStatus = skip ? 'skipped' : song ? 'ready' : 'no_song';
       const rows = await this.db.query(
-        `INSERT INTO dance_inbox (dance_video_id, source, channel_id, title, song_video_id, status, reason, added_at, read_at, mirrored, song_searched_at, song_miss, song_searches, song_miss_detail, song_label, song_check) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $10, $11, $12, $13, $14, $15)
+        `INSERT INTO dance_inbox (dance_video_id, source, channel_id, title, song_video_id, status, reason, added_at, read_at, mirrored, song_searched_at, song_miss, song_searches, song_miss_detail, song_label, song_check, duration_sec) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $10, $11, $12, $13, $14, $15, $16)
          ON CONFLICT (dance_video_id) DO NOTHING RETURNING dance_video_id`,
-        [video.videoId, source, channelId || video.channelId || '', video.title.slice(0, 200), song ?? '', status, skip ?? '', at, mirroredTitle(video.title), match.searched ? at : null, match.miss, match.searches, match.detail, match.label.slice(0, 200), match.song ? songCheck(video.title, match.label) : ''],
+        [video.videoId, source, channelId || video.channelId || '', video.title.slice(0, 200), song ?? '', status, skip ?? '', at, mirroredTitle(video.title), match.searched ? at : null, match.miss, match.searches, match.detail, match.label.slice(0, 200), match.song ? songCheck(video.title, match.label) : '', video.durationSec],
       );
       if (rows.length === 0) {
         intake.known += 1;

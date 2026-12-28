@@ -239,7 +239,7 @@ export class DanceRepairService {
     const now = this.deps.now();
     const at = new Date(now).toISOString();
     const work = new Map(
-      (await db.query<{ song_video_id: string; busy: boolean; chosen: boolean }>("SELECT song_video_id, status = 'doing' AND updated_at > $1 AS busy, status IN ('waiting', 'doing') AND priority <= 2 AS chosen FROM song_work WHERE song_video_id <> '' ORDER BY priority, id", [new Date(now - HANDS_OFF_MS).toISOString()])).map((row, order) => [row.song_video_id, { ...row, order }]),
+      (await db.query<{ song_video_id: string; busy: boolean; chosen: boolean; from_channel: boolean }>("SELECT song_video_id, from_channel, status = 'doing' AND updated_at > $1 AS busy, status IN ('waiting', 'doing') AND priority <= 2 AS chosen FROM song_work WHERE song_video_id <> '' ORDER BY priority, id", [new Date(now - HANDS_OFF_MS).toISOString()])).map((row, order) => [row.song_video_id, { ...row, order }]),
     );
     const tried = new Map((await db.query<{ key: string; failed: boolean }>("SELECT song_video_id || ' ' || step AS key, failed FROM dance_repairs WHERE again_at > $1", [at])).map((row) => [row.key, row.failed]));
     const danced = (song: FindSong) => song.finds.some((find) => find.kind === 'dance');
@@ -259,7 +259,8 @@ export class DanceRepairService {
       // D-200: looked for, and not even a short or a piece of a dance came up: most likely nobody dances to it, and the searches go to other songs.
       const noDance = need === 'dance' && !danced(song) && tried.get(`${id} find`) === false;
       const near = !danced(song) ? 3 : need === 'karaoke' ? 1 : 2;
-      plan.push({ entry, song, need, step: noDance ? null : (left[0] ?? null), turn: [job?.chosen ? 0 : near, left.reduce((sum, way) => sum + SEARCHES[way], 0), job?.order ?? Number.MAX_SAFE_INTEGER] });
+      plan.push({ entry, song, need, step: noDance ? null : (left[0] ?? null), // D-217: what the program took from a channel by itself comes after every song of the list.
+        turn: [job?.chosen ? 0 : job?.from_channel ? 4 : near, left.reduce((sum, way) => sum + SEARCHES[way], 0), job?.order ?? Number.MAX_SAFE_INTEGER] });
     }
     return plan.sort((a, b) => a.turn[0]! - b.turn[0]! || a.turn[1]! - b.turn[1]! || a.turn[2]! - b.turn[2]!);
   }

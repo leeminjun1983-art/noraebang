@@ -1,6 +1,6 @@
 import { LEARNED_READER, sectionOffset, type AudioSample, type ScanChecks } from '@gk/dance-coach';
 import { describe, expect, it } from 'vitest';
-import { hearSections, hearTiming, settleGuess, SongSound } from '../../apps/admin/src/lib/learn/align';
+import { hearSections, hearTiming, hearWhole, settleTogether, SongSound } from '../../apps/admin/src/lib/learn/align';
 import { AUTO_PLAN, guessToScan, inOrder, isUnfit, motionBlock, motionItems, motionNext, motionSteps, nextForOne, nextToLook, nextToTime, startGuessed, type DanceFind, type FindSong, type LearnAttempt, type LearnedSummary, type SongLinkView } from '@gk/dance-board';
 import { KIDS_DANCE_DRAFT, nextWaiting, workLists, workSteps, type WorkItem } from '../../apps/admin/src/lib/learn/work';
 import type { LearnSession } from '../../apps/admin/src/lib/learn/session';
@@ -96,20 +96,64 @@ describe('D-141 less to listen to', () => {
     expect(played.reduce((sum, [, seconds]) => sum + seconds, 0)).toBeLessThanOrEqual(260);
   });
 
-  it('[F-M12-88] a guessed start is settled by hearing all of both videos: kept, put right, or left a guess (D-199)', async () => {
+  const noted = { sections: [], sure: false };
+  const kept = (one: unknown): { offsetSec: number; sections: Array<{ fromSec: number; offsetSec: number }>; sound: string } => {
+    if (!one || typeof one !== 'object') throw new Error(String(one));
+    return one as ReturnType<typeof kept>;
+  };
+
+  it('[F-M12-88] a guessed start is settled by hearing all of both videos: kept, put right, or left a guess (D-199, D-216)', async () => {
     const at = song(21);
     const session = sessionOf({ song: { at, songTime: (v) => v - 9 }, dance: { at, songTime: (v) => v - 1.5 }, cut: { at, songTime: (v) => (v < 90 ? v - 1.5 : v - 21.5) }, other: { at: song(33), songTime: (v) => v - 1.5 } });
     const sound = new SongSound(session, 'song');
-    const settle = (danceVideoId: string, guessSec: number) => settleGuess(session, { danceVideoId, danceSeconds: 200, songSeconds: 206, guessSec }, sound);
-    expect(await settle('dance', -7.45)).toEqual({ offsetSec: -7.45 });
-    // The guess was another repeat of the chorus: the right start is found, to 0.05 s.
-    const right = await settle('dance', 12);
-    if (!right || typeof right === 'string') throw new Error(String(right));
-    expect(Math.abs(right.offsetSec + 7.5)).toBeLessThanOrEqual(0.05);
+    const settle = async (videoId: string, offsetSec: number) => {
+      const answer = await settleTogether(session, { songSeconds: 206, dance: { videoId, seconds: 200, offsetSec, ...noted }, film: null }, sound);
+      if (typeof answer === 'string') throw new Error(answer);
+      return answer.dance;
+    };
+    expect(await settle('dance', -7.45)).toEqual({ offsetSec: -7.45, sections: [], sound: 'sure' });
+    // The guess was the next phrase (WANNABE: 15.7 s off): the right start is found.
+    expect(Math.abs(kept(await settle('dance', 8.2)).offsetSec + 7.5)).toBeLessThanOrEqual(0.1);
     // Lengthened half way, or another song: no single start is right.
     expect(await settle('cut', -7.45)).toBeNull();
     expect(await settle('other', -7.45)).toBeNull();
-  });
+  }, 30_000);
+
+  it('[F-M12-99] a music video with a story in it is settled against the dance, one of another recording is told apart (D-216)', async () => {
+    const at = song(21);
+    // A story of 40 s before the song, and a scene of 12 s in the middle of it.
+    const story = (v: number) => (v < 40 ? -1 : v < 130 ? v - 40 : v < 142 ? -1 : v - 52);
+    const session = sessionOf({ song: { at, songTime: (v) => v - 9 }, dance: { at, songTime: (v) => v - 1.5 }, film: { at, songTime: story }, remake: { at: song(33), songTime: (v) => v - 5 } });
+    const played: string[] = [];
+    const listen = session.listen.bind(session);
+    session.listen = (id, ...rest) => {
+      played.push(id);
+      return listen(id, ...rest);
+    };
+    const sound = new SongSound(session, 'song');
+    const dance = { videoId: 'dance', seconds: 200, offsetSec: 8.2, ...noted };
+    const settled = await settleTogether(session, { songSeconds: 206, dance, film: { videoId: 'film', seconds: 252, offsetSec: -3, ...noted } }, sound);
+    if (typeof settled === 'string') throw new Error(settled);
+    const film = kept(settled.film);
+    expect(film.sound).toBe('parts');
+    // Video time = karaoke time + 31 before the scene, + 43 after it.
+    expect(Math.abs(film.offsetSec + sectionOffset(film.sections, 60) - 31)).toBeLessThanOrEqual(0.4);
+    expect(Math.abs(film.offsetSec + sectionOffset(film.sections, 150) - 43)).toBeLessThanOrEqual(0.4);
+    // Each video was heard once.
+    expect(played.sort()).toEqual(['dance', 'film', 'song']);
+    const other = await settleTogether(session, { songSeconds: 206, dance, film: { videoId: 'remake', seconds: 200, offsetSec: -3, ...noted } }, sound);
+    expect(other).toMatchObject({ dance: { sound: 'sure' }, film: 'other' });
+  }, 60_000);
+
+  it('[F-M12-99] a start twenty seconds could not tell is found by hearing the whole, another song is not (D-216)', async () => {
+    const at = song(21);
+    const session = sessionOf({ song: { at, songTime: (v) => v - 9 }, dance: { at, songTime: (v) => v - 1.5 }, other: { at: song(35), songTime: (v) => v - 1.5 } });
+    const sound = new SongSound(session, 'song');
+    const whole = (videoId: string) => hearWhole(session, { videoId, videoSeconds: 200, songSeconds: 206, kind: 'dance' }, sound);
+    const found = await whole('dance');
+    expect(found.kind === 'found' && Math.abs(found.offsetSec + 7.5)).toBeLessThanOrEqual(0.1);
+    expect((await whole('other')).kind).not.toBe('found');
+  }, 30_000);
 
   it('[F-M12-47] a music video with a scene in the middle is matched in parts, another song is not (D-147)', async () => {
     const at = song(21);

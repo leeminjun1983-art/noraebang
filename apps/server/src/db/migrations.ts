@@ -957,6 +957,19 @@ export const MIGRATIONS: readonly Migration[] = [
     id: '056_karaoke_videos_again_by_name',
     sql: "DELETE FROM dance_repairs WHERE step IN ('swap', 'swap_words');",
   },
+  {
+    // D-216: what is still a guess is heard from beginning to end once more, the music video with it, now that this settles it.
+    id: '057_guessed_starts_heard_again',
+    sql: "UPDATE dance_finds SET heard_whole = false WHERE verdict = 'use' AND by_program AND sound = 'guess';",
+  },
+  {
+    // D-217: how long a channel's video is, and which songs the program took from a channel by itself.
+    id: '058_channel_songs_by_themselves',
+    sql: `
+      ALTER TABLE dance_inbox ADD COLUMN IF NOT EXISTS duration_sec real;
+      ALTER TABLE song_work ADD COLUMN IF NOT EXISTS from_channel boolean NOT NULL DEFAULT false;
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

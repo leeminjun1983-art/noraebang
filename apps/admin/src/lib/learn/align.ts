@@ -1,6 +1,6 @@
 'use client';
 
-import { ALIGN_LIMITS, ALIGN_RANGE_SEC, PUBLISH_SCORE, alignSections, alignTracks, credibleStart, toTrack, type AlignResult, type AudioTrack, type TimeSection } from '@gk/dance-coach';
+import { ALIGN_LIMITS, ALIGN_RANGE_SEC, PUBLISH_SCORE, alignSections, alignTracks, alignWhole, credibleStart, toTrack, type AlignResult, type AudioTrack, sectionOffset, type TimeSection } from '@gk/dance-coach';
 import { adminApi } from '../api';
 import type { LearnSession } from './session';
 
@@ -43,6 +43,9 @@ export type HeardTiming = Exclude<TimingOutcome, { kind: 'found' }> | { kind: 'f
 /** D-147: both videos are heard as a whole at this speed; the delay of the shared sound is the same for both and cancels out. */
 export const SECTION_RATE = 2;
 
+/** D-216: how far a video's start may be from the karaoke video's: a story before the song makes a music video longer, seldom shorter. */
+export const WHOLE_RANGE = { dance: { min: -ALIGN_RANGE_SEC, max: ALIGN_RANGE_SEC }, mv: { min: -ALIGN_RANGE_SEC, max: 120 } } as const;
+
 /** Seconds of the noraebang video listened to late in the song: the dance's stretch and 3 s on both sides. */
 const LATER_SONG_SEC = LATER_LISTEN_SEC + 6;
 
@@ -52,11 +55,19 @@ const LATER_SONG_SEC = LATER_LISTEN_SEC + 6;
  */
 export class SongSound {
   private all: AudioTrack | null | undefined;
+  private readonly others = new Map<string, SongSound>();
   private readonly heard: Array<{ from: number; seconds: number; track: AudioTrack | null }> = [];
   constructor(
     private readonly session: LearnSession,
     readonly songVideoId: string,
   ) {}
+
+  /** D-216: what was heard of another video of the song, a dance or its music video, kept as long. */
+  other(videoId: string): SongSound {
+    const known = this.others.get(videoId) ?? new SongSound(this.session, videoId);
+    this.others.set(videoId, known);
+    return known;
+  }
 
   /** D-147: the whole video at double speed, heard once. */
   async whole(seconds: number): Promise<AudioTrack | null | 'no_sound' | 'unplayable' | 'stopped'> {
@@ -127,11 +138,10 @@ export async function hearTiming(
 export type HeardSections = { kind: 'no_sound' | 'unplayable' | 'stopped' | 'unclear' } | { kind: 'found'; /** Where the first section starts. */ offsetSec: number; /** Shifts on top of it. */ sections: TimeSection[] };
 
 /** D-147 — a music video of another version, or with scenes put in: matched section by section (nothing is saved). */
-export async function hearSections(session: LearnSession, input: { videoId: string; videoSeconds: number; songSeconds: number }, sound: SongSound): Promise<HeardSections> {
+export async function hearSections(session: LearnSession, input: { videoId: string; videoSeconds: number; songSeconds: number }, sound: SongSound, own: SongSound = sound.other(input.videoId)): Promise<HeardSections> {
   if (!session.hasSound) return { kind: 'no_sound' };
-  const heard = await session.listen(input.videoId, 0, Math.max(30, input.videoSeconds - 1), SECTION_RATE);
-  if (typeof heard === 'string') return { kind: heard };
-  const video = toTrack(heard);
+  const video = await own.whole(input.videoSeconds);
+  if (typeof video === 'string') return { kind: video };
   const song = await sound.whole(input.songSeconds);
   if (typeof song === 'string') return { kind: song };
   const result = video && song ? alignSections(video, song) : null;
@@ -140,30 +150,86 @@ export async function hearSections(session: LearnSession, input: { videoId: stri
   return { kind: 'found', offsetSec, sections: result.sections.length > 1 ? result.sections.map((section) => ({ fromSec: section.fromSec, offsetSec: roundOffset(section.offsetSec - offsetSec) })) : [] };
 }
 
-/** D-199: the whole of two videos is matched in steps of 0.2 s: this near, it means the same start. */
-const SAME_START_SEC = 0.5;
+/** D-216: a start measured at normal speed is kept when hearing the whole says the same. */
+const SAME_MEASURED_SEC = 0.3;
+
+export type HeardWhole = { kind: 'no_sound' | 'unplayable' | 'stopped' | 'unclear' | 'drifts' } | { kind: 'found'; offsetSec: number };
 
 /**
- * D-199 — the guessed start of a dance settled without a person (nothing is saved): both videos are
- * heard from beginning to end. One start all through that is the guessed one makes it sure; another
- * one is looked for again at normal speed, for the exact second. Null: still a guess.
+ * D-216 — one start for the whole song: both videos are heard from beginning to end (nothing is
+ * saved). Twenty seconds may fit the next verse as well as the right one; a whole song does not.
  */
-export async function settleGuess(session: LearnSession, input: { danceVideoId: string; danceSeconds: number; songSeconds: number; guessSec: number }, sound: SongSound): Promise<{ offsetSec: number } | null | 'no_sound' | 'unplayable' | 'stopped'> {
-  const whole = await hearSections(session, { videoId: input.danceVideoId, videoSeconds: input.danceSeconds, songSeconds: input.songSeconds }, sound);
-  if (whole.kind === 'unclear') return null;
-  if (whole.kind !== 'found') return whole.kind;
-  // Cut or lengthened somewhere: no single start is right.
-  if (whole.sections.length > 0) return null;
-  if (Math.abs(whole.offsetSec - input.guessSec) <= SAME_START_SEC) return { offsetSec: input.guessSec };
-  const from = Math.max(danceListenFrom(input.danceSeconds), Math.ceil(whole.offsetSec) + 3);
-  const heard = await session.listen(input.danceVideoId, from, DANCE_LISTEN_SEC, 1);
-  if (typeof heard === 'string') return heard;
-  const songFrom = Math.max(0, Math.floor(from - whole.offsetSec) - 3);
-  const songTrack = await sound.stretch(songFrom, DANCE_LISTEN_SEC + 7);
-  if (typeof songTrack === 'string') return songTrack;
-  const dance = toTrack(heard);
-  const result = dance && songTrack ? alignTracks(dance, songTrack, { min: whole.offsetSec - 1, max: whole.offsetSec + 1 }) : null;
-  return result && result.match >= ALIGN_LIMITS.minMatch && Math.abs(result.offsetSec - whole.offsetSec) <= SAME_START_SEC ? { offsetSec: roundOffset(result.offsetSec) } : null;
+export async function hearWhole(session: LearnSession, input: { videoId: string; videoSeconds: number; songSeconds: number; kind: 'dance' | 'mv'; guessSec?: number | undefined }, sound: SongSound, own: SongSound = sound.other(input.videoId)): Promise<HeardWhole> {
+  if (!session.hasSound) return { kind: 'no_sound' };
+  const video = await own.whole(input.videoSeconds);
+  if (typeof video === 'string') return { kind: video };
+  const song = await sound.whole(input.songSeconds);
+  if (typeof song === 'string') return { kind: song };
+  const result = video && song ? alignWhole(video, song, WHOLE_RANGE[input.kind]) : null;
+  if (!result?.sure) return { kind: result?.drifts && result.margin >= ALIGN_LIMITS.minMargin ? 'drifts' : 'unclear' };
+  const { guessSec } = input;
+  return { kind: 'found', offsetSec: guessSec !== undefined && Math.abs(guessSec - result.offsetSec) <= SAME_MEASURED_SEC ? guessSec : roundOffset(result.offsetSec) };
+}
+
+/** A video of the song beside its karaoke video, as far as is known. */
+export interface Beside {
+  videoId: string;
+  seconds: number;
+  offsetSec: number;
+  sections: readonly TimeSection[];
+  /** A person or the sound settled its start. */
+  sure: boolean;
+}
+export interface Settled {
+  offsetSec: number;
+  sections: TimeSection[];
+  sound: 'sure' | 'parts';
+}
+
+/**
+ * D-216 — what is still a guess of a finished song is settled without a person (nothing is saved).
+ * Each video is heard as a whole against the karaoke video. The dance and the music video are the
+ * same recording, which matches far more clearly (0.9 against 0.4) than either matches a backing
+ * track: once the dance has its start, a music video with a story in it is matched to the dance.
+ * `film: 'other'`: it is not this recording at all (a remake, a parody).
+ */
+export async function settleTogether(
+  session: LearnSession,
+  input: { songSeconds: number; dance: Beside; film: Beside | null },
+  sound: SongSound,
+): Promise<{ dance: Settled | null; film: Settled | 'other' | null } | 'no_sound' | 'unplayable' | 'stopped'> {
+  const { dance, film, songSeconds } = input;
+  const danceSound = sound.other(dance.videoId);
+  const filmSound = film && sound.other(film.videoId);
+  const settle = async (one: Beside, kind: 'dance' | 'mv', own: SongSound): Promise<HeardWhole> => hearWhole(session, { videoId: one.videoId, videoSeconds: one.seconds, songSeconds, kind, guessSec: one.offsetSec }, sound, own);
+  const given = (one: Beside): Settled => ({ offsetSec: one.offsetSec, sections: [...one.sections], sound: one.sections.length > 0 ? 'parts' : 'sure' });
+
+  let settled: Settled | null = dance.sure ? given(dance) : null;
+  if (!settled) {
+    const heard = await settle(dance, 'dance', danceSound);
+    if (heard.kind === 'no_sound' || heard.kind === 'unplayable' || heard.kind === 'stopped') return heard.kind;
+    if (heard.kind === 'found') settled = { offsetSec: heard.offsetSec, sections: [], sound: 'sure' };
+  }
+  if (!film || !filmSound || film.sure) return { dance: settled, film: null };
+  const heard = await settle(film, 'mv', filmSound);
+  if (heard.kind === 'no_sound' || heard.kind === 'stopped') return heard.kind;
+  if (heard.kind === 'unplayable') return { dance: settled, film: null };
+  if (heard.kind === 'found') return { dance: settled, film: { offsetSec: heard.offsetSec, sections: [], sound: 'sure' } };
+  if (!settled || settled.sections.length > 0) return { dance: settled, film: null };
+  // Matched to the dance, whose place in the song is known.
+  const beside = await hearSections(session, { videoId: film.videoId, videoSeconds: film.seconds, songSeconds: dance.seconds }, danceSound, filmSound);
+  if (beside.kind === 'no_sound' || beside.kind === 'stopped') return beside.kind;
+  if (beside.kind === 'unclear') return { dance: settled, film: 'other' };
+  if (beside.kind !== 'found') return { dance: settled, film: null };
+  return { dance: settled, film: besideSong(beside, settled.offsetSec) };
+}
+
+/** Sections found against the dance, told against the karaoke video (dance time = karaoke time + danceOffset). */
+export function besideSong(found: { offsetSec: number; sections: readonly TimeSection[] }, danceOffset: number): Settled {
+  const start = Math.max(0, danceOffset);
+  const first = found.offsetSec + sectionOffset(found.sections, start) + danceOffset;
+  const later = found.sections.filter((section) => section.fromSec > start).map((section) => ({ fromSec: Math.round((section.fromSec - danceOffset) * 100) / 100, offsetSec: roundOffset(found.offsetSec + section.offsetSec + danceOffset - first) }));
+  return later.length > 0 ? { offsetSec: roundOffset(first), sections: [{ fromSec: 0, offsetSec: 0 }, ...later], sound: 'parts' } : { offsetSec: roundOffset(first), sections: [], sound: 'sure' };
 }
 
 /**

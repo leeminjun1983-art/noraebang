@@ -1,4 +1,4 @@
-import { coverTitle, danceInboxSkip, isDanceTitle, partialTitle, soloTitle } from '@gk/search';
+import { coverTitle, danceInboxSkip, danceLengthFit, groupTitle, isDanceTitle, ownSteps, partialTitle, soloTitle } from '@gk/search';
 import type { Db } from '../db';
 import type { DanceFindsService, FindIntake } from './dance-finds';
 import type { DanceInboxService } from './dance-inbox';
@@ -54,6 +54,9 @@ type Refusal = 'budget' | 'not_configured' | 'paused';
 
 export const WORK_LINES_MAX = 100;
 const LINKS_MAX = 50;
+const VIDEOS_AT_ONCE = 50;
+/** A dance this long is a whole song, when the length of the karaoke video is not known. */
+const WHOLE_SONG_SEC = 120;
 const none = (): FindIntake => ({ added: 0, known: 0, unfit: 0, unplayable: 0 });
 
 /** D-144 — one song after another: from a link or a name to dances that are timed and sent to the motion review. */
@@ -208,6 +211,51 @@ export class SongWorkService {
     if (!row) await this.enqueue({ song: songVideoId, priority: 3 });
     const rows = await this.db.query<{ id: string | number }>("UPDATE song_work SET status = 'waiting', reason = '', searched_at = COALESCE(searched_at, $2), updated_at = $2 WHERE song_video_id = $1 RETURNING id", [songVideoId, this.at()]);
     return rows[0] ? Number(rows[0].id) : null;
+  }
+
+  /**
+   * D-217 — a song nobody put in, from a registered channel, taken up when the songs of the list
+   * leave the laptop nothing to do: one with a dance as long as the song that is not a group's by its
+   * title, so that it can become a whole set. It costs no search. Null: there is none.
+   */
+  async takeFromChannel(): Promise<number | null> {
+    // Not a song that is listed or was taken off the list, in another karaoke video either.
+    const rows = await this.db.query<{ id: string; song: string; title: string; name: string; seconds: number | null; song_seconds: number | null }>(
+      `SELECT i.dance_video_id AS id, i.song_video_id AS song, i.title, i.duration_sec AS seconds, r.duration_sec AS song_seconds, COALESCE(NULLIF(r.title, ''), i.song_label, '') AS name
+         FROM dance_inbox i LEFT JOIN review_videos r ON r.video_id = i.song_video_id
+        WHERE i.status = 'ready' AND i.source = 'channel' AND i.song_video_id <> '' AND i.taken_at IS NULL
+          AND NOT EXISTS (SELECT 1 FROM learned_choreography l WHERE l.dance_video_id = i.dance_video_id)
+          AND NOT EXISTS (SELECT 1 FROM learn_attempts a WHERE a.dance_video_id = i.dance_video_id)
+          AND NOT EXISTS (SELECT 1 FROM song_work w LEFT JOIN review_videos o ON o.video_id = w.song_video_id
+                           WHERE w.song_video_id = i.song_video_id OR (r.song_key <> '' AND substr(o.song_key, strpos(o.song_key, '|') + 1) = substr(r.song_key, strpos(r.song_key, '|') + 1)))
+          AND NOT EXISTS (SELECT 1 FROM dance_find_songs s LEFT JOIN review_videos o ON o.video_id = s.song_video_id
+                           WHERE s.song_video_id = i.song_video_id OR (r.song_key <> '' AND substr(o.song_key, strpos(o.song_key, '|') + 1) = substr(r.song_key, strpos(r.song_key, '|') + 1)))
+        ORDER BY i.mirrored, i.added_at, i.dance_video_id LIMIT 1000`,
+    );
+    const open = rows.filter((row) => !groupTitle(row.title) && !partialTitle(row.title, row.name) && !ownSteps(row.title, row.name));
+    // Those put in before their length was kept: read now, 50 for one unit.
+    const unread = open.filter((row) => row.seconds === null).map((row) => row.id);
+    for (let from = 0; from < unread.length; from += VIDEOS_AT_ONCE) {
+      const ids = unread.slice(from, from + VIDEOS_AT_ONCE);
+      const answer = await this.search.direct(this.search.providerInfo.videosCost, (provider) => provider.videos(ids));
+      if (!answer.ok) break;
+      const lengths = new Map(answer.value.videos.map((video) => [video.videoId, video.durationSec]));
+      for (const row of open) {
+        if (!ids.includes(row.id)) continue;
+        // Gone or not told: 0 is no length, and it is not asked for again.
+        row.seconds = lengths.get(row.id) ?? 0;
+        await this.db.query('UPDATE dance_inbox SET duration_sec = $2 WHERE dance_video_id = $1', [row.id, row.seconds]);
+      }
+    }
+    const whole = open.find((row) => {
+      const fit = danceLengthFit(row.seconds, row.song_seconds);
+      return fit === 'fits' || (fit === 'unknown' && row.seconds !== null && row.seconds >= WHOLE_SONG_SEC);
+    });
+    if (!whole) return null;
+    // The dance goes with it, should its karaoke video have to be changed.
+    await this.enqueue({ song: whole.song, source: whole.id, priority: 3 });
+    const taken = await this.db.query<{ id: string | number }>('UPDATE song_work SET from_channel = true, searched_at = COALESCE(searched_at, $2), updated_at = $2 WHERE song_video_id = $1 RETURNING id', [whole.song, this.at()]);
+    return taken[0] ? Number(taken[0].id) : null;
   }
 
   private async item(id: number): Promise<WorkItem | null> {

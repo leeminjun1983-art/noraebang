@@ -128,8 +128,21 @@ export const isAlone = (find: DanceFind): boolean => find.solo === true || (find
 export const isUnsent = (find: DanceFind): boolean => find.kind === 'dance' && find.verdict === 'use' && find.solo === null && worthScan(find.look, find.checks);
 /** D-167: one person dances in it and the sound gave a start without being sure of it: good enough to scan, a person hears it at the end. */
 export const isGuess = (find: DanceFind): boolean => find.kind === 'dance' && find.verdict === '' && find.sound === 'guess' && !isUnfit(find) && isAlone(find);
-/** D-199: visitors have it with a start the program only guessed, and it was not heard as a whole yet. */
-export const guessToHear = (find: DanceFind): boolean => find.kind === 'dance' && find.verdict === 'use' && find.byProgram && find.sound === 'guess' && !find.heardWhole;
+/** The program only guessed its start, and no person said it is right. */
+export const isGuessedStart = (find: DanceFind): boolean => find.verdict === 'use' && find.byProgram && find.sound === 'guess';
+/** D-199, D-216: visitors have it with a guessed start, and it was not heard from beginning to end yet. */
+export const guessToHear = (find: DanceFind): boolean => isGuessedStart(find) && !find.heardWhole;
+/** D-216: the dance and the music video of a song to be heard against each other; null: no start of them is a guess that was not heard as a whole. */
+export function toSettle(song: FindSong): { dance: DanceFind; film: DanceFind | null } | null {
+  if (!canGoOn(song)) return null;
+  const used = song.finds.filter((find) => find.verdict === 'use');
+  const film = used.find((find) => find.kind === 'mv') ?? null;
+  const dances = used.filter((find) => find.kind === 'dance');
+  const doubt = dances.find(guessToHear);
+  if (doubt) return { dance: doubt, film };
+  const sure = film && guessToHear(film) ? (dances.find((find) => !isGuessedStart(find)) ?? dances[0]) : undefined;
+  return sure ? { dance: sure, film } : null;
+}
 /** D-167: the dance to scan although its start is not sure; null when a sure one of one person is there, or none at all. */
 export function guessToScan(song: FindSong | null, skip: ReadonlySet<string> = new Set()): DanceFind | null {
   if (!song || !canGoOn(song)) return null;
