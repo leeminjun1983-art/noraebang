@@ -165,6 +165,13 @@ export function surestSong(matches: readonly SongMatch[]): string | null {
 const ordinaryOf = (matches: readonly SongMatch[]): { videoId: string; title: string } | null => (surestSong(matches) ? (matches[0]!.videos.find((video) => isOrdinaryTrack(video.title)) ?? null) : null);
 
 /**
+ * D-212 — what is searched for when the song and its singer are known: their names as they are. Out
+ * of a dance video's title the words such videos share are left out ("solo", "pop", "one"), but the
+ * song "SOLO" was searched for by its singer alone.
+ */
+const askedFor = ({ songTitle, artist }: { songTitle: string; artist: string }): string => tokenize(`${artist} ${songTitle}`).join(' ').slice(0, 100);
+
+/**
  * D-113 — video first: the operator pastes dance video links or registers whole channels of one
  * person dancing songs, and each video is matched to its noraebang song from its title. Reading
  * costs little quota (1 unit per 50 videos), unlike searching (100 units a search).
@@ -342,7 +349,7 @@ export class DanceInboxService {
     const info = parseSongInfo(title, channelTitle);
     const name = [info.artist, info.songTitle].filter(Boolean).join(' - ');
     if (!info.songTitle) return null;
-    return this.songOf(name, search ? 1 : 0);
+    return this.songOf(name, search ? 1 : 0, askedFor(info));
   }
 
   /** D-168 — the same, searched for in other words than songOf does; `busy`: not now. */
@@ -350,23 +357,23 @@ export class DanceInboxService {
     const info = parseSongInfo(title, channelTitle);
     const name = [info.artist, info.songTitle].filter(Boolean).join(' - ');
     const aliases = await this.aliases();
-    const words = danceTitleWords(name, aliases).slice(0, 6).join(' ').slice(0, 100);
+    const words = askedFor(info);
     if (!info.songTitle || !words) return null;
     const results = await this.search.karaokeForSong(words, 'karaoke 반주 MR');
     return results ? (ordinaryOf(this.rankSongs(name, aliases, results, 3).matches)?.videoId ?? null) : 'busy';
   }
 
   /** D-144 — the karaoke video of the song a title or a name ("singer - song") tells; `busy`: it could not be searched for now. */
-  async songOf(name: string, searches = 1): Promise<string | 'busy' | null> {
+  async songOf(name: string, searches = 1, asked = ''): Promise<string | 'busy' | null> {
     const aliases = await this.aliases();
-    if (danceTitleWords(name, aliases).length === 0) return null;
-    const answer = await this.matchSong(name, aliases, { searches });
+    if (!asked && danceTitleWords(name, aliases).length === 0) return null;
+    const answer = await this.matchSong(name, aliases, { searches }, null, asked);
     return answer.song ?? (answer.searched ? null : 'busy');
   }
 
   /** null: no search was made (no words to search, the day's quota used up, the provider unavailable). */
-  private async trySearchSongs(danceTitle: string, aliases: NameAliases, limit: number, known: readonly SongMatch[] = []): Promise<{ matches: SongMatch[]; karaoke: number } | null> {
-    const words = danceTitleWords(danceTitle, aliases).slice(0, 6).join(' ').slice(0, 100);
+  private async trySearchSongs(danceTitle: string, aliases: NameAliases, limit: number, known: readonly SongMatch[] = [], asked = ''): Promise<{ matches: SongMatch[]; karaoke: number } | null> {
+    const words = asked || danceTitleWords(danceTitle, aliases).slice(0, 6).join(' ').slice(0, 100);
     if (!words) return null;
     const results = await this.search.karaokeForSong(words);
     if (!results) return null;
@@ -467,7 +474,7 @@ export class DanceInboxService {
    * D-153: it is asked too when the catalogue has the song only in another version (melody removed
    * ...). D-194: such a version is never linked; without an ordinary one the song stays without.
    */
-  private async matchSong(title: string, aliases: NameAliases, budget: { searches: number }, searchedAt: string | Date | null = null): Promise<{ song: string | null; searched: boolean; miss: SongMiss | ''; searches: number; detail: string; label: string }> {
+  private async matchSong(title: string, aliases: NameAliases, budget: { searches: number }, searchedAt: string | Date | null = null, asked = ''): Promise<{ song: string | null; searched: boolean; miss: SongMiss | ''; searches: number; detail: string; label: string }> {
     // D-133: the reviewed channels' lists, read several ways (both orders, one song however written,
     // the dance title's own words breaking a tie) before any search.
     const catalogue = await this.search.playableSongs(await this.learned.songsForDance(title, 5, aliases));
@@ -480,7 +487,7 @@ export class DanceInboxService {
     if (found) return { ...none, song: found.videoId, label: found.title };
     if (budget.searches <= 0 || recent) return none;
     // One search; its answers and the lists' are weighed together.
-    const answer = await this.trySearchSongs(title, aliases, 3, catalogue);
+    const answer = await this.trySearchSongs(title, aliases, 3, catalogue, asked);
     // Not searched (nothing to search, quota used up, provider down): not counted, tried again later.
     if (!answer) return none;
     budget.searches -= 1;
