@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Db } from '../db';
 
 export interface ApiUsageRow {
@@ -8,6 +9,22 @@ export interface ApiUsageRow {
   units: number;
   errors: number;
 }
+
+/** D-202: which work of the site spent it. */
+export interface WorkUsageRow {
+  day: string;
+  provider: string;
+  work: string;
+  calls: number;
+  units: number;
+}
+
+const working = new AsyncLocalStorage<string>();
+/** Everything called in here, timers started in here included, is counted for that work. The innermost name counts. */
+export const asWork = <T>(work: string, run: () => T): T => working.run(work, run);
+/** A request: of a visitor, of the program on the operator's screen, or a press of the operator. */
+export const workOfRequest = (url: string): string =>
+  !url.startsWith('/api/admin/') ? 'visitor' : url.startsWith('/api/admin/dance/work') ? 'laptop' : 'operator';
 
 /** YouTube API quota resets at midnight Pacific Time, so usage is bucketed by the Pacific date. */
 export function quotaDay(nowMs: number = Date.now()): string {
@@ -63,12 +80,12 @@ export class ApiUsageService {
   }
 
   record(provider: string, endpoint: string, units: number, ok: boolean): Promise<void> {
-    const written = this.write(provider, endpoint, units, ok).finally(() => this.writing.delete(written));
+    const written = this.write(provider, endpoint, units, ok, working.getStore() ?? 'other').finally(() => this.writing.delete(written));
     this.writing.add(written);
     return written;
   }
 
-  private async write(provider: string, endpoint: string, units: number, ok: boolean): Promise<void> {
+  private async write(provider: string, endpoint: string, units: number, ok: boolean, work: string): Promise<void> {
     const day = this.rollover();
     this.counters.set(provider, (this.counters.get(provider) ?? 0) + units);
     try {
@@ -78,6 +95,12 @@ export class ApiUsageService {
            SET calls = api_usage.calls + 1, units = api_usage.units + EXCLUDED.units, errors = api_usage.errors + EXCLUDED.errors`,
         [day, provider, endpoint, units, ok ? 0 : 1],
       );
+      if (units > 0)
+        await this.db.query(
+          `INSERT INTO api_usage_work (day, provider, work, calls, units) VALUES ($1, $2, $3, 1, $4)
+           ON CONFLICT (day, provider, work) DO UPDATE SET calls = api_usage_work.calls + 1, units = api_usage_work.units + EXCLUDED.units`,
+          [day, provider, work, units],
+        );
     } catch (error) {
       this.onFailure(error);
     }
@@ -93,6 +116,13 @@ export class ApiUsageService {
   /** Waits until every call recorded so far is in the database. */
   async settled(): Promise<void> {
     await Promise.all(this.writing);
+  }
+
+  /** D-202: the same days by the work that spent it, the most first. */
+  async byWork(days = 14): Promise<WorkUsageRow[]> {
+    await this.settled();
+    const since = quotaDay(this.now() - (Math.max(1, Math.min(90, Math.floor(days))) - 1) * 86_400_000);
+    return this.db.query<WorkUsageRow & Record<string, unknown>>('SELECT day, provider, work, calls, units FROM api_usage_work WHERE day >= $1 ORDER BY day DESC, units DESC, work', [since]);
   }
 
   async list(days = 14): Promise<ApiUsageRow[]> {

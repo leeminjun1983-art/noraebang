@@ -915,6 +915,28 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    // D-202: what spent the searches of a day; and the daily check that follows every dance song to its end.
+    id: '054_usage_work_factory_checks',
+    sql: `
+      CREATE TABLE IF NOT EXISTS api_usage_work (
+        day text NOT NULL,
+        provider text NOT NULL,
+        work text NOT NULL,
+        calls integer NOT NULL DEFAULT 0,
+        units integer NOT NULL DEFAULT 0,
+        PRIMARY KEY (day, provider, work)
+      );
+      CREATE TABLE IF NOT EXISTS factory_checks (
+        day text NOT NULL,
+        build text NOT NULL DEFAULT '',
+        at timestamptz NOT NULL,
+        songs integer NOT NULL,
+        wrong jsonb NOT NULL DEFAULT '[]',
+        PRIMARY KEY (day, build)
+      );
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

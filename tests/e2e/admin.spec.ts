@@ -114,6 +114,19 @@ test.describe('admin dashboard [M14]', () => {
     await expect(page.getByTestId('status-errors')).toBeVisible();
     await page.getByTestId('admin-nav-usage').click();
     await expect(page.getByTestId('usage-empty')).toBeVisible();
+    // D-202: what spent the searches of a day, on a phone too.
+    await page.unroute('**/api/admin/usage?**');
+    const works = [['dance_find_mv', 1414], ['visitor', 909], ['karaoke_review', 706], ['dance_find_words', 202]].map(([work, units]) => ({ day: '2026-12-28', provider: 'youtube', work, calls: 1, units }));
+    await page.route('**/api/admin/usage?**', (route) => route.fulfill({ json: { rows: [{ day: '2026-12-28', provider: 'youtube', endpoint: 'search.list', calls: 25, units: 2500, errors: 0 }], works } }));
+    const before = page.viewportSize()!;
+    for (const [width, height] of [[1440, 900], [360, 740]] as const) {
+      await page.setViewportSize({ width, height });
+      await page.reload();
+      await expect(page.getByTestId('usage-works').locator('[data-work="visitor"]')).toContainText('909');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+      await page.screenshot({ path: `test-results/d202-usage-${width}.png` });
+    }
+    await page.setViewportSize(before);
     await page.unroute('**/api/admin/usage?**');
 
     // 2. After a search that reached the provider, its real numbers are listed.

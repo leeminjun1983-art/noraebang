@@ -173,4 +173,33 @@ describe('every dance song has somebody who takes it on, and a deadline (D-200)'
     expect(await s.ctx.danceRepair.states()).toEqual({ hasashort01: 'given_up', nodancing01: 'given_up' });
     expect((await s.ctx.danceRepair.tries()).map((one) => `${one.songVideoId} ${one.step}`).sort()).toEqual([...steps.slice(0, 3)].sort());
   });
+
+  it('[F-M12-94] every real song is followed to its end once a day; what would get stuck is in the error log', async () => {
+    const { s, song, find, clock } = await open();
+    await find('unlooked001', { sound: '', verdict: '' });
+    expect(await s.ctx.factoryCheck.runIfDue()).toMatchObject({ day: '2026-12-28', songs: 1, wrong: [] });
+    expect(await s.ctx.factoryCheck.runIfDue()).toBeNull();
+    const told = async () => (await s.ctx.errorLog.list()).filter((entry) => entry.code === 'FACTORY_CHECK_WRONG').length;
+    expect(await told()).toBe(0);
+    await s.db.query("INSERT INTO dance_aside (song_video_id, dance_video_id, step, at, until) VALUES ($1, 'unlooked001', 'look', $2, $3)", [song, new Date(clock.now).toISOString(), new Date(clock.now + 14 * DAY).toISOString()]);
+    // Midnight in Korea is 15:00 UTC.
+    clock.now += 16 * 60 * MINUTE;
+    const next = await s.ctx.factoryCheck.runIfDue();
+    expect(next?.day).toBe('2026-12-29');
+    expect(next?.wrong).toEqual([expect.stringContaining('unlooked001')]);
+    expect(await told()).toBe(1);
+    expect(await s.ctx.factoryCheck.list()).toHaveLength(2);
+  });
+
+  it('[F-M12-94] the searches are counted for the work that spent them: visitors, the operator, the server', async () => {
+    const { s } = await open();
+    const admin = await s.admin();
+    expect((await s.app.inject({ method: 'GET', url: '/api/search?q=starlit' })).statusCode).toBe(200);
+    await s.ctx.danceRepair.step();
+    const { rows, works } = (await admin({ method: 'GET', url: '/api/admin/usage' })).json() as { rows: Array<{ units: number }>; works: Array<{ work: string; units: number }> };
+    expect(works.find((one) => one.work === 'visitor')?.units).toBeGreaterThan(0);
+    expect(works.some((one) => one.work.startsWith('dance_') && one.units > 0)).toBe(true);
+    const sum = (list: Array<{ units: number }>) => list.reduce((total, one) => total + one.units, 0);
+    expect(sum(works)).toBe(sum(rows));
+  });
 });
