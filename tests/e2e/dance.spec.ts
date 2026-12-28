@@ -623,6 +623,8 @@ test.describe('dance characters [M13]', () => {
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
       await openDance(page);
+      // Held still: on a slow computer the canvas is replaced when the 2D view takes over (D-209).
+      await pauseSong(page);
       await page.getByTestId('dance-character').selectOption('kai');
       await option(page, 'dance-crew-count', '2').click();
       const partner = page.getByTestId('dance-stage-backup');
