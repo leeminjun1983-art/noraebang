@@ -905,6 +905,16 @@ export const MIGRATIONS: readonly Migration[] = [
       );
     `,
   },
+  {
+    // D-201: how often the laptop began with a duty. Videos laid aside by the clock alone, that nobody ever looked at, come back.
+    id: '053_dance_duties_begun',
+    sql: `
+      ALTER TABLE dance_duties ADD COLUMN IF NOT EXISTS begun integer NOT NULL DEFAULT 0;
+      DELETE FROM dance_aside a WHERE a.step = 'look' AND EXISTS (
+        SELECT 1 FROM dance_finds f WHERE f.song_video_id = a.song_video_id AND f.dance_video_id = a.dance_video_id AND f.look IS NULL AND f.checks IS NULL
+      );
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

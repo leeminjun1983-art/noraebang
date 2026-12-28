@@ -14,6 +14,8 @@ export const RUN_ENDS = ['finished', 'stopped', 'elsewhere', 'sharing', 'left', 
 export interface RunningWork {
   step: (typeof RUNNING_STEPS)[number];
   name: string;
+  /** D-201: the page of this window was opened before the program was last changed: it still works by the rules of then. */
+  old?: boolean;
 }
 
 /** A window in the background may speak only once a minute (browsers slow its timers). */
@@ -26,13 +28,17 @@ export class RunningWorkService {
   /** D-193: windows that are to stop, asked for on the live board. */
   private readonly stops = new Map<string, number>();
 
-  constructor(private readonly now: () => number) {}
+  /** `build`: what the server runs now ('' when not known: then no window is old). */
+  constructor(
+    private readonly now: () => number,
+    private readonly build = '',
+  ) {}
 
   /** `id` names one stretch of work in one window (`window`); null: it has ended. True: the window is to stop, said once. */
-  say(id: string, work: RunningWork | null, window = id): boolean {
+  say(id: string, work: RunningWork | null, window = id, build = ''): boolean {
     this.stretches.delete(id);
     if (!work) return false;
-    this.stretches.set(id, { ...work, window, at: this.now() });
+    this.stretches.set(id, { ...work, ...(this.build !== '' && build !== this.build ? { old: true } : {}), window, at: this.now() });
     for (const oldest of this.stretches.keys()) {
       if (this.stretches.size <= MAX_STRETCHES) break;
       this.stretches.delete(oldest);
@@ -53,6 +59,6 @@ export class RunningWorkService {
 
   list(): RunningWork[] {
     for (const [id, { at }] of this.stretches) if (this.now() - at > SILENT_MS) this.stretches.delete(id);
-    return [...this.stretches.values()].map(({ step, name }) => ({ step, name }));
+    return [...this.stretches.values()].map(({ step, name, old }) => ({ step, name, ...(old ? { old } : {}) }));
   }
 }

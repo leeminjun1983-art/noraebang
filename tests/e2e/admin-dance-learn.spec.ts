@@ -1294,6 +1294,9 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       // Nothing to do now: it waits instead of ending, and takes up what comes without another press.
       await expect(match.getByTestId('match-running')).toContainText('찾으면 저절로 이어서', { timeout: 60_000 });
       await lookAt(page, 'waits-for-server');
+      // D-201: the server hears that the laptop begins with the song, and has the same duty for it.
+      const begun: Array<Promise<unknown>> = [];
+      page.on('response', (response) => response.url().endsWith('/dance/duties/begun') && begun.push(response.json()));
       for (const id of ['fxdancecov1', 'fxdancemir1', 'fxdancepr01']) await admin.post(url, { text: `https://youtu.be/${id}` });
       await admin.post(url, { text: 'https://youtu.be/fxdancemv01', kind: 'mv' });
       // A solo dance out of time, for which "press O" was asked before, and one in time that nobody looked at yet.
@@ -1301,6 +1304,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await page.unroute('**/api/admin/dance/stuck');
       await admin.post('/dance/work', { text: 'https://youtu.be/fxdancecov1' });
       await expect(match.getByTestId('run-results')).toContainText('100점', { timeout: 200_000 });
+      expect((await Promise.all(begun))[0]).toEqual({ begun: true });
       // D-199: the server looks for its music video next (not here: the test server does not search by itself), and the run waits for that.
       expect(await admin.get<{ looking: number }>('/dance/stuck')).toMatchObject({ looking: 1 });
       await expect(match.getByTestId('match-running')).toContainText('찾으면 저절로 이어서', { timeout: 60_000 });
@@ -1797,6 +1801,8 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await openAdmin(page, adminSession);
       await page.getByTestId('admin-nav-dance-videos').click();
       const match = page.getByTestId('dance-match');
+      // It would wait for the search of the music video (D-199), if no test before this one had it looked for.
+      await page.route('**/api/admin/dance/stuck', (route) => route.fulfill({ json: { songs: [], looking: 0 } }));
       await match.getByTestId('work-start').click();
       await expect(match.getByTestId('match-running')).toHaveAttribute('data-kind', 'scan', { timeout: 60_000 });
       await expect(match.getByTestId('match-message')).toContainText('저절로 완료했습니다', { timeout: 150_000 });

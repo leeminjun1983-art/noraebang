@@ -6,7 +6,8 @@
  *
  * Behind a proxy: NODE_USE_ENV_PROXY=1.
  *
- * Ends with an error when a song would belong to nobody or go round in circles.
+ * Ends with an error when a song would belong to nobody or go round in circles, or (D-201) when
+ * the live site laid a video aside that nobody looked at, or runs in a window with an old page.
  */
 import { dutiesOf, itemsOf, motionItems, type FindSong, type LearnAttempt, type LearnedSummary, type SongLinkView } from '@gk/dance-board';
 import { good, LUCK, traceSong } from './lib/factory-trace';
@@ -20,6 +21,8 @@ interface Report {
   /** From D-200 on. */
   duties?: Array<{ songVideoId: string; who: string; step: string; since: string }>;
   asides?: Array<{ songVideoId: string; danceVideoId: string; step: string }>;
+  /** From D-201 on: the windows that work now. */
+  running?: Array<{ step: string; name: string; old?: boolean }>;
 }
 
 const base = (process.argv[2] ?? 'https://noraebang.onrender.com').replace(/\/$/, '');
@@ -46,5 +49,11 @@ for (const song of report.songs) {
 console.log(`${base} ${report.build.gitSha?.slice(0, 7) ?? ''}: ${report.songs.length} songs`);
 for (const [key, songs] of now) console.log(`\n${key} (${songs.length})\n    ${songs.join('\n    ')}`);
 if (report.asides?.length) console.log(`\nlaid aside: ${report.asides.map((one) => `${one.songVideoId}/${one.danceVideoId} (${one.step})`).join(', ')}`);
+// D-201: following the songs supposes that everybody does their part; what the clock did on the live site is looked at too.
+for (const { songVideoId, danceVideoId, step } of report.asides ?? []) {
+  const find = report.songs.find((song) => song.songVideoId === songVideoId)?.finds.find((one) => one.danceVideoId === danceVideoId);
+  if (step === 'look' && find && find.look === null && !find.checks) wrong.push(`${songVideoId}/${danceVideoId}: laid aside, and nobody ever looked at it`);
+}
+for (const one of report.running ?? []) if (one.old) wrong.push(`the window that works at "${one.step}" was opened before the last change of the program`);
 console.log(wrong.length === 0 ? '\nEvery song reaches its end.' : `\n${wrong.length} wrong:\n    ${wrong.join('\n    ')}`);
 process.exitCode = wrong.length === 0 ? 0 : 1;

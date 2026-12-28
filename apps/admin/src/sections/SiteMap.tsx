@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Badge, Button, Icon, Spinner, cn } from '@gk/ui';
 import { Factory, MachineCount } from '@/components/Factory';
+import { OldWindow } from '@/components/OldWindow';
 import { FactoryStrip } from '@/components/FactoryStrip';
 import { MachinePanel } from '@/components/MachinePanel';
 import { Stores } from '@/components/Stores';
@@ -109,6 +110,7 @@ export function SiteMapSection() {
   const issues = lanes ? countIssues(lanes) : null;
   return (
     <div data-testid="site-map" data-works={works}>
+      <OldWindow className="mb-3" />
       {started ? (
         <div className={works ? undefined : 'mb-4'}>
           <DanceWork factory opened={opened} onRunning={setWorks} />

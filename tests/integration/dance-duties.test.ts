@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { MIGRATIONS } from '../../apps/server/src/db/migrations';
 import { createTestServer, type TestServer } from '../support/server';
 
 const servers: TestServer[] = [];
@@ -28,16 +29,20 @@ async function open() {
     return late;
   };
   const errors = async () => (await s.ctx.errorLog.list()).filter((entry) => entry.code === 'DANCE_DUTY_LATE').length;
-  return { s, song, clock, find, pass, errors };
+  const begun = (step: string, videoId: string) => s.ctx.danceDuties.begun(song, step as 'scan', videoId);
+  return { s, song, clock, find, pass, errors, begun };
 }
 
 describe('every dance song has somebody who takes it on, and a deadline (D-200)', () => {
-  it('[F-M12-91] the laptop that has nothing to do and leaves a song lying: the song goes on with the next video; switched off, or busy with other songs, it is not late', async () => {
-    const { s, song, find, pass, errors, clock } = await open();
+  it('[F-M12-91] the laptop that began twice with a video and never said how it ended: the song goes on with the next one; switched off, or busy with other songs, it is not late', async () => {
+    const { s, song, find, pass, errors, clock, begun } = await open();
     await find('soloscan001', { solo: true });
     await find('soloscan002', { solo: true, position: 1 });
     expect(await pass(2)).toEqual([]);
     expect(await s.ctx.danceDuties.records()).toMatchObject([{ songVideoId: song, who: 'laptop', step: 'scan', videoId: 'soloscan001', ran: 0 }]);
+    expect(await begun('scan', 'soloscan001')).toBe(true);
+    expect(await begun('scan', 'soloscan002')).toBe(false);
+    expect(await begun('scan', 'soloscan001')).toBe(true);
     // Switched off for two days.
     clock.now += 2 * DAY;
     expect(await pass(60)).toEqual([]);
@@ -53,6 +58,53 @@ describe('every dance song has somebody who takes it on, and a deadline (D-200)'
     // Two weeks later the program may do better with it.
     clock.now += 15 * DAY;
     expect((await s.ctx.danceDuties.of(song))[0]).toMatchObject({ videoId: 'soloscan001' });
+  });
+
+  it('[F-M12-93] a laptop that is on all day and begins with nothing: told once, and no video is lost (28 Dec 2026: five videos of a song were laid aside that nobody had looked at)', async () => {
+    const { s, song, find, pass, errors, begun } = await open();
+    for (let i = 0; i < 5; i += 1) await find(`unlooked00${i}`, { sound: '', verdict: '', position: i });
+    expect(await s.ctx.danceDuties.of(song)).toMatchObject([{ who: 'laptop', step: 'look', videoId: 'unlooked000' }]);
+    expect(await pass(24 * 60, { step: 'dance', name: '' })).toEqual([{ step: 'look', videoId: 'unlooked000' }]);
+    expect(await errors()).toBe(1);
+    expect(await s.ctx.danceDuties.asides()).toEqual([]);
+    expect(await s.ctx.danceDuties.of(song)).toMatchObject([{ who: 'laptop', step: 'look', videoId: 'unlooked000' }]);
+    // Begun once and broken off: perhaps the network. It is only told again.
+    expect(await begun('look', 'unlooked000')).toBe(true);
+    expect(await pass(60, { step: 'dance', name: '' })).toHaveLength(1);
+    expect(await s.ctx.danceDuties.asides()).toEqual([]);
+  });
+
+  it('[F-M12-93] a window opened before the last change of the program is known, and its time does not count', async () => {
+    const clock = { now: Date.parse('2026-12-28T00:00:00Z') };
+    const s = await createTestServer({ app: { now: () => clock.now }, env: { SOURCE_FINGERPRINT: 'newbuild00000001' } });
+    servers.push(s);
+    const admin = await s.admin();
+    const say = async (build?: string) => {
+      await admin({ method: 'PUT', url: '/api/admin/running', payload: { id: 'w1', step: 'dance', name: '', ...(build ? { build } : {}) } });
+      return ((await admin({ method: 'GET', url: '/api/admin/running' })).json() as { running: unknown[] }).running;
+    };
+    expect(await say('newbuild00000001')).toEqual([{ step: 'dance', name: '' }]);
+    expect(await say('oldbuild00000001')).toEqual([{ step: 'dance', name: '', old: true }]);
+    // Pages of before D-201 do not say it.
+    expect(await say()).toEqual([{ step: 'dance', name: '', old: true }]);
+    await s.db.query("INSERT INTO dance_find_songs (song_video_id, title, channel_title, duration_sec, added_at, read_at) VALUES ('kykaraoke01', 'Starlit Steps - Neon Comet', 'KY KARAOKE', 200, now(), now())");
+    await s.db.query("INSERT INTO dance_finds (song_video_id, dance_video_id, source, kind, title, duration_sec, fit) VALUES ('kykaraoke01', 'unlooked001', 'search', 'dance', 'Dance', 200, 'fits')");
+    for (let i = 0; i < 20; i += 1) {
+      clock.now += 2 * MINUTE;
+      s.ctx.running.say('w1', { step: 'dance', name: '' }, 'w1', 'oldbuild00000001');
+      expect(await s.ctx.danceDuties.watch()).toEqual([]);
+    }
+    expect((await s.ctx.danceDuties.records())[0]).toMatchObject({ step: 'look', ran: 0, idle: 0, begun: 0 });
+  });
+
+  it('[F-M12-93] the migration brings back what was laid aside unseen, and leaves what was looked at', async () => {
+    const { s, song, find } = await open();
+    await find('unlooked001', { sound: '', verdict: '' });
+    await find('lookedat001', { sound: '', verdict: '' });
+    await s.db.query("UPDATE dance_finds SET look = 'not_solo' WHERE dance_video_id = 'lookedat001'");
+    for (const id of ['unlooked001', 'lookedat001']) await s.db.query("INSERT INTO dance_aside (song_video_id, dance_video_id, step, at, until) VALUES ($1, $2, 'look', now(), now() + interval '14 days')", [song, id]);
+    await s.db.exec(MIGRATIONS.find((one) => one.id === '053_dance_duties_begun')!.sql);
+    expect((await s.db.query<{ id: string }>('SELECT dance_video_id AS id FROM dance_aside')).map((row) => row.id)).toEqual(['lookedat001']);
   });
 
   it('[F-M12-91] the laptop says when it tried in vain: the next video at once; what has changed meanwhile is left alone', async () => {

@@ -176,7 +176,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   const danceInbox = new DanceInboxService(db, search, learned, async () => parseAliasLines((await settings.get('dance.learn')).nameAliases), now);
   const danceFinds = new DanceFindsService(db, search, danceVideo, now, (title, channelTitle, search) => danceInbox.playableSong(title, channelTitle, search), (video) => review?.isNotice(video) ?? false);
   const learnQueue = new LearnQueueService(db);
-  const running = new RunningWorkService(now);
+  const running = new RunningWorkService(now, build.fingerprint);
   const danceDuties = new DanceDutiesService({ db, finds: danceFinds, learned, learnQueue, errorLog, running: () => running.list(), finishing: async () => (await settings.get('dance.learn')).autoFinish, now });
   const ctx: ServerContext = {
     env,
