@@ -24,10 +24,14 @@ export interface ShoulderLift {
   headOut: number;
   /** Arm across the face: the shoulder comes forward (for the right arm; the left is its mirror). */
   across: Vec3;
+  /** Height of the crown (model units) when something stands above it: ears, a topknot or a hat must not make the body smaller. */
+  crown?: number;
 }
 
 /** The performers share adult proportions (about 1.7–1.9 model units tall), so one shrug fits all. */
 const PERFORMER: ShoulderLift = Object.freeze({ overheadOut: 0.03, overheadUp: 0.05, headOut: 0.02, across: [-0.01, 0.02, 0.06] as Vec3 });
+/** The characters of D-205: every file has its crown at the same height. */
+const CROWNED: ShoulderLift = Object.freeze({ ...PERFORMER, crown: 1.8 });
 
 /** How the simple shapes are lit while a model loads (the models bring their own shading, anime3d.ts). */
 export interface CharacterLook {
@@ -39,7 +43,7 @@ export interface CharacterLook {
 export const CHARACTER_LOOK: CharacterLook = Object.freeze({ ambient: 0.78, key: 1.32, keyDirection: [-0.36, 0.48, 0.8] as Vec3 });
 
 /** Changes whenever the model files change, so browsers do not pair a cached old model with new parameters. Add it to the model URL. */
-export const CHARACTER_MODEL_VERSION = 'anime-3';
+export const CHARACTER_MODEL_VERSION = 'anime-4';
 
 export const CHARACTER_MODELS: Readonly<Record<string, ShoulderLift>> = Object.freeze({
   basic: PERFORMER,
@@ -52,6 +56,16 @@ export const CHARACTER_MODELS: Readonly<Record<string, ShoulderLift>> = Object.f
   mori: PERFORMER,
   cherry: PERFORMER,
   rena: PERFORMER,
+  luna: CROWNED,
+  kai: CROWNED,
+  teo: CROWNED,
+  ming: CROWNED,
+  elia: CROWNED,
+  leo: CROWNED,
+  zara: CROWNED,
+  momo: CROWNED,
+  neo: CROWNED,
+  hangyeol: CROWNED,
 });
 
 export const hasCharacterModel = (id: string): boolean => Object.prototype.hasOwnProperty.call(CHARACTER_MODELS, id);
@@ -191,7 +205,7 @@ export function createRetarget(THREE: ThreeModule, scene: Three.Object3D, lift: 
   const bindDir = new Map<string, Three.Vector3>();
   for (const [name, next] of Object.entries(NEXT)) bindDir.set(name, bindWorldP.get(next)!.clone().sub(bindWorldP.get(name)!).normalize());
   const box = new THREE.Box3().setFromObject(scene).applyMatrix4(scene.matrixWorld.clone().invert());
-  const height = Math.max(0.01, box.max.y - Math.min(0, box.min.y));
+  const height = Math.max(0.01, (lift.crown ?? box.max.y) - Math.min(0, box.min.y));
   const chestInverse = bindWorldQ.get('chest')!.clone().invert();
 
   const basis = new THREE.Matrix4();

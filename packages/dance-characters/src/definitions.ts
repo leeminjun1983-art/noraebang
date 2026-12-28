@@ -218,9 +218,72 @@ const RENA: CharacterSpec = {
   extras: ['bangs'],
 };
 
+/**
+ * Smaller and larger bodies (D-205): the figure on the stage is as tall as its proportions add up
+ * to. What a taller body adds is taken off the arms, so that hands held up stay in the usual view.
+ */
+const sized = (base: Proportions, k: number): Proportions => {
+  const added = Math.max(0, (k - 1) * (base.legUpper + base.legLower + base.torso)) / 2;
+  return {
+    ...base,
+    legUpper: base.legUpper * k,
+    legLower: base.legLower * k,
+    torso: base.torso * k,
+    shoulderWidth: base.shoulderWidth * k,
+    hipWidth: base.hipWidth * k,
+    armUpper: base.armUpper - added,
+    armLower: base.armLower - added,
+  };
+};
+const TALL = sized(BROAD, 1.05);
+const STURDY: Proportions = { ...sized(BROAD, 1.02), shoulderWidth: 0.35, hipWidth: 0.165 };
+const SMALL = sized(SLIM, 0.86);
+const TINY = sized(SLIM, 0.72);
+const STURDY_BUILD: CharacterBuild = { ...DEFAULT_BUILD, arm: 0.04, leg: 0.052, torso: 0.1, hand: 0.038 };
+
+/** What most of the second ten share; each entry below says what is different. */
+const performer = (id: string, colors: CharacterColors, more: Partial<CharacterSpec> = {}): CharacterSpec => ({
+  id,
+  proportions: SLIM,
+  colors,
+  build: SLIM_BUILD,
+  head: 'round',
+  torso: 'round',
+  sleeves: 'long',
+  trousers: 'long',
+  eyes: 'big',
+  extras: ['bangs'],
+  ...more,
+});
+
+/**
+ * The second ten (D-205, "캐릭터 좀더 다양하게 애니풍으로 만들어줘"): different in height, build,
+ * skin and kind, not only in face, hair and clothes.
+ */
+/** Luna: a small girl with cat ears and a tail, plum bob, hooded top and skirt. */
+const LUNA = performer('luna', { skin: '#fee6d3', hair: '#4a3560', top: '#3a3448', bottom: '#8a5cb8', shoes: '#2c2838', accent: '#f4b0c8', eye: '#d89a20' }, { proportions: SMALL, extras: ['bangs', 'ears', 'tail', 'skirt'] });
+/** Kai: tall, dark skin, swept-back silver hair, long slate coat. */
+const KAI = performer('kai', { skin: '#8f5d40', hair: '#e4e4ea', top: '#4f5368', bottom: '#3f4252', shoes: '#34363f', accent: '#d8b25a', eye: '#d09a28' }, { proportions: TALL, build: BROAD_BUILD });
+/** Teo: sturdy, red hair standing up over a white headband, sleeveless top. */
+const TEO = performer('teo', { skin: '#e8b48c', hair: '#c8322c', top: '#26304a', bottom: '#8a8f9c', shoes: '#c8322c', accent: '#fbfbfd', eye: '#7a3a20' }, { proportions: STURDY, build: STURDY_BUILD, sleeves: 'none', extras: ['bangs', 'headband'] });
+/** Ming: ginger hair in two buns, teal dress with a high collar and gold edges. */
+const MING = performer('ming', { skin: '#fee6d3', hair: '#e08848', top: '#1f8a88', bottom: '#1f8a88', shoes: '#c89a3c', accent: '#e8bc58', eye: '#2a8a78' }, { proportions: sized(SLIM, 0.94), trousers: 'none', extras: ['bangs', 'buns', 'skirt'] });
+/** Elia: an elf with long ears, very long pale green hair and a circlet, white and green dress. */
+const ELIA = performer('elia', { skin: '#fff0e4', hair: '#cfe6d2', top: '#f6f8f2', bottom: '#8cc0a0', shoes: '#b99a5c', accent: '#d8b868', eye: '#3a9a68' }, { proportions: sized(SLIM, 1.03), extras: ['bangs', 'skirt'] });
+/** Leo: a boy with blond curls and freckles, blue eyes, college jacket. */
+const LEO = performer('leo', { skin: '#fbdcc4', hair: '#e8bc5c', top: '#28407a', bottom: '#c8b48c', shoes: '#f4f4f6', accent: '#f4efe2', eye: '#2f7ac0' }, { proportions: sized(BROAD, 0.93) });
+/** Zara: dark skin, long braids with magenta ends tied up high, short jacket, shorts. */
+const ZARA = performer('zara', { skin: '#7c4c34', hair: '#2a2024', top: '#e8488c', bottom: '#30303c', shoes: '#f4f4f6', accent: '#f0d050', eye: '#6a3c1c' }, { trousers: 'short' });
+/** Momo: tiny, with long rabbit ears, white and pink hair, a big sky blue pullover. */
+const MOMO = performer('momo', { skin: '#fee6d3', hair: '#fbf0f2', top: '#9cd0ec', bottom: '#fbfbfd', shoes: '#f4a4bc', accent: '#f8b8cc', eye: '#d84878' }, { proportions: TINY, extras: ['bangs', 'ears', 'tail'] });
+/** Neo: hair half cyan, half pink, headphones, black and lime track top. */
+const NEO = performer('neo', { skin: '#fee6d3', hair: '#48c0d8', top: '#26262e', bottom: '#26262e', shoes: '#b8e838', accent: '#b8e838', eye: '#c03a90' }, { extras: ['bangs', 'headphones'] });
+/** Hangyeol: a boy in a pale blue hanbok, black hair in a topknot. */
+const HANGYEOL = performer('hangyeol', { skin: '#fbdcc4', hair: '#26242a', top: '#a8c8e4', bottom: '#f4f1ea', shoes: '#3a3a44', accent: '#28407a', eye: '#3a2a24' }, { proportions: sized(BROAD, 0.97), build: BROAD_BUILD, extras: ['bangs', 'headband'] });
+
 export const BASIC_CHARACTER_ID = 'basic';
-/** In the order they are offered, which is the order of the picture they follow (D-166). */
-export const CHARACTERS: readonly CharacterSpec[] = Object.freeze([BASIC, IDOL, HARU, NINJA, ANIMAL, BELLA, ROBOT, MORI, CHERRY, RENA]);
+/** In the order they are offered, which is the order of the picture they follow (D-166), then the second ten (D-205). */
+export const CHARACTERS: readonly CharacterSpec[] = Object.freeze([BASIC, IDOL, HARU, NINJA, ANIMAL, BELLA, ROBOT, MORI, CHERRY, RENA, LUNA, KAI, TEO, MING, ELIA, LEO, ZARA, MOMO, NEO, HANGYEOL]);
 export const CHARACTER_IDS: readonly string[] = CHARACTERS.map((character) => character.id);
 export const BASIC_CHARACTER: CharacterSpec = BASIC;
 
@@ -290,7 +353,10 @@ export function validateCharacter(spec: CharacterSpec): string[] {
  * (repeated when there are too few), `count` in all with the coach, so `count - 1` of them.
  */
 export function crewCharacters(coachId: string, catalog: CharacterCatalog, count: number): CharacterSpec[] {
-  const others = catalog.enabled.filter((id) => id !== coachId).map(getCharacter).filter((spec): spec is CharacterSpec => spec !== null);
+  const others = catalog.enabled
+    .filter((id) => id !== coachId)
+    .map(getCharacter)
+    .filter((spec): spec is CharacterSpec => spec !== null);
   const pool = others.length > 0 ? others : [getCharacter(coachId) ?? BASIC_CHARACTER];
   return Array.from({ length: Math.max(0, count - 1) }, (_, index) => pool[index % pool.length]!);
 }

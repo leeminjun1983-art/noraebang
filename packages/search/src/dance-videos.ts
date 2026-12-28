@@ -109,6 +109,16 @@ export function groupTitle(title: string): boolean {
   return GROUP.test(title.normalize('NFKC'));
 }
 
+/** D-205 — a dance made for two: "2인 안무", "듀오", "two people". A bigger group that names a duo as well is not one. */
+const DUET = /\b(?:duo|duet|two[- ]person)\b|듀오|듀엣|(?:^|[^\d~-])2\s*(?:인|명|people|persons?)(?![가-힣a-z])/i;
+const BIGGER = /(?:^|[^\d])(?:[3-9]|1\d)\s*(?:인|명|people|persons?)(?![가-힣a-z])|\b(?:team|crew|group|trio)\b|단체|크루|트리오/i;
+
+/** D-205: true when a title tells that exactly two people dance. */
+export function duetTitle(title: string): boolean {
+  const text = title.normalize('NFKC');
+  return DUET.test(text) && !BIGGER.test(text);
+}
+
 export interface DanceSong {
   songTitle: string;
   artist: string;

@@ -33,8 +33,8 @@ import {
 const REST = solvePose(STANCE);
 
 describe('character definitions [F-M13-01]', () => {
-  it('offers the five characters of the work order and the five of D-166, all valid', () => {
-    expect(CHARACTER_IDS).toEqual(['basic', 'idol', 'haru', 'ninja', 'animal', 'bella', 'robot', 'mori', 'cherry', 'rena']);
+  it('offers the five characters of the work order, the five of D-166 and the ten of D-205, all valid', () => {
+    expect(CHARACTER_IDS).toEqual(['basic', 'idol', 'haru', 'ninja', 'animal', 'bella', 'robot', 'mori', 'cherry', 'rena', 'luna', 'kai', 'teo', 'ming', 'elia', 'leo', 'zara', 'momo', 'neo', 'hangyeol']);
     for (const spec of CHARACTERS) expect(validateCharacter(spec), spec.id).toEqual([]);
     expect(getCharacter('robot')!.sleeves).toBe('none');
     expect(getCharacter('nobody')).toBeNull();

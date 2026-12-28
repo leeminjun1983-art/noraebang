@@ -1,6 +1,6 @@
 import { PUBLISH_SCORE, compareLearned, decodeLearned, encodeLearned, learnedCoverage, learnedScore, LEARNED_LIMITS, mergeLearned, mirrorLearned, readLearnedQuality, voteLearned, type LearnedComparison, type LearnedDance, type LearnedQuality, type StoredLearnedDance } from '@gk/dance-coach';
 import { canBeShown, type DanceFind } from '@gk/dance-board';
-import { danceTitleWords, parseSongInfo, scoreSongMatch, songKey, toVideo, type NameAliases, type RawVideo } from '@gk/search';
+import { danceTitleWords, duetTitle, parseSongInfo, scoreSongMatch, songKey, toVideo, type NameAliases, type RawVideo } from '@gk/search';
 import { AppError, isVideoId, type Video } from '@gk/shared-types';
 import type { Db } from '../db';
 import { karaokeNames } from './song-names';
@@ -229,15 +229,29 @@ export class LearnedLibrary {
     return order;
   }
 
+  /** The dance video whose learned moves this video shows. */
+  private async learnedSource(videoId: string): Promise<{ dance_video_id: string; title: string } | null> {
+    const order = await this.learnedOrder(videoId);
+    const rows = await this.db.query<{ dance_video_id: string; title: string }>('SELECT dance_video_id, title FROM learned_choreography WHERE dance_video_id = ANY($1::text[])', [order]);
+    for (const id of order) {
+      const row = rows.find((candidate) => candidate.dance_video_id === id);
+      if (row) return row;
+    }
+    return null;
+  }
+
+  /** D-205: the moves this video shows were learned from a dance for two (its title says so). */
+  async learnedDuet(videoId: string): Promise<boolean> {
+    return duetTitle((await this.learnedSource(videoId))?.title ?? '');
+  }
+
   /**
    * Where the learned moves start against this noraebang video, in seconds: the value the operator
    * set for the pair (this video, or else another version of the same song in the same channel);
    * 0 when none was set. A visitor's own shift is added to it.
    */
   async learnedOffset(videoId: string): Promise<number> {
-    const order = await this.learnedOrder(videoId);
-    const learned = await this.db.query<{ dance_video_id: string }>('SELECT dance_video_id FROM learned_choreography WHERE dance_video_id = ANY($1::text[])', [order]);
-    const source = order.find((id) => learned.some((row) => row.dance_video_id === id));
+    const source = (await this.learnedSource(videoId))?.dance_video_id;
     if (!source) return 0;
     const rows = await this.db.query<{ offset_sec: number }>(
       `SELECT s.offset_sec FROM learned_song_links s

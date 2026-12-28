@@ -78,7 +78,10 @@ export class DanceService {
     ]);
     if (blocked.length > 0) return { support: 'none', choreography: null, learned: false };
     // D-104: learned choreography comes first; with "learned only" (the default) it is the only thing danced.
-    if ((await this.learned.learnedAmong([videoId])).has(videoId)) return { support: 'full', choreography: null, learned: true, learnedOffsetSec: await this.learned.learnedOffset(videoId) };
+    if ((await this.learned.learnedAmong([videoId])).has(videoId)) {
+      const [learnedOffsetSec, duet] = await Promise.all([this.learned.learnedOffset(videoId), this.learned.learnedDuet(videoId)]);
+      return { support: 'full', choreography: null, learned: true, learnedOffsetSec, ...(duet ? { duet } : {}) };
+    }
     if (config.learnedOnly) return { support: 'none', choreography: null, learned: false };
     const row = rows[0];
     // A stored document was valid when it was saved; one that no longer is (the move library changed) is not sent.
