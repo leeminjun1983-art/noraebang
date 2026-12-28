@@ -1,7 +1,7 @@
 import { LEARNED_READER, sectionOffset, type AudioSample, type ScanChecks } from '@gk/dance-coach';
 import { describe, expect, it } from 'vitest';
 import { hearSections, hearTiming, hearWhole, settleTogether, SongSound } from '../../apps/admin/src/lib/learn/align';
-import { AUTO_PLAN, guessToScan, inOrder, isUnfit, motionBlock, motionItems, motionNext, motionSteps, nextForOne, nextToLook, nextToTime, startGuessed, type DanceFind, type FindSong, type LearnAttempt, type LearnedSummary, type SongLinkView } from '@gk/dance-board';
+import { dutiesOf, crowds, crowdToScan, AUTO_PLAN, guessToScan, inOrder, isUnfit, motionBlock, motionItems, motionNext, motionSteps, nextForOne, nextToLook, nextToTime, startGuessed, type DanceFind, type FindSong, type LearnAttempt, type LearnedSummary, type SongLinkView } from '@gk/dance-board';
 import { KIDS_DANCE_DRAFT, nextWaiting, workLists, workSteps, type WorkItem } from '../../apps/admin/src/lib/learn/work';
 import type { LearnSession } from '../../apps/admin/src/lib/learn/session';
 
@@ -320,6 +320,32 @@ describe('D-139 what the dance motion review lists', () => {
     expect(next(make({ look: 'not_solo' }, { group: true }))).toBe('time v0');
     expect(next(make({ look: 'not_solo', verdict: 'use' }, { group: true }))).toBe(null);
     expect(next({ ...make({}), playable: false })).toBe(null);
+  });
+
+  it('[F-M12-101] nobody dances alone in any video: one of several is timed and scanned, the camera that stands still first (D-218)', () => {
+    const songOf = (...finds: DanceFind[]): FindSong => ({ ...songs[0]!, finds });
+    const many = (id: string, extra: Partial<DanceFind> = {}) => find(id, { verdict: '', byProgram: false, sound: '', solo: null, look: 'not_solo', ...extra });
+    const practice = many('p', { title: 'Dance Practice' });
+    const street = many('s', { title: 'dance cover', verdict: 'use', sound: 'sure' });
+    const moving = many('m', { title: 'Dance Practice (Moving ver.)', verdict: 'use', sound: 'sure' });
+    expect(crowds(songOf(moving, street, practice)).map((one) => one.danceVideoId)).toEqual(['p', 's']);
+    expect(nextForOne(songOf(moving, street, practice))).toMatchObject({ step: 'time', find: { danceVideoId: 'p' } });
+    expect(crowdToScan(songOf(moving, street, practice))).toBeNull();
+    // Timed, or guessed: scanned. Out of time, or scanned in vain: the next one.
+    expect(crowdToScan(songOf(street, { ...practice, verdict: 'use', sound: 'sure' }))?.danceVideoId).toBe('p');
+    expect(crowdToScan(songOf(street, { ...practice, sound: 'guess' }))?.danceVideoId).toBe('p');
+    expect(crowdToScan(songOf(street, { ...practice, sound: 'none' }))?.danceVideoId).toBe('s');
+    expect(crowdToScan(songOf(street, { ...practice, verdict: 'use', solo: true }), new Set(['p']))?.danceVideoId).toBe('s');
+    // Two were tried: no third.
+    expect(crowds(songOf(street, { ...practice, solo: true }, many('q', { solo: true })))).toEqual([]);
+    // Somebody may dance alone in another video: that one first.
+    expect(crowdToScan(songOf(street, many('new', { look: null })))).toBeNull();
+    expect(crowdToScan(songOf(street, many('one', { solo: true, look: null })))).toBeNull();
+    expect(crowdToScan({ ...songOf(street), playable: false })).toBeNull();
+    // The one shared judgement gives it to the laptop, without another search.
+    expect(dutiesOf(songOf(street, practice), [])).toEqual([{ who: 'laptop', step: 'time', videoId: 'p' }]);
+    expect(dutiesOf(songOf(street), [])).toEqual([{ who: 'laptop', step: 'scan', videoId: 's' }]);
+    expect(dutiesOf(songOf(moving), [])[0]).toMatchObject({ who: 'server', step: 'solo' });
   });
 
   it('[F-M12-62] a guessed start is scanned when no sure one is left, a line dance only when nothing else is; both are confirmed at the end (D-167)', () => {

@@ -557,6 +557,8 @@ export interface LearnedQuality {
   reader?: number | undefined;
   /** D-160: 1 when the operator pressed whom to follow (absent: the centre was followed). */
   picked?: number | undefined;
+  /** D-218: how many people danced, one of whom the program followed by itself (absent: it was no group). */
+  crowd?: number | undefined;
   /** D-173: jumps read (absent before D-173: the coach stayed on the floor). */
   jumps?: number | undefined;
   /** D-135: the check sheet of the video (people, body, size, light, angle, clothes, picture, cuts; absent before D-135). */
@@ -753,6 +755,9 @@ export class DanceRecorder {
   private rootBase = 0;
   /** D-160: the operator picked whom to follow. */
   private picked = false;
+  /** D-218: people seen at once in a group, and how often another one of them had to be followed. */
+  private crowd = 0;
+  private others = 0;
   /** D-173: where the dancer's feet and hips were, on the same grid, to find the jumps; the shot counts on at a cut or a change of dancer. */
   private readonly levels = new Map<number, BodyLevel>();
   private shot = 0;
@@ -848,6 +853,13 @@ export class DanceRecorder {
     this.seen += 1;
     if (averageVisibility(dancer.landmarks) < 0.7) this.unclear += 1;
     return pose;
+  }
+
+  /** D-218: one of a group is followed; `changes`: how often it became another one. */
+  noteCrowd(people: number, changes: number): void {
+    this.crowd = people;
+    if (changes > this.others) this.restart();
+    this.others = Math.max(this.others, changes);
   }
 
   /** D-160: the operator pressed a person: nothing of their pose is held against what was read before. */
@@ -979,13 +991,14 @@ export class DanceRecorder {
     const minutes = Math.max(frames.length / LEARNED_FPS / 60, 1 / 6);
     const quality: LearnedQuality = {
       jitter: Math.round(jitterOf(frames, qualityStep(LEARNED_FPS)) * 10) / 10,
-      switchesPerMin: Math.round((this.tracker.switches / minutes) * 10) / 10,
+      switchesPerMin: Math.round(((this.tracker.switches + this.others) / minutes) * 10) / 10,
       unclear: Math.round((this.unclear / Math.max(1, this.seen)) * 1000) / 1000,
       grouped: Math.round((this.grouped / Math.max(1, this.seen)) * 1000) / 1000,
       dropped: Math.round((this.dropped / Math.max(1, this.seen + this.dropped)) * 1000) / 1000,
       cutsPerMin: Math.round((this.cuts / minutes) * 10) / 10,
       reader: LEARNED_READER,
       ...(this.picked ? { picked: 1 } : {}),
+      ...(this.crowd > 0 ? { crowd: this.crowd } : {}),
     };
     // D-124: a limb seen unsurely in a frame takes its angles from the surely seen frames around it.
     const seenRaw: Array<number[] | null> = [];
@@ -1288,6 +1301,7 @@ export function readLearnedQuality(raw: unknown): LearnedQuality | undefined {
   const checks = readScanChecks(q.checks);
   const reader = number(q.reader, 1000);
   const picked = number(q.picked, 1);
+  const crowd = number(q.crowd, 100);
   const jumps = number(q.jumps, 100_000);
   return {
     jitter,
@@ -1303,6 +1317,7 @@ export function readLearnedQuality(raw: unknown): LearnedQuality | undefined {
     ...(checks ? { checks } : {}),
     ...(reader === null ? {} : { reader }),
     ...(picked ? { picked } : {}),
+    ...(crowd ? { crowd } : {}),
     ...(jumps === null ? {} : { jumps }),
   };
 }

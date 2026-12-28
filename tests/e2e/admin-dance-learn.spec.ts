@@ -85,6 +85,23 @@ async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs
         },
         close: () => undefined,
       });
+      // D-218: the models for a group: all three are found, and the one asked for is read.
+      w.__gkCrowdEngine = async () => ({
+        find: (picture: HTMLCanvasElement) =>
+          nobody
+            ? []
+            : [left, armsNow(), right].map((person) => {
+                const xs = person.map((point) => point.x * picture.width);
+                const ys = person.map((point) => point.y * picture.height);
+                return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys), score: 0.8 };
+              }),
+        read: (picture: HTMLCanvasElement, crop: { x: number; side: number }) => {
+          stats.detections += 1;
+          const middle = (crop.x + crop.side / 2) / picture.width;
+          return [[left, armsNow(), right].sort((one, two) => Math.abs(one[0]!.x - middle) - Math.abs(two[0]!.x - middle))[0]!];
+        },
+        close: () => undefined,
+      });
       // D-123: the hand and face models: a half-bent hand (fingers curled at the middle joint) and an open mouth.
       const stats2 = w.__gkLearnStats as { hands?: number; faces?: number };
       const hand = [{ x: 0, y: 0, z: 0 }];
@@ -2040,6 +2057,41 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
       for (const { id } of work.items) await admin.delete(`/dance/work/${id}`).catch(() => undefined);
       await admin.delete('/dance/learned/fxdancecov1').catch(() => undefined);
+      for (const id of ['fxdancecov1', 'fxdancepr01', 'fxdancemir1', 'fxdancemv01']) await admin.put(`${url}/${id}`, { verdict: '', offsetSec: 0, solo: null, sound: '' }).catch(() => undefined);
+      await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
+    }
+  });
+
+  test('nobody dances alone in any video: one dancer of a video of several is followed and scanned by itself, without a question (D-218) [F-M12-101]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    test.setTimeout(240_000);
+    void danceAdmin;
+    await presetFakeYouTube(page, { defaultDuration: 60 });
+    await installFakes(page);
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const url = '/dance/finds/songs/fxdancekar1/videos';
+    type Finds = { songs: Array<{ songVideoId: string; finds: Array<{ danceVideoId: string; look: string | null }> }> };
+    const finds = async () => (await admin.get<Finds>('/dance/finds')).songs.find((song) => song.songVideoId === 'fxdancekar1')!.finds;
+    type Learned = { learned: Array<{ danceVideoId: string; quality?: { crowd?: number; picked?: number; switchesPerMin: number } }> };
+    try {
+      await admin.post('/dance/work', { text: 'https://youtu.be/fxdancepr01' });
+      await admin.post('/dance/work/step', {});
+      for (const find of await finds()) await admin.put(`${url}/${find.danceVideoId}`, find.danceVideoId === 'fxdancepr01' ? { verdict: '', sound: 'guess', offsetSec: -0.6 } : { verdict: 'drop', reasons: ['same'] });
+      await openAdmin(page, adminSession);
+      await page.getByTestId('admin-nav-dance-videos').click();
+      const match = page.getByTestId('dance-match');
+      await match.getByTestId('work-start').click();
+      await expect(match.getByTestId('match-running')).toHaveAttribute('data-kind', 'scan', { timeout: 90_000 });
+      expect((await finds()).find((find) => find.danceVideoId === 'fxdancepr01')!.look).toBe('not_solo');
+      const read = async () => (await admin.get<Learned>('/dance/learned')).learned.find((one) => one.danceVideoId === 'fxdancepr01');
+      await expect.poll(async () => (await read())?.quality?.crowd, { timeout: 150_000 }).toBe(3);
+      expect((await read())!.quality).toMatchObject({ picked: 1, switchesPerMin: 0 });
+      await lookAt(page, 'crowd-scanned');
+      expect(pageErrors).toEqual([]);
+    } finally {
+      const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
+      for (const { id } of work.items) await admin.delete(`/dance/work/${id}`).catch(() => undefined);
+      await admin.delete('/dance/learned/fxdancepr01').catch(() => undefined);
       for (const id of ['fxdancecov1', 'fxdancepr01', 'fxdancemir1', 'fxdancemv01']) await admin.put(`${url}/${id}`, { verdict: '', offsetSec: 0, solo: null, sound: '' }).catch(() => undefined);
       await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
     }

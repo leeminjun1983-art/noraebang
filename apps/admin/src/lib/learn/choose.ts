@@ -34,6 +34,7 @@ export const autoKeeps = (outcome: LearnOutcome): boolean => (outcomeScore(outco
 export function reviewReason(outcome: LearnOutcome): AttemptReason {
   if (outcome.kind === 'unplayable') return 'unplayable';
   if (outcome.kind === 'too_long') return 'too_long';
+  if (outcome.kind === 'crowded') return 'not_solo';
   if (outcome.kind === 'done' && outcome.dance) {
     if ((outcome.dance.quality?.cutsPerMin ?? 0) > LEARNED_QUALITY_LIMITS.cutsPerMin) return 'camera_cuts';
     if (outcomeCoverage(outcome) < AUTO_KEEP_COVERAGE) return 'low_coverage';

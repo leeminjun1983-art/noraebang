@@ -16,7 +16,10 @@ describe('what a stuck song lacks', () => {
     expect(need([])).toBe('dance');
     expect(need([find({ kind: 'mv' }), find({ verdict: 'drop' }), find({ fit: 'short' }), find({ partial: true }), find({ look: 'no_dancer' })])).toBe('dance');
     expect(need([find()])).toBeNull();
-    expect(need([find({ look: 'not_solo' }), find({ group: true })])).toBe('solo');
+    // D-218: one dancer of several can be scanned, unless the camera moves about, it is out of time, or two were scanned in vain.
+    expect(need([find({ look: 'not_solo' }), find({ group: true })])).toBeNull();
+    expect(need([find({ look: 'not_solo', title: 'Dance Practice (Moving ver.)' }), find({ group: true, sound: 'none' }), find({ group: true, solo: false })])).toBe('solo');
+    expect(repairNeed({ playable: true, ordinary: true, finds: [find({ danceVideoId: 'b', group: true, solo: true, verdict: 'use' }), find({ danceVideoId: 'c', group: true, solo: true, verdict: 'use' }), find({ danceVideoId: 'd', group: true })] }, new Set(['b', 'c']))).toBe('solo');
     expect(need([find({ look: 'not_solo' }), find({ solo: true, look: 'not_solo' })])).toBeNull();
   });
   it('[F-M12-76] only dances out of time or scanned too badly: another video is searched for, unless one is left to try (D-187)', () => {

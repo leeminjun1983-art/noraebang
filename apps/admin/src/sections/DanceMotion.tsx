@@ -262,7 +262,7 @@ export function DanceMotionSection() {
     const { find } = target;
     // D-160: a person pressed anew; one pressed before is followed again, asked for when not known any more.
     if (pick) tracks.current.delete(find.danceVideoId);
-    const track = pick || target.learned?.quality?.picked ? (tracks.current.get(find.danceVideoId) ?? new FollowTrack()) : null;
+    const track = pick || (target.learned?.quality?.picked && !target.learned.quality.crowd) ? (tracks.current.get(find.danceVideoId) ?? new FollowTrack()) : null;
     if (track) tracks.current.set(find.danceVideoId, track);
     const name = find.title || find.danceVideoId;
     const result = await scanItem(tool(), target, { slow, pick, track, ask: (asked) => new Promise((resolve) => { reply.current = resolve; setQuestion(asked); }) }, {
