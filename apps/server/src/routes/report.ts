@@ -31,12 +31,12 @@ export async function registerReportRoutes(app: FastifyInstance, ctx: ServerCont
 
     // D-199: what went wrong in the last day (without what came with it), and what used the searches of the last two days.
     const errors = async () =>
-      (await ctx.errorLog.list({ limit: 200 })).filter((entry) => Date.parse(entry.at) > ctx.now() - 86_400_000).map(({ at, source, level, module, code, message, version }) => ({ at, source, level, module, code, message: message.slice(0, 300), version }));
+      (await ctx.errorLog.list({ limit: 200 })).filter((entry) => Date.parse(entry.at) > ctx.now() - 86_400_000).map(({ at, source, level, module, code, message, version }) => ({ at, source, level, module, code, message: message.slice(0, 1000), version }));
 
     // D-200: what is next for each song, who does it and since when; what was laid aside; and what the server tried.
     report.get('/api/report/dance', limit, async () => {
-      const [learned, links, attempts, songs, problems, scans, runs, failures, usage, duties, asides, tries, usageByWork, checks] = await Promise.all([ctx.learned.learnedList(), ctx.learned.songLinks(), ctx.learnQueue.learnAttempts(), ctx.danceFinds.list(), ctx.danceProblems.board(), ctx.scanLog.list(), factoryRuns(), errors(), ctx.apiUsage.list(2), ctx.danceDuties.records(), ctx.danceDuties.asides(), ctx.danceRepair.tries(), ctx.apiUsage.byWork(2), ctx.factoryCheck.list()]);
-      return { build: ctx.build, learned, links, attempts, songs, problems, scans, runs, errors: failures, usage, duties, asides, tries, usageByWork, checks, running: ctx.running.list() };
+      const [learned, links, attempts, songs, problems, scans, runs, failures, usage, duties, asides, tries, usageByWork, checks, stuck] = await Promise.all([ctx.learned.learnedList(), ctx.learned.songLinks(), ctx.learnQueue.learnAttempts(), ctx.danceFinds.list(), ctx.danceProblems.board(), ctx.scanLog.list(), factoryRuns(), errors(), ctx.apiUsage.list(2), ctx.danceDuties.records(), ctx.danceDuties.asides(), ctx.danceRepair.tries(), ctx.apiUsage.byWork(2), ctx.factoryCheck.list(), ctx.danceRepair.stuck()]);
+      return { build: ctx.build, learned, links, attempts, songs, problems, scans, runs, errors: failures, usage, duties, asides, tries, usageByWork, checks, stuck: stuck.songs, running: ctx.running.list() };
     });
 
     // The moves read from one video (shown to visitors or not) and its doubtful stretches.

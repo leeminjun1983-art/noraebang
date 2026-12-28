@@ -174,7 +174,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
 
   const learned = new LearnedLibrary(db, (video) => review?.isNotice(video) ?? false);
   const danceVideo = new DanceVideoService(db, search);
-  const danceInbox = new DanceInboxService(db, search, learned, async () => parseAliasLines((await settings.get('dance.learn')).nameAliases), now);
+  const danceInbox = new DanceInboxService(db, search, learned, async () => parseAliasLines((await settings.get('dance.learn')).nameAliases), now, () => ctx.danceRepair.pending());
   const danceFinds = new DanceFindsService(db, search, danceVideo, now, (title, channelTitle, search) => danceInbox.playableSong(title, channelTitle, search), (video) => review?.isNotice(video) ?? false);
   const learnQueue = new LearnQueueService(db);
   const running = new RunningWorkService(now, build.fingerprint);

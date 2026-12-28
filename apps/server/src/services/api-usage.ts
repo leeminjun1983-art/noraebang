@@ -40,6 +40,9 @@ export function quotaDay(nowMs: number = Date.now()): string {
   );
 }
 
+/** The last two hours of the provider's day: what is not used by then is lost (D-210, D-211). */
+export const inLastHours = (nowMs: number): boolean => quotaDay(nowMs + 2 * 3_600_000) !== quotaDay(nowMs);
+
 /**
  * D-202 — since 2026-06-01 YouTube counts searches apart from everything else: `search.list` has a
  * daily allowance of its own, and look-ups (charts, video details, channel lists) have another. A

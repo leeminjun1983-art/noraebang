@@ -1890,7 +1890,24 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       }
       expect(await s.ctx.danceRepair.step()).toBeNull();
       expect(await s.ctx.danceRepair.step()).toBeNull();
-      expect((await s.ctx.errorLog.list()).filter((entry) => entry.code === 'DANCE_REPAIR_STUCK')).toHaveLength(1);
+      const told = (await s.ctx.errorLog.list()).filter((entry) => entry.code === 'DANCE_REPAIR_STUCK');
+      expect(told).toHaveLength(1);
+      // D-212: which songs, and what each lacks.
+      expect(told[0]!.message).toContain('5 dance songs');
+      expect(told[0]!.message.split('No Such Singer - No Such Song (no karaoke video that plays was found)')).toHaveLength(6);
+      expect(told[0]!.context).toMatchObject({ songs: expect.arrayContaining([{ songVideoId: 'tjkaraoke10', need: 'karaoke' }]) });
+    });
+
+    it('[F-M12-97] a karaoke video in place of another is searched for by the whole name, also when it is a word dance videos share (D-212)', async () => {
+      const s = await start();
+      await listed(s, 'tjkaraoke01', '[TJ노래방] SOLO - Neon Comet / TJ Karaoke');
+      const asked: string[] = [];
+      s.ctx.search.karaokeForSong = async (words, suffix = '노래방') => {
+        asked.push(`${words} ${suffix}`);
+        return [];
+      };
+      for (let i = 0; i < 2; i += 1) await s.ctx.danceRepair.step();
+      expect(asked).toEqual(['neon comet solo 노래방', 'neon comet solo karaoke 반주 MR']);
     });
   });
 

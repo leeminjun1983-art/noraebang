@@ -49,6 +49,8 @@ const HANDS_OFF_MS = 3_600_000;
 /** From this many songs nothing helped, it is more than those songs: it goes to the error log, once a day. */
 export const REPEATED_FROM = 5;
 
+const LACKS: Record<RepairNeed, string> = { karaoke: 'no karaoke video that plays was found', dance: 'no dance video was found', solo: 'only groups were found dancing it' };
+
 /** What the server is to look for, as the shared judgement says (D-200). */
 const needOf = ({ duties }: SongDuties): RepairNeed | null => {
   const step = duties.find((duty) => duty.who === 'server')?.step;
@@ -139,7 +141,7 @@ export class DanceRepairService {
       return { songVideoId: target, step, helped };
     }
     const stuck = plan.filter((entry) => entry.step === null).length;
-    if (stuck >= REPEATED_FROM) await this.tell(stuck, now);
+    if (stuck >= REPEATED_FROM) await this.tell(now);
     return null;
   }
 
@@ -303,11 +305,14 @@ export class DanceRepairService {
     );
   }
 
-  /** Many songs nothing helps: perhaps the way itself is wrong, which only a change of the program puts right. */
-  private async tell(songs: number, now: number): Promise<void> {
+  /** Many songs nothing helps: perhaps the way itself is wrong, which only a change of the program puts right. D-212: which songs, and what each lacks. */
+  private async tell(now: number): Promise<void> {
     const code = 'DANCE_REPAIR_STUCK';
     const told = await this.deps.db.query('SELECT 1 FROM error_log WHERE code = $1 AND at > $2 LIMIT 1', [code, new Date(now - DAY_MS).toISOString()]);
-    if (told.length === 0) await this.deps.errorLog.record({ source: 'server', level: 'warn', module: 'M12', code, message: `${songs} dance songs could not be put right by any of the automatic ways`, context: { songs } });
+    if (told.length > 0) return;
+    const { songs } = await this.stuck();
+    const list = songs.map((song) => `${[song.artist, song.title].filter(Boolean).join(' - ')} (${LACKS[song.need]})`);
+    await this.deps.errorLog.record({ source: 'server', level: 'warn', module: 'M12', code, message: `${songs.length} dance songs could not be put right by any of the automatic ways: ${list.join('; ')}`, context: { songs: songs.map(({ songVideoId, need }) => ({ songVideoId, need })) } });
   }
 
   startMaintenance(onError?: (error: unknown) => void): () => void {

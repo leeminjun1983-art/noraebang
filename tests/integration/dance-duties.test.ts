@@ -124,6 +124,32 @@ describe('every dance song has somebody who takes it on, and a deadline (D-200)'
     expect(await again()).toEqual([false, false, 'find find_mv swap']);
   });
 
+  it('[F-M12-96] while songs of the list wait for a search, what a channel uploaded is only searched for at the end of the day; what the operator pasted at once (D-211)', async () => {
+    const { s, clock } = await open();
+    const inbox = (id: string, source: string) => s.db.query("INSERT INTO dance_inbox (dance_video_id, source, channel_id, title, song_video_id, status, reason, added_at, read_at) VALUES ($1, $2, '', 'Neon Comet - Starlit Steps cover', '', 'no_song', '', $3, $3)", [id, source, new Date(clock.now).toISOString()]);
+    const round = async () => {
+      await s.ctx.danceInbox.round();
+      return (await s.db.query<{ id: string }>("SELECT dance_video_id AS id FROM dance_inbox WHERE song_searched_at IS NOT NULL ORDER BY 1")).map((row) => row.id);
+    };
+    // The round the server makes when it starts is over.
+    await round();
+    await inbox('fromchannel', 'channel');
+    await inbox('pastedvideo', 'link');
+    expect(await s.ctx.danceRepair.pending()).toBe(true);
+    expect(await round()).toEqual(['pastedvideo']);
+    // The provider's day ends at 17:00 in Korea (winter): from 15:00 on what is left is used up.
+    clock.now = Date.parse('2026-12-28T05:59:00Z');
+    expect(await round()).toEqual(['pastedvideo']);
+    clock.now = Date.parse('2026-12-28T06:01:00Z');
+    expect(await round()).toEqual(['fromchannel', 'pastedvideo']);
+    // Nothing waits: any time of the day.
+    clock.now = Date.parse('2026-12-28T10:00:00Z');
+    await inbox('fromchanne2', 'channel');
+    await s.db.query('UPDATE dance_find_songs SET hidden = true');
+    expect(await s.ctx.danceRepair.pending()).toBe(false);
+    expect(await round()).toEqual(['fromchanne2', 'fromchannel', 'pastedvideo']);
+  });
+
   it('[F-M12-91] the laptop says when it tried in vain: the next video at once; what has changed meanwhile is left alone', async () => {
     const { s, song, find } = await open();
     const admin = await s.admin();
