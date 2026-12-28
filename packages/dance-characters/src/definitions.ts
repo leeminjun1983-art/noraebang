@@ -287,10 +287,14 @@ const HANGYEOL = performer('hangyeol', { skin: '#fbdcc4', hair: '#26242a', top: 
  * A pair (D-204) for dances made for two, in the street clothes of the early nineties. Drawn for
  * this project: neither shows a real person.
  */
-/** Roy: brown hair parted in the middle under a red bandana, big denim jacket, wide jeans. */
-const ROY = performer('roy', { skin: '#fbdcc4', hair: '#7a5238', top: '#5f8cc4', bottom: '#6c98cc', shoes: '#e8c890', accent: '#d23434', eye: '#5c3c28' }, { proportions: sized(BROAD, 1.02), build: BROAD_BUILD, extras: ['bangs', 'headband'], partner: 'jet' });
-/** Jet: a red bucket hat, a white and red shirt with a big 2, wide black trousers. */
-const JET = performer('jet', { skin: '#f6cca8', hair: '#e6c27c', top: '#fbf9f6', bottom: '#464a5c', shoes: '#fbf9f6', accent: '#d23434', eye: '#3e7450' }, { build: BROAD_BUILD, proportions: BROAD, extras: ['bangs'], partner: 'roy' });
+/**
+ * A pair (D-204) for dances made for two, in the stage clothes of the early nineties. Drawn for
+ * this project: no face, name, brand or lettering of real people or makers is copied.
+ */
+/** Roy: short black hair brushed up, narrow sunglasses, black high collar, racing shirt with stars and stripes, thick black gloves. */
+const ROY = performer('roy', { skin: '#f2c6a2', hair: '#2e2a30', top: '#d8262e', bottom: '#2a2a32', shoes: '#24242a', accent: '#fbfaf8', eye: '#4a3020' }, { proportions: sized(BROAD, 1.02), build: BROAD_BUILD, partner: 'jet' });
+/** Jet: goggles above parted black hair, denim jacket and wide jeans, white high collar, a big red rucksack. */
+const JET = performer('jet', { skin: '#fbd8ba', hair: '#38302e', top: '#5580b8', bottom: '#6690c4', shoes: '#fbf9f6', accent: '#d8262e', eye: '#48291a' }, { build: BROAD_BUILD, proportions: BROAD, extras: ['bangs', 'headband'], partner: 'roy' });
 
 export const BASIC_CHARACTER_ID = 'basic';
 /** In the order they are offered, which is the order of the picture they follow (D-166), then the second ten and the pair (D-204). */
