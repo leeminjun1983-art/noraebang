@@ -285,7 +285,7 @@ const BACKUP_PLACES: readonly CSSProperties[] = [
   { '--x': '92%', '--s': 0.64 },
 ] as unknown as CSSProperties[];
 
-/** D-204: two dance side by side, both as big as the coach, each a little off the middle. */
+/** D-205: two dance side by side, both as big as the coach, each a little off the middle. */
 const PAIR_SHIFT = { coach: '-17%', partner: '17%' } as const;
 
 const ignoreNotice = () => undefined;
@@ -321,7 +321,7 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
   const [controlsOpen, setControlsOpen] = useState(true);
 
   const { timeline, live, support, learned } = session;
-  // D-204: a dance made for two is danced by the pair, unless the visitor chose a character.
+  // D-205: a dance made for two is danced by the pair, unless the visitor chose a character.
   const duet = useDance((state) => state.info.duet === true && state.learned !== null) && learned !== null;
   const chosenId = prefs.characterId ?? (duet ? offeredPair(danceConfig.characters) : null);
   const resolved = useMemo(() => resolveCharacter(chosenId, danceConfig.characters), [chosenId, danceConfig.characters]);
@@ -331,7 +331,7 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
   const speed = session.speeds.includes(prefs.speed) ? prefs.speed : 1;
   // D-108: phones keep one character (speed); computers and the TV get three unless chosen.
   const roomy = useLayout('tablet-up');
-  // D-204: two for a dance made for two and for a character who is one of a pair.
+  // D-205: two for a dance made for two and for a character who is one of a pair.
   const crew: DanceCrew = prefs.crew ?? (duet || hasPartner(resolved.spec.id, danceConfig.characters) ? 2 : compact || roomy ? 3 : 1);
   const backups = useMemo(() => crewCharacters(resolved.spec.id, danceConfig.characters, crew), [resolved.spec.id, danceConfig.characters, crew]);
   const notice: StageNotice | 'unavailable' | null = stageNotice ?? (resolved.fallback ? 'unavailable' : null);

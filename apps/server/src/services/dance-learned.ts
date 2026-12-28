@@ -240,7 +240,7 @@ export class LearnedLibrary {
     return null;
   }
 
-  /** D-204: the moves this video shows were learned from a dance for two (its title says so). */
+  /** D-205: the moves this video shows were learned from a dance for two (its title says so). */
   async learnedDuet(videoId: string): Promise<boolean> {
     return duetTitle((await this.learnedSource(videoId))?.title ?? '');
   }

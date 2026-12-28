@@ -287,13 +287,13 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M12-52', '§14.1', '댄스모션검수는 한 화면이다: 할 일, 설정(끝난 것은 "완성된 댄스곡" 메뉴, D-158). 설정의 "자동 스캔"을 켜면 스캔 안 한 할 일부터, 이어서 채널·링크로 모은 영상을 차례로 스캔하고, 예전에 스캔한 안무도 같은 목록에 나온다. 읽은 동작은 막대 사람이나 캐릭터로 보고, 자주 안 쓰는 것은 "자세히 보기"와 "고급"에 접는다 (D-154)', 'The dance motion review is one screen: to do and settings (what is done is in "Finished dance songs", D-158). "Automatic scan" in the settings reads what is not scanned there first, then the videos collected from channels and links; dances scanned earlier are on the same lists. The moves are seen as a stick figure or a character, and what is seldom needed is folded (D-154)'),
 
   // ---- M13 캐릭터 ------------------------------------------------------------------------
-  f('F-M13-01', '§15', '얼굴·머리·옷이 서로 다른 캐릭터 스물두 명(작업지시서의 다섯 자리, D-166의 다섯, 키·체형·피부색도 다른 D-204의 열둘)을 고를 수 있다', 'Choose from twenty-two characters with faces, hair and clothes of their own (the five of the work order, five of D-166 and twelve of D-204 who also differ in height, build and skin)'),
+  f('F-M13-01', '§15', '얼굴·머리·옷이 서로 다른 캐릭터 스물두 명(작업지시서의 다섯 자리, D-166의 다섯, 키·체형·피부색도 다른 D-205의 열둘)을 고를 수 있다', 'Choose from twenty-two characters with faces, hair and clothes of their own (the five of the work order, five of D-166 and twelve of D-205 who also differ in height, build and skin)'),
   f('F-M13-02', '§15', '외형과 동작 데이터를 분리하고 공통 뼈대·동작 인터페이스를 쓴다', 'Appearance is separate from motion data; a common rig and animation interface'),
   f('F-M13-03', '§15', '선택한 캐릭터는 곡이 바뀌어도 유지되고 설정에서 초기화할 수 있다', 'The chosen character persists across songs and can be reset'),
   f('F-M13-04', '§15', '캐릭터를 불러오지 못하면 기본 캐릭터로 대체한다', 'A character that fails to load is replaced by the basic one'),
   f('F-M13-05', '§15, §20', '3D를 쓸 수 없는 기기에서는 간단한 2D 표시로 대체한다', 'Devices without 3D support get a simple 2D view'),
-  f('F-M13-06', '§15', '코치 옆과 뒤에 다른 캐릭터들이 같은 안무를 함께 춘다 (1·2·3·5명 선택, 기본값 휴대폰 1명·PC·TV 3명) (D-108, D-204)', 'Other characters dance the same moves beside and behind the coach (1, 2, 3 or 5 chosen; phones 1, computers and TVs 3 by default) (D-108, D-204)'),
-  f('F-M13-07', '§15', '2인 안무 영상에서 익힌 곡은 2인조가 같은 크기로 나란히 추고, 2인조 캐릭터를 고르면 짝이 함께 선다 (D-204)', 'A song learned from a dance for two is danced by the pair side by side at the same size; choosing one of the pair brings the other (D-204)'),
+  f('F-M13-06', '§15', '코치 옆과 뒤에 다른 캐릭터들이 같은 안무를 함께 춘다 (1·2·3·5명 선택, 기본값 휴대폰 1명·PC·TV 3명) (D-108, D-205)', 'Other characters dance the same moves beside and behind the coach (1, 2, 3 or 5 chosen; phones 1, computers and TVs 3 by default) (D-108, D-205)'),
+  f('F-M13-07', '§15', '2인 안무 영상에서 익힌 곡은 2인조가 같은 크기로 나란히 추고, 2인조 캐릭터를 고르면 짝이 함께 선다 (D-205)', 'A song learned from a dance for two is danced by the pair side by side at the same size; choosing one of the pair brings the other (D-205)'),
 
   // ---- M14 관리자 ------------------------------------------------------------------------
   f('F-M14-01', '§17', '관리자 화면은 인증이 필요하다 (기본 계정 없음, 반복 실패 시 잠금)', 'The dashboard requires authentication (no default account, lock-out on repeated failures)', 'critical', 'security'),

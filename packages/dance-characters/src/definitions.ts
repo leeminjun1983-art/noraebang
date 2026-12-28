@@ -63,7 +63,7 @@ export interface CharacterSpec {
   trousers: 'long' | 'short' | 'none';
   eyes: 'dots' | 'big' | 'none';
   extras: readonly CharacterExtra[];
-  /** The other one of a pair (D-204): dances beside this character when two dance. */
+  /** The other one of a pair (D-205): dances beside this character when two dance. */
   partner?: string;
 }
 
@@ -221,7 +221,7 @@ const RENA: CharacterSpec = {
 };
 
 /**
- * Smaller and larger bodies (D-204): the figure on the stage is as tall as its proportions add up
+ * Smaller and larger bodies (D-205): the figure on the stage is as tall as its proportions add up
  * to. What a taller body adds is taken off the arms, so that hands held up stay in the usual view.
  */
 const sized = (base: Proportions, k: number): Proportions => {
@@ -259,7 +259,7 @@ const performer = (id: string, colors: CharacterColors, more: Partial<CharacterS
 });
 
 /**
- * The second ten (D-204, "캐릭터 좀더 다양하게 애니풍으로 만들어줘"): different in height, build,
+ * The second ten (D-205, "캐릭터 좀더 다양하게 애니풍으로 만들어줘"): different in height, build,
  * skin and kind, not only in face, hair and clothes.
  */
 /** Luna: a small girl with cat ears and a tail, plum bob, hooded top and skirt. */
@@ -284,11 +284,11 @@ const NEO = performer('neo', { skin: '#fee6d3', hair: '#48c0d8', top: '#26262e',
 const HANGYEOL = performer('hangyeol', { skin: '#fbdcc4', hair: '#26242a', top: '#a8c8e4', bottom: '#f4f1ea', shoes: '#3a3a44', accent: '#28407a', eye: '#3a2a24' }, { proportions: sized(BROAD, 0.97), build: BROAD_BUILD, extras: ['bangs', 'headband'] });
 
 /**
- * A pair (D-204) for dances made for two, in the street clothes of the early nineties. Drawn for
+ * A pair (D-205) for dances made for two, in the street clothes of the early nineties. Drawn for
  * this project: neither shows a real person.
  */
 /**
- * A pair (D-204) for dances made for two, in the stage clothes of the early nineties. Drawn for
+ * A pair (D-205) for dances made for two, in the stage clothes of the early nineties. Drawn for
  * this project: no face, name, brand or lettering of real people or makers is copied.
  */
 /** Roy: short black hair brushed up, narrow sunglasses, black high collar, racing shirt with stars and stripes, thick black gloves. */
@@ -297,7 +297,7 @@ const ROY = performer('roy', { skin: '#f2c6a2', hair: '#2e2a30', top: '#d8262e',
 const JET = performer('jet', { skin: '#fbd8ba', hair: '#38302e', top: '#5580b8', bottom: '#6690c4', shoes: '#fbf9f6', accent: '#d8262e', eye: '#48291a' }, { build: BROAD_BUILD, proportions: BROAD, extras: ['bangs', 'headband'], partner: 'roy' });
 
 export const BASIC_CHARACTER_ID = 'basic';
-/** In the order they are offered, which is the order of the picture they follow (D-166), then the second ten and the pair (D-204). */
+/** In the order they are offered, which is the order of the picture they follow (D-166), then the second ten and the pair (D-205). */
 export const CHARACTERS: readonly CharacterSpec[] = Object.freeze([BASIC, IDOL, HARU, NINJA, ANIMAL, BELLA, ROBOT, MORI, CHERRY, RENA, LUNA, KAI, TEO, MING, ELIA, LEO, ZARA, MOMO, NEO, HANGYEOL, ROY, JET]);
 export const CHARACTER_IDS: readonly string[] = CHARACTERS.map((character) => character.id);
 export const BASIC_CHARACTER: CharacterSpec = BASIC;
@@ -366,7 +366,7 @@ export function validateCharacter(spec: CharacterSpec): string[] {
 /**
  * D-108 — the characters dancing beside the coach: the other offered characters in catalog order
  * (repeated when there are too few), `count` in all with the coach, so `count - 1` of them.
- * The coach's partner comes first when it is offered (D-204).
+ * The coach's partner comes first when it is offered (D-205).
  */
 export function crewCharacters(coachId: string, catalog: CharacterCatalog, count: number): CharacterSpec[] {
   const partner = getCharacter(coachId)?.partner;
@@ -379,13 +379,13 @@ export function crewCharacters(coachId: string, catalog: CharacterCatalog, count
   return Array.from({ length: Math.max(0, count - 1) }, (_, index) => pool[index % pool.length]!);
 }
 
-/** D-204: this character is one of a pair and the other one is offered too. */
+/** D-205: this character is one of a pair and the other one is offered too. */
 export function hasPartner(id: string, catalog: CharacterCatalog): boolean {
   const partner = getCharacter(id)?.partner;
   return partner !== undefined && catalog.enabled.includes(partner);
 }
 
-/** D-204: the offered pair for a dance made for two (the first of the two leads), or null when either is not offered. */
+/** D-205: the offered pair for a dance made for two (the first of the two leads), or null when either is not offered. */
 export function offeredPair(catalog: CharacterCatalog): string | null {
   return catalog.enabled.find((id) => hasPartner(id, catalog)) ?? null;
 }
