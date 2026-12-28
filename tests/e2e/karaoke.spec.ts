@@ -145,6 +145,16 @@ test.describe('song search [M02]', () => {
     expect(pageErrors).toEqual([]);
   });
 
+  test('an announcement of a karaoke channel is not listed among the songs [F-M02-22]', async ({ page, pageErrors }) => {
+    await page.goto('/ko/');
+    // The search finds the song and "[노래방 이벤트] Maple Harvest 당첨자 발표" of the same channel.
+    await search(page, 'maple harvest');
+    const results = page.getByTestId('search-result');
+    await expect(results).toHaveCount(1);
+    await expect(results.first()).toHaveAttribute('data-video-id', 'fxnotice001');
+    expect(pageErrors).toEqual([]);
+  });
+
   // Both register and remove the same reviewed channel, so they run one after the other.
   test.describe.serial('reviewed songs of a singer', () => {
     test('a search for a singer alone lists their reviewed karaoke songs before videos about them [F-M02-19]', async ({ page, admin, pageErrors }) => {
