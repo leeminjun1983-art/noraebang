@@ -241,7 +241,14 @@ describe('the music video of a song (D-139)', () => {
       song,
       { karaokeVideoId: 'karaoke0009', excluded: () => false },
     );
-    expect(picked.map((item) => item.videoId)).toEqual(['mv000000001', 'mvlabel0001', 'retro000001']);
+    // D-199: the singer's own channel first.
+    expect(picked.map((item) => item.videoId)).toEqual(['mvlabel0001', 'mv000000001', 'retro000001']);
+  });
+
+  it('[F-M12-88] the upload of the singer or the label comes before one made sharper by somebody (D-199)', () => {
+    const title = "Neon Comet 'Starlit Steps' MV";
+    const picked = pickMusicVideos([video('again000001', `[4K 60FPS] ${title}`), video('someone0001', title), video('label000001', title, { channelTitle: '1theK (원더케이)' })], song, { karaokeVideoId: 'karaoke0009', excluded: () => false });
+    expect(picked.map((item) => item.videoId)).toEqual(['label000001', 'someone0001', 'again000001']);
   });
 
   it('[F-M12-84] names spaced differently, with a remark, or in another script are the same names (D-193)', () => {

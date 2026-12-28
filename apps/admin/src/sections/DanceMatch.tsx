@@ -14,10 +14,10 @@ import { useSiteMap } from '@/components/map-context';
 import { adminApi, patientApi } from '@/lib/api';
 import { deviceCountry } from '@/lib/device-country';
 import { hashFocus, hashTo } from '@/lib/focus';
-import { hearSections, hearTiming, SECTION_RATE, SongSound } from '@/lib/learn/align';
+import { hearSections, hearTiming, SECTION_RATE, settleGuess, SongSound } from '@/lib/learn/align';
 import { drawPose } from '@/lib/learn/draw';
 import { PASSED_NOTE, judge } from '@/lib/learn/judge';
-import { canGoOn, guessedVideo, guessToScan, inOrder, isAlone, isOpen, isUnfit, isUnsent, minutes, motionDone, motionItems, motionNext, nextForOne, nextOpen, nextToLook, nextToTime, nextVideo, startGuessed, type AttemptReason, type DanceFind, type FindIntake, type StepId as MachineId, type FindSong, type LearnAttempt, type LearnedSummary, type LearnProgress, type MotionItem, type SongLinkView, type SongMatch } from '@gk/dance-board';
+import { canGoOn, guessedVideo, guessToHear, guessToScan, inOrder, isAlone, isOpen, isUnfit, isUnsent, minutes, motionDone, motionItems, motionNext, nextForOne, nextOpen, nextToLook, nextToTime, nextVideo, startGuessed, type AttemptReason, type DanceFind, type FindIntake, type StepId as MachineId, type FindSong, type LearnAttempt, type LearnedSummary, type LearnProgress, type MotionItem, type SongLinkView, type SongMatch } from '@gk/dance-board';
 import { stoppedAt } from '@/lib/learn/resume';
 import { scanItem } from '@/lib/learn/scan';
 import { KaraokeTurns } from '@/lib/learn/karaoke';
@@ -47,7 +47,7 @@ import { WorkPaste } from './dance/WorkPaste';
 
 type Message = { tone: 'info' | 'success' | 'warning' | 'danger'; text: string };
 type Kind = DanceFind['kind'];
-type Change = Partial<Pick<DanceFind, 'offsetSec' | 'sections' | 'sound' | 'verdict' | 'byProgram' | 'reasons' | 'note' | 'solo' | 'look' | 'checks'>>;
+type Change = Partial<Pick<DanceFind, 'offsetSec' | 'sections' | 'sound' | 'heardWhole' | 'verdict' | 'byProgram' | 'reasons' | 'note' | 'solo' | 'look' | 'checks'>>;
 interface Task {
   song: FindSong;
   find: DanceFind;
@@ -721,10 +721,22 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
   /**
    * D-193 — the music video of a song that has its dance: timed by its sound, the long match tried
    * on one of them. When none is sure the best guess is taken, and the song waits in the review store.
+   * D-199: a guessed start of its dance is settled first.
    */
   const musicVideo = async (id: string, say: (task: Task) => void): Promise<'done' | 'none' | 'no_sound' | 'stopped'> => {
     const songNow = () => latest.current.find((item) => item.songVideoId === id) ?? null;
     const sound = new SongSound(tool(), id);
+    // D-199: its dance has a start that was only guessed: heard once more, all of it, instead of asking a person.
+    for (const find of songNow()?.finds.filter(guessToHear) ?? []) {
+      const song = songNow();
+      if (!song || !on.current) break;
+      say({ song, find });
+      setMachine('timing');
+      setChoice(null);
+      const settled = await settleGuess(tool(), { danceVideoId: find.danceVideoId, danceSeconds: find.durationSec ?? song.durationSec ?? 200, songSeconds: song.durationSec ?? 200, guessSec: find.offsetSec }, sound);
+      if (settled === 'no_sound' || settled === 'stopped') return settled;
+      await save(id, find.danceVideoId, { heardWhole: true, ...(settled && settled !== 'unplayable' ? { offsetSec: settled.offsetSec, sections: [], sound: 'sure' } : {}) });
+    }
     let parted = false;
     for (let song = songNow(), next = song && nextVideo(song); song && next && on.current; song = songNow(), next = song && nextVideo(song)) {
       const task = { song, find: next.find };
@@ -829,8 +841,9 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
           any = true;
           setView('check');
           const answer = await musicVideo(target.songVideoId, (task) => {
-            open(task.song.songVideoId, task.find.danceVideoId, 'mv');
-            setRunning({ kind: 'sound', name: task.song.title, text: `${soFar()}"${task.song.title || task.song.songVideoId}" ${tx(...DOING.mv)} · ${task.find.title || task.find.danceVideoId}` });
+            const { kind } = task.find;
+            open(task.song.songVideoId, task.find.danceVideoId, kind);
+            setRunning({ kind: 'sound', name: task.song.title, text: `${soFar()}"${task.song.title || task.song.songVideoId}" ${kind === 'mv' ? tx(...DOING.mv) : tx('춤 시작 시간을 처음부터 끝까지 다시 듣는 중', 'hearing its dance from beginning to end to be sure of the start')} · ${task.find.title || task.find.danceVideoId}` });
           });
           if (answer === 'no_sound') mute = { tone: 'warning', text: tx(...noSound) };
           if (answer === 'done') await showBoard(all.find((song) => song.songVideoId === target.songVideoId)?.title ?? '');

@@ -1,6 +1,6 @@
 import { LEARNED_READER, sectionOffset, type AudioSample, type ScanChecks } from '@gk/dance-coach';
 import { describe, expect, it } from 'vitest';
-import { hearSections, hearTiming, SongSound } from '../../apps/admin/src/lib/learn/align';
+import { hearSections, hearTiming, settleGuess, SongSound } from '../../apps/admin/src/lib/learn/align';
 import { AUTO_PLAN, guessToScan, inOrder, isUnfit, motionBlock, motionItems, motionNext, motionSteps, nextForOne, nextToLook, nextToTime, startGuessed, type DanceFind, type FindSong, type LearnAttempt, type LearnedSummary, type SongLinkView } from '@gk/dance-board';
 import { KIDS_DANCE_DRAFT, nextWaiting, workLists, workSteps, type WorkItem } from '../../apps/admin/src/lib/learn/work';
 import type { LearnSession } from '../../apps/admin/src/lib/learn/session';
@@ -94,6 +94,21 @@ describe('D-141 less to listen to', () => {
     expect(played.filter(([id]) => id === 'song')).toHaveLength(2);
     // Before: 114 s for each video, 570 s for these five.
     expect(played.reduce((sum, [, seconds]) => sum + seconds, 0)).toBeLessThanOrEqual(260);
+  });
+
+  it('[F-M12-88] a guessed start is settled by hearing all of both videos: kept, put right, or left a guess (D-199)', async () => {
+    const at = song(21);
+    const session = sessionOf({ song: { at, songTime: (v) => v - 9 }, dance: { at, songTime: (v) => v - 1.5 }, cut: { at, songTime: (v) => (v < 90 ? v - 1.5 : v - 21.5) }, other: { at: song(33), songTime: (v) => v - 1.5 } });
+    const sound = new SongSound(session, 'song');
+    const settle = (danceVideoId: string, guessSec: number) => settleGuess(session, { danceVideoId, danceSeconds: 200, songSeconds: 206, guessSec }, sound);
+    expect(await settle('dance', -7.45)).toEqual({ offsetSec: -7.45 });
+    // The guess was another repeat of the chorus: the right start is found, to 0.05 s.
+    const right = await settle('dance', 12);
+    if (!right || typeof right === 'string') throw new Error(String(right));
+    expect(Math.abs(right.offsetSec + 7.5)).toBeLessThanOrEqual(0.05);
+    // Lengthened half way, or another song: no single start is right.
+    expect(await settle('cut', -7.45)).toBeNull();
+    expect(await settle('other', -7.45)).toBeNull();
   });
 
   it('[F-M12-47] a music video with a scene in the middle is matched in parts, another song is not (D-147)', async () => {

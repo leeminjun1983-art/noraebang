@@ -876,6 +876,11 @@ export const MIGRATIONS: readonly Migration[] = [
        WHERE mv_looked_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dance_finds f WHERE f.song_video_id = s.song_video_id AND f.kind = 'mv');
     `,
   },
+  {
+    // D-199: a guessed start is settled by hearing both videos from beginning to end, once.
+    id: '051_dance_finds_heard_whole',
+    sql: 'ALTER TABLE dance_finds ADD COLUMN IF NOT EXISTS heard_whole boolean NOT NULL DEFAULT false;',
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {
