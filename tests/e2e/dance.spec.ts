@@ -1238,7 +1238,7 @@ async function tvRemoteDance(tv: Page, openDevice: OpenDevice, pageErrors: strin
   // Changed on the TV itself, the remote follows.
   await tv.getByTestId('dance-character').selectOption('ninja');
   await expect(phone.getByTestId('screen-dance-character')).toHaveValue('ninja');
-  // D-213: the stage is chosen on the TV.
+  // D-215: the stage is chosen on the TV.
   await expect(tv.getByTestId('dance-place')).toBeVisible();
   expect(await tv.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
 

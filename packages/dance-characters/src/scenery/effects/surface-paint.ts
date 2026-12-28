@@ -2,7 +2,7 @@ import type * as Three from 'three';
 import type { Surface, ThreeModule } from '../types';
 
 /**
- * M13 (D-213) — draws the pictures of the surfaces on the graphics chip of the visitor: nothing is
+ * M13 (D-215) — draws the pictures of the surfaces on the graphics chip of the visitor: nothing is
  * downloaded, and no picture of anyone else is used. A picture repeats without a seam. Colours are
  * written the way a screen shows them (sRGB); heights are in metres.
  */

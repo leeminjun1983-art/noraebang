@@ -301,8 +301,8 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M13-05', '§15, §20', '3D를 쓸 수 없는 기기에서는 간단한 2D 표시로 대체한다', 'Devices without 3D support get a simple 2D view'),
   f('F-M13-06', '§15', '코치 옆과 뒤에 다른 캐릭터들이 같은 안무를 함께 춘다 (1·2·3·5명 선택, 기본값 휴대폰 1명·PC·TV 3명) (D-108, D-205)', 'Other characters dance the same moves beside and behind the coach (1, 2, 3 or 5 chosen; phones 1, computers and TVs 3 by default) (D-108, D-205)'),
   f('F-M13-07', '§15', '2인 안무 영상에서 익힌 곡은 두 명이 같은 크기로 나란히 춘다. 손님이 고른 인원이 먼저다 (D-205)', 'A song learned from a dance for two is danced by two side by side at the same size; the number the visitor chose comes first (D-205)'),
-  f('F-M13-08', '§15, §20', '댄서 둘레의 3D 무대는 기기에 맞는 화질로 그리고, 느리면 가벼운 무대, 무대 없음의 차례로 저절로 낮춘다. 고르지 않으면 지금 화면 그대로이다 (D-213)', 'A 3D stage round the dancer is drawn as finely as the device can, and gives way to a lighter stage and then to none when it is slow; without a choice the view stays as it is (D-213)'),
-  f('F-M13-09', '§15', '손님은 댄스 무대를 고른다 (기본 무대, 비 오는 네온 거리, 콘서트장). 함께 추는 캐릭터도 같은 무대에 서고, 무대가 느려서 꺼지면 알린다 (D-213)', 'The visitor chooses the dance stage (plain, rainy neon street, concert hall); the other dancers stand on it too, and a stage taken away for being slow is told (D-213)'),
+  f('F-M13-08', '§15, §20', '댄서 둘레의 3D 무대는 기기에 맞는 화질로 그리고, 느리면 가벼운 무대, 무대 없음의 차례로 저절로 낮춘다. 고르지 않으면 지금 화면 그대로이다 (D-215)', 'A 3D stage round the dancer is drawn as finely as the device can, and gives way to a lighter stage and then to none when it is slow; without a choice the view stays as it is (D-215)'),
+  f('F-M13-09', '§15', '손님은 댄스 무대를 고른다 (기본 무대, 비 오는 네온 거리, 콘서트장). 함께 추는 캐릭터도 같은 무대에 서고, 무대가 느려서 꺼지면 알린다 (D-215)', 'The visitor chooses the dance stage (plain, rainy neon street, concert hall); the other dancers stand on it too, and a stage taken away for being slow is told (D-215)'),
 
   // ---- M14 관리자 ------------------------------------------------------------------------
   f('F-M14-01', '§17', '관리자 화면은 인증이 필요하다 (기본 계정 없음, 반복 실패 시 잠금)', 'The dashboard requires authentication (no default account, lock-out on repeated failures)', 'critical', 'security'),

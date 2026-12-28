@@ -30,7 +30,7 @@ export interface DancePrefs {
   video: boolean;
   /** D-108: characters dancing together (the coach and others beside it); null = the device's default. */
   crew: DanceCrew | null;
-  /** D-213: what stands round the dancers; 'classic' is the plain stage. */
+  /** D-215: what stands round the dancers; 'classic' is the plain stage. */
   stage: DanceStageChoice;
 }
 

@@ -288,7 +288,7 @@ const BACKUP_PLACES: readonly CSSProperties[] = [
 /** D-205: two dance side by side, both as big as the coach, each a little off the middle. */
 const PAIR_SHIFT = { coach: '-17%', partner: '17%' } as const;
 
-/** D-213: where the others stand on a stage (body heights to the side and back), in the order of BACKUP_PLACES. */
+/** D-215: where the others stand on a stage (body heights to the side and back), in the order of BACKUP_PLACES. */
 const STAGE_PLACES = [
   { x: -0.68, z: -0.65 },
   { x: 0.68, z: -0.65 },
@@ -342,7 +342,7 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
   const roomy = useLayout('tablet-up');
   const crew: DanceCrew = prefs.crew ?? (duet ? 2 : compact || roomy ? 3 : 1);
   const backups = useMemo(() => crewCharacters(resolved.spec.id, danceConfig.characters, crew), [resolved.spec.id, danceConfig.characters, crew]);
-  // D-213: on a stage everybody is in one picture; the canvases of the others come back when it goes.
+  // D-215: on a stage everybody is in one picture; the canvases of the others come back when it goes.
   const scenery = danceConfig.prefer3d && prefs.stage !== 'classic' ? prefs.stage : null;
   const [stageState, setStageState] = useState<StageState>('pending');
   const staged = scenery !== null && stageState !== 'off';

@@ -4,7 +4,7 @@ import type { MaterialKit, Surface, SurfaceOptions, ThreeModule } from '../types
 import { PUDDLE_METRES, createPainter, surfaceMetres, type SurfacePainter, type SurfacePictures } from './surface-paint';
 
 /**
- * M13 (D-213) — what the stages are made of. The pictures of a surface are drawn on the graphics
+ * M13 (D-215) — what the stages are made of. The pictures of a surface are drawn on the graphics
  * chip when a stage first asks for it (surface-paint.ts); without pictures (textureSize 0, or when
  * they cannot be drawn) a surface has one flat colour.
  */

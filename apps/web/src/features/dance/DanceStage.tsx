@@ -5,7 +5,7 @@ import { solvePose, type Pose } from '@gk/dance-coach';
 import { CHARACTER_MODEL_VERSION, CharacterStage, createCanvas2dRenderer, createThreeRenderer, supportsWebGl, type CharacterSpec, type StageEnvironment, type StageId, type StageNotice, type Tier } from '@gk/dance-characters';
 import { cn } from '@gk/ui';
 
-/** D-213: a character on the same stage as the coach. */
+/** D-215: a character on the same stage as the coach. */
 export interface StagePartner {
   spec: CharacterSpec;
   x: number;
@@ -37,7 +37,7 @@ export interface DanceStageProps {
   label: string;
   /** D-108: a character dancing beside the coach — decoration only, its name is not read out. */
   backup?: boolean;
-  /** D-213: what stands round the dancer (null: the plain stage), and who dances there too. */
+  /** D-215: what stands round the dancer (null: the plain stage), and who dances there too. */
   scenery?: StageId | null;
   place?: { x: number; z: number };
   partners?: readonly StagePartner[];
