@@ -1,4 +1,5 @@
 export * from './board';
+export * from './duty';
 export * from './finds';
 export * from './motion';
 export * from './types';

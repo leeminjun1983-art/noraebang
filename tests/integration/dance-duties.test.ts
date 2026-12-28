@@ -1,0 +1,124 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { createTestServer, type TestServer } from '../support/server';
+
+const servers: TestServer[] = [];
+afterEach(async () => {
+  await Promise.all(servers.splice(0).map((server) => server.close()));
+});
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+
+/** Two dances of one person, the first one next to be scanned. */
+async function open() {
+  const clock = { now: Date.parse('2026-12-28T00:00:00Z') };
+  const s = await createTestServer({ app: { now: () => clock.now } });
+  servers.push(s);
+  const song = 'kykaraoke01';
+  await s.db.query("INSERT INTO dance_find_songs (song_video_id, title, channel_title, duration_sec, added_at, read_at, mv_looked_at) VALUES ($1, 'Starlit Steps - Neon Comet (KY.10001) / KY KARAOKE', 'KY KARAOKE', 200, now(), now(), now())", [song]);
+  const find = (id: string, more: { sound?: string; verdict?: string; solo?: boolean | null; position?: number } = {}) =>
+    s.db.query("INSERT INTO dance_finds (song_video_id, dance_video_id, source, kind, title, channel_title, duration_sec, fit, sound, verdict, by_program, solo, position) VALUES ($1, $2, 'search', 'dance', $5, 'c', 200, 'fits', $3, $4, true, $6, $7)", [song, id, more.sound ?? 'sure', more.verdict ?? 'use', `Dance of ${id}`, more.solo ?? null, more.position ?? 0]);
+  /** The server looks every two minutes. */
+  const pass = async (minutes: number, works?: { step: 'dance' | 'scan'; name: string }) => {
+    const late: Array<{ step: string; videoId: string }> = [];
+    for (let at = 0; at < minutes; at += 2) {
+      clock.now += 2 * MINUTE;
+      if (works) s.ctx.running.say('w1', works);
+      for (const { step, videoId } of await s.ctx.danceDuties.watch()) late.push({ step, videoId });
+    }
+    return late;
+  };
+  const errors = async () => (await s.ctx.errorLog.list()).filter((entry) => entry.code === 'DANCE_DUTY_LATE').length;
+  return { s, song, clock, find, pass, errors };
+}
+
+describe('every dance song has somebody who takes it on, and a deadline (D-200)', () => {
+  it('[F-M12-91] the laptop that has nothing to do and leaves a song lying: the song goes on with the next video; switched off, or busy with other songs, it is not late', async () => {
+    const { s, song, find, pass, errors, clock } = await open();
+    await find('soloscan001', { solo: true });
+    await find('soloscan002', { solo: true, position: 1 });
+    expect(await pass(2)).toEqual([]);
+    expect(await s.ctx.danceDuties.records()).toMatchObject([{ songVideoId: song, who: 'laptop', step: 'scan', videoId: 'soloscan001', ran: 0 }]);
+    // Switched off for two days.
+    clock.now += 2 * DAY;
+    expect(await pass(60)).toEqual([]);
+    // Busy with others for two hours.
+    expect(await pass(120, { step: 'scan', name: 'Another song' })).toEqual([]);
+    // It says that it has nothing to do, and this song still waits.
+    await s.db.query("INSERT INTO song_work (song_video_id, status, reason, searched_at, added_at, updated_at) VALUES ($1, 'held', 'no_moves', now(), now(), now())", [song]);
+    const late = await pass(12, { step: 'dance', name: '' });
+    expect(late).toEqual([{ step: 'scan', videoId: 'soloscan001' }]);
+    expect(await errors()).toBe(1);
+    expect(await s.ctx.danceDuties.of(song)).toEqual([{ who: 'laptop', step: 'scan', videoId: 'soloscan002' }]);
+    expect((await s.ctx.songWork.board()).items[0]).toMatchObject({ status: 'waiting', reason: '' });
+    // Two weeks later the program may do better with it.
+    clock.now += 15 * DAY;
+    expect((await s.ctx.danceDuties.of(song))[0]).toMatchObject({ videoId: 'soloscan001' });
+  });
+
+  it('[F-M12-91] the laptop says when it tried in vain: the next video at once; what has changed meanwhile is left alone', async () => {
+    const { s, song, find } = await open();
+    const admin = await s.admin();
+    await find('soloscan001', { solo: true });
+    const url = '/api/admin/dance/duties/tried';
+    const tried = async (step: string, videoId: string) => (await admin({ method: 'POST', url, payload: { songVideoId: song, step, videoId } })).json() as { aside: boolean };
+    expect([401, 403]).toContain((await s.app.inject({ method: 'POST', url, payload: {} })).statusCode);
+    expect(await tried('time', 'soloscan001')).toEqual({ aside: false });
+    expect(await tried('scan', 'soloscan001')).toEqual({ aside: true });
+    // Nothing is left on the laptop: the server looks for another one.
+    expect(await s.ctx.danceDuties.of(song)).toEqual([{ who: 'server', step: 'dance', videoId: '' }]);
+    expect(await s.ctx.danceDuties.asides()).toMatchObject([{ songVideoId: song, danceVideoId: 'soloscan001', step: 'scan' }]);
+    expect(Object.keys(await s.ctx.danceRepair.states())).toEqual([song]);
+  });
+
+  it('[F-M12-91] a scanned dance that is not finished in half an hour, and a search that takes a week, are told; the song put off by the operator is not', async () => {
+    const { s, song, find, pass, errors, clock } = await open();
+    const late: unknown[] = await pass(2);
+    expect(await s.ctx.danceDuties.records()).toMatchObject([{ who: 'server', step: 'dance', videoId: '' }]);
+    clock.now += 8 * DAY;
+    late.push(...(await pass(4)));
+    expect(late).toEqual([{ step: 'dance', videoId: '' }]);
+    await find('scanned0001', { solo: true });
+    await s.db.query("INSERT INTO learned_choreography (dance_video_id, title, data, frames, coverage) VALUES ('scanned0001', '', $1, 100, 1)", [JSON.stringify({ quality: { jitter: 2, switchesPerMin: 0, unclear: 0, dropped: 0, grouped: 0, cutsPerMin: 0 } })]);
+    await s.db.query("INSERT INTO learned_song_links (dance_video_id, song_video_id, auto) VALUES ('scanned0001', $1, true)", [song]);
+    await pass(2);
+    expect(await s.ctx.danceDuties.records()).toMatchObject([{ who: 'server', step: 'finish', videoId: 'scanned0001' }]);
+    expect(await pass(40)).toEqual([{ step: 'finish', videoId: 'scanned0001' }]);
+    expect(await errors()).toBe(2);
+    await s.db.query("INSERT INTO song_work (song_video_id, status, reason, added_at, updated_at) VALUES ($1, 'held', 'operator', now(), now())", [song]);
+    clock.now += 30 * DAY;
+    expect(await pass(4)).toEqual([]);
+    expect(await s.ctx.danceDuties.records()).toMatchObject([{ who: 'person', step: 'put_off' }]);
+  });
+
+  it('[F-M12-89] a dance scanned for another karaoke video of the song is finished here too; one taken off the motion review is not, and another is searched for', async () => {
+    const { s, song, find } = await open();
+    await find('scanned0001', { solo: null });
+    await s.db.query("INSERT INTO learned_choreography (dance_video_id, title, data, frames, coverage) VALUES ('scanned0001', '', $1, 100, 1)", [JSON.stringify({ quality: { jitter: 2, switchesPerMin: 0, unclear: 0, dropped: 0, grouped: 0, cutsPerMin: 0 } })]);
+    await s.db.query("UPDATE dance_finds SET solo = false WHERE dance_video_id = 'scanned0001'");
+    expect(await s.ctx.danceDuties.of(song)).toEqual([{ who: 'server', step: 'solo', videoId: '' }]);
+    expect(await s.ctx.danceRepair.finishScanned()).toEqual([]);
+    await s.db.query("UPDATE dance_finds SET solo = true WHERE dance_video_id = 'scanned0001'");
+    expect((await s.ctx.danceDuties.of(song))[0]).toMatchObject({ who: 'server', step: 'finish' });
+    expect(await s.db.query('SELECT 1 FROM learned_song_links')).toHaveLength(0);
+    // What the server then checks before it gives it to visitors agrees (the moves are not kept in this test).
+    expect(await s.ctx.learned.finishByItself('scanned0001', song)).toBe('score');
+    expect(await s.db.query('SELECT 1 FROM learned_song_links')).toHaveLength(1);
+  });
+
+  it('[F-M12-92] searches go first to the songs nearest to a whole set; one without a sign of a dance comes last, and is not searched for in other words', async () => {
+    const { s, song } = await open();
+    const list = (id: string, title: string) => s.db.query("INSERT INTO dance_find_songs (song_video_id, title, channel_title, duration_sec, added_at, read_at) VALUES ($1, $2, 'KY KARAOKE', 200, now(), now())", [id, title]);
+    await list('nodancing01', 'No Such Song - No Such Singer (KY.10002) / KY KARAOKE');
+    await list('hasashort01', 'Other Song - No Such Singer (KY.10003) / KY KARAOKE');
+    await s.db.query("INSERT INTO dance_finds (song_video_id, dance_video_id, source, kind, title, duration_sec, fit) VALUES ('hasashort01', 'shortdance1', 'search', 'dance', 'dance cover', 60, 'short')");
+    await s.db.query('UPDATE dance_find_songs SET hidden = true WHERE song_video_id = $1', [song]);
+    const steps: Array<string | undefined> = [];
+    for (let i = 0; i < 4; i += 1) {
+      const step = await s.ctx.danceRepair.step();
+      steps.push(step ? `${step.songVideoId} ${step.step}` : undefined);
+    }
+    expect(steps).toEqual(['hasashort01 find', 'hasashort01 find_words', 'nodancing01 find', undefined]);
+    expect(await s.ctx.danceRepair.states()).toEqual({ hasashort01: 'given_up', nodancing01: 'given_up' });
+    expect((await s.ctx.danceRepair.tries()).map((one) => `${one.songVideoId} ${one.step}`).sort()).toEqual([...steps.slice(0, 3)].sort());
+  });
+});

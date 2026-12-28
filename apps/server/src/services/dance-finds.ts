@@ -43,6 +43,8 @@ export interface DanceFind {
   sound: FindSound;
   /** D-199: its start was a guess, and it was heard from beginning to end for it. */
   heardWhole?: boolean;
+  /** D-200: nothing came of it in time, so the song goes on without it for now. */
+  aside?: boolean;
   /** 'use': visitors can choose it. */
   verdict: FindVerdict;
   /** D-139: confirmed by the program (the sound matched surely), not by a person. */
@@ -171,9 +173,11 @@ export class DanceFindsService {
       `SELECT s.song_video_id, COALESCE(NULLIF(s.channel_id, ''), r.channel_id, '') AS channel_id, s.channel_title, s.mv_looked_at IS NOT NULL AS mv_looked, COALESCE(NULLIF(s.title, ''), r.title, '') AS title, s.duration_sec, COALESCE(r.version <> 'standard', false) AS other
          FROM dance_find_songs s LEFT JOIN review_videos r ON r.video_id = s.song_video_id WHERE NOT s.hidden ORDER BY s.added_at DESC, s.song_video_id`,
     );
-    const rows = await this.db.query<{ song_video_id: string; dance_video_id: string; kind: string; by_program: boolean; title: string; channel_title: string; duration_sec: number | null; mirrored: boolean; is_group: boolean; offset_sec: number; sections: unknown; sound: string; heard_whole: boolean; verdict: string; reasons: string[]; note: string; solo: boolean | null; look: string | null; checks: unknown; given: boolean }>(
-      `SELECT f.song_video_id, f.dance_video_id, f.kind, f.by_program, f.title, f.channel_title, f.duration_sec, f.source = 'link' AND i.source IS DISTINCT FROM 'channel' AS given, COALESCE(m.mirrored, f.mirrored) AS mirrored, f.is_group, f.offset_sec, f.sections, f.sound, f.heard_whole, f.verdict, f.reasons, f.note, f.solo, f.look, f.checks
+    const rows = await this.db.query<{ song_video_id: string; dance_video_id: string; kind: string; by_program: boolean; title: string; channel_title: string; duration_sec: number | null; mirrored: boolean; is_group: boolean; offset_sec: number; sections: unknown; sound: string; heard_whole: boolean; aside: boolean; verdict: string; reasons: string[]; note: string; solo: boolean | null; look: string | null; checks: unknown; given: boolean }>(
+      `SELECT f.song_video_id, f.dance_video_id, f.kind, f.by_program, f.title, f.channel_title, f.duration_sec, f.source = 'link' AND i.source IS DISTINCT FROM 'channel' AS given, COALESCE(m.mirrored, f.mirrored) AS mirrored, f.is_group, f.offset_sec, f.sections, f.sound, f.heard_whole, f.verdict, f.reasons, f.note, f.solo, f.look, f.checks,
+              EXISTS (SELECT 1 FROM dance_aside a WHERE a.song_video_id = f.song_video_id AND a.dance_video_id = f.dance_video_id AND a.until > $1) AS aside
          FROM dance_finds f LEFT JOIN dance_mirrors m ON m.dance_video_id = f.dance_video_id LEFT JOIN dance_inbox i ON i.dance_video_id = f.dance_video_id ORDER BY f.position, f.dance_video_id`,
+      [new Date(this.now()).toISOString()],
     );
     const avoided = await avoidedChannels(this.db);
     const bySong = new Map<string, DanceFind[]>();
@@ -203,6 +207,7 @@ export class DanceFindsService {
         sections: readSections(row.sections),
         sound: (FIND_SOUNDS as readonly string[]).includes(row.sound) ? (row.sound as FindSound) : '',
         heardWhole: row.heard_whole,
+        ...(row.aside ? { aside: true } : {}),
         verdict: !undone && (row.verdict === 'use' || row.verdict === 'drop') ? row.verdict : '',
         byProgram: row.by_program && !undone,
         reasons: row.reasons.filter((reason): reason is FindReason => (FIND_REASONS as readonly string[]).includes(reason)),

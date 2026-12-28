@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DanceFind } from './dance-finds';
-import { repairNeed } from './dance-repair';
+import { repairNeed } from '@gk/dance-board';
 
 const find = (more: Partial<DanceFind> = {}): DanceFind => ({
   danceVideoId: 'a', kind: 'dance', title: '', channelTitle: '', durationSec: 200, given: false, fit: 'fits', mirrored: false, avoid: false, group: false, partial: false, duplicate: false, single: false,

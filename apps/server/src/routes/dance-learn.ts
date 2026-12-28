@@ -322,6 +322,12 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
   });
 
   // D-183: the songs the server found nothing for: the operator gives a link, or takes the song off for good.
+  // D-200: the program on the operator's screen did what it could; whether the song goes on without that video now.
+  admin.post('/api/admin/dance/duties/tried', async (req) => {
+    const { songVideoId, step, videoId } = parseInput(z.object({ songVideoId: VideoId, step: z.enum(['look', 'time', 'scan', 'watch', 'time_mv', 'hear']), videoId: VideoId }), req.body);
+    return { aside: await ctx.danceDuties.tried(songVideoId, step, videoId) };
+  });
+
   admin.get('/api/admin/dance/stuck', async () => ctx.danceRepair.stuck());
   admin.post('/api/admin/dance/stuck/:songVideoId/link', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const { songVideoId } = parseInput(SongParams, req.params);

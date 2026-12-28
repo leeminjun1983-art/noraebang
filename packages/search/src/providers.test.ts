@@ -300,6 +300,22 @@ describe('M02 YouTube provider: answers and failures [F-M02-07]', () => {
     expect(await run({ body: {} }, 20, hanging)).toMatchObject({ code: SEARCH_ERRORS.SEARCH_PROVIDER_ERROR, status: 504, retryable: true });
   });
 
+  it('[F-M12-91] a look-up of 1 unit without an answer is asked once more, a search is not: its units may be gone (D-200)', async () => {
+    let calls = 0;
+    const usage: string[] = [];
+    const slowFirst = ((_input: RequestInfo | URL, init?: RequestInit) => {
+      calls += 1;
+      if (calls > 1) return Promise.resolve(new Response(JSON.stringify({ items: [] }), { status: 200 }));
+      return new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))));
+    }) as typeof fetch;
+    const provider = createYouTubeProvider({ apiKey: KEY, fetch: slowFirst, timeoutMs: 20, onUsage: (endpoint, units, ok) => usage.push(`${endpoint} ${units} ${ok}`) });
+    expect(await provider.videos(['aBcDeFgHiJk'])).toEqual({ videos: [], units: 1 });
+    expect(usage).toEqual(['videos.list 0 false', 'videos.list 1 true']);
+    calls = 0;
+    await expect(provider.search({ query: 'song', regionCode: null, maxResults: 5 })).rejects.toMatchObject({ status: 504 });
+    expect(calls).toBe(1);
+  });
+
   it('lets the caller cancel a request', async () => {
     const controller = new AbortController();
     const hanging = ((_input: RequestInfo | URL, init?: RequestInit) =>

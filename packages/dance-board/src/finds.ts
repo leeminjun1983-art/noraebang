@@ -28,6 +28,8 @@ export interface DanceFind {
   sound: '' | 'sure' | 'guess' | 'drift' | 'none' | 'parts';
   /** D-199: its start was a guess, and it was heard from beginning to end for it. */
   heardWhole?: boolean;
+  /** D-200: nothing came of it in time, so the song goes on without it for now. */
+  aside?: boolean;
   verdict: FindVerdict;
   /** D-139: confirmed by the program. */
   byProgram: boolean;
@@ -63,8 +65,8 @@ export interface FindAutoStep extends FindIntake {
 /** D-194: the program goes on with it: its karaoke video plays, and is the ordinary backing track. */
 export const canGoOn = (song: Pick<FindSong, 'playable' | 'ordinary'>): boolean => song.playable && song.ordinary;
 
-/** Too short or too long to be played beside the song, a piece or an angle by its title, or nobody seen in it, and not chosen all the same. */
-export const isUnfit = (find: DanceFind): boolean => find.verdict !== 'use' && (find.fit === 'short' || find.fit === 'long' || find.partial || find.duplicate || (find.kind === 'dance' && find.look === 'no_dancer'));
+/** D-200: laid aside; or too short or too long to be played beside the song, a piece or an angle by its title, or nobody seen in it, and not chosen all the same. */
+export const isUnfit = (find: DanceFind): boolean => find.aside === true || (find.verdict !== 'use' && (find.fit === 'short' || find.fit === 'long' || find.partial || find.duplicate || (find.kind === 'dance' && find.look === 'no_dancer')));
 /** Waiting for the operator. */
 export const isOpen = (find: DanceFind): boolean => find.verdict === '' && !isUnfit(find);
 /** D-142: one person dancing, as seen or sent on by a person; next, as the title says. */
@@ -131,7 +133,7 @@ export const guessToHear = (find: DanceFind): boolean => find.kind === 'dance' &
 /** D-167: the dance to scan although its start is not sure; null when a sure one of one person is there, or none at all. */
 export function guessToScan(song: FindSong | null, skip: ReadonlySet<string> = new Set()): DanceFind | null {
   if (!song || !canGoOn(song)) return null;
-  const finds = song.finds.filter((find) => !skip.has(find.danceVideoId));
+  const finds = song.finds.filter((find) => !find.aside && !skip.has(find.danceVideoId));
   if (finds.some((find) => find.kind === 'dance' && find.verdict === 'use' && isAlone(find))) return null;
   return plainFirst(finds.filter(isGuess), song.durationSec)[0] ?? null;
 }

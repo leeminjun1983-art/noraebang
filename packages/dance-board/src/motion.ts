@@ -80,6 +80,9 @@ export const turnedDown = (item: MotionItem): boolean => item.link?.review === '
 /** D-167: its start is only what the sound guessed: a person hears it together with the moves, and finishing confirms both. */
 export const startGuessed = (item: MotionItem): boolean => item.find.verdict === '' && item.find.sound === 'guess' && item.song.songVideoId !== '';
 
+/** D-181, D-200: a dance of one person that is timed, or at least guessed by the sound, can go to visitors once it is scanned. The server checks the same before it gives it to them. */
+export const canBeShown = (find: Pick<DanceFind, 'kind' | 'solo' | 'verdict' | 'sound'>): boolean => find.kind === 'dance' && find.solo !== false && (find.verdict === 'use' || (find.verdict === '' && find.sound === 'guess'));
+
 /** Why the moves cannot be given to visitors yet (null: they can). */
 export function motionBlock(item: MotionItem): 'score' | 'song' | 'timing' | null {
   if (item.score === null || item.score < PUBLISH_SCORE) return 'score';
@@ -95,7 +98,7 @@ export function motionBlock(item: MotionItem): 'score' | 'song' | 'timing' | nul
  *  timing  scanned; its start against the song is to be confirmed in 안무영상검수
  *  finish  scanned and timed: a person looks whether the moves are right (D-167: and hears a guessed start)
  *  renew   in use, but scanned an earlier way (learnedOutdated)
- *  spare   scanned, but only one verse or a short: not used (D-187)
+ *  spare   scanned, but only one verse or a short (D-187), or said not to be one person's (D-200): not used
  *  none    nothing
  */
 export type MotionNext = 'scan' | 'rescan' | 'song' | 'timing' | 'finish' | 'renew' | 'spare' | 'none';
@@ -106,6 +109,8 @@ export function motionNext(item: MotionItem): MotionNext {
     // D-181: turned down by the operator: the same scan is not used again.
     if (turnedDown(item)) return 'rescan';
     const block = motionBlock(item);
+    // D-200: a person said that it is not for the motion review; the song goes on with another one.
+    if (item.find.solo === false && block !== 'song') return 'spare';
     // D-187: one verse or a short that the automatic scan read: spare, nobody has to time it.
     if (block === 'timing' && item.find.solo !== true && isUnfit(item.find)) return 'spare';
     return block === 'score' ? 'rescan' : (block ?? 'finish');

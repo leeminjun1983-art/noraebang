@@ -158,17 +158,22 @@ export function createYouTubeProvider(options: YouTubeProviderOptions): SearchPr
     if (!apiKey) throw new AppError(SEARCH_ERRORS.SEARCH_PROVIDER_NOT_CONFIGURED, 'YOUTUBE_API_KEY is not set', { module: 'M02', status: 503 });
     const url = new URL(`${baseUrl}/${endpoint}`);
     for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
-    const timeout = AbortSignal.timeout(timeoutMs);
-    let response: Response;
-    try {
-      response = await fetchImpl(url, {
-        headers: { 'X-Goog-Api-Key': apiKey, Accept: 'application/json' },
-        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-      });
-    } catch (error) {
-      if (signal?.aborted) throw error; // the caller gave up — not a provider failure
-      report(label, 0, false);
-      throw failure(timeout.aborted ? 'timeout' : 'network', 0, null);
+    let response: Response | null = null;
+    // D-200: a look-up of 1 unit that got no answer is asked once more (the first call after the server woke up is often
+    // too slow). Not a search: 100 units may be gone although no answer came.
+    for (let tries = endpoint === 'search' ? 1 : 2; !response; ) {
+      const timeout = AbortSignal.timeout(timeoutMs);
+      try {
+        response = await fetchImpl(url, {
+          headers: { 'X-Goog-Api-Key': apiKey, Accept: 'application/json' },
+          signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+        });
+      } catch (error) {
+        if (signal?.aborted) throw error; // the caller gave up — not a provider failure
+        report(label, 0, false);
+        tries -= 1;
+        if (tries === 0) throw failure(timeout.aborted ? 'timeout' : 'network', 0, null);
+      }
     }
     let body: unknown = null;
     try {
