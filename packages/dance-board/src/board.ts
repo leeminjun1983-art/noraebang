@@ -1,4 +1,3 @@
-import { learnedOutdated } from '@gk/dance-coach';
 import { dutiesOf, usableDance, type Duty } from './duty';
 import type { FindSong } from './finds';
 import { motionItems, motionNext, type MotionItem } from './motion';
@@ -206,7 +205,8 @@ function danceFault(shown: readonly MotionItem[], problems: BoardSources['proble
     if (item.link?.review !== 'wait') return null;
     if (open.some((one) => !inTheScore(one.problem))) return ['춤 영상이 의심됨, 확인 필요', 'its dance video is doubtful'];
     if (item.find.byProgram && item.find.sound === 'guess') return ['춤 시작 시간이 짐작', 'the start of its dance is a guess'];
-    return item.learned && learnedOutdated(item.learned.quality) ? ['예전 방식으로 스캔됨', 'scanned the earlier way'] : null;
+    // D-214: one scanned the earlier way is scanned again by itself, and nobody is asked.
+    return null;
   });
   // One good dance is enough.
   return faults.length === 0 || faults.includes(null) ? null : faults[0]!;

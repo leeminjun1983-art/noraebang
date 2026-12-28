@@ -119,5 +119,5 @@ export function voteLearned(base: LearnedDance, others: readonly LearnedDance[])
   }
   const seen = Math.max(1, base.frames.filter(Boolean).length);
   const share = (count: number) => Math.round((count / seen) * 1000) / 1000;
-  return { ...result, dance: changed.size > 0 ? { ...base, frames: frames as Array<Pose | null> } : base, corrected: share(changed.size), split: share(unclear.size) };
+  return { ...result, dance: changed.size > 0 ? { ...base, frames: frames as Array<Pose | null>, /* D-214: said of the moves before they were put right. */ off: undefined } : base, corrected: share(changed.size), split: share(unclear.size) };
 }

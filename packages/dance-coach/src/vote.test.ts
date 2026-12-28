@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STANCE, mirrorPose, type Pose } from './rig';
-import { LEARNED_FPS, type LearnedDance } from './learned';
+import { LEARNED_FPS, LEARNED_READER, type LearnedDance } from './learned';
 import { voteLearned } from './vote';
 
 const poseAt = (t: number, noise = 0): Pose => ({
@@ -54,6 +54,6 @@ describe('D-157 what most videos of a song show [F-M12-55]', () => {
     const different = dance('DIFFdance01', (t) => poseAt(t * 1.7 + 11));
     expect(voteLearned(right, [one, different]).videos).toBeLessThanOrEqual(3);
     // Read an earlier way: not counted either.
-    expect(voteLearned(right, [one, { ...other, quality: { jitter: 0, switchesPerMin: 0, unclear: 0, reader: 3 } }]).videos).toBe(2);
+    expect(voteLearned(right, [one, { ...other, quality: { jitter: 0, switchesPerMin: 0, unclear: 0, reader: LEARNED_READER } }]).videos).toBe(2);
   });
 });

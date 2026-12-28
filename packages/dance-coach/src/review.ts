@@ -16,20 +16,29 @@ export const REVIEW_LIMITS = {
   shaky: 6,
   /** Difference of a limb from another video's reading, in degrees (the middle of the stretch). */
   differs: COMPARE_LIMITS.mergeDegrees,
+  /** D-214: this long in a stretch, in seconds, a limb of the stored moves is elsewhere than it was seen. */
+  off: 1,
 } as const;
 
-export type ReviewReason = 'unseen' | 'unsure' | 'shaky' | 'differs';
+export type ReviewReason = 'unseen' | 'unsure' | 'shaky' | 'differs' | 'off';
 export interface ReviewStretch {
   fromSec: number;
   toSec: number;
   reasons: ReviewReason[];
   /** The limbs the reasons are about (the dancer's own left and right). */
   limbs: LimbName[];
+  /**
+   * D-214: the limbs whose moves are wrong by what the program knows: elsewhere than they were seen,
+   * or otherwise than in the song's other videos. One that was only seen unsurely is most often right.
+   */
+  wrong: LimbName[];
 }
 export interface DanceReview {
   stretches: ReviewStretch[];
   /** Other videos of the song that show the same choreography. */
   compared: number;
+  /** D-214: whether the moves are where the limbs were seen is known (not of what was scanned before). */
+  measured: boolean;
 }
 
 const middle = (values: number[]): number => {
@@ -70,10 +79,12 @@ export function reviewDance(dance: LearnedDance, others: readonly LearnedDance[]
       return votes.filter(Boolean).length * 2 > votes.length;
     });
     if (differing.length > 0) reasons.push('differs');
-    for (const limb of [...unsure, ...differing]) limbs.add(limb);
-    stretches.push({ fromSec: dance.startSec + first / dance.fps, toSec: dance.startSec + (first + frames.length) / dance.fps, reasons, limbs: LIMB_NAMES.filter((limb) => limbs.has(limb)) });
+    const off = LIMB_NAMES.filter((_, limb) => (dance.off?.[stretches.length]?.[limb] ?? 0) >= REVIEW_LIMITS.off * 10);
+    if (off.length > 0) reasons.push('off');
+    for (const limb of [...unsure, ...differing, ...off]) limbs.add(limb);
+    stretches.push({ fromSec: dance.startSec + first / dance.fps, toSec: dance.startSec + (first + frames.length) / dance.fps, reasons, limbs: LIMB_NAMES.filter((limb) => limbs.has(limb)), wrong: LIMB_NAMES.filter((limb) => off.includes(limb) || differing.includes(limb)) });
   }
-  return { stretches, compared: differences.length };
+  return { stretches, compared: differences.length, measured: dance.off !== undefined };
 }
 
 /** The doubtful stretches joined where they touch: what the next scan plays slower. */

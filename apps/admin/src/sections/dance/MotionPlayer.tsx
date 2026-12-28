@@ -20,6 +20,7 @@ const REASONS: Record<ReviewReason, [string, string]> = {
   unsure: ['잘 안 보임', 'seen unsurely'],
   shaky: ['동작이 떨림', 'shaking'],
   differs: ['다른 영상과 다름', 'another video differs'],
+  off: ['본 것과 동작이 다름', 'moves not where they were seen'],
 };
 
 const FOLLOW_MS = 200;

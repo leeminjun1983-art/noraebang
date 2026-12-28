@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { LEARNED_READER } from '@gk/dance-coach';
 import { motionNext, type LearnedSummary, type MotionItem, type SongLinkView } from '@gk/dance-board';
 import type { ProblemBoard } from '../../apps/admin/src/lib/learn/problems';
 import { allTags, filterRows, songRows, type DoneSong } from '../../apps/admin/src/lib/learn/songs';
 import { poorScan } from '../../apps/admin/src/lib/learn/through';
 
 const song = (n: number, tags: string[] = []): DoneSong => ({ key: `singer${n}|song${n}`, title: `Song ${n}`, artist: `Singer ${n}`, songVideoIds: [`s${n}`], tags });
-const learned = (id: string, extra: Partial<LearnedSummary> = {}, reader = 3) => ({ danceVideoId: id, quality: { reader }, scans: 2, ...extra }) as unknown as LearnedSummary;
+const learned = (id: string, extra: Partial<LearnedSummary> = {}, reader = LEARNED_READER) => ({ danceVideoId: id, quality: { reader }, scans: 2, ...extra }) as unknown as LearnedSummary;
 const item = (one: LearnedSummary, songVideoId: string, extra: Partial<MotionItem> = {}) => ({ key: `${songVideoId}>${one.danceVideoId}`, song: { songVideoId }, find: { danceVideoId: one.danceVideoId, title: `Dance ${one.danceVideoId}` }, state: 'shown', learned: one, score: 80, ...extra }) as unknown as MotionItem;
 const link = (songVideoId: string) => [{ songVideoId }] as unknown as SongLinkView[];
 

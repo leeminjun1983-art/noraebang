@@ -353,6 +353,7 @@ export function mirrorLearned(dance: LearnedDance): LearnedDance {
     ...dance,
     frames: dance.frames.map((pose) => (pose ? mirrorPose(pose) : null)),
     seen: dance.seen?.map(seen),
+    ...(dance.off ? { off: dance.off.map((row) => [row[2] ?? 0, row[3] ?? 0, row[0] ?? 0, row[1] ?? 0]) } : {}),
     handL: dance.handR,
     handR: dance.handL,
   };
