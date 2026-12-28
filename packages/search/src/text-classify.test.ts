@@ -10,6 +10,7 @@ import {
   matchTrustedChannel,
   isKaraokeNotice,
   isNotASong,
+  popularSongs,
   isShortsPiece,
   parseSongInfo,
   quickSearchProfile,
@@ -271,5 +272,31 @@ describe('what a karaoke channel posts beside its songs', () => {
     expect(isShortsPiece({ title: '곰 세 마리 - 동요 노래방', durationSec: 50 })).toBe(false);
     expect(isShortsPiece({ title: '밤편지 노래방 #shorts', durationSec: 250 })).toBe(false);
     expect(isShortsPiece({ title: '밤편지 노래방 #shorts', durationSec: null })).toBe(false);
+  });
+});
+
+describe("the songs of a country's music chart (D-204) [F-M02-24]", () => {
+  const song = (title: string, durationSec: number | null = 200) => ({ title, durationSec });
+  // Titles of the charts of 2026-12-28.
+  const SONGS = [
+    '米津玄師 - 春が灯り　Kenshi Yonezu - Harugatomori', '超特急 × DISH// 「MECHA KUCHA」Music Video', 'gareth.t - 心動一半 (official video)', 'BADMIXY - Waiting For (Official MV)',
+    'SON TUNG M-TP | SUPERCAR | OFFICIAL MUSIC VIDEO', 'Na Hora de Amar / Lábios Divididos', 'Olivia Dean - Alive', '별빛 정류장 - 달무리 밴드',
+  ];
+  const OTHERS = [
+    song('A MAIOR RESENHA DAS AMÉRICAS AO VIVO | VERÃO AGROPLAY & RESENHA DOS AMIGOS!', 613), song('Destino / Dependente / Sonho - Natanzinho Lima - NA LIGA DO BREGA', 366),
+    song('sica - 2026串燒歌曲Medley 【穿波鞋的惡魔 / 仙女座事故】', 300), song('500K NHẠC LỘN XỘN SIÊU PEAK: Thương Nhau Đến Thế x Mưa Đợi Chờ ♫ Mike Remix'), song('CHẤN ĐỘNG! Ông Lão U70 Hát Đám Cưới – Bước Vào Đường Yêu'),
+    song('Suchmos - "MINT" with Fujii Kaze The Blow Your Mind TOUR 2026'), song('【期間限定公開】M!LK – ザッツ！超常 (from CDTVライブ！ライブ！)'), song('เด๋อ - โจอี้ ภูวศิษฐ์ [Orchestra Live Session]'),
+    song('Where Have You Been (Slowed)', 69), song('古巨基 Leo Ku《勁金K歌》[Studio Version]', 722), song('Some Song', 40), song('Sample Band - Yesterday (Official Teaser)'),
+  ];
+
+  it('leaves out concerts, medleys, remixes and shows, and keeps the order of the chart', () => {
+    const list = [...OTHERS.slice(0, 6), ...SONGS.map((title) => song(title)), ...OTHERS.slice(6), song('Length unknown', null)];
+    expect(popularSongs(list).map((video) => video.title)).toEqual([...SONGS, 'Length unknown']);
+  });
+
+  it('fills a list with hardly any songs up to five, with stages and mixes but never with teasers', () => {
+    const list = [...OTHERS, song(SONGS[0]!)];
+    expect(popularSongs(list).map((video) => video.title)).toEqual([SONGS[0], ...OTHERS.slice(0, 4).map((video) => video.title)]);
+    expect(popularSongs([song('Sample Band - Yesterday (Official Teaser)')])).toEqual([]);
   });
 });

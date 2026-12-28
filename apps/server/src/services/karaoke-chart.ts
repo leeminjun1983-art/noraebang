@@ -1,4 +1,4 @@
-import { chartMatches, chartTitleKey, classifyVideo, isNotASong, isOrdinaryTrack, parseSongInfo, scoreSongMatch, songFit, type ChartSong, type KaraokeChartView, type RawVideo } from '@gk/search';
+import { chartMatches, chartTitleKey, classifyVideo, isOrdinaryTrack, parseSongInfo, popularSongs, scoreSongMatch, songFit, type ChartSong, type KaraokeChartView, type RawVideo } from '@gk/search';
 import type { Db } from '../db';
 import { ChartCatalog } from './chart-catalog';
 import type { ErrorLogService } from './error-log';
@@ -169,8 +169,7 @@ export class KaraokeChartService {
     const popular = await this.deps.search.popularMusic(country, CHART_EVERY_MS);
     // An older reading than that is the chart we have already.
     if (!popular || popular.videos.length === 0 || this.deps.now() - popular.at >= CHART_EVERY_MS) return null;
-    return popular.videos
-      .filter((video) => !isNotASong(video.title))
+    return popularSongs(popular.videos)
       .map((video) => parseSongInfo(video.title, video.channelTitle))
       .filter((info) => info.songTitle && info.artist)
       .map((info, index) => ({ rank: index + 1, title: info.songTitle, artist: info.artist }));

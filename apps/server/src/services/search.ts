@@ -8,8 +8,8 @@ import {
   exclusionReason,
   pickDanceVideos,
   catalogNumber,
-  isNotASong,
   isShortsPiece,
+  popularSongs,
   songFit,
   groupVersions,
   profileFor,
@@ -504,15 +504,12 @@ export class SearchService {
     const { rules, profiles } = await this.config();
     const profile = profileFor(country, profiles);
     // Recommendations never include a video that is known not to play inside this site.
-    const popular = (await this.popularFor(country))
+    const playable = (await this.popularFor(country))
       .filter((video) => exclusionReason(video, { country, rules }) === null)
-      // The music chart also lists reactions, teasers and dance practice: not songs to sing.
-      .filter((video) => !isNotASong(video.title))
-      .map((video) => toVideo(video, profile, rules, this.playbackOf(video, country, rules)))
-      .filter((video) => video.playback !== 'blocked' && video.playback !== 'suspect')
+      .filter((video) => !['blocked', 'suspect'].includes(this.playbackOf(video, country, rules) ?? ''));
+    const popular = popularSongs(playable)
       .slice(0, POPULAR_ON_HOME)
-      // Covers and live recordings after the songs (a stable sort keeps the chart's order otherwise).
-      .sort((a, b) => songFit(a.title) - songFit(b.title));
+      .map((video) => toVideo(video, profile, rules, this.playbackOf(video, country, rules)));
     this.noteChannels(popular);
     return { country, quickSearches: [...quickSearchProfile(country, locale, profiles).quickSearches], popular, search: { state: this.state(rules), sample: this.deps.provider.id === 'fixture' } };
   }

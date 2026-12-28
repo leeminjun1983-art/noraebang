@@ -92,6 +92,43 @@ export function isSomebodySinging(title: string, query = ''): boolean {
 }
 
 /**
+ * D-204 — YouTube's music chart of a country also holds concerts, television stages, medleys,
+ * remixes and videos about somebody singing. They are no songs to pick on the start screen. The words are looked for
+ * anywhere in the title ("Live Forever" is left out too): too wide for the search, right for a list with others to show.
+ */
+const POPULAR_STAGE = [
+  'live', 'ao vivo', 'en vivo', 'en directo', 'dal vivo', 'en concert', 'concert', 'concierto', 'konser', 'canlı', 'akustik', 'acoustic version', 'orchestra', 'orkes', 'tour', 'masked singer', 'cover', 'giọng ca', 'giọng hát', 'đám cưới', 'xúc động khi',
+  '라이브', '콘서트', '직캠', '커버', 'ライブ', '歌ってみた', '翻唱', '现场', '現場', '演唱會', '演唱会', 'концерт', 'вживую', 'คอนเสิร์ต', 'แสดงสด', 'حفل',
+];
+const POPULAR_MIX = [
+  'medley', 'mashup', 'megamix', 'remix', 'rmx', 'jhankar', 'nonstop', 'non stop', 'non-stop', 'slowed', 'sped up', 'jukebox', 'playlist', 'full album', 'greatest hits', 'best songs', 'compilation', 'liên khúc', 'tuyển tập',
+  '메들리', '노래모음', '노래 모음', '연속듣기', 'メドレー', '作業用bgm', '串燒', '串烧', '合集', 'сборник', 'попурри', 'รวมเพลง', 'potpourri', 'kumpulan',
+];
+/** Scripts that write without spaces: the word counts anywhere. */
+const NO_SPACES = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}]/u;
+const wordsOf = (words: readonly string[]) => new RegExp(words.map((word) => (NO_SPACES.test(word) ? word : `(?<![\\p{L}\\p{N}])${word}(?![\\p{L}\\p{N}])`)).join('|'), 'iu');
+const NOT_POPULAR = wordsOf([...POPULAR_STAGE, ...POPULAR_MIX]);
+/** "Song / Song / Song": several songs in one video. */
+const SEVERAL_SONGS = /\S \/ [^/]+ \/ \S/;
+/** Longer than this it is a show or a mix, far more often than a song; shorter, a piece of one. */
+const POPULAR_MAX_SEC = 7 * 60;
+const POPULAR_MIN_SEC = 60;
+/** With fewer songs than the phone's home shows, stages and mixes fill the list up. */
+const POPULAR_ENOUGH = 5;
+
+/** The songs of a country's music chart, in its order. */
+export function popularSongs<T extends Pick<RawVideo, 'title' | 'durationSec'>>(videos: readonly T[]): T[] {
+  const about = videos.filter((video) => !isNotASong(video.title));
+  const isSong = ({ title, durationSec }: T): boolean => {
+    const name = title.normalize('NFKC');
+    return songFit(title) === 0 && !NOT_POPULAR.test(name) && !SEVERAL_SONGS.test(name) && (durationSec === null || (durationSec >= POPULAR_MIN_SEC && durationSec <= POPULAR_MAX_SEC));
+  };
+  const songs = about.filter(isSong);
+  if (songs.length >= POPULAR_ENOUGH) return songs;
+  return [...songs, ...about.filter((video) => !isSong(video)).slice(0, POPULAR_ENOUGH - songs.length)];
+}
+
+/**
  * D-185 — what karaoke companies post beside their songs: contests, prize draws, announcements,
  * how-tos. Such titles name the "노래방" too, so the word alone does not make a karaoke video.
  * Only phrases written together count: "이벤트", "챌린지" or "공지사항" alone may be a song's name
