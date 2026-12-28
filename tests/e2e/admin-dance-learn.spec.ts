@@ -335,6 +335,11 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     const size = page.viewportSize()!;
     await page.setViewportSize({ width: 360, height: 740 });
     expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    // Also with a wider typeface, on a device without the one of the design (D-209).
+    const wide = await page.addStyleTag({ content: '* { font-family: "DejaVu Sans", Verdana, sans-serif !important; }' });
+    expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: 'test-results/d209-checks-360.png' });
+    await wide.evaluate((element) => (element as Element).remove());
     await page.setViewportSize(size);
     await filtered.getByTestId('learn-review-manual').click();
     // D-154: it waits in the motion review, and is scanned there without being looked at first.
@@ -1301,12 +1306,16 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await admin.post(url, { text: 'https://youtu.be/fxdancemv01', kind: 'mv' });
       // A solo dance out of time, for which "press O" was asked before, and one in time that nobody looked at yet.
       for (const find of await finds()) await admin.put(`${url}/${find.danceVideoId}`, find.danceVideoId === 'fxdancemir1' ? { verdict: '', solo: true, sound: 'drift', offsetSec: -1.3 } : find.danceVideoId === 'fxdancecov1' ? { verdict: 'use', solo: null, sound: 'sure' } : { verdict: 'drop', reasons: ['same'] });
-      await page.unroute('**/api/admin/dance/stuck');
+      // Its music video is looked for once a month: an earlier test on this server may have pressed that
+      // already. Then the server has nothing left to look for, and the page goes on hearing that it has.
+      const looked = (await admin.get<{ songs: Array<{ songVideoId: string; mvLooked: boolean }> }>('/dance/finds')).songs.find((song) => song.songVideoId === 'fxdancekar1')!.mvLooked;
+      if (!looked) await page.unroute('**/api/admin/dance/stuck');
       await admin.post('/dance/work', { text: 'https://youtu.be/fxdancecov1' });
       await expect(match.getByTestId('run-results')).toContainText('100점', { timeout: 200_000 });
       expect((await Promise.all(begun))[0]).toEqual({ begun: true });
       // D-199: the server looks for its music video next (not here: the test server does not search by itself), and the run waits for that.
-      expect(await admin.get<{ looking: number }>('/dance/stuck')).toMatchObject({ looking: 1 });
+      // The points are on screen a moment before the server has kept the dance.
+      await expect.poll(async () => (await admin.get<{ looking: number }>('/dance/stuck')).looking, { timeout: 30_000 }).toBe(looked ? 0 : 1);
       await expect(match.getByTestId('match-running')).toContainText('찾으면 저절로 이어서', { timeout: 60_000 });
       await page.route('**/api/admin/dance/stuck', (route) => route.fulfill({ json: { songs: [], looking: 0 } }));
       // The run asks the server again once a minute.

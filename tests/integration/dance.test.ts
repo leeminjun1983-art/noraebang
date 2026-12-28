@@ -1790,17 +1790,17 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       expect(await s.ctx.danceRepair.step()).toEqual({ songVideoId: 'fxdancekar1', step: 'swap', helped: true });
     });
 
-    it('[F-M12-63] 30% of the day’s searches are kept: past that only the reviewed channels’ lists are asked, and the rest waits', async () => {
+    it('[F-M12-63] the visitors’ part of the day’s searches is kept: past the program’s own only the reviewed channels’ lists are asked, and the rest waits', async () => {
       const s = await start();
       await listed(s, 'tjkaraoke01', STARLIT, { at: "now() - interval '1 hour'" });
       await listed(s, 'tjkaraoke02', '[TJ노래방] Moonlit Road - Paper Kite / TJ Karaoke');
       await s.db.query("INSERT INTO review_videos (video_id, channel_id, title, song_key, version, added_at, checked_at) VALUES ('standard001', 'UCky', 'Moonlit Road - Paper Kite', 'UCky|moonlitroad|paperkite', 'standard', now(), now())");
       const rules = await s.ctx.settings.get('search.rules');
       expect((await setSetting(s, 'search.rules', { ...rules, dailyUnitBudget: 1000 })).statusCode).toBe(200);
-      await s.ctx.apiUsage.record('fixture', 'search.list', 650, true);
+      await s.ctx.apiUsage.record('fixture', 'search.list', 790, true);
       expect(await s.ctx.danceRepair.step()).toEqual({ songVideoId: 'standard001', step: 'swap', helped: true });
       expect(await s.ctx.danceRepair.step()).toBeNull();
-      expect(units(s)).toBeLessThanOrEqual(700);
+      expect(units(s)).toBeLessThanOrEqual(800);
       expect(await s.db.query('SELECT 1 FROM dance_repairs')).toHaveLength(0);
       // The next day there are searches again.
       expect((await setSetting(s, 'search.rules', { ...rules, dailyUnitBudget: 9000 })).statusCode).toBe(200);

@@ -30,8 +30,10 @@ const FINDS_PER_RUN = 5;
 const FIND_AGAIN_MS = 7 * 86_400_000;
 /** Provider data is not kept longer unrefreshed. */
 const FOUND_KEEP_MS = 30 * 86_400_000;
-/** Of the day's search budget the program uses at most this share by itself (see D-168). */
-const FIND_SHARE = 0.7;
+/** Of the program's part of the day's searches this uses at most this share (D-210). */
+const FIND_SHARE = 0.9;
+/** Reading titles takes look-ups, which visitors hardly need: this share of a whole day's. */
+const CATALOG_SHARE = 0.7;
 const VIEW_KEEP_MS = 60_000;
 /** "일반인 노래방": videos of people singing in a noraebang. */
 const SOMEBODY_SINGING = /일반인/;
@@ -82,7 +84,7 @@ export class KaraokeChartService {
       linked?: () => Promise<Array<{ title: string; artist: string }>>;
     },
   ) {
-    this.catalog = new ChartCatalog({ ...deps, share: FIND_SHARE });
+    this.catalog = new ChartCatalog({ ...deps, share: CATALOG_SHARE });
   }
 
   /** Chart songs are still to be looked for today: other work that runs by itself leaves searches for them (D-180). */

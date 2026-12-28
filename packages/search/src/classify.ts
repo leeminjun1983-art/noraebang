@@ -75,6 +75,22 @@ export function songFit(title: string, query = ''): 0 | 1 | 2 {
   return 0;
 }
 
+/** Somebody singing the song, in a noraebang or at home: "일반인" beside the words of covers. */
+const SOMEBODY_SINGING: readonly string[] = ['일반인', '커버', '직캠', 'cover by', 'covered by', 'cover ver', 'cover version', 'fancam', '歌ってみた', '翻唱'];
+const BRACKETED_COVER = /[[(（【［][^\])）】］]*\bcover\b[^\])）】］]*[\])）】］]/i;
+
+/**
+ * Whether a video that names the "노래방" is of a person singing there, not the backing track. A
+ * title with a catalogue number is always the track; what the search asked for is not held against it.
+ */
+export function isSomebodySinging(title: string, query = ''): boolean {
+  if (catalogNumber(title)) return false;
+  const queryTokens = tokenize(query);
+  if ([...SOMEBODY_SINGING, 'cover'].some((marker) => queryTokens.length > 0 && containsKeyword(queryTokens, queryTokens.join(''), marker))) return false;
+  const tokens = tokenize(title);
+  return BRACKETED_COVER.test(title.normalize('NFKC')) || SOMEBODY_SINGING.some((marker) => containsKeyword(tokens, tokens.join(''), marker));
+}
+
 /**
  * D-204 — YouTube's music chart of a country also holds concerts, television stages, medleys,
  * remixes and videos about somebody singing. They are no songs to pick on the start screen. The words are looked for

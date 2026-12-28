@@ -140,7 +140,7 @@ export function ChecksTable({ checks, live = false, reading = false, figures = f
             const level = LEVELS[levels[key]];
             return (
               <tr key={key} className="border-t border-line" data-testid="checks-row" data-check={key} data-level={levels[key]}>
-                <th scope="row" className="py-1.5 pe-3 text-start font-semibold whitespace-nowrap">
+                <th scope="row" className="py-1.5 pe-3 text-start font-semibold sm:whitespace-nowrap">
                   {tx(...CHECK_NAMES[key])}
                 </th>
                 <td className="py-1.5 pe-3 text-muted">{measured(key, checks, tx)}</td>

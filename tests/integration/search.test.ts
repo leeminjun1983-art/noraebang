@@ -1,5 +1,6 @@
 import type { Video } from '@gk/shared-types';
 import { afterEach, describe, expect, it } from 'vitest';
+import { ApiUsageService, asWork } from '../../apps/server/src/services/api-usage';
 import { createTestServer, type TestServer } from '../support/server';
 
 interface SearchBody {
@@ -297,6 +298,47 @@ describe('M02 search API with the sample catalog', () => {
     expect(partial.body.partial).toBe(true);
     expect(partial.body.steps).toHaveLength(1);
     expect(partial.body.results.length).toBeGreaterThan(0);
+  });
+
+  it('nothing the site does by itself takes the visitors\' third of the searches; visitors and the operator still search [F-M02-25]', async () => {
+    const at = { now: Date.parse('2026-12-28T10:00:00Z') };
+    server = await createTestServer({ app: { now: () => at.now } });
+    const { apiUsage, search: service } = server.ctx;
+    await setSetting(server, 'search.rules', { dailyUnitBudget: 9000 });
+    const own = (work: string) => asWork(work, () => service.direct(101, async () => 'searched', 'search'));
+    await asWork('dance_find', () => apiUsage.record('fixture', 'search.list', 5950, true));
+    // Whichever work it is, and whether or not it asked before.
+    for (const work of ['dance_find_mv', 'chart', 'dance_channels', 'laptop']) expect(await own(work), work).toEqual({ ok: false, reason: 'budget' });
+    expect(await service.spare(101, 1)).toBe(false);
+    for (const work of ['visitor', 'operator']) expect(await own(work), work).toMatchObject({ ok: true });
+    expect((await search(server, 'neon skyline')).status).toBe(200);
+    // Look-ups have an allowance of their own, and nothing is kept of it.
+    expect(await asWork('chart', () => service.direct(1, async () => 'read'))).toMatchObject({ ok: true });
+
+    // Two hours before the day ends (midnight in California) the program gets what visitors left, but for a ninth.
+    at.now = Date.parse('2026-12-29T05:59:00Z');
+    expect(await service.spare(101, 1)).toBe(false);
+    at.now = Date.parse('2026-12-29T06:01:00Z');
+    expect(await service.spare(101, 1)).toBe(true);
+    await asWork('chart', () => apiUsage.record('fixture', 'search.list', 2000, true));
+    expect(await service.spare(101, 1)).toBe(false);
+    expect((await search(server, 'amazing grace')).status).toBe(200);
+  });
+
+  it('what visitors searched comes out of their own part first, also after a restart [F-M02-25]', async () => {
+    const now = () => Date.parse('2026-12-28T10:00:00Z');
+    server = await createTestServer({ app: { now } });
+    await setSetting(server, 'search.rules', { dailyUnitBudget: 9000 });
+    const { apiUsage, search: service, db } = server.ctx;
+    for (let i = 0; i < 20; i += 1) await asWork('visitor', () => apiUsage.record('fixture', 'search.list', 100, true));
+    await asWork('chart', () => apiUsage.record('fixture', 'search.list', 5800, true));
+    // 7800 of 9000 are used, 5800 of them by the program.
+    expect(await service.spare(101, 1)).toBe(true);
+    const restarted = new ApiUsageService(db, now);
+    await restarted.warmUp();
+    expect(restarted.visitorSearchesToday('fixture')).toBe(20);
+    await asWork('chart', () => apiUsage.record('fixture', 'search.list', 200, true));
+    expect(await service.spare(101, 1)).toBe(false);
   });
 
   it('can be switched off by the operator without affecting "add by link"', async () => {

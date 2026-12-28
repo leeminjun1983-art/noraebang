@@ -1,4 +1,5 @@
 import { normalizeText, SONG_VERSIONS, type PlaybackStatus, type SongVersion, type Video, type VideoVersion } from '@gk/shared-types';
+import { tokenize } from './text';
 
 /**
  * Karaoke channels publish one song several times: ordinary, without the guide melody, with
@@ -41,6 +42,17 @@ const KEY_CHANGED = /[-+#♯♭]\s*\d{1,2}\s*(?:키|key\b)|\d\s*키\s*(?:내|올
  */
 export function isOrdinaryTrack(title: string): boolean {
   return songVersion(title) === 'standard' && !KEY_CHANGED.test(title.normalize('NFKC'));
+}
+
+/**
+ * Something is left out of or added to the backing track, or it is in another key, and the search
+ * did not ask for that ("밤편지 멜로디제거", "밤편지 여자키", "밤편지 -2키").
+ */
+export function isChangedTrack(title: string, query = ''): boolean {
+  if (isOrdinaryTrack(title)) return false;
+  const version = songVersion(title);
+  if (version !== 'standard') return versionOfRemark(query.normalize('NFKC')) !== version;
+  return !KEY_CHANGED.test(query.normalize('NFKC')) && !tokenize(query).some((token) => token === '키' || token === 'key');
 }
 
 /**

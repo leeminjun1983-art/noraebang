@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState, type CSSProperties, type FocusEvent, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FocusEvent, type PointerEvent, type ReactNode, type SVGProps } from 'react';
 import { createPortal } from 'react-dom';
 import { Notice, cn } from '@gk/ui';
 import { adminApi } from '@/lib/api';
-import { EMPTY_STATIONS, PARTS, STEPS, factoryLine, faultCounts, tankLevel, type FactoryLine, type PartId, type PartState, type Product, type Station, type StepId } from '@/lib/board';
+import { EMPTY_STATIONS, PARTS, STEPS, factoryLine, faultCounts, fittedText, tankLevel, type FactoryLine, type PartId, type PartState, type Product, type Station, type StepId } from '@/lib/board';
 import { buildMap, countIssues, type MapNode, type MapSources, type MapTone } from '@/lib/map';
 import { canShareTab, notShared, shareThisTab } from '@/lib/learn-capture';
 import { SHARING_EVENT, passSharing, runLog } from '@/lib/learn/run-log';
@@ -41,8 +41,15 @@ const RIDING = 2;
 /** While the board is seen, who works is asked this often. */
 const ASK_MS = 10_000;
 
-/** The size at which `text` fits into `width`: Hangul is about as wide as it is high, Latin half of that. */
-const fitted = (text: string, width: number, size: number) => Math.min(size, width / [...text].reduce((sum, char) => sum + (char > '\u1100' ? 0.95 : 0.6), 0));
+/** One line of text that always fits into `width`. */
+function Line({ text: full, width, size, ...rest }: { text: string; width: number; size: number } & Omit<SVGProps<SVGTextElement>, 'width' | 'children' | 'fontSize'>) {
+  const { text, fontSize } = fittedText(full, width, size);
+  return (
+    <text {...rest} fontSize={fontSize}>
+      {text}
+    </text>
+  );
+}
 
 interface Tip {
   title: Text;
@@ -197,7 +204,7 @@ function Packing({ packed }: { packed: Product | null }) {
   return (
     <g data-testid="factory-packing" data-packed={packed?.id ?? ''}>
       <rect x={PACK - 68} y="240" width="136" height="188" rx="16" fill={SURFACE} stroke={ink} strokeWidth="3" />
-      <text x={PACK} y="266" fontSize={fitted(tx('세트 포장', 'Packing'), 120, 19)} fontWeight="700" textAnchor="middle" fill={FG}>{tx('세트 포장', 'Packing')}</text>
+      <Line x={PACK} y="266" text={tx('세트 포장', 'Packing')} width={120} size={19} fontWeight="700" textAnchor="middle" fill={FG} />
       <rect x={PACK - 56} y="276" width="112" height="92" rx="10" fill={CANVAS} />
       {packed ? (
         <g key={packed.id}>
@@ -274,9 +281,7 @@ export function Factory({ sources, onStop }: { sources: MapSources; /** This win
           <circle cx={x - 43} cy="226" r="11" fill={ink} className={runs ? 'f-blink' : undefined} />
           {runs ? <text x={x + 14} y="230" fontSize="16" fontWeight="700" textAnchor="middle" fill={ink}>{word}</text> : null}
           <rect className="f-body" x={x - 68} y="240" width="136" height="188" rx="16" fill={SURFACE} stroke={ink} strokeWidth="3" />
-          <text x={x} y="266" fontSize={fitted(tx(...station.title), 120, 19)} fontWeight="700" textAnchor="middle" fill={FG}>
-            {tx(...station.title)}
-          </text>
+          <Line x={x} y="266" text={tx(...station.title)} width={120} size={19} fontWeight="700" textAnchor="middle" fill={FG} />
           <rect x={x - 56} y="276" width="112" height="72" rx="10" fill={CANVAS} />
           {runs ? (
             <g transform={`translate(${x} 312)`}>{WINDOWS[station.id]}</g>
@@ -284,8 +289,8 @@ export function Factory({ sources, onStop }: { sources: MapSources; /** This win
             <g fontWeight="700" textAnchor="middle">
               <rect x={x - 56} y="276" width="112" height="24" rx="8" fill={ink} />
               <text x={x} y="294" fontSize="16" fill={CANVAS}>{word}</text>
-              <text x={x} y="320" fontSize={fitted(top, 106, 14)} fill={FG}>{top}</text>
-              <text x={x} y="339" fontSize={fitted(below, 106, 14)} fill={FG}>{below}</text>
+              <Line x={x} y="320" text={top} width={106} size={14} fill={FG} />
+              <Line x={x} y="339" text={below} width={106} size={14} fill={FG} />
             </g>
           )}
           <text x={x - 54} y="385" fontSize="28" fontWeight="700" fill={FG}>
@@ -345,8 +350,8 @@ export function Factory({ sources, onStop }: { sources: MapSources; /** This win
                 <path d={`M${x + 45} 124V156`} stroke={LINE} strokeWidth="16" />
                 <rect className="f-body" x={x} y="34" width="90" height="94" rx="18" fill={CANVAS} stroke={ink} strokeWidth="3" />
                 <rect x={x + 6} y={122 - fill} width="78" height={fill} rx={Math.min(12, fill / 2)} fill={ink} opacity="0.5" />
-                <text x={x + 102} y="74" fontSize={fitted(tx(...node.title), 152, 17)} fontWeight="700" fill={FG}>{tx(...node.title)}</text>
-                <text x={x + 102} y="98" fontSize={fitted(tx(...node.value), 152, 15)} fontWeight="600" fill={ink}>{tx(...node.value)}</text>
+                <Line x={x + 102} y="74" text={tx(...node.title)} width={152} size={17} fontWeight="700" fill={FG} />
+                <Line x={x + 102} y="98" text={tx(...node.value)} width={152} size={15} fontWeight="600" fill={ink} />
                 {id === 'review' && reviewing ? <text x={x + 102} y="120" fontSize="14" fontWeight="700" fill={INK.success}>{tx('돌아가는 중', 'Running')}</text> : null}
               </a>
             );
@@ -399,7 +404,10 @@ export function Factory({ sources, onStop }: { sources: MapSources; /** This win
             <text x={STORE + 14} y="480" fontSize="28" fontWeight="700" fill={review.length > 0 ? INK.warning : MUTED}>{line ? review.length : '–'}<tspan fontSize="15" fill={MUTED} dx="4">{tx('곡', 'songs')}</tspan></text>
             {review.slice(0, 5).map((one, k) => <Crate key={one.id} x={STORE + 104 + k * 24} y={480} ink={INK.warning} size={20} />)}
             {faults.slice(0, faults.length > 5 ? 4 : 5).map(({ text, songs }, k) => (
-              <text key={text[0]} x={STORE + 14} y={504 + k * 20} fontSize={fitted(`${tx(...text)} ${songs}`, 192, 14)} fill={FG}>{tx(...text)} <tspan fontWeight="700" fill={INK.warning}>{songs}</tspan></text>
+              <g key={text[0]}>
+                <Line x={STORE + 14} y={504 + k * 20} text={tx(...text)} width={168} size={14} fill={FG} />
+                <text x={STORE + 206} y={504 + k * 20} fontSize="14" fontWeight="700" textAnchor="end" fill={INK.warning}>{songs}</text>
+              </g>
             ))}
             {faults.length > 5 ? <text x={STORE + 14} y="584" fontSize="14" fill={MUTED}>{tx(`그 밖의 이유 ${faults.length - 4}가지`, `${faults.length - 4} other reasons`)}</text> : null}
           </a>
@@ -412,8 +420,8 @@ export function Factory({ sources, onStop }: { sources: MapSources; /** This win
               <a key={id} {...spot(node.href, id, `${tx(...node.title)}: ${tx(...node.value)}`, nodeTip(node))} data-tone={node.tone}>
                 <rect className="f-body" x={x} y="652" width="196" height="64" rx="12" fill={SURFACE} stroke={node.tone === 'success' ? LINE : INK[node.tone]} strokeWidth="2" />
                 <Gear x={x + 34} y={684} ink={INK[node.tone]} turns={id === 'server' ? node.tone === 'success' : id === 'rooms' && (sources.rooms?.total ?? 0) > 0} />
-                <text x={x + 62} y="680" fontSize={fitted(tx(...node.title), 128, 16)} fontWeight="700" fill={FG}>{tx(...node.title)}</text>
-                <text x={x + 62} y="702" fontSize={fitted(tx(...node.value), 128, 14)} fontWeight="600" fill={INK[node.tone]}>{tx(...node.value)}</text>
+                <Line x={x + 62} y="680" text={tx(...node.title)} width={128} size={16} fontWeight="700" fill={FG} />
+                <Line x={x + 62} y="702" text={tx(...node.value)} width={128} size={14} fontWeight="600" fill={INK[node.tone]} />
               </a>
             );
           })}

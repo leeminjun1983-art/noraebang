@@ -37,7 +37,7 @@ import {
 import type { PublicSearchStatus, SearchState } from '@gk/settings';
 import { AppError, isVideoId, type Video } from '@gk/shared-types';
 import type { Db } from '../db';
-import type { ApiUsageService, QuotaPool } from './api-usage';
+import { currentWork, isProgramWork, quotaDay, type ApiUsageService, type QuotaPool } from './api-usage';
 import type { ErrorLogService } from './error-log';
 import type { SettingsService } from './settings';
 
@@ -116,6 +116,12 @@ interface Popular {
   at: number;
 }
 
+/** D-210: of the day's searches this part is the visitors'; what the site does by itself never takes it. */
+const VISITOR_SHARE = 1 / 3;
+/** In the last hours of the day the program may use what visitors left, but for this part. */
+const VISITOR_SHARE_LAST_HOURS = 1 / 9;
+const LAST_HOURS_MS = 2 * 60 * MINUTE;
+
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const stringList = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : null);
 
@@ -175,10 +181,26 @@ export class SearchService {
     return paused && paused.until > this.deps.now() ? paused : null;
   }
 
-  /** Whether calls of this cost still fit into a share of the day's budget. The budget holds for searches and for look-ups, each on its own. */
-  private fits(cost: number, pool: QuotaPool, rules: SearchRules, share = 1): boolean {
+  /**
+   * Whether calls of this cost still fit into the day's budget. The budget holds for searches and for
+   * look-ups, each on its own. This is the one place that keeps the visitors' part of the searches
+   * (D-210): whatever the site does by itself stops before it, also work that never asked `spare`.
+   * `share`: how much of the program's own part this work may use.
+   */
+  private fits(cost: number, pool: QuotaPool, rules: SearchRules, share = 1, program = isProgramWork(currentWork())): boolean {
     const { provider, apiUsage } = this.deps;
-    return apiUsage.unitsToday(provider.id, pool) + cost <= rules.dailyUnitBudget * share;
+    const used = apiUsage.unitsToday(provider.id, pool);
+    if (!program || pool === 'lookup') return used + cost <= rules.dailyUnitBudget * share;
+    const kept = rules.dailyUnitBudget * this.visitorShare();
+    // What visitors searched came out of their own part first.
+    const byVisitors = Math.min(kept, apiUsage.visitorSearchesToday(provider.id) * provider.cost.search);
+    return used - byVisitors + cost <= (rules.dailyUnitBudget - kept) * share;
+  }
+
+  /** The visitors' part of the day's searches. Shortly before the day ends what they left is of no more use to them. */
+  private visitorShare(): number {
+    const now = this.deps.now();
+    return quotaDay(now + LAST_HOURS_MS) === quotaDay(now) ? VISITOR_SHARE : VISITOR_SHARE_LAST_HOURS;
   }
 
   private state(rules: SearchRules): SearchState {
@@ -316,11 +338,11 @@ export class SearchService {
     }
   }
 
-  /** D-168 — whether the program may spend this much by itself: a part of the day's budget is kept for visitors and the operator. */
+  /** D-168 — whether the program may spend this much by itself: never the visitors' part (D-210), and of its own part at most `share`. */
   async spare(cost: number, share: number, pool: QuotaPool = 'search'): Promise<boolean> {
     const { rules } = await this.config();
     if (!this.deps.provider.configured || this.pauseOf(pool)) return false;
-    return this.fits(cost, pool, rules, share);
+    return this.fits(cost, pool, rules, share, true);
   }
 
   get searchCost(): number {

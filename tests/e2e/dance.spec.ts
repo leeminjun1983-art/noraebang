@@ -37,6 +37,10 @@ async function waitForBeat(page: Page, atLeast: number): Promise<void> {
   await expect.poll(() => panelNumber(page, 'data-beat'), { timeout: 10_000 }).toBeGreaterThanOrEqual(atLeast);
 }
 
+// One after another: without a graphics chip each page draws its dancers on the processor, and three
+// of them at once leave no time for the buttons on a small computer (D-209).
+test.describe.configure({ mode: 'default' });
+
 test.describe('Dance Coach [M12]', () => {
   // These tests are about the coach before D-104: practice routine and registered choreography.
   test.beforeEach(async ({ admin }) => useLegacyDance(admin));
@@ -46,6 +50,9 @@ test.describe('Dance Coach [M12]', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await openDance(page);
     const panel = dancePanel(page);
+    // The character is drawn in 3D. Looked at first: a computer without a graphics chip rightly
+    // changes to the 2D view after some seconds of dancing (D-209).
+    await expect(danceStage(page)).toHaveAttribute('data-renderer', '3d');
 
     // The four areas of §14.1 are on screen together, and the character never covers the video.
     await expect(page.getByTestId('player-frame')).toBeVisible();
@@ -61,8 +68,7 @@ test.describe('Dance Coach [M12]', () => {
     await expect(page.getByTestId('dance-basic-note')).toContainText('not the original choreography');
     await expect(panel).toHaveAttribute('data-source', 'practice');
 
-    // The character is drawn (3D here) and moves with the song: the beat goes on, the move has a name and words.
-    await expect(danceStage(page)).toHaveAttribute('data-renderer', '3d');
+    // The character moves with the song: the beat goes on, the move has a name and words.
     await expect(panel).toHaveAttribute('data-playing', 'true');
     await waitForBeat(page, 2);
     // Held in the first move: drawing the character for the first time can take a slow computer so
@@ -154,7 +160,11 @@ test.describe('Dance Coach [M12]', () => {
     await expect(page.getByTestId('dance-sections').locator('li')).toHaveCount(4);
     await expect(page.getByTestId('dance-section-0')).toHaveAttribute('data-current', 'true');
 
-    // Repeat the first part: at its end the song goes back to its start.
+    // Repeat the first part: at its end the song goes back to its start. Pressed while the song is held
+    // in that part: once it is past it, the part is taken in the next round (38 s further on).
+    await pauseSong(page);
+    await seekTo(page, 1);
+    await expect(page.getByTestId('dance-section-0')).toHaveAttribute('data-current', 'true');
     await page.getByTestId('dance-section-repeat-0').click();
     await expect(page.getByTestId('dance-section-0')).toHaveAttribute('data-repeat', 'true');
     expect((await fakePlayerState(page))!.time).toBeLessThan(5);
@@ -518,6 +528,7 @@ test.describe('dance characters [M13]', () => {
   test.beforeEach(async ({ admin }) => useLegacyDance(admin));
 
   test('twenty characters to choose from; the choice stays when the song changes and is reset in the settings [S17][F-M13-01][F-M13-03]', async ({ page, pageErrors }) => {
+    test.slow(); // Twenty models are loaded.
     await page.setViewportSize({ width: 1440, height: 900 });
     await openDance(page);
     const select = page.getByTestId('dance-character');
@@ -568,6 +579,8 @@ test.describe('dance characters [M13]', () => {
     const crew = page.getByTestId('dance-crew');
     const backups = page.getByTestId('dance-stage-backup');
     const stage = danceStage(page);
+    // Held still: a computer without a graphics chip changes to the 2D view after some seconds of dancing (D-209).
+    await pauseSong(page);
 
     // A computer starts with three: two others, smaller, behind the coach and out of the screen reader's way.
     await expect(crew).toHaveAttribute('data-crew', '3');
@@ -586,6 +599,8 @@ test.describe('dance characters [M13]', () => {
     expect(await stage.evaluate((element) => Number(getComputedStyle(element).zIndex))).toBeGreaterThan(await backups.first().evaluate((element) => Number(getComputedStyle(element).zIndex)));
 
     // They dance with the coach: the picture moves while the song plays.
+    await page.getByTestId('player-toggle').click();
+    await expect(page.getByTestId('player-status')).toHaveAttribute('data-status', 'playing');
     const before = (await backups.first().screenshot()).toString('base64');
     await page.waitForTimeout(600);
     expect((await backups.first().screenshot()).toString('base64')).not.toBe(before);
@@ -608,6 +623,8 @@ test.describe('dance characters [M13]', () => {
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
       await page.setViewportSize(viewport);
       await openDance(page);
+      // Held still: on a slow computer the canvas is replaced when the 2D view takes over (D-209).
+      await pauseSong(page);
       await page.getByTestId('dance-character').selectOption('kai');
       await option(page, 'dance-crew-count', '2').click();
       const partner = page.getByTestId('dance-stage-backup');
@@ -882,6 +899,8 @@ test.describe('camera motion analysis [M12 §16]', () => {
     await expect(page.getByTestId('dance-camera')).toHaveAttribute('data-state', 'off');
     await expect(dancePanel(page)).toHaveAttribute('data-playing', 'true');
     await waitForBeat(page, 2);
+    // Nobody looks at this one any more: it need not go on dancing beside the next ones.
+    await page.close();
 
     // No camera at all, and an estimator that cannot be loaded.
     for (const [camera, engine, code] of [

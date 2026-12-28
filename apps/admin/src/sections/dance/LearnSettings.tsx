@@ -68,8 +68,8 @@ export function LearnSettings() {
         disabled={!artists.meta || artists.saving}
         label={tx('막힌 곡 스스로 고치기', 'Put stuck songs right by itself')}
         description={tx(
-          '목록에 있는 곡만 고칩니다. 재생 안 되는 노래방 영상은 재생되는 영상으로 바꾸고, 안무 영상이 없으면 다시 찾습니다. 하루 검색 한도의 70%까지만 쓰고 나머지는 손님 검색에 남깁니다.',
-          "Only songs on the list: a karaoke video that does not play is changed for one that does, and dance videos are looked for again. It uses at most 70% of the day's searches; the rest is for visitors.",
+          '목록에 있는 곡만 고칩니다. 재생 안 되는 노래방 영상은 재생되는 영상으로 바꾸고, 안무 영상이 없으면 다시 찾습니다. 하루 검색의 3분의 1은 손님 몫으로 남기고 씁니다.',
+          "Only songs on the list: a karaoke video that does not play is changed for one that does, and dance videos are looked for again. A third of the day's searches is kept for visitors.",
         )}
         onChange={async (on) => {
           const value = artists.meta?.value;

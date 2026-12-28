@@ -10,6 +10,8 @@ import {
   planQueries,
   profileFor,
   queryHasKaraokeMarker,
+  isChangedTrack,
+  isSomebodySinging,
   rankVideos,
   CATALOG_MATCHES_MAX,
   runSearch,
@@ -226,6 +228,47 @@ describe('M02 ranking for a karaoke app: covers, live clips and videos about a s
     expect(songFit('【歌ってみた】アンハッピーリフレイン')).toBe(1);
     expect(songFit('Song (Official Teaser)')).toBe(2);
     expect(songFit('Song (Official Teaser)', 'song teaser')).toBe(0);
+  });
+});
+
+describe('M02 changed tracks and people singing go behind the ordinary track [F-M02-26]', () => {
+  // The shapes of titles real searches put first on 2026-12-28.
+  const ordinary = '[KY 금영노래방] 눈사람 - 정승환 (KY.49492)';
+  const noMelody = '[TJ노래방 / 멜로디제거] 눈사람 - 정승환';
+  const chorus = '눈사람 - 정승환 (코러스) 노래방';
+  const lower = '눈사람 - 정승환 (#2키내림) 노래방 반주';
+  const person = '눈사람 - 정승환 일반인 노래방 커버';
+  const lyrics = '정승환 - 눈사람 [가사]';
+  const other = '[KY 금영노래방] 이 바보야 - 정승환';
+  const list = () => [lower, noMelody, person, chorus, lyrics, other, ordinary].map((title) => raw(title));
+
+  it('the ordinary track, then the changed ones, then lyrics; a person singing after the songs; another song never gets before', () => {
+    const played = { ...context('눈사람 정승환', 'KR'), playback: (video: { videoId: string }) => (video.videoId === melody.videoId ? ('ok' as const) : null) };
+    const videos = list();
+    const melody = videos[1]!;
+    const titles = titlesOf(rankVideos(videos, played));
+    expect(titles[0]).toBe(ordinary);
+    expect(titles.slice(1, 4).sort()).toEqual([lower, noMelody, chorus].sort());
+    expect(titles.indexOf(lyrics)).toBeGreaterThan(titles.indexOf(chorus));
+    expect(titles.indexOf(other)).toBeGreaterThan(titles.indexOf(ordinary));
+    expect(titles.at(-1)).toBe(person);
+  });
+
+  it('what the search asks for is not held back', () => {
+    const first = (query: string) => titlesOf(rankVideos([raw(ordinary), raw(noMelody), raw(lower)], { ...context(query, 'KR'), playback: () => null }));
+    expect(isChangedTrack(noMelody, '눈사람 멜로디제거')).toBe(false);
+    expect(isChangedTrack(noMelody, '눈사람 여자키')).toBe(true);
+    expect(isChangedTrack(lower, '눈사람 -2키')).toBe(false);
+    expect(isChangedTrack(lower, '눈사람 키')).toBe(false);
+    expect(isChangedTrack('키스해줘 (-2키)', '키스해줘')).toBe(true);
+    expect(first('눈사람 정승환 멜로디제거')[0]).toBe(noMelody);
+    expect(isSomebodySinging(person, '눈사람 커버')).toBe(false);
+  });
+
+  it('a backing track is no person singing, whatever its title says', () => {
+    expect(isSomebodySinging('Cover Me - Bruce Springsteen (Karaoke Version)')).toBe(false);
+    expect(isSomebodySinging('[KY 금영노래방] 커버 - 가수 (KY.12345)')).toBe(false);
+    expect(isSomebodySinging('Live Forever - Oasis (Karaoke)')).toBe(false);
   });
 });
 

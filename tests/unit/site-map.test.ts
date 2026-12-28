@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { hashSection } from '../../apps/admin/src/lib/focus';
 import { factoryLine, factorySummary, faultCounts, type DanceFind, type FindSong, type LearnAttempt, type LearnedSummary } from '@gk/dance-board';
 import type { WorkItem } from '../../apps/admin/src/lib/learn/work';
-import { tankLevel } from '../../apps/admin/src/lib/board';
+import { fittedText, SMALLEST, tankLevel } from '../../apps/admin/src/lib/board';
 import { leftToDo, videosLeft } from '../../apps/admin/src/lib/learn/through';
 import { buildMap, countIssues, type MapSources } from '../../apps/admin/src/lib/map';
 
@@ -28,6 +28,14 @@ const fine: MapSources = {
 const nodeOf = (sources: MapSources, id: string) => buildMap(sources).flatMap((lane) => lane.nodes).find((node) => node.id === id)!;
 
 describe('the site map of the dashboard (D-148) [F-M14-07]', () => {
+  it('the factory writes nothing smaller than 12: a text too long loses its remark at the end, then is cut', () => {
+    expect(fittedText('노래방 영상', 120, 19)).toMatchObject({ text: '노래방 영상', fontSize: 19 });
+    expect(fittedText('쓸 수 있는 1인 안무 못 찾음, 링크 필요', 168, 14).text).toBe('쓸 수 있는 1인 안무 못 찾음');
+    expect(fittedText('Rooms (TV, remotes and more)', 128, 16).text).toBe('Rooms');
+    expect(fittedText('노래방영상검수에서채널을등록하세요', 100, 14).text).toMatch(/^노래방영.*…$/);
+    for (const text of ['Rooms (TV, remotes)', 'no solo dance that does was found: paste a link', '일반 반주 못 찾음, 링크 필요']) expect(fittedText(text, 128, 16).fontSize, text).toBeGreaterThanOrEqual(SMALLEST);
+  });
+
   it('nothing wrong: no issue', () => {
     expect(countIssues(buildMap(fine))).toEqual({ danger: 0, warning: 0 });
     expect(nodeOf(fine, 'server').tone).toBe('success');
