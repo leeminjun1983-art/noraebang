@@ -17,6 +17,14 @@ export function quotaDay(nowMs: number = Date.now()): string {
 }
 
 /**
+ * D-202 — since 2026-06-01 YouTube counts searches apart from everything else: `search.list` has a
+ * daily allowance of its own, and look-ups (charts, video details, channel lists) have another. A
+ * day's searches used up says nothing about look-ups, so they are counted apart here as well.
+ */
+export type QuotaPool = 'search' | 'lookup';
+export const poolOf = (endpoint: string): QuotaPool => (endpoint.startsWith('search.list') ? 'search' : 'lookup');
+
+/**
  * M14 "API 사용량": counts external API calls and quota units per day so the operator can see
  * how close the service is to the provider's daily limit, and so the server can stop calling
  * before the budget is exceeded.
@@ -46,20 +54,26 @@ export class ApiUsageService {
   async warmUp(): Promise<void> {
     const day = this.rollover();
     try {
-      const rows = await this.db.query<{ provider: string; units: number }>(
-        'SELECT provider, sum(units)::int AS units FROM api_usage WHERE day = $1 GROUP BY provider',
+      const rows = await this.db.query<{ provider: string; endpoint: string; units: number }>(
+        'SELECT provider, endpoint, sum(units)::int AS units FROM api_usage WHERE day = $1 GROUP BY provider, endpoint',
         [day],
       );
-      for (const row of rows) this.counters.set(row.provider, row.units);
+      const totals = new Map<string, number>();
+      for (const row of rows) {
+        const key = `${row.provider}|${poolOf(row.endpoint)}`;
+        totals.set(key, (totals.get(key) ?? 0) + row.units);
+      }
+      for (const [key, units] of totals) this.counters.set(key, units);
     } catch (error) {
       this.onFailure(error);
     }
   }
 
-  /** Units used today by a provider (in-memory, includes calls not yet flushed by other instances). */
-  unitsToday(provider: string): number {
+  /** Units used today of one of a provider's allowances, or of both (in-memory, includes calls not yet flushed). */
+  unitsToday(provider: string, pool?: QuotaPool): number {
     this.rollover();
-    return this.counters.get(provider) ?? 0;
+    if (!pool) return this.unitsToday(provider, 'search') + this.unitsToday(provider, 'lookup');
+    return this.counters.get(`${provider}|${pool}`) ?? 0;
   }
 
   record(provider: string, endpoint: string, units: number, ok: boolean): Promise<void> {
@@ -70,7 +84,8 @@ export class ApiUsageService {
 
   private async write(provider: string, endpoint: string, units: number, ok: boolean): Promise<void> {
     const day = this.rollover();
-    this.counters.set(provider, (this.counters.get(provider) ?? 0) + units);
+    const key = `${provider}|${poolOf(endpoint)}`;
+    this.counters.set(key, (this.counters.get(key) ?? 0) + units);
     try {
       await this.db.query(
         `INSERT INTO api_usage (day, provider, endpoint, calls, units, errors) VALUES ($1, $2, $3, 1, $4, $5)

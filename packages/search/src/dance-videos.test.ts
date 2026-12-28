@@ -170,7 +170,7 @@ describe('D-113 pasted or channel dance videos', () => {
     expect(danceInboxSkip(video('a', 'Starlit Steps', { embeddable: false }))).toBe('not_embeddable');
   });
 
-  it('[F-M13-07] D-202: a title that says exactly two people dance', () => {
+  it('[F-M13-07] D-204: a title that says exactly two people dance', () => {
     for (const title of ['Starlit Steps 2인 안무', 'Starlit Steps 커버댄스 (2명)', '듀오 커버 Starlit Steps', 'Starlit Steps two-person dance', 'Starlit Steps (2 people)', 'Starlit Steps DUO ver.']) expect(duetTitle(title), title).toBe(true);
     for (const title of ['Starlit Steps 12인 안무', 'Starlit Steps 1인 안무', 'Starlit Steps 5인 듀오 커버', 'Starlit Steps 2024', 'Starlit Steps 2인조 신곡', 'Starlit Steps crew duo', '']) expect(duetTitle(title), title).toBe(false);
   });

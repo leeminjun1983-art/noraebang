@@ -68,7 +68,7 @@
   height: calc(var(--s) * 100%);
 }
 
-/* D-202: two dance side by side, equally big. Each has the whole stage to move in; only its middle is shifted. */
+/* D-204: two dance side by side, equally big. Each has the whole stage to move in; only its middle is shifted. */
 .gk-dance-crew[data-crew='2'] {
   overflow: hidden;
 }

@@ -20,6 +20,7 @@ interface SearchStatus {
   pausedReason: string | null;
   pausedUntil: string | null;
   unitsToday: number;
+  lookupUnitsToday: number;
   dailyUnitBudget: number;
   costPerSearchCall: number;
   cache: { entries: number; ttlHours: number };
@@ -127,7 +128,8 @@ function StatusPanel({ state }: { state: Loaded<SearchStatus> }) {
                   items={[
                     { label: tx('제공자', 'Provider'), value: sample ? tx('샘플 데이터 (테스트 전용)', 'Sample data (tests only)') : 'YouTube Data API v3', testId: 'search-provider' },
                     { label: tx('상태', 'State'), value: <span data-state={status.state}>{stateBadge(status, tx)}</span>, testId: 'search-state' },
-                    { label: tx('오늘 사용한 할당량', 'Quota used today'), value: `${status.unitsToday.toLocaleString()} / ${status.dailyUnitBudget.toLocaleString()}`, testId: 'search-units' },
+                    { label: tx('오늘 검색에 쓴 할당량', 'Quota used by searches today'), value: `${status.unitsToday.toLocaleString()} / ${status.dailyUnitBudget.toLocaleString()}`, testId: 'search-units' },
+                    { label: tx('오늘 조회에 쓴 할당량', 'Quota used by look-ups today'), value: `${status.lookupUnitsToday.toLocaleString()} / ${status.dailyUnitBudget.toLocaleString()}`, testId: 'search-lookup-units' },
                     { label: tx('제공자 호출 1회 비용', 'Cost of one provider call'), value: tx(`${status.costPerSearchCall} 단위`, `${status.costPerSearchCall} units`) },
                     { label: tx('오늘 남은 제공자 호출 (추정)', 'Provider calls left today (estimate)'), value: left.toLocaleString(), testId: 'search-left' },
                     { label: tx('보관 중인 검색 결과', 'Cached answers'), value: tx(`${status.cache.entries}건 · ${status.cache.ttlHours}시간 보관`, `${status.cache.entries} · kept ${status.cache.ttlHours} h`), testId: 'search-cache-entries' },
@@ -135,8 +137,8 @@ function StatusPanel({ state }: { state: Loaded<SearchStatus> }) {
                 />
                 <p className="text-sm text-muted">
                   {tx(
-                    '새 검색 1건은 제공자 호출 1–2회를 씁니다. 같은 검색은 보관 기간 동안 할당량을 쓰지 않습니다. 할당량의 하루 기준은 미국 태평양 시간 자정입니다.',
-                    'One new search uses 1–2 provider calls. A repeated search costs no quota while its answer is cached. The quota day ends at midnight US Pacific time.',
+                    '새 검색 1건은 제공자 호출 1–2회를 씁니다. 인기곡과 영상 정보를 읽는 조회는 검색과 따로 셉니다. 같은 검색은 보관 기간 동안 할당량을 쓰지 않습니다. 할당량의 하루 기준은 미국 태평양 시간 자정입니다.',
+                    'One new search uses 1–2 provider calls. Look-ups (popular songs, video details) are counted apart from searches. A repeated search costs no quota while its answer is cached. The quota day ends at midnight US Pacific time.',
                   )}
                 </p>
               </>
@@ -335,8 +337,8 @@ function RulesForm({ draft, patch }: { draft: SearchRules; patch: (partial: Part
       <Group
         title={tx('제공자 호출·캐시·할당량', 'Provider calls, cache and quota')}
         hint={tx(
-          'YouTube Data API의 기본 하루 할당량은 10,000단위이고 검색 호출 1회는 약 100단위입니다. 새 검색 1건은 호출 1–2회를 씁니다.',
-          'The default YouTube Data API quota is 10,000 units a day and one search call costs about 100 units. One new search uses 1–2 calls.',
+          '유튜브는 기본으로 하루에 검색 호출 100번, 그 밖의 조회 10,000단위를 줍니다. 여기서는 검색 호출 1회를 100단위로 셉니다. 새 검색 1건은 호출 1–2회를 씁니다.',
+          'By default YouTube allows 100 search calls a day, and 10,000 units for everything else. A search call is counted as 100 units here. One new search uses 1–2 calls.',
         )}
       >
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -369,7 +371,7 @@ function RulesForm({ draft, patch }: { draft: SearchRules; patch: (partial: Part
           />
           <NumberInput
             label={tx('하루 할당량 한도 (단위)', 'Daily quota budget (units)')}
-            hint={tx('이만큼 쓰면 그날은 제공자를 더 호출하지 않고 사용자에게 한도 도달을 알립니다.', 'After this many units the provider is not called again that day and users are told the limit was reached.')}
+            hint={tx('검색과 조회에 각각 적용합니다. 검색이 이만큼 쓰면 그날은 더 검색하지 않고 사용자에게 한도 도달을 알립니다.', 'Holds for searches and for look-ups, each on its own. After this many units of searches no more are made that day and users are told the limit was reached.')}
             value={draft.dailyUnitBudget}
             min={0}
             onChange={(dailyUnitBudget) => patch({ dailyUnitBudget })}

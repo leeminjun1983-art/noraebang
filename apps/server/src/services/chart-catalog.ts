@@ -72,7 +72,7 @@ export class ChartCatalog {
     if (scan.failedAt !== null && now() - scan.failedAt < AFTER_ERROR_MS) return true;
     const cost = search.providerInfo.videosCost * (PAGES_PER_CALL + 1);
     for (let i = 0; i < CALLS_PER_RUN && !finished(); i += 1) {
-      if (!(await search.spare(cost, share))) break;
+      if (!(await search.spare(cost, share, 'lookup'))) break;
       try {
         const answer = await search.direct(cost, (provider) => provider.channelTitles(channelId, PAGES_PER_CALL, scan.nextPage));
         if (!answer.ok) break;

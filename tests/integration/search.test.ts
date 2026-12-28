@@ -185,7 +185,7 @@ describe('M02 search API with the sample catalog', () => {
       'fixture videos.list calls=2 units=2 errors=0',
     ]);
     const status = (await admin({ method: 'GET', url: '/api/admin/search/status' })).json() as Record<string, unknown>;
-    expect(status).toMatchObject({ provider: 'fixture', configured: true, state: 'ready', unitsToday: 202, dailyUnitBudget: 9000, costPerSearchCall: 101, cache: { entries: 2, ttlHours: 24 } });
+    expect(status).toMatchObject({ provider: 'fixture', configured: true, state: 'ready', unitsToday: 200, lookupUnitsToday: 2, dailyUnitBudget: 9000, costPerSearchCall: 101, cache: { entries: 2, ttlHours: 24 } });
 
     // After the cache time the provider is asked again.
     now += 25 * 3_600_000;
@@ -390,7 +390,7 @@ describe('M02 search API with the sample catalog', () => {
     expect(first.videos.every((video) => video.videoId !== 'fxlivenow01')).toBe(true); // live broadcasts are left out
     expect(first.videos.find((video) => video.videoId === 'fxnoembed01')?.embeddable).toBe(false); // listed, not filtered
     const units = first.unitsToday;
-    expect(units).toBeGreaterThanOrEqual(101);
+    expect(units).toBeGreaterThanOrEqual(100);
 
     const again = (await admin({ method: 'GET', url: '/api/admin/playtest/list?channel=UCfxplayertest' })).json() as List;
     expect(again.cached).toBe(true);
@@ -611,5 +611,79 @@ describe('M02 search API with the YouTube provider (API answers stubbed) [F-M02-
     expect(found.body).toMatchObject({ known: true, video: { title: 'Sample Band - Yesterday (Karaoke Version)', kind: 'karaoke', durationSec: 200, artist: 'Sample Band', songTitle: 'Yesterday' } });
     expect((await get(server, '/api/videos/zzzzzzzzzzz')).status).toBe(404);
     expect(api.calls.every((call) => call.url.hostname === 'www.googleapis.com')).toBe(true);
+  });
+});
+
+describe('popular music of every country (D-202) [F-M02-23]', () => {
+  const HOUR = 3_600_000;
+  type Home = { popular: Video[]; search: { state: string } };
+  const start = async (charts: Record<string, Array<ReturnType<typeof item>>>) => {
+    const clock = { now: Date.parse('2026-12-28T09:00:00Z') };
+    const state = { failure: null as null | { status: number; body: unknown } };
+    const api = fakeYouTubeApi((url) => {
+      if (!url.searchParams.get('chart')) return state.failure && url.pathname.endsWith('/search') ? state.failure : workingApi(url);
+      return state.failure ?? { body: { items: charts[url.searchParams.get('regionCode') ?? 'US'] ?? [] } };
+    });
+    server = await createTestServer({ env: youtubeEnv, app: { fetch: api.fetchImpl, now: () => clock.now } });
+    const s = server;
+    const home = async (country: string) => (await get<Home>(s, `/api/search/home?country=${country}`)).body;
+    return { s, clock, state, api, ids: async (country: string) => (await home(country)).popular.map((video) => video.videoId), home, charts: () => api.calls.filter((call) => call.url.searchParams.get('chart')).length };
+  };
+  const JP = [item('jjjjjjjjj01', 'Singer A - Song A')];
+  const US = [item('uuuuuuuuu01', 'Singer B - Song B')];
+  const quotaUsedUp = { status: 403, body: { error: { code: 403, message: 'quota', errors: [{ reason: 'quotaExceeded', domain: 'youtube.quota' }] } } };
+
+  it('is there when the searches of the day are used up, also for a country nobody asked for yet', async () => {
+    const { s, ids, home, state } = await start({ JP, US });
+    await setSetting(s, 'search.rules', { dailyUnitBudget: 101 });
+    await search(s, 'yesterday');
+    expect((await search(s, 'something else')).status).toBe(503);
+    expect(await home('JP')).toMatchObject({ popular: [{ videoId: 'jjjjjjjjj01' }], search: { state: 'quota_exceeded' } });
+    // YouTube itself refusing searches does not stop the charts either.
+    await setSetting(s, 'search.rules', { dailyUnitBudget: 9000 });
+    state.failure = quotaUsedUp;
+    expect((await search(s, 'one more')).status).toBe(503);
+    state.failure = null;
+    expect(await ids('US')).toEqual(['uuuuuuuuu01']);
+  });
+
+  it('keeps the last list while it cannot be read, and takes a new one after three hours', async () => {
+    const charts: Record<string, Array<ReturnType<typeof item>>> = { JP, US };
+    const { s, ids, clock, state, charts: read } = await start(charts);
+    expect(await ids('JP')).toEqual(['jjjjjjjjj01']);
+    clock.now += 2 * HOUR;
+    await ids('jp');
+    expect(read()).toBe(1);
+    clock.now += 48 * HOUR;
+    state.failure = quotaUsedUp;
+    await s.ctx.search.prune();
+    expect(await ids('JP')).toEqual(['jjjjjjjjj01']);
+    await s.ctx.search.clearCache();
+    expect(await ids('JP')).toEqual(['jjjjjjjjj01']);
+    state.failure = null;
+    clock.now += HOUR;
+    // An empty answer does not take the list away.
+    charts.JP = [];
+    await s.ctx.search.popularMusic('JP');
+    expect(await ids('JP')).toEqual(['jjjjjjjjj01']);
+    charts.JP = [item('jjjjjjjjj02', 'Singer A - Song C')];
+    clock.now += 4 * HOUR;
+    await s.ctx.search.popularMusic('JP');
+    expect(await ids('JP')).toEqual(['jjjjjjjjj02']);
+    // YouTube data is not kept longer than 30 days without a new reading.
+    clock.now += 31 * 24 * HOUR;
+    state.failure = quotaUsedUp;
+    expect(await ids('JP')).toEqual([]);
+  });
+
+  it('is read ahead of the first visitor, and a country without a chart gets the worldwide one', async () => {
+    const { s, ids, state } = await start({ JP, US, TW: [item('ttttttttt01', 'Singer D - Song D')] });
+    await s.ctx.search.readPopularAhead();
+    state.failure = quotaUsedUp;
+    expect(await ids('JP')).toEqual(['jjjjjjjjj01']);
+    expect(await ids('CN')).toEqual(['ttttttttt01']);
+    expect(await ids('VN')).toEqual(['uuuuuuuuu01']);
+    // Not read yet is not "no chart": no other country's music in its place.
+    expect(await ids('SE')).toEqual([]);
   });
 });

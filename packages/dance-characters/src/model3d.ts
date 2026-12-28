@@ -30,7 +30,7 @@ export interface ShoulderLift {
 
 /** The performers share adult proportions (about 1.7–1.9 model units tall), so one shrug fits all. */
 const PERFORMER: ShoulderLift = Object.freeze({ overheadOut: 0.03, overheadUp: 0.05, headOut: 0.02, across: [-0.01, 0.02, 0.06] as Vec3 });
-/** The characters of D-202: every file has its crown at the same height. */
+/** The characters of D-204: every file has its crown at the same height. */
 const CROWNED: ShoulderLift = Object.freeze({ ...PERFORMER, crown: 1.8 });
 
 /** How the simple shapes are lit while a model loads (the models bring their own shading, anime3d.ts). */

@@ -15,7 +15,7 @@ export interface DanceInfo {
   learned: boolean;
   /** Where the learned moves start against this song's video, in seconds (set by the operator; a visitor's own shift is added). */
   learnedOffsetSec?: number;
-  /** D-202: the dance video it was learned from shows a dance for two. */
+  /** D-204: the dance video it was learned from shows a dance for two. */
   duet?: boolean;
 }
 

@@ -318,7 +318,7 @@ describe('M12 choreography learned from a dance video (D-100, D-101)', () => {
     expect((await learnedOf(s, VIDEO)).statusCode).toBe(404);
   });
 
-  it('[F-M13-07] a song learned from a dance for two says so (D-202)', async () => {
+  it('[F-M13-07] a song learned from a dance for two says so (D-204)', async () => {
     const s = await start();
     const admin = await s.admin();
     const found = await s.app.inject({ method: 'GET', url: '/api/dance/video?videoId=fxdancekar1' });

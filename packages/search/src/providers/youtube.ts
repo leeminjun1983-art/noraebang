@@ -4,7 +4,10 @@ import type { ProviderResult, ProviderSearchParams, RawVideo, SearchProvider } f
 
 export const YOUTUBE_API_BASE = 'https://www.googleapis.com/youtube/v3';
 
-/** Quota units per call as published for the YouTube Data API v3 (search.list = 100, videos.list = 1). */
+/**
+ * Quota units per call. Since 2026-06-01 YouTube counts `search.list` apart: 100 calls a day of its own, while the
+ * other calls share 10,000 units. A search stays 100 units here, so that a budget of 9,000 means 90 searches.
+ */
 export const YOUTUBE_UNIT_COST = { searchList: 100, videosList: 1, failedCall: 1 } as const;
 
 export type ProviderUsageListener = (endpoint: string, units: number, ok: boolean) => void;
@@ -186,8 +189,8 @@ export function createYouTubeProvider(options: YouTubeProviderOptions): SearchPr
       return { body, units: cost };
     }
     const kind = response.ok ? 'upstream' : classifyYouTubeError(response.status, body);
-    // Rejected calls still cost a unit, except when the key or the quota itself is the problem.
-    const units = kind === 'not_configured' || kind === 'quota' ? 0 : YOUTUBE_UNIT_COST.failedCall;
+    // Rejected calls still count (a search as one of the day's searches), except when the key or the quota itself is the problem.
+    const units = kind === 'not_configured' || kind === 'quota' ? 0 : endpoint === 'search' ? YOUTUBE_UNIT_COST.searchList : YOUTUBE_UNIT_COST.failedCall;
     report(label, units, false);
     if (kind === 'region' || kind === 'chart') return { failed: kind, units };
     throw failure(kind, response.status, body);
