@@ -55,7 +55,7 @@ test.describe('search settings in the dashboard [M02][M14]', () => {
   test('a missing provider is shown as "external service setup needed", never as working [F-M02-07]', async ({ page, adminSession }) => {
     await page.route('**/api/admin/search/status', (route) =>
       route.fulfill({
-        json: { provider: 'youtube', configured: false, state: 'not_configured', pausedReason: null, pausedUntil: null, unitsToday: 0, dailyUnitBudget: 9000, costPerSearchCall: 101, cache: { entries: 0, ttlHours: 24 } },
+        json: { provider: 'youtube', configured: false, state: 'not_configured', pausedReason: null, pausedUntil: null, unitsToday: 0, lookupUnitsToday: 0, dailyUnitBudget: 9000, costPerSearchCall: 101, cache: { entries: 0, ttlHours: 24 } },
       }),
     );
     await openSearchSettings(page, adminSession);

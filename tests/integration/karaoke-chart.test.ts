@@ -68,11 +68,11 @@ describe('noraebang chart in the review [F-M14-14]', () => {
   });
 
   it('a country without a noraebang chart follows the music chart of the country', async () => {
-    const { s, admin } = await start(async () => SONGS);
+    const { s, admin } = await start(async () => SONGS, undefined, [video('jpofficial1', 'Singer A - Song A', { channelId: 'UCofficial01', channelTitle: 'Singer A', country: 'JP', variant: 'official' })]);
     await admin({ method: 'POST', url: '/api/admin/review/channels', payload: { channel: 'UCelsewhere01', country: 'JP' } });
     await s.ctx.karaokeChart.run();
     const queue = (await admin({ method: 'GET', url: '/api/admin/review/queue?country=JP' })).json() as { chart: { source: string } | null };
-    expect(queue.chart).toMatchObject({ source: 'YouTube' });
+    expect(queue.chart).toMatchObject({ source: 'YouTube', songs: [{ rank: 1, title: 'Song A', artist: 'Singer A' }] });
   });
 });
 

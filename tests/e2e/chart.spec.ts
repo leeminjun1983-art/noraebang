@@ -35,3 +35,16 @@ for (const [name, viewport] of [['phone', { width: 390, height: 844 }], ['pc', {
     expect(pageErrors).toEqual([]);
   });
 }
+
+for (const [name, viewport] of [['phone', { width: 390, height: 844 }], ['pc', { width: 1440, height: 900 }]] as const) {
+  test(`popular music of the country is there on a day without searches left — ${name} [F-M02-23]`, async ({ page, admin, pageErrors }) => {
+    await page.setViewportSize(viewport);
+    await admin.setSetting('search.rules', { dailyUnitBudget: 50 });
+    const home = page.waitForResponse((response) => response.url().includes('/api/search/home'));
+    await page.goto('/ja/');
+    expect(((await (await home).json()) as { search: { state: string } }).search.state).toBe('quota_exceeded');
+    await expect(page.getByTestId(name === 'phone' ? 'home-popular-song' : 'popular-song').first()).toBeVisible();
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/ja-${name}.png` });
+    expect(pageErrors).toEqual([]);
+  });
+}
