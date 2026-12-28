@@ -1,6 +1,7 @@
 # The full QA: every browser scenario and screen check, as `pnpm qa`, then the deploy gate (D-098).
 # It runs once a week (D-150) and when started by hand ("Run workflow" on the Actions page). It does not run on
-# pushes, so it never holds up a deploy; a failure shows on the Actions page and in the kept report.
+# pushes, so it never holds up a deploy; a failure of the weekly run opens an issue, which is closed when
+# a later one passes (D-208), and shows on the Actions page and in the kept report.
 # What blocks a deploy is ci.yml (the quick QA and the container check).
 name: Full QA
 
@@ -12,6 +13,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: full-qa
@@ -66,3 +68,10 @@ jobs:
             docs/TEST_REPORT.md
           if-no-files-found: warn
           retention-days: 14
+      - name: Say so in an issue
+        if: always() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JOB_STATUS: ${{ job.status }}
+          REPORT_IS_NEW: ${{ steps.qa.outcome == 'success' || steps.qa.outcome == 'failure' }}
+        run: scripts/qa-notice.sh

@@ -28,6 +28,11 @@ export const asWork = <T>(work: string, run: () => T): T => working.run(work, ru
 export const workOfRequest = (url: string): string =>
   !url.startsWith('/api/admin/') ? 'visitor' : url.startsWith('/api/admin/dance/work') ? 'laptop' : 'operator';
 
+/** The work that is going on now; empty outside of any. */
+export const currentWork = (): string => working.getStore() ?? '';
+/** D-206: what the site does by itself, the program on the operator's screen included. A visitor and a press of the operator are people. */
+export const isProgramWork = (work: string): boolean => !['', 'other', 'visitor', 'operator'].includes(work);
+
 /** YouTube API quota resets at midnight Pacific Time, so usage is bucketed by the Pacific date. */
 export function quotaDay(nowMs: number = Date.now()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' }).format(
@@ -83,6 +88,8 @@ export class ApiUsageService {
         totals.set(key, (totals.get(key) ?? 0) + row.units);
       }
       for (const [key, units] of totals) this.counters.set(key, units);
+      const visitors = await this.db.query<{ provider: string; searches: number }>("SELECT provider, searches FROM api_usage_work WHERE day = $1 AND work = 'visitor'", [day]);
+      for (const row of visitors) this.counters.set(`${row.provider}|visitor`, Number(row.searches));
     } catch (error) {
       this.onFailure(error);
     }
@@ -95,6 +102,12 @@ export class ApiUsageService {
     return this.counters.get(`${provider}|${pool}`) ?? 0;
   }
 
+  /** D-206: searches visitors made today. */
+  visitorSearchesToday(provider: string): number {
+    this.rollover();
+    return this.counters.get(`${provider}|visitor`) ?? 0;
+  }
+
   record(provider: string, endpoint: string, units: number, ok: boolean): Promise<void> {
     const written = this.write(provider, endpoint, units, ok, working.getStore() ?? 'other').finally(() => this.writing.delete(written));
     this.writing.add(written);
@@ -105,6 +118,7 @@ export class ApiUsageService {
     const day = this.rollover();
     const key = `${provider}|${poolOf(endpoint)}`;
     this.counters.set(key, (this.counters.get(key) ?? 0) + units);
+    if (work === 'visitor' && units > 0 && poolOf(endpoint) === 'search') this.counters.set(`${provider}|visitor`, (this.counters.get(`${provider}|visitor`) ?? 0) + 1);
     try {
       await this.db.query(
         `INSERT INTO api_usage (day, provider, endpoint, calls, units, errors) VALUES ($1, $2, $3, 1, $4, $5)

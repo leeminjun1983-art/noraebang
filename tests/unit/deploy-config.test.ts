@@ -95,14 +95,16 @@ describe('M19 container and CI configuration [F-M19-06]', () => {
     expect(workflow).not.toMatch(/continue-on-error:\s*true/);
   });
 
-  it('the full QA runs weekly and on demand, read-only and without secrets, and never on a push (D-098, D-150)', () => {
+  it('the full QA runs weekly and on demand, changes nothing but its issue, has no secrets, and never runs on a push (D-098, D-150, D-208)', () => {
     const full = read('.github/workflows/full-qa.yml');
     expect(full).toMatch(/^\s+schedule:$/m);
     // One run a week, on one weekday: a private repository has a monthly limit of free check minutes.
     expect([...full.matchAll(/^\s+- cron: "([^"]+)"$/gm)].map((match) => match[1])).toEqual(['0 18 * * 0']);
     expect(full).toMatch(/^\s+workflow_dispatch:$/m);
     expect(full).not.toMatch(/^\s+(push|pull_request):/m);
-    expect(full).toMatch(/^permissions:\n\s+contents: read$/m);
+    expect(full).toMatch(/^permissions:\n {2}contents: read\n {2}issues: write\n\n/m);
+    // A weekly run that fails, or stops halfway, is told to the operator.
+    expect(full).toMatch(/if: always\(\) && github\.event_name == 'schedule'\n[\s\S]*run: scripts\/qa-notice\.sh$/m);
     expect(full).toContain('pnpm audit --prod');
     expect(full).toMatch(/run: pnpm qa$/m);
     expect(full).toMatch(/run: pnpm qa:gate$/m);

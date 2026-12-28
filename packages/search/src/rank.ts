@@ -1,6 +1,6 @@
-import { songVersion } from './versions';
+import { isChangedTrack, songVersion } from './versions';
 import type { PlaybackStatus, Video, VideoKind } from '@gk/shared-types';
-import { classifyVideo, KARAOKE_MARKERS, matchTrustedChannel, parseSongInfo, songFit } from './classify';
+import { classifyVideo, KARAOKE_MARKERS, matchTrustedChannel, isSomebodySinging, parseSongInfo, songFit } from './classify';
 import { containsKeyword, queryMatch, tokenMatch, tokenize } from './text';
 import type { KeywordProfile, RawVideo, SearchRules } from './types';
 
@@ -160,7 +160,8 @@ export function tierScore(kind: VideoKind, trusted: boolean, rules: SearchRules)
 /**
  * Classify, filter and order provider results:
  *   score = type tier + title match + artist match + regional fit + "played here before" bonus
- * with the provider's own order as the tie-breaker. Covers and live recordings, then videos about
+ * with the provider's own order as the tie-breaker. Tracks without the melody or in another key get
+ * no bonus, so the ordinary track leads. Covers and live recordings, then videos about
  * a song that are not the song, come after the songs (`songFit`). Videos known not to play inside this site are
  * kept — the user sees why the song they expected is not offered — but always come last. Results that share no word with the query are
  * kept (the provider matched them in another language or script); they simply rank by type.
@@ -183,12 +184,15 @@ export function scoreVideos(videos: readonly RawVideo[], context: RankContext): 
     // When the whole query is one name, it cannot be told apart from a song title (titles are
     // written both as "artist - song" and "song - artist"): it counts as a title match only.
     const namesPerformer = artist.score > 0 && songTokens.length > 0;
+    // D-207: a track without its melody or in another key gets nothing for its channel or for having
+    // played here, so it comes after the ordinary track of the song and before lyrics videos.
+    const changed = kind === 'karaoke' && isChangedTrack(raw.title, context.query);
     const parts = {
-      tier: tierScore(kind, trusted, rules),
+      tier: changed ? tierScore(kind, false, rules) - 1 : tierScore(kind, trusted, rules),
       title: queryMatch(namesPerformer ? songTokens : queryTokens, raw.title) * rules.titleMatchWeight,
       artist: namesPerformer ? artist.score * rules.artistMatchWeight : 0,
-      region: regionFit(raw, context) * rules.regionFitWeight,
-      verified: video.playback === 'ok' ? (rules.verifiedBonus ?? 0) : 0,
+      region: changed ? 0 : regionFit(raw, context) * rules.regionFitWeight,
+      verified: video.playback === 'ok' && !changed ? (rules.verifiedBonus ?? 0) : 0,
     };
     scored.push({
       order,
@@ -201,8 +205,9 @@ export function scoreVideos(videos: readonly RawVideo[], context: RankContext): 
   const blocked = (entry: ScoredVideo) => (entry.video.playback === 'blocked' ? 2 : entry.video.playback === 'suspect' ? 1 : 0);
   // This is a karaoke app: covers and live recordings come after the songs, videos about a song
   // (teasers, interviews, dance practice) after those — unless the search asked for them.
-  // A karaoke video is always the song, whatever else its title says.
-  const fit = new Map(scored.map((entry) => [entry, entry.video.kind === 'karaoke' ? 0 : songFit(entry.video.title, context.query)]));
+  // A karaoke video is the song, whatever else its title says — but for a person singing in a noraebang.
+  const fitOf = ({ video }: ScoredVideo) => (video.kind !== 'karaoke' ? songFit(video.title, context.query) : !video.trusted && isSomebodySinging(video.title, context.query) ? 1 : 0);
+  const fit = new Map(scored.map((entry) => [entry, fitOf(entry)]));
   scored.sort((a, b) => blocked(a) - blocked(b) || fit.get(a)! - fit.get(b)! || b.score - a.score || a.order - b.order);
   return scored.map(({ video, score, parts }) => ({ video, score, parts }));
 }
