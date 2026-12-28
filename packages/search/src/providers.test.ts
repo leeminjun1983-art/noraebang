@@ -198,8 +198,9 @@ describe('M02 YouTube provider: requests', () => {
     ]);
     const result = await createYouTubeProvider({ apiKey: KEY, fetch: second.fetchImpl, onUsage: (...entry) => usage.push(entry) }).search({ query: 'song', regionCode: 'XK', maxResults: 5 });
     expect(second.calls.map((call) => call.url.searchParams.get('regionCode'))).toEqual(['XK', null]);
-    expect(result).toEqual({ videos: [], units: 101 });
-    expect(usage).toEqual([['search.list', 1, false], ['search.list', 100, true]]);
+    expect(result).toEqual({ videos: [], units: 200 });
+    // A refused search is one of the day's searches too.
+    expect(usage).toEqual([['search.list', 100, false], ['search.list', 100, true]]);
   });
 
   it('loads video details in batches of 50 and ignores malformed ids', async () => {
