@@ -951,6 +951,12 @@ export const MIGRATIONS: readonly Migration[] = [
        WHERE solo_looked_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM dance_finds f WHERE f.song_video_id = s.song_video_id AND f.kind = 'dance' AND f.verdict <> 'drop' AND f.fit IN ('fits', 'unknown'));
     `,
   },
+  {
+    // D-212: a karaoke video in place of one that does not play was searched for without the song's
+    // name when it is a word dance videos share ("SOLO"): what was looked for in vain is looked for once more.
+    id: '056_karaoke_videos_again_by_name',
+    sql: "DELETE FROM dance_repairs WHERE step IN ('swap', 'swap_words');",
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

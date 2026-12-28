@@ -23,6 +23,8 @@ export type DutyStep =
   | 'time_mv'
   | 'hear'
   | 'watch'
+  /** laptop (D-214): scan a dance that visitors have once more, as scans have got better since; when nothing else waits. */
+  | 'renew'
   /** person: put off, or taken back from visitors, by the operator. */
   | 'put_off'
   | 'back';
@@ -93,10 +95,12 @@ export function dutiesOf(song: FindSong, own: readonly MotionItem[], { putOff = 
   if (shown.length > 0) {
     const film = nextVideo(song)?.find ?? guessedVideo(song);
     const doubt = shown.find((item) => guessToHear(item.find));
+    const old = shown.find((item) => motionNext(item) === 'renew' && !item.find.aside);
     return [
       ...(film ? [{ who: 'laptop', step: 'time_mv', videoId: film.danceVideoId } as const] : []),
       ...(!film && !song.mvLooked && !song.finds.some((find) => find.kind === 'mv' && find.verdict === 'use') ? [search('find_mv')] : []),
       ...(doubt ? [{ who: 'laptop', step: 'hear', videoId: doubt.find.danceVideoId } as const] : []),
+      ...(old ? [{ who: 'laptop', step: 'renew', videoId: old.find.danceVideoId } as const] : []),
     ];
   }
   const ready = toFinish(own);

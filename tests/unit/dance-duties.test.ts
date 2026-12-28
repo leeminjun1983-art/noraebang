@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { FindLook } from '@gk/dance-coach';
 import { dutiesOf, factoryLine, good, liveFaults, LUCK, motionItems, songFaults, traceSong, type DanceFind, type FindSong, type LearnAttempt, type LearnedSummary, type SongLinkView } from '@gk/dance-board';
-import { leftToDo, videosLeft } from '../../apps/admin/src/lib/learn/through';
+import { leftToDo, renewalsLeft, songsLeft, videosLeft } from '../../apps/admin/src/lib/learn/through';
 
 const base: DanceFind = { danceVideoId: 'a', kind: 'dance', title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: '', verdict: '', byProgram: false, reasons: [], note: '', solo: null, look: null, checks: null };
 const alone = { pictures: 36, one: 1, many: 0, none: 0, body: 0.8, front: 0.8, sizeMedian: 0.6, sizeMin: 0.5, sizeMax: 0.7, sharp: 4, light: 120, tilt: 0, readSec: 12, cuts: 0 } as unknown as NonNullable<DanceFind['checks']>;
 const read = (danceVideoId: string, extra: Partial<LearnedSummary> = {}): LearnedSummary => ({ danceVideoId, title: '', seconds: 200, coverage: 1, learnedAt: '', quality: { jitter: 2, switchesPerMin: 0, unclear: 0, dropped: 0, cutsPerMin: 0, reader: 99 } as unknown as LearnedSummary['quality'], ...extra });
+const earlier = (danceVideoId: string) => read(danceVideoId, { quality: { ...read(danceVideoId).quality!, reader: 3 } });
 const song = (finds: DanceFind[], more: Partial<FindSong> = {}): FindSong => ({ songVideoId: 's', title: 'Song', durationSec: 200, mvLooked: true, playable: true, ordinary: true, finds, ...more });
 const link = (review: SongLinkView['review'] = '', timingConfirmed = false): SongLinkView => ({ songVideoId: 's', auto: true, title: '', timingConfirmed, review });
 interface State { song: FindSong; learned: LearnedSummary[]; links: Record<string, SongLinkView[]>; attempts: LearnAttempt[] }
@@ -39,6 +40,22 @@ describe('one judgement of what is next, and who does it (D-200) [F-M12-89]', ()
     expect(dutyOf(shown({ ...film, aside: true }))).toBeUndefined();
   });
 
+  it('a dance visitors have that was scanned an earlier way is scanned again by itself, after its music video, and once only if it gets no better (D-214)', () => {
+    const film = { ...base, danceVideoId: 'film', kind: 'mv' as const };
+    const own = { ...base, solo: true, verdict: 'use' as const };
+    const shown = (finds: DanceFind[], learned = earlier('a')) => state(song(finds), { learned: [learned], links: { a: [link('', true)] } });
+    const renew = { who: 'laptop', step: 'renew', videoId: 'a' };
+    expect(dutyOf(shown([own]))).toEqual(renew);
+    expect(dutyOf(shown([own, film]))).toMatchObject({ step: 'time_mv' });
+    expect(dutyOf(shown([{ ...own, aside: true }]))).toBeUndefined();
+    expect(dutyOf(shown([own], read('a')))).toBeUndefined();
+    const now = shown([own]);
+    expect(renewalsLeft([now.song], now)).toEqual([{ duty: renew, item: expect.objectContaining({ key: 's>a' }) }]);
+    // Not taken for a music video, but counted for "작업 시작".
+    expect(videosLeft([now.song], now)).toEqual([]);
+    expect([...songsLeft([now.song], { ...now, work: { items: [], later: [] } })]).toEqual(['s']);
+  });
+
   it('the live board and the laptop say the same as it, for every state of a song; no song is without an owner; each reaches its end [F-M12-90]', () => {
     const videos: DanceFind[] = [];
     for (const look of [null, '', 'body_hidden', 'not_solo', 'no_dancer', 'unread'] as Array<FindLook | null>)
@@ -55,6 +72,7 @@ describe('one judgement of what is next, and who does it (D-200) [F-M12-89]', ()
       { learned: [read('a')], links: { a: [link('poor')] } },
       { learned: [read('a')], links: { a: [link('back')] } },
       { learned: [read('a')], links: { a: [link('wait', true)] } },
+      { learned: [earlier('a')], links: { a: [link('wait', true)] } },
       { learned: [read('a', { mergedInto: 'b' })], links: { a: [link()] } },
     ];
     const work = { items: [], later: [] };
@@ -70,12 +88,12 @@ describe('one judgement of what is next, and who does it (D-200) [F-M12-89]', ()
           const shown = items.some((item) => item.state === 'shown');
           const line = factoryLine({ work, finds: [now.song], learned: now.learned, links: now.links, attempts: now.attempts, repairs: duties[0]?.who === 'server' && duties[0].step !== 'finish' && !shown ? { s: 'queued' } : {}, problems: [], running: [] })!;
           const held = line.stations.flatMap((station) => station.held);
-          const laptop = leftToDo([now.song], { ...now, work }).length + videosLeft([now.song], now).length > 0;
+          const laptop = leftToDo([now.song], { ...now, work }).length + videosLeft([now.song], now).length + renewalsLeft([now.song], now).length > 0;
           const say = (text: string) => wrong.push(`${text}: ${JSON.stringify([find.look, find.sound, find.verdict, find.solo, find.fit, find.group, find.aside, scans.indexOf(scan), other.length])}`);
           if (duties.length === 0 && !shown) say('nobody has it');
           if (laptop !== duties.some((duty) => duty.who === 'laptop')) say('the laptop thinks otherwise');
-          // On the line exactly while the server or the laptop has something to do.
-          if ((held.length > 0) !== duties.some((duty) => duty.who !== 'person')) say('the live board says otherwise');
+          // On the line exactly while the server or the laptop has something to do. D-214: a dance that is scanned again stays in the store meanwhile.
+          if ((held.length > 0) !== duties.some((duty) => duty.who !== 'person' && duty.step !== 'renew')) say('the live board says otherwise');
           if (held.some((one) => one.why === 'finish') !== (duties[0]?.step === 'finish')) say('finished by itself, or not');
           for (const luck of LUCK) {
             const { end, steps } = traceSong(now, luck);

@@ -32,6 +32,8 @@ export interface SceneryFrame {
   pulse: number;
   /** Beats since the start; the whole part counts beats. */
   beat: number;
+  /** Beats for slow swings: goes on gently also while no beat is known. */
+  drift: number;
   /** Where the dancer stands (the middle of the feet). */
   dancer: { x: number; z: number };
   /** The visitor asked for less movement: no flashing, no fast sweeps. */

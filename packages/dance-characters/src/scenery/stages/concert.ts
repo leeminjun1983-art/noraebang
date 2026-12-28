@@ -476,7 +476,7 @@ function build({ THREE, quality, random }: SceneryContext): StageBuild {
   const tempo = createTempoWatch();
   let energy = 1;
 
-  const update = ({ time, delta, beat, calm }: SceneryFrame) => {
+  const update = ({ time, delta, beat, drift, calm }: SceneryFrame) => {
     const beatsPerSecond = tempo(beat, delta);
     const show = showAt({ seconds: time, beat, beatsPerSecond, calm });
     // The hall settles when the song stops and wakes up when it goes on.
@@ -499,13 +499,13 @@ function build({ THREE, quality, random }: SceneryContext): StageBuild {
 
     cans.forEach((can, index) => {
       // The swing of a BeamSpec: to the left and right as the viewer sees it, at rest when calm.
-      const swing = calm ? 0 : ((can.degrees * Math.PI) / 180) * Math.sin((beat / can.beats) * Math.PI * 2 + can.phase);
+      const swing = calm ? 0 : ((can.degrees * Math.PI) / 180) * Math.sin((drift / can.beats) * Math.PI * 2 + can.phase);
       aim.copy(can.rest).applyAxisAngle(ahead, swing).normalize();
       lampMesh.setMatrixAt(index, matrix.compose(can.from, turn.setFromUnitVectors(down, aim), one));
     });
     lampMesh.instanceMatrix.needsUpdate = true;
   };
-  update({ time: 0, delta: 0, pulse: 0, beat: 0, dancer: { x: 0, z: 0 }, calm: false });
+  update({ time: 0, delta: 0, pulse: 0, beat: 0, drift: 0, dancer: { x: 0, z: 0 }, calm: false });
 
   return {
     object: root,

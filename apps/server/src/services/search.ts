@@ -37,7 +37,7 @@ import {
 import type { PublicSearchStatus, SearchState } from '@gk/settings';
 import { AppError, isVideoId, type Video } from '@gk/shared-types';
 import type { Db } from '../db';
-import { currentWork, isProgramWork, quotaDay, type ApiUsageService, type QuotaPool } from './api-usage';
+import { currentWork, inLastHours, isProgramWork, type ApiUsageService, type QuotaPool } from './api-usage';
 import type { ErrorLogService } from './error-log';
 import type { SettingsService } from './settings';
 
@@ -120,7 +120,6 @@ interface Popular {
 const VISITOR_SHARE = 1 / 3;
 /** In the last hours of the day the program may use what visitors left, but for this part. */
 const VISITOR_SHARE_LAST_HOURS = 1 / 9;
-const LAST_HOURS_MS = 2 * 60 * MINUTE;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const stringList = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : null);
@@ -200,7 +199,7 @@ export class SearchService {
   /** The visitors' part of the day's searches. Shortly before the day ends what they left is of no more use to them. */
   private visitorShare(): number {
     const now = this.deps.now();
-    return quotaDay(now + LAST_HOURS_MS) === quotaDay(now) ? VISITOR_SHARE : VISITOR_SHARE_LAST_HOURS;
+    return inLastHours(now) ? VISITOR_SHARE_LAST_HOURS : VISITOR_SHARE;
   }
 
   private state(rules: SearchRules): SearchState {

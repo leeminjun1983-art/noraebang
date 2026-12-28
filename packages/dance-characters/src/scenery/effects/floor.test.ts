@@ -6,7 +6,7 @@ import { createFloor, floorWindow, lookOf, mirrorCamera, mirrorPixels, mirroring
 import { createMaterials } from './materials';
 
 const spec: FloorSpec = { surface: 'asphalt', color: 0x23252d, size: [40, 40], center: [0, -12], wet: 0.9, reflect: 0.6 };
-const frame = (time: number, calm = false): SceneryFrame => ({ time, delta: 0.03, pulse: 0, beat: 0, dancer: { x: 0, z: 0 }, calm });
+const frame = (time: number, calm = false): SceneryFrame => ({ time, delta: 0.03, pulse: 0, beat: 0, drift: 0, dancer: { x: 0, z: 0 }, calm });
 const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
 function stageCamera(aspect = 16 / 9) {

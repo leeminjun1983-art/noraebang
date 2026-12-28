@@ -30,7 +30,12 @@ export interface DancePrefs {
   video: boolean;
   /** D-108: characters dancing together (the coach and others beside it); null = the device's default. */
   crew: DanceCrew | null;
+  /** D-213: what stands round the dancers; 'classic' is the plain stage. */
+  stage: DanceStageChoice;
 }
+
+export const DANCE_STAGES = ['classic', 'street', 'concert'] as const;
+export type DanceStageChoice = (typeof DANCE_STAGES)[number];
 
 export const DANCE_CREWS = [1, 2, 3, 5] as const;
 export type DanceCrew = (typeof DANCE_CREWS)[number];
@@ -57,7 +62,7 @@ export const DEFAULT_PREFS: UserPrefs = Object.freeze({
   nickname: '',
   preferredVersion: 'standard',
   lyrics: Object.freeze({ mode: 'both', fontScale: 1, lineHeight: 1.5, bgOpacity: 0.85, highlightColor: null, pronScale: 0.8, target: null }),
-  dance: Object.freeze({ characterId: null, mirror: true, speed: 1, video: false, crew: null }),
+  dance: Object.freeze({ characterId: null, mirror: true, speed: 1, video: false, crew: null, stage: 'classic' }),
 }) as UserPrefs;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -105,6 +110,7 @@ export function sanitizePrefs(raw: unknown): UserPrefs {
       speed: num(dance.speed, 0.5, 1.25, d.dance.speed),
       video: typeof dance.video === 'boolean' ? dance.video : d.dance.video,
       crew: (DANCE_CREWS as readonly unknown[]).includes(dance.crew) ? (dance.crew as DanceCrew) : null,
+      stage: oneOf(dance.stage, DANCE_STAGES, d.dance.stage),
     },
   };
 }

@@ -97,7 +97,7 @@ export function motionBlock(item: MotionItem): 'score' | 'song' | 'timing' | nul
  *  song    scanned; its noraebang video is not known
  *  timing  scanned; its start against the song is to be confirmed in 안무영상검수
  *  finish  scanned and timed: a person looks whether the moves are right (D-167: and hears a guessed start)
- *  renew   in use, but scanned an earlier way (learnedOutdated)
+ *  renew   in use, but scanned an earlier way (learnedOutdated): scanned again by itself (D-214)
  *  spare   scanned, but only one verse or a short (D-187), or said not to be one person's (D-200): not used
  *  none    nothing
  */

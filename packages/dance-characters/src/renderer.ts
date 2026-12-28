@@ -15,6 +15,20 @@ export interface RenderOptions {
    * character draws that model instead of the shapes (the 3D view); others ignore it.
    */
   figure?: { characterId: string; rig: RigState; proportions: Proportions };
+  /** On a 3D stage: where the dancer stands, and who dances beside it in the same picture. Other views ignore both. */
+  place?: Place;
+  companions?: readonly Companion[];
+}
+
+export interface Place {
+  x: number;
+  z: number;
+}
+
+export interface Companion extends Place {
+  characterId: string;
+  rig: RigState;
+  proportions: Proportions;
 }
 
 export const DEFAULT_RENDER_OPTIONS: RenderOptions = Object.freeze({ shadow: null, outlineColor: 'rgba(12, 14, 28, 0.55)', shadowColor: 'rgba(0, 0, 0, 0.22)' });

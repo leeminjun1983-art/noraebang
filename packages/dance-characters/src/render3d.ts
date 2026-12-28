@@ -2,8 +2,9 @@ import type { Mat3, Vec3 } from '@gk/dance-coach';
 import type * as Three from 'three';
 import type { Part } from './figure';
 import { VIEW, viewHeight } from './render2d';
+import { shadowUnder } from './shadow';
 import { CHARACTER_LOOK, hasCharacterModel, loadCharacterModel, type LoadedModel } from './model3d';
-import type { CharacterRenderer, RenderOptions } from './renderer';
+import type { CharacterRenderer, Companion, RenderOptions } from './renderer';
 import { QUALITY, cameraDistance, createGovernor, createScenery, readHints, startTier, type EffectName, type Mood, type Scenery, type SceneryFrame, type StageId, type Tier } from './scenery';
 
 /**
@@ -156,7 +157,8 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
   let disposed = false;
   let last: { parts: readonly Part[]; view: RenderOptions } | null = null;
   let draw: ((parts: readonly Part[], view: RenderOptions) => void) | null = null;
-  const requestModel = (id: string) => {
+  /** `slot` tells two dancers of the same character apart: a model stands in one place only. */
+  const requestModel = (id: string, slot: string = id) => {
     let url: string | null = null;
     try {
       url = hasCharacterModel(id) ? (options.modelUrl?.(id) ?? null) : null;
@@ -164,13 +166,13 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
       url = null;
     }
     if (!url) {
-      models.set(id, null);
+      models.set(slot, null);
       return;
     }
-    pending.add(id);
+    pending.add(slot);
     loadCharacterModel(THREE, url, id, loads.signal).then(
       (model) => {
-        pending.delete(id);
+        pending.delete(slot);
         if (disposed) {
           model.dispose();
           return;
@@ -180,9 +182,9 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
           const paint = (node as Three.Mesh).material as Three.MeshLambertMaterial | undefined;
           if (paint) paint.fog = false;
         });
-        models.set(id, model);
+        models.set(slot, model);
         // Show it now, even while the dance stands still.
-        if (last?.view.figure?.characterId === id) {
+        if (last?.view.figure?.characterId === id || last?.view.companions?.some((one) => one.characterId === id)) {
           try {
             draw?.(last.parts, last.view);
           } catch {
@@ -193,8 +195,8 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
         }
       },
       () => {
-        pending.delete(id);
-        models.set(id, null);
+        pending.delete(slot);
+        models.set(slot, null);
       },
     );
   };
@@ -204,6 +206,40 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
     if (!id) return null;
     if (!models.has(id) && !pending.has(id)) requestModel(id);
     return models.get(id) ?? null;
+  };
+  /** The dancers beside the first one, each with a shadow. They come when their models have loaded. */
+  const troupe = new THREE.Group();
+  scene.add(troupe);
+  const shadows: Three.Mesh[] = [];
+  const showCompanions = (companions: readonly Companion[]) => {
+    const taken = new Map<string, number>();
+    const present: Three.Object3D[] = [];
+    companions.forEach((one, index) => {
+      const nth = (taken.get(one.characterId) ?? (last?.view.figure?.characterId === one.characterId ? 1 : 0)) + 1;
+      taken.set(one.characterId, nth);
+      const slot = nth === 1 ? one.characterId : `${one.characterId}#${nth}`;
+      if (!models.has(slot) && !pending.has(slot)) requestModel(one.characterId, slot);
+      const model = models.get(slot);
+      if (!model) return;
+      try {
+        model.pose(one);
+      } catch {
+        models.set(slot, null);
+        model.dispose();
+        return;
+      }
+      model.root.position.set(one.x, 0, one.z);
+      const spot = (shadows[index] ??= shadow.clone());
+      const under = shadowUnder(one.rig);
+      spot.visible = true;
+      spot.position.set(one.x + under.x, shadow.position.y, one.z + under.z);
+      spot.scale.setScalar(under.radius);
+      present.push(model.root, spot);
+    });
+    if (present.length !== troupe.children.length || present.some((object, index) => troupe.children[index] !== object)) {
+      troupe.clear();
+      if (present.length) troupe.add(...present);
+    }
   };
   let shapes: Shape[] = [];
   let signature = '';
@@ -272,6 +308,8 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
 
   let aspect = 1;
   let slice = 0;
+  /** How far to the side the outermost dancer stands, as it looks at the distance of the first one. */
+  let reach = 0;
   const frame = (height: number) => {
     slice = height;
     const view = scenery?.view;
@@ -281,7 +319,7 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
     camera.fov = view?.lensDeg ?? LENS_DEG;
     camera.aspect = aspect;
     // As near as the height and the width of the slice allow, in wide and in tall canvases.
-    const half = Math.max(shown, VIEW.width / aspect) / 2;
+    const half = Math.max(shown, Math.max(VIEW.width, reach ? reach * 2 + 0.95 : 0) / aspect) / 2;
     const distance = half / Math.tan((camera.fov * Math.PI) / 360);
     // The floor stays near the bottom of the slice; in a tall canvas the slice is centred.
     const middle = shown / 2 - floor;
@@ -319,6 +357,7 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
   let started = Number.NaN;
   let drawnAt = 0;
   let lastBeat = Number.NaN;
+  let drift = 0;
   const moment = (view: RenderOptions): SceneryFrame => {
     const now = seconds();
     if (Number.isNaN(started)) started = now;
@@ -329,8 +368,10 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
     const told = choice?.beat?.();
     const beat = told === undefined ? (time * STAGE_BPM) / 60 : (told ?? 0);
     const still = beat === lastBeat;
+    const passed = beat - lastBeat;
+    drift += passed > 0 && passed < 1 ? passed : delta;
     lastBeat = beat;
-    return { time, delta, beat, pulse: choice?.calm || still ? 0 : (1 - (beat - Math.floor(beat))) ** 2, dancer: { x: view.shadow?.x ?? 0, z: view.shadow?.z ?? 0 }, calm: choice?.calm ?? false };
+    return { time, delta, beat, drift, pulse: choice?.calm || still ? 0 : (1 - (beat - Math.floor(beat))) ** 2, dancer: { x: (view.shadow?.x ?? 0) + modelSpot.position.x, z: (view.shadow?.z ?? 0) + modelSpot.position.z }, calm: choice?.calm ?? false };
   };
   const leaveStage = () => {
     scenery?.dispose();
@@ -391,12 +432,22 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
 
   draw = (parts: readonly Part[], view: RenderOptions) => {
     last = { parts, view };
-    const height = viewHeight(view.figure?.rig);
-    if (height !== slice) frame(height);
+    const place = scenery ? view.place : undefined;
+    const companions = scenery ? (view.companions ?? []) : [];
+    const height = Math.max(viewHeight(view.figure?.rig), ...companions.map((one) => viewHeight(one.rig)));
+    const far = scenery ? cameraDistance(scenery.view) : 1;
+    const outermost = Math.max(Math.abs(place?.x ?? 0), ...companions.map((one) => (Math.abs(one.x) * far) / (far - one.z)));
+    if (height !== slice || outermost !== reach) {
+      reach = outermost;
+      frame(height);
+    }
+    modelSpot.position.set(place?.x ?? 0, 0, place?.z ?? 0);
+    figure.position.copy(modelSpot.position);
+    showCompanions(companions);
     shadow.visible = view.shadow !== null;
     if (view.shadow) {
-      shadow.position.x = view.shadow.x;
-      shadow.position.z = view.shadow.z;
+      shadow.position.x = view.shadow.x + modelSpot.position.x;
+      shadow.position.z = view.shadow.z + modelSpot.position.z;
       shadow.scale.setScalar(view.shadow.radius);
     }
     const model = modelFor(view);
@@ -465,6 +516,7 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
       loads.abort();
       canvas.removeEventListener('webglcontextlost', onLost);
       modelSpot.clear();
+      troupe.clear();
       for (const model of models.values()) model?.dispose();
       models.clear();
       figure.clear();

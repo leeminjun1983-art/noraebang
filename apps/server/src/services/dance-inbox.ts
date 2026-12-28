@@ -2,6 +2,7 @@ import { danceInboxSkip, danceTitleWords, mirroredTitle, parseSongInfo, partialT
 import { AppError, isVideoId, type Video } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { LearnedLibrary, SongMatch } from './dance-learned';
+import { inLastHours } from './api-usage';
 import type { SearchService } from './search';
 
 /**
@@ -164,6 +165,13 @@ export function surestSong(matches: readonly SongMatch[]): string | null {
 const ordinaryOf = (matches: readonly SongMatch[]): { videoId: string; title: string } | null => (surestSong(matches) ? (matches[0]!.videos.find((video) => isOrdinaryTrack(video.title)) ?? null) : null);
 
 /**
+ * D-212 — what is searched for when the song and its singer are known: their names as they are. Out
+ * of a dance video's title the words such videos share are left out ("solo", "pop", "one"), but the
+ * song "SOLO" was searched for by its singer alone.
+ */
+const askedFor = ({ songTitle, artist }: { songTitle: string; artist: string }): string => tokenize(`${artist} ${songTitle}`).join(' ').slice(0, 100);
+
+/**
  * D-113 — video first: the operator pastes dance video links or registers whole channels of one
  * person dancing songs, and each video is matched to its noraebang song from its title. Reading
  * costs little quota (1 unit per 50 videos), unlike searching (100 units a search).
@@ -175,6 +183,8 @@ export class DanceInboxService {
     private readonly learned: LearnedLibrary,
     private readonly aliases: () => Promise<NameAliases>,
     private readonly now: () => number = () => Date.now(),
+    /** D-211: songs of the list still wait for a search of the server. */
+    private readonly songsWait: () => Promise<boolean> = async () => false,
   ) {}
 
   /** Video ids in a pasted text (links or bare ids), in order, without repeats. */
@@ -339,7 +349,7 @@ export class DanceInboxService {
     const info = parseSongInfo(title, channelTitle);
     const name = [info.artist, info.songTitle].filter(Boolean).join(' - ');
     if (!info.songTitle) return null;
-    return this.songOf(name, search ? 1 : 0);
+    return this.songOf(name, search ? 1 : 0, askedFor(info));
   }
 
   /** D-168 — the same, searched for in other words than songOf does; `busy`: not now. */
@@ -347,23 +357,23 @@ export class DanceInboxService {
     const info = parseSongInfo(title, channelTitle);
     const name = [info.artist, info.songTitle].filter(Boolean).join(' - ');
     const aliases = await this.aliases();
-    const words = danceTitleWords(name, aliases).slice(0, 6).join(' ').slice(0, 100);
+    const words = askedFor(info);
     if (!info.songTitle || !words) return null;
     const results = await this.search.karaokeForSong(words, 'karaoke 반주 MR');
     return results ? (ordinaryOf(this.rankSongs(name, aliases, results, 3).matches)?.videoId ?? null) : 'busy';
   }
 
   /** D-144 — the karaoke video of the song a title or a name ("singer - song") tells; `busy`: it could not be searched for now. */
-  async songOf(name: string, searches = 1): Promise<string | 'busy' | null> {
+  async songOf(name: string, searches = 1, asked = ''): Promise<string | 'busy' | null> {
     const aliases = await this.aliases();
-    if (danceTitleWords(name, aliases).length === 0) return null;
-    const answer = await this.matchSong(name, aliases, { searches });
+    if (!asked && danceTitleWords(name, aliases).length === 0) return null;
+    const answer = await this.matchSong(name, aliases, { searches }, null, asked);
     return answer.song ?? (answer.searched ? null : 'busy');
   }
 
   /** null: no search was made (no words to search, the day's quota used up, the provider unavailable). */
-  private async trySearchSongs(danceTitle: string, aliases: NameAliases, limit: number, known: readonly SongMatch[] = []): Promise<{ matches: SongMatch[]; karaoke: number } | null> {
-    const words = danceTitleWords(danceTitle, aliases).slice(0, 6).join(' ').slice(0, 100);
+  private async trySearchSongs(danceTitle: string, aliases: NameAliases, limit: number, known: readonly SongMatch[] = [], asked = ''): Promise<{ matches: SongMatch[]; karaoke: number } | null> {
+    const words = asked || danceTitleWords(danceTitle, aliases).slice(0, 6).join(' ').slice(0, 100);
     if (!words) return null;
     const results = await this.search.karaokeForSong(words);
     if (!results) return null;
@@ -464,7 +474,7 @@ export class DanceInboxService {
    * D-153: it is asked too when the catalogue has the song only in another version (melody removed
    * ...). D-194: such a version is never linked; without an ordinary one the song stays without.
    */
-  private async matchSong(title: string, aliases: NameAliases, budget: { searches: number }, searchedAt: string | Date | null = null): Promise<{ song: string | null; searched: boolean; miss: SongMiss | ''; searches: number; detail: string; label: string }> {
+  private async matchSong(title: string, aliases: NameAliases, budget: { searches: number }, searchedAt: string | Date | null = null, asked = ''): Promise<{ song: string | null; searched: boolean; miss: SongMiss | ''; searches: number; detail: string; label: string }> {
     // D-133: the reviewed channels' lists, read several ways (both orders, one song however written,
     // the dance title's own words breaking a tie) before any search.
     const catalogue = await this.search.playableSongs(await this.learned.songsForDance(title, 5, aliases));
@@ -477,7 +487,7 @@ export class DanceInboxService {
     if (found) return { ...none, song: found.videoId, label: found.title };
     if (budget.searches <= 0 || recent) return none;
     // One search; its answers and the lists' are weighed together.
-    const answer = await this.trySearchSongs(title, aliases, 3, catalogue);
+    const answer = await this.trySearchSongs(title, aliases, 3, catalogue, asked);
     // Not searched (nothing to search, quota used up, provider down): not counted, tried again later.
     if (!answer) return none;
     budget.searches -= 1;
@@ -496,10 +506,19 @@ export class DanceInboxService {
     return { searches: Math.max(0, SONG_SEARCHES_PER_DAY - used) };
   }
 
+  /**
+   * D-211: whether the hourly round may search. A video a channel uploaded was not chosen by anybody:
+   * while songs of the list wait, its song is looked for in the lists only (free), and searched for in
+   * the last hours of the day with what is left. What the operator pasted or presses is searched for at once.
+   */
+  private async mayUseSearches(): Promise<boolean> {
+    return inLastHours(this.now()) || !(await this.songsWait());
+  }
+
   /** Videos whose song was not found are matched again (the catalogue grows, aliases are added). */
-  async rematch(): Promise<number> {
-    const rows = await this.db.query<{ dance_video_id: string; title: string; song_searched_at: string | Date | null }>(
-      `SELECT i.dance_video_id, i.title, i.song_searched_at FROM dance_inbox i WHERE i.status = 'no_song' AND i.title <> '' AND ${this.openClause('i')}
+  async rematch(search = true): Promise<number> {
+    const rows = await this.db.query<{ dance_video_id: string; title: string; song_searched_at: string | Date | null; source: InboxSource }>(
+      `SELECT i.dance_video_id, i.source, i.title, i.song_searched_at FROM dance_inbox i WHERE i.status = 'no_song' AND i.title <> '' AND ${this.openClause('i')}
        ORDER BY i.song_searched_at ASC NULLS FIRST LIMIT 500`,
     );
     const aliases = await this.aliases();
@@ -507,7 +526,7 @@ export class DanceInboxService {
     // D-130: those never searched first, then those searched longest ago, while the day's searches last.
     const budget = await this.searchBudget();
     for (const row of rows) {
-      const { song, searched, miss, searches, detail, label } = await this.matchSong(row.title, aliases, budget, row.song_searched_at);
+      const { song, searched, miss, searches, detail, label } = await this.matchSong(row.title, aliases, search || row.source === 'link' ? budget : { searches: 0 }, row.song_searched_at);
       if (searched) await this.db.query('UPDATE dance_inbox SET song_searched_at = $2, song_miss = $3, song_searches = $4, song_miss_detail = $5 WHERE dance_video_id = $1', [row.dance_video_id, new Date(this.now()).toISOString(), miss, searches, detail]);
       if (!song) continue;
       await this.db.query("UPDATE dance_inbox SET song_video_id = $2, status = 'ready', reason = '', song_label = $3, song_check = $4 WHERE dance_video_id = $1", [row.dance_video_id, song, label.slice(0, 200), songCheck(row.title, label)]);
@@ -517,7 +536,7 @@ export class DanceInboxService {
   }
 
   /** Reads the newest videos of the channels not read for 20 hours. */
-  async daily(): Promise<void> {
+  async daily(search = true): Promise<void> {
     const before = new Date(this.now() - CHANNEL_RECHECK_MS).toISOString();
     const due = await this.db.query<{ channel_id: string }>('SELECT channel_id FROM dance_channels WHERE checked_at IS NULL OR checked_at < $1 ORDER BY checked_at NULLS FIRST LIMIT 20', [before]);
     for (const { channel_id: channelId } of due) {
@@ -530,16 +549,25 @@ export class DanceInboxService {
         continue;
       }
       // Marked as read once its videos are in (a failure in between reads it again next round).
-      await this.intakeNew(read.videos, channelId);
+      await this.intakeNew(read.videos, channelId, search);
       await this.db.query("UPDATE dance_channels SET checked_at = $2, last_error = '', title = COALESCE(NULLIF($3, ''), title) WHERE channel_id = $1", [channelId, at, read.title.slice(0, 200)]);
     }
   }
 
   /** Reads the channels that are due and matches again; titles past their age are cleared whatever failed. */
-  private async round(): Promise<void> {
+  round(): Promise<void> {
+    // One after another: two at a time would search for the same videos twice.
+    this.rounds = this.rounds.catch(() => undefined).then(() => this.oneRound());
+    return this.rounds;
+  }
+
+  private rounds: Promise<void> = Promise.resolve();
+
+  private async oneRound(): Promise<void> {
     try {
-      await this.daily();
-      await this.rematch();
+      const search = await this.mayUseSearches();
+      await this.daily(search);
+      await this.rematch(search);
     } finally {
       await this.clearOldTitles();
     }

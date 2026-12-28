@@ -49,9 +49,9 @@ export function cloudPixels(size: number, random: () => number): Uint8Array {
 }
 
 /** The far end of a beam at a moment. Lamps with a sweep turn to the left and right as the viewer sees them, and rest when the visitor wants calm. */
-export function beamEnd({ from, to, sweep }: BeamSpec, { beat, calm }: Pick<SceneryFrame, 'beat' | 'calm'>): [number, number, number] {
+export function beamEnd({ from, to, sweep }: BeamSpec, { drift, calm }: Pick<SceneryFrame, 'drift' | 'calm'>): [number, number, number] {
   if (!sweep || calm || !(sweep.beats > 0)) return [to[0], to[1], to[2]];
-  const angle = ((sweep.degrees * Math.PI) / 180) * Math.sin((beat / sweep.beats) * Math.PI * 2 + (sweep.phase ?? 0));
+  const angle = ((sweep.degrees * Math.PI) / 180) * Math.sin((drift / sweep.beats) * Math.PI * 2 + (sweep.phase ?? 0));
   const x = to[0] - from[0];
   const y = to[1] - from[1];
   return [from[0] + x * Math.cos(angle) - y * Math.sin(angle), from[1] + x * Math.sin(angle) + y * Math.cos(angle), to[2]];

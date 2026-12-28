@@ -10,7 +10,7 @@ import { useLocale, useT } from '@/i18n/I18nProvider';
 import { useActiveLine } from '@/lib/use-active-line';
 import { useConfig, useFeature, useSearchCountry, useSkins } from '@/state/config';
 import { useDance } from '@/state/dance';
-import { DANCE_CREWS, type DanceCrew } from '@gk/user-prefs';
+import { DANCE_CREWS, DANCE_STAGES, type DanceCrew, type DanceStageChoice } from '@gk/user-prefs';
 import { useDanceVideo, type DanceVideoCandidate, type DanceVideoStatus } from '@/state/dance-video';
 import { useLyrics } from '@/state/lyrics';
 import { usePlayer } from '@/state/player';
@@ -20,7 +20,7 @@ import { useUi } from '@/state/ui';
 import { useLayout } from '@/shell/layout';
 import { CameraCoach } from './CameraCoach';
 import { DanceSongs } from './DanceSongs';
-import { DanceStage } from './DanceStage';
+import { DanceStage, forgetStageLevel, type StagePartner, type StageState } from './DanceStage';
 import { DanceVideo } from './DanceVideo';
 import { useDanceSession, type DanceSession } from './use-dance-session';
 
@@ -288,6 +288,16 @@ const BACKUP_PLACES: readonly CSSProperties[] = [
 /** D-205: two dance side by side, both as big as the coach, each a little off the middle. */
 const PAIR_SHIFT = { coach: '-17%', partner: '17%' } as const;
 
+/** D-213: where the others stand on a stage (body heights to the side and back), in the order of BACKUP_PLACES. */
+const STAGE_PLACES = [
+  { x: -0.68, z: -0.65 },
+  { x: 0.68, z: -0.65 },
+  { x: -1.22, z: -1.3 },
+  { x: 1.22, z: -1.3 },
+] as const;
+/** Two stand side by side. */
+const STAGE_PAIR = { coach: { x: -0.36, z: 0 }, partner: { x: 0.36, z: 0 } } as const;
+
 const ignoreNotice = () => undefined;
 const NO_VIDEOS: readonly DanceVideoCandidate[] = [];
 /** How many characters beside the coach are drawn in 3D (the rest in 2D): at most three WebGL views in all. */
@@ -332,6 +342,11 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
   const roomy = useLayout('tablet-up');
   const crew: DanceCrew = prefs.crew ?? (duet ? 2 : compact || roomy ? 3 : 1);
   const backups = useMemo(() => crewCharacters(resolved.spec.id, danceConfig.characters, crew), [resolved.spec.id, danceConfig.characters, crew]);
+  // D-213: on a stage everybody is in one picture; the canvases of the others come back when it goes.
+  const scenery = danceConfig.prefer3d && prefs.stage !== 'classic' ? prefs.stage : null;
+  const [stageState, setStageState] = useState<StageState>('pending');
+  const staged = scenery !== null && stageState !== 'off';
+  const partners = useMemo<StagePartner[]>(() => (scenery ? backups.map((spec, index) => ({ spec, ...(crew === 2 ? STAGE_PAIR.partner : STAGE_PLACES[index]!) })) : []), [scenery, backups, crew]);
   const notice: StageNotice | 'unavailable' | null = stageNotice ?? (resolved.fallback ? 'unavailable' : null);
 
   const header = (
@@ -478,6 +493,20 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
         onChange={(next) => updateDance({ crew: Number(next) as DanceCrew })}
       />
     );
+    const stageChoice = danceConfig.prefer3d ? (
+      <SelectField
+        label={t('dance.place')}
+        value={prefs.stage}
+        data-testid="dance-place"
+        options={DANCE_STAGES.map((id) => ({ value: id, label: t(`dance.place.${id}`) }))}
+        onChange={(event) => {
+          setStageNotice(null);
+          forgetStageLevel();
+          setStageState('pending');
+          updateDance({ stage: event.target.value as DanceStageChoice });
+        }}
+      />
+    ) : null;
     const character = (
       <SelectField
         label={t('dance.character')}
@@ -494,8 +523,8 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
       <>
         <div className="gk-dance-main" data-view={videoOn && videoCandidate ? 'video' : 'coach'}>
           {videoView ?? (
-            <div className="gk-dance-crew" data-testid="dance-crew" data-crew={crew}>
-              {backups.map((spec, index) => (
+            <div className="gk-dance-crew" data-testid="dance-crew" data-crew={crew} data-staged={staged}>
+              {(staged ? [] : backups).map((spec, index) => (
                 // Pairs from the middle out: each pair a little further back and smaller.
                 <DanceStage
                   key={`${index}:${spec.id}`}
@@ -513,7 +542,12 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
               ))}
               <DanceStage
                 spec={resolved.spec}
-                style={crew === 2 ? ({ '--shift': PAIR_SHIFT.coach } as CSSProperties) : undefined}
+                style={crew === 2 && !staged ? ({ '--shift': PAIR_SHIFT.coach } as CSSProperties) : undefined}
+                scenery={scenery}
+                place={crew === 2 ? STAGE_PAIR.coach : undefined}
+                partners={partners}
+                songBeat={session.songBeat}
+                onScenery={setStageState}
                 mirror={prefs.mirror}
                 prefer3d={danceConfig.prefer3d}
                 frame={session.frame}
@@ -556,6 +590,11 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
             <span data-notice={notice}>{t(NOTICE_TEXT[notice])}</span>
           </Notice>
         ) : null}
+        {scenery && stageState === 'off' && stageNotice === null && !(videoOn && videoCandidate) ? (
+          <Notice tone="info" quiet className="mx-3" testId="dance-place-notice">
+            {t('dance.place.slow')}
+          </Notice>
+        ) : null}
         {support === 'basic' ? (
           <p className="px-3 text-sm text-muted" data-testid="dance-basic-note">
             {t('dance.support.basicNote')}
@@ -565,6 +604,7 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
         {compact ? (
           <div className="flex flex-col gap-2 px-3 pb-3 pt-2" data-testid="dance-controls">
             {character}
+            {stageChoice}
           </div>
         ) : (
           <div className="flex flex-col px-3 pb-3">
@@ -583,6 +623,7 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
             <div id="gk-dance-controls" className={cn('flex flex-col gap-4 pt-1', !controlsOpen && 'max-md:hidden')} data-testid="dance-controls" data-open={controlsOpen}>
               {videoToggle}
               {character}
+              {videoOn && videoCandidate ? null : stageChoice}
               {videoOn && videoCandidate ? null : (
                 <div className="flex flex-col gap-1.5">
                   <span className="text-sm font-medium text-muted">{t('dance.crew')}</span>

@@ -27,7 +27,7 @@ import { SHARING_EVENT, runLog, takeSharing } from '@/lib/learn/run-log';
 import { handOver, nextWaiting, workLists, type StepId, type WorkBoard, type WorkItem, type WorkStep } from '@/lib/learn/work';
 import { canShareTab, notShared } from '@/lib/learn-capture';
 import { LearnSession } from '@/lib/learn/session';
-import { leftToDo, poorScan, songsLeft, videosLeft } from '@/lib/learn/through';
+import { againOnly, leftToDo, poorScan, renewalsLeft, songsLeft, videosLeft } from '@/lib/learn/through';
 import type { DoneSongs } from '@/lib/learn/songs';
 import { logRun, useRunningSignal, type RunEndWhy } from '@/lib/running';
 import { useStayAwake } from '@/lib/stay-awake';
@@ -303,6 +303,8 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
   /** D-168: the songs one press takes on, one after another. */
   const { sources, reload: rereadMap } = useSiteMap();
   const left = songs && work && sources?.learned && sources.links && sources.attempts ? songsLeft(songs, { learned: sources.learned, links: sources.links, attempts: sources.attempts, work }).size : 0;
+  /** D-214: of these, finished songs that are only scanned once more: they are not stuck. */
+  const again = songs && work && sources?.learned && sources.links && sources.attempts ? againOnly(songs, { learned: sources.learned, links: sources.links, attempts: sources.attempts, work }) : 0;
   /** D-184: the list of songs to find a video for has its own work only; and a phone cannot scan. */
   const start =
     view === 'find' || !scans
@@ -875,6 +877,44 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
         }
         return any && mute === null && on.current;
       };
+      const renewed = new Set<string>();
+      /**
+       * D-214: one dance that visitors have, scanned an earlier way, is scanned once more; one at a
+       * time, as a new song goes before the next. Visitors keep the earlier moves unless the new ones do.
+       */
+      const renewOne = async (): Promise<boolean> => {
+        const next = renewalsLeft(latest.current, await readAll()).find(({ item }) => !renewed.has(item.find.danceVideoId));
+        if (!next || !on.current) return false;
+        const { song, find } = next.item;
+        const name = song.title || song.songVideoId;
+        renewed.add(find.danceVideoId);
+        await adminApi('/dance/duties/begun', { method: 'POST', body: { songVideoId: song.songVideoId, step: 'renew', videoId: find.danceVideoId } }).catch(() => undefined);
+        setView('check');
+        setJob(null);
+        setChoice(null);
+        setMachine('scan');
+        open(song.songVideoId, find.danceVideoId, find.kind);
+        setRunning({ kind: 'scan', name, text: `${soFar()}"${name}" ${tx('완성된 춤을 더 나아진 방식으로 다시 스캔하는 중', 'its finished dance is scanned again the better way')} · ${find.title || find.danceVideoId}` });
+        setScan({ progress: null, seconds: find.durationSec });
+        runLog.pass(1, null);
+        try {
+          const result = await scanItem(tool(), next.item, {}, {
+            isOn: () => on.current,
+            progress: (progress) => setScan({ progress, seconds: find.durationSec }),
+            pose: (pose, feet) => drawPose(figure.current, pose, feet),
+            again: (_rate, pass, score) => runLog.pass(pass, score),
+            away: setAway,
+          });
+          // No better this time: the server leaves it alone for a while.
+          if (result.kind === 'failed' || result.kind === 'worse') await triedDuty(song.songVideoId, next.duty);
+        } catch (error) {
+          // Signed out; anything else is this video's, and the others have their turn.
+          if (isAppError(error) && error.status === 401) throw error;
+        } finally {
+          setScan(null);
+        }
+        return on.current;
+      };
       /**
        * D-187: nothing is left now, but the server still looks for videos: the shared screen waits for
        * them, so that nobody has to press again. Undefined: nothing more will come, or it was stopped.
@@ -897,6 +937,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
           // One of the list that nobody put in, and that could not go on before.
           const listed = await nextListed();
           if (listed !== undefined) return listed;
+          if (await renewOne()) continue;
           // D-191: meanwhile the karaoke videos are tested, and the dance songs looked for again in between.
           const tested = karaoke.checked;
           // Something may have come in while they played.
@@ -1204,7 +1245,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
     </p>
   ) : null;
   const playerSide = scan ? (
-    <ScanSide figure={figure} progress={scan.progress} seconds={scan.seconds} session={session.current} top={<NextVideoButton onNext={passOver} />}>
+    <ScanSide figure={figure} progress={scan.progress} seconds={scan.seconds} session={session.current} top={choice ? <NextVideoButton onNext={passOver} /> : undefined}>
       {jobItem ? <SongSteps item={jobItem} song={song} now="scan" tight /> : null}
     </ScanSide>
   ) : choice && song && running && running.kind !== 'find' ? (
@@ -1298,7 +1339,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
           <>
             {scans && left > 0 && view === 'work' && !nextUp ? (
               <Button variant="primary" disabled={locked} onClick={() => void workOn(() => Promise.resolve(undefined))} data-testid="work-through" data-count={left}>
-                {tx(`막힌 곡 이어서 고치기 (${left}곡)`, `Go through all stuck songs (${left})`)}
+                {left > again ? tx(`막힌 곡 이어서 고치기 (${left - again}곡)`, `Go through all stuck songs (${left - again})`) : tx(`완성된 춤 다시 스캔 (${again}곡)`, `Scan finished dances again (${again})`)}
               </Button>
             ) : null}
             {start ? (

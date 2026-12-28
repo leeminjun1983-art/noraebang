@@ -15,5 +15,6 @@ export * from './renderer';
 export * from './render2d';
 export * from './render3d';
 export * from './model3d';
+export * from './shadow';
 export * from './stage';
 export * from './scenery';

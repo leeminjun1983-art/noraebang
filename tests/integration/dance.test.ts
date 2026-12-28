@@ -1,4 +1,4 @@
-import { DanceRecorder, LEARNED_FPS, STANCE, decodeLearned, encodeLearned, landmarksFromRig, mirrorPose, solvePose, type Pose } from '@gk/dance-coach';
+import { DanceRecorder, LEARNED_FPS, LEARNED_READER, STANCE, decodeLearned, encodeLearned, landmarksFromRig, mirrorPose, solvePose, type Pose } from '@gk/dance-coach';
 import type { DanceInfo } from '@gk/dance-coach';
 import { sanitizeDanceInfo } from '@gk/dance-coach';
 import type { PublicConfig } from '@gk/settings';
@@ -448,7 +448,7 @@ describe('M12 choreography learned from a dance video (D-100, D-101)', () => {
 
     // What was learned now records how steady it was (D-105), and the camera cuts (D-109).
     const learned = (await admin({ method: 'GET', url: '/api/admin/dance/learned' })).json() as { learned: Array<{ quality: { jitter: number; switchesPerMin: number; unclear: number } | null }> };
-    expect(learned.learned[0]!.quality).toEqual({ jitter: expect.any(Number), reader: 3, switchesPerMin: 0, unclear: 0, grouped: 0, dropped: 0, cutsPerMin: 0, repaired: 0, jumps: 0 });
+    expect(learned.learned[0]!.quality).toEqual({ jitter: expect.any(Number), reader: LEARNED_READER, switchesPerMin: 0, unclear: 0, grouped: 0, dropped: 0, cutsPerMin: 0, repaired: 0, jumps: 0 });
 
     // A video switched off is not offered; the list goes with the dance coach.
     await admin({ method: 'PUT', url: '/api/admin/dance/blocked/songKY00002', payload: { note: 'x' } });
@@ -680,8 +680,8 @@ describe('M12 learned links outlive the search results; unlinking; the start of 
     const { spentDances } = await import('@gk/dance-board');
     const { own, duties } = (await s.ctx.danceDuties.read())[0]!;
     expect([...spentDances(own)].sort()).toEqual(['invain00001', 'poordance01']);
-    // Visitors have one: only its music video is left.
-    expect(duties).toEqual([{ who: 'server', step: 'find_mv', videoId: '' }]);
+    // Visitors have one: only its music video is left, and (D-214) another scan, for it was read an earlier way.
+    expect(duties).toEqual([{ who: 'server', step: 'find_mv', videoId: '' }, { who: 'laptop', step: 'renew', videoId: 'usedance001' }]);
   });
 
   it('[F-M12-42] D-130: a song the reviewed lists do not hold yet is found with the song search', async () => {
@@ -1890,7 +1890,24 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       }
       expect(await s.ctx.danceRepair.step()).toBeNull();
       expect(await s.ctx.danceRepair.step()).toBeNull();
-      expect((await s.ctx.errorLog.list()).filter((entry) => entry.code === 'DANCE_REPAIR_STUCK')).toHaveLength(1);
+      const told = (await s.ctx.errorLog.list()).filter((entry) => entry.code === 'DANCE_REPAIR_STUCK');
+      expect(told).toHaveLength(1);
+      // D-212: which songs, and what each lacks.
+      expect(told[0]!.message).toContain('5 dance songs');
+      expect(told[0]!.message.split('No Such Singer - No Such Song (no karaoke video that plays was found)')).toHaveLength(6);
+      expect(told[0]!.context).toMatchObject({ songs: expect.arrayContaining([{ songVideoId: 'tjkaraoke10', need: 'karaoke' }]) });
+    });
+
+    it('[F-M12-97] a karaoke video in place of another is searched for by the whole name, also when it is a word dance videos share (D-212)', async () => {
+      const s = await start();
+      await listed(s, 'tjkaraoke01', '[TJ노래방] SOLO - Neon Comet / TJ Karaoke');
+      const asked: string[] = [];
+      s.ctx.search.karaokeForSong = async (words, suffix = '노래방') => {
+        asked.push(`${words} ${suffix}`);
+        return [];
+      };
+      for (let i = 0; i < 2; i += 1) await s.ctx.danceRepair.step();
+      expect(asked).toEqual(['neon comet solo 노래방', 'neon comet solo karaoke 반주 MR']);
     });
   });
 

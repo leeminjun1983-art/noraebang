@@ -12,7 +12,7 @@ const build = (tier: Tier) => {
   const quality = { ...QUALITY[tier], textureSize: 0 };
   return stage.build({ THREE, renderer, quality, materials: createMaterials(THREE, renderer, quality), random: seeded(7) }) as StageBuild;
 };
-const at = (time: number, over: Partial<SceneryFrame> = {}): SceneryFrame => ({ time, delta: 1 / 60, beat: time * 2, pulse: 0, dancer: { x: 0, z: 0 }, calm: false, ...over });
+const at = (time: number, over: Partial<SceneryFrame> = {}): SceneryFrame => ({ time, delta: 1 / 60, beat: time * 2, drift: time * 2, pulse: 0, dancer: { x: 0, z: 0 }, calm: false, ...over });
 const meshes = (made: StageBuild) => {
   const found: THREE.Mesh[] = [];
   made.object.traverse((node) => (node as THREE.Mesh).isMesh && found.push(node as THREE.Mesh));

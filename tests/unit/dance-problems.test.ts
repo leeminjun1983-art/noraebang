@@ -8,7 +8,7 @@ const find = (danceVideoId: string, extra: Partial<DanceFind> = {}): DanceFind =
 const song = (title: string, finds: DanceFind[] = [], playable = true): FindSong => ({ songVideoId: 'song', title, durationSec: 200, mvLooked: true, playable, ordinary: true, finds });
 const learned = (danceVideoId: string, extra: Partial<LearnedSummary> = {}): LearnedSummary => ({ danceVideoId, title: '', seconds: 60, coverage: 1, learnedAt: '2026-12-25T00:00:00Z', quality: null, ...extra }) as LearnedSummary;
 const item = (one: DanceFind, of: FindSong, extra: Partial<MotionItem> = {}): MotionItem => ({ key: `${of.songVideoId}>${one.danceVideoId}`, song: of, find: one, state: 'check', learned: null, attempt: null, score: 90, sent: true, link: null, ...extra });
-const stretch = (fromSec: number, extra: Partial<ReviewStretch> = {}): ReviewStretch => ({ fromSec, toSec: fromSec + 5, reasons: [], limbs: [], ...extra }) as ReviewStretch;
+const stretch = (fromSec: number, extra: Partial<ReviewStretch> = {}): ReviewStretch => ({ fromSec, toSec: fromSec + 5, reasons: [], limbs: [], wrong: [], ...extra }) as ReviewStretch;
 const review = (stretches: ReviewStretch[]): DanceReview => ({ stretches, compared: 0 }) as unknown as DanceReview;
 const names = (one: MotionItem, look: DanceReview | null = null, refused = {}) => findProblems(one, look, refused).map((each) => each.problem);
 
@@ -26,11 +26,13 @@ describe('what is wrong in each of the four panels (D-157)', () => {
     expect(names(item(find('a', { look: 'not_solo', solo: true, sound: 'drift', verdict: 'use' }), song('Plain song')))).toEqual([]);
   });
 
-  it('names the limb and the moments the moves are doubtful at; one moment alone in a long dance is not said [F-M12-54]', () => {
+  it('names the limb and the moments the moves are wrong at, one alone too; a limb only hard to see is not said (D-214) [F-M12-54]', () => {
     const many = Array.from({ length: 20 }, (_, i) => stretch(i * 5));
-    const arm = { reasons: ['unsure'], limbs: ['armL'] } as unknown as Partial<ReviewStretch>;
+    const arm = { reasons: ['off'], limbs: ['armL'], wrong: ['armL'] } as unknown as Partial<ReviewStretch>;
     const look = review(many.map((one, i) => (i === 1 || i === 4 ? { ...one, ...arm } : i === 7 ? { ...one, reasons: ['shaky'] as ReviewStretch['reasons'] } : one)));
     expect(findProblems(item(find('a'), song('Plain song')), look)).toEqual([{ problem: 'motion_arm', at: [5, 20], limb: 'armL' }]);
+    const one = review(many.map((each, i) => (i === 3 ? { ...each, ...arm } : { ...each, reasons: ['unsure'], limbs: ['armR', 'legL'] })));
+    expect(findProblems(item(find('a'), song('Plain song')), one)).toEqual([{ problem: 'motion_arm', at: [15], limb: 'armL' }]);
   });
 
   it('scans again for wrong moves, and after two tries takes another dance video [F-M12-54]', () => {

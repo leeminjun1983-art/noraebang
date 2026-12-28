@@ -1,7 +1,8 @@
 import { STANCE, mirrorRig, solvePose, type RigState } from '@gk/dance-coach';
 import { BASIC_CHARACTER, type CharacterSpec } from './definitions';
 import { buildFigure } from './figure';
-import { DEFAULT_RENDER_OPTIONS, type CharacterRenderer, type RenderOptions } from './renderer';
+import { shadowUnder } from './shadow';
+import { DEFAULT_RENDER_OPTIONS, type CharacterRenderer, type Companion, type Place, type RenderOptions } from './renderer';
 
 /**
  * M13 — the stage a character dances on. It owns the view and keeps something on screen when
@@ -59,19 +60,6 @@ const PAUSE_MS = 3000;
 
 const REST: RigState = solvePose(STANCE);
 
-/** The shadow lies between the feet and is wide enough for both, also in a wide stance (D-161). */
-export function shadowUnder(rig: RigState): { x: number; z: number; radius: number } {
-  const { ankleL, ankleR, pelvis } = rig.joints;
-  const apart = Math.hypot(ankleL[0] - ankleR[0], ankleL[2] - ankleR[2]);
-  // The higher the body is above the floor, the smaller the shadow.
-  const lift = Math.max(0, Math.min(ankleL[1], ankleR[1]) - 0.04);
-  return {
-    x: (ankleL[0] + ankleR[0] + pelvis[0]) / 3,
-    z: (ankleL[2] + ankleR[2] + pelvis[2]) / 3,
-    radius: Math.max(0.12, Math.min(0.42, 0.13 + apart / 2) - lift * 0.4),
-  };
-}
-
 export class CharacterStage {
   private renderer: CharacterRenderer;
   private spec: CharacterSpec = BASIC_CHARACTER;
@@ -82,6 +70,7 @@ export class CharacterStage {
   private skipped = 0;
   private skippedTime = 0;
   private disposed = false;
+  private together: { place?: Place; companions?: readonly Companion[] } = {};
 
   private constructor(
     private readonly env: StageEnvironment,
@@ -130,6 +119,7 @@ export class CharacterStage {
       ...DEFAULT_RENDER_OPTIONS,
       ...this.options.colors,
       shadow: shadowUnder(rig),
+      ...this.together,
       figure: { characterId: this.spec.id, rig, proportions: this.spec.proportions },
     };
   }
@@ -164,8 +154,9 @@ export class CharacterStage {
   }
 
   /** Draw the character in a pose. `mirror` shows it as in a mirror (work order §14.3). */
-  draw(rig: RigState, mirror: boolean): void {
+  draw(rig: RigState, mirror: boolean, place?: Place, companions: readonly Companion[] = []): void {
     if (this.disposed) return;
+    this.together = { place, companions: mirror ? companions.map((one) => ({ ...one, rig: mirrorRig(one.rig) })) : companions };
     const shown = mirror ? mirrorRig(rig) : rig;
     try {
       this.paint(shown);
@@ -186,6 +177,14 @@ export class CharacterStage {
     }
   }
 
+  /** What is drawn became lighter: the frames before say nothing about the ones to come. */
+  restartFrames(): void {
+    this.frames = 0;
+    this.frameTime = 0;
+    this.skipped = 0;
+    this.skippedTime = 0;
+  }
+
   /** Tell the stage how long a frame took; a 3D view that stays too slow gives way to the 2D view. */
   reportFrame(milliseconds: number): void {
     if (this.disposed || this.renderer.kind !== '3d' || !(milliseconds > 0) || milliseconds > PAUSE_MS) return;
@@ -199,10 +198,7 @@ export class CharacterStage {
     const average = this.frameTime / this.frames;
     const hopeless = this.frameTime >= HOPELESS_AFTER_MS && this.frames >= HOPELESS_LEAST && average > HOPELESS_FRAME_MS;
     if (!hopeless && this.frames < SLOW_WINDOW) return;
-    this.frames = 0;
-    this.frameTime = 0;
-    this.skipped = 0;
-    this.skippedTime = 0;
+    this.restartFrames();
     if (average > SLOW_FRAME_MS) this.use2d('slow');
   }
 

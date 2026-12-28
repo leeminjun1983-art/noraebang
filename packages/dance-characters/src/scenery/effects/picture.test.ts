@@ -10,7 +10,7 @@ const SPEC: PictureSpec = {
   grade: { exposure: 1, contrast: 1.1, saturation: 1, shadows: [1, 1, 1.2], highlights: [1, 1, 1], vignette: 0.2, grain: 0 },
   bloom: { strength: 0.6, radius: 0.5, threshold: 1.5 },
 };
-const FRAME: SceneryFrame = { time: 1, delta: 0.1, pulse: 0, beat: 2, dancer: { x: 0, z: 0 }, calm: false };
+const FRAME: SceneryFrame = { time: 1, delta: 0.1, pulse: 0, beat: 2, drift: 0, dancer: { x: 0, z: 0 }, calm: false };
 
 /** Notes what is drawn where, in place of a graphics card. */
 function setup(tier: Tier, failOffscreen = false) {

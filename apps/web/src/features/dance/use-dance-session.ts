@@ -72,6 +72,8 @@ export interface DanceSession {
   positionSec: () => number;
   /** The pose of the coach now, and a number that changes when the pose does. */
   frame: () => { pose: Pose; stamp: number };
+  /** Beats of the song now, for the lights of a stage; null when nobody told its tempo (then it is only a guess). */
+  songBeat: () => number | null;
   /** Beats per second at the current playback speed. */
   beatsPerSecond: () => number;
   /**
@@ -138,6 +140,8 @@ export function useDanceSession(active: boolean): DanceSession {
     if (timeline && videoId) useDance.getState().trackProgress(`${videoId}:${timeline.source}:${timeline.difficulty}`, timeline);
   }, [timeline, videoId]);
 
+  const tempoKnown = useRef(false);
+  tempoKnown.current = !learned && (choreography !== null || savedTempo !== null);
   const timelineRef = useRef(timeline);
   timelineRef.current = timeline;
   const tempoRef = useRef(tempo);
@@ -253,6 +257,7 @@ export function useDanceSession(active: boolean): DanceSession {
         const songBeat = beatAt(clock.now(performance.now()), tempoRef.current);
         return { pose: timelinePerformPose(line, songBeat), stamp: songBeat };
       },
+      songBeat: () => (tempoKnown.current ? beatAt(clock.now(performance.now()), tempoRef.current) : null),
       beatsPerSecond: () => (tempoRef.current.bpm / 60) * clock.speed,
       poseAt: (cue) => {
         const own = learnedRef.current;

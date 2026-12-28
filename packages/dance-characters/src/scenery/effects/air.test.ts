@@ -4,7 +4,7 @@ import { QUALITY, seeded, type Tier } from '../index';
 import { AIR_LAYER, type AirContext, type AirSpec, type BeamSpec, type SceneryFrame } from '../types';
 import { beamEnd, cloudPixels, createAir } from './air';
 
-const moment = (change: Partial<SceneryFrame> = {}): SceneryFrame => ({ time: 2, delta: 0.016, pulse: 0, beat: 3.3, dancer: { x: 0, z: 0 }, calm: false, ...change });
+const moment = (change: Partial<SceneryFrame> = {}): SceneryFrame => ({ time: 2, delta: 0.016, pulse: 0, beat: 3.3, drift: 3.3, dancer: { x: 0, z: 0 }, calm: false, ...change });
 const context = (tier: Tier, aspect = 1.6) => {
   const camera = new THREE.PerspectiveCamera(24, aspect, 0.1, 60);
   camera.position.set(0, 0.8, 3.7);
@@ -54,7 +54,7 @@ describe('beams, haze and rain [F-M13-08]', () => {
     const length = (end: readonly number[]) => Math.hypot(end[0]! - lamp.from[0], end[1]! - lamp.from[1]);
     expect(beamEnd(lamp, moment())).not.toEqual(lamp.to);
     expect(length(beamEnd(lamp, moment()))).toBeCloseTo(length(lamp.to));
-    expect(beamEnd(lamp, moment({ beat: 11.3 }))[0]).toBeCloseTo(beamEnd(lamp, moment())[0]);
+    expect(beamEnd(lamp, moment({ drift: 11.3 }))[0]).toBeCloseTo(beamEnd(lamp, moment())[0]);
     expect(beamEnd(lamp, moment({ calm: true }))).toEqual(lamp.to);
     expect(beamEnd({ ...lamp, sweep: undefined }, moment())).toEqual(lamp.to);
   });

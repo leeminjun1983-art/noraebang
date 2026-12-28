@@ -72,6 +72,9 @@ function after(state: FactoryState, duty: Duty, well: boolean, n: number): Facto
       if (!well) return { ...sent, learned, attempts: [...attempts, { danceVideoId: id, songVideoId: song.songVideoId, title: '', status: 'review', reason: 'low_score', coverage: 0, triedAt: '' }] };
       return { ...sent, attempts, links, learned: [...learned, { danceVideoId: id, title: '', seconds: 200, coverage: 1, learnedAt: '', quality }] };
     }
+    case 'renew':
+      // No better: laid aside (`tried`), and visitors keep the earlier one.
+      return well ? { ...state, learned: state.learned.map((entry) => (entry.danceVideoId === id ? { ...entry, quality } : entry)) } : change({ aside: true });
     case 'finish':
       return { ...change({ verdict: 'use', ...(song.finds.find((find) => find.danceVideoId === id)?.verdict === 'use' ? {} : { byProgram: true }) }), links: { ...state.links, [id]: [{ songVideoId: song.songVideoId, auto: true, title: '', timingConfirmed: true, review: 'wait' }] } };
     default:

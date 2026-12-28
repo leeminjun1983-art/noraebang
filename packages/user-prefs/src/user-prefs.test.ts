@@ -48,7 +48,13 @@ describe('M17 preferences [F-M17-01]', () => {
     expect(prefs.nickname).toBe('민준');
     expect(prefs.preferredVersion).toBe('standard'); // unknown version → the ordinary one
     expect(prefs.lyrics).toEqual({ mode: 'both', fontScale: 2, lineHeight: 1.1, bgOpacity: 1, highlightColor: null, pronScale: 0.5, target: null });
-    expect(prefs.dance).toEqual({ characterId: 'robot', mirror: true, speed: 1.25, video: false, crew: null });
+    expect(prefs.dance).toEqual({ characterId: 'robot', mirror: true, speed: 1.25, video: false, crew: null, stage: 'classic' });
+  });
+
+  it('[F-M13-09] keeps a stage it knows and takes the plain one for any other', () => {
+    expect(sanitizePrefs({ dance: { stage: 'street' } }).dance.stage).toBe('street');
+    expect(sanitizePrefs({ dance: { stage: 'moon' } }).dance.stage).toBe('classic');
+    expect(sanitizePrefs({}).dance.stage).toBe('classic');
   });
 
   it('round-trips and mirrors skin/locale for the boot script', () => {
