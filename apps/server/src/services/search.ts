@@ -116,7 +116,7 @@ interface Popular {
   at: number;
 }
 
-/** D-206: of the day's searches this part is the visitors'; what the site does by itself never takes it. */
+/** D-210: of the day's searches this part is the visitors'; what the site does by itself never takes it. */
 const VISITOR_SHARE = 1 / 3;
 /** In the last hours of the day the program may use what visitors left, but for this part. */
 const VISITOR_SHARE_LAST_HOURS = 1 / 9;
@@ -184,7 +184,7 @@ export class SearchService {
   /**
    * Whether calls of this cost still fit into the day's budget. The budget holds for searches and for
    * look-ups, each on its own. This is the one place that keeps the visitors' part of the searches
-   * (D-206): whatever the site does by itself stops before it, also work that never asked `spare`.
+   * (D-210): whatever the site does by itself stops before it, also work that never asked `spare`.
    * `share`: how much of the program's own part this work may use.
    */
   private fits(cost: number, pool: QuotaPool, rules: SearchRules, share = 1, program = isProgramWork(currentWork())): boolean {
@@ -338,7 +338,7 @@ export class SearchService {
     }
   }
 
-  /** D-168 — whether the program may spend this much by itself: never the visitors' part (D-206), and of its own part at most `share`. */
+  /** D-168 — whether the program may spend this much by itself: never the visitors' part (D-210), and of its own part at most `share`. */
   async spare(cost: number, share: number, pool: QuotaPool = 'search'): Promise<boolean> {
     const { rules } = await this.config();
     if (!this.deps.provider.configured || this.pauseOf(pool)) return false;

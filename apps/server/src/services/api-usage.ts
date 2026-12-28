@@ -30,7 +30,7 @@ export const workOfRequest = (url: string): string =>
 
 /** The work that is going on now; empty outside of any. */
 export const currentWork = (): string => working.getStore() ?? '';
-/** D-206: what the site does by itself, the program on the operator's screen included. A visitor and a press of the operator are people. */
+/** D-210: what the site does by itself, the program on the operator's screen included. A visitor and a press of the operator are people. */
 export const isProgramWork = (work: string): boolean => !['', 'other', 'visitor', 'operator'].includes(work);
 
 /** YouTube API quota resets at midnight Pacific Time, so usage is bucketed by the Pacific date. */
@@ -102,7 +102,7 @@ export class ApiUsageService {
     return this.counters.get(`${provider}|${pool}`) ?? 0;
   }
 
-  /** D-206: searches visitors made today. */
+  /** D-210: searches visitors made today. */
   visitorSearchesToday(provider: string): number {
     this.rollover();
     return this.counters.get(`${provider}|visitor`) ?? 0;

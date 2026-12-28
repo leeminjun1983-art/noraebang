@@ -37,7 +37,7 @@ const SEARCHES: Record<RepairStep, number> = { swap: 1, swap_words: 1, find: 3, 
 /** Titles and lengths read beside the searches, 1 unit each. */
 const LOOKUPS = 5;
 const costOf = (step: RepairStep, searchCost: number) => SEARCHES[step] * searchCost + LOOKUPS;
-/** Of the program's part of the day's searches (the visitors' is kept apart, see `SearchService`, D-206) this work uses at most this share: the rest is left for music videos. */
+/** Of the program's part of the day's searches (the visitors' is kept apart, see `SearchService`, D-210) this work uses at most this share: the rest is left for music videos. */
 export const REPAIR_SHARE = 0.9;
 /** While songs of the popularity chart are still to be looked for, this much: the chart has the rest up to 90% (D-180). */
 export const REPAIR_SHARE_BESIDE_CHART = 0.6;

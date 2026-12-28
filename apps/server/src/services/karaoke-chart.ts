@@ -30,7 +30,7 @@ const FINDS_PER_RUN = 5;
 const FIND_AGAIN_MS = 7 * 86_400_000;
 /** Provider data is not kept longer unrefreshed. */
 const FOUND_KEEP_MS = 30 * 86_400_000;
-/** Of the program's part of the day's searches this uses at most this share (D-206). */
+/** Of the program's part of the day's searches this uses at most this share (D-210). */
 const FIND_SHARE = 0.9;
 /** Reading titles takes look-ups, which visitors hardly need: this share of a whole day's. */
 const CATALOG_SHARE = 0.7;
