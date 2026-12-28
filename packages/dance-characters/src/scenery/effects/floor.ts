@@ -314,7 +314,8 @@ export function createFloor(context: FloorContext, spec: FloorSpec): Floor {
     mirrorTaps: { value: 0 },
     mirrorTime: { value: 0 },
     mirrorFacing: { value: look.facing },
-    mirrorGrazing: { value: look.grazing },
+    // Without the colour pass of better devices a full reflection looks washed out.
+    mirrorGrazing: { value: look.grazing * (still ? 0.8 : 1) },
     mirrorWetness: { value: look.water },
     mirrorPuddle: { value: PUDDLE },
     mirrorWetRoughness: { value: look.roughness },
