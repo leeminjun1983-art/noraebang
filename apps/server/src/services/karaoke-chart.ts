@@ -21,7 +21,6 @@ export interface ChartSource {
 
 export const CHART_EVERY_MS = 3_600_000;
 const YOUTUBE_CHART = 'YouTube';
-const YOUTUBE_SONGS = 50;
 /** A chart nobody could read again for this long is no longer "popular now". */
 const CHART_KEEP_MS = 30 * 86_400_000;
 const TICK_MS = 10 * 60_000;
@@ -73,7 +72,7 @@ export class KaraokeChartService {
     private readonly deps: {
       db: Db;
       now: () => number;
-      search: Pick<SearchService, 'direct' | 'spare' | 'searchCost' | 'present' | 'providerInfo'>;
+      search: Pick<SearchService, 'direct' | 'spare' | 'popularMusic' | 'searchCost' | 'present' | 'providerInfo'>;
       review: Pick<ReviewService, 'chartVideos' | 'chartCountries' | 'adopt' | 'channelsOf' | 'has'>;
       errorLog: Pick<ErrorLogService, 'record'>;
       sources: Readonly<Record<string, ChartSource>>;
@@ -165,9 +164,10 @@ export class KaraokeChartService {
   }
 
   private async youtubeChart(country: string): Promise<ChartSong[] | null> {
-    const answer = await this.deps.search.direct(1, (provider) => provider.popular(country, YOUTUBE_SONGS));
-    if (!answer.ok) return null;
-    return answer.value.videos
+    const popular = await this.deps.search.popularMusic(country, CHART_EVERY_MS);
+    // An older reading than that is the chart we have already.
+    if (!popular || popular.videos.length === 0 || this.deps.now() - popular.at >= CHART_EVERY_MS) return null;
+    return popular.videos
       .filter((video) => !isNotASong(video.title))
       .map((video) => parseSongInfo(video.title, video.channelTitle))
       .filter((info) => info.songTitle && info.artist)
@@ -190,7 +190,7 @@ export class KaraokeChartService {
       if (left <= 0) return dayEnds;
       if (!(await search.spare(search.searchCost, FIND_SHARE))) return false;
       left -= 1;
-      const answer = await search.direct(search.searchCost, (provider) => provider.search({ query: `${song.title} ${song.artist} 노래방`, regionCode: country, maxResults: 25 }));
+      const answer = await search.direct(search.searchCost, (provider) => provider.search({ query: `${song.title} ${song.artist} 노래방`, regionCode: country, maxResults: 25 }), 'search');
       if (!answer.ok) return false;
       // Those of registered channels join the review; the best of the others is what the app plays.
       await review.adopt(answer.value.videos);

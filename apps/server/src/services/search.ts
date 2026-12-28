@@ -37,7 +37,7 @@ import {
 import type { PublicSearchStatus, SearchState } from '@gk/settings';
 import { AppError, isVideoId, type Video } from '@gk/shared-types';
 import type { Db } from '../db';
-import type { ApiUsageService } from './api-usage';
+import type { ApiUsageService, QuotaPool } from './api-usage';
 import type { ErrorLogService } from './error-log';
 import type { SettingsService } from './settings';
 
@@ -61,7 +61,9 @@ export interface SearchAdminStatus {
   /** Why the provider is paused, when it is. */
   pausedReason: string | null;
   pausedUntil: string | null;
+  /** Units of the searches; look-ups are counted apart (D-202). The budget holds for each of the two. */
   unitsToday: number;
+  lookupUnitsToday: number;
   dailyUnitBudget: number;
   costPerSearchCall: number;
   cache: { entries: number; ttlHours: number };
@@ -97,6 +99,23 @@ const CACHE_PRUNE_INTERVAL_MS = 60 * MINUTE;
 /** For a video the user picked by link only playability counts, not the operator's search filters. */
 const hardRulesOnly = (rules: SearchRules): SearchRules => ({ ...rules, excludeKeywords: [], excludeChannels: [], minDurationSec: 0, maxDurationSec: Number.MAX_SAFE_INTEGER });
 
+/** Popular music is read again after this long. It is kept, and shown, until a newer reading replaces it. */
+const POPULAR_FRESH_MS = 3 * 60 * MINUTE;
+const POPULAR_TICK_MS = 30 * MINUTE;
+/** Provider data is not kept longer unrefreshed. */
+const POPULAR_KEEP_MS = 30 * 86_400_000;
+const POPULAR_VIDEOS = 50;
+const POPULAR_ON_HOME = 12;
+/** YouTube knows no such country: the nearest chart in its language, not the one of the USA. */
+const POPULAR_NEAREST: Readonly<Record<string, string>> = { CN: 'TW', MO: 'HK' };
+/** Countries whose popular music is read ahead of the first visitor, besides those with a keyword profile. */
+const POPULAR_AHEAD = ['US', 'GB', 'CA', 'AU', 'SG', 'MY'];
+
+interface Popular {
+  videos: RawVideo[];
+  at: number;
+}
+
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const stringList = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : null);
 
@@ -131,7 +150,8 @@ export function reviveRawVideos(payload: unknown): RawVideo[] | null {
  * Ranking and exclusion always use the operator's current rules, also for cached answers.
  */
 export class SearchService {
-  private paused: { reason: 'not_configured' | 'quota_exceeded'; until: number } | null = null;
+  /** One entry for each allowance: searches used up do not stop look-ups. */
+  private readonly paused = new Map<QuotaPool, { reason: 'not_configured' | 'quota_exceeded'; until: number }>();
   private readonly inflight = new Map<string, Promise<RawVideo[]>>();
   private readonly lastLogged = new Map<string, number>();
   private readonly linkLabels = new Map<string, { title: string; channelTitle: string } | null>();
@@ -150,11 +170,23 @@ export class SearchService {
     return { rules, profiles: profiles.profiles };
   }
 
+  private pauseOf(pool: QuotaPool): { reason: 'not_configured' | 'quota_exceeded'; until: number } | null {
+    const paused = this.paused.get(pool);
+    return paused && paused.until > this.deps.now() ? paused : null;
+  }
+
+  /** Whether calls of this cost still fit into a share of the day's budget. The budget holds for searches and for look-ups, each on its own. */
+  private fits(cost: number, pool: QuotaPool, rules: SearchRules, share = 1): boolean {
+    const { provider, apiUsage } = this.deps;
+    return apiUsage.unitsToday(provider.id, pool) + cost <= rules.dailyUnitBudget * share;
+  }
+
   private state(rules: SearchRules): SearchState {
-    const { provider, apiUsage, now } = this.deps;
+    const { provider } = this.deps;
     if (!provider.configured) return 'not_configured';
-    if (this.paused && this.paused.until > now()) return this.paused.reason;
-    if (apiUsage.unitsToday(provider.id) + provider.cost.search > rules.dailyUnitBudget) return 'quota_exceeded';
+    const paused = this.pauseOf('search');
+    if (paused) return paused.reason;
+    if (!this.fits(provider.cost.search, 'search', rules)) return 'quota_exceeded';
     return 'ready';
   }
 
@@ -167,10 +199,10 @@ export class SearchService {
   async adminStatus(): Promise<SearchAdminStatus> {
     const { rules } = await this.config();
     const { provider, apiUsage, db, now } = this.deps;
-    const paused = this.paused && this.paused.until > now() ? this.paused : null;
+    const paused = this.pauseOf('search') ?? this.pauseOf('lookup');
     let entries = 0;
     try {
-      entries = (await db.query<{ count: number }>('SELECT count(*)::int AS count FROM search_cache WHERE expires_at > $1', [new Date(now())]))[0]?.count ?? 0;
+      entries = (await db.query<{ count: number }>('SELECT count(*)::int AS count FROM search_cache WHERE expires_at > $1 AND endpoint <> $2', [new Date(now()), 'popular']))[0]?.count ?? 0;
     } catch {
       entries = 0;
     }
@@ -180,7 +212,8 @@ export class SearchService {
       state: this.state(rules),
       pausedReason: paused?.reason ?? null,
       pausedUntil: paused ? new Date(paused.until).toISOString() : null,
-      unitsToday: apiUsage.unitsToday(provider.id),
+      unitsToday: apiUsage.unitsToday(provider.id, 'search'),
+      lookupUnitsToday: apiUsage.unitsToday(provider.id, 'lookup'),
       dailyUnitBudget: rules.dailyUnitBudget,
       costPerSearchCall: provider.cost.search,
       cache: { entries, ttlHours: rules.cacheTtlHours },
@@ -225,7 +258,7 @@ export class SearchService {
     await db.query('DELETE FROM search_cache WHERE expires_at <= $1', [new Date(now())]);
     const count = (await db.query<{ count: number }>('SELECT count(*)::int AS count FROM search_cache'))[0]?.count ?? 0;
     if (count > MAX_CACHE_ROWS) {
-      await db.query('DELETE FROM search_cache WHERE key IN (SELECT key FROM search_cache ORDER BY created_at ASC LIMIT $1)', [count - MAX_CACHE_ROWS + Math.floor(MAX_CACHE_ROWS / 10)]);
+      await db.query('DELETE FROM search_cache WHERE key IN (SELECT key FROM search_cache WHERE endpoint <> \'popular\' ORDER BY created_at ASC LIMIT $1)', [count - MAX_CACHE_ROWS + Math.floor(MAX_CACHE_ROWS / 10)]);
     }
   }
 
@@ -244,8 +277,11 @@ export class SearchService {
     return () => clearInterval(timer);
   }
 
+  /** Forgets the stored searches. Popular music stays until it could be read again: it is only marked as old. */
   async clearCache(): Promise<number> {
-    const rows = await this.deps.db.query<{ key: string }>('DELETE FROM search_cache RETURNING key');
+    const { db } = this.deps;
+    await db.query("UPDATE search_cache SET created_at = $1 WHERE endpoint = 'popular'", [new Date(0)]);
+    const rows = await db.query<{ key: string }>("DELETE FROM search_cache WHERE endpoint <> 'popular' RETURNING key");
     return rows.length;
   }
 
@@ -261,30 +297,30 @@ export class SearchService {
 
   /**
    * A provider call outside the search cache (review engine), behind the same guards: nothing is
-   * called without a provider, while it is paused, or past the daily budget.
+   * called without a provider, while it is paused, or past the daily budget. `pool`: whose allowance
+   * it takes; a call that contains a search is one of 'search'.
    */
-  async direct<T>(cost: number, call: (provider: SearchProvider) => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; reason: 'not_configured' | 'paused' | 'budget' }> {
+  async direct<T>(cost: number, call: (provider: SearchProvider) => Promise<T>, pool: QuotaPool = 'lookup'): Promise<{ ok: true; value: T } | { ok: false; reason: 'not_configured' | 'paused' | 'budget' }> {
     const { rules } = await this.config();
-    const { provider, apiUsage, now } = this.deps;
+    const { provider } = this.deps;
     if (!provider.configured) return { ok: false, reason: 'not_configured' };
-    if (this.paused && this.paused.until > now()) return { ok: false, reason: 'paused' };
-    if (apiUsage.unitsToday(provider.id) + cost > rules.dailyUnitBudget) return { ok: false, reason: 'budget' };
+    if (this.pauseOf(pool)) return { ok: false, reason: 'paused' };
+    if (!this.fits(cost, pool, rules)) return { ok: false, reason: 'budget' };
     try {
       const value = await call(provider);
-      this.paused = null;
+      this.paused.delete(pool);
       return { ok: true, value };
     } catch (error) {
-      this.noteFailure(error);
+      this.noteFailure(error, pool);
       throw error;
     }
   }
 
   /** D-168 — whether the program may spend this much by itself: a part of the day's budget is kept for visitors and the operator. */
-  async spare(cost: number, share: number): Promise<boolean> {
+  async spare(cost: number, share: number, pool: QuotaPool = 'search'): Promise<boolean> {
     const { rules } = await this.config();
-    const { provider, apiUsage, now } = this.deps;
-    if (!provider.configured || (this.paused && this.paused.until > now())) return false;
-    return apiUsage.unitsToday(provider.id) + cost <= rules.dailyUnitBudget * share;
+    if (!this.deps.provider.configured || this.pauseOf(pool)) return false;
+    return this.fits(cost, pool, rules, share);
   }
 
   get searchCost(): number {
@@ -297,11 +333,11 @@ export class SearchService {
   }
 
   /** Remember provider answers that make further calls pointless for a while, and log them once. */
-  private noteFailure(error: unknown): void {
+  private noteFailure(error: unknown, pool: QuotaPool): void {
     if (!(error instanceof AppError)) return;
     const now = this.deps.now();
-    if (error.code === SEARCH_ERRORS.SEARCH_PROVIDER_NOT_CONFIGURED) this.paused = { reason: 'not_configured', until: now + NOT_CONFIGURED_PAUSE_MS };
-    if (error.code === SEARCH_ERRORS.SEARCH_QUOTA_EXCEEDED) this.paused = { reason: 'quota_exceeded', until: now + QUOTA_PAUSE_MS };
+    if (error.code === SEARCH_ERRORS.SEARCH_PROVIDER_NOT_CONFIGURED) for (const each of ['search', 'lookup'] as const) this.paused.set(each, { reason: 'not_configured', until: now + NOT_CONFIGURED_PAUSE_MS });
+    if (error.code === SEARCH_ERRORS.SEARCH_QUOTA_EXCEEDED) this.paused.set(pool, { reason: 'quota_exceeded', until: now + QUOTA_PAUSE_MS });
     const last = this.lastLogged.get(error.code) ?? 0;
     if (now - last < 10 * MINUTE) return;
     this.lastLogged.set(error.code, now);
@@ -313,7 +349,9 @@ export class SearchService {
    * daily budget is used up; throws an AppError when the provider is unavailable or failed.
    */
   private async cachedCall(endpoint: string, params: unknown, rules: SearchRules, cost: number, call: () => Promise<ProviderResult>, admit?: () => boolean, useCache = true): Promise<StepResult | 'budget'> {
-    const { provider, apiUsage, now } = this.deps;
+    const { provider } = this.deps;
+    // Every other call contains a search.
+    const pool: QuotaPool = endpoint === 'videos' || endpoint === 'popular' ? 'lookup' : 'search';
     const key = this.cacheKey(endpoint, params);
     const ttlMs = useCache ? rules.cacheTtlHours * 3_600_000 : 0;
     if (ttlMs > 0) {
@@ -324,8 +362,9 @@ export class SearchService {
     if (running) return { videos: await running, cached: true };
 
     if (!provider.configured) throw this.notConfigured();
-    if (this.paused && this.paused.until > now()) throw this.paused.reason === 'quota_exceeded' ? this.quotaExceeded() : this.notConfigured();
-    if (apiUsage.unitsToday(provider.id) + cost > rules.dailyUnitBudget) return 'budget';
+    const paused = this.pauseOf(pool);
+    if (paused) throw paused.reason === 'quota_exceeded' ? this.quotaExceeded() : this.notConfigured();
+    if (!this.fits(cost, pool, rules)) return 'budget';
     if (admit && !admit()) return 'budget';
 
     const request = (async () => {
@@ -336,10 +375,10 @@ export class SearchService {
     this.inflight.set(key, request);
     try {
       const videos = await request;
-      this.paused = null;
+      this.paused.delete(pool);
       return { videos, cached: false };
     } catch (error) {
-      this.noteFailure(error);
+      this.noteFailure(error, pool);
       throw error;
     } finally {
       this.inflight.delete(key);
@@ -442,25 +481,89 @@ export class SearchService {
   async home(country: string | null, locale: string | null = null): Promise<HomeResponse> {
     const { rules, profiles } = await this.config();
     const profile = profileFor(country, profiles);
-    let popular: Video[] = [];
-    try {
-      const result = await this.cachedCall('popular', { region: country, max: 12 }, rules, this.deps.provider.cost.popular, () => this.deps.provider.popular(country, 12));
-      if (result !== 'budget') {
-        // Recommendations never include a video that is known not to play inside this site.
-        popular = result.videos
-          .filter((video) => exclusionReason(video, { country, rules }) === null)
-          // The music chart also lists reactions, teasers and dance practice: not songs to sing.
-          .filter((video) => !isNotASong(video.title))
-          .map((video) => toVideo(video, profile, rules, this.playbackOf(video, country, rules)))
-          .filter((video) => video.playback !== 'blocked' && video.playback !== 'suspect')
-          // Covers and live recordings after the songs (a stable sort keeps the chart's order otherwise).
-          .sort((a, b) => songFit(a.title) - songFit(b.title));
-        this.noteChannels(popular);
-      }
-    } catch {
-      popular = [];
-    }
+    // Recommendations never include a video that is known not to play inside this site.
+    const popular = (await this.popularFor(country))
+      .filter((video) => exclusionReason(video, { country, rules }) === null)
+      // The music chart also lists reactions, teasers and dance practice: not songs to sing.
+      .filter((video) => !isNotASong(video.title))
+      .map((video) => toVideo(video, profile, rules, this.playbackOf(video, country, rules)))
+      .filter((video) => video.playback !== 'blocked' && video.playback !== 'suspect')
+      .slice(0, POPULAR_ON_HOME)
+      // Covers and live recordings after the songs (a stable sort keeps the chart's order otherwise).
+      .sort((a, b) => songFit(a.title) - songFit(b.title));
+    this.noteChannels(popular);
     return { country, quickSearches: [...quickSearchProfile(country, locale, profiles).quickSearches], popular, search: { state: this.state(rules), sample: this.deps.provider.id === 'fixture' } };
+  }
+
+  // ---- popular music of a country (D-202) ------------------------------------------------------
+
+  /**
+   * YouTube's music chart of a country, from the store when it was read within `maxAgeMs`. When it
+   * cannot be read now, the last reading (its `at` tells how old it is); null when there is none.
+   */
+  async popularMusic(country: string | null, maxAgeMs = POPULAR_FRESH_MS): Promise<Popular | null> {
+    const kept = await this.keptPopular(country);
+    if (kept && this.deps.now() - kept.at < maxAgeMs) return kept;
+    return (await this.readPopular(country, kept)) ?? kept;
+  }
+
+  /** The chart for the start screen: a stored one is shown at once and read again behind it. Empty when nothing is known. */
+  private async popularFor(country: string | null): Promise<RawVideo[]> {
+    const nearest = country && (POPULAR_NEAREST[country.toUpperCase()] ?? country);
+    for (const place of nearest ? [nearest, null] : [null]) {
+      const kept = await this.keptPopular(place);
+      if (kept && this.deps.now() - kept.at >= POPULAR_FRESH_MS) void this.readPopular(place, kept);
+      const popular = kept ?? (await this.readPopular(place, null));
+      // Another country's music only where there is no chart, not where it just could not be read.
+      if (!popular || popular.videos.length > 0) return popular?.videos ?? [];
+    }
+    return [];
+  }
+
+  private popularKey(country: string | null): string {
+    return this.cacheKey('popular', { region: country?.toUpperCase() ?? null });
+  }
+
+  private async keptPopular(country: string | null): Promise<Popular | null> {
+    try {
+      const [row] = await this.deps.db.query<{ payload: unknown; created_at: unknown }>('SELECT payload, created_at FROM search_cache WHERE key = $1 AND expires_at > $2', [this.popularKey(country), new Date(this.deps.now())]);
+      const videos = row ? reviveRawVideos(row.payload) : null;
+      return row && videos ? { videos, at: new Date(row.created_at as string | Date).getTime() } : null;
+    } catch {
+      return null; // see readCache
+    }
+  }
+
+  /** Null when it could not be read. Never fails. */
+  private async readPopular(country: string | null, kept: Popular | null): Promise<Popular | null> {
+    const { provider, now } = this.deps;
+    const region = country?.toUpperCase() ?? null;
+    try {
+      const { rules } = await this.config();
+      const result = await this.cachedCall('popular', { region }, rules, provider.cost.popular, () => provider.popular(region, POPULAR_VIDEOS), undefined, false);
+      if (result === 'budget') return null;
+      // A chart that was there and now comes empty is a bad reading, not a country without music.
+      const videos = result.videos.length === 0 && kept && kept.videos.length > 0 ? kept.videos : result.videos;
+      if (videos !== kept?.videos) await this.writeCache(this.popularKey(country), 'popular', videos, POPULAR_KEEP_MS);
+      return { videos, at: now() };
+    } catch {
+      return null;
+    }
+  }
+
+  /** Reads the charts that are due, so that a country's first visitor finds one, also on a day without quota. */
+  async readPopularAhead(): Promise<void> {
+    const { profiles } = await this.config();
+    const countries = new Set([...profiles.map((profile) => profile.country).filter((code) => /^[A-Z]{2}$/.test(code)), ...POPULAR_AHEAD]);
+    for (const country of [null, ...countries].filter((code) => !code || !POPULAR_NEAREST[code])) await this.popularMusic(country);
+  }
+
+  startPopularMaintenance(onError?: (error: unknown) => void): () => void {
+    const tick = () => void this.readPopularAhead().catch((error: unknown) => onError?.(error));
+    tick();
+    const timer = setInterval(tick, POPULAR_TICK_MS);
+    timer.unref();
+    return () => clearInterval(timer);
   }
 
   /** Known videos as the app lists them, without those that cannot (or probably cannot) be played here. */

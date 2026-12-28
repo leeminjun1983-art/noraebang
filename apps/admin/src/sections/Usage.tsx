@@ -13,13 +13,13 @@ interface UsageRow {
   errors: number;
 }
 
-/** D-203: the units a kind of work spent. */
+/** D-203: what a kind of work spent: searches, and units of all other look-ups (two allowances, D-202). */
 interface WorkRow {
   day: string;
   provider: string;
   work: string;
-  calls: number;
-  units: number;
+  searches: number;
+  lookups: number;
 }
 
 /** Names of the works the server counts for (asWork in apps/server/src/services/api-usage.ts and where it is used). */
@@ -35,6 +35,7 @@ const WORKS: Record<string, [string, string]> = {
   dance_videos: ['저장한 영상 확인', 'Looking after stored videos'],
   dance_channels: ['등록한 안무 채널 읽기', 'Reading the dance channels'],
   karaoke_review: ['노래방 채널 읽기', 'Reading the karaoke channels'],
+  popular: ['나라별 인기 음악 읽기', 'Popular music of each country'],
   chart: ['인기차트 곡 찾기', 'Songs of the charts'],
   other: ['그 밖', 'Other'],
 };
@@ -65,7 +66,8 @@ export function UsageSection() {
                       <tr className="border-b border-line">
                         <th className="p-2 text-start font-semibold sm:p-3">{tx('날짜', 'Day')}</th>
                         <th className="p-2 text-start font-semibold sm:p-3">{tx('일', 'Work')}</th>
-                        <th className="p-2 text-end font-semibold sm:p-3">{tx('할당량 단위', 'Quota units')}</th>
+                        <th className="p-2 text-end font-semibold sm:p-3">{tx('검색 (번)', 'Searches')}</th>
+                        <th className="p-2 text-end font-semibold sm:p-3">{tx('조회 (단위)', 'Look-ups (units)')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -73,7 +75,8 @@ export function UsageSection() {
                         <tr key={`${row.day}-${row.provider}-${row.work}`} className="border-b border-line last:border-b-0" data-work={row.work}>
                           <td className="whitespace-nowrap p-2 tabular-nums sm:p-3">{row.day}</td>
                           <td className="p-2 sm:p-3">{WORKS[row.work] ? tx(...WORKS[row.work]!) : row.work}</td>
-                          <td className="p-2 text-end tabular-nums sm:p-3">{row.units}</td>
+                          <td className="p-2 text-end tabular-nums sm:p-3">{row.searches}</td>
+                          <td className="p-2 text-end tabular-nums sm:p-3">{row.lookups}</td>
                         </tr>
                       ))}
                     </tbody>

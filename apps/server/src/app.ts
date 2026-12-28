@@ -261,10 +261,12 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   await ctx.karaokeChart.load().catch((error: unknown) => app.log.warn({ err: error }, 'the popularity charts could not be read at start'));
   // Tests read the chart themselves: on a timer it would spend search quota they are counting.
   const stopChart = env.NODE_ENV === 'test' ? () => undefined : asWork('chart', () => ctx.karaokeChart.startMaintenance((error) => app.log.warn({ err: error }, 'reading the popularity charts failed')));
+  const stopPopular = env.NODE_ENV === 'test' ? () => undefined : asWork('popular', () => ctx.search.startPopularMaintenance((error) => app.log.warn({ err: error }, 'reading popular music ahead failed')));
   const stopReviewMaintenance = asWork('karaoke_review', () => ctx.review.startMaintenance((error) => app.log.warn({ err: error }, 'review run failed')));
   app.addHook('onClose', async () => {
     stopReviewMaintenance();
     stopChart();
+    stopPopular();
     stopPlaybackMaintenance();
     stopSuggestMaintenance();
     stopDanceVideoMaintenance();

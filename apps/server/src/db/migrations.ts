@@ -923,8 +923,8 @@ export const MIGRATIONS: readonly Migration[] = [
         day text NOT NULL,
         provider text NOT NULL,
         work text NOT NULL,
-        calls integer NOT NULL DEFAULT 0,
-        units integer NOT NULL DEFAULT 0,
+        searches integer NOT NULL DEFAULT 0,
+        lookups integer NOT NULL DEFAULT 0,
         PRIMARY KEY (day, provider, work)
       );
       CREATE TABLE IF NOT EXISTS factory_checks (

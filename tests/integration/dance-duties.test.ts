@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { MIGRATIONS } from '../../apps/server/src/db/migrations';
+import { asWork } from '../../apps/server/src/services/api-usage';
 import { createTestServer, type TestServer } from '../support/server';
 
 const servers: TestServer[] = [];
@@ -196,10 +197,16 @@ describe('every dance song has somebody who takes it on, and a deadline (D-200)'
     const admin = await s.admin();
     expect((await s.app.inject({ method: 'GET', url: '/api/search?q=starlit' })).statusCode).toBe(200);
     await s.ctx.danceRepair.step();
-    const { rows, works } = (await admin({ method: 'GET', url: '/api/admin/usage' })).json() as { rows: Array<{ units: number }>; works: Array<{ work: string; units: number }> };
-    expect(works.find((one) => one.work === 'visitor')?.units).toBeGreaterThan(0);
-    expect(works.some((one) => one.work.startsWith('dance_') && one.units > 0)).toBe(true);
-    const sum = (list: Array<{ units: number }>) => list.reduce((total, one) => total + one.units, 0);
-    expect(sum(works)).toBe(sum(rows));
+    // The repair only looked videos up here; a search under a name is counted as one.
+    await asWork('dance_find_mv', () => s.ctx.search.direct(100, (provider) => provider.search({ query: 'counted for its work', regionCode: 'KR', maxResults: 5 })));
+    const { rows, works } = (await admin({ method: 'GET', url: '/api/admin/usage' })).json() as { rows: Array<{ endpoint: string; calls: number; units: number }>; works: Array<{ work: string; searches: number; lookups: number }> };
+    expect(works.find((one) => one.work === 'visitor')?.searches).toBeGreaterThan(0);
+    expect(works.find((one) => one.work === 'dance_find')?.lookups).toBeGreaterThan(0);
+    expect(works.find((one) => one.work === 'dance_find_mv')).toMatchObject({ searches: 1, lookups: 1 });
+    // Nothing is left out, and searches are kept apart from look-ups (D-202).
+    const sum = (list: number[]) => list.reduce((total, one) => total + one, 0);
+    const search = (endpoint: string) => endpoint.startsWith('search.list');
+    expect(sum(works.map((one) => one.searches))).toBe(sum(rows.filter((row) => search(row.endpoint)).map((row) => row.calls)));
+    expect(sum(works.map((one) => one.lookups))).toBe(sum(rows.filter((row) => !search(row.endpoint)).map((row) => row.units)));
   });
 });
