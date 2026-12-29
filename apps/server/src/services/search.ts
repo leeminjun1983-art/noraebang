@@ -692,7 +692,7 @@ export class SearchService {
     const { rules, profiles } = await this.config();
     const profile = profileFor('KR', profiles);
     const query = `${words} ${suffix}`.slice(0, 120);
-    const max = 25;
+    const max = 50;
     let result: Awaited<ReturnType<SearchService['cachedCall']>>;
     try {
       result = await this.cachedCall('song-for-dance', { q: query.toLowerCase(), max }, rules, this.deps.provider.cost.search, () => this.deps.provider.search({ query, regionCode: 'KR', maxResults: max }));
@@ -730,7 +730,8 @@ export class SearchService {
     const query = request.other ? danceOtherQuery(song) : request.solo ? danceSoloQuery(song) : danceVideoQuery(song);
     // Without the provider's title the song is not known yet: "not now", not "no such song".
     if (!query) return { videos: [], reason: lookup.known ? 'unknown_song' : limited ? 'limit' : 'budget' };
-    const max = 15;
+    // As many as one search gives: it costs the same.
+    const max = 50;
     const result = await this.cachedCall('dance-search', { q: query.toLowerCase(), max }, rules, this.deps.provider.cost.search, () => this.deps.provider.search({ query, regionCode: null, maxResults: max }), admit('search'), false);
     if (result === 'budget') return { videos: [], reason: limited ? 'limit' : 'budget' };
     const videos = pickDanceVideos(result.videos, song, {
@@ -739,8 +740,9 @@ export class SearchService {
       playback: (video) => this.playbackOf(video, null, rules),
       // Kept for every country: some may be blocked where a visitor is (three are shown).
       // D-138: as many of one person dancing: several dances are matched to a song.
-      max: 8,
+      max: 12,
       solo: request.solo === true,
+      spellings: this.deps.spellings,
     });
     return { videos, reason: null };
   }

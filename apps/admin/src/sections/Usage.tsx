@@ -29,6 +29,8 @@ const WORKS: Record<string, [string, string]> = {
   laptop: ['공장 작업 (노트북)', 'The factory (laptop)'],
   dance_find_mv: ['서버: 뮤직비디오 찾기', 'Server: music videos'],
   dance_find: ['서버: 안무 찾기', 'Server: dances'],
+  dance_list: ['서버: 채널 목록에서 노래방·안무 찾기', 'Server: karaoke and dances from the channel lists'],
+  dance_list_solo: ['서버: 1인 안무 채널 목록에서 찾기', 'Server: solo dances from the channel lists'],
   dance_find_words: ['서버: 안무를 다른 말로 찾기', 'Server: dances in other words'],
   dance_swap: ['서버: 노래방 영상 바꾸기', 'Server: another karaoke video'],
   dance_swap_words: ['서버: 노래방 영상을 다른 말로 찾기', 'Server: karaoke videos in other words'],

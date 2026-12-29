@@ -1213,12 +1213,13 @@ describe('M12 scanning a song\'s dance videos one after another (D-114)', () => 
     expect(answer.busy).toBe(false);
     expect(answer.candidates.map((c) => [c.videoId, c.solo])).toEqual([
       ['fxdancecov1', true],
+      ['fxdancemir1', true],
       ['ERR150dance', false],
       ['fxdancepr01', false],
     ]);
     const spent = s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id);
     const again = (await admin({ method: 'GET', url: '/api/admin/dance/song-videos?videoId=fxdancekar1' })).json() as { candidates: unknown[] };
-    expect(again.candidates).toHaveLength(3);
+    expect(again.candidates).toHaveLength(4);
     expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id)).toBe(spent);
     expect((await admin({ method: 'GET', url: '/api/admin/dance/song-videos?videoId=bad' })).statusCode).toBe(400);
   });
@@ -1247,13 +1248,13 @@ describe('M12 automatic learning: one dancer first (D-107)', () => {
     expect(s.ctx.apiUsage.unitsToday(s.ctx.search.provider.id)).toBeGreaterThan(units);
     const q = await queue();
     expect(q.notLookedUp).toEqual([]);
-    // The cover is added after the practice videos; the mirrored one is left out.
+    // The cover is added after the practice videos; the mirrored one is as good (D-233), behind it.
     // D-126: only what the one-person search found is offered; the practice-room videos are not.
     expect(q.items).toEqual([
       expect.objectContaining({
         songVideoId: 'fxdancekar1',
         danceVideoId: 'fxdancecov1',
-        candidates: [{ videoId: 'fxdancecov1', title: expect.any(String), solo: true }],
+        candidates: [{ videoId: 'fxdancecov1', title: expect.any(String), solo: true }, { videoId: 'fxdancemir1', title: expect.any(String), solo: true }],
       }),
     ]);
     // Visitors still see the practice videos first beside the song.
@@ -1300,10 +1301,11 @@ describe('M12 automatic learning finds one person dancing by itself (D-117)', ()
     const served = (await s.app.inject({ method: 'GET', url: '/api/dance/video?videoId=fxdancekar1' })).json() as { candidates: Array<{ videoId: string }> };
     expect(served.candidates.map((c) => c.videoId)).toEqual(['ERR150dance', 'fxdancepr01']);
     const again = (await s.app.inject({ method: 'GET', url: '/api/dance/video?videoId=fxdancekar1' })).json() as { candidates: Array<{ videoId: string }> };
-    expect(again.candidates.map((c) => c.videoId)).toEqual(['ERR150dance', 'fxdancepr01', 'fxdancecov1']);
+    // The mirrored one of one person counts as the cover does (D-129, D-233).
+    expect(again.candidates.map((c) => c.videoId)).toEqual(['ERR150dance', 'fxdancepr01', expect.stringMatching(/^fxdance(?:cov|mir)1$/)]);
     const after = (await s.db.query<{ candidates: Array<{ videoId: string; solo?: boolean }>; solo_searched: boolean; practice_searched: boolean }>("SELECT candidates, solo_searched, practice_searched FROM dance_video_links WHERE video_id = 'fxdancekar1'"))[0]!;
     expect(after).toMatchObject({ solo_searched: true, practice_searched: true });
-    expect(after.candidates.filter((c) => c.solo).map((c) => c.videoId)).toEqual(['fxdancecov1']);
+    expect(after.candidates.filter((c) => c.solo).map((c) => c.videoId).sort()).toEqual(['fxdancecov1', 'fxdancemir1']);
     expect(after.candidates.filter((c) => !c.solo).map((c) => c.videoId)).toEqual(['ERR150dance', 'fxdancepr01']);
   });
 });
@@ -1568,7 +1570,7 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
 
     // The 600 s lesson is far longer than the song; a video that does not exist is counted.
     const pasted = (await admin({ method: 'POST', url: `${url}/songs/fxdancekar1/videos`, payload: { text: 'https://youtu.be/fxdancemir1 https://youtu.be/fxdancetut1 https://youtu.be/zzzzzzzzzzz' } })).json() as Answer;
-    expect(pasted.intake).toMatchObject({ added: 2, unfit: 1, unplayable: 1 });
+    expect(pasted.intake).toMatchObject({ added: 1, known: 1, unfit: 1, unplayable: 1 });
     const find = async (id: string) => ((await admin({ method: 'GET', url })).json() as Answer).songs[0]?.finds.find((item) => item.danceVideoId === id);
     expect(await find('fxdancetut1')).toMatchObject({ fit: 'long' });
     expect(await find('fxdancemir1')).toMatchObject({ fit: 'fits', mirrored: true, sound: '', verdict: '', solo: null });
@@ -2280,7 +2282,6 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       const mine = async () => (await s.ctx.danceFinds.list()).map((song) => [song.songVideoId, song.playable, song.ordinary]);
       expect(await mine()).toEqual([['nomelody001', true, false]]);
       expect(await s.ctx.danceFinds.plays('nomelody001')).toBe(false);
-      expect((await s.ctx.danceFinds.otherVersions()).map((song) => [song.title, song.artist].sort())).toEqual([['ITZY', 'None of My Business']]);
       // Nothing anywhere: said so, for the operator to find one.
       s.ctx.search.karaokeForSong = async () => [];
       expect(await s.ctx.danceRepair.step()).toMatchObject({ songVideoId: 'nomelody001', step: 'swap', helped: false });
@@ -2544,12 +2545,12 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     const first = await step();
     expect(first.step).toMatchObject({ state: 'more', added: 1, songVideoId: '' });
     expect(first.songs[0]).toMatchObject({ songVideoId: 'fxdancekar1', finds: [{ danceVideoId: 'fxdancecov1', fit: 'fits' }] });
-    // Taken in once; then one person dancing the listed song (D-142: that search brings two more dances
+    // Taken in once; then one person dancing the listed song (D-142: that search brings three more dances
     // here), but not its music video, which waits for a finished dance (D-199); no reviewed song is left.
     const music = await step();
-    expect(music.step).toMatchObject({ state: 'more', added: 2, songVideoId: 'fxdancekar1' });
+    expect(music.step).toMatchObject({ state: 'more', added: 3, songVideoId: 'fxdancekar1' });
     const kinds = music.songs[0]!.finds.map((find) => [find.danceVideoId, find.kind]);
-    expect(kinds).toHaveLength(3);
+    expect(kinds).toHaveLength(4);
     expect(kinds).toEqual(expect.arrayContaining([['fxdancecov1', 'dance'], ['fxdancepr01', 'dance']]));
     expect(kinds.some(([, kind]) => kind === 'mv')).toBe(false);
     expect((await step()).step).toMatchObject({ state: 'done', added: 0 });

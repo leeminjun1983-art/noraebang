@@ -1,4 +1,4 @@
-import { normalizeText } from '@gk/shared-types';
+import { readsSong } from './same-song';
 import { tokenize } from './text';
 
 /**
@@ -115,46 +115,13 @@ export interface SongMatchScore {
 }
 
 /**
- * D-231 — the title without the singer's name, so that "Oh My" is not found in "OH MY GIRL
- * (오마이걸) - Liar Liar". The name in another script beside it goes too: known by the brackets,
- * when something else is left to name the song.
- */
-function withoutSinger(title: string, singer: readonly string[][], song: readonly string[][]): string[] {
-  const isSinger = (text: string) => singer.some((variant) => letters(variant) === squashed(text));
-  const isSong = (text: string) => song.some((variant) => letters(variant) === squashed(text));
-  const parts = title.split(/\s[-–—|/]\s/);
-  const kept = parts.map((part) => {
-    const names = /^(?:\s*[[【〈<][^\]】〉>]*[\]】〉>])*\s*([^()（）]+)[(（]([^()（）]+)[)）]\s*$/.exec(part);
-    const [outer = '', inner = ''] = names ? [names[1], names[2]] : [];
-    return names && ((isSinger(inner) && !isSong(outer)) || (isSinger(outer) && !isSong(inner))) ? '' : part;
-  });
-  const words = tokenize(kept.some((part) => tokenize(part).some((word) => !DANCE_WORDS.has(word))) ? kept.join(' ') : title);
-  for (const variant of [...singer].sort((a, b) => b.length - a.length)) {
-    for (let start = 0; start + variant.length <= words.length; start += 1) {
-      if (variant.every((token, index) => words[start + index] === token)) words.splice(start, variant.length);
-    }
-  }
-  return words;
-}
-
-/**
- * How well a catalogue song matches a dance video's title, or null when it does not. The song's
- * name must appear; a short name (under five letters, such as "OMG") also needs its singer.
+ * How well a catalogue song matches a dance video's title, or null when it does not (`readsSong`
+ * reads the title, D-233). The song's name must appear; a short name (under five letters, such as
+ * "OMG") or one made only of dance words ("Dance") also needs its singer.
  */
 export function scoreSongMatch(danceTitle: string, song: SongMatchInput, aliases: NameAliases = []): SongMatchScore | null {
-  const words = tokenize(danceTitle);
-  const joinedTitle = normalizeText(danceTitle).replace(/\s+/g, '');
-  // A name made only of dance words ("Dance", "Cover") is in every title: it alone proves nothing.
-  const singer = nameVariants(song.artist, aliases);
-  const names = nameVariants(song.songTitle, aliases);
-  const rest = withoutSinger(danceTitle, singer, names);
-  // A song that carries the singer's name ("like JENNIE", or named as the group is) is looked for in the whole title.
-  const own = (variant: readonly string[]) => singer.some((one) => letters(variant).includes(letters(one)));
-  const hits = names.map((variant) => ({ length: own(variant) ? found(variant, words, joinedTitle) : found(variant, rest, letters(rest)), common: variant.every((token) => DANCE_WORDS.has(token)) }));
-  const title = Math.max(0, ...hits.map((hit) => hit.length));
-  if (title === 0) return null;
-  const common = hits.every((hit) => hit.length === 0 || hit.common);
-  const artist = singer.some((variant) => found(variant, words, joinedTitle) > 0);
-  if (!artist && (title < 5 || common)) return null;
-  return { title, artist, score: title + (artist ? 10 : 0) };
+  const { title, singer, letters } = readsSong({ title: danceTitle }, { title: song.songTitle, artist: song.artist }, (name) => aliasesOf(name, aliases));
+  if (!title) return null;
+  if (!singer && (letters < 5 || tokenize(song.songTitle).every((token) => DANCE_WORDS.has(token)))) return null;
+  return { title: letters, artist: singer, score: letters + (singer ? 10 : 0) };
 }

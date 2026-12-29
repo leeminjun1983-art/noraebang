@@ -52,10 +52,12 @@ const REMARK = /feat|ft\.|with |prod|remix|ver\b|version|live|cover|karaoke|inst
 
 function plausibleName(name: string): boolean {
   const normal = normalizeName(name);
-  if (normal.length < 2 || name.length > 40 || normal.split(' ').length > 6) return false;
+  // "넬", "쿨", "비": one syllable is a whole name in Hangul.
+  const syllable = /^\p{Script=Hangul}$/u.test(normal);
+  if ((normal.length < 2 && !syllable) || name.length > 40 || normal.split(' ').length > 6) return false;
   if (REMARK.test(name)) return false;
   // Mostly digits is a number, not a name.
-  return (normal.match(/\p{L}/gu)?.length ?? 0) >= 2;
+  return syllable || (normal.match(/\p{L}/gu)?.length ?? 0) >= 2;
 }
 
 /** A pair of two names of one singer, in two different scripts (as written, trimmed). */
@@ -73,7 +75,8 @@ function pairOf(first: string, second: string): NamePair | null {
 
 /** "Name(Other name)" or "Name (Other name)" at the start of an artist part, also "A,B(가,나)". */
 function pairsInArtist(artist: string): NamePair[] {
-  const match = /^([^()]+?)\s*\(([^()]+)\)/.exec(artist.trim());
+  // "[MIRRORED] aespa(에스파)": the mark in front is no part of the name.
+  const match = /^([^()]+?)\s*\(([^()]+)\)/.exec(artist.replace(/^\s*(?:\[[^\]]*\]\s*)+/, '').trim());
   if (!match) return [];
   const outside = match[1]!.split(/\s*[,&]\s*/);
   const inside = match[2]!.split(/\s*[,&]\s*/);

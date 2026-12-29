@@ -1,5 +1,6 @@
 import type { PlaybackStatus } from '@gk/shared-types';
-import { namedIn, nameVariants, type NameAliases } from './song-match';
+import { readsSong, sameSong, type Spellings } from './same-song';
+import { namedIn, type NameAliases } from './song-match';
 import { tokenize } from './text';
 import type { RawVideo } from './types';
 
@@ -186,8 +187,7 @@ export function pickMusicVideos(videos: readonly RawVideo[], song: DanceSong, co
       if (video.videoId === context.karaokeVideoId || seen.has(video.videoId)) return false;
       const title = video.title.normalize('NFKC');
       if (!MUSIC_VIDEO.test(title) || NOT_MUSIC_VIDEO.test(title) || UNSUITED.test(title) || COVER.test(title)) return false;
-      if (!namedIn(title, song.songTitle, aliases)) return false;
-      if (!namedIn(title, song.artist, aliases) && !namedIn(video.channelTitle, song.artist, aliases)) return false;
+      if (!sameSong(video, { title: song.songTitle, artist: song.artist }, (name) => aliases.filter((group) => group.includes(name)).flat())) return false;
       if (video.live || video.embeddable === false || context.excluded(video) || !lengthFits(video.durationSec, song.durationSec)) return false;
       seen.add(video.videoId);
       return true;
@@ -200,18 +200,8 @@ export function pickMusicVideos(videos: readonly RawVideo[], song: DanceSong, co
 /** D-165: this many videos naming song and singer are enough to do without the others. */
 export const NAMED_ENOUGH = 3;
 
-/**
- * D-165 — both the song and the singer are named, by the title or (one of them) by the channel. Which
- * of the two is which does not matter: "RED VELVET | PSYCHO【…】" is read the wrong way round, and
- * then every other dance of the singer would pass for the song.
- */
-export function namesSongAndSinger(video: Pick<RawVideo, 'title' | 'channelTitle'>, song: Pick<DanceSong, 'songTitle' | 'artist'>): boolean {
-  const title = ` ${tokenize(video.title.normalize('NFKC')).join(' ')} `;
-  const channel = ` ${tokenize(video.channelTitle).join(' ')} `;
-  const inside = (text: string, name: string) => nameVariants(name).some((variant) => text.includes(` ${variant.join(' ')} `));
-  const inTitle = [inside(title, song.songTitle), inside(title, song.artist)] as const;
-  return (inTitle[0] && inTitle[1]) || (inTitle[0] && inside(channel, song.artist)) || (inTitle[1] && inside(channel, song.songTitle));
-}
+/** D-165 — both the song and its singer are named, the singer by the title or by the channel (`sameSong`, D-233). */
+export const namesSongAndSinger = (video: Pick<RawVideo, 'title' | 'channelTitle'>, song: Pick<DanceSong, 'songTitle' | 'artist'>, other?: Spellings): boolean => sameSong(video, { title: song.songTitle, artist: song.artist }, other);
 
 /**
  * The provider's answers that are a dance video of this song and can be played here: filmed by a
@@ -227,35 +217,34 @@ export function pickDanceVideos(
     playback?: (video: RawVideo) => PlaybackStatus | null;
     /** How many to keep (more than are shown, when some may be blocked where a visitor is). */
     max?: number;
-    /** D-107: one dancer wanted: covers are kept and mirrored videos left out. */
+    /** D-107: one dancer wanted: covers are kept. */
     solo?: boolean;
+    /** Names in other scripts. */
+    spellings?: Spellings;
   },
 ): RawVideo[] {
   const max = context.max ?? DANCE_VIDEO_CANDIDATES;
   const songName = tokenize(song.songTitle).join('');
-  const songWords = ` ${tokenize(song.songTitle).join(' ')} `;
-  const artistWords = ` ${tokenize(song.artist).join(' ')} `;
   // A short name ("ON", "Go") is found in too many titles: the artist must be named too.
   const needsArtist = songName.length < 4;
   // Without a singer a short name cannot be told apart from other songs.
-  if (needsArtist && artistWords.trim().length === 0) return [];
+  if (needsArtist && tokenize(song.artist).length === 0) return [];
   const picked: RawVideo[] = [];
   const seen = new Set<string>();
   for (const video of videos) {
     if (video.videoId === context.karaokeVideoId || seen.has(video.videoId)) continue;
     const title = video.title.normalize('NFKC');
     if (!DANCE_MARKERS.test(title) || UNSUITED.test(title) || partialTitle(title, song.songTitle)) continue;
-    if (context.solo ? MIRRORED.test(title) : COVER.test(title)) continue;
+    // D-233: a mirrored cover is as good: it is turned back when it is learned (D-129).
+    if (!context.solo && COVER.test(title)) continue;
     // D-127: a group, a stage or a moving camera is no longer left out by its title (the operator
     // asked): the short look tells who dances alone. Fixed cameras still come first (below).
-    // The song's name must be in the title: a dance video of another song does not help.
-    // Whole words in order, so that "On" is not found inside "Another Song".
-    const words = ` ${tokenize(title).join(' ')} `;
+    // The song's name must be in the title, whole: a dance video of another song does not help.
     if (!songName) continue;
-    // D-206: a song written in two ways ("LALALILALA (라라리라라)") is named by one of them, when its singer is named too.
-    if (!words.includes(songWords) && !namesSongAndSinger(video, song)) continue;
-    const channelWords = ` ${tokenize(video.channelTitle).join(' ')} `;
-    if (needsArtist && !namesSongAndSinger(video, song) && !words.includes(artistWords) && !channelWords.includes(artistWords)) continue;
+    const reading = readsSong(video, { title: song.songTitle, artist: song.artist }, context.spellings);
+    // D-206: a song written in two ways ("LALALILALA (라라리라라)") is named by one of them only when its singer is named too.
+    const whole = /[(（[]/.test(song.songTitle) ? readsSong(video, { title: song.songTitle.replace(/[()（）[\]]/g, ' '), artist: song.artist }).title : true;
+    if (!reading.title || ((needsArtist || !whole) && !reading.singer)) continue;
     if (video.live || video.embeddable === false || context.excluded(video)) continue;
     if (context.playback?.(video) === 'blocked') continue;
     if (!lengthFits(video.durationSec, song.durationSec)) continue;
@@ -263,12 +252,13 @@ export function pickDanceVideos(
     picked.push(video);
   }
   // D-165: another song of the singer, or another singer's song of that name, is no use once enough name both.
-  const named = picked.filter((video) => namesSongAndSinger(video, song));
+  const named = picked.filter((video) => namesSongAndSinger(video, song, context.spellings));
   // D-109: fixed-camera videos first, moving cameras last; within each the closest in length (D-169), then the provider's order.
   return (named.length >= NAMED_ENOUGH ? named : picked)
     // D-142: in the search for one dancer, those whose title says so come before all others.
-    .map((video, index) => ({ video, index, rank: context.solo && soloTitle(video.title) ? -1 : cameraRank(video.title), gap: lengthGap(video.durationSec, song.durationSec) }))
-    .sort((a, b) => a.rank - b.rank || a.gap - b.gap || a.index - b.index)
+    .map((video, index) => ({ video, index, rank: context.solo && soloTitle(video.title) ? -1 : cameraRank(video.title), turned: Number(mirroredTitle(video.title)), gap: lengthGap(video.durationSec, song.durationSec) }))
+    // D-233: of two alike, the one that need not be turned back.
+    .sort((a, b) => a.rank - b.rank || a.turned - b.turned || a.gap - b.gap || a.index - b.index)
     .slice(0, max)
     .map(({ video }) => video);
 }

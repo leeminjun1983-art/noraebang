@@ -20,3 +20,4 @@ export * from './aliases';
 export * from './dance-videos';
 export * from './song-match';
 export * from './chart';
+export * from './same-song';

@@ -1054,6 +1054,36 @@ export const MIGRATIONS: readonly Migration[] = [
       DELETE FROM dance_repairs WHERE song_video_id = 'u4L6RtcdXAw' AND step IN ('swap', 'swap_words');
     `,
   },
+  {
+    // D-233: karaoke videos and dances are looked for in the names of the known channels' videos first.
+    id: '065_lists_first',
+    sql: `
+      ALTER TABLE channel_titles ADD COLUMN IF NOT EXISTS flat text;
+      ALTER TABLE channel_titles ALTER COLUMN title_key SET DEFAULT '';
+      DROP INDEX IF EXISTS channel_titles_key;
+      CREATE INDEX IF NOT EXISTS channel_titles_channel ON channel_titles (channel_id);
+      ALTER TABLE channel_title_scans ADD COLUMN IF NOT EXISTS newest_at timestamptz;
+      ALTER TABLE karaoke_chart_finds ADD COLUMN IF NOT EXISTS searched boolean NOT NULL DEFAULT true;
+      -- Channels of one person dancing, chosen by the operator on 2026-12-29. checked_at stays empty: read at the first round. A new, empty site starts without channels.
+      INSERT INTO dance_channels (channel_id, title) SELECT channel_id, title FROM (VALUES
+        ('UCIda6ijXAcziDMH1saI-3dg', 'imlisarhee'),
+        ('UCbz4D5yuRu_f0h7xTOMGelw', 'Kristallisya Johanes'),
+        ('UCE8NT4ZmlI1AJO9t5tsnd5w', '유경시'),
+        ('UCeU2BHh5BQVMRfc6-ZRXgNw', '초영 CHOYOUNG'),
+        ('UCwAyD6gGhaZvPuUgWREYm-Q', '신체리 CHERRI SHIN'),
+        ('UCogwh7EWCPAITv2DJS_1-6w', 'injeolknee')) AS chosen (channel_id, title)
+       WHERE EXISTS (SELECT 1 FROM dance_channels)
+      ON CONFLICT (channel_id) DO NOTHING;
+      -- What the old ways did not find is no answer to the new ones.
+      DELETE FROM karaoke_chart_finds WHERE video IS NULL OR video = 'null'::jsonb;
+      DELETE FROM dance_repairs WHERE step IN ('swap', 'swap_words', 'find', 'find_words');
+      UPDATE dance_find_songs SET swap_looked_at = NULL, solo_looked_at = NULL WHERE NOT hidden
+         AND NOT EXISTS (SELECT 1 FROM learned_song_links l WHERE l.song_video_id = dance_find_songs.song_video_id AND l.timing_confirmed);
+      UPDATE dance_inbox SET song_searched_at = NULL WHERE status = 'no_song' AND song_miss <> '';
+      -- "No match" by the sound was also written of videos that merely did not play, and of songs whose karaoke video was not the song: heard once more.
+      UPDATE dance_finds SET sound = '', heard_whole = false WHERE sound = 'none' AND verdict = '';
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

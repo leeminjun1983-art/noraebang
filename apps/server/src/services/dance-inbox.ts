@@ -185,6 +185,8 @@ export class DanceInboxService {
     private readonly now: () => number = () => Date.now(),
     /** D-211: songs of the list still wait for a search of the server. */
     private readonly songsWait: () => Promise<boolean> = async () => false,
+    /** D-233: the karaoke videos of the known channels whose song a dance title names. */
+    private readonly listed: (danceTitle: string) => Promise<Video[] | 'busy'> = async () => [],
   ) {}
 
   /** Video ids in a pasted text (links or bare ids), in order, without repeats. */
@@ -468,6 +470,16 @@ export class DanceInboxService {
     return { matches, karaoke };
   }
 
+  /** What the lists had nothing for is looked up in them again after this long: a title each hour would be work for nothing. */
+  private readonly lookedAt = new Map<string, number>();
+  private async lookedUp(title: string): Promise<Video[]> {
+    if (this.now() - (this.lookedAt.get(title) ?? Number.NEGATIVE_INFINITY) < CHANNEL_RECHECK_MS) return [];
+    const found = await this.listed(title);
+    if (found === 'busy') return [];
+    if (found.length === 0) this.lookedAt.set(title, this.now());
+    return found;
+  }
+
   /**
    * D-130: the catalogue first; when it names nothing, the song search — once per video a week at
    * most and while the day's searches last. `searched` says the search was asked.
@@ -485,6 +497,10 @@ export class DanceInboxService {
     const recent = searchedAt !== null && new Date(searchedAt).getTime() > this.now() - SONG_RESEARCH_MS;
     const none = { song: null, searched: false, miss: '' as const, searches: 0, detail: '', label: '' };
     if (found) return { ...none, song: found.videoId, label: found.title };
+    // D-233: the names of everything the known karaoke channels uploaded, before any search.
+    const named = await this.lookedUp(title);
+    const fromList = named.length > 0 ? ordinaryOf(this.rankSongs(title, aliases, named, 3, catalogue).matches) : null;
+    if (fromList) return { ...none, song: fromList.videoId, label: fromList.title };
     if (budget.searches <= 0 || recent) return none;
     // One search; its answers and the lists' are weighed together.
     const answer = await this.trySearchSongs(title, aliases, 3, catalogue, asked, true);
@@ -517,6 +533,8 @@ export class DanceInboxService {
 
   /** Videos whose song was not found are matched again (the catalogue grows, aliases are added). */
   async rematch(search = true): Promise<number> {
+    // D-233: a search for what may be in a list that is still being read would be one for nothing; a pasted link does not wait.
+    const reading = (await this.listed('')) === 'busy';
     const rows = await this.db.query<{ dance_video_id: string; title: string; song_searched_at: string | Date | null; source: InboxSource }>(
       `SELECT i.dance_video_id, i.source, i.title, i.song_searched_at FROM dance_inbox i WHERE i.status = 'no_song' AND i.title <> '' AND ${this.openClause('i')}
        ORDER BY i.song_searched_at ASC NULLS FIRST LIMIT 500`,
@@ -526,7 +544,7 @@ export class DanceInboxService {
     // D-130: those never searched first, then those searched longest ago, while the day's searches last.
     const budget = await this.searchBudget();
     for (const row of rows) {
-      const { song, searched, miss, searches, detail, label } = await this.matchSong(row.title, aliases, search || row.source === 'link' ? budget : { searches: 0 }, row.song_searched_at);
+      const { song, searched, miss, searches, detail, label } = await this.matchSong(row.title, aliases, (search && !reading) || row.source === 'link' ? budget : { searches: 0 }, row.song_searched_at);
       if (searched) await this.db.query('UPDATE dance_inbox SET song_searched_at = $2, song_miss = $3, song_searches = $4, song_miss_detail = $5 WHERE dance_video_id = $1', [row.dance_video_id, new Date(this.now()).toISOString(), miss, searches, detail]);
       if (!song) continue;
       await this.db.query("UPDATE dance_inbox SET song_video_id = $2, status = 'ready', reason = '', song_label = $3, song_check = $4 WHERE dance_video_id = $1", [row.dance_video_id, song, label.slice(0, 200), songCheck(row.title, label)]);
@@ -538,9 +556,10 @@ export class DanceInboxService {
   /** Reads the newest videos of the channels not read for 20 hours. */
   async daily(search = true): Promise<void> {
     const before = new Date(this.now() - CHANNEL_RECHECK_MS).toISOString();
-    const due = await this.db.query<{ channel_id: string }>('SELECT channel_id FROM dance_channels WHERE checked_at IS NULL OR checked_at < $1 ORDER BY checked_at NULLS FIRST LIMIT 20', [before]);
-    for (const { channel_id: channelId } of due) {
-      const read = await this.readChannel(channelId, CHANNEL_DAILY_READ).catch((error: unknown) => (error instanceof AppError ? error.code : 'failed'));
+    const due = await this.db.query<{ channel_id: string; fresh: boolean }>('SELECT channel_id, checked_at IS NULL AS fresh FROM dance_channels WHERE checked_at IS NULL OR checked_at < $1 ORDER BY checked_at NULLS FIRST LIMIT 20', [before]);
+    for (const { channel_id: channelId, fresh } of due) {
+      // Registered without being read (D-233): as when the operator registers one.
+      const read = await this.readChannel(channelId, fresh ? CHANNEL_FIRST_READ : CHANNEL_DAILY_READ).catch((error: unknown) => (error instanceof AppError ? error.code : 'failed'));
       const at = new Date(this.now()).toISOString();
       if (typeof read === 'string') {
         // The budget may come back tomorrow: tried again at the next round.

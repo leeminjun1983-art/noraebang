@@ -120,6 +120,8 @@ export class AliasService {
     for (let start = 0; start < words.length && variants.length < VARIANTS_MAX; start += 1) {
       for (const name of index.get(words[start]!) ?? []) {
         if (name.words.some((word, offset) => words[start + offset] !== word)) continue;
+        // One syllable among other words is most often no name ("비 오는 날").
+        if (name.words.length === 1 && name.words[0]!.length === 1 && words.length > 1) continue;
         const variant = [...words.slice(0, start), name.other, ...words.slice(start + name.words.length)].join(' ');
         if (!variants.includes(variant)) variants.push(variant);
         if (variants.length >= VARIANTS_MAX) break;

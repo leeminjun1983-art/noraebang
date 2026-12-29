@@ -47,6 +47,7 @@ import { KeepAwakeService } from './services/keep-awake';
 import { LyricsService } from './services/lyrics';
 import { KaraokeGateService } from './services/karaoke-gate';
 import { PlaybackService } from './services/playback';
+import { MAKER_CHANNELS, VideoListService } from './services/video-list';
 import { KaraokeChartService, type ChartSource } from './services/karaoke-chart';
 import { fetchTjChart } from './providers/tj-chart';
 import { ReviewService } from './services/review';
@@ -77,6 +78,8 @@ export interface BuildAppOptions {
   /** The countries' noraebang charts (tests inject their own; none is read in tests otherwise). */
   chartSources?: Readonly<Record<string, ChartSource>>;
   /** D-231: sample channels that count as karaoke makers. In tests every channel does, unless a test looks at the gate itself. */
+  /** D-233: karaoke makers whose video names are read beside the registered channels' (tests: none). */
+  makerChannels?: ReadonlyArray<{ channelId: string; title: string }>;
   sampleMaker?: (channelTitle: string) => boolean;
   /** Outbound HTTP used for external providers (tests inject a stand-in; nothing else uses it). */
   fetch?: typeof fetch;
@@ -175,11 +178,12 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   review = new ReviewService({ db, now, search, playback, config: () => settings.get('review.config'), chart: (country) => karaokeChart?.songs(country) ?? [], spellings });
   const outbound = options.fetch ?? fetch;
   const chartSources = options.chartSources ?? (env.NODE_ENV === 'test' ? {} : { KR: { id: 'TJ', fetch: (at: number) => fetchTjChart(at, outbound) } });
-  karaokeChart = new KaraokeChartService({ db, now, search, review, errorLog, gate, sources: chartSources, spellings, linked: () => danceFinds.otherVersions() });
+  const videoLists = new VideoListService({ db, now, search, review, errorLog, spellings, learn: (videos) => aliases.learn(videos), makers: options.makerChannels ?? (env.NODE_ENV === 'test' || provider.id === 'fixture' ? [] : MAKER_CHANNELS) });
+  karaokeChart = new KaraokeChartService({ db, now, search, review, errorLog, gate, sources: chartSources, spellings, lists: videoLists });
 
   const learned = new LearnedLibrary(db, (video) => review?.isNotice(video) ?? false, gate);
   const danceVideo = new DanceVideoService(db, search);
-  const danceInbox = new DanceInboxService(db, search, learned, async () => parseAliasLines((await settings.get('dance.learn')).nameAliases), now, () => ctx.danceRepair.pending());
+  const danceInbox = new DanceInboxService(db, search, learned, async () => parseAliasLines((await settings.get('dance.learn')).nameAliases), now, () => ctx.danceRepair.pending(), (title) => videoLists.songsNamedBy(title));
   const danceFinds = new DanceFindsService(db, search, danceVideo, now, (title, channelTitle, search) => danceInbox.playableSong(title, channelTitle, search), (video) => review?.isNotice(video) ?? false, gate);
   const learnQueue = new LearnQueueService(db);
   const running = new RunningWorkService(now, build.fingerprint);
@@ -200,6 +204,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     playback,
     review,
     karaokeChart,
+    videoLists,
     aliases,
     suggest: new SuggestService({ db, now, startScreenTitles: (country) => search.startScreenTitles(country) }),
     lyrics: new LyricsService(db, settings, {
@@ -233,7 +238,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     scanLog: new ScanLogService(db),
     danceDuties,
     factoryCheck: new FactoryCheckService({ db, finds: danceFinds, learned, learnQueue, duties: danceDuties, errorLog, running: () => running.list(), build: build.fingerprint, now }),
-    danceRepair: new DanceRepairService({ db, search, gate, duties: danceDuties, finds: danceFinds, inbox: danceInbox, errorLog, enabled: async () => (await settings.get('dance.learn')).autoRepair, learned, finishing: async () => (await settings.get('dance.learn')).autoFinish, refused: (id) => playback.own(id, 'KR') === 'blocked', now, chartWaiting: () => karaokeChart?.waiting ?? false }),
+    danceRepair: new DanceRepairService({ db, search, gate, lists: videoLists, duties: danceDuties, finds: danceFinds, inbox: danceInbox, errorLog, enabled: async () => (await settings.get('dance.learn')).autoRepair, learned, finishing: async () => (await settings.get('dance.learn')).autoFinish, refused: (id) => playback.own(id, 'KR') === 'blocked', now, chartWaiting: () => karaokeChart?.waiting ?? false }),
     danceSongs: new DanceSongsService(db, danceFinds),
     running,
     songWork: new SongWorkService(db, search, danceInbox, danceFinds, danceVideo, FIND_AUTO_SONGS_PER_DAY, now),
