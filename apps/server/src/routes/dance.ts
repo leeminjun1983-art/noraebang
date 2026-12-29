@@ -119,6 +119,10 @@ export async function registerDanceRoutes(app: FastifyInstance, ctx: ServerConte
       if (matched.length === 0) throw error;
       return { candidates: [], reason: null };
     });
+    // D-231: what was left out or refused before does not come back by its title.
+    const out = await ctx.danceFinds.leftOut(query.videoId, found.candidates.map((item) => item.videoId));
+    found.candidates = found.candidates.filter((item) => !out.has(item.videoId));
+    if (found.candidates.length === 0 && out.size > 0) found.reason = 'no_match';
     return reply.header('Cache-Control', 'no-store').send(matched.length > 0 ? { candidates: [...found.candidates, ...matched], reason: null } : found);
   });
 }

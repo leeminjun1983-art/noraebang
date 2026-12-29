@@ -39,6 +39,7 @@ import { AppError, isVideoId, type Video } from '@gk/shared-types';
 import type { Db } from '../db';
 import { currentWork, inLastHours, isProgramWork, type ApiUsageService, type QuotaPool } from './api-usage';
 import type { ErrorLogService } from './error-log';
+import type { KaraokeGateService } from './karaoke-gate';
 import type { SettingsService } from './settings';
 
 /** Body of `GET /api/search` (shared with the browser: `@gk/search/api`). */
@@ -83,6 +84,8 @@ export interface SearchServiceDeps {
   spellings?: (name: string) => string[];
   /** D-185: an announcement, contest or the like of a karaoke channel: never offered as a song. */
   isNotice?: (video: RawVideo) => boolean;
+  /** D-231: whether a video may be used as a karaoke video by the program. Absent: not asked. */
+  gate?: Pick<KaraokeGateService, 'fit'>;
   now: () => number;
   /** What real players reported for a video or its channel (M03); absent = nothing is known. */
   playback?: PlaybackLookup;
@@ -655,6 +658,14 @@ export class SearchService {
     return status !== 'blocked' && status !== 'suspect';
   }
 
+  /** D-231 — of these videos, those the program may take as a song's karaoke video by itself: vouched for, and they play here. */
+  async karaokeFit<T extends { videoId: string; title: string; channelId?: string; channelTitle: string }>(videos: readonly T[]): Promise<T[]> {
+    const fit = this.deps.gate ? await this.deps.gate.fit(videos) : videos;
+    const out: T[] = [];
+    for (const video of fit) if (await this.karaokePlays(video)) out.push(video);
+    return out;
+  }
+
   /** D-144 — what a video is by its title and channel: a karaoke backing, a music video, another one. */
   async kindOf(video: RawVideo): Promise<Video['kind']> {
     const { rules, profiles } = await this.config();
@@ -662,11 +673,10 @@ export class SearchService {
   }
 
   /** Matched songs with only the karaoke videos that play here; a song left without one is dropped. */
-  async playableSongs<T extends { videos: Array<{ videoId: string; title: string; channelTitle: string }> }>(matches: readonly T[]): Promise<T[]> {
+  async playableSongs<T extends { videos: Array<{ videoId: string; title: string; channelTitle: string; channelId?: string }> }>(matches: readonly T[]): Promise<T[]> {
     const out: T[] = [];
     for (const match of matches) {
-      const videos: T['videos'] = [];
-      for (const video of match.videos) if (await this.karaokePlays(video)) videos.push(video);
+      const videos: T['videos'] = await this.karaokeFit(match.videos);
       if (videos.length > 0) out.push({ ...match, videos });
     }
     return out;

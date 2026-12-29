@@ -1028,6 +1028,23 @@ export const MIGRATIONS: readonly Migration[] = [
       UPDATE dance_find_songs s SET swap_looked_at = NULL FROM playback_reports p WHERE p.video_id = s.song_video_id AND p.last_code = 'NOT_KARAOKE';
     `,
   },
+  {
+    id: '064_karaoke_videos_a_person_vouched_for',
+    sql: `
+      -- D-231: every karaoke video passes one gate before the program uses it. A video nothing vouches
+      -- for passes only when the operator said that it is one. ("None" is the NOT_KARAOKE report.)
+      CREATE TABLE karaoke_said (
+        video_id text PRIMARY KEY,
+        said_at timestamptz NOT NULL DEFAULT now()
+      );
+      -- The same for a dance: the program marks dances solo too (to be scanned), so a person's word is kept apart.
+      ALTER TABLE dance_finds ADD COLUMN said boolean NOT NULL DEFAULT false;
+      -- Dances visitors get though nobody looked at them, timed them or sent them on: looked at first.
+      UPDATE dance_finds SET verdict = '', decided_at = NULL
+       WHERE kind = 'dance' AND verdict = 'use' AND NOT by_program AND look IS NULL AND sound = '' AND solo IS NULL
+         AND NOT EXISTS (SELECT 1 FROM learned_choreography l WHERE l.dance_video_id = dance_finds.dance_video_id);
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

@@ -7,6 +7,7 @@ import type { DanceFindsService, FindSong } from './dance-finds';
 import type { DanceInboxService } from './dance-inbox';
 import type { LearnedLibrary } from './dance-learned';
 import type { ErrorLogService } from './error-log';
+import type { KaraokeGateService } from './karaoke-gate';
 import type { SearchService } from './search';
 import { karaokeNames } from './song-names';
 
@@ -19,11 +20,13 @@ export interface StuckSong {
   need: RepairNeed;
   /** D-194: its karaoke video plays, but is not the ordinary backing track. */
   otherVersion: boolean;
+  /** D-231: its karaoke video plays, but nothing vouches for its being one: the operator may say so. */
+  doubted: boolean;
   /** Dance videos that were found and set apart. */
   apart: number;
 }
-/** What became of the link given for a stuck song. several: more than one person dances in it; unfit: not the whole song, or no dancer. */
-export type GivenLink = 'taken' | 'unplayable' | 'not_karaoke' | 'other_version' | 'unfit' | 'several' | 'busy' | 'gone';
+/** What became of the link given for a stuck song. unsure (D-231): nothing vouches for its being a karaoke video; the operator may say so. several: more than one person dances in it; unfit: not the whole song, or no dancer. */
+export type GivenLink = 'taken' | 'unplayable' | 'not_karaoke' | 'unsure' | 'other_version' | 'unfit' | 'several' | 'busy' | 'gone';
 /** The ways to put it right, in order; when none helped, the song is for the operator. */
 export const REPAIR_WAYS: Record<RepairNeed, readonly RepairStep[]> = { karaoke: ['swap', 'swap_words'], dance: ['find', 'find_words'], solo: ['find', 'find_words'] };
 
@@ -80,6 +83,7 @@ export class DanceRepairService {
       search: SearchService;
       finds: DanceFindsService;
       inbox: DanceInboxService;
+      gate: Pick<KaraokeGateService, 'judge' | 'approve'>;
       errorLog: ErrorLogService;
       enabled: () => Promise<boolean>;
       learned: Pick<LearnedLibrary, 'finishByItself'>;
@@ -185,6 +189,7 @@ export class DanceRepairService {
       artist: names[index]!.artist,
       need: left[index]!.need,
       otherVersion: song.playable && !song.ordinary,
+      doubted: song.karaoke.state === 'unseen',
       apart: apart(left[index]!.entry),
     }));
     const order: readonly RepairNeed[] = ['karaoke', 'dance', 'solo'];
@@ -192,8 +197,8 @@ export class DanceRepairService {
   }
 
   /** D-183: the video the operator found for a stuck song. `songVideoId`: the song now, another one after its karaoke video was changed. */
-  async give(songVideoId: string, videoIds: readonly string[]): Promise<{ result: GivenLink; songVideoId: string }> {
-    const { finds, search } = this.deps;
+  async give(songVideoId: string, videoIds: readonly string[], sure = false): Promise<{ result: GivenLink; songVideoId: string }> {
+    const { finds, search, gate } = this.deps;
     const answer = (result: GivenLink, id = songVideoId) => ({ result, songVideoId: id });
     const read = async () => (await finds.list()).find((song) => song.songVideoId === songVideoId);
     const song = await read();
@@ -203,6 +208,8 @@ export class DanceRepairService {
       const video = await search.video(id, null).then((lookup) => (lookup.known ? lookup.video : null), () => null);
       if (!video || id === songVideoId || video.playback === 'blocked' || !(await search.karaokePlays({ videoId: id, title: video.title, channelId: video.channelId, channelTitle: video.channelTitle }))) return answer('unplayable');
       if (video.kind !== 'karaoke' && isDanceTitle(video.title)) return answer('not_karaoke');
+      if (sure) await gate.approve(id);
+      else if (!(await this.vouched(id))) return answer('unsure');
       if (!isOrdinaryTrack(video.title)) return answer('other_version');
       const now = await finds.swap(songVideoId, id);
       return now && now !== 'busy' ? answer('taken', now) : answer('unplayable');
@@ -215,6 +222,12 @@ export class DanceRepairService {
     const now = await read();
     if (now && !(await this.lacks(songVideoId))) return answer('taken');
     return answer(now?.finds.some((find) => videoIds.includes(find.danceVideoId) && usableDance(find)) ? 'several' : 'unfit');
+  }
+
+  /** D-231: a karaoke video given by its link passes the gate as it is. */
+  async vouched(videoId: string): Promise<boolean> {
+    const video = await this.deps.search.video(videoId, null).then((lookup) => lookup.video, () => null);
+    return (await this.deps.gate.judge())({ videoId, title: video?.title ?? '', channelId: video?.channelId ?? '', channelTitle: video?.channelTitle ?? '' }).state === 'pass';
   }
 
   /**
@@ -297,7 +310,9 @@ export class DanceRepairService {
       // What a person settled is not undone on the word of one visitor or for the channel's name.
       const settled = own.some((item) => item.state === 'shown') || song.finds.some((find) => find.verdict === 'use' && !find.byProgram);
       // Another version is changed all the same (D-194): visitors keep what they have until the new one is timed.
-      if (need === 'karaoke' && song.ordinary && settled && !this.deps.refused(id)) continue;
+      if (need === 'karaoke' && song.ordinary && song.karaoke.state === 'pass' && settled && !this.deps.refused(id)) continue;
+      // D-231: nothing is known of it yet: read again soon (`refresh`), not changed.
+      if (need === 'karaoke' && song.karaoke.why === 'not_read') continue;
       const left = REPAIR_WAYS[need].filter((way) => !tried.has(`${id} ${way}`));
       // D-200: looked for, and not even a short or a piece of a dance came up: most likely nobody dances to it, and the searches go to other songs.
       const noDance = need === 'dance' && !danced(song) && tried.get(`${id} find`) === false;

@@ -2,6 +2,7 @@ import { chartMatches, chartTitleKey, classifyVideo, isOrdinaryTrack, parseSongI
 import type { Db } from '../db';
 import { ChartCatalog } from './chart-catalog';
 import type { ErrorLogService } from './error-log';
+import type { KaraokeGateService, KaraokeJudge } from './karaoke-gate';
 import type { ReviewService, ReviewState } from './review';
 import { reviveRawVideos, type SearchService } from './search';
 
@@ -77,6 +78,7 @@ export class KaraokeChartService {
       search: Pick<SearchService, 'direct' | 'spare' | 'popularMusic' | 'searchCost' | 'present' | 'providerInfo'>;
       review: Pick<ReviewService, 'chartVideos' | 'chartCountries' | 'adopt' | 'channelsOf' | 'has'>;
       errorLog: Pick<ErrorLogService, 'record'>;
+      gate: Pick<KaraokeGateService, 'judge'>;
       sources: Readonly<Record<string, ChartSource>>;
       /** A singer's known spellings in other scripts. */
       spellings?: (name: string) => readonly string[];
@@ -177,16 +179,17 @@ export class KaraokeChartService {
 
   /** Searches for chart songs without an ordinary backing track in the registered channels that may play, best placed first. False when more is to be done today. */
   private async findMissing(country: string): Promise<boolean> {
-    const { db, now, search, review } = this.deps;
+    const { db, now, search, review, gate } = this.deps;
     const chart = this.chart(country);
     if (!chart) return true;
+    const judge = await gate.judge();
     const listed = review.chartVideos(country, chart.songs);
     const today = [...this.found.values()].filter((entry) => now() - entry.at < 86_400_000).length;
     const dayEnds = CHART_FINDS_PER_DAY - today <= FINDS_PER_RUN;
     let left = Math.min(FINDS_PER_RUN, CHART_FINDS_PER_DAY - today);
     for (const song of chart.songs) {
       if (listed.get(song.rank)?.some((entry) => entry.state !== 'refused')) continue;
-      const known = this.foundFor(country, song);
+      const known = this.foundFor(country, song, judge);
       if (known && now() - known.at < (known.video ? FOUND_KEEP_MS : FIND_AGAIN_MS)) continue;
       if (left <= 0) return dayEnds;
       if (!(await search.spare(search.searchCost, FIND_SHARE))) return false;
@@ -195,7 +198,7 @@ export class KaraokeChartService {
       if (!answer.ok) return false;
       // Those of registered channels join the review; the best of the others is what the app plays.
       await review.adopt(answer.value.videos);
-      const raws = answer.value.videos.filter((video) => classifyVideo(video) === 'karaoke' && this.isVideoOf(song, video));
+      const raws = answer.value.videos.filter((video) => classifyVideo(video) === 'karaoke' && this.isVideoOf(song, video) && judge(video).state === 'pass');
       const [best] = await search.present(raws, country);
       const video = raws.find((raw) => raw.videoId === best?.videoId) ?? null;
       this.found.set(finds(country, song), { video, at: now() });
@@ -209,9 +212,9 @@ export class KaraokeChartService {
   }
 
   /** What a search found for a song. A video kept from before that would not be taken today does not count: the song is looked for again. */
-  private foundFor(country: string, song: ChartSong): { video: RawVideo | null; at: number } | null {
+  private foundFor(country: string, song: ChartSong, judge: KaraokeJudge): { video: RawVideo | null; at: number } | null {
     const found = this.found.get(finds(country, song));
-    return found && (!found.video || this.isVideoOf(song, found.video)) ? found : null;
+    return found && (!found.video || (this.isVideoOf(song, found.video) && judge(found.video).state === 'pass')) ? found : null;
   }
 
   /**
@@ -240,7 +243,7 @@ export class KaraokeChartService {
   /** The country's noraebang chart for the app, each song with the video that plays here; null without one. */
   async view(country: string | null): Promise<KaraokeChartView | null> {
     const where = country?.toUpperCase() ?? '';
-    const { now, search, review, sources } = this.deps;
+    const { now, search, review, sources, gate } = this.deps;
     if (!sources[where]) return null;
     const kept = this.views.get(where);
     if (kept && now() - kept.at < VIEW_KEEP_MS) return kept.view;
@@ -248,13 +251,14 @@ export class KaraokeChartService {
     let view: KaraokeChartView | null = null;
     if (chart && chart.songs.length > 0) {
       const listed = review.chartVideos(where, chart.songs);
+      const judge = await gate.judge();
       const songs: KaraokeChartView['songs'] = [];
       for (const song of chart.songs) {
-        const own = listed.get(song.rank) ?? [];
+        const own = (listed.get(song.rank) ?? []).filter((entry) => judge(entry.video).state === 'pass');
         // Ordinary versions only (D-194), one that was seen to play here first.
         const verified = own.filter((entry) => entry.state === 'verified').map((entry) => entry.video);
         const open = own.filter((entry) => entry.state === 'unverified').map((entry) => entry.video);
-        const found = this.foundFor(where, song);
+        const found = this.foundFor(where, song, judge);
         const other = found?.video && now() - found.at < FOUND_KEEP_MS ? [found.video] : [];
         const [video] = await search.present([...verified, ...open, ...other], where);
         songs.push({ ...song, video: video ?? null });
@@ -266,10 +270,11 @@ export class KaraokeChartService {
   }
 
   /** The chart as the operator sees it: how far the review of each song is. */
-  admin(country: string): KaraokeChartAdmin | null {
+  async admin(country: string): Promise<KaraokeChartAdmin | null> {
     const where = country.toUpperCase();
     const chart = this.chart(where);
     if (!chart) return null;
+    const judge = await this.deps.gate.judge();
     const listed = this.deps.review.chartVideos(where, chart.songs);
     return {
       source: chart.source,
@@ -277,7 +282,7 @@ export class KaraokeChartService {
       failed: this.failed.has(where),
       songs: chart.songs.map((song) => {
         const states = (listed.get(song.rank) ?? []).map((entry) => entry.state);
-        const state = states.includes('verified') ? 'verified' : states.includes('unverified') ? 'unverified' : this.foundFor(where, song)?.video ? 'elsewhere' : states.length > 0 ? 'refused' : 'missing';
+        const state = states.includes('verified') ? 'verified' : states.includes('unverified') ? 'unverified' : this.foundFor(where, song, judge)?.video ? 'elsewhere' : states.length > 0 ? 'refused' : 'missing';
         return { ...song, state };
       }),
     };

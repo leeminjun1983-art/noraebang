@@ -1540,6 +1540,8 @@ describe('M12 video first: pasted dance videos and dance channels (D-113)', () =
 });
 
 describe('M12 dance videos matched to karaoke songs (D-138)', () => {
+  /** What the look tells of one person, clearly seen. */
+  const ONE_SEEN = { pictures: 36, one: 1, many: 0, none: 0, body: 1, height: 0.6, light: 120, contrast: 50, front: 1, diagonal: 0, side: 0, covered: 0, sharp: 50, pixelsW: 1280, pixelsH: 720, cutsPerMin: 0, seconds: 12 };
   type Find = { danceVideoId: string; kind: string; byProgram: boolean; partial: boolean; title: string; fit: string; mirrored: boolean; offsetSec: number; sound: string; look: string | null; checks: { pictures: number } | null; verdict: string; reasons: string[]; solo: boolean | null };
   type Answer = { songs: Array<{ songVideoId: string; title: string; durationSec: number | null; finds: Find[] }>; intake?: Record<string, number>; step?: { songVideoId: string; state: string; added: number; unfit: number } };
   const url = '/api/admin/dance/finds';
@@ -1553,7 +1555,7 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     expect((matches.json() as { songs: Array<{ videos: Array<{ videoId: string }> }> }).songs.flatMap((song) => song.videos.map((video) => video.videoId))).toContain('fxdancekar1');
 
     const added = (await admin({ method: 'PUT', url: `${url}/songs/fxdancekar1` })).json() as Answer;
-    expect(added.songs).toEqual([{ songVideoId: 'fxdancekar1', title: 'Starlit Steps - Neon Comet (Karaoke Version)', durationSec: 208, mvLooked: false, playable: true, ordinary: true, finds: [] }]);
+    expect(added.songs).toEqual([{ songVideoId: 'fxdancekar1', title: 'Starlit Steps - Neon Comet (Karaoke Version)', durationSec: 208, mvLooked: false, playable: true, karaoke: { state: 'pass', why: 'registered' }, ordinary: true, finds: [] }]);
     const found = await admin({ method: 'POST', url: `${url}/songs/fxdancekar1/search`, payload: {} });
     expect(found.statusCode, found.body).toBe(200);
     // The practice video and the cover.
@@ -1767,7 +1769,7 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       expect(await stuck()).toEqual({ songs: [], looking: 1 });
       expect([401, 403]).toContain((await s.app.inject({ method: 'GET', url: '/api/admin/dance/stuck' })).statusCode);
       await tried('tjkaraoke02', ['swap', 'swap_words']);
-      expect(await stuck()).toEqual({ songs: [{ songVideoId: 'tjkaraoke02', title: 'No Such Song', artist: 'No Such Singer', need: 'karaoke', otherVersion: false, apart: 0 }], looking: 0 });
+      expect(await stuck()).toEqual({ songs: [{ songVideoId: 'tjkaraoke02', title: 'No Such Song', artist: 'No Such Singer', need: 'karaoke', otherVersion: false, doubted: false, apart: 0 }], looking: 0 });
 
       // Its karaoke video: none that does not play, and no dance video.
       expect((await give('tjkaraoke02', 'hello')).statusCode).toBe(400);
@@ -2457,7 +2459,13 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     const find = async (id: string) => (((await admin({ method: 'GET', url })).json() as Answer).songs[0]!.finds as More[]).find((item) => item.danceVideoId === id)!;
     const offered = async () => ((await s.app.inject({ method: 'GET', url: '/api/dance/video?videoId=fxdancekar1' })).json() as { candidates: Array<{ videoId: string }> }).candidates.map((item) => item.videoId);
     await s.db.query("UPDATE dance_finds SET title = 'Starlit Steps Dance Practice', mirrored = false, duration_sec = CASE dance_video_id WHEN 'fxdancepr01' THEN 210 ELSE 211 END WHERE dance_video_id IN ('fxdancepr01', 'fxdancemir1')");
-    for (const id of ['fxdancepr01', 'fxdancemir1', 'fxdancecov1']) await put(id, { verdict: 'use', byProgram: true });
+    // D-231: the program lets nothing through that nobody looked at.
+    await put('fxdancepr01', { verdict: 'use', byProgram: true });
+    expect(await find('fxdancepr01')).toMatchObject({ verdict: '', byProgram: false });
+    for (const id of ['fxdancepr01', 'fxdancemir1', 'fxdancecov1']) {
+      await put(id, { look: '', checks: ONE_SEEN });
+      await put(id, { verdict: 'use', byProgram: true });
+    }
     expect([(await find('fxdancepr01')).duplicate, (await find('fxdancemir1')).duplicate, (await find('fxdancecov1')).duplicate]).toEqual([false, true, false]);
     expect(await find('fxdancemir1')).toMatchObject({ verdict: '', byProgram: false });
     expect(await offered()).toEqual(['fxdancepr01', 'fxdancecov1']);
@@ -2476,6 +2484,7 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     const admin = await s.admin();
     await admin({ method: 'POST', url: `${url}/songs/fxdancekar1/videos`, payload: { text: 'https://youtu.be/fxdancecov1' } });
     const put = (payload: object) => admin({ method: 'PUT', url: pair('fxdancecov1'), payload });
+    await put({ look: '', checks: ONE_SEEN });
     await put({ verdict: 'use', offsetSec: 1, byProgram: true });
     const now = async () => ((await admin({ method: 'GET', url })).json() as Answer).songs[0]!.finds[0]!;
     const offered = async () => ((await s.app.inject({ method: 'GET', url: '/api/dance/video?videoId=fxdancekar1' })).json() as { candidates: Array<{ videoId: string; offsetSec?: number }> }).candidates.some((item) => item.videoId === 'fxdancecov1' && item.offsetSec === 1);

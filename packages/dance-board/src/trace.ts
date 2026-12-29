@@ -44,7 +44,7 @@ function after(state: FactoryState, duty: Duty, well: boolean, n: number): Facto
   const add = (find: DanceFind): FactoryState => ({ ...state, song: { ...song, finds: [...song.finds, find] } });
   switch (duty.step) {
     case 'karaoke':
-      return { ...state, song: { ...song, playable: true, ordinary: true } };
+      return { ...state, song: { ...song, playable: true, ordinary: true, karaoke: { state: 'pass', why: 'maker' } } };
     case 'dance':
     case 'solo':
       return add(video(`new-${n}`, 'dance'));

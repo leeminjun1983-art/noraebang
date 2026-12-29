@@ -45,6 +45,7 @@ import { LearnedLibrary } from './services/dance-learned';
 import { DanceVideoService } from './services/dance-video';
 import { KeepAwakeService } from './services/keep-awake';
 import { LyricsService } from './services/lyrics';
+import { KaraokeGateService } from './services/karaoke-gate';
 import { PlaybackService } from './services/playback';
 import { KaraokeChartService, type ChartSource } from './services/karaoke-chart';
 import { fetchTjChart } from './providers/tj-chart';
@@ -75,6 +76,8 @@ export interface BuildAppOptions {
   searchProvider?: SearchProvider;
   /** The countries' noraebang charts (tests inject their own; none is read in tests otherwise). */
   chartSources?: Readonly<Record<string, ChartSource>>;
+  /** D-231: sample channels that count as karaoke makers. In tests every channel does, unless a test looks at the gate itself. */
+  sampleMaker?: (channelTitle: string) => boolean;
   /** Outbound HTTP used for external providers (tests inject a stand-in; nothing else uses it). */
   fetch?: typeof fetch;
   /** Pronunciation dictionaries (tests inject failing or counting stand-ins; the default loads the real ones on first use). */
@@ -137,8 +140,10 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   let review: ReviewService | null = null;
   // Names of singers in other scripts ("크러쉬" / "Crush"), read from titles (D-087).
   const aliases = new AliasService({ db, now, reviewTitles: () => review?.titles() ?? [], onError: (error) => app.log.warn({ err: error }, 'artist alias write failed') });
+  const gate = new KaraokeGateService(db, () => settings.get('search.rules'), options.sampleMaker ?? (() => env.NODE_ENV === 'test' || provider.id === 'fixture'));
   const search = new SearchService({
     db,
+    gate,
     playback: (video, country) => playback.own(video.videoId, country) ?? review?.lookup(video.videoId, country) ?? playback.hint(video.channelId, country),
     // The reviewed channels' videos that match join every search (D-086), also under the singer's
     // name in another script (D-087); when the provider cannot answer, they answer alone.
@@ -170,12 +175,12 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   review = new ReviewService({ db, now, search, playback, config: () => settings.get('review.config'), chart: (country) => karaokeChart?.songs(country) ?? [], spellings });
   const outbound = options.fetch ?? fetch;
   const chartSources = options.chartSources ?? (env.NODE_ENV === 'test' ? {} : { KR: { id: 'TJ', fetch: (at: number) => fetchTjChart(at, outbound) } });
-  karaokeChart = new KaraokeChartService({ db, now, search, review, errorLog, sources: chartSources, spellings, linked: () => danceFinds.otherVersions() });
+  karaokeChart = new KaraokeChartService({ db, now, search, review, errorLog, gate, sources: chartSources, spellings, linked: () => danceFinds.otherVersions() });
 
-  const learned = new LearnedLibrary(db, (video) => review?.isNotice(video) ?? false);
+  const learned = new LearnedLibrary(db, (video) => review?.isNotice(video) ?? false, gate);
   const danceVideo = new DanceVideoService(db, search);
   const danceInbox = new DanceInboxService(db, search, learned, async () => parseAliasLines((await settings.get('dance.learn')).nameAliases), now, () => ctx.danceRepair.pending());
-  const danceFinds = new DanceFindsService(db, search, danceVideo, now, (title, channelTitle, search) => danceInbox.playableSong(title, channelTitle, search), (video) => review?.isNotice(video) ?? false);
+  const danceFinds = new DanceFindsService(db, search, danceVideo, now, (title, channelTitle, search) => danceInbox.playableSong(title, channelTitle, search), (video) => review?.isNotice(video) ?? false, gate);
   const learnQueue = new LearnQueueService(db);
   const running = new RunningWorkService(now, build.fingerprint);
   const danceDuties = new DanceDutiesService({ db, finds: danceFinds, learned, learnQueue, errorLog, running: () => running.list(), finishing: async () => (await settings.get('dance.learn')).autoFinish, now });
@@ -223,11 +228,12 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     danceInbox,
     danceVideo,
     danceFinds,
+    karaokeGate: gate,
     danceProblems: new DanceProblemsService(db),
     scanLog: new ScanLogService(db),
     danceDuties,
     factoryCheck: new FactoryCheckService({ db, finds: danceFinds, learned, learnQueue, duties: danceDuties, errorLog, running: () => running.list(), build: build.fingerprint, now }),
-    danceRepair: new DanceRepairService({ db, search, duties: danceDuties, finds: danceFinds, inbox: danceInbox, errorLog, enabled: async () => (await settings.get('dance.learn')).autoRepair, learned, finishing: async () => (await settings.get('dance.learn')).autoFinish, refused: (id) => playback.own(id, 'KR') === 'blocked', now, chartWaiting: () => karaokeChart?.waiting ?? false }),
+    danceRepair: new DanceRepairService({ db, search, gate, duties: danceDuties, finds: danceFinds, inbox: danceInbox, errorLog, enabled: async () => (await settings.get('dance.learn')).autoRepair, learned, finishing: async () => (await settings.get('dance.learn')).autoFinish, refused: (id) => playback.own(id, 'KR') === 'blocked', now, chartWaiting: () => karaokeChart?.waiting ?? false }),
     danceSongs: new DanceSongsService(db, danceFinds),
     running,
     songWork: new SongWorkService(db, search, danceInbox, danceFinds, danceVideo, FIND_AUTO_SONGS_PER_DAY, now),
