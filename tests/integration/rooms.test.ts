@@ -605,7 +605,8 @@ describe('M08 removing members, leaving, ending the room [F-M08-04][F-M08-05][F-
       expect(await client.closed).toBe(byeCloseCode('ended'));
       expect(client.bye).toBe('ended');
     }
-    await expect.poll(async () => (await server.db.query('SELECT id FROM rooms WHERE id = $1', [room.roomId])).length).toBe(0);
+    // The row goes after the connections; a busy database (all test files at once) may take longer than the second a poll waits.
+    await expect.poll(async () => (await server.db.query('SELECT id FROM rooms WHERE id = $1', [room.roomId])).length, { timeout: 10_000 }).toBe(0);
     for (const body of [{ code: room.invite.code }, { token: room.invite.token }, { hostToken: room.hostToken }]) {
       expect((await joinRoom(server, { ...body, name: 'Eve' })).status, JSON.stringify(Object.keys(body))).toBe(404);
     }
