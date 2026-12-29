@@ -112,6 +112,24 @@ export function queryMatch(queryTokens: readonly string[], text: string): number
 const SPACED_WORD = /^[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{N}]+$/u;
 const sameWord = (token: string, word: string) => token === word || (word.length >= 4 && (token === `${word}s` || token === `${word}es`));
 
+interface Keyword {
+  parts: string[];
+  /** Written together, for scripts without spaces; null: whole words are compared. */
+  whole: string | null;
+}
+/** The same few hundred keywords are looked for in every title: each is taken apart once. */
+const KEYWORDS = new Map<string, Keyword>();
+const KEYWORDS_MAX = 5000;
+function keywordOf(keyword: string): Keyword {
+  const known = KEYWORDS.get(keyword);
+  if (known) return known;
+  const parts = tokenize(keyword);
+  const read = { parts, whole: parts.every((part) => SPACED_WORD.test(part)) ? null : parts.join('') };
+  if (KEYWORDS.size >= KEYWORDS_MAX) KEYWORDS.clear();
+  KEYWORDS.set(keyword, read);
+  return read;
+}
+
 /**
  * Does the text contain the keyword? In scripts that separate words with spaces the keyword must
  * be a whole word (or its plural): "cover" is not found in "Discovery", "mr" not in "Mrs".
@@ -119,9 +137,9 @@ const sameWord = (token: string, word: string) => token === word || (word.length
  * longer run of characters ("노래방" in "코인노래방").
  */
 export function containsKeyword(textTokens: readonly string[], squashedText: string, keyword: string): boolean {
-  const parts = tokenize(keyword);
+  const { parts, whole } = keywordOf(keyword);
   if (parts.length === 0) return false;
-  if (!parts.every((part) => SPACED_WORD.test(part))) return squashedText.includes(parts.join(''));
+  if (whole !== null) return squashedText.includes(whole);
   const last = parts.length - 1;
   for (let i = 0; i + parts.length <= textTokens.length; i += 1) {
     if (parts.every((part, offset) => (offset === last ? sameWord(textTokens[i + offset]!, part) : textTokens[i + offset] === part))) return true;

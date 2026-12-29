@@ -222,14 +222,14 @@ function stripBrackets(text: string, isNoise: (inner: string) => boolean): strin
 /** Split at " - ", " | ", " / " — but not inside a bracketed remark ("아이유(Through the Night - IU)"). */
 const SEPARATORS = ['-', '–', '—', '|', '/', '／', '｜'];
 const HIDDEN = SEPARATORS.map((_, index) => String.fromCharCode(0xe001 + index));
+const OPENS = new Set(BRACKETS.map(([open]) => open));
+const CLOSES = new Set(BRACKETS.map(([, close]) => close));
 function splitOutsideBrackets(text: string): string[] {
-  const opens = new Set(BRACKETS.map(([open]) => open));
-  const closes = new Set(BRACKETS.map(([, close]) => close));
   let masked = '';
   let depth = 0;
   for (const char of text) {
-    if (opens.has(char)) depth += 1;
-    else if (closes.has(char) && depth > 0) depth -= 1;
+    if (OPENS.has(char)) depth += 1;
+    else if (CLOSES.has(char) && depth > 0) depth -= 1;
     const separator = SEPARATORS.indexOf(char);
     masked += depth > 0 && separator >= 0 ? HIDDEN[separator] : char;
   }
