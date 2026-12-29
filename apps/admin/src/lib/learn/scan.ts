@@ -2,7 +2,7 @@ import { PUBLISH_SCORE, encodeLearned, learnedOutdated, reviewDance, type FeetSe
 import { adminApi, patientApi } from '../api';
 import { outcomeCoverage, outcomeScore, reviewReason } from './choose';
 import { isMirroredVideo } from './mirrored';
-import { MOTION_MIN_COVERAGE, type AttemptReason, type LearnedSummary, type LearnedUpgradeView, type LearnProgress, type MotionItem } from '@gk/dance-board';
+import { MOTION_MIN_COVERAGE, isSeveral, type AttemptReason, type LearnedSummary, type LearnedUpgradeView, type LearnProgress, type MotionItem } from '@gk/dance-board';
 import { findProblems, lookedFor } from './problems';
 import { readDance } from './read';
 import { takeStopped } from './resume';
@@ -64,7 +64,7 @@ async function scanAndStore(session: LearnSession, target: MotionItem, options: 
   // D-181: turned down by the operator: any scan good enough takes its place, and one try is told apart from none.
   const again = target.link?.review === 'scan';
   const noBetter = () => (again ? patientApi(`/dance/learned/${find.danceVideoId}/songs/${song.songVideoId}/review`, { method: 'POST', body: { answer: 'poor' } }, hooks.isOn, hooks.away) : Promise.resolve());
-  const outcome = await readDance(session, find.danceVideoId, { mirrored, slow, follow: track && ask ? { track, ask } : undefined }, hooks);
+  const outcome = await readDance(session, find.danceVideoId, { mirrored, slow, follow: track && ask ? { track, ask } : undefined, crowd: !(track && ask) && isSeveral(find) }, hooks);
   if (hooks.passed?.()) {
     takeStopped(find.danceVideoId);
     return { kind: 'stopped' };

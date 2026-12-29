@@ -1,6 +1,6 @@
 'use client';
 
-import { sanitizeLandmarks, type Blendshape, type CropBox, type Landmark, type Point3 } from '@gk/dance-coach';
+import { cutByTile, fromCrop, mergeBoxes, sanitizeLandmarks, tilesFor, type Blendshape, type CropBox, type Landmark, type PersonBox, type Point3, type Tile } from '@gk/dance-coach';
 
 /**
  * D-100 — reading the dancers of a dance video on this screen. The video plays in the unmodified
@@ -55,6 +55,91 @@ export async function loadMultiPoseEngine(modelUrl: string = LEARN_MODEL_URL): P
     delegate,
     detect: (source, timestampMs) => (landmarker.detectForVideo(source, timestampMs).landmarks ?? []).map((raw) => sanitizeLandmarks(raw)).filter((p): p is Landmark[] => p !== null),
     close: () => landmarker.close(),
+  };
+}
+
+/** D-218: finds people in a picture (EfficientDet-Lite0, Apache-2.0, same publisher and bundle as the pose model). */
+export const PEOPLE_MODEL_URL = 'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/latest/efficientdet_lite0.tflite';
+/** The model's own input size, and the size one person is enlarged to before the pose is read. */
+const PEOPLE_TILE_PX = 320;
+const PERSON_CROP_PX = 384;
+/** Somebody smaller than this share of the picture's height is no dancer. */
+const PERSON_MIN = 0.1;
+/** What is kept on each side of a box when the people beside it are left out, in heights: an arm that moved on. */
+const BESIDE = 0.12;
+
+/** D-218 — the people of a group: found in close-ups of the picture, and one of them read from a crop. */
+export interface CrowdEngine {
+  /** Everybody in the picture, in its pixels. */
+  find(picture: HTMLCanvasElement): PersonBox[];
+  /** The pose in this square of the picture, as shares of the whole picture. `only`: what is beside this box is left out. */
+  read(picture: HTMLCanvasElement, crop: Tile, only?: PersonBox): Landmark[][];
+  close(): void;
+}
+interface CrowdVision {
+  FilesetResolver: { forVisionTasks(basePath: string): Promise<unknown> };
+  ObjectDetector: {
+    createFromOptions(
+      fileset: unknown,
+      options: { baseOptions: { modelAssetPath: string; delegate: 'CPU' | 'GPU' }; runningMode: 'IMAGE'; scoreThreshold: number; maxResults: number; categoryAllowlist: string[] },
+    ): Promise<{ detect(source: HTMLCanvasElement): { detections: Array<{ boundingBox?: { originX: number; originY: number; width: number; height: number }; categories: Array<{ score: number }> }> }; close(): void }>;
+  };
+}
+declare global {
+  interface Window {
+    __gkCrowdEngine?: () => Promise<CrowdEngine>;
+  }
+}
+
+export async function loadCrowdEngine(): Promise<CrowdEngine> {
+  if (typeof window !== 'undefined' && window.__gkCrowdEngine) return window.__gkCrowdEngine();
+  const vision = (await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ POSE_ENGINE_URL)) as CrowdVision & VisionModule;
+  const fileset = await vision.FilesetResolver.forVisionTasks(POSE_WASM_DIR);
+  const either = async <T>(make: (delegate: 'CPU' | 'GPU') => Promise<T>): Promise<T> => make('GPU').catch(() => make('CPU'));
+  const [people, pose] = await Promise.all([
+    either((delegate) => vision.ObjectDetector.createFromOptions(fileset, { baseOptions: { modelAssetPath: PEOPLE_MODEL_URL, delegate }, runningMode: 'IMAGE', scoreThreshold: 0.25, maxResults: 20, categoryAllowlist: ['person'] })),
+    // Its own reader: the one of the whole picture follows people at other places.
+    either((delegate) => vision.PoseLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: LEARN_MODEL_URL, delegate }, runningMode: 'VIDEO', numPoses: 1, minPoseDetectionConfidence: 0.3 })),
+  ]);
+  const small = document.createElement('canvas');
+  const near = document.createElement('canvas');
+  let last = 0;
+  return {
+    find: (picture) => {
+      const { width, height } = picture;
+      const found = tilesFor(width, height).flatMap((tile) => {
+        if (!copyBox(picture, { x: tile.x, y: tile.y, size: tile.side }, small, PEOPLE_TILE_PX)) return [];
+        const scale = tile.side / PEOPLE_TILE_PX;
+        return people.detect(small).detections.flatMap(({ boundingBox: at, categories }) => {
+          if (!at) return [];
+          const box = { x: tile.x + at.originX * scale, y: tile.y + at.originY * scale, width: at.width * scale, height: at.height * scale, score: categories[0]?.score ?? 0 };
+          return box.height > height * PERSON_MIN ? [{ box, cut: cutByTile(box, tile, width, height) }] : [];
+        });
+      });
+      return mergeBoxes(found);
+    },
+    read: (picture, crop, only) => {
+      const context = near.getContext('2d');
+      // The part of the crop outside the picture is black, not the picture before.
+      context?.clearRect(0, 0, near.width, near.height);
+      if (!copyBox(picture, { x: crop.x, y: crop.y, size: crop.side }, near, PERSON_CROP_PX)) return [];
+      if (only && context) {
+        const scale = PERSON_CROP_PX / crop.side;
+        const beside = only.height * BESIDE;
+        const right = (only.x + only.width + beside - crop.x) * scale;
+        context.clearRect(0, 0, Math.max(0, (only.x - beside - crop.x) * scale), PERSON_CROP_PX);
+        context.clearRect(right, 0, Math.max(0, PERSON_CROP_PX - right), PERSON_CROP_PX);
+      }
+      last = Math.max(performance.now(), last + 1);
+      return (pose.detectForVideo(near, last).landmarks ?? []).flatMap((raw) => {
+        const points = sanitizeLandmarks(raw);
+        return points ? [fromCrop(points, crop, picture.width, picture.height)] : [];
+      });
+    },
+    close: () => {
+      people.close();
+      pose.close();
+    },
   };
 }
 

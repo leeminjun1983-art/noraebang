@@ -1,5 +1,5 @@
 import { learnedOutdated } from '@gk/dance-coach';
-import { canGoOn, guessToScan, guessedVideo, isAlone, isUnfit, isUnsent, nextForOne, nextVideo, toSettle, type DanceFind, type FindSong } from './finds';
+import { canGoOn, crowdToScan, crowds, guessToScan, guessedVideo, isAlone, isUnfit, isUnsent, nextForOne, nextVideo, toSettle, type DanceFind, type FindSong } from './finds';
 import { motionNext, type MotionItem } from './motion';
 
 /**
@@ -62,7 +62,7 @@ export function repairNeed(song: Pick<FindSong, 'playable' | 'ordinary' | 'finds
   if (!canGoOn(song)) return 'karaoke';
   const dances = song.finds.filter(usableDance);
   if (dances.length === 0) return 'dance';
-  return dances.some((find) => !offBeat(find) && !spent.has(find.danceVideoId) && (isAlone(find) || (find.look === null && find.solo === null && !find.group))) ? null : 'solo';
+  return dances.some((find) => !offBeat(find) && !spent.has(find.danceVideoId) && (isAlone(find) || (find.look === null && find.solo === null && !find.group))) || crowds(song, spent).length > 0 ? null : 'solo';
 }
 
 /** The dances sent on to be scanned that can be scanned now. */
@@ -77,9 +77,11 @@ function onScreen(song: FindSong, own: readonly MotionItem[], spent: ReadonlySet
   const duty = (step: DutyStep, find: DanceFind): Duty => ({ who: 'laptop', step, videoId: find.danceVideoId });
   const scan = toScan(own, spent)[0]?.find ?? song.finds.find((find) => !find.aside && isUnsent(find) && !spent.has(find.danceVideoId)) ?? guessToScan(song, spent);
   if (scan) return duty('scan', scan);
+  const crowd = crowdToScan(song, spent);
+  if (crowd) return duty('scan', crowd);
   const next = nextForOne(song, spent);
   if (!next || next.find.kind !== 'dance') return null;
-  return duty(next.step === 'look' ? 'look' : isAlone(next.find) ? 'time' : 'watch', next.find);
+  return duty(next.step === 'look' ? 'look' : isAlone(next.find) || crowds(song, spent)[0] === next.find ? 'time' : 'watch', next.find);
 }
 
 /**

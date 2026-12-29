@@ -121,7 +121,7 @@ export interface LearnAttempt {
 }
 
 /** How one dance video went. */
-export type LearnOutcome = { kind: 'done'; dance: LearnedDance | null } | { kind: 'unplayable' } | { kind: 'too_long' } | { kind: 'stopped'; /** D-189: how far the video was read; kept to go on from there. */ seconds?: number; /** D-189: what the whole readings before the stop came to. */ best?: LearnOutcome | null };
+export type LearnOutcome = { kind: 'done'; dance: LearnedDance | null } | { kind: 'unplayable' } | { kind: 'too_long' } | { kind: 'crowded' /** D-218: too many people at once to follow one. */ } | { kind: 'stopped'; /** D-189: how far the video was read; kept to go on from there. */ seconds?: number; /** D-189: what the whole readings before the stop came to. */ best?: LearnOutcome | null };
 
 /** What learning shows while it reads a video. */
 export interface LearnProgress {

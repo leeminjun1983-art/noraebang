@@ -1,4 +1,4 @@
-import { combineReadings, rescanStretches, type FeetSeen, type LearnedDance, type Pose } from '@gk/dance-coach';
+import { combineReadings, learnedCoverage, rescanStretches, type FeetSeen, type LearnedDance, type Pose } from '@gk/dance-coach';
 import { autoKeeps, outcomeScore, reviewReason } from './choose';
 import { keepStopped, takeStopped } from './resume';
 import type { FollowOptions, LearnSession } from './session';
@@ -9,6 +9,9 @@ export const RESCAN_RATES = [0.75, 0.5] as const;
 
 /** D-117: scanning again can help only when the dancer was misread or missed, not a cut, a refusal or nobody. */
 export const rescanHelps = (outcome: LearnOutcome): boolean => outcome.kind === 'done' && !!outcome.dance && ['low_score', 'low_coverage'].includes(reviewReason(outcome));
+
+/** D-218: one of a group seen for less than this share of the time was hidden by the others: slower is no better. */
+const CROWD_AGAIN = 0.6;
 
 export interface ReadHooks {
   /** False once the operator stopped (or stopped sharing). */
@@ -24,7 +27,7 @@ export interface ReadHooks {
  * misread or missed, it is read again, slower, and the readings made into one, until it reaches
  * the score or the speeds are used up. `slow`: stretches played slower from the first pass on.
  */
-export async function readDance(session: LearnSession, danceVideoId: string, options: { mirrored: boolean; slow?: ReadonlyArray<{ fromSec: number; toSec: number }>; /** D-160: one person of several, pressed by the operator; asked once, all passes know. */ follow?: FollowOptions | undefined }, hooks: ReadHooks): Promise<LearnOutcome> {
+export async function readDance(session: LearnSession, danceVideoId: string, options: { mirrored: boolean; slow?: ReadonlyArray<{ fromSec: number; toSec: number }>; /** D-160: one person of several, pressed by the operator; asked once, all passes know. */ follow?: FollowOptions | undefined; /** D-218: several people dance; the program follows one of them. */ crowd?: boolean }, hooks: ReadHooks): Promise<LearnOutcome> {
   const { mirrored } = options;
   const follow = options.follow ? { follow: options.follow } : {};
   const report = { progress: hooks.progress, pose: hooks.pose };
@@ -35,11 +38,12 @@ export async function readDance(session: LearnSession, danceVideoId: string, opt
   const speeds = [null, ...RESCAN_RATES];
   for (let pass = before?.pass ?? 0; pass < speeds.length; pass += 1) {
     if (outcome && (autoKeeps(outcome) || !rescanHelps(outcome))) break;
+    if (options.crowd && outcome?.kind === 'done' && outcome.dance && learnedCoverage(outcome.dance) < CROWD_AGAIN) break;
     const maxRate = speeds[pass];
     if (maxRate) hooks.again(maxRate, pass + 1, outcome && outcomeScore(outcome));
     // D-122: the stretches where the dancer was seen too little are played slower still.
     const slow = before?.pass === pass ? before.slow : !outcome ? (options.slow ?? []) : outcome.kind === 'done' && outcome.dance ? rescanStretches(outcome.dance) : [];
-    const again: LearnOutcome = await session.learnVideo(danceVideoId, report, { ...(maxRate ? { maxRate } : {}), slow, mirrored, ...follow, from: before?.pass === pass && before.seconds > 0 });
+    const again: LearnOutcome = await session.learnVideo(danceVideoId, report, { ...(maxRate ? { maxRate } : {}), slow, mirrored, ...follow, crowd: options.crowd === true, from: before?.pass === pass && before.seconds > 0 });
     if (again.kind === 'stopped') {
       if (!options.follow && (pass > 0 || (again.seconds ?? 0) > 0)) keepStopped({ danceVideoId, pass, readings, outcome, slow, seconds: again.seconds ?? 0 });
       return { kind: 'stopped', best: outcome };

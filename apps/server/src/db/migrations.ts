@@ -970,6 +970,12 @@ export const MIGRATIONS: readonly Migration[] = [
       ALTER TABLE song_work ADD COLUMN IF NOT EXISTS from_channel boolean NOT NULL DEFAULT false;
     `,
   },
+  {
+    // D-218: after 057 the laptop's window was still the one opened before it (from 21:07 to 21:53 UTC on 28 December) and
+    // heard them the earlier way, which settles little. The window opened since knows the new way.
+    id: '059_guessed_starts_heard_the_new_way',
+    sql: "UPDATE dance_finds SET heard_whole = false WHERE verdict = 'use' AND by_program AND sound = 'guess';",
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

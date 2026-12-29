@@ -18,7 +18,7 @@ import { hashFocus, hashTo } from '@/lib/focus';
 import { hearSections, hearTiming, hearWhole, SECTION_RATE, settleTogether, SongSound } from '@/lib/learn/align';
 import { drawPose } from '@/lib/learn/draw';
 import { PASSED_NOTE, judge } from '@/lib/learn/judge';
-import { canGoOn, dutiesOf, guessedVideo, guessToScan, inOrder, isAlone, isOpen, isUnfit, isUnsent, itemsOf, minutes, motionDone, motionItems, motionNext, nextForOne, nextOpen, nextToLook, nextToTime, nextVideo, startGuessed, toFinish, toSettle, isGuessedStart, type AttemptReason, type DanceFind, type Duty, type FindIntake, type StepId as MachineId, type FindSong, type LearnAttempt, type LearnedSummary, type LearnProgress, type MotionItem, type SongLinkView, type SongMatch } from '@gk/dance-board';
+import { canGoOn, crowdToScan, dutiesOf, guessedVideo, guessToScan, inOrder, isAlone, isOpen, isUnfit, isUnsent, itemsOf, minutes, motionDone, motionItems, motionNext, nextForOne, nextOpen, nextToLook, nextToTime, nextVideo, startGuessed, toFinish, toSettle, isGuessedStart, type AttemptReason, type DanceFind, type Duty, type FindIntake, type StepId as MachineId, type FindSong, type LearnAttempt, type LearnedSummary, type LearnProgress, type MotionItem, type SongLinkView, type SongMatch } from '@gk/dance-board';
 import { stoppedAt } from '@/lib/learn/resume';
 import { scanItem } from '@/lib/learn/scan';
 import { KaraokeTurns } from '@/lib/learn/karaoke';
@@ -678,7 +678,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
     let failed: AttemptReason | null = null;
     let last: number | null = null;
     while (on.current) {
-      if (more && scans > 0 && (nextDance() || guessToScan(songNow(), skip))) return { kind: 'later', score: last };
+      if (more && scans > 0 && (nextDance() || guessToScan(songNow(), skip) || crowdToScan(songNow(), skip))) return { kind: 'later', score: last };
       for (let next = nextDance(); next && on.current; next = nextDance()) {
         const task = { song: songNow()!, find: next.find };
         say('dance', task);
@@ -698,7 +698,8 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       await sending.current.catch(() => undefined);
 
       // D-167: no start is sure: the best guess is scanned, and heard at the end together with its moves.
-      const guess = guessToScan(songNow(), skip);
+      // D-218: nobody dances alone in any of them: one dancer of several is scanned.
+      const guess = guessToScan(songNow(), skip) ?? crowdToScan(songNow(), skip);
       if (guess && guess.solo === null) await save(id, guess.danceVideoId, { solo: true });
       const items = (await itemsNow()).filter((item) => !skip.has(item.find.danceVideoId) && (item.find.verdict !== '' || !startGuessed(item) || item.find.danceVideoId === guess?.danceVideoId));
       const ready = toFinish(items) ?? items.find((item) => motionNext(item) === 'finish' && !item.find.aside);
