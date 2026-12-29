@@ -302,11 +302,17 @@ export class ReviewService {
     return catalogNumber(video.title) === null && (this.numbered().has(video.channelId) || isKaraokeNotice(video.title));
   }
 
+  /** What the titles told: the counts of the live board go through all of them. An entry that changes is a new one. */
+  private readonly songs = new WeakMap<ReviewVideo, boolean>();
+
   /** Not an announcement and not a piece for the shorts feed. */
   isSong(video: ReviewVideo): boolean {
     if (video.catalog !== '') return true;
     // The title of an entry not refreshed for 30 days is gone: only the channel can tell then.
-    return !this.numbered().has(video.channelId) && !isKaraokeNotice(video.title) && !isShortsPiece(video);
+    if (this.numbered().has(video.channelId)) return false;
+    let song = this.songs.get(video);
+    if (song === undefined) this.songs.set(video, (song = !isKaraokeNotice(video.title) && !isShortsPiece(video)));
+    return song;
   }
 
   /** State of a listed video in a country; null for removed videos and for videos that are not songs (not counted at all). */

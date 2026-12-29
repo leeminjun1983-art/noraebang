@@ -146,3 +146,20 @@ export function containsKeyword(textTokens: readonly string[], squashedText: str
   }
   return false;
 }
+
+/**
+ * What a title tells does not change, and lists of the same titles are read again and again (the
+ * songs of the dance list several times every two minutes): each answer is worked out once.
+ */
+export function readOnce<T>(read: (...texts: string[]) => T, most = 5000): (...texts: string[]) => T {
+  const known = new Map<string, T>();
+  return (...texts) => {
+    const key = texts.join('\u0000');
+    const before = known.get(key);
+    if (before !== undefined) return before;
+    const answer = read(...texts);
+    if (known.size >= most) known.clear();
+    known.set(key, answer);
+    return answer;
+  };
+}

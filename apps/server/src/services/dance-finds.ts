@@ -1,5 +1,5 @@
 import { PASSED_NOTE, FIND_LOOKS, FIND_REASONS, readScanChecks, readSections, type FindLook, type FindReason, type FindVerdict, type ScanChecks, type TimeSection } from '@gk/dance-coach';
-import { NAMED_ENOUGH, danceInboxSkip, danceLengthFit, groupTitle, isKaraokeNotice, isOrdinaryTrack, mirroredTitle, namesSongAndSinger, officialUpload, ownSteps, parseSongInfo, partialTitle, sameUpload, soloTitle, type DanceLengthFit, type KaraokeGate, type RawVideo } from '@gk/search';
+import { NAMED_ENOUGH, danceInboxSkip, danceLengthFit, groupTitle, isKaraokeNotice, isOrdinaryTrack, mirroredTitle, namesSongAndSinger, officialUpload, ownSteps, parseSongInfo, partialTitle, readOnce, sameUpload, soloTitle, type DanceLengthFit, type KaraokeGate, type RawVideo } from '@gk/search';
 import { isRefused, judgeVideo, mayUse } from '@gk/dance-board';
 import { AppError, isVideoId } from '@gk/shared-types';
 import type { Db } from '../db';
@@ -155,6 +155,12 @@ const OTHER_VERSION = `r.version <> 'standard' AND r.song_key <> '' AND r.video_
 /** Which of two uploads stays: a person's choice, then what is shown, then the one found first. */
 const standing = (find: DanceFind): number => (find.verdict === 'use' ? (find.byProgram ? 1 : 0) : 2);
 /** D-142 — of the same video uploaded several times, one stays; a person's O always does. */
+/** What the titles tell of the listed songs and videos: the list is read for every step of the work. */
+const songInfoOf = readOnce((title = '', channelTitle = '') => parseSongInfo(title, channelTitle));
+const isPartial = readOnce((title = '', song, kind) => partialTitle(title, song, kind === 'mv' ? 'mv' : 'dance'));
+const isOwnSteps = readOnce((title = '', song) => ownSteps(title, song));
+const namesBoth = readOnce((title = '', channelTitle = '', songTitle = '', artist = '') => namesSongAndSinger({ title, channelTitle }, { songTitle, artist }));
+
 function markDuplicates(finds: DanceFind[]): void {
   // D-225: another upload of what the operator passed over is as little use.
   const kept = finds.filter((find) => find.kind === 'dance' && find.verdict === 'drop' && find.note === PASSED_NOTE);
@@ -208,9 +214,9 @@ export class DanceFindsService {
     const bySong = new Map<string, DanceFind[]>();
     const names = new Map(songs.map((song) => [song.song_video_id, song.title]));
     const lengths = new Map(songs.map((song) => [song.song_video_id, song.duration_sec]));
-    const singers = new Map(songs.map((song) => [song.song_video_id, parseSongInfo(song.title, song.channel_title).artist]));
+    const singers = new Map(songs.map((song) => [song.song_video_id, songInfoOf(song.title, song.channel_title).artist]));
     for (const row of rows) {
-      const partial = partialTitle(row.title, names.get(row.song_video_id), row.kind === 'mv' ? 'mv' : 'dance');
+      const partial = isPartial(row.title, names.get(row.song_video_id) ?? '', row.kind);
       // What the program let in before it knew these words is taken back; a person's O stays.
       const undone = partial && row.by_program;
       const find: DanceFind = {
@@ -224,7 +230,7 @@ export class DanceFindsService {
         given: row.given,
         mirrored: row.mirrored,
         // D-167: a line dance is taken only when nothing else is left.
-        avoid: avoided.has(row.channel_title) || (row.kind !== 'mv' && ownSteps(row.title, names.get(row.song_video_id))),
+        avoid: avoided.has(row.channel_title) || (row.kind !== 'mv' && isOwnSteps(row.title, names.get(row.song_video_id) ?? '')),
         group: row.is_group,
         partial,
         duplicate: false,
@@ -260,9 +266,9 @@ export class DanceFindsService {
       const plays = await this.search.karaokePlays({ videoId: song.song_video_id, title: song.title, channelId: song.channel_id, channelTitle: song.channel_title });
       const finds = bySong.get(song.song_video_id) ?? [];
       // D-165: another song that came in with this one is taken last, once enough name both song and singer.
-      const name = parseSongInfo(song.title, song.channel_title);
+      const name = songInfoOf(song.title, song.channel_title);
       const dances = finds.filter((find) => find.kind === 'dance');
-      const both = new Set(dances.filter((find) => namesSongAndSinger(find, name)));
+      const both = new Set(dances.filter((find) => namesBoth(find.title, find.channelTitle, name.songTitle, name.artist)));
       if (both.size >= NAMED_ENOUGH) for (const find of dances) if (!both.has(find)) find.avoid = true;
       out.push({ songVideoId: song.song_video_id, title: song.title, durationSec: song.duration_sec, mvLooked: song.mv_looked, playable: plays && karaoke.state === 'pass', karaoke, ordinary: !song.other && isOrdinaryTrack(song.title), finds });
     }

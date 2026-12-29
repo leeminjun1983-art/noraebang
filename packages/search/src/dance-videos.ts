@@ -1,7 +1,7 @@
 import type { PlaybackStatus } from '@gk/shared-types';
 import { readsSong, sameSong, type Spellings } from './same-song';
 import { namedIn, type NameAliases } from './song-match';
-import { tokenize } from './text';
+import { readOnce, tokenize } from './text';
 import type { RawVideo } from './types';
 
 /**
@@ -59,6 +59,9 @@ const SAME_SEC = 2;
 const PRACTICE = /practice|연습/i;
 const FRAMING = /fix(?:ed)?\s*(?:cam|ver)|고정|moving|무빙|full\s*(?:cam|body)|close/i;
 
+/** The words of a title but for marks like "[4K]". */
+const uploadKey = readOnce((title = '') => [...new Set(tokenize(title.replace(/\b(?:4k|8k|hd|fhd|uhd|60\s*fps|1080p|2160p)\b/gi, ' ')))].sort().join(' '));
+
 /**
  * D-142 — the same dance video uploaded twice (often by another channel): as long, mirrored alike,
  * and either the same title apart from marks like "[4K]", or both the singer's practice video
@@ -68,8 +71,7 @@ export function sameUpload(a: { title: string; durationSec: number | null }, b: 
   if (a.durationSec === null || b.durationSec === null || Math.abs(a.durationSec - b.durationSec) > SAME_SEC) return false;
   const [x, y] = [a.title.normalize('NFKC'), b.title.normalize('NFKC')];
   if (MIRRORED.test(x) !== MIRRORED.test(y)) return false;
-  const key = (title: string) => [...new Set(tokenize(title.replace(/\b(?:4k|8k|hd|fhd|uhd|60\s*fps|1080p|2160p)\b/gi, ' ')))].sort().join(' ');
-  if (key(x) !== '' && key(x) === key(y)) return true;
+  if (uploadKey(x) !== '' && uploadKey(x) === uploadKey(y)) return true;
   const framing = (title: string) => (FRAMING.exec(title)?.[0] ?? '').toLowerCase().replace(/\s+/g, '');
   const own = (title: string) => PRACTICE.test(title) && !COVER.test(title) && !SINGLE.test(title);
   return own(x) && own(y) && framing(x) === framing(y);
