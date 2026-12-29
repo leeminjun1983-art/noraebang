@@ -66,6 +66,8 @@ export interface ReviewVideo {
   flat: string;
 }
 
+const CHART_MATCH_KEEP_MS = 3_600_000;
+
 export interface ReviewResult {
   verdict: ReviewVerdict;
   source: ReviewSource;
@@ -218,6 +220,7 @@ export class ReviewService {
     this.channels.clear();
     this.videos.clear();
     this.numberedCache = null;
+    this.chartMatches.clear();
     this.results.clear();
     for (const row of channels) {
       this.channels.set(String(row.channel_id), {
@@ -444,6 +447,7 @@ export class ReviewService {
       );
       for (const video of batch) this.videos.set(video.videoId, video);
       this.numberedCache = null;
+      this.chartMatches.clear();
     }
   }
 
@@ -835,19 +839,36 @@ export class ReviewService {
     const found = new Map<number, Array<{ video: RawVideo; state: ReviewState }>>();
     if (songs.length === 0) return found;
     const where = country.toUpperCase();
-    const videos = [...this.videos.values()].filter((video) => video.version === 'standard' && this.channels.get(video.channelId)?.country === where);
-    for (const song of songs) {
-      const { titles } = songNames(song, this.deps.spellings);
-      const own = videos.flatMap((video) => {
-        // Its letters hold the song's name: a quick look before the title is read (`sameSong`).
-        if (!titles.some((name) => video.flat.includes(name))) return [];
-        const raw = this.rawOf(video);
-        const state = sameSong(raw, song, this.deps.spellings) ? this.stateOf(video, where) : null;
-        return state ? [{ video: raw, state }] : [];
+    for (const [rank, ids] of this.chartMatched(where, songs)) {
+      const own = ids.flatMap((id) => {
+        const video = this.videos.get(id);
+        const state = video ? this.stateOf(video, where) : null;
+        return state ? [{ video: this.rawOf(video!), state }] : [];
       });
-      if (own.length > 0) found.set(song.rank, own);
+      if (own.length > 0) found.set(rank, own);
     }
     return found;
+  }
+
+  /** Which videos are of which chart song. Kept until a video joins, the chart changes or an hour passed (names in other scripts are learned meanwhile): the start screen asks every minute. */
+  private readonly chartMatches = new Map<string, { songs: string; at: number; ids: Map<number, string[]> }>();
+
+  private chartMatched(where: string, songs: readonly ChartSong[]): Map<number, string[]> {
+    const { now, spellings } = this.deps;
+    const key = songs.map((song) => `${song.rank}|${song.title}|${song.artist}`).join('\n');
+    const kept = this.chartMatches.get(where);
+    if (kept && kept.songs === key && now() - kept.at < CHART_MATCH_KEEP_MS) return kept.ids;
+    const channels = new Map([...this.channels].filter(([, channel]) => channel.country === where).map(([id, channel]) => [id, flatTitle(channel.title)]));
+    const videos = [...this.videos.values()].filter((video) => video.version === 'standard' && channels.has(video.channelId));
+    const ids = new Map<number, string[]>();
+    for (const song of songs) {
+      const { titles, singers } = songNames(song, spellings);
+      // Its letters hold the song's name and the singer's: a quick look before the title is read (`sameSong`).
+      const own = videos.filter((video) => titles.some((name) => video.flat.includes(name)) && singers.some((name) => video.flat.includes(name) || channels.get(video.channelId)!.includes(name)) && sameSong(this.rawOf(video), song, spellings));
+      if (own.length > 0) ids.set(song.rank, own.map((video) => video.videoId));
+    }
+    this.chartMatches.set(where, { songs: key, at: now(), ids });
+    return ids;
   }
 
   private rawOf(video: ReviewVideo): RawVideo {

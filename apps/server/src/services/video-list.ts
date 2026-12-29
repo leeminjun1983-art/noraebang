@@ -47,6 +47,7 @@ const SHARE = 0.7;
 const PER_SONG = 12;
 const LOOKUP = 50;
 const ROWS = 400;
+const LEARN_AT_ONCE = 50;
 /** "일반인 노래방": videos of people singing in a noraebang. */
 const SOMEBODY_SINGING = /일반인/;
 
@@ -120,7 +121,10 @@ export class VideoListService {
     const { db, now } = this.deps;
     await this.flatten();
     let read = true;
-    for (const { channelId } of await this.channels()) read = (await this.readChannel(channelId)) && read;
+    const channels = await this.channels();
+    // Begun for all at once, so that `ready` waits for those whose turn has not come yet.
+    for (const { channelId } of channels) if (!(await this.scanOf(channelId))) await this.save(channelId, { nextPage: '', startedAt: now(), doneAt: null, failedAt: null, newestAt: null });
+    for (const { channelId } of channels) read = (await this.readChannel(channelId)) && read;
     await db.query('DELETE FROM channel_titles WHERE read_at < $1', [new Date(now() - KEEP_MS)]);
     return read;
   }
@@ -130,13 +134,18 @@ export class VideoListService {
     for (;;) {
       const rows = await this.deps.db.query<{ video_id: string; title: string }>("SELECT video_id, title FROM channel_titles WHERE flat IS NULL LIMIT 5000");
       if (rows.length === 0) return;
-      this.learn(rows.map((row) => ({ videoId: row.video_id, title: row.title })));
+      await this.learn(rows.map((row) => ({ videoId: row.video_id, title: row.title })));
       await this.deps.db.query('UPDATE channel_titles t SET flat = s.flat FROM unnest($1::text[], $2::text[]) AS s (video_id, flat) WHERE t.video_id = s.video_id', [rows.map((row) => row.video_id), rows.map((row) => flatTitle(row.title))]);
     }
   }
 
-  private learn(titles: ReadonlyArray<{ videoId: string; title: string }>): void {
-    this.deps.learn?.(titles.map(({ videoId, title }) => ({ videoId, title, channelTitle: '' })));
+  /** A few at a time: the server is small, and what visitors ask for goes in between. */
+  private async learn(titles: ReadonlyArray<{ videoId: string; title: string }>): Promise<void> {
+    if (!this.deps.learn) return;
+    for (let i = 0; i < titles.length; i += LEARN_AT_ONCE) {
+      this.deps.learn(titles.slice(i, i + LEARN_AT_ONCE).map(({ videoId, title }) => ({ videoId, title, channelTitle: '' })));
+      await new Promise((next) => setImmediate(next));
+    }
   }
 
   private async scanOf(channelId: string): Promise<Scan | null> {
@@ -202,7 +211,7 @@ export class VideoListService {
     // One statement must not name a video twice.
     const rows = [...new Map(titles.map((entry) => [entry.videoId, entry])).values()].map((entry) => ({ ...entry, flat: flatTitle(entry.title) })).filter((entry) => entry.flat !== '');
     if (rows.length === 0) return;
-    this.learn(rows);
+    await this.learn(rows);
     await this.deps.db.query(
       `INSERT INTO channel_titles (video_id, channel_id, title, flat, read_at)
        SELECT video_id, $1, title, flat, $5 FROM unnest($2::text[], $3::text[], $4::text[]) AS seen (video_id, title, flat)
@@ -316,12 +325,15 @@ export class VideoListService {
         ORDER BY (SELECT count(*) FROM unnest($2::text[]) AS name (pattern) WHERE flat LIKE name.pattern) DESC, length(flat), video_id LIMIT $3`,
       [[...channels.keys()], like(names), ROWS],
     );
+    const flat = flatTitle(danceTitle);
     const listed = rows
       .map((row) => ({ videoId: row.video_id, channelId: row.channel_id, title: row.title, channelTitle: channels.get(row.channel_id)! }))
       .filter((entry) => {
-        if (!isPlainTrack(entry)) return false;
         const { songTitle, artist } = parseSongInfo(entry.title, entry.channelTitle);
         if (!songTitle || !artist) return false;
+        // Both names among the letters of the dance's title, before it is read word by word.
+        const { titles, singers } = songNames({ title: songTitle, artist }, spellings);
+        if (!titles.some((name) => flat.includes(name)) || !singers.some((name) => flat.includes(name)) || !isPlainTrack(entry)) return false;
         return sameSong({ title: danceTitle }, { title: songTitle, artist }, spellings) || sameSong({ title: danceTitle }, { title: artist, artist: songTitle }, spellings);
       })
       .slice(0, PER_SONG);
