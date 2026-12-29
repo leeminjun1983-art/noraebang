@@ -47,6 +47,8 @@ export const runLog = {
   end: (end: RunEnd) => set({ now: null, ends: [...log.ends, end] }),
   /** Stopped: the song worked on has no end. */
   halt: () => set({ now: null }),
+  /** D-219: this window took up a new version between two songs: the run goes on. */
+  goOn: (ends: readonly RunEnd[]) => set({ now: null, ends: [...ends] }),
   read: () => log,
 };
 export const useRunLog = (): RunLog =>

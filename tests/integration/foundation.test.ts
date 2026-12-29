@@ -36,6 +36,21 @@ describe('M18/M19 service basics [F-M19-01]', () => {
     expect(res.headers['permissions-policy']).toContain('camera=(self)');
   });
 
+  it('only the admin may be shown in a frame, and only by this site itself (D-219) [F-M18-04][F-M12-102]', async () => {
+    for (const url of ['/admin/', '/admin/?window=2']) {
+      const { headers } = await server.app.inject({ method: 'GET', url });
+      expect(headers['content-security-policy']).toContain("frame-ancestors 'self'");
+      expect(headers['content-security-policy']).toContain("frame-src 'self' https://www.youtube.com");
+      expect(headers['x-frame-options']).toBe('SAMEORIGIN');
+    }
+    for (const url of ['/ko/', '/administrator', '/api/admin/session', '/']) {
+      const { headers } = await server.app.inject({ method: 'GET', url });
+      expect(headers['content-security-policy']).toContain("frame-ancestors 'none'");
+      expect(headers['content-security-policy']).not.toContain("frame-src 'self'");
+      expect(headers['x-frame-options']).toBe('DENY');
+    }
+  });
+
   it('returns JSON 404 for unknown API routes', async () => {
     const res = await server.app.inject({ method: 'GET', url: '/api/nope' });
     expect(res.statusCode).toBe(404);

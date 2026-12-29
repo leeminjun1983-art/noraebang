@@ -111,12 +111,13 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
     const { running } = ctx;
     admin.get('/api/admin/running', async () => ({ running: running.list() }));
     admin.put('/api/admin/running', { bodyLimit: 2 * 1024 }, async (req, reply) => {
-      const { id, window, step, name, build } = parseInput(z.object({ build: z.string().max(40).default(''), id: z.string().min(1).max(40), window: z.string().min(1).max(40).optional(), step: z.enum(RUNNING_STEPS).nullable(), name: z.string().max(200).default('') }), req.body);
+      const { id, window, step, name, build, renews } = parseInput(z.object({ renews: z.boolean().default(false), build: z.string().max(40).default(''), id: z.string().min(1).max(40), window: z.string().min(1).max(40).optional(), step: z.enum(RUNNING_STEPS).nullable(), name: z.string().max(200).default('') }), req.body);
       // D-198: signed in for as long as it works. A sign that cannot be renewed now is renewed by the next one.
       const token = cookieOf(req);
       const renewed = step !== null && (await ctx.adminAuth.renew(token).catch(() => false));
       if (renewed && token) reply.setCookie(ADMIN_COOKIE, token, cookieOptions(req, ctx.adminAuth.sessionMaxAgeSec));
-      return { ok: true, stop: running.say(id, step ? { step, name } : null, window, build) };
+      // D-219: `build` tells the window that there is a newer version to take up.
+      return { ok: true, build: ctx.build.fingerprint, stop: running.say(id, step ? { step, name } : null, window, build, renews) };
     });
     // D-198: when the work began and why it ended. A start without an end: the window was closed, or the computer slept.
     admin.post('/api/admin/running/log', { bodyLimit: 4 * 1024 }, async (req) => {

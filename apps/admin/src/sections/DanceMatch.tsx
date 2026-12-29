@@ -30,6 +30,8 @@ import { LearnSession } from '@/lib/learn/session';
 import { againOnly, leftToDo, poorScan, renewalsLeft, songsLeft, videosLeft } from '@/lib/learn/through';
 import type { DoneSongs } from '@/lib/learn/songs';
 import { logRun, useRunningSignal, type RunEndWhy } from '@/lib/running';
+import { graphicsCard } from '@/lib/graphics-card';
+import { changeDue, renewWindow } from '@/lib/window-renewal';
 import { useStayAwake } from '@/lib/stay-awake';
 import { useAdminLang, useTx, type Tx } from '@/lib/tx';
 import { AgainSongs } from './dance/AgainSongs';
@@ -198,6 +200,8 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
     on.current = false;
     ended.current ??= why;
   };
+  /** D-219: the change of version that is made when this run has ended. */
+  const versionChange = useRef<string | null>(null);
   /** Changes are sent one after another, so that the last press of a button wins. */
   const sending = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -430,12 +434,20 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       });
     });
 
+  /** D-219: there is a newer version of the program, and it can be loaded: this run ends here and goes on in it. */
+  const newerVersion = async (): Promise<boolean> => {
+    if (!on.current) return false;
+    versionChange.current = await changeDue();
+    if (versionChange.current && on.current) halt('renewed');
+    return versionChange.current !== null;
+  };
+
   /** Something the program does on its own until it is done or stopped. */
   const run = async (kind: 'find' | 'sound' | 'look' | 'scan', text: string, work: () => Promise<Message | null>) => {
     if (on.current) return;
     on.current = true;
     ended.current = null;
-    logRun('start');
+    logRun('start', undefined, graphicsCard());
     setMessage(null);
     setDropping(false);
     setMachine(kind === 'sound' ? 'timing' : kind === 'scan' ? 'scan' : 'dance');
@@ -455,6 +467,11 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       setJob(null);
       setChoice(null);
       setMessage(said);
+      if (versionChange.current && ended.current === 'renewed') {
+        // Nothing holds the shared tab here any more: the newer program goes on with it.
+        const stream = session.current?.release();
+        if (stream) return renewWindow({ stream, to: factory ? 'factory' : 'videos', ends: runLog.read().ends }, versionChange.current);
+      }
       // What is left to do is counted from what the site map read.
       void rereadMap();
     }
@@ -879,7 +896,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       const musicVideos = async (): Promise<boolean> => {
         let any = false;
         for (const target of videosLeft(latest.current, await readAll())) {
-          if (!on.current || mute) break;
+          if (!on.current || mute || (await newerVersion())) break;
           if (filmed.has(target.songVideoId)) continue;
           filmed.add(target.songVideoId);
           any = true;
@@ -941,6 +958,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
        */
       const nextFound = async (): Promise<number | undefined> => {
         while (on.current) {
+          if (await newerVersion()) return undefined;
           if (await musicVideos()) continue;
           const { looking } = await steady<StuckSongs>('/dance/stuck');
           const { work: board } = await steady<{ work: WorkBoard }>('/dance/work');
@@ -999,6 +1017,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       /** Stopped by the operator, or the sharing ended: what is ready is not lost. */
       const halted = (): Message | null => {
         setView('work');
+        if (ended.current === 'renewed') return { tone: 'info', text: tx('새 버전으로 바꾸고 이어서 일합니다.', 'Taking up the new version, then the work goes on.') };
         const waiting = ready.length > 0 ? tx(` 확인할 것이 있는 ${ready.length}곡은 댄스모션검수에서 "완료하기"를 누를 수 있습니다.`, ` ${ready.length} with something to check wait in the motion review for "Finish".`) : '';
         return { tone: 'info', text: `${tx(`멈췄습니다. ${factory ? '공장 전원을 다시' : '위의 버튼을'} 누르면 하던 스캔을 멈춘 자리부터 이어서 합니다(새로고침하면 그 영상만 처음부터). 지금까지 스캔한 결과는 아래에 있습니다.`, factory ? 'Stopped. The power switch goes on where the scan stopped (after a reload, that video starts anew).' : 'Stopped. The button above goes on where the scan stopped (after a reload, that video starts anew). What was scanned so far is below.')}${finished.length > 0 ? ` ${finishedText()}.` : ''}${karaoke.checked > 0 ? ` ${karaokeText()}.` : ''}${waiting}` };
       };
@@ -1097,6 +1116,8 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
         const last = runLog.read().ends.at(-1);
         if (last?.end === 'done' && on.current) await showBoard(last.name);
         await musicVideos();
+        // D-219: between two songs, so that nothing is lost.
+        await newerVersion();
         if (!on.current) return halted();
         id = nextWaiting(board, taken)?.id ?? (await nextListed()) ?? (await nextFound());
         if (id === undefined) return on.current ? close() : halted();

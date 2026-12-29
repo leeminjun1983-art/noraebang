@@ -125,6 +125,6 @@ export function liveFaults(songs: readonly FindSong[], asides: ReadonlyArray<{ s
     const find = songs.find((song) => song.songVideoId === songVideoId)?.finds.find((one) => one.danceVideoId === danceVideoId);
     if (step === 'look' && find && find.look === null && !find.checks) wrong.push(`${songVideoId}/${danceVideoId}: laid aside, and nobody ever looked at it`);
   }
-  for (const one of running) if (one.old) wrong.push(`the window that works at "${one.step}" was opened before the last change of the program`);
+  for (const one of running) if (one.old && !one.renews) wrong.push(`the window that works at "${one.step}" was opened before the last change of the program`);
   return wrong;
 }

@@ -89,6 +89,11 @@ describe('every dance song has somebody who takes it on, and a deadline (D-200)'
     expect(await say('oldbuild00000001')).toEqual([{ step: 'dance', name: '', old: true }]);
     // Pages of before D-201 do not say it.
     expect(await say()).toEqual([{ step: 'dance', name: '', old: true }]);
+    // D-219: a window is told what runs here now, and says that it takes that up by itself.
+    const told = await admin({ method: 'PUT', url: '/api/admin/running', payload: { id: 'w1', step: 'dance', name: '', build: 'oldbuild00000001', renews: true } });
+    expect(told.json()).toMatchObject({ build: 'newbuild00000001', stop: false });
+    expect(((await admin({ method: 'GET', url: '/api/admin/running' })).json() as { running: unknown[] }).running).toEqual([{ step: 'dance', name: '', old: true, renews: true }]);
+    expect((await admin({ method: 'POST', url: '/api/admin/running/log', payload: { window: 'w1', event: 'end', why: 'renewed' } })).statusCode).toBe(200);
     await s.db.query("INSERT INTO dance_find_songs (song_video_id, title, channel_title, duration_sec, added_at, read_at) VALUES ('kykaraoke01', 'Starlit Steps - Neon Comet', 'KY KARAOKE', 200, now(), now())");
     await s.db.query("INSERT INTO dance_finds (song_video_id, dance_video_id, source, kind, title, duration_sec, fit) VALUES ('kykaraoke01', 'unlooked001', 'search', 'dance', 'Dance', 200, 'fits')");
     for (let i = 0; i < 20; i += 1) {

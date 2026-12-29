@@ -1,6 +1,7 @@
 'use client';
 
 import { cutByTile, fromCrop, mergeBoxes, sanitizeLandmarks, tilesFor, type Blendshape, type CropBox, type Landmark, type PersonBox, type Point3, type Tile } from '@gk/dance-coach';
+import { sharingDevices } from './window-renewal';
 
 /**
  * D-100 — reading the dancers of a dance video on this screen. The video plays in the unmodified
@@ -250,7 +251,7 @@ export const notShared = (): [string, string] =>
 export async function shareThisTab(): Promise<MediaStream> {
   // D-120: the tab's sound too (Chrome ticks "also share tab audio" for a tab), for the timing from the sound.
   const options = { video: { frameRate: 30 }, audio: { suppressLocalAudioPlayback: false }, preferCurrentTab: true, selfBrowserSurface: 'include' } as DisplayMediaStreamOptions;
-  return navigator.mediaDevices.getDisplayMedia(options);
+  return sharingDevices().getDisplayMedia(options);
 }
 
 /**

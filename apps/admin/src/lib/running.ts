@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { RunningStep } from '@gk/dance-board';
 import { adminApi } from './api';
+import { heardBuild } from './window-renewal';
 
 /** Said again this often; the server forgets a window that has been silent for a minute or so. */
 const EVERY_MS = 10_000;
@@ -11,7 +12,7 @@ let works = 0;
 /** D-190: this window works now, and stops when its screen is left. */
 export const isWorking = (): boolean => works > 0;
 /** Same as RUN_ENDS of the server (apps/server/src/services/running-work.ts), D-198. */
-export type RunEndWhy = 'finished' | 'stopped' | 'elsewhere' | 'sharing' | 'left' | 'error';
+export type RunEndWhy = 'finished' | 'stopped' | 'elsewhere' | 'sharing' | 'left' | 'error' | 'renewed';
 /** Written down for whoever asks later why the work stands still. What cannot be sent does not hold up the work. */
 export const logRun = (event: 'start' | 'end', why?: RunEndWhy, text = ''): void =>
   void adminApi('/running/log', { method: 'POST', body: { window: WINDOW, event, ...(why ? { why } : {}), text: text.slice(0, 500) } }).catch(() => undefined);
@@ -47,8 +48,11 @@ export function useRunningSignal(step: RunningStep | null, name: string, onStop:
     let last: Promise<unknown> = Promise.resolve();
     const send = (now: RunningStep | null) => {
       last = last
-        .then(() => adminApi<{ stop?: boolean }>('/running', { method: 'PUT', body: { id, window: WINDOW, build: process.env.NEXT_PUBLIC_BUILD ?? '', step: now, name: name.slice(0, 200) } }))
-        .then((answer) => answer.stop && stop.current())
+        .then(() => adminApi<{ stop?: boolean; build?: string }>('/running', { method: 'PUT', body: { id, window: WINDOW, build: process.env.NEXT_PUBLIC_BUILD ?? '', renews: true, step: now, name: name.slice(0, 200) } }))
+        .then((answer) => {
+          heardBuild(answer.build);
+          if (answer.stop) stop.current();
+        })
         .catch(() => undefined);
     };
     send(step);

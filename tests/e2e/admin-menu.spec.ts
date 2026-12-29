@@ -1,4 +1,4 @@
-import { openAdmin } from '../support/e2e';
+import { horizontalOverflow, openAdmin } from '../support/e2e';
 import { expect, test } from '../support/dance';
 
 test.describe('side menu: karaoke videos, dance videos, dance motion', () => {
@@ -110,6 +110,16 @@ test.describe('side menu: karaoke videos, dance videos, dance motion', () => {
         await expect(notice).toContainText('새로고침하고 전원을 다시 켜');
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
         await page.screenshot({ path: `test-results/d201-old-window-${width}.png` });
+      }
+      // D-219: one that takes up the new version by itself asks for nothing.
+      await admin.put('/running', { id: 'old-page', step: 'dance', name: '', build: 'before-the-change', renews: true });
+      for (const [width, height] of [[1440, 900], [360, 740]] as const) {
+        await page.setViewportSize({ width, height });
+        await page.reload();
+        await expect(page.getByTestId('site-map').getByTestId('window-renews')).toContainText('하실 일은 없습니다');
+        await expect(notice).toHaveCount(0);
+        expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+        await page.screenshot({ path: `test-results/d219-renews-${width}.png` });
       }
     } finally {
       await admin.put('/running', { id: 'old-page', step: null });
