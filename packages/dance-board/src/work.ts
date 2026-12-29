@@ -15,4 +15,6 @@ export interface WorkItem {
 export interface WorkBoard {
   items: WorkItem[];
   later: Array<{ songVideoId: string; title: string; videos: number }>;
+  /** D-222: songs (karaoke video, or '#' and the row while that is not known) that other windows are at now. */
+  elsewhere?: string[];
 }

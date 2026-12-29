@@ -36,6 +36,7 @@ export function OldWindow({ className }: { className?: string }) {
   if (!old) return null;
   return (
     <Notice tone="warning" className={className} testId="old-window" title={tx('공장을 돌리는 창이 예전 버전입니다', 'The window that runs the factory has an old version')}>
+      {isWorking() ? null : `${tx('이 창이 아니라 공장을 켜 둔 다른 창(다른 컴퓨터일 수 있음)의 이야기입니다.', 'This is about another window that runs the factory, maybe at another computer, not about this one.')} `}
       {tx('공장을 켜 둔 창을 새로고침하고 전원을 다시 켜 주세요. 그대로 두면 새로 할 수 있게 된 곡을 건너뜁니다.', 'Reload the window the factory runs in and switch the power on again. As it is, it passes over songs it could take on now.')}
     </Notice>
   );

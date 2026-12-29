@@ -1,7 +1,7 @@
 import { FIND_LOOKS, FIND_REASONS, readScanChecks, readSections } from '@gk/dance-coach';
 import { parseAliasLines } from '@gk/search';
 import { AppError, VIDEO_ID_PATTERN } from '@gk/shared-types';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { ServerContext } from '../context';
 import { notFound, parseInput } from '../http/helpers';
@@ -31,6 +31,12 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
       z.object({ document: z.unknown(), title: z.string().max(300).optional(), songVideoIds: z.array(VideoId).max(SONG_LINKS_MAX).optional(), autoLinked: z.boolean().optional() }),
       req.body,
     );
+    // D-221: a window opened before D-220 sends any scan good enough for visitors.
+    const kept = await ctx.learned.keepsEarlier(danceVideoId, body.document);
+    if (kept) {
+      await ctx.settings.recordAudit(actor, 'dance.learn_kept', danceVideoId, { after: kept.scores });
+      return { ...kept.summary, linked: [], upgrade: { status: 'alone', baseVideoId: danceVideoId, compare: null }, votes: kept.summary.votes, kept: true };
+    }
     // D-116: the channel, so that one person's videos are counted apart from other people's.
     let channelId = await ctx.learned.knownChannel(danceVideoId);
     if (!channelId) channelId = await ctx.search.video(danceVideoId, null).then((lookup) => lookup.video.channelId ?? '', () => '');
@@ -244,8 +250,15 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
 
   // D-144: one song after another: what the operator put in, and the step the server can do.
   const WorkParams = z.object({ id: z.coerce.number().int().positive() });
-  const board = async () => ({ work: await ctx.songWork.board() });
-  admin.get('/api/admin/dance/work', board);
+  // D-222: the window that asks, by its own word ('': one of before that rule), and what the others are at.
+  const windowOf = (req: FastifyRequest) => String(req.headers['x-gk-window'] ?? '').slice(0, 40);
+  const board = async (req: FastifyRequest) => ({ work: { ...(await ctx.songWork.board()), elsewhere: ctx.songWork.claims.elsewhere(windowOf(req)) } });
+  admin.get('/api/admin/dance/work', async (req) => board(req));
+  // D-222: the window takes this song; false: another one is at it. '': it is at none now.
+  admin.post('/api/admin/dance/work/claim', async (req) => {
+    const { songVideoId } = parseInput(z.object({ songVideoId: z.union([VideoId, z.literal('')]) }), req.body);
+    return { mine: ctx.songWork.claims.take(windowOf(req), songVideoId) };
+  });
   admin.post('/api/admin/dance/work', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     const { text, song } = parseInput(z.object({ text: z.string().trim().min(1).max(20_000), song: z.literal(true).optional() }), req.body);
     const before = new Set((await ctx.songWork.board()).items.map((item) => item.songVideoId));
@@ -253,40 +266,40 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     const intake = await (song ? ctx.songWork.addSong(text) : ctx.songWork.add(text));
     if (typeof intake === 'string') throw quotaRefusal(intake);
     await ctx.settings.recordAudit(actor, 'dance.work_add', '', { after: intake });
-    const now = await board();
+    const now = await board(req);
     // D-158: songs put in that have their dance already.
     const finished = await ctx.danceSongs.againOf(now.work.items.filter((item) => item.id > 0 && !before.has(item.songVideoId)).map((item) => item.songVideoId));
     return { intake: { ...intake, finished }, ...now };
   });
   // D-168: the run through all stuck songs takes up one of the list.
   admin.post('/api/admin/dance/work/listed', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async (req) => {
-    const id = await ctx.songWork.takeUp(parseInput(z.object({ songVideoId: VideoId }), req.body).songVideoId);
+    const id = await ctx.songWork.takeUp(parseInput(z.object({ songVideoId: VideoId }), req.body).songVideoId, windowOf(req));
     if (id === null) throw notFound('This song is not on the list');
-    return { id, ...(await board()) };
+    return { id, ...(await board(req)) };
   });
   // D-217: nothing is left to do for the songs of the list: one of a registered channel.
   admin.post('/api/admin/dance/work/channel', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async () => ({ id: await ctx.songWork.takeFromChannel() }));
   admin.post('/api/admin/dance/work/step', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const { id } = parseInput(z.object({ id: z.number().int().positive().optional() }), req.body);
-    const step = await ctx.songWork.step(id);
-    return { step, ...(await board()), ...(await findList()) };
+    const step = await ctx.songWork.step(id, windowOf(req));
+    return { step, ...(await board(req)), ...(await findList()) };
   });
   admin.post('/api/admin/dance/work/:id/finish', async (req) => {
     const { noMoves } = parseInput(z.object({ noMoves: z.boolean().optional() }), req.body ?? {});
     const item = await ctx.songWork.finish(parseInput(WorkParams, req.params).id, noMoves);
     if (!item) throw notFound('This song is not on the work list');
-    return { item, ...(await board()) };
+    return { item, ...(await board(req)) };
   });
   admin.put('/api/admin/dance/work/:id', async (req) => {
     const { id } = parseInput(WorkParams, req.params);
     const { name, status } = parseInput(z.object({ name: z.string().trim().min(1).max(500).optional(), status: z.enum(['waiting', 'held']).optional() }), req.body);
     const done = name ? await ctx.songWork.name(id, name) : status ? await ctx.songWork.change(id, status) : false;
     if (!done) throw notFound('This song is not on the work list');
-    return board();
+    return board(req);
   });
   admin.delete('/api/admin/dance/work/:id', async (req) => {
     if (!(await ctx.songWork.remove(parseInput(WorkParams, req.params).id))) throw notFound('This song is not on the work list');
-    return board();
+    return board(req);
   });
 
   admin.put('/api/admin/dance/finds/songs/:songVideoId', async (req) => {

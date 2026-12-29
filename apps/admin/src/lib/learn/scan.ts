@@ -1,6 +1,6 @@
-import { encodeLearned, reviewDance, type FeetSeen, type FollowTrack, type Pose } from '@gk/dance-coach';
+import { encodeLearned, neededScore, reviewDance, type FeetSeen, type FollowTrack, type Pose } from '@gk/dance-coach';
 import { adminApi, patientApi } from '../api';
-import { neededScore, outcomeCoverage, outcomeScore, renewAim, reviewReason } from './choose';
+import { outcomeCoverage, outcomeScore, renewAim, reviewReason } from './choose';
 import { isMirroredVideo } from './mirrored';
 import { MOTION_MIN_COVERAGE, isSeveral, type AttemptReason, type LearnedSummary, type LearnedUpgradeView, type LearnProgress, type MotionItem } from '@gk/dance-board';
 import { findProblems, lookedFor } from './problems';
@@ -93,7 +93,9 @@ async function scanAndStore(session: LearnSession, target: MotionItem, options: 
     await noBetter();
     return { kind: 'worse', score, before: target.score ?? needed };
   }
-  const saved = await patientApi<LearnedSummary & { upgrade?: LearnedUpgradeView }>(`/dance/learned/${find.danceVideoId}`, { method: 'PUT', body: { document: encodeLearned(read), title: find.title, songVideoIds: song.songVideoId ? [song.songVideoId] : [] } }, hooks.isOn, hooks.away);
+  const saved = await patientApi<LearnedSummary & { upgrade?: LearnedUpgradeView; kept?: boolean }>(`/dance/learned/${find.danceVideoId}`, { method: 'PUT', body: { document: encodeLearned(read), title: find.title, songVideoIds: song.songVideoId ? [song.songVideoId] : [] } }, hooks.isOn, hooks.away);
+  // D-221: another window stored a better one meanwhile, and the server kept that.
+  if (saved.kept) return { kind: 'worse', score, before: target.score ?? score };
   if (saved.upgrade?.status === 'merged') return { kind: 'merged' };
   // D-157: looked through at once, also when nobody opens it (D-214: and one that visitors have: what was said of the earlier scan counts no more).
   const seen = reviewDance(read, []);

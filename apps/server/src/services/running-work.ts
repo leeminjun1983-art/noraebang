@@ -51,11 +51,11 @@ export class RunningWorkService {
     return asked !== undefined && this.now() - asked <= SILENT_MS;
   }
 
-  /** Every window that works now stops when it speaks next. Returns how many. */
-  stopAll(): number {
+  /** Every window that works now stops when it speaks next, or only the one named (D-223). Returns how many. */
+  stopAll(only?: string): number {
     this.list();
-    const windows = new Set([...this.stretches.values()].map((one) => one.window));
-    this.stops.clear();
+    const windows = new Set([...this.stretches.values()].map((one) => one.window).filter((window) => only === undefined || window === only));
+    if (only === undefined) this.stops.clear();
     for (const window of windows) this.stops.set(window, this.now());
     return windows.size;
   }

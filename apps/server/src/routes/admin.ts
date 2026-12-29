@@ -111,22 +111,26 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
     const { running } = ctx;
     admin.get('/api/admin/running', async () => ({ running: running.list() }));
     admin.put('/api/admin/running', { bodyLimit: 2 * 1024 }, async (req, reply) => {
-      const { id, window, step, name, build, renews } = parseInput(z.object({ renews: z.boolean().default(false), build: z.string().max(40).default(''), id: z.string().min(1).max(40), window: z.string().min(1).max(40).optional(), step: z.enum(RUNNING_STEPS).nullable(), name: z.string().max(200).default('') }), req.body);
+      const { id, window, step, name, build, renews, song } = parseInput(z.object({ song: z.string().max(40).optional(),  renews: z.boolean().default(false), build: z.string().max(40).default(''), id: z.string().min(1).max(40), window: z.string().min(1).max(40).optional(), step: z.enum(RUNNING_STEPS).nullable(), name: z.string().max(200).default('') }), req.body);
       // D-198: signed in for as long as it works. A sign that cannot be renewed now is renewed by the next one.
       const token = cookieOf(req);
       const renewed = step !== null && (await ctx.adminAuth.renew(token).catch(() => false));
       if (renewed && token) reply.setCookie(ADMIN_COOKIE, token, cookieOptions(req, ctx.adminAuth.sessionMaxAgeSec));
+      // D-222: a window that does not say its song is one of before that rule.
+      if (song === undefined) ctx.songWork.claims.heard('');
+      else if (window && step) ctx.songWork.claims.heard(window, song);
       // D-219: `build` tells the window that there is a newer version to take up.
       return { ok: true, build: ctx.build.fingerprint, stop: running.say(id, step ? { step, name } : null, window, build, renews) };
     });
     // D-198: when the work began and why it ended. A start without an end: the window was closed, or the computer slept.
     admin.post('/api/admin/running/log', { bodyLimit: 4 * 1024 }, async (req) => {
       const { window, event, why, text } = parseInput(z.object({ window: z.string().min(1).max(40), event: z.enum(['start', 'end']), why: z.enum(RUN_ENDS).optional(), text: z.string().max(500).default('') }), req.body);
+      if (event === 'end') ctx.songWork.claims.take(window);
       await ctx.settings.recordAudit(ACTOR, `factory.${event}`, window, { ...(why ? { after: { why } } : {}), note: text });
       return { ok: true };
     });
     // D-193: the power switch of the live board: the windows hear it when they speak next.
-    admin.post('/api/admin/running/stop', async () => ({ windows: running.stopAll() }));
+    admin.post('/api/admin/running/stop', async (req) => ({ windows: running.stopAll(parseInput(z.object({ window: z.string().min(1).max(40).optional() }), req.body ?? {}).window) }));
 
     // D-148: all the site map shows, in one request (it is read on every screen). What cannot be read is null.
     admin.get('/api/admin/map', async (req) => {

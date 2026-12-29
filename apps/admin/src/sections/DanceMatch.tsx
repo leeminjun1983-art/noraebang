@@ -29,7 +29,7 @@ import { canShareTab, notShared } from '@/lib/learn-capture';
 import { LearnSession } from '@/lib/learn/session';
 import { againOnly, leftToDo, poorScan, renewalsLeft, songsLeft, videosLeft } from '@/lib/learn/through';
 import type { DoneSongs } from '@/lib/learn/songs';
-import { logRun, useRunningSignal, type RunEndWhy } from '@/lib/running';
+import { claimSong, gotSong, logRun, useRunningSignal, type RunEndWhy } from '@/lib/running';
 import { graphicsCard } from '@/lib/graphics-card';
 import { changeDue, renewWindow } from '@/lib/window-renewal';
 import { useStayAwake } from '@/lib/stay-awake';
@@ -121,6 +121,8 @@ const LOOK_AGAIN_SEC = 60;
 const PARADE_MS = 9_000;
 /** ... and a song that found no searches left is asked for again after this long. */
 const SEARCHES_AGAIN_MS = 30 * 60_000;
+/** D-222: ... and one that another window took, should that window not finish it. */
+const ELSEWHERE_AGAIN_MS = 10 * 60_000;
 /** Dances of one person by the look, that nobody sent on or took back yet (D-140). */
 const unsentOf = (songs: readonly FindSong[]): Task[] => songs.flatMap((song) => song.finds.filter(isUnsent).map((find) => ({ song, find })));
 
@@ -897,7 +899,8 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
         let any = false;
         for (const target of videosLeft(latest.current, await readAll())) {
           if (!on.current || mute || (await newerVersion())) break;
-          if (filmed.has(target.songVideoId)) continue;
+          // D-222: a song another window is at is left to it.
+          if (filmed.has(target.songVideoId) || !(await claimSong(target.songVideoId))) continue;
           filmed.add(target.songVideoId);
           any = true;
           setView('check');
@@ -920,7 +923,13 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
        * time, as a new song goes before the next. Visitors keep the earlier moves unless the new ones do.
        */
       const renewOne = async (): Promise<boolean> => {
-        const next = renewalsLeft(latest.current, await readAll()).find(({ item }) => !renewed.has(item.find.danceVideoId));
+        let next: ReturnType<typeof renewalsLeft>[number] | undefined;
+        // D-222: one that another window is at is left to it.
+        for (const one of renewalsLeft(latest.current, await readAll())) {
+          if (renewed.has(one.item.find.danceVideoId) || !(await claimSong(one.item.song.songVideoId))) continue;
+          next = one;
+          break;
+        }
         if (!next || !on.current) return false;
         const { song, find } = next.item;
         const name = song.title || song.songVideoId;
@@ -960,6 +969,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
         while (on.current) {
           if (await newerVersion()) return undefined;
           if (await musicVideos()) continue;
+          await claimSong('');
           const { looking } = await steady<StuckSongs>('/dance/stuck');
           const { work: board } = await steady<{ work: WorkBoard }>('/dance/work');
           setWork(board);
@@ -1041,6 +1051,15 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
         gone.add(item.songVideoId);
         const name = item.name || item.songVideoId || item.sourceVideoId;
         let board = answer.work;
+        // D-222: another window took it a moment ago. Not a word of it: that window tells what becomes of it.
+        if (answer.step.elsewhere) {
+          later.set(item.id, Date.now() + ELSEWHERE_AGAIN_MS);
+          through = true;
+          id = nextWaiting(board, taken)?.id ?? (await nextListed()) ?? (await nextFound());
+          if (id === undefined) return on.current ? close() : halted();
+          continue;
+        }
+        gotSong(item.songVideoId);
         // D-188: which song of how many this is, and what follows, for the panel beside the video.
         const listedNext = leftToDo(latest.current, await readAll()).filter((songId) => !gone.has(songId));
         const waitingNext = board.items.filter((one) => one.status === 'waiting' && !taken.has(one.id));
