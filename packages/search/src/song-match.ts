@@ -27,11 +27,30 @@ export type NameAliases = ReadonlyArray<readonly string[]>;
 
 const squashed = (text: string) => tokenize(text).join('');
 
+/**
+ * Each alias group by the names in it, worked out once per list: a dance's title is compared with
+ * thousands of songs, and taking every name of the list apart again for each of them was what held
+ * the live server up for seconds (measured there, D-235).
+ */
+const groupsByName = new WeakMap<NameAliases, Map<string, Array<{ key: string; member: string }[]>>>();
+function groupsOf(aliases: NameAliases): Map<string, Array<{ key: string; member: string }[]>> {
+  let groups = groupsByName.get(aliases);
+  if (!groups) {
+    groups = new Map();
+    for (const group of aliases) {
+      const members = group.map((member) => ({ key: squashed(member), member }));
+      for (const key of new Set(members.map((one) => one.key))) groups.set(key, [...(groups.get(key) ?? []), members]);
+    }
+    groupsByName.set(aliases, groups);
+  }
+  return groups;
+}
+
 /** The other spellings of a name, as written in the alias groups ("빅뱅" → "BIGBANG"). */
 function aliasesOf(name: string, aliases: NameAliases): string[] {
   const key = squashed(name);
   if (key.length < 2) return [];
-  return aliases.filter((group) => group.some((member) => squashed(member) === key)).flatMap((group) => group.filter((member) => squashed(member) !== key));
+  return (groupsOf(aliases).get(key) ?? []).flatMap((group) => group.filter((one) => one.key !== key).map((one) => one.member));
 }
 
 /** The aliases written as text ("빅뱅 = BIGBANG"): empty and one-name lines are dropped. */

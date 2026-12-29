@@ -1,5 +1,5 @@
 import { normalizeText } from '@gk/shared-types';
-import { tokenize } from './text';
+import { readOnce, tokenize } from './text';
 
 /**
  * D-233 — is this video of that song? The only place that says so: the popularity chart, karaoke
@@ -177,11 +177,14 @@ export function songNames(song: SongName, other: Spellings = () => []): { titles
   return { titles: withSpellings(songForms(song.title), song.title, other), singers: withSpellings(singerForms(song.artist), song.artist, other) };
 }
 
+/** One title is held against thousands of songs, one after another. */
+const piecesOnce = readOnce(pieces, 200);
+
 /** What the title (and the channel's name) say of the song. */
 export function readsSong(video: TitledVideo, song: SongName, other: Spellings = () => []): SongReading {
   const told = video.title.normalize('NFKC').replace(SUNG_BEFORE_BY, ' | ');
   const { titles: names, singers } = songNames(song, other);
-  const all = pieces(told);
+  const all = piecesOnce(told);
   const own = new Set(tokenize(song.title));
   const wholes = all.map((words) => parts(words, singers, own, squash(video.channelTitle ?? ''), names));
   const inTitle = singers.some((singer) => (lettersIn(singer) > 1 ? all.some((words) => runs(words, singer).length > 0) : wholes.some((set) => set.includes(singer))));

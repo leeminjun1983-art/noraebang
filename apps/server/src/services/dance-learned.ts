@@ -717,7 +717,9 @@ export class LearnedLibrary {
     type Group = SongMatch & { picks: Map<string, { videoId: string; title: string; channelTitle: string; channelId: string; standard: boolean; verified: boolean; rank: number }> };
     const groups = new Map<string, Group>();
     const rejected = new Set<string>();
-    for (const row of rows) {
+    for (const [i, row] of rows.entries()) {
+      // D-235: up to 5,000 titles are read here: other requests are answered in between.
+      if (i % 25 === 24) await new Promise((resolve) => setImmediate(resolve));
       const song = row.song_key.split('|').slice(1).join('|');
       if (rejected.has(song) || this.isNotice({ title: row.title, channelId: row.channel_id })) continue;
       let group = groups.get(song);
