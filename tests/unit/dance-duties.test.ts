@@ -113,5 +113,7 @@ describe('the check of the real songs (D-201, D-203) [F-M12-94]', () => {
     expect(liveFaults(songs, [{ songVideoId: 's', danceVideoId: 'unseen', step: 'look' }, { songVideoId: 's', danceVideoId: 'seen', step: 'look' }], [])).toEqual([expect.stringContaining('unseen')]);
     expect(liveFaults([], [], [{ step: 'dance', name: '' }])).toEqual([]);
     expect(liveFaults([], [], [{ step: 'dance', name: '', old: true }])).toHaveLength(1);
+    // D-219: that one takes up the new version by itself.
+    expect(liveFaults([], [], [{ step: 'dance', name: '', old: true, renews: true }])).toEqual([]);
   });
 });

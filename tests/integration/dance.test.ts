@@ -1599,7 +1599,7 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     expect((await s.app.inject({ method: 'POST', url: '/api/admin/running/stop' })).statusCode).toBe(401);
     expect((await admin({ method: 'POST', url: '/api/admin/running/stop', payload: {} })).json()).toEqual({ windows: 1 });
     const say = async () => (await admin({ method: 'PUT', url: '/api/admin/running', payload: { id: 'w', step: 'mv', name: 'One' } })).json();
-    expect([await say(), await say()]).toEqual([{ ok: true, stop: true }, { ok: true, stop: false }]);
+    expect([await say(), await say()]).toEqual([{ ok: true, build: '', stop: true }, { ok: true, build: '', stop: false }]);
     await admin({ method: 'PUT', url: '/api/admin/running', payload: { id: 'w', step: null } });
     expect((await read()).running).toEqual([]);
     s.ctx.danceFinds.list = () => Promise.reject(new Error('no'));

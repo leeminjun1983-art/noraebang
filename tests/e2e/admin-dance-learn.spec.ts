@@ -1467,6 +1467,96 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     }
   });
 
+  test('the window of the factory takes up a new version between two songs, keeps the shared tab, and goes on without a press (D-219) [F-M12-102]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    test.setTimeout(300_000);
+    void danceAdmin;
+    await admin.setSetting('dance.learn', {});
+    await presetFakeYouTube(page, { defaultDuration: 40 });
+    await installFakes(page);
+    await page.addInitScript(() => {
+      localStorage.setItem('gk.admin.lang', 'ko');
+      const picture = navigator.mediaDevices.getDisplayMedia;
+      navigator.mediaDevices.getDisplayMedia = async () => {
+        const stream = await picture.call(navigator.mediaDevices);
+        stream.addTrack(new AudioContext().createMediaStreamDestination().stream.getAudioTracks()[0]!);
+        return stream;
+      };
+    });
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const url = '/dance/finds/songs/fxdancekar1/videos';
+    // What the server would say after a deployment.
+    let deployed = '';
+    await page.route('**/api/admin/running', async (route) => {
+      if (!deployed || route.request().method() !== 'PUT') return route.fallback();
+      const answer = await route.fetch();
+      await route.fulfill({ json: { ...((await answer.json()) as object), build: deployed } });
+    });
+    // The program in the frame is the one the server runs: from then on nothing is newer.
+    page.on('request', (request) => {
+      if (/\/admin\/\?window=\d+$/.test(request.url())) deployed = '';
+    });
+    let versionAnswers = false;
+    await page.route('**/api/version', (route) => (versionAnswers ? route.fulfill({ json: { fingerprint: deployed } }) : route.fulfill({ status: 503, body: '' })));
+    // The server looks for videos: the window waits for them.
+    await page.route('**/api/admin/dance/stuck', (route) => route.fulfill({ json: { songs: [], looking: 1 } }));
+    const shares = () => page.evaluate(() => (window as unknown as { __gkLearnStats: { shares: number } }).__gkLearnStats.shares);
+    try {
+      await openAdmin(page, adminSession);
+      await page.getByTestId('admin-nav-map').click();
+      await page.getByTestId('factory-power').click();
+      await expect(page.getByTestId('dance-match').getByTestId('match-running')).toContainText('찾는 중', { timeout: 60_000 });
+      const keeper = page.getByTestId('window-keeper');
+      // The new server cannot be reached yet: the window stays as it is.
+      deployed = 'nextbuild0000001';
+      await page.waitForTimeout(25_000);
+      await expect(keeper).toHaveCount(0);
+      versionAnswers = true;
+      await expect(keeper).toHaveAttribute('src', /window=1#\/map$/, { timeout: 60_000 });
+      const inside = page.frameLocator('[data-testid="window-keeper"]');
+      const match = inside.getByTestId('dance-match');
+      await expect(match.getByTestId('match-running')).toBeVisible({ timeout: 30_000 });
+      expect(await shares()).toBe(1);
+      // A song comes in: it is read from the shared tab, in the frame.
+      await admin.post(url, { text: 'https://youtu.be/fxdancecov1' });
+      await admin.put(`${url}/fxdancecov1`, { verdict: 'use', byProgram: true, solo: true, sound: 'sure' });
+      await expect(match.getByTestId('motion-progress')).toBeVisible({ timeout: 90_000 });
+      // Another version while a song is scanned: not before its end.
+      deployed = 'nextbuild0000002';
+      await page.waitForTimeout(12_000);
+      await expect(match.getByTestId('motion-progress')).toBeVisible();
+      await expect(keeper).toHaveAttribute('src', /window=1#/);
+      const player = (await match.getByTestId('match-tool-player').boundingBox())!;
+      expect(player.y + player.height).toBeLessThanOrEqual(768);
+      await page.screenshot({ path: 'test-results/d219-inside-1366.png' });
+      await expect(keeper).toHaveAttribute('src', /window=2#\/map$/, { timeout: 150_000 });
+      await expect(match.getByTestId('match-running')).toBeVisible({ timeout: 30_000 });
+      // Nobody was asked to share again, and the song before the change is still told of.
+      expect(await shares()).toBe(1);
+      const { learned } = await admin.get<{ learned: Array<{ danceVideoId: string }> }>('/dance/learned');
+      expect(learned.map((one) => one.danceVideoId)).toContain('fxdancecov1');
+      await expect(match.getByTestId('run-results')).toContainText(/완료 1.*(8[5-9]|9\d|100)점/s);
+      const runs = await page.evaluate(async () => ((await (await fetch('/api/admin/audit?limit=80')).json()) as { entries: Array<{ action: string; after: { why?: string } | null }> }).entries.filter((entry) => entry.action === 'factory.end'));
+      expect(runs.slice(0, 2).map((entry) => entry.after?.why)).toEqual(['renewed', 'renewed']);
+      // Switched off from another window, as before.
+      await expect(async () => {
+        if (await match.getByTestId('match-running').isVisible()) await admin.post('/running/stop', {});
+        await expect(match.getByTestId('match-running')).toHaveCount(0, { timeout: 12_000 });
+      }).toPass({ timeout: 50_000 });
+      expect(await shares()).toBe(1);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(inside.getByTestId('admin-title')).toBeVisible();
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+      await page.screenshot({ path: 'test-results/d219-inside-390.png' });
+      expect(pageErrors).toEqual([]);
+    } finally {
+      const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
+      for (const { id } of work.items) await admin.delete(`/dance/work/${id}`).catch(() => undefined);
+      await admin.delete('/dance/learned/fxdancecov1').catch(() => undefined);
+      await admin.put(`${url}/fxdancecov1`, { verdict: '', offsetSec: 0, solo: null, sound: '' }).catch(() => undefined);
+      await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
+    }
+  });
+
   test('a finished dance is not taken from visitors by a press without asking (D-192) [F-M12-83]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
     void danceAdmin;
     await presetFakeYouTube(page, { defaultDuration: 60 });

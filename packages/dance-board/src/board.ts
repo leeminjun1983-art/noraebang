@@ -22,6 +22,8 @@ export interface Running {
   name: string;
   /** D-201: a window whose page was opened before the last change of the program. */
   old?: boolean;
+  /** D-219: it takes up the new version by itself, after the song it is at. */
+  renews?: boolean;
 }
 /** What the line is made from; a part that could not be read is null. */
 export interface BoardSources {

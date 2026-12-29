@@ -14,7 +14,7 @@ import type { ServerContext } from './context';
 import type { Db } from './db';
 import type { Env } from './env';
 import { attachRoomSocket, type RoomSocketOptions } from './http/room-socket';
-import { buildCspDirectives, PERMISSIONS_POLICY } from './http/security';
+import { buildCspDirectives, frameSameSite, isAdminPage, PERMISSIONS_POLICY } from './http/security';
 import { registerStatic, resolveStaticDirs } from './http/static';
 import { connectLyricsProvider } from './providers/lyrics-provider';
 import { registerAdminRoutes } from './routes/admin';
@@ -290,8 +290,10 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     hsts: production ? { maxAge: 15552000, includeSubDomains: false } : false,
     frameguard: { action: 'deny' },
   });
-  app.addHook('onSend', async (_req, reply) => {
+  app.addHook('onSend', async (req, reply) => {
     reply.header('Permissions-Policy', PERMISSIONS_POLICY);
+    const csp = reply.getHeader('content-security-policy');
+    if (isAdminPage(req.url) && typeof csp === 'string') reply.header('Content-Security-Policy', frameSameSite(csp)).header('X-Frame-Options', 'SAMEORIGIN');
   });
 
   await app.register(cookie);

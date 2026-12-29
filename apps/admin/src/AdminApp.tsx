@@ -6,7 +6,10 @@ import { Button, Dialog, ErrorBoundary, Icon, Notice, Panel, Spinner, TextField,
 import { APP_VERSION, adminApi, onUnauthorized } from '@/lib/api';
 import { SiteMapLink, SiteMapProvider } from '@/components/SiteMap';
 import { hashSection } from '@/lib/focus';
+import { WindowKeeper } from '@/components/WindowKeeper';
+import { passSharing, runLog } from '@/lib/learn/run-log';
 import { isWorking } from '@/lib/running';
+import { onMakeRoom, takeKept, type Keeper } from '@/lib/window-renewal';
 import { AdminLangProvider, useAdminLang, useTx } from '@/lib/tx';
 import { GROUP_TITLES, SECTIONS, type AdminSection } from '@/sections';
 
@@ -179,7 +182,7 @@ function Dashboard({ onLogout }: { onLogout: () => void }) {
           <p className="me-auto font-display text-lg font-bold" data-testid="admin-title">
             {tx('노래방 관리자', 'Noraebang Admin')} <span className="ms-1 text-sm font-normal text-muted">v{APP_VERSION}</span>
           </p>
-          <a href="/" className="gk-focusable inline-flex min-h-11 items-center gap-1.5 rounded-skin-pill px-3 font-semibold hover:bg-surface-alt">
+          <a href="/" target="_top" className="gk-focusable inline-flex min-h-11 items-center gap-1.5 rounded-skin-pill px-3 font-semibold hover:bg-surface-alt">
             <Icon name="external" />
             {tx('서비스 열기', 'Open the app')}
           </a>
@@ -316,6 +319,19 @@ function Gate() {
 }
 
 export function AdminApp() {
+  /** D-219: a newer version of the program works in a frame, and this page only keeps the shared tab. */
+  const [keeper, setKeeper] = useState<Keeper | null>(null);
+  useEffect(() => {
+    onMakeRoom(setKeeper);
+    // This page is in the frame: the work goes on here.
+    const kept = takeKept();
+    if (kept) {
+      runLog.goOn(kept.ends);
+      passSharing(kept.stream, kept.to);
+    }
+    return () => onMakeRoom(null);
+  }, []);
+  if (keeper) return <WindowKeeper keeper={keeper} />;
   return (
     <AdminLangProvider>
       <Gate />

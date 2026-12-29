@@ -45,6 +45,13 @@ export function buildCspDirectives(env: Pick<Env, 'PUBLIC_BASE_URL' | 'CORS_ORIG
   };
 }
 
+/**
+ * D-219: the page that keeps the operator's shared tab shows the newer admin in a frame of its own:
+ * the admin, and nothing else, may be framed, and only by this site.
+ */
+export const isAdminPage = (url: string): boolean => /^\/admin(\/|$|\?)/.test(url);
+export const frameSameSite = (csp: string): string => csp.replace("frame-ancestors 'none'", "frame-ancestors 'self'").replace('frame-src ', "frame-src 'self' ");
+
 export const PERMISSIONS_POLICY = [
   'camera=(self)',
   'microphone=(self)',
