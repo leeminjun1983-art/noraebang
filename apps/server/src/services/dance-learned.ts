@@ -1,4 +1,4 @@
-import { PUBLISH_SCORE, compareLearned, decodeLearned, encodeLearned, learnedCoverage, learnedScore, LEARNED_LIMITS, mergeLearned, mirrorLearned, readLearnedQuality, voteLearned, type LearnedComparison, type LearnedDance, type LearnedQuality, type StoredLearnedDance } from '@gk/dance-coach';
+import { PUBLISH_SCORE, compareLearned, decodeLearned, encodeLearned, learnedCoverage, learnedOutdated, learnedScore, LEARNED_LIMITS, mergeLearned, mirrorLearned, neededScore, readLearnedQuality, scoreOf, voteLearned, type LearnedComparison, type LearnedDance, type LearnedQuality, type StoredLearnedDance } from '@gk/dance-coach';
 import { canBeShown, type DanceFind } from '@gk/dance-board';
 import { danceTitleWords, duetTitle, parseSongInfo, scoreSongMatch, songKey, toVideo, type NameAliases, type RawVideo } from '@gk/search';
 import { AppError, isVideoId, type Video } from '@gk/shared-types';
@@ -777,6 +777,23 @@ export class LearnedLibrary {
   }
 
   /** Stores (or replaces) what was learned from a dance video. The document is checked and clamped first. */
+  /**
+   * D-221 — what visitors have, scanned an earlier way, is not given up for a scan that scores much
+   * less (neededScore), whichever version of the program sends it. Null: the new scan is to be stored.
+   * One of the person the operator pressed is what the operator wants; one turned down is not shown.
+   */
+  async keepsEarlier(danceVideoId: string, document: unknown): Promise<{ summary: LearnedSummary; scores: { kept: number; refused: number } } | null> {
+    const dance = isVideoId(danceVideoId) ? decodeLearned(document) : null;
+    if (!dance || dance.quality?.picked) return null;
+    const rows = await this.db.query<SummaryRow>(`SELECT ${SUMMARY_COLUMNS} FROM learned_choreography l WHERE l.dance_video_id = $1 AND EXISTS (SELECT 1 FROM learned_song_links s WHERE s.dance_video_id = l.dance_video_id AND s.timing_confirmed)`, [danceVideoId]);
+    const summary = rows[0] ? toSummary(rows[0]) : null;
+    if (!summary || !learnedOutdated(summary.quality)) return null;
+    const before = scoreOf(summary.coverage, summary.quality)?.score ?? null;
+    const score = learnedScore(dance)?.score ?? null;
+    const needed = neededScore(before, summary.quality, false);
+    return before === null || needed === null || score === null || score >= needed ? null : { summary, scores: { kept: before, refused: score } };
+  }
+
   async saveLearned(danceVideoId: string, document: unknown, title = '', channelId = ''): Promise<LearnedSummary> {
     if (!isVideoId(danceVideoId)) throw invalid('VALIDATION_ERROR', 'invalid video id');
     const dance = decodeLearned(document);

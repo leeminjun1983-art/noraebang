@@ -1,12 +1,24 @@
 import { useEffect, useRef } from 'react';
 import type { RunningStep } from '@gk/dance-board';
-import { adminApi } from './api';
+import { WINDOW, adminApi } from './api';
 import { heardBuild } from './window-renewal';
 
 /** Said again this often; the server forgets a window that has been silent for a minute or so. */
 const EVERY_MS = 10_000;
-/** This window, for as long as its page is open. */
-const WINDOW = Math.random().toString(36).slice(2, 14);
+
+/** D-222: the song this window has taken; said with every sign, for a server that was restarted. */
+let song = '';
+/** Takes the song for this window; '' lets go of the last. False: another window is at it. */
+export async function claimSong(songVideoId: string): Promise<boolean> {
+  song = '';
+  const { mine } = await adminApi<{ mine: boolean }>('/dance/work/claim', { method: 'POST', body: { songVideoId } }).catch(() => ({ mine: true }));
+  if (mine) song = songVideoId;
+  return mine;
+}
+/** The work list gave this song to this window. */
+export const gotSong = (songVideoId: string): void => {
+  song = songVideoId;
+};
 
 let works = 0;
 /** D-190: this window works now, and stops when its screen is left. */
@@ -48,7 +60,7 @@ export function useRunningSignal(step: RunningStep | null, name: string, onStop:
     let last: Promise<unknown> = Promise.resolve();
     const send = (now: RunningStep | null) => {
       last = last
-        .then(() => adminApi<{ stop?: boolean; build?: string }>('/running', { method: 'PUT', body: { id, window: WINDOW, build: process.env.NEXT_PUBLIC_BUILD ?? '', renews: true, step: now, name: name.slice(0, 200) } }))
+        .then(() => adminApi<{ stop?: boolean; build?: string }>('/running', { method: 'PUT', body: { id, window: WINDOW, build: process.env.NEXT_PUBLIC_BUILD ?? '', renews: true, song, step: now, name: name.slice(0, 200) } }))
         .then((answer) => {
           heardBuild(answer.build);
           if (answer.stop) stop.current();

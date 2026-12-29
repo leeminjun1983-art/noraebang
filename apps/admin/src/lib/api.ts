@@ -3,6 +3,9 @@ import { AppError, COMMON_ERRORS, appErrorFromJSON } from '@gk/shared-types';
 export const API_BASE: string = (process.env.NEXT_PUBLIC_API_BASE ?? '').replace(/\/+$/, '');
 export const APP_VERSION: string = process.env.NEXT_PUBLIC_APP_VERSION ?? '0.0.0';
 
+/** This window, for as long as its page is open: the server gives a song to one window only (D-222). */
+export const WINDOW = Math.random().toString(36).slice(2, 14);
+
 const unauthorizedListeners = new Set<() => void>();
 
 /** Called when any admin request comes back 401 (session expired / logged out elsewhere). */
@@ -28,7 +31,7 @@ export async function adminApi<T>(path: string, options: AdminApiOptions = {}): 
   try {
     response = await fetch(`${API_BASE}/api/admin${path}`, {
       method: options.method ?? 'GET',
-      headers: { 'x-gk-csrf': '1', ...(options.body !== undefined ? { 'content-type': 'application/json' } : {}) },
+      headers: { 'x-gk-csrf': '1', 'x-gk-window': WINDOW, ...(options.body !== undefined ? { 'content-type': 'application/json' } : {}) },
       body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
       credentials: API_BASE ? 'include' : 'same-origin',
       cache: 'no-store',

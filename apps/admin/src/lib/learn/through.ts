@@ -23,7 +23,10 @@ export function leftToDo(songs: readonly FindSong[], read: Read): string[] {
   const items = motionItems(songs, read.learned, read.links, read.attempts);
   const order = new Map(read.work.items.map((item, index) => [item.songVideoId, item.reason === 'operator' ? -1 : index]));
   const place = (song: FindSong) => order.get(song.songVideoId) ?? Number.MAX_SAFE_INTEGER;
+  const elsewhere = new Set(read.work.elsewhere);
   const open = songs.filter((song) => {
+    // D-222: another window is at it.
+    if (elsewhere.has(song.songVideoId)) return false;
     const own = itemsOf(items, song.songVideoId);
     return !own.some((item) => item.state === 'shown') && dutiesOf(song, own, { putOff: place(song) < 0, halfRead }).some((duty) => duty.who === 'laptop');
   });

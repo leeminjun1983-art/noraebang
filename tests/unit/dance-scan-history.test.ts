@@ -1,8 +1,8 @@
-import { LEARNED_READER, STANCE, learnedOutdated, readLearnedQuality, type LearnedDance } from '@gk/dance-coach';
+import { LEARNED_READER, STANCE, learnedOutdated, neededScore, readLearnedQuality, type LearnedDance } from '@gk/dance-coach';
 import { describe, expect, it } from 'vitest';
 import type { DanceFind, FindSong, LearnAttempt, LearnedSummary, LearnOutcome, SongLinkView } from '@gk/dance-board';
 import { scanRows } from '../../apps/admin/src/lib/learn/history';
-import { neededScore, renewAim } from '../../apps/admin/src/lib/learn/choose';
+import { renewAim } from '../../apps/admin/src/lib/learn/choose';
 import { readDance } from '../../apps/admin/src/lib/learn/read';
 import { stoppedAt } from '../../apps/admin/src/lib/learn/resume';
 import type { ScanRun } from '../../apps/admin/src/lib/learn/scan-log';

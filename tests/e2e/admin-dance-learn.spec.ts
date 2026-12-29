@@ -1609,7 +1609,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     }
   });
 
-  test('one press scans a finished dance again that was scanned an earlier way, without picking it; visitors keep having it (D-214) [F-M12-98]', async ({ page, admin, adminSession, danceAdmin, request, server, pageErrors }) => {
+  test('one press scans a finished dance again that was scanned an earlier way, without picking it; visitors keep having it (D-214, D-222) [F-M12-98][F-M12-104]', async ({ page, admin, adminSession, danceAdmin, request, server, pageErrors }) => {
     test.setTimeout(180_000);
     void danceAdmin;
     await admin.setSetting('dance.learn', {});
@@ -1637,6 +1637,17 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       const match = page.getByTestId('dance-match');
       await expect(match.getByTestId('work-through')).toHaveText('완성된 춤 다시 스캔 (1곡)');
       await lookAt(page, 'renew-start');
+      // D-222: another computer is at the song: it is left alone here, until that one lets go of it.
+      const elsewhere = (songVideoId: string) =>
+        page.evaluate(
+          async (body) => ((await (await fetch('/api/admin/dance/work/claim', { method: 'POST', headers: { 'content-type': 'application/json', 'x-gk-csrf': '1', 'x-gk-window': 'office' }, body })).json()) as { mine: boolean }).mine,
+          JSON.stringify({ songVideoId }),
+        );
+      expect(await elsewhere('fxdancekar1')).toBe(true);
+      await match.getByTestId('work-through').click();
+      await expect(match.getByTestId('match-message')).toContainText('더 이어서 할 수 있는 곡이 없어', { timeout: 60_000 });
+      expect((await served()).quality?.reader).not.toBe(LEARNED_READER);
+      expect(await elsewhere('')).toBe(true);
       await match.getByTestId('work-through').click();
       const running = match.getByTestId('match-running');
       await expect(running).toContainText('더 나아진 방식으로 다시 스캔', { timeout: 60_000 });

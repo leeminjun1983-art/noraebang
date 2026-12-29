@@ -4,11 +4,12 @@ import type { DanceFindsService, FindIntake } from './dance-finds';
 import type { DanceInboxService } from './dance-inbox';
 import type { DanceVideoService } from './dance-video';
 import type { SearchService } from './search';
+import { SongClaims } from './song-claims';
 
 /** 1: a link the operator pasted, 2: a song of the operator's list, 3: found on the channel of a pasted dancer. */
 export type WorkPriority = 1 | 2 | 3;
 /**
- * waiting → doing (only one at a time) → motion (its dances of one person wait for, or have, their
+ * waiting → doing (one in each window that works, D-222) → motion (its dances of one person wait for, or have, their
  * moves read) or held (what is missing is in `reason`; it can be taken up again).
  */
 export const WORK_STATUSES = ['waiting', 'doing', 'motion', 'held'] as const;
@@ -33,6 +34,8 @@ export interface WorkBoard {
   items: WorkItem[];
   /** Songs with a dance on a registered channel that nobody put on the list: their turn comes last. */
   later: Array<{ songVideoId: string; title: string; videos: number }>;
+  /** D-222: songs (`songKey`) that other windows are at now. */
+  elsewhere?: string[];
 }
 export interface WorkIntake {
   songs: number;
@@ -49,7 +52,11 @@ export interface WorkStep extends FindIntake {
   item: WorkItem | null;
   /** ready: the videos are there, to be timed on the operator's screen; busy: the day's searches are used up. */
   state: 'ready' | 'held' | 'busy' | 'empty';
+  /** D-222: 'busy' because another window is at the song. A window of before that rule reads 'busy' alone and tries it later. */
+  elsewhere?: true;
 }
+/** What a song of the list is known by: its karaoke video, or its row while that is not known yet. */
+const songKey = (item: Pick<WorkItem, 'id' | 'songVideoId'>): string => item.songVideoId || `#${item.id}`;
 type Refusal = 'budget' | 'not_configured' | 'paused';
 
 export const WORK_LINES_MAX = 100;
@@ -69,6 +76,7 @@ export class SongWorkService {
     private readonly danceVideo: DanceVideoService,
     private readonly autoSongsPerDay: number,
     private readonly now: () => number = () => Date.now(),
+    readonly claims: SongClaims = new SongClaims(now),
   ) {}
 
   private at(): string {
@@ -204,7 +212,9 @@ export class SongWorkService {
    * D-168 — a song of the list taken up by the program itself, after those the operator put in and
    * with what was found for it: no search. Null for one put off by the operator, or not listed.
    */
-  async takeUp(songVideoId: string): Promise<number | null> {
+  async takeUp(songVideoId: string, window?: string): Promise<number | null> {
+    // D-222: it is being worked on: not opened anew under the hands of that window.
+    if (window !== undefined && this.claims.elsewhere(window).includes(songVideoId)) return null;
     const listed = await this.db.query('SELECT 1 FROM dance_find_songs WHERE song_video_id = $1 AND NOT hidden', [songVideoId]);
     const row = (await this.db.query<{ id: string | number; reason: string }>('SELECT id, reason FROM song_work WHERE song_video_id = $1 ORDER BY id LIMIT 1', [songVideoId]))[0];
     if (listed.length === 0 || row?.reason === 'operator') return null;
@@ -262,13 +272,16 @@ export class SongWorkService {
     return (await this.board()).items.find((entry) => entry.id === id) ?? null;
   }
 
-  private async set(id: number, status: WorkStatus, reason: WorkReason = ''): Promise<void> {
-    if (status === 'doing') await this.db.query("UPDATE song_work SET status = 'waiting' WHERE status = 'doing' AND id <> $1", [id]);
+  private async set(id: number, status: WorkStatus, reason: WorkReason = '', others: readonly string[] = []): Promise<void> {
+    // What a window that is gone left half done waits again; what other windows are at goes on (D-222).
+    if (status === 'doing') await this.db.query("UPDATE song_work SET status = 'waiting' WHERE status = 'doing' AND id <> $1 AND NOT (COALESCE(NULLIF(song_video_id, ''), '#' || id) = ANY($2::text[]))", [id, others]);
     await this.db.query('UPDATE song_work SET status = $2, reason = $3, updated_at = $4 WHERE id = $1', [id, status, reason, this.at()]);
   }
 
-  private async nextItem(): Promise<WorkItem | null> {
-    const { items, later } = await this.board();
+  private async nextItem(others: readonly string[]): Promise<WorkItem | null> {
+    const board = await this.board();
+    const items = board.items.filter((entry) => !others.includes(songKey(entry)));
+    const later = board.later.filter((entry) => !others.includes(entry.songVideoId));
     const next = items.find((entry) => entry.status === 'doing') ?? items.find((entry) => entry.status === 'waiting');
     if (next) return next;
     if (!later[0]) return null;
@@ -281,10 +294,12 @@ export class SongWorkService {
    * music videos (those waiting from links and channels, then a search). What follows (timing, the
    * look for one person) needs the player on the operator's screen.
    */
-  async step(id?: number): Promise<WorkStep> {
-    const item = id === undefined ? await this.nextItem() : await this.item(id);
+  async step(id?: number, window = ''): Promise<WorkStep> {
+    const others = this.claims.elsewhere(window);
+    const item = id === undefined ? await this.nextItem(others) : await this.item(id);
     if (!item) return { ...none(), item: null, state: 'empty' };
-    await this.set(item.id, 'doing');
+    if (!this.claims.take(window, songKey(item))) return { ...none(), item, state: 'busy', elsewhere: true };
+    await this.set(item.id, 'doing', '', others);
     const answer = async (state: WorkStep['state'], intake: FindIntake = none()): Promise<WorkStep> => ({ ...intake, item: await this.item(item.id), state });
     const hold = async (reason: WorkReason) => {
       await this.set(item.id, 'held', reason);
@@ -299,15 +314,21 @@ export class SongWorkService {
       if (!found) return hold(item.sourceVideoId ? 'pick_song' : 'no_karaoke');
       song = await this.setSong(item.id, found);
     }
+    // Named by hand, and it is the song another window is at.
+    if (!this.claims.take(window, song, songKey(item))) return { ...(await answer('busy')), elsewhere: true };
     await this.finds.addSong(song);
     // D-153: the ordinary backing track before anything is timed against another version.
     const standard = await this.finds.toStandard(song);
-    if (standard) song = await this.setSong(item.id, standard);
+    if (standard) {
+      song = await this.setSong(item.id, standard);
+      this.claims.take(window, song, songKey(item));
+    }
     if (!(await this.finds.plays(song))) {
       const other = await this.finds.swap(song);
       if (other === 'busy') return answer('busy');
       if (!other) return hold('no_karaoke');
       song = await this.setSong(item.id, other);
+      this.claims.take(window, song, songKey(item));
     }
     const waiting = (await this.db.query<{ id: string }>("SELECT dance_video_id AS id FROM dance_inbox WHERE song_video_id = $1 AND status = 'ready' AND taken_at IS NULL ORDER BY added_at, dance_video_id LIMIT 50", [song])).map((row) => row.id);
     const given = [...new Set([...(item.sourceVideoId ? [item.sourceVideoId] : []), ...waiting])];

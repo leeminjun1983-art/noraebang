@@ -1,5 +1,5 @@
 import { LM, type Landmark } from './scoring';
-import { learnedCoverage, type LearnedDance, type LearnedQuality } from './learned';
+import { learnedCoverage, learnedOutdated, type LearnedDance, type LearnedQuality } from './learned';
 import { feetInPicture, type Bars, type ScanChecks } from './checks';
 import { detailShare } from './detail';
 
@@ -160,6 +160,20 @@ export function scoreOf(coverage: number, quality: LearnedQuality | null | undef
   };
   const score = Math.round(parts.coverage + parts.fit + parts.steady + parts.stable);
   return { score, parts };
+}
+
+/**
+ * D-220 — moves read an earlier way give way to new ones that score at most this much less. Made of
+ * several readings they shake less than one new reading does: "good enough for visitors" alone put
+ * 86 points in the place of 95 (29 Dec 2026).
+ */
+export const RENEW_LOSS = 3;
+
+/** The least score that takes the place of what is stored (null: nothing scored is stored). `asked`: a person wants it read again, so good enough for visitors is enough. */
+export function neededScore(score: number | null, quality: LearnedQuality | null | undefined, asked: boolean): number | null {
+  if (score === null) return null;
+  if (asked) return Math.min(score, PUBLISH_SCORE);
+  return learnedOutdated(quality) ? Math.max(Math.min(score, PUBLISH_SCORE), score - RENEW_LOSS) : score;
 }
 
 // ---- Where the dancer was seen (D-122) -----------------------------------------------------------

@@ -303,7 +303,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
       origin: env.CORS_ORIGINS,
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-      allowedHeaders: ['content-type', 'x-gk-csrf'],
+      allowedHeaders: ['content-type', 'x-gk-csrf', 'x-gk-window'],
       maxAge: 600,
     });
   }

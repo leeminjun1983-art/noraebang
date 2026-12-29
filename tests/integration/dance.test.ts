@@ -2535,4 +2535,75 @@ describe('Scan report read from outside (D-182) [M12]', () => {
       expect((await read(s, '/api/report/dance', key ?? '')).statusCode).toBe(404);
     }
   });
+
+  it('[F-M12-103] what visitors have is kept from a scan that scores much less, also when a window of an earlier version sends it (D-221)', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    const id = 'keepdance01';
+    const doc = (jitter: number, extra: Record<string, unknown> = {}) =>
+      encodeLearned({ version: 1, fps: LEARNED_FPS, startSec: 0, frames: Array.from({ length: 60 }, () => ({ ...STANCE })), sourceVideoId: id, quality: { jitter, switchesPerMin: 0, unclear: 0, dropped: 0, grouped: 0, cutsPerMin: 0, ...extra } });
+    const put = async (document: unknown) => (await admin({ method: 'PUT', url: `/api/admin/dance/learned/${id}`, payload: { document, songVideoIds: ['fxdancekar1'] } })).json() as { kept?: boolean; quality: { jitter: number } };
+    // Not given to visitors yet: any scan is stored.
+    await put(doc(9));
+    expect(await put(doc(10))).toMatchObject({ quality: { jitter: 10 } });
+    await put(doc(3, { reader: LEARNED_READER - 1 }));
+    await s.db.query('UPDATE learned_song_links SET timing_confirmed = true WHERE dance_video_id = $1', [id]);
+    // 100 points stay when 87 come, and give way to 98.
+    expect(await put(doc(9, { reader: LEARNED_READER }))).toMatchObject({ kept: true, quality: { jitter: 3 } });
+    expect((await s.db.query<{ jitter: string }>("SELECT data->'quality'->>'jitter' AS jitter FROM learned_choreography WHERE dance_video_id = $1", [id]))[0]!.jitter).toBe('3');
+    const nearly = await put(doc(4, { reader: LEARNED_READER }));
+    expect([nearly.kept, nearly.quality.jitter]).toEqual([undefined, 4]);
+    // The person the operator pressed is what the operator wants.
+    await s.db.query("UPDATE learned_choreography SET data = data #- '{quality,reader}' WHERE dance_video_id = $1", [id]);
+    expect((await put(doc(9, { reader: LEARNED_READER, picked: 1 }))).kept).toBeUndefined();
+  });
+
+  it('[F-M12-104] two windows never work at the same song, and the song of a window that is gone is free again (D-222)', async () => {
+    const NOW = Date.now();
+    let clock = NOW;
+    const s = await createTestServer({ app: { now: () => clock } });
+    const admin = await s.admin();
+    const SONGS = ['twowindow01', 'twowindow02', 'twowindow03'];
+    for (const song of SONGS) await s.db.query("INSERT INTO song_work (song_video_id, name, priority, status, reason, added_at, updated_at) VALUES ($1, $1, 2, 'waiting', '', $2, $2)", [song, new Date(NOW).toISOString()]);
+    const from = (window: string | null) => (window === null ? {} : { headers: { 'x-gk-window': window } });
+    const step = async (window: string | null, id?: number) => ((await admin({ method: 'POST', url: '/api/admin/dance/work/step', ...from(window), payload: id ? { id } : {} })).json() as { step: { item: { id: number; songVideoId: string }; state: string; elsewhere?: true }; work: { elsewhere: string[]; items: Array<{ songVideoId: string; status: string }> } });
+    const claim = async (window: string, songVideoId: string) => ((await admin({ method: 'POST', url: '/api/admin/dance/work/claim', ...from(window), payload: { songVideoId } })).json() as { mine: boolean }).mine;
+    const elsewhere = async (window: string) => ((await admin({ method: 'GET', url: '/api/admin/dance/work', ...from(window) })).json() as { work: { elsewhere: string[] } }).work.elsewhere;
+    const alive = (window: string, song?: string) => admin({ method: 'PUT', url: '/api/admin/running', payload: { id: `s${window}`, window, step: 'scan', name: 'x', ...(song === undefined ? {} : { song }) } });
+    const own = (answer: Awaited<ReturnType<typeof step>>) => answer.step.item.songVideoId;
+
+    // Each gets another song, and the second does not send the first's back to the waiting ones.
+    const [a, b, c] = [await step('home'), await step('office'), await step('third')];
+    expect(new Set([own(a), own(b), own(c)]).size).toBe(3);
+    expect((await elsewhere('home')).sort()).toEqual([own(b), own(c)].sort());
+    // Asked for by name, by another window.
+    const refused = await step('office', a.step.item.id);
+    expect([refused.step.state, refused.step.elsewhere]).toEqual(['busy', true]);
+    expect([await claim('office', own(a)), await claim('home', own(a))]).toEqual([false, true]);
+    // The list may not open it anew either.
+    expect((await admin({ method: 'POST', url: '/api/admin/dance/work/listed', ...from('office'), payload: { songVideoId: own(a) } })).statusCode).toBe(404);
+
+    // A window that goes on speaking keeps its song for hours; one that is silent loses it.
+    for (let i = 0; i < 4; i += 1) {
+      clock += 60_000;
+      await alive('home', own(a));
+    }
+    expect(await elsewhere('office')).toEqual([own(a)]);
+    expect(await claim('home', own(b))).toBe(true);
+    // Let go of, or the run ended.
+    await claim('home', '');
+    expect(await elsewhere('office')).toEqual([]);
+    await claim('home', own(a));
+    await admin({ method: 'POST', url: '/api/admin/running/log', payload: { window: 'home', event: 'end', why: 'stopped' } });
+    expect(await elsewhere('office')).toEqual([]);
+    // After a restart of the server a window says again what it is at.
+    await alive('home', own(a));
+    expect(await elsewhere('office')).toEqual([own(a)]);
+
+    // A window of before the rule sends no name: refused all the same, and its own song is kept while it is heard from.
+    expect((await step(null, a.step.item.id)).step.state).toBe('busy');
+    await alive('oldwindow');
+    await step(null, b.step.item.id);
+    expect(await elsewhere('home')).toEqual([own(b)]);
+  });
 });

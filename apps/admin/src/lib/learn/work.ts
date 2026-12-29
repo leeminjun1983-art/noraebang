@@ -14,6 +14,8 @@ export interface WorkIntake {
 export interface WorkStep extends FindIntake {
   item: WorkItem | null;
   state: 'ready' | 'held' | 'busy' | 'empty';
+  /** D-222: another window is at the song. */
+  elsewhere?: true;
 }
 
 /** The board's lists. A song whose moves visitors use is done, whatever is still improved. */
@@ -22,7 +24,8 @@ export function workLists(board: WorkBoard) {
   const now = open.find((item) => item.status === 'doing') ?? open.find((item) => item.status === 'waiting') ?? null;
   return {
     now,
-    waiting: open.filter((item) => item.status === 'waiting' && item !== now),
+    // D-222: with several windows at work, more than one is being done.
+    waiting: open.filter((item) => (item.status === 'waiting' || item.status === 'doing') && item !== now),
     held: open.filter((item) => item.status === 'held'),
     motion: open.filter((item) => item.status === 'motion'),
     done: board.items.filter((item) => !open.includes(item)),
@@ -42,8 +45,11 @@ export function workSteps(item: WorkItem, song: FindSong | null): Array<{ id: St
   ];
 }
 
+/** D-222: another window is at this song of the list. */
+const isElsewhere = (board: WorkBoard, item: WorkItem): boolean => (board.elsewhere ?? []).includes(item.songVideoId || `#${item.id}`);
+
 /** The next song the operator put on the list, not taken up in this run yet; songs from channels wait until nothing is left to do for these (D-217). */
-export const nextWaiting = (board: WorkBoard, taken: ReadonlySet<number>): WorkItem | null => board.items.find((item) => item.status === 'waiting' && !taken.has(item.id)) ?? null;
+export const nextWaiting = (board: WorkBoard, taken: ReadonlySet<number>): WorkItem | null => board.items.find((item) => item.status === 'waiting' && !taken.has(item.id) && !isElsewhere(board, item)) ?? null;
 
 /** What 댄스모션검수 is to say when the work on a song opens it there. */
 let handover: string | null = null;
