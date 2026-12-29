@@ -1,4 +1,4 @@
-import { chartMatches, chartTitleKey, classifyVideo, isOrdinaryTrack, parseSongInfo, popularSongs, scoreSongMatch, songFit, type ChartSong, type KaraokeChartView, type RawVideo } from '@gk/search';
+import { chartMatches, chartTitleKey, classifyVideo, isOrdinaryTrack, parseSongInfo, popularSongs, scoreSongMatch, songFit, titleNamesSinger, type ChartSong, type KaraokeChartView, type RawVideo } from '@gk/search';
 import type { Db } from '../db';
 import { ChartCatalog } from './chart-catalog';
 import type { ErrorLogService } from './error-log';
@@ -227,7 +227,7 @@ export class KaraokeChartService {
     const info = parseSongInfo(video.title, video.channelTitle);
     const key = chartTitleKey(song.title);
     if (chartTitleKey(info.songTitle) !== key && chartTitleKey(info.artist) !== key) return false;
-    return scoreSongMatch(video.title, { songTitle: song.title, artist: song.artist })?.artist === true || chartMatches(song, [info], this.deps.spellings).length > 0;
+    return scoreSongMatch(video.title, { songTitle: song.title, artist: song.artist })?.artist === true || chartMatches(song, [info], this.deps.spellings).length > 0 || titleNamesSinger(video.title, song.artist, this.deps.spellings);
   }
 
   startMaintenance(onError?: (error: unknown) => void): () => void {
