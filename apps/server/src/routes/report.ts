@@ -1,16 +1,17 @@
 import { factoryLine, type Product } from '@gk/dance-board';
 import { decodeLearned, reviewDance } from '@gk/dance-coach';
-import { VIDEO_ID_PATTERN } from '@gk/shared-types';
+import { AppError, VIDEO_ID_PATTERN } from '@gk/shared-types';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { ServerContext } from '../context';
 import { notFound, parseInput } from '../http/helpers';
 import { requireKey } from '../http/key-guard';
 import { boardParts } from '../services/factory-status';
+import { watchStops } from '../services/stop-watch';
 
 /**
  * D-182 — what the scans found, for a check from outside without the operator's password. Only
- * reads: a key of its own (REPORT_KEY) opens these two routes and nothing else. Without the key
+ * reads: a key of its own (REPORT_KEY) opens these routes and nothing else. Without the key
  * set they do not exist.
  */
 export async function registerReportRoutes(app: FastifyInstance, ctx: ServerContext): Promise<void> {
@@ -48,6 +49,14 @@ export async function registerReportRoutes(app: FastifyInstance, ctx: ServerCont
     report.get('/api/report/dance', limit, async () => {
       const [learned, links, attempts, songs, problems, scans, runs, failures, usage, duties, asides, tries, usageByWork, checks, stuck, line, lists] = await Promise.all([ctx.learned.learnedList(), ctx.learned.songLinks(), ctx.learnQueue.learnAttempts(), ctx.danceFinds.list(), ctx.danceProblems.board(), ctx.scanLog.list(), factoryRuns(), errors(), ctx.apiUsage.list(2), ctx.danceDuties.records(), ctx.danceDuties.asides(), ctx.danceRepair.tries(), ctx.apiUsage.byWork(2), ctx.factoryCheck.list(), ctx.danceRepair.stuck(), stores(), ctx.videoLists.states()]);
       return { build: ctx.build, learned, links, attempts, songs, problems, scans, runs, errors: failures, usage, duties, asides, tries, usageByWork, checks, stuck: stuck.songs, line, lists, running: ctx.running.list() };
+    });
+
+    // D-234: which work keeps the server from answering, watched for up to a minute.
+    report.get('/api/report/stops', { config: { rateLimit: { max: 6, timeWindow: '1 minute' } } }, async (req) => {
+      const { seconds } = parseInput(z.object({ seconds: z.coerce.number().int().min(1).max(60).default(30) }), req.query);
+      const watched = await watchStops(seconds);
+      if (!watched) throw new AppError('REPORT_BUSY', 'The server is being watched already', { status: 409, module: 'M12' });
+      return { build: ctx.build, uptimeSec: Math.round(process.uptime()), ...watched };
     });
 
     // The moves read from one video (shown to visitors or not) and its doubtful stretches.

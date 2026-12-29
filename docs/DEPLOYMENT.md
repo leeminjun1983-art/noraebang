@@ -58,7 +58,7 @@ NODE_ENV=production pnpm start   # Windows에서는 .env에 NODE_ENV=production 
 | `PGLITE_DIR` | | `./data/pglite` | 내장 DB 저장 폴더(실행 위치 기준). `memory`면 저장하지 않음 |
 | `ADMIN_PASSWORD` | **운영 필수** (둘 중 하나) | 없음 | 관리자 비밀번호, 12자 이상 |
 | `ADMIN_PASSWORD_HASH` | **운영 필수** (둘 중 하나) | 없음 | 비밀번호 대신 해시를 저장. 둘 다 있으면 해시 우선 |
-| `REPORT_KEY` | | 없음 | 스캔 결과를 읽기만 하는 주소(`/api/report/dance`, D-182)의 열쇠, 24자 이상. 비워 두거나 짧으면 그 주소가 없음. 관리자 비밀번호와 다른 값으로 |
+| `REPORT_KEY` | | 없음 | 스캔 결과를 읽기만 하는 주소(`/api/report/dance`, D-182. `/api/report/stops`, D-234)의 열쇠, 24자 이상. 비워 두거나 짧으면 그 주소가 없음. 관리자 비밀번호와 다른 값으로 |
 | `STATUS_KEY` | | 없음 (Render에서는 자동 생성) | 공장 현황을 읽기만 하는 주소(`/api/status/factory`, D-195)의 열쇠, 24자 이상. 이 주소만 열린다. 비워 두거나, 짧거나, `REPORT_KEY`·관리자 비밀번호와 같으면 그 주소가 없음 |
 | `YOUTUBE_API_KEY` | 검색에 필요 | 없음 | YouTube Data API v3 키. 없으면 검색 대신 "설정 필요" 안내 |
 | `SEARCH_PROVIDER` | | `youtube` | `fixture`는 자동 테스트용 가짜 데이터이며 **운영 모드에서는 시작이 거부**됩니다. |
