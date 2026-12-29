@@ -25,7 +25,7 @@ export interface KaraokeGate {
 
 /** Companies that make karaoke videos, by the beginning of their channels' names ("fans of TJ노래방" is none). */
 const MAKERS =
-  /^(?:금영|ky\s*(?:karaoke|노래방|entertainment)|tj\s*(?:노래방|karaoke|media|미디어)|jw\s*(?:play|노래방|karaoke)|싱잇|zzang\s*karaoke|여기\s*mr|(?:assa\s*)?karaoke\s*magicsing|매직씽|아싸노래방|은성\s*반주기|joysound|dam\s*channel|カラオケ歌っちゃ王|歌っちゃ王|sing\s*king|karafun|stingray\s*karaoke|party\s*tyme|zoom\s*karaoke)/i;
+  /^(?:금영|ky\s*(?:karaoke|노래방|entertainment)|tj\s*(?:노래방|karaoke|media|미디어)|jw\s*(?:play|노래방|karaoke)|싱잇|zzang\s*karaoke|여기\s*mr|(?:assa\s*)?karaoke\s*magicsing|매직씽|아싸노래방|원곡\s*노래방|라라\s*노래방|은성\s*반주기|joysound|dam\s*channel|カラオケ歌っちゃ王|歌っちゃ王|sing\s*king|karafun|stingray\s*karaoke|party\s*tyme|zoom\s*karaoke)/i;
 
 export const isKaraokeMaker = (channelTitle: string): boolean => MAKERS.test(channelTitle.normalize('NFKC').trim());
 

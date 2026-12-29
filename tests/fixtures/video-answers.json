@@ -81,7 +81,11 @@
     {"id": "0MKNgbhJmQs", "title": "Taylor Swift - Look What You Made Me Do (Karaoke Version)", "channel": "BKD Karaoke Studio", "is": "unsure"},
     {"id": "PO8rc4tN58s", "title": "청하(CHUNG HA) - \"Love U\" ( karaoke/lyrics )", "channel": "Kay Design", "is": "unsure"},
     {"id": "dbA3WK-yKFw", "title": "[TJ노래방] So What - 이달의소녀 / TJ Karaoke", "channel": "TJ노래방 공식 유튜브채널", "is": "karaoke"},
-    {"id": "OwOniPVc4JU", "title": "여자친구 Gfriend - 여름여름해 Sunny Summer (Instrumental/Hidden Vocals)", "channel": "Music Truck", "is": "wrong"}
+    {"id": "OwOniPVc4JU", "title": "여자친구 Gfriend - 여름여름해 Sunny Summer (Instrumental/Hidden Vocals)", "channel": "Music Truck", "is": "wrong"},
+    {"id": "MRlwXQAHVNg", "title": "NewJeans - Hype Boy | 원곡노래방 Karaoke MR 가사", "channel": "원곡노래방", "is": "karaoke"},
+    {"id": "V9_SfVRM404", "title": "이달의 소녀(LOONA) - So What 노래방 mr LaLaKaraoke Kpop", "channel": "라라노래방LaLa Karaoke", "is": "karaoke"},
+    {"id": "w0ysTF3FsP4", "title": "이달의 소녀 (LOONA) - 'Why Not?' Karaoke (Easy Lyrics)", "channel": "체리진니 CherryJinnie", "is": "wrong"},
+    {"id": "5PYPkwOWHIc", "title": "SOLO - JENNIE (Karaoke Songs With Lyrics - Original Key)", "channel": "Musisi Karaoke", "is": "unsure"}
   ],
   "dances": [
     {"id": "KACo4bMauuQ", "group": false, "look": "", "checks": {"pictures": 32, "one": 1, "many": 0, "none": 0, "body": 0.969, "height": 0.6, "light": 108, "contrast": 61, "front": 0.438, "diagonal": 0.469, "side": 0.094, "back": 0, "covered": 0.031, "sharp": 8.01, "pixelsW": 1882, "pixelsH": 1058, "cutsPerMin": 0, "seconds": 9}, "is": "solo"},

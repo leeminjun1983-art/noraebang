@@ -1043,6 +1043,15 @@ export const MIGRATIONS: readonly Migration[] = [
       UPDATE dance_finds SET verdict = '', decided_at = NULL
        WHERE kind = 'dance' AND verdict = 'use' AND NOT by_program AND look IS NULL AND sound = '' AND solo IS NULL
          AND NOT EXISTS (SELECT 1 FROM learned_choreography l WHERE l.dance_video_id = dance_finds.dance_video_id);
+      -- "Liar Liar" (OH MY GIRL) was changed for "Oh My", another song: it goes back and waits for its own.
+      UPDATE dance_finds f SET song_video_id = 'u4L6RtcdXAw', sound = '', offset_sec = 0, sections = '[]' WHERE f.song_video_id = 'owLidXNEJbU'
+         AND EXISTS (SELECT 1 FROM dance_find_songs WHERE song_video_id = 'u4L6RtcdXAw' AND hidden)
+         AND NOT EXISTS (SELECT 1 FROM dance_finds o WHERE o.song_video_id = 'u4L6RtcdXAw' AND o.dance_video_id = f.dance_video_id);
+      UPDATE song_work SET song_video_id = 'u4L6RtcdXAw' WHERE song_video_id = 'owLidXNEJbU'
+         AND EXISTS (SELECT 1 FROM dance_find_songs WHERE song_video_id = 'u4L6RtcdXAw' AND hidden) AND NOT EXISTS (SELECT 1 FROM song_work WHERE song_video_id = 'u4L6RtcdXAw');
+      UPDATE dance_find_songs SET hidden = true WHERE song_video_id = 'owLidXNEJbU' AND EXISTS (SELECT 1 FROM dance_find_songs WHERE song_video_id = 'u4L6RtcdXAw' AND hidden);
+      UPDATE dance_find_songs SET hidden = false, swap_looked_at = NULL WHERE song_video_id = 'u4L6RtcdXAw' AND EXISTS (SELECT 1 FROM dance_find_songs WHERE song_video_id = 'owLidXNEJbU' AND hidden);
+      DELETE FROM dance_repairs WHERE song_video_id = 'u4L6RtcdXAw' AND step IN ('swap', 'swap_words');
     `,
   },
 ];

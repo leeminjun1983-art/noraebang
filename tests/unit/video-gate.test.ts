@@ -1,6 +1,6 @@
 import type { FindLook, ScanChecks } from '@gk/dance-coach';
 import { judgeVideo, type GateFacts } from '@gk/dance-board';
-import { judgeKaraoke, officialUpload, parseSongInfo } from '@gk/search';
+import { judgeKaraoke, officialUpload, parseSongInfo, scoreSongMatch } from '@gk/search';
 import { describe, expect, it } from 'vitest';
 import answers from '../fixtures/video-answers.json';
 
@@ -15,12 +15,12 @@ const seen = (one: { look: string; checks: unknown; group: boolean }) => video({
 describe('the gate and the answer sheet (D-231) [F-M12-110]', () => {
   const karaoke = (one: { title: string; channel: string }, more: { registered?: boolean; spoiled?: boolean; said?: boolean | null } = {}) => judgeKaraoke({ title: one.title, channelTitle: one.channel, registered: false, spoiled: false, said: null, ...more });
 
-  it('of 82 karaoke videos every real one passes by itself, none of the fourteen wrong ones, and the unsure ones are held', () => {
-    expect(answers.karaoke).toHaveLength(82);
+  it('of 86 karaoke videos every real one passes by itself, none of the fifteen wrong ones, and the unsure ones are held', () => {
+    expect(answers.karaoke).toHaveLength(86);
     const passed = answers.karaoke.filter((one) => karaoke(one).state === 'pass');
     expect(passed.filter((one) => one.is !== 'karaoke').map((one) => one.title)).toEqual([]);
     expect(answers.karaoke.filter((one) => one.is === 'karaoke' && karaoke(one).state !== 'pass').map((one) => [one.channel, one.title])).toEqual([]);
-    expect(answers.karaoke.filter((one) => one.is === 'wrong')).toHaveLength(14);
+    expect(answers.karaoke.filter((one) => one.is === 'wrong')).toHaveLength(15);
   });
 
   it('a person’s word stands above the channel; a registered channel vouches until one of its videos was refused; names that only mention a company do not', () => {
@@ -54,5 +54,15 @@ describe('the gate and the answer sheet (D-231) [F-M12-110]', () => {
     expect(film('no_dancer', { pictures: 36 })).toEqual({ state: 'refused', why: 'still' });
     expect(film('no_dancer', null)).toEqual({ state: 'refused', why: 'still' });
     expect(film('unread', null)).toEqual({ state: 'refused', why: 'unread' });
+  });
+
+  it('another song of the singer is not taken because its name is in the singer’s (Liar Liar became "Oh My")', () => {
+    const match = (title: string, songTitle: string, artist: string) => scoreSongMatch(title, { songTitle, artist })?.title ?? null;
+    expect(match('OH MY GIRL (오마이걸) - Liar Liar', 'Oh My', '오마이걸')).toBeNull();
+    expect(match('오마이걸(OH MY GIRL) - Liar Liar dance cover', 'Oh My', '오마이걸(OH MY GIRL)')).toBeNull();
+    expect(match('OH MY GIRL (오마이걸) - Liar Liar', 'Liar Liar', '오마이걸')).toBe(8);
+    expect(match('오마이걸 Oh My 안무', 'Oh My', '오마이걸')).toBe(4);
+    // Songs that carry the singer's name, or stand before the singer in brackets.
+    expect([match('IZNA - IZNA dance cover', 'IZNA', 'IZNA'), match('JENNIE - like JENNIE dance', 'like JENNIE', '제니(JENNIE)'), match('SOLO (제니) - dance cover', 'SOLO', '제니')]).toEqual([4, 10, 4]);
   });
 });

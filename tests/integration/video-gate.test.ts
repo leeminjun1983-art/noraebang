@@ -1,6 +1,7 @@
 import type { ChartSong, KaraokeChartView } from '@gk/search';
 import { createFixtureProvider, type FixtureVideo } from '@gk/search/server';
 import { afterEach, describe, expect, it } from 'vitest';
+import { MIGRATIONS } from '../../apps/server/src/db/migrations';
 import { createTestServer, type TestServer } from '../support/server';
 
 let server: TestServer | null = null;
@@ -112,5 +113,19 @@ describe('one gate for every karaoke video (D-231) [F-M12-111]', () => {
     await put(FAN, 'droppedelse', 'verdict', "'drop'");
     await put(FAN, 'nobodythere', 'look', "'no_dancer'");
     expect([...(await s.ctx.danceFinds.leftOut(REAL, ['droppedhere', 'droppedelse', 'nobodythere', 'neverseen00']))].sort()).toEqual(['droppedhere', 'nobodythere']);
+  });
+
+  it('Liar Liar goes back from "Oh My" with its dance, and waits for its own video', async () => {
+    const { s, listed } = await start(true);
+    await listed('u4L6RtcdXAw', 'OH MY GIRL (오마이걸) - Liar Liar', 'TOTHEMOON');
+    await listed('owLidXNEJbU', 'Oh My - 오마이걸 (KY.56269)', '금영 노래방 공식 유튜브 채널');
+    await s.db.query("UPDATE dance_find_songs SET hidden = true WHERE song_video_id = 'u4L6RtcdXAw'");
+    await s.db.query("INSERT INTO dance_finds (song_video_id, dance_video_id, source, title, duration_sec, fit, reasons) VALUES ('owLidXNEJbU', 'RgFO6O2p9hQ', 'link', 'Liar Liar', 200, 'fits', '{}')");
+    const sql = MIGRATIONS.find((one) => one.id.startsWith('064'))!.sql;
+    const back = sql.slice(sql.indexOf('UPDATE dance_finds f SET song_video_id'));
+    for (let twice = 0; twice < 2; twice += 1) {
+      await s.db.exec(back);
+      expect((await s.ctx.danceFinds.list()).map((song) => [song.songVideoId, song.finds.map((find) => find.danceVideoId)])).toEqual([['u4L6RtcdXAw', ['RgFO6O2p9hQ']]]);
+    }
   });
 });
