@@ -1,4 +1,4 @@
-import { crowdFault, worthScan, type CrowdFault } from '@gk/dance-coach';
+import { crowdFault, seenAlone, type CrowdFault } from '@gk/dance-coach';
 import type { DanceFind } from './finds';
 
 /**
@@ -58,7 +58,7 @@ export function judgeVideo(find: GateFacts): VideoGate {
   const { checks } = find;
   const fault = checks && checks.pictures > 0 ? crowdFault(checks) : null;
   if (fault) return refused(fault);
-  if (worthScan(find.look, checks)) return pass('one');
+  if (seenAlone(find)) return pass('one');
   if (find.look !== 'not_solo' && !find.group) return refused('unclear');
   return checks?.dancers === undefined ? unseen('not_counted') : pass('few');
 }

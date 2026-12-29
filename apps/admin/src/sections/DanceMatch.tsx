@@ -831,7 +831,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       if (ready) return { kind: 'ready', item: ready };
       // Scanned before, not well enough: another video, unless scans have got better since. Pressed for this song: one that gave nothing is tried once more.
       const poor = items.filter((item) => through ? poorScan(item) : motionNext(item) === 'rescan' && stoppedAt(item.find.danceVideoId) === null && item.link?.review !== 'scan' && !learnedOutdated(item.learned?.quality));
-      const open = items.filter((item) => !poor.includes(item) && !item.find.aside && item.sent && (item.find.verdict === 'use' || item.find.danceVideoId === guess?.danceVideoId) && ['scan', 'rescan'].includes(motionNext(item)));
+      const open = items.filter((item) => !poor.includes(item) && !item.find.aside && item.sent && (item.find.verdict === 'use' || item.find.danceVideoId === guess?.danceVideoId) && ['scan', 'rescan'].includes(motionNext(item))).sort((a, b) => Number(isAlone(b.find)) - Number(isAlone(a.find)));
       // D-189: one that was stopped half way goes on first.
       const toScan = open.find((item) => stoppedAt(item.find.danceVideoId) !== null) ?? open[0];
       if (!toScan) {

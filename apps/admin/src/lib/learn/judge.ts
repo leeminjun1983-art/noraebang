@@ -54,7 +54,7 @@ export function judge(find: Seen): Judged {
   if (find.kind === 'dance' && find.solo === false) return { level: 'fail', why: ['1인 안무가 아니라고 표시함', 'marked as not one person'] };
   const stop = stopped(find);
   if (stop) return stop;
-  if (find.kind === 'dance' && find.solo !== true && find.sound !== 'none' && find.sound !== 'drift' && !isAlone(find as DanceFind) && isSeveral(find as DanceFind)) {
+  if (find.kind === 'dance' && find.sound !== 'none' && find.sound !== 'drift' && !isAlone(find as DanceFind) && isSeveral(find as DanceFind)) {
     const [ko, en] = people(find) ?? ['두 명 이상 보임', 'more than one person'];
     return { level: 'last', why: [`${ko}, 1인 안무가 없으면 한 명을 따라가 스캔`, `${en}, one of them is followed when nobody dances it alone`] };
   }

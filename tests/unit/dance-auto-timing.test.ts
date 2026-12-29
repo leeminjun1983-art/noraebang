@@ -345,7 +345,9 @@ describe('D-139 what the dance motion review lists', () => {
     expect(crowdToScan(songOf(street, { ...practice, sound: 'none' }))?.danceVideoId).toBe('s');
     expect(crowdToScan(songOf(street, { ...practice, verdict: 'use', solo: true }), new Set(['p']))?.danceVideoId).toBe('s');
     // Two were tried: no third.
-    expect(crowds(songOf(street, { ...practice, solo: true }, many('q', { solo: true })))).toEqual([]);
+    expect(crowds(songOf(street, { ...practice, solo: true }, many('q', { solo: true })), new Set(['p', 'q']))).toEqual([]);
+    // Two were sent on and are not scanned yet (D-235): those, and no third.
+    expect(crowds(songOf(street, { ...practice, solo: true }, many('q', { solo: true }))).map((one) => one.danceVideoId)).toEqual(['p', 'q']);
     // Somebody may dance alone in another video: that one first.
     expect(crowdToScan(songOf(street, many('new', { look: null })))).toBeNull();
     expect(crowdToScan(songOf(street, many('one', { solo: true, look: null })))).toBeNull();

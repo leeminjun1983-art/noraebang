@@ -1,5 +1,5 @@
 import { SKINS } from '@gk/themes';
-import { canGoOn, motionDone, motionItems, motionNext, nextToLook, nextToTime, type BoardSources, type FindSong, type MapTone, type MotionItem } from '@gk/dance-board';
+import { canGoOn, isAlone, motionDone, motionItems, motionNext, nextToLook, nextToTime, type BoardSources, type FindSong, type MapTone, type MotionItem } from '@gk/dance-board';
 import type { ProblemBoard } from './learn/problems';
 import { leftToDo } from './learn/through';
 import { workLists, type WorkItem } from './learn/work';
@@ -106,7 +106,7 @@ function danceNodes({ work, finds, learned, links, attempts, repairs }: MapSourc
     for (const [id, kind, title] of [['timing', 'dance', ['안무 시간 맞추기', 'Dance timing']], ['mv', 'mv', ['뮤직비디오', 'Music videos']]] as const) {
       nodes.push(node(id, [...title], link(page, 'check', '', kind), [`${timed(kind)}곡 맞춤`, `${timed(kind)} timed`], [], waits(kind) ? 'primary' : timed(kind) > 0 ? 'success' : 'neutral'));
     }
-    const solo = playable.filter((song) => song.finds.some((find) => find.kind === 'dance' && find.verdict !== 'drop' && find.solo === true)).length;
+    const solo = playable.filter((song) => song.finds.some((find) => find.kind === 'dance' && find.verdict !== 'drop' && find.solo === true && isAlone(find))).length;
     nodes.push(node('solo', ['1인 안무 찾기', 'One dancer'], link(page, 'check'), count(solo), [], playable.some((song) => nextToLook(song) !== null) ? 'primary' : solo > 0 ? 'success' : 'neutral'));
   } else {
     nodes.push(unread('karaoke', ['노래방 영상', 'Karaoke videos'], link(page, 'check')), unread('timing', ['안무 시간 맞추기', 'Dance timing'], link(page, 'check')), unread('mv', ['뮤직비디오', 'Music videos'], link(page, 'check')), unread('solo', ['1인 안무 찾기', 'One dancer'], link(page, 'check')));

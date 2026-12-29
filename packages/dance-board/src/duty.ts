@@ -1,5 +1,5 @@
 import { learnedOutdated } from '@gk/dance-coach';
-import { canGoOn, crowdToScan, crowds, guessToScan, guessedVideo, isAlone, isUnfit, isUnsent, nextForOne, nextVideo, toSettle, type DanceFind, type FindSong } from './finds';
+import { canGoOn, crowdToScan, crowds, guessToScan, guessedVideo, isAlone, isSeveral, isUnfit, isUnsent, mayBeAlone, nextForOne, nextVideo, toSettle, type DanceFind, type FindSong } from './finds';
 import { motionNext, type MotionItem } from './motion';
 
 /**
@@ -65,8 +65,8 @@ export function repairNeed(song: Pick<FindSong, 'playable' | 'ordinary' | 'finds
   return dances.some((find) => !offBeat(find) && !spent.has(find.danceVideoId) && (isAlone(find) || (find.look === null && find.solo === null && !find.group))) || crowds(song, spent).length > 0 ? null : 'solo';
 }
 
-/** The dances sent on to be scanned that can be scanned now. */
-export const toScan = (own: readonly MotionItem[], spent: ReadonlySet<string>): MotionItem[] => own.filter((item) => !item.find.aside && !spent.has(item.find.danceVideoId) && item.sent && item.find.verdict === 'use' && ['scan', 'rescan'].includes(motionNext(item)));
+/** The dances sent on to be scanned that can be scanned now. D-235: one of several people waits until no dance of one person is left to try. */
+export const toScan = (own: readonly MotionItem[], spent: ReadonlySet<string>): MotionItem[] => own.filter((item) => !item.find.aside && !spent.has(item.find.danceVideoId) && item.sent && item.find.verdict === 'use' && ['scan', 'rescan'].includes(motionNext(item)) && (isAlone(item.find) || !isSeveral(item.find) || !mayBeAlone(item.song, spent)));
 
 /** The scanned dance to give to visitors: one with a sure start first, then the best read. */
 export const toFinish = (own: readonly MotionItem[]): MotionItem | null =>

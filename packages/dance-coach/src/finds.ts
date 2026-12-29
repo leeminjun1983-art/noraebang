@@ -63,6 +63,16 @@ export function worthScan(look: FindLook | null, checks: ScanChecks | null): boo
 }
 const oneSeen = (checks: ScanChecks): boolean => checks.pictures > 0 && checks.one >= ONE_AT_LEAST && checks.many <= SEVERAL_AT_MOST;
 
+/**
+ * D-235 — one person dances in it, by everything that is known: the pose reader, the count and the
+ * title. A title that says a duo or a group is believed unless exactly one was counted: of two people
+ * the pose reader often finds only one, and reading "one person" then jumped between the two
+ * (158 times a minute, 29 December). The only place that tells one from several.
+ */
+export function seenAlone(find: { look: FindLook | null; checks: ScanChecks | null; group: boolean }): boolean {
+  return worthScan(find.look, find.checks) && !(find.group && (find.checks?.dancers ?? 2) > 1);
+}
+
 /** D-225: from this many counted close up it is a group, whatever the pose reader saw. Two may be one person and a mirror. */
 export const GROUP_FROM = 3;
 
