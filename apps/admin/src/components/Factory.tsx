@@ -444,7 +444,7 @@ const NO_SOUND: Text = ['탭의 소리가 공유되지 않아 시간을 맞출 �
  * D-193 — the switch of the whole factory. On: this tab is shared (the browser asks, only on a press),
  * and the factory screen does everything in turn, with the video it works on in it (D-196). Off: the window that works hears it within seconds.
  * D-223: it is the switch of this computer. While only another one works it switches this one on too;
- * a phone, which cannot work itself, switches all of them off.
+ * a device that cannot work itself (a tablet) switches all of them off.
  */
 function Power({ on, known, left, onSay, onStop }: { on: boolean; known: boolean; left: number; onSay: (text: Text | null) => void; onStop?: () => void }) {
   const tx = useTx();
@@ -478,7 +478,7 @@ function Power({ on, known, left, onSay, onStop }: { on: boolean; known: boolean
     passSharing(stream, 'factory');
     window.location.hash = '#/map';
   };
-  const below: Text = busy ? (on && !join ? ['멈추는 중', 'Stopping'] : ['공유 창에서 허용', 'Allow the sharing']) : join ? ['누르면 이 PC도 켜기', 'Press: this PC too'] : on ? (can ? ['누르면 멈춤', 'Press to stop'] : ['누르면 모두 멈춤', 'Press to stop all']) : !known ? ['상태 모름', 'Not known'] : can ? ['지금 꺼져 있음', 'It is off now'] : ['PC에서 켜 주세요', 'Switch on at a PC'];
+  const below: Text = busy ? (on && !join ? ['멈추는 중', 'Stopping'] : ['공유 창에서 허용', 'Allow the sharing']) : join ? ['다른 PC가 도는 중', 'Another PC runs'] : on ? (can ? ['누르면 멈춤', 'Press to stop'] : ['누르면 모두 멈춤', 'Press to stop all']) : !known ? ['상태 모름', 'Not known'] : can ? ['지금 꺼져 있음', 'It is off now'] : ['PC에서 켜 주세요', 'Switch on at a PC'];
   return (
     <g
       role="button"
@@ -499,7 +499,7 @@ function Power({ on, known, left, onSay, onStop }: { on: boolean; known: boolean
       <circle cx="112" cy="80" r="46" fill={CANVAS} stroke={LINE} strokeWidth="6" />
       <circle cx="112" cy="80" r="35" fill={ink} />
       <path d="M112 58V78M99 66A18 18 0 1 0 125 66" fill="none" stroke={CANVAS} strokeWidth="6" strokeLinecap="round" />
-      <text x="172" y="66" fontSize="22" fontWeight="700" fill={FG}>{join ? tx('다른 PC가 도는 중', 'Another PC runs') : on ? tx('공장 도는 중', 'Running') : tx('공장 켜기', 'Switch on')}</text>
+      <text x="172" y="66" fontSize="22" fontWeight="700" fill={FG}>{join ? tx('이 PC도 켜기', 'This PC too') : on ? tx('공장 도는 중', 'Running') : tx('공장 켜기', 'Switch on')}</text>
       <text x="172" y="92" fontSize="15" fontWeight="600" fill={ink}>{tx(...below)}</text>
       <text x="172" y="114" fontSize="14" fill={MUTED}>{tx(`차례 기다림 ${left}곡`, `${left} songs wait`)}</text>
     </g>

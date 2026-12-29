@@ -1350,7 +1350,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     }
   });
 
-  test('while another computer runs the factory, the power switch switches this one on too and leaves the other alone; a phone switches all off (D-223) [F-M12-105]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+  test('while another computer runs the factory, the power switch switches this one on too and leaves the other alone (D-223) [F-M12-105]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
     test.setTimeout(120_000);
     void danceAdmin;
     await admin.setSetting('dance.learn', {});
@@ -1377,7 +1377,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await openAdmin(page, adminSession);
       await page.getByTestId('admin-nav-map').click();
       const power = page.getByTestId('factory-power');
-      await expect(power).toContainText('누르면 이 PC도 켜기', { timeout: 20_000 });
+      await expect(power).toContainText('이 PC도 켜기', { timeout: 20_000 });
       await expect(power).toHaveAttribute('aria-pressed', 'false');
       await expect(page.getByTestId('old-window')).toContainText('이 창이 아니라');
       await page.screenshot({ path: 'test-results/d223-join-1366.png' });
