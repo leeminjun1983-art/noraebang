@@ -48,8 +48,8 @@ export function soloTitle(title: string): boolean {
   return SINGLE.test(text) && !GROUP.test(text);
 }
 
-/** D-167: a dance of its own set to the song (line dance, zumba), not the song's choreography. A word of the song's own name does not count. */
-const OWN_STEPS = /라인\s*댄스|\bline\s*dance|줌바|zumba/i;
+/** D-167: a dance of its own set to the song (line dance, zumba, a workout), not the song's choreography. A word of the song's own name does not count. */
+const OWN_STEPS = /라인\s*댄스|\bline\s*dance|줌바|zumba|다이어트\s*(?:댄스|안무)|에어로빅|댄스\s*핏|\baerobics?\b/i;
 export function ownSteps(title: string, song = ''): boolean {
   return OWN_STEPS.test(title.normalize('NFKC')) && !OWN_STEPS.test(song.normalize('NFKC'));
 }

@@ -163,6 +163,9 @@ export function crowds(song: Pick<FindSong, 'finds'> & Partial<Pick<FindSong, 'd
 /** D-235: a dance of one person is left to try, or one that nobody looked at yet and may be of one: it goes before every dance of several, sent on or not. */
 export const mayBeAlone = (song: Pick<FindSong, 'finds'>, skip: ReadonlySet<string> = new Set()): boolean =>
   song.finds.some((find) => find.kind === 'dance' && find.verdict !== 'drop' && !isUnfit(find) && !skip.has(find.danceVideoId) && !(find.verdict === '' && unsure(find)) && (isAlone(find) || (find.look === null && find.solo === null && !find.group)));
+/** D-236: a dance whose link the operator gave for the song and that was not scanned yet: the one reason to go on with a song that visitors dance to. */
+export const givenLeft = (song: Pick<FindSong, 'finds'> | null): boolean =>
+  song?.finds.some((find) => find.kind === 'dance' && find.given === true && !find.scanned && find.verdict !== 'drop' && !isUnfit(find)) ?? false;
 /** D-218: nobody dances alone in any video of the song: the dance of several to scan now; null: none is timed yet, or none is left. */
 export function crowdToScan(song: FindSong | null, skip: ReadonlySet<string> = new Set()): DanceFind | null {
   if (!song || !canGoOn(song)) return null;

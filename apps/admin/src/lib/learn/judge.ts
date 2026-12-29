@@ -28,6 +28,7 @@ const FAULTS: Partial<Record<VideoWhy, [string, string]>> = {
   dark: ['조명이 어두움', 'too dark'],
   small: ['사람이 너무 작게 나옴', 'the dancers are too small'],
   cuts: ['카메라가 자주 전환됨', 'the camera cuts often'],
+  back: ['대부분 뒷모습 (거울에 비친 모습일 수 있음)', 'mostly seen from behind (perhaps one person and a mirror)'],
 };
 const people = (find: Seen): [string, string] | null => {
   const count = headcount(find.checks);
