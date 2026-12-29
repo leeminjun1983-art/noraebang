@@ -2619,4 +2619,21 @@ describe('Scan report read from outside (D-182) [M12]', () => {
     expect(await stop({})).toEqual({ windows: 2 });
     expect([await say('home'), await say('office')]).toEqual([true, true]);
   });
+
+  it('[F-M12-106] what the lists tell of a dance is stored beside its moves and changes with them (D-224)', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    const id = 'besidemoves';
+    const put = (jitter: number, frames: number) =>
+      admin({ method: 'PUT', url: `/api/admin/dance/learned/${id}`, payload: { songVideoIds: ['fxdancekar1'], document: encodeLearned({ version: 1, fps: LEARNED_FPS, startSec: 0, frames: Array.from({ length: frames }, () => ({ ...STANCE })), sourceVideoId: id, quality: { jitter, switchesPerMin: 0, unclear: 0, dropped: 0, grouped: 0, cutsPerMin: 0 } }) } });
+    const listed = async () => ((await admin({ method: 'GET', url: '/api/admin/dance/learned' })).json() as { learned: Array<{ danceVideoId: string; seconds: number; quality: { jitter: number } }> }).learned.find((one) => one.danceVideoId === id)!;
+    await put(5, 60);
+    expect(await listed()).toMatchObject({ seconds: 60 / LEARNED_FPS, quality: { jitter: 5 } });
+    await put(3, 90);
+    expect(await listed()).toMatchObject({ seconds: 90 / LEARNED_FPS, quality: { jitter: 3 } });
+    // The list never reads the moves themselves: as large as they are, that made every step of the factory slow.
+    const read = vi.spyOn(s.db, 'query');
+    await s.ctx.learned.learnedList();
+    expect(read.mock.calls.map(([sql]) => sql).filter((sql) => /\bdata\b/.test(sql))).toEqual([]);
+  });
 });

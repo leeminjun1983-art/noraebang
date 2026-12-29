@@ -990,6 +990,16 @@ export const MIGRATIONS: readonly Migration[] = [
         ON CONFLICT (song_video_id, dance_video_id) DO NOTHING;
     `,
   },
+  {
+    id: '061_learned_summary_beside_the_moves',
+    sql: `
+      -- D-224: the moves of one dance are most of a megabyte, and reading two small values out of them
+      -- unpacks all of it. Lists of all dances read these columns instead; the database keeps them right.
+      ALTER TABLE learned_choreography
+        ADD COLUMN quality jsonb GENERATED ALWAYS AS (data->'quality') STORED,
+        ADD COLUMN fps text GENERATED ALWAYS AS (data->>'fps') STORED;
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {
