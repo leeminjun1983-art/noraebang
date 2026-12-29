@@ -1001,6 +1001,19 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
   },
   {
+    // D-230: what visitors were offered as karaoke is none: a room filmed with a phone, a still picture without words,
+    // and fans' sheets with the words in Latin letters only. Off the visitors' list; what was scanned stays.
+    id: '062_wrong_karaoke_videos_off_the_list',
+    sql: `
+      INSERT INTO dance_blocked_videos (video_id, note) VALUES
+        ('tTSJXhBctJY', 'D-230: a karaoke room filmed with a phone'),
+        ('OwOniPVc4JU', 'D-230: a still picture, no words to sing'),
+        ('XLmTGa_UVEQ', 'D-230: words in Latin letters only'),
+        ('-sZzimrlVXg', 'D-230: words in Latin letters only')
+      ON CONFLICT (video_id) DO NOTHING;
+    `,
+  },
+  {
     id: '063_wrong_karaoke_videos_are_not_taken_again',
     sql: `
       -- D-225: linked as karaoke videos though they are none (fans' lyrics in other alphabets, the bare
