@@ -5,7 +5,9 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { ServerContext } from '../context';
 import { notFound, parseInput } from '../http/helpers';
+import { asWork } from '../services/api-usage';
 import { DanceInboxService, INBOX_PASTE_MAX } from '../services/dance-inbox';
+import { NOT_KARAOKE } from '../services/playback';
 import { FIND_KINDS, FIND_SOUNDS } from '../services/dance-finds';
 import { DANCE_PROBLEMS } from '../services/dance-problems';
 import { TAG_MAX } from '../services/dance-songs';
@@ -336,6 +338,24 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     return { swapped, ...(await findList()) };
   });
 
+  // D-225: the operator passed over the videos of a song: others of the same song are looked for at once.
+  admin.post('/api/admin/dance/finds/songs/:songVideoId/more', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+    const { songVideoId } = parseInput(SongParams, req.params);
+    const { kind } = parseInput(z.object({ kind: z.enum(FIND_KINDS).default('dance') }), req.body ?? {});
+    const state = await asWork('operator', () => ctx.danceRepair.more(songVideoId, kind));
+    await ctx.settings.recordAudit(actor, 'dance.find_more', songVideoId, { after: { kind, state } });
+    return { state, ...(await findList()) };
+  });
+
+  // D-225: seen while it was timed: no karaoke video. It is not offered any more, and another one takes its place.
+  admin.post('/api/admin/dance/finds/songs/:songVideoId/not-karaoke', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
+    const { songVideoId } = parseInput(SongParams, req.params);
+    await ctx.playback.report({ videoId: songVideoId, channelId: '', country: 'KR', outcome: 'blocked', code: NOT_KARAOKE, reporter: 'operator', trusted: true });
+    const answer = await asWork('operator', () => ctx.danceRepair.notKaraoke(songVideoId));
+    await ctx.settings.recordAudit(actor, 'dance.find_song_swap', songVideoId, { note: answer.swapped ?? '', after: { notKaraoke: true, ...answer } });
+    return { ...answer, ...(await findList()) };
+  });
+
   // D-201: it begins with it now: only then can the clock say that nothing came of it.
   const LaptopDuty = z.object({ songVideoId: VideoId, step: z.enum(['look', 'time', 'scan', 'watch', 'time_mv', 'hear', 'renew']), videoId: VideoId });
   admin.post('/api/admin/dance/duties/begun', async (req) => {
@@ -358,8 +378,10 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     if (given.result === 'busy') throw quotaRefusal('budget');
     // Next on the work list, with what was given.
     if (given.result === 'taken') await ctx.songWork.takeUp(given.songVideoId);
+    // D-225: whoever danced this one alone has more of them.
+    const channels = given.result === 'taken' ? await ctx.songWork.channelsOf(ids.slice(0, INBOX_PASTE_MAX)) : [];
     await ctx.settings.recordAudit(actor, 'dance.stuck_link', songVideoId, { after: { ...given, ids } });
-    return { result: given.result, ...(await ctx.danceRepair.stuck()) };
+    return { result: given.result, songVideoId: given.songVideoId, channels, ...(await ctx.danceRepair.stuck()) };
   });
   // `on: false`: not a dance song; `on: true`: put back after all.
   admin.put('/api/admin/dance/stuck/:songVideoId/listed', async (req) => {

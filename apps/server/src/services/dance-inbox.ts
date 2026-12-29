@@ -1,4 +1,4 @@
-import { danceInboxSkip, danceTitleWords, mirroredTitle, parseSongInfo, partialTitle, scoreSongMatch, tokenize, isOrdinaryTrack, type NameAliases, type RawVideo } from '@gk/search';
+import { catalogNumber, danceInboxSkip, danceTitleWords, mirroredTitle, parseSongInfo, partialTitle, scoreSongMatch, tokenize, isOrdinaryTrack, type NameAliases, type RawVideo } from '@gk/search';
 import { AppError, isVideoId, type Video } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { LearnedLibrary, SongMatch } from './dance-learned';
@@ -160,6 +160,13 @@ export function surestSong(matches: readonly SongMatch[]): string | null {
   if (next && next.score >= best.score) return null;
   return best.videos[0].videoId;
 }
+
+/**
+ * D-225 — a fan's lyrics video calls itself "[KARAOKE]" too. Taken without a person looking: only what
+ * a known channel uploaded, one that is called after karaoke or backing tracks, or with a catalogue number.
+ */
+const KARAOKE_CHANNEL = /노래방|노래연습|karaoke|カラオケ|卡拉|伴奏|반주|instrumental|(?<![a-z])(?:mr|inst|ky|tj)(?![a-z])|금영|싱잇|sing\s*(?:king|2|along|it)/i;
+export const fromKaraokeChannel = (video: Pick<Video, 'title' | 'channelTitle' | 'trusted'>): boolean => video.trusted === true || catalogNumber(video.title) !== null || KARAOKE_CHANNEL.test(video.channelTitle);
 
 /** D-194 — the ordinary backing track of that song; null when it is there in other versions only. */
 const ordinaryOf = (matches: readonly SongMatch[]): { videoId: string; title: string } | null => (surestSong(matches) ? (matches[0]!.videos.find((video) => isOrdinaryTrack(video.title)) ?? null) : null);
@@ -360,7 +367,7 @@ export class DanceInboxService {
     const words = askedFor(info);
     if (!info.songTitle || !words) return null;
     const results = await this.search.karaokeForSong(words, 'karaoke 반주 MR');
-    return results ? (ordinaryOf(this.rankSongs(name, aliases, results, 3).matches)?.videoId ?? null) : 'busy';
+    return results ? (ordinaryOf(this.rankSongs(name, aliases, results.filter(fromKaraokeChannel), 3).matches)?.videoId ?? null) : 'busy';
   }
 
   /** D-144 — the karaoke video of the song a title or a name ("singer - song") tells; `busy`: it could not be searched for now. */
@@ -372,12 +379,12 @@ export class DanceInboxService {
   }
 
   /** null: no search was made (no words to search, the day's quota used up, the provider unavailable). */
-  private async trySearchSongs(danceTitle: string, aliases: NameAliases, limit: number, known: readonly SongMatch[] = [], asked = ''): Promise<{ matches: SongMatch[]; karaoke: number } | null> {
+  private async trySearchSongs(danceTitle: string, aliases: NameAliases, limit: number, known: readonly SongMatch[] = [], asked = '', /** D-225: nobody looks at what is taken. */ unseen = false): Promise<{ matches: SongMatch[]; karaoke: number } | null> {
     const words = asked || danceTitleWords(danceTitle, aliases).slice(0, 6).join(' ').slice(0, 100);
     if (!words) return null;
     const results = await this.search.karaokeForSong(words);
     if (!results) return null;
-    return this.rankSongs(danceTitle, aliases, results, limit, known);
+    return this.rankSongs(danceTitle, aliases, unseen ? results.filter(fromKaraokeChannel) : results, limit, known);
   }
 
   /**
@@ -487,7 +494,7 @@ export class DanceInboxService {
     if (found) return { ...none, song: found.videoId, label: found.title };
     if (budget.searches <= 0 || recent) return none;
     // One search; its answers and the lists' are weighed together.
-    const answer = await this.trySearchSongs(title, aliases, 3, catalogue, asked);
+    const answer = await this.trySearchSongs(title, aliases, 3, catalogue, asked, true);
     // Not searched (nothing to search, quota used up, provider down): not counted, tried again later.
     if (!answer) return none;
     budget.searches -= 1;

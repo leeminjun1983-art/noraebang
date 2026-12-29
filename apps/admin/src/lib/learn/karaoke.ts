@@ -22,6 +22,8 @@ export interface KaraokeDeps {
   wait?: (ms: number) => Promise<void>;
 }
 
+/** What is stored with a video the operator called no karaoke video. */
+export const NOT_KARAOKE = 'NOT_KARAOKE';
 const PAGE = 100;
 /** So many without a verdict in a row: it is the connection, not the videos. */
 const UNSURE_MAX = 5;
@@ -38,6 +40,9 @@ export class KaraokeTurns {
   refused = 0;
   /** Passed over in this run: no verdict. */
   private readonly passed = new Set<string>();
+  /** D-225: what plays now, and what the operator called no karaoke video. */
+  private playing: string | null = null;
+  private readonly wrong = new Set<string>();
   private registered: boolean | null = null;
   private restUntil = 0;
   private readonly now: () => number;
@@ -46,6 +51,15 @@ export class KaraokeTurns {
   constructor(private readonly deps: KaraokeDeps) {
     this.now = deps.now ?? Date.now;
     this.wait = deps.wait ?? ((ms) => new Promise((next) => setTimeout(next, ms)));
+  }
+
+  /** D-225: the operator sees that the video on screen is no karaoke video: it is refused for good. */
+  notKaraoke(): void {
+    if (this.playing) this.wrong.add(this.playing);
+  }
+
+  private send(videoId: string, verdict: 'verified' | 'refused', code: string): Promise<{ stored: number; pace: Pace }> {
+    return this.deps.call('/review/results', { method: 'POST', body: { country: this.deps.country, results: [{ videoId, verdict, code }] } });
   }
 
   private rest(): false {
@@ -79,28 +93,34 @@ export class KaraokeTurns {
         }
         for (const video of open) {
           if (!deps.isOn() || this.now() >= until) return true;
+          this.playing = video.videoId;
           deps.say(video);
           const outcome = await deps.tryPlay(video.videoId);
-          if (outcome === 'stopped') return true;
-          if (outcome.verdict === 'unknown') {
+          const wrong = () => this.wrong.has(video.videoId);
+          if (outcome === 'stopped' && !(wrong() && deps.isOn())) return true;
+          if (!wrong() && outcome !== 'stopped' && outcome.verdict === 'unknown') {
             this.passed.add(video.videoId);
             unsure += 1;
             if (unsure >= UNSURE_MAX) return this.rest();
             continue;
           }
           unsure = 0;
-          const answer = await deps.call<{ stored: number; pace: Pace }>('/review/results', {
-            method: 'POST',
-            body: { country: deps.country, results: [{ videoId: video.videoId, verdict: outcome.verdict === 'played' ? 'verified' : 'refused', code: outcome.ytCode !== null ? `YT_${outcome.ytCode}` : '' }] },
-          });
+          let refused = wrong();
+          const played = outcome === 'stopped' ? null : outcome;
+          const answer = refused || !played ? await this.send(video.videoId, 'refused', NOT_KARAOKE) : await this.send(video.videoId, played.verdict === 'played' ? 'verified' : 'refused', played.ytCode !== null ? `YT_${played.ytCode}` : '');
           if (answer.stored === 0) this.passed.add(video.videoId);
           else {
             this.checked += 1;
-            if (outcome.verdict === 'refused') this.refused += 1;
+            if (refused || played?.verdict === 'refused') this.refused += 1;
           }
           // The day's maximum.
+          if (answer.pace.remaining > 0) await this.wait(answer.pace.gapSeconds * 1000);
+          // Pressed while the next one was waited for: what was stored a moment ago is put right.
+          if (!refused && wrong()) {
+            refused = true;
+            await this.send(video.videoId, 'refused', NOT_KARAOKE);
+          }
           if (answer.pace.remaining <= 0) return this.rest();
-          await this.wait(answer.pace.gapSeconds * 1000);
         }
       }
       return true;

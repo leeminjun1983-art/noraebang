@@ -1,4 +1,5 @@
-import { FIND_LOOKS, FIND_REASONS, readScanChecks, readSections, type FindLook, type FindReason, type FindVerdict, type ScanChecks, type TimeSection } from '@gk/dance-coach';
+import { PASSED_NOTE, FIND_LOOKS, FIND_REASONS, readScanChecks, readSections, type FindLook, type FindReason, type FindVerdict, type ScanChecks, type TimeSection } from '@gk/dance-coach';
+import { NOT_KARAOKE } from './playback';
 import { NAMED_ENOUGH, danceInboxSkip, danceLengthFit, groupTitle, isKaraokeNotice, isOrdinaryTrack, mirroredTitle, namesSongAndSinger, ownSteps, parseSongInfo, partialTitle, sameUpload, soloTitle, type DanceLengthFit, type RawVideo } from '@gk/search';
 import { AppError, isVideoId } from '@gk/shared-types';
 import type { Db } from '../db';
@@ -139,7 +140,8 @@ const OTHER_VERSION = `r.version <> 'standard' AND r.song_key <> '' AND r.video_
 const standing = (find: DanceFind): number => (find.verdict === 'use' ? (find.byProgram ? 1 : 0) : 2);
 /** D-142 — of the same video uploaded several times, one stays; a person's O always does. */
 function markDuplicates(finds: DanceFind[]): void {
-  const kept: DanceFind[] = [];
+  // D-225: another upload of what the operator passed over is as little use.
+  const kept = finds.filter((find) => find.kind === 'dance' && find.verdict === 'drop' && find.note === PASSED_NOTE);
   const able = finds.filter((find) => find.kind === 'dance' && find.verdict !== 'drop' && !find.partial && find.fit !== 'short' && find.fit !== 'long');
   for (const find of able.sort((a, b) => standing(a) - standing(b))) {
     if (standing(find) === 0 || !kept.some((other) => sameUpload(other, find))) {
@@ -330,6 +332,8 @@ export class DanceFindsService {
         await tx.query("UPDATE dance_finds SET song_video_id = $2, fit = $4, offset_sec = 0, sections = '[]', sound = '', by_program = false, verdict = CASE WHEN verdict = 'drop' THEN 'drop' ELSE '' END WHERE song_video_id = $1 AND dance_video_id = $3", [songVideoId, next, find.id, danceLengthFit(find.duration_sec, karaokeSec)]);
       await tx.query('UPDATE dance_find_songs n SET mv_looked_at = COALESCE(n.mv_looked_at, o.mv_looked_at), solo_looked_at = COALESCE(n.solo_looked_at, o.solo_looked_at) FROM dance_find_songs o WHERE n.song_video_id = $2 AND o.song_video_id = $1', [songVideoId, next]);
       await tx.query('UPDATE dance_find_songs SET hidden = true WHERE song_video_id = $1', [songVideoId]);
+      // D-225: what was no karaoke video keeps no finished dance: it is finished with the new one.
+      await tx.query('UPDATE learned_song_links SET timing_confirmed = false WHERE song_video_id = $1 AND EXISTS (SELECT 1 FROM playback_reports p WHERE p.video_id = $1 AND p.last_code = $2)', [songVideoId, NOT_KARAOKE]);
       await tx.query('UPDATE song_work SET song_video_id = $2 WHERE song_video_id = $1 AND NOT EXISTS (SELECT 1 FROM song_work WHERE song_video_id = $2)', [songVideoId, next]);
       await tx.query("UPDATE dance_inbox SET song_video_id = $2 WHERE song_video_id = $1 AND status = 'ready'", [songVideoId, next]);
       await moveProblems(tx, songVideoId, next);
@@ -534,11 +538,12 @@ export class DanceFindsService {
   }
 
   /** D-139 — the song's music video: one search a month at most. */
-  async findMusicVideo(songVideoId: string): Promise<FindIntake & { busy: boolean }> {
+  async findMusicVideo(songVideoId: string, /** D-225: those there are were passed over: asked once more, for others. */ again = false): Promise<FindIntake & { busy: boolean }> {
     const song = (await this.db.query<{ duration_sec: number | null; fresh: boolean | null }>('SELECT duration_sec, mv_looked_at > $2 AS fresh FROM dance_find_songs WHERE song_video_id = $1', [songVideoId, new Date(this.now() - REFRESH_MS).toISOString()]))[0];
-    if (!song || song.fresh === true) return { ...none(), busy: false };
+    if (!song || (song.fresh === true && !again)) return { ...none(), busy: false };
+    const without = again ? (await this.db.query<{ id: string }>("SELECT dance_video_id AS id FROM dance_finds WHERE song_video_id = $1 AND kind = 'mv'", [songVideoId])).map((row) => row.id) : [];
     // A karaoke video that is gone has none; anything else is tried again.
-    const videos = await this.search.musicVideos(songVideoId).catch((error: unknown) => (error instanceof AppError && error.status === 404 ? [] : null));
+    const videos = await this.search.musicVideos(songVideoId, without).catch((error: unknown) => (error instanceof AppError && error.status === 404 ? [] : null));
     if (videos === null) return { ...none(), busy: true };
     const intake = await this.put(songVideoId, song.duration_sec, 'search', videos, 'mv');
     await this.db.query('UPDATE dance_find_songs SET mv_looked_at = $2 WHERE song_video_id = $1', [songVideoId, new Date(this.now()).toISOString()]);

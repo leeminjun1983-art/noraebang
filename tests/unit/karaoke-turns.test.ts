@@ -7,7 +7,7 @@ const refused: Outcome = { verdict: 'refused', reason: 'embed_blocked', ytCode: 
 const unknown: Outcome = { verdict: 'unknown', reason: 'timeout', ytCode: null };
 
 /** A server that keeps the queue, and a clock that moves 5 seconds with every video played. */
-function setUp(options: { queue?: KaraokeVideo[]; outcomes?: Record<string, Outcome>; country?: string; registered?: string[]; remaining?: number; chunk?: KaraokeVideo[]; fails?: boolean } = {}) {
+function setUp(options: { queue?: KaraokeVideo[]; outcomes?: Record<string, Outcome>; country?: string; registered?: string[]; remaining?: number; chunk?: KaraokeVideo[]; fails?: boolean; say?: (videoId: string) => void } = {}) {
   let queue = options.queue ?? [];
   let chunk = options.chunk ?? [];
   let remaining = options.remaining ?? 100;
@@ -21,7 +21,7 @@ function setUp(options: { queue?: KaraokeVideo[]; outcomes?: Record<string, Outc
     country: options.country ?? 'KR',
     now: () => clock,
     wait: async (ms) => void (clock += ms),
-    say: () => undefined,
+    say: (one) => options.say?.(one.videoId),
     tryPlay: async (id) => {
       seen.push(id);
       clock += 5000;
@@ -91,6 +91,18 @@ describe('the play test of karaoke videos within the run of the dance songs (D-1
     state.pass(11 * 60_000);
     await turns.play(5000);
     expect(state.seen.at(-1)).toBe('f');
+  });
+
+  it('[F-M12-108] what the operator calls no karaoke video is refused for good, also a moment after it played (D-225)', async () => {
+    const outcomes: Record<string, Outcome> = { a: 'stopped' };
+    const { turns, state } = setUp({ queue: [video('a'), video('b')], outcomes, say: (id) => id === 'a' && turns.notKaraoke() });
+    expect(await turns.play(6_000)).toBe(true);
+    expect(state.stored).toEqual([{ country: 'KR', videoId: 'a', verdict: 'refused', code: 'NOT_KARAOKE' }]);
+    expect([turns.checked, turns.refused]).toEqual([1, 1]);
+    // Stopped by a press without that word: the run ends, nothing is stored.
+    const other = setUp({ queue: [video('a')], outcomes });
+    expect(await other.turns.play(60_000)).toBe(true);
+    expect(other.state.stored).toEqual([]);
   });
 
   it('stops at once when the run is stopped', async () => {

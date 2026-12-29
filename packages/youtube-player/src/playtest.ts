@@ -9,7 +9,7 @@ import type { PlayerState } from './state';
  */
 export type PlayTestVerdict = 'played' | 'refused' | 'unknown';
 
-export type PlayTestReason = 'playing' | 'embed_blocked' | 'not_found' | 'video_error' | 'timeout' | 'player_setup';
+export type PlayTestReason = 'operator' | 'playing' | 'embed_blocked' | 'not_found' | 'video_error' | 'timeout' | 'player_setup';
 
 export interface PlayTestOutcome {
   verdict: PlayTestVerdict;

@@ -47,7 +47,7 @@ export const isWorking = (): boolean => works > 0;
 export type RunEndWhy = 'finished' | 'stopped' | 'elsewhere' | 'sharing' | 'left' | 'error' | 'renewed';
 /** Written down for whoever asks later why the work stands still. What cannot be sent does not hold up the work. */
 export const logRun = (event: 'start' | 'end', why?: RunEndWhy, text = ''): void =>
-  void adminApi('/running/log', { method: 'POST', body: { window: WINDOW, event, ...(why ? { why } : {}), text: text.slice(0, 500) } }).catch(() => undefined);
+  void adminApi('/running/log', { method: 'POST', body: { window: WINDOW, event, ...(why ? { why } : {}), text: text.slice(0, 500) }, keepalive: true }).catch(() => undefined);
 const askBrowser = (event: BeforeUnloadEvent) => event.preventDefault();
 
 /**

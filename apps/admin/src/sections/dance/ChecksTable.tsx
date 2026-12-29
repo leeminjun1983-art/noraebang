@@ -1,6 +1,6 @@
 'use client';
 
-import { CHECK_KEYS, CUTS_JUDGED_SEC, checkLevels, type CheckKey, type CheckLevel, type ScanChecks } from '@gk/dance-coach';
+import { CHECK_KEYS, CUTS_JUDGED_SEC, checkLevels, headcount, type CheckKey, type CheckLevel, type ScanChecks } from '@gk/dance-coach';
 import { Badge } from '@gk/ui';
 import { useTx } from '@/lib/tx';
 
@@ -25,11 +25,17 @@ const LEVELS: Record<CheckLevel, { tone: 'success' | 'warning' | 'danger' | 'neu
   info: { tone: 'neutral', ko: '참고', en: 'Note' },
 };
 
+/** D-225: how many dance in it, as a number; two or more while nobody counted them close up. */
+export function peopleText(checks: ScanChecks, tx: (ko: string, en: string) => string): string {
+  const people = headcount(checks);
+  return people === null ? tx('2명 이상', 'two or more') : tx(`${people}명`, `${people}`);
+}
+
 /** What was measured, in words, for one item of the sheet. */
 function measured(key: CheckKey, c: ScanChecks, tx: (ko: string, en: string) => string): string {
   switch (key) {
     case 'people':
-      return tx(`1명 ${pct(c.one)} · 2명 이상 ${pct(c.many)} · 0명 ${pct(c.none)}`, `one ${pct(c.one)} · two or more ${pct(c.many)} · nobody ${pct(c.none)}`);
+      return tx(`${peopleText(c, tx)} · 혼자 보인 장면 ${pct(c.one)}, 여럿 ${pct(c.many)}, 없음 ${pct(c.none)}`, `${peopleText(c, tx)} · pictures with one ${pct(c.one)}, several ${pct(c.many)}, nobody ${pct(c.none)}`);
     case 'body':
       return tx(`다 보임 ${pct(c.body)}`, `all seen ${pct(c.body)}`);
     case 'size':
@@ -66,7 +72,7 @@ export function ChecksLine({ checks }: { checks: ScanChecks }) {
         const [ko, en] = CHECK_NAMES[key];
         const value =
           key === 'people'
-            ? checks.many > 0.1 ? tx(`2명 이상 ${pct(checks.many)}`, `two or more ${pct(checks.many)}`) : tx(`1명 ${pct(checks.one)}`, `one ${pct(checks.one)}`)
+            ? peopleText(checks, tx)
             : key === 'angle'
               ? turned ? tx(`뒷모습 ${pct(checks.back ?? 0)}`, `from behind ${pct(checks.back ?? 0)}`) : tx(`정면 ${pct(checks.front)}`, `front ${pct(checks.front)}`)
               : tx(level.ko, level.en);

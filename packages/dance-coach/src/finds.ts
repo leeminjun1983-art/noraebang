@@ -1,4 +1,5 @@
-import { CHECK_KEYS, checkLevels, type CheckKey, type ScanChecks } from './checks';
+import { CHECK_KEYS, CHECK_LIMITS, checkLevels, type CheckKey, type ScanChecks } from './checks';
+import { CROWD_MAX } from './crowd';
 
 /**
  * D-138 — the dance videos matched to a karaoke song: why one is left out, and whether one shows a
@@ -13,6 +14,9 @@ export type FindReason = (typeof FIND_REASONS)[number];
 /** How the look before the scan ended ('': every rule kept; 'unread': it did not play or could not be read). */
 export const FIND_LOOKS = ['', 'no_dancer', 'not_solo', 'body_hidden', 'dancer_size', 'camera_cuts', 'unread'] as const;
 export type FindLook = (typeof FIND_LOOKS)[number];
+
+/** D-190: what the operator's "next video" writes with the video that was passed over. */
+export const PASSED_NOTE = '보다가 다음 영상으로 넘김';
 
 export type FindVerdict = '' | 'use' | 'drop';
 export type FindAdvice = 'good' | 'look' | 'poor';
@@ -55,7 +59,38 @@ const ONE_AT_LEAST = 0.75;
 export function worthScan(look: FindLook | null, checks: ScanChecks | null): boolean {
   if (oneDancer(look, checks)) return true;
   if (look !== '' && look !== 'camera_cuts' && !doubtfulLook(look)) return false;
-  return checks !== null && checks.pictures > 0 && checks.one >= ONE_AT_LEAST && checks.many <= SEVERAL_AT_MOST;
+  return checks !== null && oneSeen(checks);
+}
+const oneSeen = (checks: ScanChecks): boolean => checks.pictures > 0 && checks.one >= ONE_AT_LEAST && checks.many <= SEVERAL_AT_MOST;
+
+/** D-225: from this many counted close up it is a group, whatever the pose reader saw. Two may be one person and a mirror. */
+export const GROUP_FROM = 3;
+
+/** D-225 — how many people dance in the video, for the screen; null: several, never counted, or nothing seen yet. */
+export function headcount(checks: ScanChecks | null | undefined): number | null {
+  if (!checks || checks.pictures === 0) return null;
+  const { dancers } = checks;
+  if (dancers !== undefined && dancers >= GROUP_FROM) return dancers;
+  if (oneSeen(checks)) return 1;
+  if (dancers === undefined) return null;
+  return checks.many > SEVERAL_AT_MOST ? 2 : dancers;
+}
+
+export type CrowdFault = 'many' | 'dark' | 'small' | 'cuts';
+/** A stage: practice rooms are at 75 to 165, stages with coloured lights at 28 to 54 (55 videos measured on 29 December). */
+const LIGHT_MIN = CHECK_LIMITS.light.okMin;
+
+/**
+ * D-225 — why nobody of this group can be followed from beginning to end; null: nothing speaks
+ * against it. Asked before the video is timed or scanned, so that neither is done in vain.
+ */
+export function crowdFault(checks: ScanChecks): CrowdFault | null {
+  if ((headcount(checks) ?? 0) > CROWD_MAX) return 'many';
+  if (checks.light !== null && checks.light < LIGHT_MIN) return 'dark';
+  if (checks.height !== null && checks.height < CHECK_LIMITS.size.warnMin) return 'small';
+  // One cut in the few seconds of the look may be a flash of light; two are a film.
+  if (checks.cutsPerMin > CHECK_LIMITS.cuts.warn && (checks.cutsPerMin * checks.seconds) / 60 >= 1.5) return 'cuts';
+  return null;
 }
 
 /** The items of the sheet that are bad, in its order. */

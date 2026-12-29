@@ -16,6 +16,8 @@ export interface ScanChecks {
   one: number;
   many: number;
   none: number;
+  /** D-225: how many people are in the picture at once, as a rule, counted close up; absent: never counted that way. */
+  dancers?: number | undefined;
   /** Of the pictures with the dancer: the whole body seen, hands and feet included. */
   body: number;
   /** The dancer's usual height (head to feet) as a share of the picture's height (null: never measured). */
@@ -218,6 +220,16 @@ export class ChecksCollector {
   /** Seconds of the video watched (jumps between stretches left out). */
   private watched = 0;
   private lastSec: number | null = null;
+  private readonly heads: number[] = [];
+
+  /** D-225: everybody in one picture, counted close up. The pose reader finds only two of four small ones. */
+  countHeads(people: number): void {
+    this.heads.push(people);
+  }
+
+  get headsCounted(): number {
+    return this.heads.length;
+  }
 
   /**
    * A picture of the video (`cut`: the camera cut at it), every picture read. The caller leaves out
@@ -262,6 +274,7 @@ export class ChecksCollector {
       one: share(samples.filter((s) => s.people === 1).length),
       many: share(samples.filter((s) => s.people > 1).length),
       none: share(samples.filter((s) => s.people === 0).length),
+      ...(this.heads.length > 0 ? { dancers: Math.round(median(this.heads)!) } : {}),
       body: share(withDancer.filter((s) => wholeBodySeen(s.dancer!, s.picture?.bars)).length, d),
       height: pick(heights, 3),
       light: pick(pictures.map((p) => p.light), 0),
@@ -324,6 +337,7 @@ export function readScanChecks(raw: unknown): ScanChecks | undefined {
     one: one!,
     many: many!,
     none: none!,
+    ...(num(r.dancers, 99) === null ? {} : { dancers: Math.round(num(r.dancers, 99)!) }),
     body: body!,
     height: num(r.height, 2),
     light: num(r.light, 255),

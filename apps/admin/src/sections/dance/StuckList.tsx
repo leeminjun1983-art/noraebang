@@ -20,7 +20,7 @@ export interface StuckSongs {
   songs: StuckSong[];
   looking: number;
 }
-type Given = 'taken' | 'unplayable' | 'not_karaoke' | 'other_version' | 'unfit' | 'several' | 'gone';
+export type Given = 'taken' | 'unplayable' | 'not_karaoke' | 'other_version' | 'unfit' | 'several' | 'gone';
 type Text = [string, string];
 
 const NEEDS: Record<StuckSong['need'], { badge: Text; words: string; why: Text }> = {
@@ -32,7 +32,7 @@ const OTHER_VERSION: Pick<(typeof NEEDS)['karaoke'], 'badge' | 'why'> = {
   badge: ['일반 반주 못 찾음', 'No ordinary backing track'],
   why: ['멜로디 제거, 코러스, 키 변경 영상만 있어서 이 곡은 작업하지 않습니다. 일반 반주 영상이 필요합니다.', 'Only versions without the melody, with chorus or in another key were found, so this song is not worked on. It needs the ordinary backing track.'],
 };
-const REFUSED: Record<Exclude<Given, 'taken'>, Text> = {
+export const REFUSED: Record<Exclude<Given, 'taken'>, Text> = {
   unplayable: ['이 영상은 우리 사이트에서 재생되지 않습니다. 다른 영상을 넣어 주세요.', 'This video does not play in this site. Try another one.'],
   not_karaoke: ['안무 영상으로 보입니다. 이 곡에는 노래방 영상 링크가 필요합니다.', 'This looks like a dance video. The song needs a karaoke video.'],
   other_version: ['멜로디 제거, 코러스, 키 변경 영상입니다. 일반 반주 영상을 넣어 주세요.', 'This one has the melody removed, chorus or another key. Paste the ordinary backing track.'],
