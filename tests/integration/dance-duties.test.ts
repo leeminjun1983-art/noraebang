@@ -229,6 +229,23 @@ describe('every dance song has somebody who takes it on, and a deadline (D-200)'
     expect(await s.ctx.danceDuties.of(song)).toEqual([]);
   });
 
+  it('[F-M12-103] the migration has the dance that lost its score scanned again, and the best ones wait a day (D-220)', async () => {
+    const { s, song, clock, find } = await open();
+    const quality = { jitter: 7, switchesPerMin: 0, unclear: 0.1, dropped: 0, grouped: 0, cutsPerMin: 0, reader: LEARNED_READER };
+    const store = async (id: string, on: string, of: object) => {
+      await s.db.query("INSERT INTO learned_choreography (dance_video_id, title, data, frames, coverage, learned_at) VALUES ($1, '', $2, 100, 1, '2026-12-28T20:47:04Z')", [id, JSON.stringify({ quality: of })]);
+      await s.db.query("INSERT INTO learned_song_links (dance_video_id, song_video_id, auto, offset_sec, timing_confirmed) VALUES ($1, $2, true, 0, true)", [id, on]);
+    };
+    await find('5PJoIfhdipw', { solo: true });
+    await store('5PJoIfhdipw', song, quality);
+    await store('Smwnb_iQCUI', 'kykaraoke02', { ...quality, reader: 3 });
+    expect(await s.ctx.danceDuties.of(song)).toEqual([]);
+    clock.now += MINUTE;
+    await s.db.exec(MIGRATIONS.find((one) => one.id === '060_dance_scanned_worse_is_scanned_again')!.sql);
+    expect(await s.ctx.danceDuties.of(song)).toEqual([{ who: 'laptop', step: 'renew', videoId: '5PJoIfhdipw' }]);
+    expect((await s.db.query<{ id: string; days: number }>("SELECT dance_video_id AS id, extract(day FROM until - at)::int AS days FROM dance_aside"))).toEqual([{ id: 'Smwnb_iQCUI', days: 1 }]);
+  });
+
   it('[F-M12-92] searches go first to the songs nearest to a whole set; one without a sign of a dance comes last, and is not searched for in other words', async () => {
     const { s, song } = await open();
     const list = (id: string, title: string) => s.db.query("INSERT INTO dance_find_songs (song_video_id, title, channel_title, duration_sec, added_at, read_at) VALUES ($1, $2, 'KY KARAOKE', 200, now(), now())", [id, title]);

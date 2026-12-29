@@ -1,6 +1,6 @@
-import { PUBLISH_SCORE, encodeLearned, learnedOutdated, reviewDance, type FeetSeen, type FollowTrack, type Pose } from '@gk/dance-coach';
+import { encodeLearned, reviewDance, type FeetSeen, type FollowTrack, type Pose } from '@gk/dance-coach';
 import { adminApi, patientApi } from '../api';
-import { outcomeCoverage, outcomeScore, reviewReason } from './choose';
+import { neededScore, outcomeCoverage, outcomeScore, renewAim, reviewReason } from './choose';
 import { isMirroredVideo } from './mirrored';
 import { MOTION_MIN_COVERAGE, isSeveral, type AttemptReason, type LearnedSummary, type LearnedUpgradeView, type LearnProgress, type MotionItem } from '@gk/dance-board';
 import { findProblems, lookedFor } from './problems';
@@ -64,7 +64,7 @@ async function scanAndStore(session: LearnSession, target: MotionItem, options: 
   // D-181: turned down by the operator: any scan good enough takes its place, and one try is told apart from none.
   const again = target.link?.review === 'scan';
   const noBetter = () => (again ? patientApi(`/dance/learned/${find.danceVideoId}/songs/${song.songVideoId}/review`, { method: 'POST', body: { answer: 'poor' } }, hooks.isOn, hooks.away) : Promise.resolve());
-  const outcome = await readDance(session, find.danceVideoId, { mirrored, slow, follow: track && ask ? { track, ask } : undefined, crowd: !(track && ask) && isSeveral(find) }, hooks);
+  const outcome = await readDance(session, find.danceVideoId, { mirrored, slow, follow: track && ask ? { track, ask } : undefined, crowd: !(track && ask) && isSeveral(find), aim: pick || again ? null : renewAim(target.score, target.learned?.quality) }, hooks);
   if (hooks.passed?.()) {
     takeStopped(find.danceVideoId);
     return { kind: 'stopped' };
@@ -86,9 +86,9 @@ async function scanAndStore(session: LearnSession, target: MotionItem, options: 
     return { kind: 'failed', reason };
   }
   const score = outcomeScore(outcome) ?? 0;
-  // D-151: moves read the earlier way give way to any reading good enough for visitors, also one scoring a little less.
-  // D-160: so they do to those of the person the operator pressed.
-  const needed = target.score !== null && (pick || again || learnedOutdated(target.learned?.quality)) ? Math.min(target.score, PUBLISH_SCORE) : target.score;
+  // D-151: moves read the earlier way give way to a reading that scores a little less (D-220: only a little).
+  // D-160: those of the person the operator pressed need only be good enough for visitors.
+  const needed = neededScore(target.score, target.learned?.quality, pick || again);
   if (needed !== null && score < needed) {
     await noBetter();
     return { kind: 'worse', score, before: target.score ?? needed };

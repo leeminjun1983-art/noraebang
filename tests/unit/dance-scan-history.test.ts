@@ -1,7 +1,8 @@
-import { LEARNED_READER, STANCE, type LearnedDance } from '@gk/dance-coach';
+import { LEARNED_READER, STANCE, learnedOutdated, readLearnedQuality, type LearnedDance } from '@gk/dance-coach';
 import { describe, expect, it } from 'vitest';
 import type { DanceFind, FindSong, LearnAttempt, LearnedSummary, LearnOutcome, SongLinkView } from '@gk/dance-board';
 import { scanRows } from '../../apps/admin/src/lib/learn/history';
+import { neededScore, renewAim } from '../../apps/admin/src/lib/learn/choose';
 import { readDance } from '../../apps/admin/src/lib/learn/read';
 import { stoppedAt } from '../../apps/admin/src/lib/learn/resume';
 import type { ScanRun } from '../../apps/admin/src/lib/learn/scan-log';
@@ -45,6 +46,35 @@ describe('a scan that is stopped goes on where it was (D-189)', () => {
     answers = [{ kind: 'stopped', seconds: 0 }];
     expect(await read('other')).toEqual({ kind: 'stopped', best: null });
     expect(stoppedAt('other')).toBeNull();
+  });
+});
+
+describe('a finished dance scanned again does not lose what it had (D-220)', () => {
+  const earlier = { ...quality(3), reader: LEARNED_READER - 1 };
+
+  it('[F-M12-103] reads on, slower and with the readings combined, until it comes near the score before', async () => {
+    const rates: Array<number | undefined> = [];
+    const answers = [done(9), done(9)];
+    const session = { learnVideo: (_id: string, _report: unknown, options: { maxRate?: number }) => (rates.push(options.maxRate), Promise.resolve(answers.shift()!)) } as unknown as LearnSession;
+    const hooks = { isOn: () => true, progress: () => undefined, pose: () => undefined, again: () => undefined };
+    // 87 is good enough for visitors, but they had 95.
+    expect(await readDance(session, 'renewed', { mirrored: false, aim: renewAim(95, earlier) }, hooks)).toMatchObject({ kind: 'done', dance: { quality: { jitter: 0 } } });
+    expect(rates).toEqual([undefined, 0.75]);
+    rates.length = 0;
+    answers.push(done(9));
+    await readDance(session, 'renewed', { mirrored: false, aim: renewAim(88, earlier) }, hooks);
+    expect(rates).toEqual([undefined]);
+  });
+
+  it('[F-M12-103] takes the place of the earlier one only when it scores at most three less; one that lost its score is outdated', () => {
+    expect([neededScore(95, earlier, false), neededScore(86, earlier, false), neededScore(77, earlier, false), neededScore(null, null, false)]).toEqual([92, 85, 77, null]);
+    // Read the way of now: only for the better. Asked for by a person: good enough for visitors.
+    expect([neededScore(90, quality(3), false), neededScore(95, quality(3), true)]).toEqual([90, 85]);
+    expect([renewAim(90, quality(3)), renewAim(null, null)]).toEqual([null, null]);
+    const lost = { ...quality(7), best: 95 };
+    expect(learnedOutdated(lost)).toBe(true);
+    expect([renewAim(86, lost), neededScore(86, lost, false)]).toEqual([92, 85]);
+    expect(readLearnedQuality(lost)?.best).toBe(95);
   });
 });
 
