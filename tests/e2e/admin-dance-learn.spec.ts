@@ -699,7 +699,8 @@ test.describe('Dance videos matched to karaoke songs (D-138) [M12]', () => {
       await expect.poll(working).toEqual([expect.stringMatching(/^(dance|timing)$/)]);
       await expect(match.getByTestId('match-running')).toBeHidden({ timeout: 120_000 });
       await expect.poll(working).toEqual([]);
-      await expect(match.getByTestId('match-message')).toContainText('탭 오디오도 공유');
+      // D-231: the third one shows people far too small: refused by the look, so there is nothing to hear.
+      await expect(match.getByTestId('match-message')).toContainText('영상 3개를 훑어보고 0개의 시간을 맞춰');
       await expect(match.locator('[data-testid="match-song"][data-video-id="fxdancekar1"]')).toContainText('예비');
       await item('fxdancecov1').click();
       await expect(match.getByTestId('match-solo')).toHaveAttribute('data-advice', /good|look/);
@@ -1431,7 +1432,9 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     try {
       await admin.post(url, { text: 'https://youtu.be/fxdancecov1' });
       await admin.post(url, { text: 'https://youtu.be/fxdancemv01', kind: 'mv' });
-      await admin.put(`${url}/fxdancecov1`, { verdict: 'use', byProgram: true, solo: true, sound: 'guess' });
+      // The program lets through only what was looked at or sent on (D-231).
+      await admin.put(`${url}/fxdancecov1`, { solo: true });
+      await admin.put(`${url}/fxdancecov1`, { verdict: 'use', byProgram: true, sound: 'guess' });
       await admin.put(`${url}/fxdancemv01`, { verdict: '', sound: 'guess', offsetSec: 1 });
       await openAdmin(page, adminSession);
       await page.getByTestId('admin-nav-map').click();
@@ -1576,7 +1579,9 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       expect(await shares()).toBe(1);
       // A song comes in: it is read from the shared tab, in the frame.
       await admin.post(url, { text: 'https://youtu.be/fxdancecov1' });
-      await admin.put(`${url}/fxdancecov1`, { verdict: 'use', byProgram: true, solo: true, sound: 'sure' });
+      // The program lets through only what was looked at or sent on (D-231).
+      await admin.put(`${url}/fxdancecov1`, { solo: true });
+      await admin.put(`${url}/fxdancecov1`, { verdict: 'use', byProgram: true, sound: 'sure' });
       await expect(match.getByTestId('motion-progress')).toBeVisible({ timeout: 90_000 });
       // Another version while a song is scanned: not before its end.
       deployed = 'nextbuild0000002';
@@ -2140,6 +2145,70 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     await match.getByTestId('stuck-back').click();
     await expect(row('stucksolo01')).toBeVisible();
     expect(sent).toEqual(['stuckdance1 https://youtube.com/shorts/short', 'stuckdance1 https://youtu.be/fxdancecov1', 'stucksolo01 false', 'stucksolo01 true']);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('a karaoke video nothing vouches for: the reason is said, a link of the same kind is taken only when pressed once more, and the operator may keep it (D-231) [F-M12-111]', async ({ page, adminSession, pageErrors }) => {
+    await presetFakeYouTube(page, { defaultDuration: 60 });
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    // The server's side of it is tested in tests/integration/video-gate.test.ts.
+    const love = { songVideoId: 'doubtedkar1', title: 'Blue Hill', artist: 'Garam', need: 'karaoke', otherVersion: false, doubted: true, apart: 0 };
+    let songs = [love, { ...love, songVideoId: 'doubtedkar2', title: 'Slow Rain' }];
+    const sent: string[] = [];
+    await page.route('**/api/admin/dance/stuck**', async (route) => {
+      const [, id, way] = /stuck\/([^/]+)\/(\w+)$/.exec(new URL(route.request().url()).pathname) ?? [];
+      const body = (way === 'link' ? route.request().postDataJSON() : null) as { text: string; sure?: boolean } | null;
+      if (id) sent.push([id, way, body?.sure ?? ''].join(' '));
+      const result = body ? (body.sure ? 'taken' : 'unsure') : undefined;
+      if (way === 'keep' || result === 'taken') songs = songs.filter((song) => song.songVideoId !== id);
+      await route.fulfill({ json: { ...(result ? { result, songVideoId: id } : {}), songs, looking: 0 } });
+    });
+    await openAdmin(page, adminSession);
+    await page.goto('/admin/#/dance-videos/find');
+    await page.reload();
+    const match = page.getByTestId('dance-match');
+    const row = (id: string) => match.locator(`[data-testid="stuck-song"][data-song="${id}"]`);
+    await expect(row('doubtedkar1')).toContainText('노래방 영상인지 확인 필요');
+    await expect(row('doubtedkar1').getByTestId('stuck-watch')).toHaveAttribute('href', 'https://www.youtube.com/watch?v=doubtedkar1');
+    await row('doubtedkar1').getByTestId('stuck-link').fill('https://youtu.be/fanmade0002');
+    await row('doubtedkar1').getByTestId('stuck-give').click();
+    await expect(row('doubtedkar1').getByTestId('stuck-said')).toContainText('노래방 회사 채널의 영상이 아니라');
+    await lookAt(page, 'doubted');
+    await row('doubtedkar1').getByTestId('stuck-sure').click();
+    await expect(row('doubtedkar1')).toHaveCount(0);
+    await row('doubtedkar2').getByTestId('stuck-keep').click();
+    await expect(row('doubtedkar2')).toHaveCount(0);
+    await expect(match.getByTestId('stuck-said')).toContainText('그대로 씁니다');
+    expect(sent).toEqual(['doubtedkar1 link ', 'doubtedkar1 link true', 'doubtedkar2 keep ']);
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('in the review of a song: why its karaoke video is not used, a link that is sent twice, and keeping it (D-231) [F-M12-111]', async ({ page, adminSession, pageErrors }) => {
+    await presetFakeYouTube(page, { defaultDuration: 200 });
+    await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
+    const song = (state: 'pass' | 'unseen') => ({ songVideoId: 'doubtedkar1', title: 'Blue Hill - Garam', durationSec: 200, mvLooked: true, playable: state === 'pass', karaoke: { state, why: state === 'pass' ? 'said_yes' : 'unknown_channel' }, ordinary: true, finds: [] });
+    let state: 'pass' | 'unseen' = 'unseen';
+    const swaps: unknown[] = [];
+    await page.route('**/api/admin/dance/finds**', async (route) => {
+      const { pathname } = new URL(route.request().url());
+      if (pathname.endsWith('/swap')) swaps.push(route.request().postDataJSON());
+      if (pathname.endsWith('/karaoke-ok')) state = 'pass';
+      await route.fulfill({ json: { ...(pathname.endsWith('/swap') ? { swapped: null, unsure: true } : {}), songs: [song(state)] } });
+    });
+    await openAdmin(page, adminSession);
+    await page.goto('/admin/#/dance-videos/check/doubtedkar1/dance');
+    await page.reload();
+    const match = page.getByTestId('dance-match');
+    await expect(match.getByTestId('match-silent')).toContainText('노래방 회사 채널의 영상이 아니어서');
+    await lookAt(page, 'gate-silent');
+    await match.getByTestId('match-swap-link').fill('https://youtu.be/fanmade0002');
+    await match.getByTestId('match-swap-link-save').click();
+    await expect(match.getByTestId('match-message')).toContainText('한 번 더 눌러 주세요');
+    await match.getByTestId('match-swap-link').fill('https://youtu.be/fanmade0002');
+    await match.getByTestId('match-swap-link-save').click();
+    await expect.poll(() => swaps).toEqual([{ link: 'https://youtu.be/fanmade0002' }, { link: 'https://youtu.be/fanmade0002', sure: true }]);
+    await match.getByTestId('match-karaoke-ok').click();
+    await expect(match.getByTestId('match-silent')).toHaveCount(0);
     expect(pageErrors).toEqual([]);
   });
 

@@ -1730,7 +1730,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
           ) : null}
           {silent.length > 0 ? (
             <details data-testid="match-silent-songs" data-count={silent.length} open={song !== null && silent.includes(song) ? true : undefined}>
-              <summary className="gk-focusable cursor-pointer text-sm text-muted">{tx(`노래방 영상이 재생 안 되는 노래 ${silent.length}곡`, `${silent.length} songs whose karaoke video does not play`)}</summary>
+              <summary className="gk-focusable cursor-pointer text-sm text-muted">{tx(`노래방 영상을 바꿀 노래 ${silent.length}곡`, `${silent.length} songs to get another karaoke video`)}</summary>
               <ul className="flex max-h-60 flex-col gap-1 overflow-y-auto pt-1">{silent.map(songRow)}</ul>
             </details>
           ) : null}
@@ -1776,7 +1776,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
                     {tx('노래방 영상 맞음, 이대로 쓰기', 'It is one: keep it')}
                   </Button>
                 ) : null}
-                <input value={otherLink} onChange={(event) => setOtherLink(event.target.value)} placeholder={tx('또는 다른 노래방 영상 링크', 'or another karaoke video link')} aria-label={tx('다른 노래방 영상 링크', 'Another karaoke video link')} className={input} data-testid="match-swap-link" />
+                <input value={otherLink} onChange={(event) => setOtherLink(event.target.value)} placeholder={tx('또는 다른 노래방 영상 링크', 'or another karaoke video link')} aria-label={tx('다른 노래방 영상 링크', 'Another karaoke video link')} className={cn(input, 'min-w-60')} data-testid="match-swap-link" />
                 <Button variant="secondary" disabled={locked || !otherLink.trim()} onClick={() => void swap(song.songVideoId, otherLink)} data-testid="match-swap-link-save">
                   {tx('이 영상으로 바꾸기', 'Use this one')}
                 </Button>

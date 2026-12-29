@@ -218,11 +218,15 @@ describe('D-141 less to listen to', () => {
     expect(nextToTime({ ...silent, playable: true })).not.toBeNull();
   });
 
-  it('[F-M12-47] the quick look stops at three of one person or eight looked at (D-144); groups by title are not looked at', () => {
+  it('[F-M12-47] the quick look stops at three of one person or eight looked at (D-144); groups by title are looked at last (D-231)', () => {
     expect(nextToLook(songOf([{ mirrored: true }, { group: true }, {}]))?.danceVideoId).toBe('v2');
     expect(nextToLook(songOf([{ look: '', checks: one }, { look: '', checks: one }, { look: '', checks: one }, {}]))).toBeNull();
-    expect(nextToLook(songOf([...Array.from({ length: AUTO_PLAN.looks }, () => ({ look: 'not_solo' as const })), {}]))).toBeNull();
-    expect(nextToLook(songOf([{ group: true }]))).toBeNull();
+    expect(nextToLook(songOf([...Array.from({ length: AUTO_PLAN.looks }, () => ({ look: 'not_solo' as const, checks: counted(4) })), {}]))).toBeNull();
+    expect(nextToLook(songOf([{ group: true }, { look: '', checks: one }]))).toBeNull();
+    // D-231: with nothing else to time, they are: nobody looked at them, so they could not be used.
+    expect(nextToLook(songOf([{ group: true }]))?.danceVideoId).toBe('v0');
+    expect(nextToLook(songOf([{ kind: 'mv' as const }]))?.danceVideoId).toBe('v0');
+    expect(nextToLook(songOf([{ kind: 'mv' as const, official: true }]))).toBeNull();
   });
 
   it('[F-M12-47] a song with eleven dances has three of one person, two others and one music video timed; misses are given up', () => {
