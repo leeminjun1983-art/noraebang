@@ -18,7 +18,7 @@ import { hashFocus, hashTo } from '@/lib/focus';
 import { hearSections, hearTiming, hearWhole, SECTION_RATE, settleTogether, SongSound } from '@/lib/learn/align';
 import { drawPose } from '@/lib/learn/draw';
 import { PASSED_NOTE, judge } from '@/lib/learn/judge';
-import { canGoOn, crowdToScan, dutiesOf, guessedVideo, guessToScan, inOrder, isAlone, isOpen, isUnfit, isUnsent, itemsOf, minutes, motionDone, motionItems, motionNext, nextForOne, nextOpen, nextToLook, nextToTime, nextVideo, startGuessed, toFinish, toSettle, isGuessedStart, type AttemptReason, type DanceFind, type Duty, type FindIntake, type StepId as MachineId, type FindSong, type LearnAttempt, type LearnedSummary, type LearnProgress, type MotionItem, type SongLinkView, type SongMatch } from '@gk/dance-board';
+import { canGoOn, crowdToScan, dutiesOf, givenLeft, guessedVideo, guessToScan, inOrder, isAlone, isOpen, isUnfit, isUnsent, itemsOf, minutes, motionDone, motionItems, motionNext, nextForOne, nextOpen, nextToLook, nextToTime, nextVideo, startGuessed, toFinish, toSettle, isGuessedStart, type AttemptReason, type DanceFind, type Duty, type FindIntake, type StepId as MachineId, type FindSong, type LearnAttempt, type LearnedSummary, type LearnProgress, type MotionItem, type SongLinkView, type SongMatch } from '@gk/dance-board';
 import { stoppedAt } from '@/lib/learn/resume';
 import { scanItem } from '@/lib/learn/scan';
 import { KaraokeTurns } from '@/lib/learn/karaoke';
@@ -794,6 +794,8 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
     const before = await itemsNow();
     // Finished before and taken up again: another dance is looked for, to make its moves surer.
     const finished = before.some(motionDone);
+    // D-236: only when it was pressed for, or a link was given for it. The work goes by `dutiesOf`, and a finished song has no other dance to do.
+    if (finished && through && !givenLeft(songNow())) return { kind: 'finished' };
     if (finished) for (const item of before) if (item.learned) skip.add(item.find.danceVideoId);
     let scans = 0;
     let failed: AttemptReason | null = null;
@@ -1176,6 +1178,8 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
         id = (await nextListed()) ?? (await nextFound());
         if (id === undefined) return on.current ? close() : halted();
       }
+      // D-236: a window that took up a new version goes on with the list: nobody pressed for this song.
+      through ||= goesOn;
       while (on.current) {
         setMachine('dance');
         setRunning({ kind: 'find', text: `${soFar()}${tx('다음 곡의 노래방 영상과 안무 영상을 찾는 중', 'Looking for the karaoke and dance videos')}` });

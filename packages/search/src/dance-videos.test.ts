@@ -335,7 +335,7 @@ describe('another song of the same singer (D-165)', () => {
   });
 
   it('[F-M12-62] a line dance is told by its title, unless the song is called so (D-167)', () => {
-    for (const title of ["퇴사할게여 I'm gonna TEOSA 초급 라인댄스", 'Starlit Steps Line Dance (Beginner)', 'Starlit Steps 줌바']) expect(ownSteps(title), title).toBe(true);
+    for (const title of ["퇴사할게여 I'm gonna TEOSA 초급 라인댄스", 'Starlit Steps Line Dance (Beginner)', 'Starlit Steps 줌바', '[다이어트댄스]_뱅뱅뱅_(빅뱅BigBang)/편집/쉬운/힙합/이지/댄스', '“퇴사할게여” 낭만 가득 댄스핏 다이어트 안무']) expect(ownSteps(title), title).toBe(true);
     for (const title of ['Starlit Steps 1인안무', 'Airline dance cover', 'Online dance class']) expect(ownSteps(title), title).toBe(false);
     expect(ownSteps('Line Dance 안무', 'Line Dance - Neon Comet')).toBe(false);
   });

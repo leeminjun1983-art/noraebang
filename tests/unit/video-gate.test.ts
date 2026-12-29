@@ -1,6 +1,6 @@
 import type { FindLook, ScanChecks } from '@gk/dance-coach';
-import { crowdToScan, dutiesOf, isAlone, isSeveral, judgeVideo, motionItems, nextForOne, type DanceFind, type FindSong, type GateFacts } from '@gk/dance-board';
-import { judgeKaraoke, officialUpload, parseSongInfo, scoreSongMatch } from '@gk/search';
+import { crowdToScan, dutiesOf, givenLeft, isAlone, isSeveral, judgeVideo, motionItems, nextForOne, type DanceFind, type FindSong, type GateFacts } from '@gk/dance-board';
+import { judgeKaraoke, officialUpload, ownSteps, parseSongInfo, scoreSongMatch } from '@gk/search';
 import { describe, expect, it } from 'vitest';
 import answers from '../fixtures/video-answers.json';
 
@@ -96,5 +96,24 @@ describe('the gate and the answer sheet (D-231) [F-M12-110]', () => {
       expect(crowdToScan(both)).toBeNull();
       expect([find.danceVideoId, next(songWith(find))]).toEqual([find.danceVideoId, { who: 'laptop', step: 'scan', videoId: find.danceVideoId }]);
     }
+  });
+
+  /** One person before a mirror, seen from behind, as the look wrote it down: the reflection was the second. Scanned on 30 December for 뱅뱅뱅, which was finished already. */
+  const MIRROR = duo('u7qMTX2gj1E', 'not_solo', false, { pictures: 8, one: 0.5, many: 0.5, body: 0.875, height: 0.646, light: 95, front: 0, diagonal: 0.25, back: 0.75 }, { title: '[다이어트댄스]_뱅뱅뱅_(빅뱅BigBang)/편집/쉬운/힙합/이지/댄스/몸풀이/남부현쌤' });
+
+  it('dancer and reflection, seen from behind: not followed, neither timed nor scanned; the duos are (D-236) [F-M12-110]', () => {
+    expect(judgeVideo(MIRROR)).toEqual({ state: 'refused', why: 'back' });
+    expect(crowdToScan(songWith(MIRROR))).toBeNull();
+    expect(nextForOne(songWith({ ...MIRROR, solo: null, verdict: '', sound: '' }))).toBeNull();
+    expect(DUOS.map((find) => judgeVideo(find).state)).toEqual(['pass', 'pass', 'pass']);
+    // One person from behind stays the last choice it was (D-190), and a person's word stands.
+    expect(judgeVideo(duo('behind', '', false, { one: 1, dancers: 1, back: 0.75 }, { verdict: '' })).state).toBe('pass');
+    expect(judgeVideo({ ...MIRROR, said: true }).state).toBe('pass');
+    expect(ownSteps(MIRROR.title, '뱅뱅뱅 (Bang Bang Bang) - 빅뱅(BIGBANG)')).toBe(true);
+  });
+
+  it('a finished song is gone on with only for a dance the operator gave and nobody scanned yet (D-236) [F-M12-110]', () => {
+    const other = { ...DUOS[1]!, scanned: false };
+    expect([givenLeft(null), givenLeft(songWith(other)), givenLeft(songWith({ ...other, given: true })), givenLeft(songWith({ ...other, given: true, scanned: true })), givenLeft(songWith({ ...other, given: true, verdict: 'drop' }))]).toEqual([false, false, true, false, false]);
   });
 });

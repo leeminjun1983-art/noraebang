@@ -1,4 +1,4 @@
-import { crowdFault, seenAlone, type CrowdFault } from '@gk/dance-coach';
+import { crowdFault, mostlyBack, seenAlone, type CrowdFault } from '@gk/dance-coach';
 import type { DanceFind } from './finds';
 
 /**
@@ -23,6 +23,8 @@ export type VideoWhy =
   | 'unread'
   /** Neither one person nor a group was seen clearly. */
   | 'unclear'
+  /** Several people, seen from behind: mostly one who dances before a mirror, whose reflection is read as the other. */
+  | 'back'
   /** A "music video" of a picture that stands still, or of nothing but words. */
   | 'still'
   | CrowdFault;
@@ -60,6 +62,8 @@ export function judgeVideo(find: GateFacts): VideoGate {
   if (fault) return refused(fault);
   if (seenAlone(find)) return pass('one');
   if (find.look !== 'not_solo' && !find.group) return refused('unclear');
+  // D-236: the one followed would be now the dancer, now the reflection.
+  if (mostlyBack(checks)) return refused('back');
   return checks?.dancers === undefined ? unseen('not_counted') : pass('few');
 }
 export const mayUse = (find: GateFacts): boolean => judgeVideo(find).state === 'pass';
