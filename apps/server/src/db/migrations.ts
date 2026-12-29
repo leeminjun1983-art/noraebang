@@ -976,6 +976,20 @@ export const MIGRATIONS: readonly Migration[] = [
     id: '059_guessed_starts_heard_the_new_way',
     sql: "UPDATE dance_finds SET heard_whole = false WHERE verdict = 'use' AND by_program AND sound = 'guess';",
   },
+  {
+    // D-220: its moves of 95 points, made of several readings, gave way to one reading of 86. It is scanned again until it comes near.
+    id: '060_dance_scanned_worse_is_scanned_again',
+    // The two best ones still to be scanned again wait for a day, until the laptop's window has the new way: an earlier one would lose them too.
+    sql: `
+      UPDATE learned_choreography SET data = jsonb_set(data, '{quality,best}', '95')
+        WHERE dance_video_id = '5PJoIfhdipw' AND learned_at >= '2026-12-28T19:00:00Z' AND jsonb_typeof(data->'quality') = 'object';
+      INSERT INTO dance_aside (song_video_id, dance_video_id, step, at, until)
+        SELECT l.song_video_id, l.dance_video_id, 'renew', now(), now() + interval '1 day'
+          FROM learned_song_links l JOIN learned_choreography c ON c.dance_video_id = l.dance_video_id
+          WHERE l.dance_video_id IN ('Smwnb_iQCUI', 'voqFOdresu8') AND l.timing_confirmed AND COALESCE((c.data->'quality'->>'reader')::numeric, 1) < 4
+        ON CONFLICT (song_video_id, dance_video_id) DO NOTHING;
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

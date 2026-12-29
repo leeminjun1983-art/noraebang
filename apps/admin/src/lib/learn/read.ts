@@ -27,9 +27,10 @@ export interface ReadHooks {
  * misread or missed, it is read again, slower, and the readings made into one, until it reaches
  * the score or the speeds are used up. `slow`: stretches played slower from the first pass on.
  */
-export async function readDance(session: LearnSession, danceVideoId: string, options: { mirrored: boolean; slow?: ReadonlyArray<{ fromSec: number; toSec: number }>; /** D-160: one person of several, pressed by the operator; asked once, all passes know. */ follow?: FollowOptions | undefined; /** D-218: several people dance; the program follows one of them. */ crowd?: boolean }, hooks: ReadHooks): Promise<LearnOutcome> {
+export async function readDance(session: LearnSession, danceVideoId: string, options: { mirrored: boolean; slow?: ReadonlyArray<{ fromSec: number; toSec: number }>; /** D-160: one person of several, pressed by the operator; asked once, all passes know. */ follow?: FollowOptions | undefined; /** D-218: several people dance; the program follows one of them. */ crowd?: boolean; /** D-220: read on until this score too. */ aim?: number | null }, hooks: ReadHooks): Promise<LearnOutcome> {
   const { mirrored } = options;
   const follow = options.follow ? { follow: options.follow } : {};
+  const enough = (one: LearnOutcome): boolean => autoKeeps(one) && (outcomeScore(one) ?? 0) >= (options.aim ?? 0);
   const report = { progress: hooks.progress, pose: hooks.pose };
   // D-189: stopped before: the readings made then count, and the one that ran goes on where it was.
   const before = options.follow ? null : takeStopped(danceVideoId);
@@ -37,7 +38,7 @@ export async function readDance(session: LearnSession, danceVideoId: string, opt
   let outcome: LearnOutcome | null = before?.outcome ?? null;
   const speeds = [null, ...RESCAN_RATES];
   for (let pass = before?.pass ?? 0; pass < speeds.length; pass += 1) {
-    if (outcome && (autoKeeps(outcome) || !rescanHelps(outcome))) break;
+    if (outcome && (enough(outcome) || !rescanHelps(outcome))) break;
     if (options.crowd && outcome?.kind === 'done' && outcome.dance && learnedCoverage(outcome.dance) < CROWD_AGAIN) break;
     const maxRate = speeds[pass];
     if (maxRate) hooks.again(maxRate, pass + 1, outcome && outcomeScore(outcome));
@@ -63,7 +64,7 @@ export async function readDance(session: LearnSession, danceVideoId: string, opt
       }
     }
     if (!hooks.isOn()) {
-      if (!options.follow && !autoKeeps(outcome) && rescanHelps(outcome) && pass + 1 < speeds.length) keepStopped({ danceVideoId, pass: pass + 1, readings, outcome, slow: outcome.kind === 'done' && outcome.dance ? rescanStretches(outcome.dance) : [], seconds: 0 });
+      if (!options.follow && !enough(outcome) && rescanHelps(outcome) && pass + 1 < speeds.length) keepStopped({ danceVideoId, pass: pass + 1, readings, outcome, slow: outcome.kind === 'done' && outcome.dance ? rescanStretches(outcome.dance) : [], seconds: 0 });
       return { kind: 'stopped', best: outcome };
     }
   }

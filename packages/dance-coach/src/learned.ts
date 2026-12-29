@@ -525,7 +525,7 @@ export const qualityStep = (fps: number): number => Math.max(1, Math.round(fps /
 /** The way of reading now (2: D-151, the head and quick moves; 3: D-155, hands on the hips; 4: D-214, arms hidden by the body). Raised when a new scan of the same video is worth making. */
 export const LEARNED_READER = 4;
 /** D-151: learned with an earlier way of reading: scanning the video again gives truer moves, whatever its score. */
-export const learnedOutdated = (quality: LearnedQuality | null | undefined): boolean => (quality?.reader ?? 1) < LEARNED_READER;
+export const learnedOutdated = (quality: LearnedQuality | null | undefined): boolean => (quality?.reader ?? 1) < LEARNED_READER || quality?.best !== undefined;
 
 /**
  * D-105 — how well the learning went, for the operator and for automatic learning:
@@ -561,6 +561,8 @@ export interface LearnedQuality {
   crowd?: number | undefined;
   /** D-173: jumps read (absent before D-173: the coach stayed on the floor). */
   jumps?: number | undefined;
+  /** D-220: the score its moves had before a scan that was no better took their place: it is scanned again until it comes near. */
+  best?: number | undefined;
   /** D-135: the check sheet of the video (people, body, size, light, angle, clothes, picture, cuts; absent before D-135). */
   checks?: ScanChecks | undefined;
 }
@@ -1303,6 +1305,7 @@ export function readLearnedQuality(raw: unknown): LearnedQuality | undefined {
   const picked = number(q.picked, 1);
   const crowd = number(q.crowd, 100);
   const jumps = number(q.jumps, 100_000);
+  const best = number(q.best, 100);
   return {
     jitter,
     switchesPerMin,
@@ -1319,6 +1322,7 @@ export function readLearnedQuality(raw: unknown): LearnedQuality | undefined {
     ...(picked ? { picked } : {}),
     ...(crowd ? { crowd } : {}),
     ...(jumps === null ? {} : { jumps }),
+    ...(best === null ? {} : { best }),
   };
 }
 
