@@ -31,6 +31,18 @@ export function sameSinger(a: string, b: string, other: (name: string) => readon
 }
 
 /**
+ * Whether one part of a video's title is the singer's name and nothing else: "애상 / COOL(쿨) / JW Karaoke"
+ * is by "쿨". The whole part must be the name, so that a name of one letter is not found inside a word.
+ */
+export function titleNamesSinger(title: string, singer: string, other: (name: string) => readonly string[] = () => []): boolean {
+  const names = new Set([singer, ...other(singer)].flatMap((name) => [squashText(name), ...singerForms(name)]).filter((name) => name !== ''));
+  return title
+    .normalize('NFKC')
+    .split(/[()[\]{}【】「」『』〈〉《》<>|/]|\s[-–—~]\s/u)
+    .some((part) => names.has(squashText(part)));
+}
+
+/**
  * The videos of a chart song among `candidates` (which carry the song's name already). The singer
  * must be the same: many songs share a name ("One Love", "Last Christmas"). A singer whose two
  * names cannot be compared gives no match: no video is better than another singer's song.
