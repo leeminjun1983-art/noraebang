@@ -1,10 +1,10 @@
-import { chartMatches, chartTitleKey, classifyVideo, isOrdinaryTrack, parseSongInfo, popularSongs, scoreSongMatch, songFit, titleNamesSinger, type ChartSong, type KaraokeChartView, type RawVideo } from '@gk/search';
+import { chartTitleKey, classifyVideo, parseSongInfo, popularSongs, sameSong, type ChartSong, type KaraokeChartView, type RawVideo } from '@gk/search';
 import type { Db } from '../db';
-import { ChartCatalog } from './chart-catalog';
 import type { ErrorLogService } from './error-log';
 import type { KaraokeGateService, KaraokeJudge } from './karaoke-gate';
 import type { ReviewService, ReviewState } from './review';
 import { reviveRawVideos, type SearchService } from './search';
+import { isPlainTrack, type VideoListService } from './video-list';
 
 /**
  * D-177 — the popularity charts the review and the app follow, read again by themselves.
@@ -33,11 +33,9 @@ const FIND_AGAIN_MS = 7 * 86_400_000;
 const FOUND_KEEP_MS = 30 * 86_400_000;
 /** Of the program's part of the day's searches this uses at most this share (D-210). */
 const FIND_SHARE = 0.9;
-/** Reading titles takes look-ups, which visitors hardly need: this share of a whole day's. */
-const CATALOG_SHARE = 0.7;
+/** A song the channels' lists did not have, or not to be used, is looked up in them again after this long. */
+const LIST_AGAIN_MS = 20 * 3_600_000;
 const VIEW_KEEP_MS = 60_000;
-/** "일반인 노래방": videos of people singing in a noraebang. */
-const SOMEBODY_SINGING = /일반인/;
 
 interface Chart {
   source: string;
@@ -63,12 +61,13 @@ const isSong = (value: unknown): value is ChartSong => {
 
 export class KaraokeChartService {
   private readonly charts = new Map<string, Chart>();
-  private readonly found = new Map<string, { video: RawVideo | null; at: number }>();
+  private readonly found = new Map<string, { video: RawVideo | null; at: number; searched: boolean }>();
   private readonly tried = new Map<string, number>();
   private readonly failed = new Set<string>();
   private readonly views = new Map<string, { at: number; view: KaraokeChartView | null }>();
   private running: Promise<void> | null = null;
-  private readonly catalog: ChartCatalog;
+  /** When each song was last looked up in the channels' lists. */
+  private readonly listed = new Map<string, number>();
   private unfinished = false;
 
   constructor(
@@ -82,12 +81,10 @@ export class KaraokeChartService {
       sources: Readonly<Record<string, ChartSource>>;
       /** A singer's known spellings in other scripts. */
       spellings?: (name: string) => readonly string[];
-      /** Songs something is linked to by another version only (D-194): their ordinary one is looked for in the names too. */
-      linked?: () => Promise<Array<{ title: string; artist: string }>>;
+      /** The names of the known channels' videos (D-233): looked through before any search. */
+      lists: Pick<VideoListService, 'read' | 'karaokeOf'>;
     },
-  ) {
-    this.catalog = new ChartCatalog({ ...deps, share: CATALOG_SHARE });
-  }
+  ) {}
 
   /** Chart songs are still to be looked for today: other work that runs by itself leaves searches for them (D-180). */
   get waiting(): boolean {
@@ -96,9 +93,9 @@ export class KaraokeChartService {
 
   async load(): Promise<void> {
     const { db } = this.deps;
-    const [charts, found] = await Promise.all([db.query('SELECT country, source, songs, fetched_at FROM karaoke_charts'), db.query('SELECT country, song_key, video, tried_at FROM karaoke_chart_finds')]);
+    const [charts, found] = await Promise.all([db.query('SELECT country, source, songs, fetched_at FROM karaoke_charts'), db.query('SELECT country, song_key, video, tried_at, searched FROM karaoke_chart_finds')]);
     for (const row of charts) this.charts.set(String(row.country), { source: String(row.source), songs: Array.isArray(row.songs) ? row.songs.filter(isSong) : [], fetchedAt: time(row.fetched_at) });
-    for (const row of found) this.found.set(`${String(row.country)}|${String(row.song_key)}`, { video: reviveRawVideos([row.video])?.[0] ?? null, at: time(row.tried_at) });
+    for (const row of found) this.found.set(`${String(row.country)}|${String(row.song_key)}`, { video: reviveRawVideos([row.video])?.[0] ?? null, at: time(row.tried_at), searched: row.searched !== false });
   }
 
   private chart(country: string): Chart | null {
@@ -133,13 +130,12 @@ export class KaraokeChartService {
       await this.read(country);
     }
     let unfinished = false;
+    const read = await this.deps.lists.read();
     for (const country of Object.keys(sources)) {
       const chart = this.chart(country);
       if (!chart) continue;
-      // The names of the channels' own videos first: far cheaper than a search. Searches only for what they lack.
-      const read = await this.catalog.run(country, chart.songs);
-      const linked = (await this.deps.linked?.()) ?? [];
-      if (linked.length > 0) await this.catalog.list(country, linked.map((song, index) => ({ ...song, rank: index + 1 })));
+      // The known channels' own videos first: far cheaper than a search. Searches only for what they lack, once their names are read.
+      await this.fromLists(country, read);
       if (!read || !(await this.findMissing(country))) unfinished = true;
     }
     this.unfinished = unfinished;
@@ -177,14 +173,41 @@ export class KaraokeChartService {
       .map((info, index) => ({ rank: index + 1, title: info.songTitle, artist: info.artist }));
   }
 
+  /** Chart songs without a video that may play get the one a known channel has of them. */
+  private async fromLists(country: string, /** All names are there: a song they do not have need not be asked for again soon. */ whole: boolean): Promise<void> {
+    const { now, review, gate, lists } = this.deps;
+    const songs = this.songs(country);
+    const judge = await gate.judge();
+    const reviewed = review.chartVideos(country, songs);
+    for (const song of songs) {
+      const key = finds(country, song);
+      if (reviewed.get(song.rank)?.some((entry) => entry.state !== 'refused') || this.foundFor(country, song, judge)?.video) continue;
+      if (now() - (this.listed.get(key) ?? Number.NEGATIVE_INFINITY) < LIST_AGAIN_MS) continue;
+      const videos = await lists.karaokeOf(song);
+      if (videos === 'busy') return;
+      if (whole) this.listed.set(key, now());
+      if (videos[0]) await this.remember(country, song, videos[0], false);
+    }
+  }
+
+  private async remember(country: string, song: ChartSong, video: RawVideo | null, searched: boolean): Promise<void> {
+    const at = this.deps.now();
+    this.found.set(finds(country, song), { video, at, searched });
+    await this.deps.db.query(
+      `INSERT INTO karaoke_chart_finds (country, song_key, video, tried_at, searched) VALUES ($1, $2, $3::jsonb, $4, $5)
+       ON CONFLICT (country, song_key) DO UPDATE SET video = EXCLUDED.video, tried_at = EXCLUDED.tried_at, searched = EXCLUDED.searched`,
+      [country, songKeyOf(song), JSON.stringify(video), new Date(at), searched],
+    );
+  }
+
   /** Searches for chart songs without an ordinary backing track in the registered channels that may play, best placed first. False when more is to be done today. */
   private async findMissing(country: string): Promise<boolean> {
-    const { db, now, search, review, gate } = this.deps;
+    const { now, search, review, gate } = this.deps;
     const chart = this.chart(country);
     if (!chart) return true;
     const judge = await gate.judge();
     const listed = review.chartVideos(country, chart.songs);
-    const today = [...this.found.values()].filter((entry) => now() - entry.at < 86_400_000).length;
+    const today = [...this.found.values()].filter((entry) => entry.searched && now() - entry.at < 86_400_000).length;
     const dayEnds = CHART_FINDS_PER_DAY - today <= FINDS_PER_RUN;
     let left = Math.min(FINDS_PER_RUN, CHART_FINDS_PER_DAY - today);
     for (const song of chart.songs) {
@@ -194,19 +217,14 @@ export class KaraokeChartService {
       if (left <= 0) return dayEnds;
       if (!(await search.spare(search.searchCost, FIND_SHARE))) return false;
       left -= 1;
-      const answer = await search.direct(search.searchCost, (provider) => provider.search({ query: `${song.title} ${song.artist} 노래방`, regionCode: country, maxResults: 25 }), 'search');
+      const answer = await search.direct(search.searchCost, (provider) => provider.search({ query: `${song.title} ${song.artist} 노래방`, regionCode: country, maxResults: 50 }), 'search');
       if (!answer.ok) return false;
       // Those of registered channels join the review; the best of the others is what the app plays.
       await review.adopt(answer.value.videos);
       const raws = answer.value.videos.filter((video) => classifyVideo(video) === 'karaoke' && this.isVideoOf(song, video) && judge(video).state === 'pass');
       const [best] = await search.present(raws, country);
       const video = raws.find((raw) => raw.videoId === best?.videoId) ?? null;
-      this.found.set(finds(country, song), { video, at: now() });
-      await db.query(
-        `INSERT INTO karaoke_chart_finds (country, song_key, video, tried_at) VALUES ($1, $2, $3::jsonb, $4)
-         ON CONFLICT (country, song_key) DO UPDATE SET video = EXCLUDED.video, tried_at = EXCLUDED.tried_at`,
-        [country, songKeyOf(song), JSON.stringify(video), new Date(now())],
-      );
+      await this.remember(country, song, video, true);
     }
     return true;
   }
@@ -218,16 +236,11 @@ export class KaraokeChartService {
   }
 
   /**
-   * Other channels write "singer - song" as well as "song - singer": the song's name is one half,
-   * the singer is in the title. Somebody singing it (a cover, a live recording) is no backing track,
+   * The song and its singer are named (`sameSong`). Somebody singing it (a cover, a live recording) is no backing track,
    * and one without the melody or in another key is not the ordinary one (D-194).
    */
   private isVideoOf(song: ChartSong, video: RawVideo): boolean {
-    if (!isOrdinaryTrack(video.title) || songFit(video.title) !== 0 || songFit(video.channelTitle) !== 0 || SOMEBODY_SINGING.test(video.title)) return false;
-    const info = parseSongInfo(video.title, video.channelTitle);
-    const key = chartTitleKey(song.title);
-    if (chartTitleKey(info.songTitle) !== key && chartTitleKey(info.artist) !== key) return false;
-    return scoreSongMatch(video.title, { songTitle: song.title, artist: song.artist })?.artist === true || chartMatches(song, [info], this.deps.spellings).length > 0 || titleNamesSinger(video.title, song.artist, this.deps.spellings);
+    return isPlainTrack(video) && sameSong(video, song, this.deps.spellings);
   }
 
   startMaintenance(onError?: (error: unknown) => void): () => void {

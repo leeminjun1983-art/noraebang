@@ -1,4 +1,4 @@
-import { catalogNumber, chartMatches, chartTitleKey, isKaraokeNotice, isShortsPiece, parseSongInfo, songKey, songVersion, type ChartSong, type RawVideo } from '@gk/search';
+import { catalogNumber, flatTitle, isKaraokeNotice, isShortsPiece, parseSongInfo, sameSong, songKey, songNames, songVersion, type ChartSong, type RawVideo } from '@gk/search';
 import { AppError, SONG_VERSIONS, type PlaybackStatus, type SongVersion } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { PlaybackService } from './playback';
@@ -63,7 +63,7 @@ export interface ReviewVideo {
   /** Catalogue number in the title ("KY.49492"), '' when there is none. */
   catalog: string;
   /** The song's name without remarks, for the popularity chart ('' when the title is not known). */
-  titleKey: string;
+  flat: string;
 }
 
 export interface ReviewResult {
@@ -218,7 +218,6 @@ export class ReviewService {
     this.channels.clear();
     this.videos.clear();
     this.numberedCache = null;
-    this.titleIndex = null;
     this.results.clear();
     for (const row of channels) {
       this.channels.set(String(row.channel_id), {
@@ -236,7 +235,7 @@ export class ReviewService {
       const title = String(row.title ?? '');
       const channelId = String(row.channel_id);
       // Rows written before versions were known are read from the title; without one, what was stored.
-      const told = title ? this.tell(title, channelId) : { version: SONG_VERSIONS.includes(row.version as SongVersion) ? (row.version as SongVersion) : 'standard', songKey: String(row.song_key ?? ''), catalog: String(row.catalog ?? ''), titleKey: '' };
+      const told = title ? this.tell(title, channelId) : { version: SONG_VERSIONS.includes(row.version as SongVersion) ? (row.version as SongVersion) : 'standard', songKey: String(row.song_key ?? ''), catalog: String(row.catalog ?? ''), flat: '' };
       this.videos.set(String(row.video_id), {
         ...told,
         videoId: String(row.video_id),
@@ -445,7 +444,6 @@ export class ReviewService {
       );
       for (const video of batch) this.videos.set(video.videoId, video);
       this.numberedCache = null;
-      this.titleIndex = null;
     }
   }
 
@@ -471,9 +469,9 @@ export class ReviewService {
   }
 
   /** Version, song and catalogue number as the title tells them. */
-  private tell(title: string, channelId: string): Pick<ReviewVideo, 'version' | 'songKey' | 'catalog' | 'titleKey'> {
+  private tell(title: string, channelId: string): Pick<ReviewVideo, 'version' | 'songKey' | 'catalog' | 'flat'> {
     const info = parseSongInfo(title, this.channels.get(channelId)?.title ?? '');
-    return { version: songVersion(title), songKey: songKey({ channelId, ...info }), catalog: catalogNumber(title) ?? '', titleKey: chartTitleKey(info.songTitle) };
+    return { version: songVersion(title), songKey: songKey({ channelId, ...info }), catalog: catalogNumber(title) ?? '', flat: flatTitle(title) };
   }
 
   /**
@@ -817,21 +815,6 @@ export class ReviewService {
 
   // ---- the popularity chart (D-177) ----------------------------------------------------------
 
-  private titleIndex: Map<string, ReviewVideo[]> | null = null;
-
-  private byTitle(): Map<string, ReviewVideo[]> {
-    if (this.titleIndex) return this.titleIndex;
-    const index = new Map<string, ReviewVideo[]>();
-    for (const video of this.videos.values()) {
-      if (!video.titleKey) continue;
-      const list = index.get(video.titleKey);
-      if (list) list.push(video);
-      else index.set(video.titleKey, [video]);
-    }
-    this.titleIndex = index;
-    return index;
-  }
-
   /** Countries channels are registered for. */
   async chartCountries(): Promise<string[]> {
     await this.ready();
@@ -852,15 +835,17 @@ export class ReviewService {
     const found = new Map<number, Array<{ video: RawVideo; state: ReviewState }>>();
     if (songs.length === 0) return found;
     const where = country.toUpperCase();
-    const index = this.byTitle();
+    const videos = [...this.videos.values()].filter((video) => video.version === 'standard' && this.channels.get(video.channelId)?.country === where);
     for (const song of songs) {
-      const candidates = (index.get(chartTitleKey(song.title)) ?? []).flatMap((video) => {
-        const channel = this.channels.get(video.channelId);
-        const state = channel?.country === where && video.version === 'standard' ? this.stateOf(video, where) : null;
-        return state ? [{ video, state, artist: parseSongInfo(video.title, channel!.title).artist }] : [];
+      const { titles } = songNames(song, this.deps.spellings);
+      const own = videos.flatMap((video) => {
+        // Its letters hold the song's name: a quick look before the title is read (`sameSong`).
+        if (!titles.some((name) => video.flat.includes(name))) return [];
+        const raw = this.rawOf(video);
+        const state = sameSong(raw, song, this.deps.spellings) ? this.stateOf(video, where) : null;
+        return state ? [{ video: raw, state }] : [];
       });
-      const videos = chartMatches(song, candidates, this.deps.spellings);
-      if (videos.length > 0) found.set(song.rank, videos.map((entry) => ({ video: this.rawOf(entry.video), state: entry.state })));
+      if (own.length > 0) found.set(song.rank, own);
     }
     return found;
   }

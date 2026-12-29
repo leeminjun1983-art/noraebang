@@ -907,8 +907,8 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       if (on.current && notKaraoke.current === id) return changed();
       if (answer === 'no_sound') return answer;
       if (answer === 'song_unplayable') return 'none';
-      // It will not play the next time either.
-      if (answer === 'unplayable') await save(id, next.find.danceVideoId, { sound: 'none' });
+      // It will not play the next time either. That says nothing of its sound (D-233): the reason is kept as it is.
+      if (answer === 'unplayable') await save(id, next.find.danceVideoId, { verdict: 'drop', reasons: ['unplayable'] });
       if (answer === 'unsure' && !parted) {
         parted = true;
         const parts = await partsOne(task, sound);

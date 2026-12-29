@@ -22,6 +22,7 @@ import type { LyricsService } from './services/lyrics';
 import type { PlaybackService } from './services/playback';
 import type { PronunciationService } from './services/pronunciation';
 import type { QaReportService } from './services/qa-report';
+import type { VideoListService } from './services/video-list';
 import type { KaraokeChartService } from './services/karaoke-chart';
 import type { ReviewService } from './services/review';
 import type { RunningWorkService } from './services/running-work';
@@ -52,6 +53,7 @@ export interface ServerContext {
   review: ReviewService;
   /** D-177: the popularity charts the review and the app follow. */
   karaokeChart: KaraokeChartService;
+  videoLists: VideoListService;
   /** Singers' names in other scripts, read from video titles (D-087). */
   aliases: AliasService;
   /** Search suggestions while typing. */

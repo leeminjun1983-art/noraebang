@@ -99,7 +99,7 @@ describe('choreography video candidates [F-M12-14]', () => {
 });
 
 describe('one person dancing the song (D-107) [F-M12-20]', () => {
-  it('asks for covers of the song, and keeps them only in that search; mirrored videos are left out', () => {
+  it('asks for covers of the song, and keeps them only in that search; a mirrored one is as good (D-233)', () => {
     expect(danceSoloQuery(song)).toBe('Neon Comet Starlit Steps 1인안무 dance cover');
     expect(danceSoloQuery({ songTitle: '', artist: 'x' })).toBeNull();
     const found = [
@@ -110,11 +110,11 @@ describe('one person dancing the song (D-107) [F-M12-20]', () => {
       video('tutorial001', 'Starlit Steps dance cover tutorial'),
     ];
     expect(pickDanceVideos(found, song, context).map((v) => v.videoId)).toEqual(['practice001']);
-    expect(pickDanceVideos(found, song, { ...context, solo: true, max: 4 }).map((v) => v.videoId)).toEqual(['practice001', 'cover000001', 'cover000002']);
+    expect(pickDanceVideos(found, song, { ...context, solo: true, max: 4 }).map((v) => v.videoId)).toEqual(['practice001', 'cover000001', 'cover000002', 'mirror00001']);
     // D-127: a group or a stage is kept in the one-person search too; the short look decides. Fixed cameras first.
     // D-141: one cut together from several is not.
     const more = [video('group000001', 'Starlit Steps dance cover by team MAD'), video('stage000001', 'Starlit Steps 무대 dance'), video('stagemix001', 'Starlit Steps 교차편집 stage mix dance'), ...found];
-    expect(pickDanceVideos(more, song, { ...context, solo: true, max: 6 }).map((v) => v.videoId)).toEqual(['practice001', 'group000001', 'cover000001', 'cover000002', 'stage000001']);
+    expect(pickDanceVideos(more, song, { ...context, solo: true, max: 6 }).map((v) => v.videoId)).toEqual(['practice001', 'group000001', 'cover000001', 'cover000002', 'mirror00001', 'stage000001']);
   });
 });
 

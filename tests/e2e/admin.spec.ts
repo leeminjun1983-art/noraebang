@@ -116,7 +116,7 @@ test.describe('admin dashboard [M14]', () => {
     await expect(page.getByTestId('usage-empty')).toBeVisible();
     // D-203: what spent the searches of a day, on a phone too.
     await page.unroute('**/api/admin/usage?**');
-    const works = [['dance_find_mv', 14, 14], ['visitor', 9, 31], ['dance_find_words', 2, 2], ['karaoke_review', 0, 706]].map(([work, searches, lookups]) => ({ day: '2026-12-28', provider: 'youtube', work, searches, lookups }));
+    const works = [['dance_find_mv', 14, 14], ['visitor', 9, 31], ['dance_find_words', 2, 2], ['karaoke_review', 0, 706], ['dance_list', 0, 25], ['dance_list_solo', 0, 12]].map(([work, searches, lookups]) => ({ day: '2026-12-28', provider: 'youtube', work, searches, lookups }));
     await page.route('**/api/admin/usage?**', (route) => route.fulfill({ json: { rows: [{ day: '2026-12-28', provider: 'youtube', endpoint: 'search.list', calls: 25, units: 2500, errors: 0 }], works } }));
     const before = page.viewportSize()!;
     await page.evaluate(() => localStorage.setItem('gk.admin.lang', 'ko'));
@@ -124,6 +124,8 @@ test.describe('admin dashboard [M14]', () => {
       await page.setViewportSize({ width, height });
       await page.reload();
       await expect(page.getByTestId('usage-works').locator('[data-work="visitor"]')).toContainText('931');
+      // D-233: looking through the channels' names costs no search.
+      await expect(page.getByTestId('usage-works').locator('[data-work="dance_list"]')).toContainText('채널 목록에서');
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
       await page.screenshot({ path: `test-results/d203-usage-${width}.png` });
     }

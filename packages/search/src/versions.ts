@@ -36,12 +36,15 @@ export function songVersion(title: string): SongVersion {
 /** "#2키내림", "(-1키)", "(원키+2/B)", "[Key -2]", "남자키": sung in another key. "(원키/C)" is the song's own. */
 const KEY_CHANGED = /[-+#♯♭]\s*\d{1,2}\s*(?:키|key\b)|\d\s*키\s*(?:내|올|낮|높|down|up)|(?:내린|올린|낮춘|높인)\s*키|(?:키|key)\s*[-+#♯♭]\s*\d|[남여](?:자|성)?\s*키(?!스)/i;
 
+/** The singer's own recording with its words, by a karaoke channel: "(원곡 + 가사) | 원곡노래방 AR Karaoke Lyrics". Nothing to sing to. */
+const WITH_VOICE = /원곡\s*\+\s*가사|(?<![\p{L}\p{N}])AR\s+Karaoke/u;
+
 /**
- * D-194 — the ordinary backing track, by its title: no version with something left out or added,
- * and in the song's own key. Whatever is chosen without a person asking for it is one of these.
+ * D-194 — the ordinary backing track, by its title: no version with something left out or added
+ * (the singer's voice neither), and in the song's own key. Whatever is chosen without a person asking for it is one of these.
  */
 export function isOrdinaryTrack(title: string): boolean {
-  return songVersion(title) === 'standard' && !KEY_CHANGED.test(title.normalize('NFKC'));
+  return songVersion(title) === 'standard' && !KEY_CHANGED.test(title.normalize('NFKC')) && !WITH_VOICE.test(title.normalize('NFKC'));
 }
 
 /**

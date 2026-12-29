@@ -65,7 +65,8 @@ const COVER_LIVE_QUERY_WORDS = ['cover', 'live', ...COVER_LIVE_MARKERS];
  * Words the person typed themselves are not held against a video ("아이유 라이브" finds live clips first).
  */
 export function songFit(title: string, query = ''): 0 | 1 | 2 {
-  const tokens = tokenize(title);
+  // "드라이브" holds the letters of "라이브" ("ALPHA DRIVE ONE(알파드라이브원)") and is no live recording.
+  const tokens = tokenize(title.replace(/드라이브/gu, 'drive'));
   const squashed = tokens.join('');
   const queryTokens = tokenize(query);
   const querySquashed = queryTokens.join('');

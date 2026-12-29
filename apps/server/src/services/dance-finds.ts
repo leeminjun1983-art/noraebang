@@ -198,8 +198,8 @@ export class DanceFindsService {
       `SELECT s.song_video_id, COALESCE(NULLIF(s.channel_id, ''), r.channel_id, '') AS channel_id, COALESCE(NULLIF(s.channel_title, ''), c.title, '') AS channel_title, s.mv_looked_at IS NOT NULL AS mv_looked, COALESCE(NULLIF(s.title, ''), r.title, '') AS title, s.duration_sec, COALESCE(r.version <> 'standard', false) AS other
          FROM dance_find_songs s LEFT JOIN review_videos r ON r.video_id = s.song_video_id LEFT JOIN review_channels c ON c.channel_id = COALESCE(NULLIF(s.channel_id, ''), r.channel_id) WHERE NOT s.hidden ORDER BY s.added_at DESC, s.song_video_id`,
     );
-    const rows = await this.db.query<{ song_video_id: string; dance_video_id: string; kind: string; by_program: boolean; title: string; channel_title: string; duration_sec: number | null; mirrored: boolean; is_group: boolean; offset_sec: number; sections: unknown; sound: string; heard_whole: boolean; aside: boolean; verdict: string; reasons: string[]; note: string; solo: boolean | null; said: boolean; look: string | null; checks: unknown; given: boolean; scanned: boolean }>(
-      `SELECT f.song_video_id, f.dance_video_id, f.kind, f.by_program, f.title, f.channel_title, f.duration_sec, f.source = 'link' AND i.source IS DISTINCT FROM 'channel' AS given, COALESCE(m.mirrored, f.mirrored) AS mirrored, f.is_group, f.offset_sec, f.sections, f.sound, f.heard_whole, f.verdict, f.reasons, f.note, f.solo, f.said, f.look, f.checks, ${SCANNED} AS scanned,
+    const rows = await this.db.query<{ song_video_id: string; dance_video_id: string; kind: string; by_program: boolean; title: string; channel_title: string; soloist: boolean; duration_sec: number | null; mirrored: boolean; is_group: boolean; offset_sec: number; sections: unknown; sound: string; heard_whole: boolean; aside: boolean; verdict: string; reasons: string[]; note: string; solo: boolean | null; said: boolean; look: string | null; checks: unknown; given: boolean; scanned: boolean }>(
+      `SELECT f.song_video_id, f.dance_video_id, f.kind, f.by_program, f.title, f.channel_title, f.duration_sec, f.source = 'link' AND i.source IS DISTINCT FROM 'channel' AS given, f.region->>'channelId' IN (SELECT channel_id FROM dance_channels) AS soloist, COALESCE(m.mirrored, f.mirrored) AS mirrored, f.is_group, f.offset_sec, f.sections, f.sound, f.heard_whole, f.verdict, f.reasons, f.note, f.solo, f.said, f.look, f.checks, ${SCANNED} AS scanned,
               EXISTS (SELECT 1 FROM dance_aside a WHERE a.song_video_id = f.song_video_id AND a.dance_video_id = f.dance_video_id AND a.until > $1) AS aside
          FROM dance_finds f LEFT JOIN dance_mirrors m ON m.dance_video_id = f.dance_video_id LEFT JOIN dance_inbox i ON i.dance_video_id = f.dance_video_id ORDER BY f.position, f.dance_video_id`,
       [new Date(this.now()).toISOString()],
@@ -228,7 +228,8 @@ export class DanceFindsService {
         group: row.is_group,
         partial,
         duplicate: false,
-        single: soloTitle(row.title),
+        // D-233: the registered channels are of one person dancing, whether the title says so or not.
+        single: soloTitle(row.title) || (row.soloist === true && !row.is_group),
         offsetSec: Math.round(row.offset_sec * 100) / 100,
         sections: readSections(row.sections),
         sound: (FIND_SOUNDS as readonly string[]).includes(row.sound) ? (row.sound as FindSound) : '',
@@ -525,12 +526,6 @@ export class DanceFindsService {
     });
   }
 
-  /** D-194 — the songs of the dance work that are linked to another version, by name. */
-  async otherVersions(): Promise<Array<{ title: string; artist: string }>> {
-    const rows = await this.db.query<{ title: string; channel_title: string }>(`SELECT r.title, COALESCE(c.title, '') AS channel_title FROM review_videos r LEFT JOIN review_channels c ON c.channel_id = r.channel_id WHERE r.title <> '' AND ${OTHER_VERSION}`);
-    return rows.map((row) => parseSongInfo(row.title, row.channel_title)).filter((info) => info.songTitle && info.artist).map((info) => ({ title: info.songTitle, artist: info.artist }));
-  }
-
   /** D-153 — every dance linked to another version gets the ordinary one the catalogue has by now. Returns how many songs changed. */
   async standardFirst(): Promise<number> {
     const rows = await this.db.query<{ id: string }>(
@@ -567,6 +562,11 @@ export class DanceFindsService {
     const found = await this.search.danceVideos({ videoId: songVideoId, admit: () => true, solo: true, other: true }).catch((error: unknown) => (error instanceof AppError && error.status === 404 ? { videos: [], reason: null } : null));
     if (!found || found.reason === 'budget' || found.reason === 'limit') return { ...none(), busy: true };
     return { ...(await this.put(songVideoId, karaokeSec, 'search', found.videos)), busy: false };
+  }
+
+  /** D-233 — dances of the song from the lists of the registered channels. */
+  async addListed(songVideoId: string, videos: readonly RawVideo[]): Promise<FindIntake> {
+    return this.put(songVideoId, await this.addSong(songVideoId), 'search', videos);
   }
 
   /** D-139 — the song's music video: one search a month at most. */
