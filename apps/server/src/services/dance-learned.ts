@@ -143,8 +143,8 @@ type SummaryRow = {
   /** D-123: frames per second of the stored moves (10 before D-123, 30 since). */
   fps: number | string | null;
 };
-/** Columns of a learned dance for its summary (`l` is learned_choreography). */
-const SUMMARY_COLUMNS = `l.dance_video_id, l.title, l.frames, (l.data->>'fps') AS fps, l.coverage, l.learned_at, l.data->'quality' AS quality, l.channel_id, l.verified_with, l.merged_into, l.compare, l.scans, l.first_learned_at, l.votes,
+/** Columns of a learned dance for its summary (`l` is learned_choreography). Never out of `data` (D-224): it is unpacked whole for every dance of a list. */
+const SUMMARY_COLUMNS = `l.dance_video_id, l.title, l.frames, l.fps, l.coverage, l.learned_at, l.quality, l.channel_id, l.verified_with, l.merged_into, l.compare, l.scans, l.first_learned_at, l.votes,
   (SELECT count(*) FROM learned_choreography m WHERE m.dance_video_id = ANY(l.verified_with) AND m.channel_id = l.channel_id) AS same_channel`;
 
 const readCompare = (raw: unknown): LearnedCompare | null => {
