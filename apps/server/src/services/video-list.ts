@@ -47,7 +47,9 @@ const SHARE = 0.7;
 const PER_SONG = 12;
 const LOOKUP = 50;
 const ROWS = 400;
-const LEARN_AT_ONCE = 50;
+/** Titles read at once: the server is small, and what visitors ask for goes in between. */
+const AT_ONCE = 25;
+const pause = (): Promise<void> => new Promise((next) => setImmediate(next));
 /** "일반인 노래방": videos of people singing in a noraebang. */
 const SOMEBODY_SINGING = /일반인/;
 
@@ -139,12 +141,11 @@ export class VideoListService {
     }
   }
 
-  /** A few at a time: the server is small, and what visitors ask for goes in between. */
   private async learn(titles: ReadonlyArray<{ videoId: string; title: string }>): Promise<void> {
     if (!this.deps.learn) return;
-    for (let i = 0; i < titles.length; i += LEARN_AT_ONCE) {
-      this.deps.learn(titles.slice(i, i + LEARN_AT_ONCE).map(({ videoId, title }) => ({ videoId, title, channelTitle: '' })));
-      await new Promise((next) => setImmediate(next));
+    for (let i = 0; i < titles.length; i += AT_ONCE) {
+      this.deps.learn(titles.slice(i, i + AT_ONCE).map(({ videoId, title }) => ({ videoId, title, channelTitle: '' })));
+      await pause();
     }
   }
 
@@ -258,7 +259,13 @@ export class VideoListService {
       'SELECT video_id, channel_id, title FROM channel_titles WHERE channel_id = ANY($1::text[]) AND flat LIKE ANY($2::text[]) AND flat LIKE ANY($3::text[]) ORDER BY length(flat), video_id LIMIT $4',
       [[...channels.keys()], like(titles), like(singers), ROWS],
     );
-    return rows.map((row) => ({ videoId: row.video_id, channelId: row.channel_id, title: row.title, channelTitle: channels.get(row.channel_id)!.title })).filter((entry) => sameSong(entry, song, spellings));
+    const out: Listed[] = [];
+    for (const [i, row] of rows.entries()) {
+      const entry = { videoId: row.video_id, channelId: row.channel_id, title: row.title, channelTitle: channels.get(row.channel_id)!.title };
+      if (sameSong(entry, song, spellings)) out.push(entry);
+      if (i % AT_ONCE === AT_ONCE - 1) await pause();
+    }
+    return out;
   }
 
   /** What the provider knows of listed videos (1 unit for 50); those that are gone leave the list. `busy`: not now. */
@@ -326,17 +333,21 @@ export class VideoListService {
       [[...channels.keys()], like(names), ROWS],
     );
     const flat = flatTitle(danceTitle);
-    const listed = rows
-      .map((row) => ({ videoId: row.video_id, channelId: row.channel_id, title: row.title, channelTitle: channels.get(row.channel_id)! }))
-      .filter((entry) => {
-        const { songTitle, artist } = parseSongInfo(entry.title, entry.channelTitle);
-        if (!songTitle || !artist) return false;
-        // Both names among the letters of the dance's title, before it is read word by word.
-        const { titles, singers } = songNames({ title: songTitle, artist }, spellings);
-        if (!titles.some((name) => flat.includes(name)) || !singers.some((name) => flat.includes(name)) || !isPlainTrack(entry)) return false;
-        return sameSong({ title: danceTitle }, { title: songTitle, artist }, spellings) || sameSong({ title: danceTitle }, { title: artist, artist: songTitle }, spellings);
-      })
-      .slice(0, PER_SONG);
+    const isNamed = (entry: Listed): boolean => {
+      const { songTitle, artist } = parseSongInfo(entry.title, entry.channelTitle);
+      if (!songTitle || !artist) return false;
+      // Both names among the letters of the dance's title, before it is read word by word.
+      const { titles, singers } = songNames({ title: songTitle, artist }, spellings);
+      if (!titles.some((name) => flat.includes(name)) || !singers.some((name) => flat.includes(name)) || !isPlainTrack(entry)) return false;
+      return sameSong({ title: danceTitle }, { title: songTitle, artist }, spellings) || sameSong({ title: danceTitle }, { title: artist, artist: songTitle }, spellings);
+    };
+    const listed: Listed[] = [];
+    for (let i = 0; i < rows.length && listed.length < PER_SONG; i += 1) {
+      const row = rows[i]!;
+      const entry = { videoId: row.video_id, channelId: row.channel_id, title: row.title, channelTitle: channels.get(row.channel_id)! };
+      if (isNamed(entry)) listed.push(entry);
+      if (i % AT_ONCE === AT_ONCE - 1) await pause();
+    }
     if (listed.length === 0) return [];
     const videos = await this.details(listed);
     if (videos === 'busy') return videos;

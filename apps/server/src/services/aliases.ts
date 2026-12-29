@@ -17,6 +17,9 @@ const SIGHTINGS_MAX = 50_000;
 const LEARNED_MAX = 20_000;
 /** The reviewed lists are read again for pairs after this long. */
 const REVIEW_REREAD_MS = 10 * 60_000;
+/** New titles of them read at once. */
+const REVIEW_AT_ONCE = 50;
+const NO_PAIRS: readonly NamePair[] = [];
 /** Other spellings of one search tried at most. */
 const VARIANTS_MAX = 4;
 
@@ -41,6 +44,9 @@ export class AliasService {
   private readonly sightings = new Map<string, Set<string>>();
   private fromReview = new Map<string, NamePair>();
   private reviewReadAt = Number.NEGATIVE_INFINITY;
+  private reading = false;
+  /** What each title of the reviewed lists told, so that only new titles are read again. */
+  private pairsOf: ReadonlyMap<string, readonly NamePair[]> = new Map();
   /** First word of a name → the names starting with it and their other spelling (normalized). */
   private index: Map<string, Array<{ words: string[]; other: string }>> | null = null;
 
@@ -78,18 +84,50 @@ export class AliasService {
     }
   }
 
+  /**
+   * The reviewed lists hold tens of thousands of titles: each is read once, a few at a time, so that
+   * the small server goes on answering. Until all are read, the names read so far are used.
+   */
   private readReview(): void {
-    if (!this.deps.reviewTitles || this.deps.now() - this.reviewReadAt < REVIEW_REREAD_MS) return;
+    if (!this.deps.reviewTitles || this.reading || this.deps.now() - this.reviewReadAt < REVIEW_REREAD_MS) return;
     this.reviewReadAt = this.deps.now();
+    const read = this.reviewRead(this.deps.reviewTitles());
+    const step = (): void => {
+      try {
+        this.reading = !read.next().done;
+      } catch (error) {
+        this.reading = false;
+        this.deps.onError?.(error);
+      }
+      if (this.reading) setImmediate(step);
+    };
+    step();
+  }
+
+  private *reviewRead(videos: Iterable<TitledVideo>): Generator<void> {
+    const before = this.pairsOf;
+    const pairsOf = new Map<string, readonly NamePair[]>();
     const seen = new Map<string, { pair: NamePair; videos: Set<string> }>();
-    for (const video of this.deps.reviewTitles()) {
-      for (const pair of namePairs(video.title, video.channelTitle ?? '')) {
+    let fresh = 0;
+    // The list itself first: it may change between two steps.
+    for (const { videoId, title, channelTitle = '' } of [...videos]) {
+      const text = `${title}\n${channelTitle}`;
+      let pairs = before.get(text) ?? pairsOf.get(text);
+      if (!pairs) {
+        pairs = namePairs(title, channelTitle);
+        if (pairs.length === 0) pairs = NO_PAIRS;
+        fresh += 1;
+        if (fresh % REVIEW_AT_ONCE === 0) yield;
+      }
+      pairsOf.set(text, pairs);
+      for (const pair of pairs) {
         const key = keyOf(pair);
         const entry = seen.get(key) ?? { pair, videos: new Set<string>() };
-        entry.videos.add(video.videoId);
+        entry.videos.add(videoId);
         seen.set(key, entry);
       }
     }
+    this.pairsOf = pairsOf;
     this.fromReview = new Map([...seen].filter(([, entry]) => entry.videos.size >= ALIAS_CONFIRM_VIDEOS).map(([key, entry]) => [key, entry.pair]));
     this.index = null;
   }
