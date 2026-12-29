@@ -150,6 +150,11 @@ export class PlaybackService {
     return row.lastOkAt !== null && now - row.lastOkAt < PLAYBACK_OK_TTL_MS ? 'ok' : null;
   }
 
+  /** D-225: the operator said that it is no karaoke video. */
+  isNotKaraoke(videoId: string): boolean {
+    return [...this.rows.values()].some((row) => row.videoId === videoId && row.lastCode === NOT_KARAOKE);
+  }
+
   private channelIndex() {
     if (this.channels) return this.channels;
     const index = new Map<string, { status: PlaybackOutcome | null; okVideos: number; blockedVideos: number }>();
@@ -238,7 +243,8 @@ export class PlaybackService {
       if (this.reporters.size > MAX_ROWS) this.reporters.delete(this.reporters.keys().next().value as string);
       row.blockedCount += 1;
       row.lastBlockedAt = now;
-      row.lastCode = (report.code ?? '').slice(0, 64);
+      // Only the operator can say that it is no karaoke video: that stays for good.
+      row.lastCode = report.code === NOT_KARAOKE && !report.trusted ? '' : (report.code ?? '').slice(0, 64);
     }
     if (!this.rows.has(key) && this.rows.size >= MAX_ROWS) this.rows.delete(this.rows.keys().next().value as string);
     this.rows.set(key, row);
@@ -268,11 +274,11 @@ export class PlaybackService {
     return { videos, channels, blockedTtlDays: PLAYBACK_BLOCKED_TTL_MS / DAY, okTtlDays: PLAYBACK_OK_TTL_MS / DAY };
   }
 
-  /** Forget the reports of one video (every country), or all reports. Returns how many rows were removed. */
+  /** Forget the reports of one video (every country), or all reports but the operator's NOT_KARAOKE (D-231). Returns how many rows were removed. */
   private async clearNow(videoId?: string): Promise<number> {
     const removed = videoId
       ? await this.db.query<{ video_id: string }>('DELETE FROM playback_reports WHERE video_id = $1 RETURNING video_id', [videoId])
-      : await this.db.query<{ video_id: string }>('DELETE FROM playback_reports RETURNING video_id');
+      : await this.db.query<{ video_id: string }>('DELETE FROM playback_reports WHERE last_code <> $1 RETURNING video_id', [NOT_KARAOKE]);
     for (const key of [...this.okReporters.keys()]) if (!videoId || key.endsWith(`|${videoId}`)) this.okReporters.delete(key);
     await this.loadNow();
     return removed.length;

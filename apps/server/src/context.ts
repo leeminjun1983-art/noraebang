@@ -1,3 +1,4 @@
+import type { KaraokeGateService } from './services/karaoke-gate';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Db } from './db';
 import type { Env } from './env';
@@ -68,6 +69,8 @@ export interface ServerContext {
   danceInbox: DanceInboxService;
   /** D-138: dance videos matched to karaoke songs, timed and decided on. */
   danceFinds: DanceFindsService;
+  /** D-231: whether a video may be used as a karaoke video. */
+  karaokeGate: KaraokeGateService;
   songWork: SongWorkService;
   /** D-157: what was wrong with a dance, and what became of it. */
   danceProblems: DanceProblemsService;

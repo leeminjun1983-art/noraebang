@@ -153,6 +153,13 @@ function placeOf(song: FindSong, items: readonly MotionItem[], work: WorkItem | 
 function karaokePlace(song: FindSong, repair: RepairState | undefined): Place {
   // It plays, but is another version (D-194).
   const other = song.playable;
+  // D-231: it may play very well, but nothing says that it is a karaoke video.
+  if (!other && song.karaoke && song.karaoke.state !== 'pass') {
+    const refused = song.karaoke.state === 'refused';
+    if (repair === 'given_up') return { at: 'karaoke', hold: 'you', text: refused ? ['노래방 영상이 아님, 링크 필요', 'no karaoke video: paste a link'] : ['노래방 영상인지 확인 필요', 'is it a karaoke video?'] };
+    if (repair === 'no_searches') return { at: 'karaoke', hold: 'waiting', text: ['확인된 노래방 영상으로 바꿀 차례 (오후 5시 뒤)', 'gets a sure karaoke video once there are searches'], why: 'searches' };
+    return { at: 'karaoke', hold: 'waiting', text: ['확인된 노래방 영상으로 바꿀 차례', 'gets a sure karaoke video'], why: 'changing' };
+  }
   if (repair === 'no_searches') return { at: 'karaoke', hold: 'waiting', text: other ? ['일반 반주로 바꿀 차례 (오후 5시 뒤)', 'gets the ordinary backing track once there are searches'] : ['재생 안 돼 바꿀 차례 (오후 5시 뒤)', 'does not play: changed once there are searches'], why: 'searches' };
   // D-168: what the server puts right by itself waits for its turn; what it could not is for the operator.
   if (repair === 'given_up') return { at: 'karaoke', hold: 'you', text: other ? ['일반 반주 못 찾음, 링크 필요', 'no ordinary backing track was found: paste a link'] : ['재생되는 영상 못 찾음, 링크 필요', 'none that plays was found: paste a link'] };

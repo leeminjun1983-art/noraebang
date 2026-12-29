@@ -9,6 +9,7 @@ export * from './text';
 export * from './profiles';
 export * from './rules';
 export * from './classify';
+export * from './karaoke-gate';
 export * from './plan';
 export * from './rank';
 export * from './engine';

@@ -2,6 +2,7 @@ import { PUBLISH_SCORE, compareLearned, decodeLearned, encodeLearned, learnedCov
 import { canBeShown, type DanceFind } from '@gk/dance-board';
 import { danceTitleWords, duetTitle, parseSongInfo, scoreSongMatch, songKey, toVideo, type NameAliases, type RawVideo } from '@gk/search';
 import { AppError, isVideoId, type Video } from '@gk/shared-types';
+import type { KaraokeGateService } from './karaoke-gate';
 import type { Db } from '../db';
 import { karaokeNames } from './song-names';
 
@@ -33,14 +34,14 @@ export interface SongMatch {
   score: number;
   artistFound: boolean;
   /** One noraebang video of the song per channel (the ordinary backing track first). */
-  videos: Array<{ videoId: string; title: string; channelTitle: string }>;
+  videos: Array<{ videoId: string; title: string; channelTitle: string; channelId?: string }>;
 }
 
 export const SONG_LINKS_MAX = 10;
 export const LINK_OFFSET_MAX = 120;
 
 /** Why a scanned dance is not finished by the program (D-181). `another`: visitors have a dance for the song already; `said`: a person said that something is wrong. */
-export type FinishRefusal = 'off' | 'unknown' | 'another' | 'taken_back' | 'timing' | 'said' | 'score';
+export type FinishRefusal = 'off' | 'unknown' | 'another' | 'taken_back' | 'timing' | 'said' | 'score' | 'karaoke';
 /**
  * D-181 — '': nothing. wait: finished by the program, the operator looks at it when there is time.
  * back: taken from visitors, only a person gives it to them again. scan: turned down, to be scanned
@@ -187,6 +188,8 @@ export class LearnedLibrary {
     private readonly db: Db,
     /** D-185: an announcement of a karaoke channel, not a song. */
     private readonly isNotice: (video: { title: string; channelId: string }) => boolean = () => false,
+    /** D-231: visitors are offered only karaoke videos that pass the gate. */
+    private readonly gate: Pick<KaraokeGateService, 'judge'> = { judge: async () => () => ({ state: 'pass', why: 'registered' }) },
   ) {}
 
   /**
@@ -290,6 +293,18 @@ export class LearnedLibrary {
     return rows.length > 0;
   }
 
+  /** D-231: the song's karaoke video passes the gate. */
+  private async karaokeFits(songVideoId: string): Promise<boolean> {
+    const rows = await this.db.query<{ title: string; channel_id: string; channel_title: string }>(
+      `SELECT COALESCE(NULLIF(s.title, ''), r.title, '') AS title, COALESCE(NULLIF(s.channel_id, ''), r.channel_id, '') AS channel_id, COALESCE(NULLIF(s.channel_title, ''), c.title, '') AS channel_title
+         FROM (SELECT $1::text AS id) v LEFT JOIN dance_find_songs s ON s.song_video_id = v.id LEFT JOIN review_videos r ON r.video_id = v.id
+         LEFT JOIN review_channels c ON c.channel_id = COALESCE(NULLIF(s.channel_id, ''), r.channel_id)`,
+      [songVideoId],
+    );
+    const { title = '', channel_id: channelId = '', channel_title: channelTitle = '' } = rows[0] ?? {};
+    return (await this.gate.judge())({ videoId: songVideoId, title, channelId, channelTitle }).state === 'pass';
+  }
+
   /**
    * D-181: gives a scanned dance to visitors without a press, to be looked at later: its score is
    * enough and no other dance of the song is shown. What the program doubts (the moves, a start the
@@ -321,6 +336,7 @@ export class LearnedLibrary {
     // The same question the live board and the laptop ask (D-200).
     if (!row.kind || !canBeShown(row as Pick<DanceFind, 'kind' | 'solo' | 'verdict' | 'sound'>)) return 'timing';
     if (row.said) return 'said';
+    if (!(await this.karaokeFits(songVideoId))) return 'karaoke';
     const score = await this.score(danceVideoId);
     if (score === 'missing' || score === null || score < PUBLISH_SCORE) return 'score';
     await this.setLink(danceVideoId, songVideoId, { offsetSec: row.start ?? 0, timingConfirmed: true });
@@ -399,9 +415,11 @@ export class LearnedLibrary {
         a.rank - b.rank ||
         a.video_id.localeCompare(b.video_id),
     );
+    const judge = await this.gate.judge();
     const songs = new Set<string>();
     const out: Video[] = [];
     for (const row of ordered) {
+      if (judge({ videoId: row.video_id, title: row.title, channelId: row.channel_id, channelTitle: row.channel_title ?? '' }).state !== 'pass') continue;
       // The same song in several channels or versions: one entry.
       const song = row.song_key ? row.song_key.split('|').slice(1).join('|') : `video:${row.video_id}`;
       if (songs.has(song)) continue;
@@ -422,6 +440,7 @@ export class LearnedLibrary {
     );
     const names = await karaokeNames(this.db, others.map((row) => ({ videoId: row.video_id, title: row.title, channelTitle: row.channel_title, songKey: null })));
     for (const [index, row] of others.entries()) {
+      if (judge({ videoId: row.video_id, title: row.title, channelId: row.channel_id, channelTitle: row.channel_title }).state !== 'pass') continue;
       const name = names[index]!;
       const song = songKey({ channelId: '-', ...name }).slice(2) || `video:${row.video_id}`;
       if (songs.has(song)) continue;
@@ -695,7 +714,7 @@ export class LearnedLibrary {
         LIMIT 5000`,
       [patterns],
     );
-    type Group = SongMatch & { picks: Map<string, { videoId: string; title: string; channelTitle: string; standard: boolean; verified: boolean; rank: number }> };
+    type Group = SongMatch & { picks: Map<string, { videoId: string; title: string; channelTitle: string; channelId: string; standard: boolean; verified: boolean; rank: number }> };
     const groups = new Map<string, Group>();
     const rejected = new Set<string>();
     for (const row of rows) {
@@ -717,7 +736,7 @@ export class LearnedLibrary {
       // D-143: the ordinary version first; of those, one the review saw playing.
       const verified = row.verdict === 'verified';
       if (!pick || (standard && !pick.standard) || (standard === pick.standard && ((verified && !pick.verified) || (verified === pick.verified && row.rank < pick.rank)))) {
-        group.picks.set(row.channel_id, { videoId: row.video_id, title: row.title, channelTitle: row.channel_title ?? '', standard, verified, rank: row.rank });
+        group.picks.set(row.channel_id, { videoId: row.video_id, title: row.title, channelId: row.channel_id, channelTitle: row.channel_title ?? '', standard, verified, rank: row.rank });
       }
     }
     return [...groups.values()]
@@ -728,7 +747,7 @@ export class LearnedLibrary {
         videos: [...picks.values()]
           .sort((a, b) => Number(b.standard) - Number(a.standard) || Number(b.verified) - Number(a.verified) || a.rank - b.rank)
           .slice(0, SONG_LINKS_MAX)
-          .map(({ videoId, title, channelTitle }) => ({ videoId, title, channelTitle })),
+          .map(({ videoId, title, channelTitle, channelId }) => ({ videoId, title, channelTitle, channelId })),
       }));
   }
 

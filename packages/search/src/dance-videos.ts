@@ -166,6 +166,11 @@ const LABEL = /1\s*the\s*k|원더케이|smtown|jyp|yg\s*entertainment|hybe|stars
 const UPLOADED_AGAIN = /\b(?:4k|8k|uhd)\b|\d{2,3}\s*fps|upscal|remaster/i;
 const MUSIC_VIDEOS = 3;
 
+const FANS = /\bfans?\b|팬|lyrics?|가사|cover|커버|reaction|sub(?:s|bed|titles?)\b|자막|archive/i;
+/** D-231 — the channel is the singer's or a label's own, not somebody's who uploads their videos again. */
+export const officialUpload = (channelTitle: string, artist: string, aliases: NameAliases = []): boolean =>
+  !FANS.test(channelTitle.normalize('NFKC')) && (LABEL.test(channelTitle) || (artist !== '' && namedIn(channelTitle, artist, aliases)));
+
 /**
  * D-139 — the provider's answers that are the song's own music video, can be played here and are
  * about as long as the karaoke video. The singer's (or label's) own upload names the singer.

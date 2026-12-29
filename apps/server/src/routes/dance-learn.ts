@@ -329,9 +329,12 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
   // Another karaoke video of the song in place of one that does not play: the link given, or one looked for.
   admin.post('/api/admin/dance/finds/songs/:songVideoId/swap', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     const { songVideoId } = parseInput(SongParams, req.params);
-    const { link } = parseInput(z.object({ link: z.string().max(500).optional() }), req.body);
+    const { link, sure } = parseInput(z.object({ link: z.string().max(500).optional(), /** D-231: it is a karaoke video, the operator says. */ sure: z.boolean().default(false) }), req.body);
     const chosen = link ? DanceInboxService.videoIds(link)[0] : undefined;
     if (link && !chosen) throw new AppError('VALIDATION_ERROR', 'No video link was found', { status: 400, module: 'M12' });
+    // D-231: a link nothing vouches for is asked about, not taken in silence.
+    if (chosen && sure) await ctx.karaokeGate.approve(chosen);
+    else if (chosen && !(await ctx.danceRepair.vouched(chosen))) return { swapped: null, unsure: true, ...(await findList()) };
     const swapped = await ctx.danceFinds.swap(songVideoId, chosen);
     if (swapped === 'busy') throw quotaRefusal('budget');
     if (swapped) await ctx.settings.recordAudit(actor, 'dance.find_song_swap', songVideoId, { note: swapped });
@@ -351,9 +354,27 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
   admin.post('/api/admin/dance/finds/songs/:songVideoId/not-karaoke', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     const { songVideoId } = parseInput(SongParams, req.params);
     await ctx.playback.report({ videoId: songVideoId, channelId: '', country: 'KR', outcome: 'blocked', code: NOT_KARAOKE, reporter: 'operator', trusted: true });
+    await ctx.karaokeGate.withdraw(songVideoId);
     const answer = await asWork('operator', () => ctx.danceRepair.notKaraoke(songVideoId));
     await ctx.settings.recordAudit(actor, 'dance.find_song_swap', songVideoId, { note: answer.swapped ?? '', after: { notKaraoke: true, ...answer } });
     return { ...answer, ...(await findList()) };
+  });
+
+  const vouch = async (videoId: string): Promise<void> => {
+    // Said to be none before: the last word stands.
+    if (ctx.playback.isNotKaraoke(videoId)) await ctx.playback.clear(videoId);
+    await ctx.karaokeGate.approve(videoId);
+    await ctx.settings.recordAudit(actor, 'dance.karaoke_ok', videoId, {});
+  };
+  // D-231: nothing vouched for the song's karaoke video; the operator does.
+  admin.post('/api/admin/dance/finds/songs/:songVideoId/karaoke-ok', async (req) => {
+    const { songVideoId } = parseInput(SongParams, req.params);
+    await vouch(songVideoId);
+    return findList();
+  });
+  admin.post('/api/admin/dance/stuck/:songVideoId/keep', async (req) => {
+    await vouch(parseInput(SongParams, req.params).songVideoId);
+    return ctx.danceRepair.stuck();
   });
 
   // D-201: it begins with it now: only then can the clock say that nothing came of it.
@@ -372,9 +393,10 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
   admin.get('/api/admin/dance/stuck', async () => ctx.danceRepair.stuck());
   admin.post('/api/admin/dance/stuck/:songVideoId/link', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
     const { songVideoId } = parseInput(SongParams, req.params);
-    const ids = DanceInboxService.videoIds(parseInput(z.object({ text: z.string().max(2000) }), req.body).text);
+    const { text, sure } = parseInput(z.object({ text: z.string().max(2000), sure: z.boolean().default(false) }), req.body);
+    const ids = DanceInboxService.videoIds(text);
     if (ids.length === 0) throw new AppError('VALIDATION_ERROR', 'No video link was found', { status: 400, module: 'M12' });
-    const given = await ctx.danceRepair.give(songVideoId, ids.slice(0, INBOX_PASTE_MAX));
+    const given = await ctx.danceRepair.give(songVideoId, ids.slice(0, INBOX_PASTE_MAX), sure);
     if (given.result === 'busy') throw quotaRefusal('budget');
     // Next on the work list, with what was given.
     if (given.result === 'taken') await ctx.songWork.takeUp(given.songVideoId);
@@ -438,6 +460,8 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
         reasons: z.array(z.enum(FIND_REASONS)).max(FIND_REASONS.length).optional(),
         note: z.string().max(200).optional(),
         solo: z.boolean().nullable().optional(),
+        /** D-231: with solo, sent on by a person, whatever the look says. */
+        said: z.boolean().optional(),
         look: z.enum(FIND_LOOKS).optional(),
         checks: z.unknown().optional(),
       }),

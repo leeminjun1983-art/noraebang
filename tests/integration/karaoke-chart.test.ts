@@ -192,7 +192,7 @@ describe('older chart songs of the registered channels [F-M14-14]', () => {
     s.ctx.search['deps'].provider.channelTitles = channelTitles;
     clock.now += 7 * HOUR;
     await s.ctx.karaokeChart.run();
-    expect(s.ctx.karaokeChart.admin('KR')!.songs.map((song) => song.state)).toEqual(['unverified', 'unverified', 'unverified', 'missing']);
+    expect((await s.ctx.karaokeChart.admin('KR'))!.songs.map((song) => song.state)).toEqual(['unverified', 'unverified', 'unverified', 'missing']);
   });
 
   it('without searches left the songs keep waiting', async () => {

@@ -14,13 +14,15 @@ export interface StuckSong {
   need: 'karaoke' | 'dance' | 'solo';
   /** D-194: its karaoke video plays, but has the melody removed, chorus or another key. */
   otherVersion: boolean;
+  /** D-231: nothing vouches for its karaoke video being one; the operator may say so. */
+  doubted?: boolean;
   apart: number;
 }
 export interface StuckSongs {
   songs: StuckSong[];
   looking: number;
 }
-export type Given = 'taken' | 'unplayable' | 'not_karaoke' | 'other_version' | 'unfit' | 'several' | 'gone';
+export type Given = 'taken' | 'unplayable' | 'not_karaoke' | 'unsure' | 'other_version' | 'unfit' | 'several' | 'gone';
 type Text = [string, string];
 
 const NEEDS: Record<StuckSong['need'], { badge: Text; words: string; why: Text }> = {
@@ -32,9 +34,14 @@ const OTHER_VERSION: Pick<(typeof NEEDS)['karaoke'], 'badge' | 'why'> = {
   badge: ['일반 반주 못 찾음', 'No ordinary backing track'],
   why: ['멜로디 제거, 코러스, 키 변경 영상만 있어서 이 곡은 작업하지 않습니다. 일반 반주 영상이 필요합니다.', 'Only versions without the melody, with chorus or in another key were found, so this song is not worked on. It needs the ordinary backing track.'],
 };
+const DOUBTED: Pick<(typeof NEEDS)['karaoke'], 'badge' | 'why'> = {
+  badge: ['노래방 영상인지 확인 필요', 'Is it a karaoke video?'],
+  why: ['노래방 회사 채널이 아니어서 저절로 쓰지 않습니다. 확인된 다른 영상도 못 찾았습니다. 영상을 보고 진짜 노래방 영상이면 이대로 쓰고, 아니면 다른 링크를 넣어 주세요.', 'It is not from a karaoke company, so it is not used by itself, and no sure one was found. Watch it: use it if it is a real karaoke video, or paste another link.'],
+};
 export const REFUSED: Record<Exclude<Given, 'taken'>, Text> = {
   unplayable: ['이 영상은 우리 사이트에서 재생되지 않습니다. 다른 영상을 넣어 주세요.', 'This video does not play in this site. Try another one.'],
   not_karaoke: ['안무 영상으로 보입니다. 이 곡에는 노래방 영상 링크가 필요합니다.', 'This looks like a dance video. The song needs a karaoke video.'],
+  unsure: ['노래방 회사 채널의 영상이 아니라 진짜 노래방 영상인지 확인되지 않습니다. 직접 보셨고 맞으면 "그래도 쓰기"를 눌러 주세요.', 'It is not from a karaoke company, so nothing says that it is a real karaoke video. If you watched it and it is, press "Use it anyway".'],
   other_version: ['멜로디 제거, 코러스, 키 변경 영상입니다. 일반 반주 영상을 넣어 주세요.', 'This one has the melody removed, chorus or another key. Paste the ordinary backing track.'],
   unfit: ['노래 길이와 맞지 않거나 일부만 나오는 영상이라 쓸 수 없습니다. 다른 영상을 넣어 주세요.', 'Its length does not match the song, or it shows only a part. Try another one.'],
   several: ['여러 명이 추는 영상으로 보입니다. 한 사람이 추는 영상을 넣어 주세요.', 'Several people seem to dance in it. Try one with a single dancer.'],
@@ -49,7 +56,7 @@ export function StuckList({ data, locked, onChanged, onOpen }: { data: StuckSong
   const [links, setLinks] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   /** Said at the song itself, or above the list for one that left it. */
-  const [said, setSaid] = useState<{ id: string; tone: 'success' | 'warning' | 'danger'; text: string; back?: StuckSong } | null>(null);
+  const [said, setSaid] = useState<{ id: string; tone: 'success' | 'warning' | 'danger'; text: string; back?: StuckSong; sure?: StuckSong } | null>(null);
   const act = async (id: string, work: () => Promise<void>) => {
     setBusy(true);
     setSaid(null);
@@ -67,11 +74,11 @@ export function StuckList({ data, locked, onChanged, onOpen }: { data: StuckSong
       setBusy(false);
     }
   };
-  const give = (song: StuckSong) =>
+  const give = (song: StuckSong, sure = false) =>
     act(song.songVideoId, async () => {
-      const { result, ...now } = await adminApi<StuckSongs & { result: Given }>(`/dance/stuck/${song.songVideoId}/link`, { method: 'POST', body: { text: links[song.songVideoId] ?? '' } });
+      const { result, ...now } = await adminApi<StuckSongs & { result: Given }>(`/dance/stuck/${song.songVideoId}/link`, { method: 'POST', body: { text: links[song.songVideoId] ?? '', ...(sure ? { sure } : {}) } });
       onChanged(now);
-      if (result !== 'taken') return setSaid({ id: song.songVideoId, tone: 'warning', text: tx(...REFUSED[result]) });
+      if (result !== 'taken') return setSaid({ id: song.songVideoId, tone: 'warning', text: tx(...REFUSED[result]), ...(result === 'unsure' ? { sure: song } : {}) });
       setLinks(({ [song.songVideoId]: _given, ...rest }) => rest);
       setSaid({ id: '', tone: 'success', text: tx(`"${song.title}" 넣었습니다. 노트북에서 "작업 시작"을 누르면 스캔까지 이어집니다.`, `"${song.title}" has its video. Press "Start" on the laptop to go on to its scan.`) });
     });
@@ -79,6 +86,13 @@ export function StuckList({ data, locked, onChanged, onOpen }: { data: StuckSong
     act(song.songVideoId, async () => {
       onChanged(await adminApi<StuckSongs>(`/dance/stuck/${song.songVideoId}/listed`, { method: 'PUT', body: { on } }));
       setSaid(on ? { id: '', tone: 'success', text: tx(`"${song.title}" 다시 넣었습니다.`, `"${song.title}" is back.`) } : { id: '', tone: 'success', text: tx(`"${song.title}" 댄스 작업에서 뺐습니다. 노래방에서는 그대로 부를 수 있습니다.`, `"${song.title}" is off the dance work. It can still be sung.`), back: song });
+    });
+  /** D-231: the operator watched it: it is a karaoke video. */
+  const keep = (song: StuckSong) =>
+    act(song.songVideoId, async () => {
+      const { songs, looking } = await adminApi<StuckSongs>(`/dance/stuck/${song.songVideoId}/keep`, { method: 'POST' });
+      onChanged({ songs, looking });
+      setSaid({ id: '', tone: 'success', text: tx(`"${song.title}" 지금 노래방 영상을 그대로 씁니다.`, `"${song.title}" keeps its karaoke video.`) });
     });
   const notice = said ? (
     <Notice
@@ -89,6 +103,10 @@ export function StuckList({ data, locked, onChanged, onOpen }: { data: StuckSong
         said.back ? (
           <Button size="sm" variant="secondary" disabled={busy || locked} onClick={() => void list(said.back!, true)} data-testid="stuck-back">
             {tx('되돌리기', 'Undo')}
+          </Button>
+        ) : said.sure ? (
+          <Button size="sm" variant="secondary" disabled={busy || locked} onClick={() => void give(said.sure!, true)} data-testid="stuck-sure">
+            {tx('그래도 쓰기', 'Use it anyway')}
           </Button>
         ) : undefined
       }
@@ -118,10 +136,10 @@ export function StuckList({ data, locked, onChanged, onOpen }: { data: StuckSong
                   <p className="font-semibold break-words">{song.title}</p>
                   {song.artist ? <p className="text-sm text-muted">{song.artist}</p> : null}
                 </div>
-                <Badge tone="warning">{tx(...(song.otherVersion ? OTHER_VERSION : NEEDS[song.need]).badge)}</Badge>
+                <Badge tone="warning">{tx(...(song.doubted ? DOUBTED : song.otherVersion ? OTHER_VERSION : NEEDS[song.need]).badge)}</Badge>
               </div>
               <p className="text-sm text-muted">
-                {tx(...(song.otherVersion ? OTHER_VERSION : NEEDS[song.need]).why)}{' '}
+                {tx(...(song.doubted ? DOUBTED : song.otherVersion ? OTHER_VERSION : NEEDS[song.need]).why)}{' '}
                 {song.apart > 0 ? (
                   <button type="button" className="gk-focusable underline" disabled={locked} onClick={() => onOpen(song.songVideoId)} data-testid="stuck-apart">
                     {tx(`찾았지만 뺀 영상 ${song.apart}개 보기`, `See the ${song.apart} set apart`)}
@@ -142,6 +160,16 @@ export function StuckList({ data, locked, onChanged, onOpen }: { data: StuckSong
               </form>
               {here && said.id === song.songVideoId ? notice : null}
               <div className="mt-auto flex flex-wrap gap-2">
+                {song.doubted ? (
+                  <>
+                    <a href={`https://www.youtube.com/watch?v=${song.songVideoId}`} target="_blank" rel="noopener noreferrer" className="gk-focusable inline-flex min-h-11 items-center rounded-skin-md border border-line bg-surface-alt px-4 font-semibold" data-testid="stuck-watch">
+                      {tx('지금 영상 보기', 'Watch it')}
+                    </a>
+                    <Button variant="secondary" disabled={busy || locked} onClick={() => void keep(song)} data-testid="stuck-keep">
+                      {tx('노래방 영상 맞음, 이대로 쓰기', 'It is one: keep it')}
+                    </Button>
+                  </>
+                ) : null}
                 <a href={searchUrl(song)} target="_blank" rel="noopener noreferrer" className="gk-focusable inline-flex min-h-11 items-center rounded-skin-md border border-line bg-surface-alt px-4 font-semibold" data-testid="stuck-search">
                   {tx('유튜브에서 찾기', 'Search YouTube')}
                 </a>

@@ -50,13 +50,15 @@ import { WorkPaste } from './dance/WorkPaste';
 
 type Message = { tone: 'info' | 'success' | 'warning' | 'danger'; text: string };
 type Kind = DanceFind['kind'];
-type Change = Partial<Pick<DanceFind, 'offsetSec' | 'sections' | 'sound' | 'heardWhole' | 'verdict' | 'byProgram' | 'reasons' | 'note' | 'solo' | 'look' | 'checks'>>;
+type Change = Partial<Pick<DanceFind, 'offsetSec' | 'sections' | 'sound' | 'heardWhole' | 'verdict' | 'byProgram' | 'reasons' | 'note' | 'solo' | 'said' | 'look' | 'checks'>>;
 interface Task {
   song: FindSong;
   find: DanceFind;
 }
 
 /** D-165: how the work on one song ended. */
+/** D-231: a link nothing vouches for. */
+const UNSURE: [string, string] = ['노래방 회사 채널의 영상이 아니라 진짜 노래방 영상인지 확인되지 않습니다. 직접 보셨고 맞으면 같은 링크로 한 번 더 눌러 주세요.', 'It is not from a karaoke company, so nothing says that it is a real karaoke video. If you watched it and it is, send the same link once more.'];
 type Whole = { kind: 'ready'; item: MotionItem } | { kind: 'finished' | 'stopped' | 'song_unplayable' | /** D-225: the operator had its karaoke video changed: the song begins anew. */ 'song_changed' } | { kind: 'blocked'; scan: AttemptReason | null } | { kind: 'message'; message: Message } | { kind: 'later'; score: number | null };
 /** D-225: nothing else of the song was found: so long the operator can give a link before the next song. */
 const OFFER_SEC = 45;
@@ -386,10 +388,14 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       () => refused.current.delete(id),
     );
   };
+  /** D-231: the link nothing vouches for; pressed once more, it is the operator's word. */
+  const [doubted, setDoubted] = useState('');
   const swap = (id: string, link?: string) =>
     act(async () => {
-      const answer = await adminApi<{ swapped: string | null; songs: FindSong[] }>(`/dance/finds/songs/${id}/swap`, { method: 'POST', body: link ? { link } : {} });
+      const answer = await adminApi<{ swapped: string | null; unsure?: boolean; songs: FindSong[] }>(`/dance/finds/songs/${id}/swap`, { method: 'POST', body: link ? { link, ...(link === doubted ? { sure: true } : {}) } : {} });
       setSongs(answer.songs);
+      setDoubted(answer.unsure && link ? link : '');
+      if (answer.unsure) return setMessage({ tone: 'warning', text: tx(...UNSURE) });
       setOtherLink('');
       if (answer.swapped) open(answer.swapped);
       setMessage(
@@ -527,6 +533,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
   const askLink = async (id: string, kind: Offer['kind'], state: Offer['state']): Promise<boolean> => {
     const wait = (offered.current = { left: OFFER_SEC, link: '', skip: false });
     let said = '';
+    let asked = '';
     try {
       while (on.current && !wait.skip && wait.left > 0) {
         showOffer({ kind, state, left: wait.left, said });
@@ -542,8 +549,10 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
             if (intake.added > 0) return true;
             said = tx('넣을 수 없는 영상입니다. 다른 영상을 넣어 주세요.', 'This one cannot be used. Try another.');
           } else if (kind === 'karaoke') {
-            if ((await adminApi<{ swapped: string | null }>(`/dance/finds/songs/${id}/swap`, { method: 'POST', body: { link: text } })).swapped) return true;
-            said = tx('넣을 수 없는 영상입니다. 다른 노래방 영상을 넣어 주세요.', 'This one cannot be used. Try another karaoke video.');
+            const { swapped, unsure } = await adminApi<{ swapped: string | null; unsure?: boolean }>(`/dance/finds/songs/${id}/swap`, { method: 'POST', body: { link: text, ...(text === asked ? { sure: true } : {}) } });
+            if (swapped) return true;
+            asked = unsure ? text : '';
+            said = unsure ? tx(...UNSURE) : tx('넣을 수 없는 영상입니다. 다른 노래방 영상을 넣어 주세요.', 'This one cannot be used. Try another karaoke video.');
           } else {
             const { result } = await adminApi<{ result: Given }>(`/dance/stuck/${id}/link`, { method: 'POST', body: { text } });
             if (result === 'taken') return true;
@@ -661,7 +670,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
     });
     if (probe === 'stopped' || cutOff(target.songVideoId, video.danceVideoId)) return false;
     // Of a group by its title nothing at all was seen: not looked at over and over.
-    await save(target.songVideoId, video.danceVideoId, probe && (probe.checks || !video.group) ? { look: probe.reason ?? '', checks: probe.checks ?? null } : { look: 'unread', checks: null });
+    await save(target.songVideoId, video.danceVideoId, probe && (probe.checks || (!video.group && probe.reason === 'no_dancer')) ? { look: probe.reason ?? '', checks: probe.checks ?? null } : { look: 'unread', checks: null });
     return true;
   };
   const noEngine = (): Message => ({ tone: 'danger', text: tx('동작을 읽는 프로그램을 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 해 주세요.', 'The motion reader could not be loaded. Check the connection and try again.') });
@@ -887,7 +896,13 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
     for (let song = songNow(), next = song && nextVideo(song); song && next && on.current; song = songNow(), next = song && nextVideo(song)) {
       const task = { song, find: next.find };
       say(task);
-      setChoice({ songVideoId: id, danceVideoId: next.find.danceVideoId, step: 'time' });
+      setChoice({ songVideoId: id, danceVideoId: next.find.danceVideoId, step: next.step });
+      // D-231: of an unknown uploader: is it a film at all?
+      if (next.step === 'look') {
+        await lookOne(task);
+        if (on.current && notKaraoke.current === id) return changed();
+        continue;
+      }
       const answer = await timeOne(task, sound);
       if (on.current && notKaraoke.current === id) return changed();
       if (answer === 'no_sound') return answer;
@@ -1453,7 +1468,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       {jobItem ? <SongSteps item={jobItem} song={song} now="scan" tight /> : null}
     </ScanSide>
   ) : choice && song && running && running.kind !== 'find' ? (
-    <ChoicePanel song={song} choice={choice} before={viewed} clock={playerClock} onNext={passOver} onPass={(id) => tell(id, { solo: true })} onBack={(id) => tell(id, { verdict: '', reasons: [], note: '' })} onOtherKaraoke={otherKaraoke} offer={offerBox} />
+    <ChoicePanel song={song} choice={choice} before={viewed} clock={playerClock} onNext={passOver} onPass={(id) => tell(id, { solo: true, said: true })} onBack={(id) => tell(id, { verdict: '', reasons: [], note: '' })} onOtherKaraoke={otherKaraoke} offer={offerBox} />
   ) : testing ? (
     <aside className="flex min-w-0 flex-col gap-2 rounded-skin-md border border-line bg-surface p-3 text-sm" aria-label={tx('노래방 영상 검사', 'Karaoke video test')} data-testid="karaoke-test">
       <p className="font-bold break-words" translate="no">{running?.name}</p>
@@ -1715,7 +1730,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
           ) : null}
           {silent.length > 0 ? (
             <details data-testid="match-silent-songs" data-count={silent.length} open={song !== null && silent.includes(song) ? true : undefined}>
-              <summary className="gk-focusable cursor-pointer text-sm text-muted">{tx(`노래방 영상이 재생 안 되는 노래 ${silent.length}곡`, `${silent.length} songs whose karaoke video does not play`)}</summary>
+              <summary className="gk-focusable cursor-pointer text-sm text-muted">{tx(`노래방 영상을 바꿀 노래 ${silent.length}곡`, `${silent.length} songs to get another karaoke video`)}</summary>
               <ul className="flex max-h-60 flex-col gap-1 overflow-y-auto pt-1">{silent.map(songRow)}</ul>
             </details>
           ) : null}
@@ -1751,12 +1766,17 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
           ) : null}
           {song && !canGoOn(song) && !testing ? (
             <div className="flex flex-col gap-2 rounded-skin-md border border-warning p-3" data-testid="match-silent">
-              <p className="text-sm font-bold">{song.playable ? tx('이 노래방 영상은 일반 반주가 아닙니다(멜로디 제거, 코러스, 키 변경). 일반 반주로 바뀔 때까지 이 곡은 작업하지 않습니다.', 'This karaoke video is not the ordinary backing track (no melody, chorus or another key). The song is not worked on until it has the ordinary one.') : tx('이 노래방 영상은 우리 앱에서 재생되지 않습니다(영상 주인이 막음). 재생되는 노래방 영상으로 바꿔 주세요.', 'This karaoke video does not play in our app (its owner does not allow it). Change it to one that plays.')}</p>
+              <p className="text-sm font-bold">{song.karaoke?.state === 'refused' ? tx('노래방 영상이 아니라고 한 영상입니다. 같은 노래의 진짜 노래방 영상으로 바뀔 때까지 이 곡은 작업하지 않습니다.', 'This was said to be no karaoke video. The song is not worked on until it has a real one.') : song.karaoke?.state === 'unseen' ? tx('노래방 회사 채널의 영상이 아니어서 진짜 노래방 영상인지 확인되지 않았습니다. 확인된 영상으로 바뀔 때까지 이 곡은 작업하지 않습니다. 직접 보셨고 맞으면 이대로 쓸 수 있습니다.', 'It is not from a karaoke company, so nothing says that it is a real karaoke video. The song is not worked on until it has a sure one, or until you say that this one is right.') : song.playable ? tx('이 노래방 영상은 일반 반주가 아닙니다(멜로디 제거, 코러스, 키 변경). 일반 반주로 바뀔 때까지 이 곡은 작업하지 않습니다.', 'This karaoke video is not the ordinary backing track (no melody, chorus or another key). The song is not worked on until it has the ordinary one.') : tx('이 노래방 영상은 우리 앱에서 재생되지 않습니다(영상 주인이 막음). 재생되는 노래방 영상으로 바꿔 주세요.', 'This karaoke video does not play in our app (its owner does not allow it). Change it to one that plays.')}</p>
               <div className="flex flex-wrap gap-2">
                 <Button variant="primary" disabled={locked} onClick={() => void swap(song.songVideoId)} data-testid="match-swap">
                   {tx('재생되는 일반 반주 찾아 바꾸기', 'Find an ordinary one that plays')}
                 </Button>
-                <input value={otherLink} onChange={(event) => setOtherLink(event.target.value)} placeholder={tx('또는 다른 노래방 영상 링크', 'or another karaoke video link')} aria-label={tx('다른 노래방 영상 링크', 'Another karaoke video link')} className={input} data-testid="match-swap-link" />
+                {song.karaoke?.state === 'unseen' ? (
+                  <Button variant="secondary" disabled={locked} onClick={() => void act(async () => setSongs((await adminApi<{ songs: FindSong[] }>(`/dance/finds/songs/${song.songVideoId}/karaoke-ok`, { method: 'POST' })).songs))} data-testid="match-karaoke-ok">
+                    {tx('노래방 영상 맞음, 이대로 쓰기', 'It is one: keep it')}
+                  </Button>
+                ) : null}
+                <input value={otherLink} onChange={(event) => setOtherLink(event.target.value)} placeholder={tx('또는 다른 노래방 영상 링크', 'or another karaoke video link')} aria-label={tx('다른 노래방 영상 링크', 'Another karaoke video link')} className={cn(input, 'min-w-60')} data-testid="match-swap-link" />
                 <Button variant="secondary" disabled={locked || !otherLink.trim()} onClick={() => void swap(song.songVideoId, otherLink)} data-testid="match-swap-link-save">
                   {tx('이 영상으로 바꾸기', 'Use this one')}
                 </Button>
@@ -1820,7 +1840,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
                     {find.verdict === 'drop' ? tx('X 제외 취소', 'X Undo') : tx('X 제외', 'X Leave out')}
                   </Button>
                   {find.kind === 'dance' ? (
-                    <Button className="flex-1 whitespace-nowrap" variant={find.solo ? 'primary' : 'secondary'} aria-pressed={find.solo === true} disabled={locked || find.verdict === 'drop'} onClick={() => void decide(find, { solo: !find.solo })} data-testid="match-motion">
+                    <Button className="flex-1 whitespace-nowrap" variant={find.solo ? 'primary' : 'secondary'} aria-pressed={find.solo === true} disabled={locked || find.verdict === 'drop'} onClick={() => void decide(find, find.solo ? { solo: false } : { solo: true, said: true })} data-testid="match-motion">
                       {find.solo ? tx('댄스모션으로 보냄', 'Sent to motion') : tx('댄스모션으로 보내기', 'Send to motion')}
                     </Button>
                   ) : null}

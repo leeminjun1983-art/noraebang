@@ -1028,6 +1028,32 @@ export const MIGRATIONS: readonly Migration[] = [
       UPDATE dance_find_songs s SET swap_looked_at = NULL FROM playback_reports p WHERE p.video_id = s.song_video_id AND p.last_code = 'NOT_KARAOKE';
     `,
   },
+  {
+    id: '064_karaoke_videos_a_person_vouched_for',
+    sql: `
+      -- D-231: every karaoke video passes one gate before the program uses it. A video nothing vouches
+      -- for passes only when the operator said that it is one. ("None" is the NOT_KARAOKE report.)
+      CREATE TABLE karaoke_said (
+        video_id text PRIMARY KEY,
+        said_at timestamptz NOT NULL DEFAULT now()
+      );
+      -- The same for a dance: the program marks dances solo too (to be scanned), so a person's word is kept apart.
+      ALTER TABLE dance_finds ADD COLUMN said boolean NOT NULL DEFAULT false;
+      -- Dances visitors get though nobody looked at them, timed them or sent them on: looked at first.
+      UPDATE dance_finds SET verdict = '', decided_at = NULL
+       WHERE kind = 'dance' AND verdict = 'use' AND NOT by_program AND look IS NULL AND sound = '' AND solo IS NULL
+         AND NOT EXISTS (SELECT 1 FROM learned_choreography l WHERE l.dance_video_id = dance_finds.dance_video_id);
+      -- "Liar Liar" (OH MY GIRL) was changed for "Oh My", another song: it goes back and waits for its own.
+      UPDATE dance_finds f SET song_video_id = 'u4L6RtcdXAw', sound = '', offset_sec = 0, sections = '[]' WHERE f.song_video_id = 'owLidXNEJbU'
+         AND EXISTS (SELECT 1 FROM dance_find_songs WHERE song_video_id = 'u4L6RtcdXAw' AND hidden)
+         AND NOT EXISTS (SELECT 1 FROM dance_finds o WHERE o.song_video_id = 'u4L6RtcdXAw' AND o.dance_video_id = f.dance_video_id);
+      UPDATE song_work SET song_video_id = 'u4L6RtcdXAw' WHERE song_video_id = 'owLidXNEJbU'
+         AND EXISTS (SELECT 1 FROM dance_find_songs WHERE song_video_id = 'u4L6RtcdXAw' AND hidden) AND NOT EXISTS (SELECT 1 FROM song_work WHERE song_video_id = 'u4L6RtcdXAw');
+      UPDATE dance_find_songs SET hidden = true WHERE song_video_id = 'owLidXNEJbU' AND EXISTS (SELECT 1 FROM dance_find_songs WHERE song_video_id = 'u4L6RtcdXAw' AND hidden);
+      UPDATE dance_find_songs SET hidden = false, swap_looked_at = NULL WHERE song_video_id = 'u4L6RtcdXAw' AND EXISTS (SELECT 1 FROM dance_find_songs WHERE song_video_id = 'owLidXNEJbU' AND hidden);
+      DELETE FROM dance_repairs WHERE song_video_id = 'u4L6RtcdXAw' AND step IN ('swap', 'swap_words');
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

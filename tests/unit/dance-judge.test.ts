@@ -21,7 +21,9 @@ describe('the verdict told beside the video that is chosen (D-190) [F-M12-79]', 
     expect(level({ look: '', checks: behind })).toBe('last');
     expect(judge(find('a', { look: '', checks: behind })).why[0]).toContain('뒷모습');
     // The operator's word goes before the look.
-    expect(level({ look: 'not_solo', checks: good, solo: true })).toBe('pass');
+    expect(level({ look: 'not_solo', checks: { ...good, dancers: 9 }, solo: true, said: true })).toBe('pass');
+    // The program marks what it scans the same way: that is nobody's word (D-231).
+    expect(level({ look: 'not_solo', checks: { ...good, dancers: 9 }, solo: true })).toBe('fail');
     expect(level({ look: '', checks: good, verdict: 'drop' })).toBe('out');
     expect(judgeSoFar(find('a', { solo: true, sound: 'none' }), 'not_solo', good).level).toBe('fail');
   });
