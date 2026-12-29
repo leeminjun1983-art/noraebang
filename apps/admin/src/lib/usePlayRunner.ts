@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { createPlayerController, judgePlayTest, type PlayerController, type PlayTestOutcome } from '@gk/youtube-player';
+import { NOT_KARAOKE } from './learn/karaoke';
 import { onScreen } from './on-screen';
 import { useRunningSignal } from './running';
 import { useStayAwake } from './stay-awake';
@@ -20,6 +21,8 @@ export interface PlayRunner {
   container: RefObject<HTMLDivElement | null>;
   start: () => void;
   stop: () => void;
+  /** D-225: the operator's own word on the video that plays now; the next one follows. */
+  refuse: () => void;
   /** Start the current video after a tap of the operator. */
   play: () => void;
 }
@@ -35,7 +38,7 @@ export interface PlayRunner {
  */
 export const DEFAULT_PLAY_GAP_MS = 2000;
 
-export function usePlayRunner(options: { videos: ReadonlyArray<{ videoId: string }>; isDone: (videoId: string) => boolean; onResult: (videoId: string, outcome: PlayTestOutcome) => void; locale: string; gapMs?: number }): PlayRunner {
+export function usePlayRunner(options: { videos: ReadonlyArray<{ videoId: string }>; isDone: (videoId: string) => boolean; onResult: (videoId: string, outcome: PlayTestOutcome, /** D-225: the operator's own word. */ code?: string) => void; locale: string; gapMs?: number }): PlayRunner {
   const { videos, locale } = options;
   const [running, setRunning] = useState(false);
   const [currentId, setCurrentId] = useState<string | null>(null);
@@ -49,6 +52,7 @@ export function usePlayRunner(options: { videos: ReadonlyArray<{ videoId: string
   const controller = useRef<PlayerController | null>(null);
   const isDone = useRef(options.isDone);
   isDone.current = options.isDone;
+  const refused = useRef(false);
   const onResult = useRef(options.onResult);
   onResult.current = options.onResult;
 
@@ -58,6 +62,8 @@ export function usePlayRunner(options: { videos: ReadonlyArray<{ videoId: string
     controller.current = player;
     const finished = new Set<string>();
     let current: string | null = null;
+    let shown: string | null = null;
+    refused.current = false;
     let playedMs = 0;
     let waitedMs = 0;
     let last = Date.now();
@@ -74,6 +80,7 @@ export function usePlayRunner(options: { videos: ReadonlyArray<{ videoId: string
         return;
       }
       current = video.videoId;
+      shown = current;
       playedMs = 0;
       waitedMs = 0;
       setCurrentId(current);
@@ -86,6 +93,18 @@ export function usePlayRunner(options: { videos: ReadonlyArray<{ videoId: string
       const now = Date.now();
       const elapsed = Math.min(now - last, 1000); // a sleeping tab must not look like a long wait
       last = now;
+      if (refused.current) {
+        refused.current = false;
+        // Also right after its verdict, while the next one is waited for.
+        if (shown) {
+          finished.add(shown);
+          onResult.current(shown, { verdict: 'refused', reason: 'operator', ytCode: null }, NOT_KARAOKE);
+          if (current) nextAt = now + gapMs.current;
+          current = null;
+          player.pause();
+          return;
+        }
+      }
       const seen = onScreen(container.current);
       setHeld(!seen);
       if (!current) {
@@ -134,6 +153,9 @@ export function usePlayRunner(options: { videos: ReadonlyArray<{ videoId: string
 
   const start = useCallback(() => setRunning(true), []);
   const stop = useCallback(() => setRunning(false), []);
+  const refuse = useCallback(() => {
+    refused.current = true;
+  }, []);
   const play = useCallback(() => controller.current?.play(), []);
-  return { running, currentId, needTap, held: running && held, container, start, stop, play };
+  return { running, currentId, needTap, held: running && held, container, start, stop, refuse, play };
 }

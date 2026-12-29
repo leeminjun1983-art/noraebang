@@ -4,7 +4,7 @@ import type { CrowdEngine } from '../learn-capture';
 /** People are looked for this often (seconds of the video); in between the one followed is read where they were last. */
 const FIND_SEC = 0.2;
 /** How long a video is watched before it is given up for too many people (seconds in which people were seen). */
-const COUNT_SEC = 20;
+const COUNT_SEC = 10;
 const LOOK_PX = { width: 32, height: 64 } as const;
 
 /** D-218 — reads one person of a group, picture by picture (see CrowdFollower). Nothing of a picture is kept. */

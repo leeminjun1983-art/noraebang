@@ -1,8 +1,5 @@
-import { mostlyBack, type FindLook, type ScanChecks } from '@gk/dance-coach';
-import { isAlone, type DanceFind } from '@gk/dance-board';
-
-/** D-190: what the operator's "next video" writes with the video that was passed over. */
-export const PASSED_NOTE = '보다가 다음 영상으로 넘김';
+import { CROWD_MAX, PASSED_NOTE, crowdFault, headcount, mostlyBack, type CrowdFault, type FindLook, type ScanChecks } from '@gk/dance-coach';
+import { isAlone, isSeveral, isUncounted, type DanceFind } from '@gk/dance-board';
 
 /**
  * D-190 — what the program makes of a video, as it is told beside the player:
@@ -26,6 +23,22 @@ const LOOKED: Record<Exclude<FindLook, ''>, [string, string]> = {
   camera_cuts: ['카메라가 전환됨', 'the camera cuts'],
   unread: ['재생되지 않았거나 화면을 읽지 못함', 'it did not play or could not be read'],
 };
+const FAULTS: Record<Exclude<CrowdFault, 'many'>, [string, string]> = {
+  dark: ['조명이 어두움', 'too dark'],
+  small: ['사람이 너무 작게 나옴', 'the dancers are too small'],
+  cuts: ['카메라가 자주 전환됨', 'the camera cuts often'],
+};
+/** D-225: several people dance: how many, and whether one of them can be followed. */
+function several(find: Seen): Judged {
+  const { checks } = find;
+  const people = headcount(checks);
+  if (!checks || people === null || isUncounted(find as DanceFind)) return { level: 'fail', why: ['두 명 이상 보임, 인원을 셀 차례', 'more than one person, to be counted'] };
+  const [ko, en] = [`${people}명이 춤춤`, `${people} people dance`];
+  const fault = crowdFault(checks);
+  if (fault === 'many') return { level: 'fail', why: [`${ko} (${CROWD_MAX}명까지만 스캔)`, `${en} (at most ${CROWD_MAX} can be scanned)`] };
+  if (fault) return { level: 'fail', why: [`${ko}, ${FAULTS[fault][0]}`, `${en}, ${FAULTS[fault][1]}`] };
+  return { level: 'last', why: [`${ko}, 1인 안무가 없으면 한 명을 따라가 스캔`, `${en}, one of them is followed when nobody dances it alone`] };
+}
 const BACK: [string, string] = ['대부분 뒷모습', 'mostly seen from behind'];
 
 type Seen = Pick<DanceFind, 'verdict' | 'sound' | 'solo' | 'look' | 'checks' | 'kind'>;
@@ -36,7 +49,10 @@ export function judge(find: Seen): Judged {
   if (find.kind === 'dance' && find.solo !== true) {
     if (find.solo === false) return { level: 'fail', why: ['1인 안무가 아니라고 표시함', 'marked as not one person'] };
     if (find.look === null) return { level: 'open', why: ['아직 보지 않음', 'not looked at yet'] };
-    if (!isAlone(find as DanceFind)) return { level: 'fail', why: find.look ? LOOKED[find.look] : ['한 명으로 보인 장면이 적음', 'one person in too few pictures'] };
+    if (!isAlone(find as DanceFind) && isSeveral(find as DanceFind)) {
+      const seen = several(find);
+      if (seen.level === 'fail' || (find.sound !== 'none' && find.sound !== 'drift')) return seen;
+    } else if (!isAlone(find as DanceFind)) return { level: 'fail', why: find.look ? LOOKED[find.look] : ['한 명으로 보인 장면이 적음', 'one person in too few pictures'] };
   }
   if (find.sound === 'none') return { level: 'fail', why: ['노래와 소리가 맞지 않음', 'its sound does not match the song'] };
   if (find.sound === 'drift') return { level: 'fail', why: ['중간부터 노래와 어긋남', 'drifts apart from the song'] };
@@ -48,6 +64,8 @@ export function judge(find: Seen): Judged {
   const who: [string, string] = find.kind === 'mv' ? ['뮤직비디오', 'music video'] : find.solo === true ? ['1인 안무로 고름', 'chosen as one person'] : ['혼자 추고 잘 보임', 'one person, clearly seen'];
   return { level: 'pass', why: [`${who[0]}, ${timed[0]}`, `${who[1]}, ${timed[1]}`] };
 }
+
+export { PASSED_NOTE };
 
 /** The same while the look goes on: as if it ended now. */
 export const judgeSoFar = (find: DanceFind, look: FindLook, checks: ScanChecks): Judged => judge({ ...find, solo: null, sound: '', look, checks });

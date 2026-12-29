@@ -1000,6 +1000,21 @@ export const MIGRATIONS: readonly Migration[] = [
         ADD COLUMN fps text GENERATED ALWAYS AS (data->>'fps') STORED;
     `,
   },
+  {
+    id: '063_wrong_karaoke_videos_are_not_taken_again',
+    sql: `
+      -- D-225: linked as karaoke videos though they are none (fans' lyrics in other alphabets, the bare
+      -- album picture, a room filmed by phone), each looked at on 29 December 2026; the operator had them
+      -- changed. They are refused for good, and the server looks for real ones as if it had not tried yet.
+      INSERT INTO playback_reports (video_id, country, blocked_count, last_blocked_at, last_code, updated_at, blocked_reporters)
+        SELECT id, 'KR', 1, now(), 'NOT_KARAOKE', now(), 2
+          FROM unnest(ARRAY['tTSJXhBctJY', 'OwOniPVc4JU', 'XLmTGa_UVEQ', '-sZzimrlVXg', 'AOsmLavIHkg', '0HLVE3fxTew', 'xjNEqeffpEo', 'XlD1VSnp76o', 'u4L6RtcdXAw', 'bK2Zbq7esgQ', '4R3W7TxlcDY', 'JBawmRT8I2Y', 'ELYP9TqLtyY', 'wTiPr5dBsKs']) AS wrong(id)
+          WHERE EXISTS (SELECT 1 FROM dance_find_songs s WHERE s.song_video_id = wrong.id)
+        ON CONFLICT (video_id, country) DO UPDATE SET blocked_count = playback_reports.blocked_count + 1, last_blocked_at = EXCLUDED.last_blocked_at, last_code = EXCLUDED.last_code, updated_at = EXCLUDED.updated_at, blocked_reporters = 2;
+      DELETE FROM dance_repairs r USING playback_reports p WHERE p.video_id = r.song_video_id AND p.last_code = 'NOT_KARAOKE' AND r.step IN ('swap', 'swap_words');
+      UPDATE dance_find_songs s SET swap_looked_at = NULL FROM playback_reports p WHERE p.video_id = s.song_video_id AND p.last_code = 'NOT_KARAOKE';
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

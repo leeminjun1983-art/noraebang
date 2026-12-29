@@ -44,7 +44,7 @@ async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs
         setInterval(() => {
           // A picture that changes slowly, as a dance practice room does (D-109: a fast change is a camera cut) ...
           const shot = cutEveryMs > 0 ? Math.floor(Date.now() / cutEveryMs) % 2 : 0;
-          context.fillStyle = black() ? '#000' : shot ? 'hsl(200 80% 70%)' : `hsl(${Math.floor(Date.now() / 1000) % 360} 40% 30%)`;
+          context.fillStyle = black() ? '#000' : shot ? 'hsl(200 80% 70%)' : `hsl(${Math.floor(Date.now() / 1000) % 360} 40% 45%)`;
           context.fillRect(0, 0, canvas.width, canvas.height);
           // ... or another shot every so often.
           if (shot) {
@@ -64,6 +64,12 @@ async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs
         readAt = now;
         return cycle[Math.floor(phase) % cycle.length]!;
       };
+      // D-107: the cover shows one person dancing.
+      const covers = () => {
+        type FakePlayer = { videoId: string; state: number; destroyed?: boolean };
+        const registry = w.__gkFakeYT as { players?: FakePlayer[]; secondary?: FakePlayer[] } | undefined;
+        return [...(registry?.players ?? []), ...(registry?.secondary ?? [])].some((player) => !player.destroyed && player.state === 1 && player.videoId === 'fxdancecov1');
+      };
       w.__gkLearnEngine = async () => ({
         // Three dancers; the one in the centre raises and lowers the arms smoothly.
         detect: (source: HTMLCanvasElement) => {
@@ -76,12 +82,7 @@ async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs
           // Told from the picture itself, which comes a moment after it was drawn.
           if (nobody || (blackMs > 0 && source.getContext('2d')!.getImageData(source.width >> 1, source.height >> 1, 1, 1).data.slice(0, 3).every((value) => value < 8))) return [];
           const centre = armsNow();
-          // D-107: the cover shows one person dancing.
-          type FakePlayer = { videoId: string; state: number; destroyed?: boolean };
-          const registry = w.__gkFakeYT as { players?: FakePlayer[]; secondary?: FakePlayer[] } | undefined;
-          const players = [...(registry?.players ?? []), ...(registry?.secondary ?? [])];
-          const cover = players.some((player) => !player.destroyed && player.state === 1 && player.videoId === 'fxdancecov1');
-          return cover ? [centre] : [left, centre, right];
+          return covers() ? [centre] : [left, centre, right];
         },
         close: () => undefined,
       });
@@ -90,7 +91,7 @@ async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs
         find: (picture: HTMLCanvasElement) =>
           nobody
             ? []
-            : [left, armsNow(), right].map((person) => {
+            : (covers() ? [armsNow()] : [left, armsNow(), right]).map((person) => {
                 const xs = person.map((point) => point.x * picture.width);
                 const ys = person.map((point) => point.y * picture.height);
                 return { x: Math.min(...xs), y: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys), score: 0.8 };
@@ -1729,7 +1730,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     }
   });
 
-  test('one press tests the karaoke videos too, takes up a dance song that comes in meanwhile, and another menu opens in a window of its own while it works (D-191) [F-M12-82]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+  test('one press tests the karaoke videos too, takes up a dance song that comes in meanwhile, and another menu opens in a window of its own while it works (D-191) [F-M12-82][F-M12-108]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
     test.setTimeout(300_000);
     void danceAdmin;
     await admin.setSetting('dance.learn', {});
@@ -1755,6 +1756,12 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await expect(match.getByTestId('match-song-query')).toBeHidden();
       await expect(match.getByTestId('match-tool-player')).toBeInViewport({ ratio: 1 });
       await page.screenshot({ path: 'test-results/d191-play-1366.png' });
+      // D-225: this one is no karaoke video: refused, and the next one plays.
+      const title = await match.getByTestId('karaoke-test').locator('p').textContent();
+      const refusal = page.waitForRequest((request) => request.url().endsWith('/review/results') && (request.postData() ?? '').includes('NOT_KARAOKE'));
+      await match.getByTestId('choice-not-karaoke').click();
+      await refusal;
+      await expect(match.getByTestId('karaoke-test').locator('p')).not.toHaveText(title!, { timeout: 30_000 });
 
       // Another menu in a window of its own: the work goes on.
       await page.getByTestId('admin-nav-overview').click();
@@ -1957,7 +1964,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await expect(panel).toHaveAttribute('data-level', 'pass', { timeout: 20_000 });
       await expect(panel.getByTestId('choice-verdict')).toContainText('지금까지 합격');
       await expect(panel.getByTestId('checks-row')).toHaveCount(8);
-      await expect(panel.locator('[data-check="people"]')).toContainText('1명 100%');
+      await expect(panel.locator('[data-check="people"]')).toContainText('1명 · 혼자 보인 장면 100%');
       await expect(panel.locator('[data-check="angle"]')).toContainText('뒷모습 0%');
       await expect(panel.getByTestId('choice-time')).toContainText('/ 1:00');
       await expect(panel.getByTestId('song-cover')).toContainText('추정');
@@ -1978,8 +1985,8 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await expect(before('fxdancecov1')).toHaveAttribute('data-level', 'out');
       await before('fxdancecov1').getByTestId('choice-back').click();
       await expect(panel).toHaveAttribute('data-video-id', 'fxdancecov1', { timeout: 30_000 });
-      await expect(before('fxdancemir1')).toHaveAttribute('data-level', 'fail');
-      await expect(before('fxdancemir1')).toContainText('두 명 이상');
+      await expect(before('fxdancemir1')).toHaveAttribute('data-level', 'last');
+      await expect(before('fxdancemir1')).toContainText('3명이 춤춤');
       await page.screenshot({ path: 'test-results/d190-before-1440.png' });
       // Let it pass: the look ends, and its sound is next (the shared tab has none here).
       await panel.getByTestId('choice-pass').click();
@@ -2215,6 +2222,106 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
       for (const { id } of work.items) await admin.delete(`/dance/work/${id}`).catch(() => undefined);
       await admin.delete('/dance/learned/fxdancecov1').catch(() => undefined);
+      for (const id of ['fxdancecov1', 'fxdancepr01', 'fxdancemir1', 'fxdancemv01']) await admin.put(`${url}/${id}`, { verdict: '', offsetSec: 0, solo: null, sound: '' }).catch(() => undefined);
+      await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
+    }
+  });
+
+  test('passed over, the work stays on the song: said at once, looked for again, a link asked for; the same for its karaoke video (D-225) [F-M12-107][F-M12-108]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    test.setTimeout(240_000);
+    void danceAdmin;
+    await admin.setSetting('dance.learn', {});
+    await presetFakeYouTube(page, { defaultDuration: 60 });
+    await installFakes(page);
+    // A tab with sound: a tone, so that the videos are listened to.
+    await page.addInitScript(() => {
+      localStorage.setItem('gk.admin.lang', 'ko');
+      const share = navigator.mediaDevices.getDisplayMedia;
+      navigator.mediaDevices.getDisplayMedia = async (options) => {
+        const stream = await share.call(navigator.mediaDevices, options);
+        const context = new AudioContext();
+        const tone = context.createOscillator();
+        const out = context.createMediaStreamDestination();
+        tone.connect(out);
+        tone.start();
+        stream.addTrack(out.stream.getAudioTracks()[0]!);
+        return stream;
+      };
+    });
+    await page.setViewportSize({ width: 1366, height: 768 });
+    const url = '/dance/finds/songs/fxdancekar1/videos';
+    type Finds = { songs: Array<{ songVideoId: string; finds: Array<{ danceVideoId: string; verdict: string }> }> };
+    const finds = async () => (await admin.get<Finds>('/dance/finds')).songs.find((song) => song.songVideoId === 'fxdancekar1')!.finds;
+    const shots = async (name: string) => {
+      for (const [size, width, height] of [['1366', 1366, 768], ['360', 360, 800]] as const) {
+        await page.setViewportSize({ width, height });
+        expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+        if (width < 1000) await page.getByTestId('choice-doing').or(page.getByTestId('choice-offer')).scrollIntoViewIfNeeded();
+        await page.screenshot({ path: `test-results/d225-${name}-${size}.png` });
+      }
+      await page.setViewportSize({ width: 1366, height: 768 });
+    };
+    try {
+      await admin.post('/dance/work', { text: 'https://youtu.be/fxdancepr01' });
+      await admin.post('/dance/work/step', {});
+      for (const find of await finds()) await admin.put(`${url}/${find.danceVideoId}`, find.danceVideoId === 'fxdancepr01' ? { verdict: '', solo: null, sound: '' } : { verdict: 'drop', reasons: ['same'] });
+      let release = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      let asked = 0;
+      await page.route('**/dance/finds/songs/fxdancekar1/more', async (route) => {
+        asked += 1;
+        await held;
+        await route.fulfill({ json: { state: 'none', songs: [] } });
+      });
+      await openAdmin(page, adminSession);
+      await page.getByTestId('admin-nav-dance-videos').click();
+      const match = page.getByTestId('dance-match');
+      const panel = match.getByTestId('choice-panel');
+      await match.getByTestId('work-start').click();
+      await expect(panel).toHaveAttribute('data-video-id', 'fxdancepr01', { timeout: 60_000 });
+
+      // Three people, as a number; and then its karaoke video is heard with it.
+      await expect(panel.locator('[data-check="people"]')).toContainText('3명', { timeout: 30_000 });
+      await shots('look');
+      await expect(panel).toHaveAttribute('data-step', 'time', { timeout: 60_000 });
+      await expect(panel.getByTestId('choice-not-karaoke')).toBeVisible();
+      await shots('time');
+
+      // Its karaoke video is none: another one, and the same song goes on.
+      let changed = 0;
+      await page.route('**/dance/finds/songs/fxdancekar1/not-karaoke', async (route) => {
+        changed += 1;
+        await new Promise((next) => setTimeout(next, 1500));
+        await route.fulfill({ json: { swapped: 'fxdancekar1', busy: false, songs: [] } });
+      });
+      await panel.getByTestId('choice-not-karaoke').click();
+      await expect(panel.getByTestId('choice-doing')).toContainText('같은 곡의 다른 노래방 영상을 찾는 중');
+      await expect(panel).toHaveAttribute('data-step', 'time', { timeout: 60_000 });
+      expect(changed).toBe(1);
+
+      // The dance is passed over: said at once, not another song.
+      await panel.getByTestId('choice-next').click();
+      await expect(panel.getByTestId('choice-doing')).toContainText('넘겼습니다. 같은 곡의 다음 영상을 찾는 중', { timeout: 1500 });
+      await expect(panel.getByTestId('choice-next')).toHaveCount(0);
+      await expect.poll(() => asked).toBe(1);
+      await shots('next');
+      release();
+      const offer = panel.getByTestId('choice-offer');
+      await expect(offer).toHaveAttribute('data-state', 'none');
+      await shots('offer');
+      // A link of the operator: the song goes on with it.
+      await offer.getByTestId('choice-offer-link').fill('https://youtu.be/fxdancecov1');
+      await offer.getByTestId('choice-offer-give').click();
+      await expect(match.locator('[data-video-id="fxdancecov1"][data-testid="choice-panel"]')).toBeVisible({ timeout: 30_000 });
+      expect((await finds()).find((find) => find.danceVideoId === 'fxdancepr01')).toMatchObject({ verdict: 'drop' });
+      // Passed over too, and nothing given: the song waits.
+      await panel.getByTestId('choice-next').click();
+      await panel.getByTestId('choice-offer-skip').click({ timeout: 30_000 });
+      await expect(panel).toHaveCount(0, { timeout: 30_000 });
+      expect(pageErrors).toEqual([]);
+    } finally {
+      const { work } = await admin.get<{ work: { items: Array<{ id: number }> } }>('/dance/work');
+      for (const { id } of work.items) await admin.delete(`/dance/work/${id}`).catch(() => undefined);
       for (const id of ['fxdancecov1', 'fxdancepr01', 'fxdancemir1', 'fxdancemv01']) await admin.put(`${url}/${id}`, { verdict: '', offsetSec: 0, solo: null, sound: '' }).catch(() => undefined);
       await admin.delete('/dance/finds/songs/fxdancekar1').catch(() => undefined);
     }

@@ -67,6 +67,12 @@ const MAX_ROWS = 50_000;
 const CHANNEL_BLOCKED_MIN_VIDEOS = 2;
 const PRUNE_INTERVAL_MS = 6 * 3_600_000;
 
+/**
+ * D-225: the operator saw that it is no karaoke video. It plays very well, so neither a visitor's
+ * "it played" nor the time takes this back: only the operator, by clearing its reports.
+ */
+export const NOT_KARAOKE = 'NOT_KARAOKE';
+
 const rowKey = (country: string, videoId: string) => `${country}|${videoId}`;
 const time = (value: unknown): number | null => (value instanceof Date ? value.getTime() : typeof value === 'string' && value ? Date.parse(value) || null : null);
 
@@ -113,8 +119,8 @@ export class PlaybackService {
   /** Read the stored reports once (the table is small: ids and counters only). */
   private async loadNow(): Promise<void> {
     const rows = await this.db.query<Record<string, unknown>>(
-      'SELECT video_id, channel_id, country, ok_count, blocked_count, last_ok_at, last_blocked_at, last_code, blocked_reporters FROM playback_reports WHERE updated_at > $1 ORDER BY updated_at DESC LIMIT $2',
-      [new Date(this.now() - ROW_TTL_MS), MAX_ROWS],
+      'SELECT video_id, channel_id, country, ok_count, blocked_count, last_ok_at, last_blocked_at, last_code, blocked_reporters FROM playback_reports WHERE updated_at > $1 OR last_code = $3 ORDER BY updated_at DESC LIMIT $2',
+      [new Date(this.now() - ROW_TTL_MS), MAX_ROWS, NOT_KARAOKE],
     );
     this.rows.clear();
     for (const row of rows) {
@@ -136,6 +142,7 @@ export class PlaybackService {
   }
 
   private statusOf(row: PlaybackRow): PlaybackStatus | null {
+    if (row.lastCode === NOT_KARAOKE) return 'blocked';
     const now = this.now();
     const blocked = row.lastBlockedAt !== null && now - row.lastBlockedAt < PLAYBACK_BLOCKED_TTL_MS && (row.lastOkAt === null || row.lastOkAt < row.lastBlockedAt);
     // One visitor's word is a guess; two different visitors make it a fact.
@@ -147,7 +154,8 @@ export class PlaybackService {
     if (this.channels) return this.channels;
     const index = new Map<string, { status: PlaybackOutcome | null; okVideos: number; blockedVideos: number }>();
     for (const row of this.rows.values()) {
-      if (!row.channelId) continue;
+      // What it shows says nothing about whether its channel can be played.
+      if (!row.channelId || row.lastCode === NOT_KARAOKE) continue;
       const status = this.statusOf(row);
       if (!status) continue;
       const key = rowKey(row.country, row.channelId);
@@ -197,6 +205,7 @@ export class PlaybackService {
     const country = report.country?.toUpperCase() ?? '';
     const key = rowKey(country, report.videoId);
     const row = this.rows.get(key) ?? { videoId: report.videoId, channelId: '', country, okCount: 0, blockedCount: 0, lastOkAt: null, lastBlockedAt: null, lastCode: '', blockedReporters: 0 };
+    if (row.lastCode === NOT_KARAOKE) return;
     if (report.channelId) row.channelId = report.channelId;
     const who = createHash('sha256').update(this.salt).update(report.reporter ?? '').digest('base64').slice(0, 16);
     if (report.outcome === 'ok') {
@@ -270,7 +279,7 @@ export class PlaybackService {
   }
 
   private async pruneNow(): Promise<void> {
-    await this.db.query('DELETE FROM playback_reports WHERE updated_at <= $1', [new Date(this.now() - ROW_TTL_MS)]);
+    await this.db.query('DELETE FROM playback_reports WHERE updated_at <= $1 AND last_code <> $2', [new Date(this.now() - ROW_TTL_MS), NOT_KARAOKE]);
     await this.loadNow();
   }
 

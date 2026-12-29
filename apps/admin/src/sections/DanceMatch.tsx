@@ -35,8 +35,8 @@ import { changeDue, renewWindow } from '@/lib/window-renewal';
 import { useStayAwake } from '@/lib/stay-awake';
 import { useAdminLang, useTx, type Tx } from '@/lib/tx';
 import { AgainSongs } from './dance/AgainSongs';
-import { StuckList, type StuckSongs } from './dance/StuckList';
-import { ChoicePanel, NextVideoButton, VerdictBadge, type Choice } from './dance/ChoicePanel';
+import { REFUSED, StuckList, type Given, type StuckSongs } from './dance/StuckList';
+import { ChoicePanel, NextVideoButton, OfferBox, OtherKaraokeButton, VerdictBadge, type Choice, type Offer } from './dance/ChoicePanel';
 import { ChecksLine, ChecksTable } from './dance/ChecksTable';
 import { CoverText } from './dance/VideoTime';
 import { PairPlayer } from './dance/PairPlayer';
@@ -57,7 +57,9 @@ interface Task {
 }
 
 /** D-165: how the work on one song ended. */
-type Whole = { kind: 'ready'; item: MotionItem } | { kind: 'finished' | 'stopped' | 'song_unplayable' } | { kind: 'blocked'; scan: AttemptReason | null } | { kind: 'message'; message: Message } | { kind: 'later'; score: number | null };
+type Whole = { kind: 'ready'; item: MotionItem } | { kind: 'finished' | 'stopped' | 'song_unplayable' | /** D-225: the operator had its karaoke video changed: the song begins anew. */ 'song_changed' } | { kind: 'blocked'; scan: AttemptReason | null } | { kind: 'message'; message: Message } | { kind: 'later'; score: number | null };
+/** D-225: nothing else of the song was found: so long the operator can give a link before the next song. */
+const OFFER_SEC = 45;
 /** Dances of a song scanned in one go before it is put on hold. */
 const SCANS_MAX = 2;
 const DOING: Record<StepId, [string, string]> = {
@@ -194,6 +196,11 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
     showChoice(next);
     if (next) setViewed((before) => (before[0] === next.danceVideoId ? before : [next.danceVideoId, ...before.filter((id) => id !== next.danceVideoId)]));
   };
+  /** D-225: what the operator pressed about the song worked on: a video of it passed over, its karaoke video called none. */
+  const passedIn = useRef<string | null>(null);
+  const notKaraoke = useRef<string | null>(null);
+  const [offer, showOffer] = useState<Offer | null>(null);
+  const offered = useRef<{ left: number; link: string; skip: boolean } | null>(null);
   const figure = useRef<HTMLCanvasElement | null>(null);
   const on = useRef(false);
   /** D-198: what ended the run, the first that did; null: nothing did, it is through. */
@@ -449,6 +456,8 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
     if (on.current) return;
     on.current = true;
     ended.current = null;
+    passedIn.current = null;
+    notKaraoke.current = null;
     logRun('start', undefined, graphicsCard());
     setMessage(null);
     setDropping(false);
@@ -484,6 +493,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
   };
 
   const dropped = (inSong: string, danceVideoId: string) => latest.current.find((item) => item.songVideoId === inSong)?.finds.find((item) => item.danceVideoId === danceVideoId)?.verdict === 'drop';
+  const cutOff = (inSong: string, danceVideoId: string) => !on.current || notKaraoke.current === inSong || dropped(inSong, danceVideoId);
   /** D-190: the operator's word on a video while the program works: what runs for it ends, and the work goes on with the next step. */
   const tell = (danceVideoId: string, change: Change) => {
     const now = choosing.current;
@@ -492,7 +502,84 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
     if (danceVideoId === now.danceVideoId) session.current?.stop(false);
   };
   const playerClock = useCallback(() => session.current?.clock() ?? { at: 0, length: 0 }, []);
-  const passOver = () => choosing.current && tell(choosing.current.danceVideoId, { verdict: 'drop', reasons: ['other'], note: PASSED_NOTE });
+  const passOver = () => {
+    const now = choosing.current;
+    if (!now || !on.current || now.step === 'next') return;
+    passedIn.current = now.songVideoId;
+    tell(now.danceVideoId, { verdict: 'drop', reasons: ['other'], note: PASSED_NOTE });
+    // Said at once: the reader takes a moment to end, and the next video to come.
+    setChoice({ songVideoId: now.songVideoId, danceVideoId: now.danceVideoId, step: 'next' });
+  };
+  /** D-225: what plays as the karaoke video of the song is none. */
+  const otherKaraoke = () => {
+    const now = choosing.current;
+    if (!now || !on.current) return;
+    notKaraoke.current = now.songVideoId;
+    setChoice({ songVideoId: now.songVideoId, danceVideoId: now.danceVideoId, step: 'karaoke' });
+    session.current?.stop(false);
+  };
+  const testRun = useRef<KaraokeTurns | null>(null);
+  const testRefused = () => {
+    testRun.current?.notKaraoke();
+    session.current?.stop(false);
+  };
+  /** Nothing else was found: the operator may know a video. True: one was given and taken. */
+  const askLink = async (id: string, kind: Offer['kind'], state: Offer['state']): Promise<boolean> => {
+    const wait = (offered.current = { left: OFFER_SEC, link: '', skip: false });
+    let said = '';
+    try {
+      while (on.current && !wait.skip && wait.left > 0) {
+        showOffer({ kind, state, left: wait.left, said });
+        for (let ms = 0; ms < 1000 && !wait.link && !wait.skip && on.current; ms += 100) await new Promise((next) => setTimeout(next, 100));
+        wait.left -= 1;
+        if (!wait.link) continue;
+        const text = wait.link;
+        wait.link = '';
+        wait.left = OFFER_SEC;
+        try {
+          if (kind === 'mv') {
+            const { intake } = await adminApi<{ intake: FindIntake }>(`/dance/finds/songs/${id}/videos`, { method: 'POST', body: { text, kind } });
+            if (intake.added > 0) return true;
+            said = tx('넣을 수 없는 영상입니다. 다른 영상을 넣어 주세요.', 'This one cannot be used. Try another.');
+          } else if (kind === 'karaoke') {
+            if ((await adminApi<{ swapped: string | null }>(`/dance/finds/songs/${id}/swap`, { method: 'POST', body: { link: text } })).swapped) return true;
+            said = tx('넣을 수 없는 영상입니다. 다른 노래방 영상을 넣어 주세요.', 'This one cannot be used. Try another karaoke video.');
+          } else {
+            const { result } = await adminApi<{ result: Given }>(`/dance/stuck/${id}/link`, { method: 'POST', body: { text } });
+            if (result === 'taken') return true;
+            said = tx(...REFUSED[result]);
+          }
+        } catch (error) {
+          said = failure(tx, error);
+        }
+      }
+      return false;
+    } finally {
+      offered.current = null;
+      showOffer(null);
+    }
+  };
+  /** D-225: the operator passed over what the song had: others of the same song, before any other song. True: there is one. */
+  const moreOf = async (id: string, kind: Kind): Promise<boolean> => {
+    if (passedIn.current !== id || !on.current) return false;
+    passedIn.current = null;
+    await sending.current.catch(() => undefined);
+    const { state } = await patientApi<{ state: 'found' | 'busy' | 'none' }>(`/dance/finds/songs/${id}/more`, { method: 'POST', body: { kind } }, () => on.current, setAway);
+    if (!on.current) return false;
+    const more = state === 'found' || (await askLink(id, kind, state));
+    if (more) setSongs((await patientApi<{ songs: FindSong[] }>('/dance/finds', {}, () => on.current, setAway)).songs);
+    // Another one passed over after this is looked for anew.
+    return more && on.current;
+  };
+  /** D-225: another karaoke video for the song whose own was called none. */
+  const changeKaraoke = async (id: string): Promise<string | null> => {
+    notKaraoke.current = null;
+    await sending.current.catch(() => undefined);
+    const { swapped, busy: used } = await patientApi<{ swapped: string | null; busy: boolean }>(`/dance/finds/songs/${id}/not-karaoke`, { method: 'POST', body: {} }, () => on.current, setAway);
+    if (!swapped && on.current) await askLink(id, 'karaoke', used ? 'busy' : 'none');
+    setSongs((await patientApi<{ songs: FindSong[] }>('/dance/finds', {}, () => on.current, setAway)).songs);
+    return swapped;
+  };
 
   /** Shares this tab (asked on the operator's press). */
   const shareTab = async (): Promise<Message | null> =>
@@ -507,7 +594,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       if (now) setChoice({ ...now, hears: stage === 'rough' ? 'song' : 'dance' });
     }, sound);
     // D-190: passed over meanwhile: what was heard changes nothing.
-    if (heard.kind === 'stopped' || !on.current || dropped(target.songVideoId, video.danceVideoId)) return 'stopped';
+    if (heard.kind === 'stopped' || cutOff(target.songVideoId, video.danceVideoId)) return 'stopped';
     if (heard.kind === 'unplayable' && heard.song) {
       if (heard.song.code && isVideoRefused(heard.song.code)) await songRefused(target.songVideoId, heard.song.code);
       return 'song_unplayable';
@@ -519,7 +606,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       // D-216: twenty seconds did not tell: both are heard from beginning to end, once for each video.
       setRunning({ kind: 'sound', name: target.title, text: `${tx('짧게 들어서는 확실하지 않아 처음부터 끝까지 듣는 중 (약 3분)', 'A short stretch did not settle it: hearing both from beginning to end (about 3 min)')} · ${video.title || video.danceVideoId}` });
       const whole = await hearWhole(tool(), { videoId: video.danceVideoId, videoSeconds: video.durationSec ?? target.durationSec ?? 180, songSeconds: target.durationSec ?? 200, kind: video.kind, guessSec: found?.offsetSec }, sound);
-      if (whole.kind === 'stopped' || !on.current || dropped(target.songVideoId, video.danceVideoId)) return 'stopped';
+      if (whole.kind === 'stopped' || cutOff(target.songVideoId, video.danceVideoId)) return 'stopped';
       if (whole.kind === 'no_sound') return whole.kind;
       if (whole.kind === 'found') {
         sure = true;
@@ -548,7 +635,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
     setMachine('mv');
     setRunning({ kind: 'sound', text: `${tx(`뮤직비디오를 끝까지 듣고 구간마다 맞추는 중 (약 ${sectionMinutes(task)}분)`, `Hearing the whole music video to match it part by part (about ${sectionMinutes(task)} min)`)} · ${video.title || video.danceVideoId}` });
     const heard = await hearSections(tool(), { videoId: video.danceVideoId, videoSeconds: video.durationSec ?? 240, songSeconds: target.durationSec ?? 240 }, sound);
-    if (heard.kind === 'stopped' || !on.current || dropped(target.songVideoId, video.danceVideoId)) return 'stopped';
+    if (heard.kind === 'stopped' || cutOff(target.songVideoId, video.danceVideoId)) return 'stopped';
     if (heard.kind === 'no_sound' || heard.kind === 'unplayable') return heard.kind;
     if (heard.kind !== 'found') return false;
     await save(target.songVideoId, video.danceVideoId, { offsetSec: heard.offsetSec, sections: heard.sections, sound: 'parts' });
@@ -572,8 +659,9 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       const now = choosing.current;
       if (now?.step === 'look' && soFar.checks) setChoice({ ...now, seen: { look: soFar.reason ?? '', checks: soFar.checks, share } });
     });
-    if (probe === 'stopped' || !on.current) return false;
-    await save(target.songVideoId, video.danceVideoId, probe ? { look: probe.reason ?? '', checks: probe.checks ?? null } : { look: 'unread', checks: null });
+    if (probe === 'stopped' || cutOff(target.songVideoId, video.danceVideoId)) return false;
+    // Of a group by its title nothing at all was seen: not looked at over and over.
+    await save(target.songVideoId, video.danceVideoId, probe && (probe.checks || !video.group) ? { look: probe.reason ?? '', checks: probe.checks ?? null } : { look: 'unread', checks: null });
     return true;
   };
   const noEngine = (): Message => ({ tone: 'danger', text: tx('동작을 읽는 프로그램을 불러오지 못했습니다. 인터넷 연결을 확인하고 다시 해 주세요.', 'The motion reader could not be loaded. Check the connection and try again.') });
@@ -622,6 +710,11 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
         if (!target || !find) break;
         say('sound', index, { song: target, find });
         const answer = await timeOne({ song: target, find }, sound);
+        if (on.current && notKaraoke.current === id) {
+          const other = await changeKaraoke(id);
+          if (other) ids.splice(index + 1, 0, other);
+          break;
+        }
         if (answer === 'no_sound') return { tone: 'warning', text: tx(...noSound) };
         if (answer === 'sure') sure += 1;
         if (answer === 'unplayable') skip.add(find.danceVideoId);
@@ -707,6 +800,10 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
           continue;
         }
         const answer = await timeOne(task, sound);
+        if (on.current && notKaraoke.current === id) {
+          await changeKaraoke(id);
+          return on.current ? { kind: 'song_changed' } : { kind: 'stopped' };
+        }
         if (answer === 'no_sound') return { kind: 'message', message: { tone: 'warning', text: tx(...noSound) } };
         if (answer === 'song_unplayable') return { kind: 'song_unplayable' };
         if (answer === 'unplayable') skip.add(next.find.danceVideoId);
@@ -729,6 +826,8 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       // D-189: one that was stopped half way goes on first.
       const toScan = open.find((item) => stoppedAt(item.find.danceVideoId) !== null) ?? open[0];
       if (!toScan) {
+        if (poor.length === 0 && (await moreOf(id, 'dance'))) continue;
+        if (!on.current) break;
         if (poor.length === 0) return finished ? { kind: 'finished' } : { kind: 'blocked', scan: failed };
         for (const item of poor) skip.add(item.find.danceVideoId);
         failed ??= poor[0]!.attempt?.reason ?? 'low_score';
@@ -776,15 +875,21 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
    * on one of them. When none is sure the best guess is taken, and the song waits in the review store.
    * D-216: then what is still a guess is settled.
    */
-  const musicVideo = async (id: string, say: (task: Task) => void): Promise<'done' | 'none' | 'no_sound' | 'stopped'> => {
+  const musicVideo = async (id: string, say: (task: Task) => void): Promise<'done' | 'none' | 'no_sound' | 'stopped' | 'song_changed'> => {
     const songNow = () => latest.current.find((item) => item.songVideoId === id) ?? null;
     const sound = new SongSound(tool(), id);
     let parted = false;
+    const changed = async () => {
+      await changeKaraoke(id);
+      return on.current ? ('song_changed' as const) : ('stopped' as const);
+    };
+    for (;;) {
     for (let song = songNow(), next = song && nextVideo(song); song && next && on.current; song = songNow(), next = song && nextVideo(song)) {
       const task = { song, find: next.find };
       say(task);
-      setChoice(null);
+      setChoice({ songVideoId: id, danceVideoId: next.find.danceVideoId, step: 'time' });
       const answer = await timeOne(task, sound);
+      if (on.current && notKaraoke.current === id) return changed();
       if (answer === 'no_sound') return answer;
       if (answer === 'song_unplayable') return 'none';
       // It will not play the next time either.
@@ -792,11 +897,15 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       if (answer === 'unsure' && !parted) {
         parted = true;
         const parts = await partsOne(task, sound);
+        if (on.current && notKaraoke.current === id) return changed();
         if (parts === 'no_sound') return parts;
         if (parts === true) await save(id, next.find.danceVideoId, { verdict: 'use', byProgram: true });
       }
     }
     if (!on.current) return 'stopped';
+    if (await moreOf(id, 'mv')) continue;
+    if (!on.current) return 'stopped';
+    let passed = false;
     const guess = guessedVideo(songNow());
     if (guess) await save(id, guess.danceVideoId, { verdict: 'use', byProgram: true });
     // D-216: what is still a guess, of the dance or the music video, is settled by hearing all of them against each other.
@@ -805,9 +914,16 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       const shown = song;
       say({ song, find: dance });
       setMachine('timing');
-      setChoice(null);
+      const beheld = film && isGuessedStart(film) ? film : dance;
+      setChoice({ songVideoId: id, danceVideoId: beheld.danceVideoId, step: 'time', fixed: beheld === dance });
       const beside = (find: DanceFind) => ({ videoId: find.danceVideoId, seconds: find.durationSec ?? shown.durationSec ?? 200, offsetSec: find.offsetSec, sections: find.sections, sure: !isGuessedStart(find) });
       const settled = await settleTogether(tool(), { songSeconds: song.durationSec ?? 200, dance: beside(dance), film: film && beside(film) }, sound);
+      if (on.current && notKaraoke.current === id) return changed();
+      // The music video was passed over: another one, and then the dance has its turn again.
+      if (on.current && film && dropped(id, film.danceVideoId)) {
+        passed = true;
+        break;
+      }
       if (settled === 'no_sound' || settled === 'stopped') return settled;
       const result = settled === 'unplayable' ? { dance: null, film: null } : settled;
       if (isGuessedStart(dance)) await save(id, dance.danceVideoId, { heardWhole: true, ...(result.dance ?? {}) });
@@ -817,8 +933,10 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
         else await save(id, film.danceVideoId, { heardWhole: true, ...(result.film ?? {}) });
       }
     }
+    if (passed) continue;
     await sending.current.catch(() => undefined);
     return songNow()?.finds.some((find) => find.kind === 'mv' && find.verdict === 'use') ? 'done' : 'none';
+    }
   };
 
   /** D-193: between two songs the live board is shown for a moment: what is done rides on, and a whole set is packed. */
@@ -880,6 +998,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
           setRunning({ kind: 'play', name: video.title, text: `${tx('댄스 스캔 아님 · 노래방 영상 재생 검사', 'Not a dance scan · play test of karaoke videos')}${video.chartRank ? tx(` · 차트 ${video.chartRank}위`, ` · no. ${video.chartRank}`) : ''} · ${video.title}` });
         },
       });
+      testRun.current = karaoke;
       const karaokeText = () => (karaoke.checked > 0 ? tx(`노래방 영상 ${karaoke.checked}개 검사(재생 안 됨 ${karaoke.refused}개)`, `${karaoke.checked} karaoke videos tested (${karaoke.refused} do not play)`) : '');
       /** The next stuck song of the list, put on the work list without a search. */
       const nextListed = async (): Promise<number | undefined> => {
@@ -913,6 +1032,9 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
           if (answer === 'no_sound') mute = { tone: 'warning', text: tx(...noSound) };
           // The next one of the song has its turn at once.
           if ((answer === 'done' || answer === 'none') && (await triedDuty(target.songVideoId, duty))) filmed.delete(target.songVideoId);
+          setChoice(null);
+          // D-225: the same song with its new karaoke video.
+          if (answer === 'song_changed') return (await musicVideos()) || on.current;
           if (answer === 'done') await showBoard(all.find((song) => song.songVideoId === target.songVideoId)?.title ?? '');
         }
         return any && mute === null && on.current;
@@ -1095,6 +1217,11 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
               gone.delete(item.songVideoId);
             }
           } else failures.clear();
+          if (whole.kind === 'song_changed') {
+            setChoice(null);
+            id = item.id;
+            continue;
+          }
           if (whole.kind === 'song_unplayable' && !retried) {
             // Its karaoke video was refused while timing: once more with another one.
             retried = true;
@@ -1307,12 +1434,31 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       {running.kind === 'find' ? '' : tx(' · 다른 탭으로 옮기거나 화면을 내리지 마세요', ' · do not switch tabs or scroll')}
     </p>
   ) : null;
-  const playerSide = scan ? (
+  const offerBox = offer ? (
+    <OfferBox
+      offer={offer}
+      onType={() => {
+        if (offered.current) offered.current.left = OFFER_SEC;
+      }}
+      onGive={(link) => {
+        if (offered.current) offered.current.link = link;
+      }}
+      onSkip={() => {
+        if (offered.current) offered.current.skip = true;
+      }}
+    />
+  ) : undefined;
+  const playerSide = scan && choice?.step !== 'next' ? (
     <ScanSide figure={figure} progress={scan.progress} seconds={scan.seconds} session={session.current} top={choice ? <NextVideoButton onNext={passOver} /> : undefined}>
       {jobItem ? <SongSteps item={jobItem} song={song} now="scan" tight /> : null}
     </ScanSide>
   ) : choice && song && running && running.kind !== 'find' ? (
-    <ChoicePanel song={song} choice={choice} before={viewed} clock={playerClock} onNext={passOver} onPass={(id) => tell(id, { solo: true })} onBack={(id) => tell(id, { verdict: '', reasons: [], note: '' })} />
+    <ChoicePanel song={song} choice={choice} before={viewed} clock={playerClock} onNext={passOver} onPass={(id) => tell(id, { solo: true })} onBack={(id) => tell(id, { verdict: '', reasons: [], note: '' })} onOtherKaraoke={otherKaraoke} offer={offerBox} />
+  ) : testing ? (
+    <aside className="flex min-w-0 flex-col gap-2 rounded-skin-md border border-line bg-surface p-3 text-sm" aria-label={tx('노래방 영상 검사', 'Karaoke video test')} data-testid="karaoke-test">
+      <p className="font-bold break-words" translate="no">{running?.name}</p>
+      <OtherKaraokeButton next onOther={testRefused} />
+    </aside>
   ) : null;
 
   if (factory) {

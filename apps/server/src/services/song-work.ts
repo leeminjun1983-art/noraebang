@@ -1,4 +1,4 @@
-import { coverTitle, danceInboxSkip, danceLengthFit, groupTitle, isDanceTitle, ownSteps, partialTitle, soloTitle } from '@gk/search';
+import { coverTitle, danceInboxSkip, danceLengthFit, groupTitle, isDanceTitle, ownSteps, partialTitle, soloTitle, type RawVideo } from '@gk/search';
 import type { Db } from '../db';
 import type { DanceFindsService, FindIntake } from './dance-finds';
 import type { DanceInboxService } from './dance-inbox';
@@ -65,6 +65,9 @@ const VIDEOS_AT_ONCE = 50;
 /** A dance this long is a whole song, when the length of the karaoke video is not known. */
 const WHOLE_SONG_SEC = 120;
 const none = (): FindIntake => ({ added: 0, known: 0, unfit: 0, unplayable: 0 });
+
+/** Somebody who uploads covers has more of them; a singer's own channel is not one person's covers. */
+const showsCovers = (video: RawVideo): boolean => !!video.channelId && (coverTitle(video.title) || soloTitle(video.title));
 
 /** D-144 — one song after another: from a link or a name to dances that are timed and sent to the motion review. */
 export class SongWorkService {
@@ -186,19 +189,34 @@ export class SongWorkService {
         const song = row?.song_video_id || (await this.inbox.songOf(raw.title));
         if (song === 'busy' || !song) intake.unknown += 1;
         count(await this.enqueue({ song: song && song !== 'busy' ? song : '', source: id, priority: 1, ...(song && song !== 'busy' ? {} : { reason: 'pick_song' as const }) }));
-        // Somebody who uploads covers has more of them; a singer's own channel is not one person's covers.
-        if (raw.channelId && (coverTitle(raw.title) || soloTitle(raw.title))) channels.set(raw.channelId, raw.channelTitle);
+        if (showsCovers(raw)) channels.set(raw.channelId, raw.channelTitle);
       }
-      for (const [channelId, title] of channels) {
-        const known = (await this.db.query('SELECT 1 FROM dance_channels WHERE channel_id = $1', [channelId])).length > 0;
-        if (known) continue;
-        const read = await this.inbox.addChannel(channelId, { search: false });
-        // Not now (quota): the pasted song is on the list all the same.
-        if (typeof read !== 'string') intake.channels.push(title || read.channel.title);
-      }
+      intake.channels.push(...(await this.register(channels)));
     }
     for (const name of names) if (name) count(await this.enqueue({ name, priority: 2 }));
     return intake;
+  }
+
+  /** The channels that are not registered yet are, and their dances wait at the end of the list. The names of the new ones. */
+  private async register(channels: ReadonlyMap<string, string>): Promise<string[]> {
+    const names: string[] = [];
+    for (const [channelId, title] of channels) {
+      const known = (await this.db.query('SELECT 1 FROM dance_channels WHERE channel_id = $1', [channelId])).length > 0;
+      if (known) continue;
+      const read = await this.inbox.addChannel(channelId, { search: false });
+      // Not now (quota): the pasted song is on the list all the same.
+      if (typeof read !== 'string') names.push(title || read.channel.title);
+    }
+    return names;
+  }
+
+  /** D-225: the channels of dances the operator found for one song, as when they are put on the list. */
+  async channelsOf(videoIds: readonly string[]): Promise<string[]> {
+    const answer = await this.search.direct(this.search.providerInfo.videosCost, (provider) => provider.videos([...videoIds]));
+    if (!answer.ok) return [];
+    const channels = new Map<string, string>();
+    for (const raw of answer.value.videos) if (videoIds.includes(raw.videoId) && showsCovers(raw) && (await this.search.kindOf(raw)) !== 'karaoke') channels.set(raw.channelId, raw.channelTitle);
+    return this.register(channels);
   }
 
   /** A song that is on the list of 안무영상검수 already. */

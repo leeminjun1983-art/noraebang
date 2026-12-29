@@ -736,7 +736,7 @@ export class SearchService {
   }
 
   /** D-139 — the song's own music videos (one search); null when the day's budget is used up. */
-  async musicVideos(videoId: string): Promise<RawVideo[] | null> {
+  async musicVideos(videoId: string, /** D-225: known and not wanted. */ without: readonly string[] = []): Promise<RawVideo[] | null> {
     const { rules } = await this.config();
     const lookup = await this.video(videoId, null, { linkFallback: false });
     if (!lookup.known) return null;
@@ -748,7 +748,7 @@ export class SearchService {
     if (result === 'budget') return null;
     return pickMusicVideos(result.videos, song, {
       karaokeVideoId: videoId,
-      excluded: (video) => exclusionReason(video, { country: null, rules: hardRulesOnly(rules) }) !== null || this.playbackOf(video, null, rules) === 'blocked',
+      excluded: (video) => without.includes(video.videoId) || exclusionReason(video, { country: null, rules: hardRulesOnly(rules) }) !== null || this.playbackOf(video, null, rules) === 'blocked',
       aliases: [song.songTitle, song.artist].flatMap((name) => nameVariants(name).map((words) => words.join(' '))).map((name) => [name, ...(this.deps.spellings?.(name) ?? [])]),
     });
   }

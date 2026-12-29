@@ -1,4 +1,4 @@
-import { offBeat, repairNeed, spentDances, toFinish, usableDance, type RepairNeed, type RepairState } from '@gk/dance-board';
+import { hopelessCrowd, isOpen, offBeat, repairNeed, spentDances, toFinish, usableDance, type RepairNeed, type RepairState } from '@gk/dance-board';
 import { isDanceTitle, isOrdinaryTrack } from '@gk/search';
 import type { Db } from '../db';
 import { asWork } from './api-usage';
@@ -215,6 +215,49 @@ export class DanceRepairService {
     const now = await read();
     if (now && !(await this.lacks(songVideoId))) return answer('taken');
     return answer(now?.finds.some((find) => videoIds.includes(find.danceVideoId) && usableDance(find)) ? 'several' : 'unfit');
+  }
+
+  /**
+   * D-225 — the operator passed over what the song had: another video of the same song is looked for
+   * at once, in every way that was not tried for it yet. busy: no searches are left today; none:
+   * nothing else is there. The song goes before the others in either case.
+   */
+  async more(songVideoId: string, kind: 'dance' | 'mv'): Promise<'found' | 'busy' | 'none'> {
+    const { db, finds } = this.deps;
+    const now = this.deps.now();
+    const useful = async () => (await finds.list()).find((song) => song.songVideoId === songVideoId)?.finds.filter((find) => find.kind === kind && isOpen(find) && !offBeat(find) && !hopelessCrowd(find)).map((find) => find.danceVideoId) ?? [];
+    const before = new Set(await useful());
+    const better = async () => (await useful()).some((id) => !before.has(id));
+    await db.query('UPDATE song_work SET priority = LEAST(priority, 2) WHERE song_video_id = $1', [songVideoId]);
+    if (kind === 'mv') {
+      const { busy } = await finds.findMusicVideo(songVideoId, true);
+      return (await better()) ? 'found' : busy ? 'busy' : 'none';
+    }
+    const tried = new Set((await db.query<{ step: string }>('SELECT step FROM dance_repairs WHERE song_video_id = $1 AND again_at > $2', [songVideoId, new Date(now).toISOString()])).map((row) => row.step));
+    for (const way of REPAIR_WAYS.solo) {
+      if (tried.has(way)) continue;
+      const { busy } = way === 'find' ? await finds.find(songVideoId) : await finds.findOther(songVideoId);
+      const found = await better();
+      // The first way is remembered by the song itself; these words would cost a search each time.
+      if (!busy && (!found || way === 'find_words')) await this.remember(songVideoId, way, now, AGAIN_MS[way], false);
+      if (found) return 'found';
+      if (busy) return 'busy';
+    }
+    return 'none';
+  }
+
+  /** D-225 — the operator saw that it is no karaoke video: it is not used any more, and the song goes on with another one. */
+  async notKaraoke(songVideoId: string): Promise<{ swapped: string | null; busy: boolean }> {
+    const { db, finds, inbox } = this.deps;
+    await db.query('UPDATE song_work SET priority = LEAST(priority, 2) WHERE song_video_id = $1', [songVideoId]);
+    const first = await finds.wantStandard(songVideoId);
+    if (first === 'busy') return { swapped: null, busy: true };
+    if (first.swapped) return { swapped: first.swapped, busy: false };
+    const row = (await db.query<{ title: string; channel_title: string }>('SELECT title, channel_title FROM dance_find_songs WHERE song_video_id = $1', [songVideoId]))[0];
+    const other = row ? await inbox.playableSongOther(row.title, row.channel_title) : null;
+    if (other === 'busy') return { swapped: null, busy: true };
+    const swapped = other ? await finds.swap(songVideoId, other) : null;
+    return { swapped: swapped === 'busy' ? null : swapped, busy: false };
   }
 
   /** Something is left that the server can do, now or once there are searches again: it must not fall asleep (D-175). */

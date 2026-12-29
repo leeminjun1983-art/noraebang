@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DanceInboxService, songCheck, songWords, surestSong } from '../../apps/server/src/services/dance-inbox';
+import { DanceInboxService, fromKaraokeChannel, songCheck, songWords, surestSong } from '../../apps/server/src/services/dance-inbox';
 
 /** What the search answers for "제니 SOLO 노래방": many channels write the one song differently (D-132). */
 const karaoke = (videoId: string, title: string, songTitle: string, artist: string, channelTitle = 'Some channel', extra: Record<string, unknown> = {}) => ({
@@ -25,6 +25,17 @@ const RESULTS = [
 ];
 
 const service = (results: unknown[]) => new DanceInboxService({} as never, { karaokeForSong: async () => results } as never, {} as never, async () => []);
+
+describe('D-225 what is taken without a person looking', () => {
+  it('[F-M12-108] a karaoke channel, known or by its name, or a catalogue number; not a fan, an album picture or an instrumental upload', () => {
+    const taken = (channelTitle: string, title = '[KARAOKE] La Vie en Rose - IZ*ONE', trusted = false) => fromKaraokeChannel({ channelTitle, title, trusted });
+    // The channels of the fourteen wrong ones that were linked, and of two doubtful ones.
+    for (const channel of ['원장', 'Music Truck', 'twenarch', 'PatSolUKISS', 'KPOP Special Archive', 'West Sound', '•Lirose•™', 'TOTHEMOON&BACK :D', 'Việt Cải', 'cRazy JO', 'By Music', 'Kay Design', 'Yeong']) expect([channel, taken(channel)]).toEqual([channel, false]);
+    for (const channel of ['금영노래방 공식 유튜브 채널', 'KY KARAOKE', 'TJ노래방 공식 유튜브채널', 'TJ KARAOKE', 'JWPlay 노래방', 'ZZang KARAOKE', '싱잇 Singit', '여기MR', '은성 반주기', 'ASSA KARAOKE MAGICSING', 'カラオケ歌っちゃ王']) expect([channel, taken(channel)]).toEqual([channel, true]);
+    expect(taken('Somebody', undefined, true)).toBe(true);
+    expect(taken('Somebody', '체포하겠어 - 아일릿(ILLIT) (KY.51949)')).toBe(true);
+  });
+});
 
 describe('D-132 the song search settles a song however channels write it', () => {
   it('[F-M12-43] a song\'s own words leave out brackets, keys and how it was made', () => {

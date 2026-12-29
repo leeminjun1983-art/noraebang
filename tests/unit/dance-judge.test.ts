@@ -26,6 +26,15 @@ describe('the verdict told beside the video that is chosen (D-190) [F-M12-79]', 
     expect(judgeSoFar(find('a', { solo: true, sound: 'none' }), 'not_solo', good).level).toBe('fail');
   });
 
+  it('[F-M12-107] says how many people dance, and what speaks against a group (D-225)', () => {
+    const group = (extra: Partial<ScanChecks>) => judge(find('a', { look: 'not_solo', checks: { ...good, one: 0.3, many: 0.7, ...extra } }));
+    expect(group({ dancers: 4 })).toMatchObject({ level: 'last' });
+    expect(group({ dancers: 4 }).why[0]).toContain('4명이 춤춤');
+    expect(group({ dancers: 12 }).why[0]).toBe('12명이 춤춤 (6명까지만 스캔)');
+    expect(group({ dancers: 5, light: 40 })).toMatchObject({ level: 'fail', why: [expect.stringContaining('조명이 어두움'), expect.anything()] });
+    expect(group({}).why[0]).toContain('인원을 셀 차례');
+  });
+
   it('[F-M12-80] tells from the lengths whether the whole song is danced, and finds the moment of the song for one of the dance', () => {
     expect(songCover(180, 200, -0.2)).toEqual({ kind: 'whole', untilSec: 180 });
     expect(songCover(180, 72)).toMatchObject({ kind: 'verse', untilSec: 72 });

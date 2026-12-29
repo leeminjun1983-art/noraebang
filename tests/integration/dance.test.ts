@@ -3,6 +3,7 @@ import type { DanceInfo } from '@gk/dance-coach';
 import { sanitizeDanceInfo } from '@gk/dance-coach';
 import type { PublicConfig } from '@gk/settings';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MIGRATIONS } from '../../apps/server/src/db/migrations';
 import type { BlockedVideo, ChoreographyDetail, ChoreographySummary } from '../../apps/server/src/services/dance';
 import { AWAKE_VISITS_PER_MONTH, KeepAwakeService } from '../../apps/server/src/services/keep-awake';
 import { createTestServer, type TestServer } from '../support/server';
@@ -1728,7 +1729,7 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       expect(await s.ctx.danceRepair.states()).toEqual({});
     });
 
-    it('[F-M12-73] the operator gives a link for a song nothing helped, or says that nobody dances to it (D-183)', async () => {
+    it('[F-M12-73][F-M12-109] the operator gives a link for a song nothing helped, or says that nobody dances to it (D-183)', async () => {
       const s = await start();
       const admin = await s.admin();
       type Stuck = { songs: Array<{ songVideoId: string; title: string; artist: string; need: string }>; looking: number; result?: string };
@@ -1758,7 +1759,9 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       await admin({ method: 'PUT', url: pair('fxdancecov1'), payload: { verdict: 'drop', reasons: ['other'] } });
       expect((await stuck()).songs).toMatchObject([{ need: 'dance', apart: 2 }]);
       const taken = (await give('fxdancekar1', 'https://youtu.be/fxdancecov1')).json() as Stuck;
-      expect(taken).toEqual({ result: 'taken', songs: [], looking: 0 });
+      expect(taken).toEqual({ result: 'taken', songVideoId: 'fxdancekar1', channels: ['Mina Dance [sample]'], songs: [], looking: 0 });
+      // [F-M12-109] Who dances alone in it has more of them: the channel is registered (D-225).
+      expect(await s.db.query('SELECT channel_id FROM dance_channels')).toEqual([{ channel_id: 'UCfxminadance' }]);
 
       // Not a dance song: off the list and the work, until it is put back.
       await admin({ method: 'PUT', url: pair('fxdancecov1'), payload: { verdict: 'drop', reasons: ['other'] } });
@@ -1769,6 +1772,69 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       expect(await s.ctx.danceRepair.pending()).toBe(false);
       expect((await put(true)).songs).toMatchObject([{ songVideoId: 'fxdancekar1' }]);
       expect((await s.ctx.songWork.board()).items).toMatchObject([{ songVideoId: 'fxdancekar1', status: 'waiting' }]);
+    });
+
+    it('[F-M12-108] passed over by the operator: more videos of the same song are looked for at once; each way is asked once (D-225)', async () => {
+      const s = await start();
+      const admin = await s.admin();
+      expect((await s.app.inject({ method: 'POST', url: `${url}/songs/fxdancekar1/more`, payload: {} })).statusCode).toBe(401);
+      await listed(s, 'fxdancekar1', 'Starlit Steps - Neon Comet (Karaoke Version)', { channel: 'Sample Karaoke Studio' });
+      await s.db.query("INSERT INTO song_work (song_video_id, status, reason, priority, added_at, updated_at) VALUES ('fxdancekar1', 'doing', '', 5, now(), now())");
+      const more = async (kind: 'dance' | 'mv') => (await admin({ method: 'POST', url: `${url}/songs/fxdancekar1/more`, payload: { kind } })).json() as { state: string; songs: Answer['songs'] };
+      const pass = async (id: string) => admin({ method: 'PUT', url: pair(id), payload: { verdict: 'drop', reasons: ['other'], note: '보다가 다음 영상으로 넘김' } });
+      const first = await more('dance');
+      expect(first.state).toBe('found');
+      expect((await s.db.query<{ priority: number }>('SELECT priority FROM song_work'))[0]!.priority).toBe(2);
+      // All passed over: nothing else is there, and it is not searched for a third time.
+      for (const find of first.songs[0]!.finds) await pass(find.danceVideoId);
+      expect((await more('dance')).state).toBe('none');
+      const before = units(s);
+      expect((await more('dance')).state).toBe('none');
+      expect(units(s) - before).toBeLessThanOrEqual(200);
+      // The music video it had is not brought again.
+      const films = await more('mv');
+      expect(films.state).toBe('found');
+      for (const find of films.songs[0]!.finds.filter((one) => one.kind === 'mv')) await pass(find.danceVideoId);
+      const again = await more('mv');
+      expect(again.state).toBe('none');
+      expect(again.songs[0]!.finds.filter((find) => find.kind === 'mv').every((find) => find.verdict === 'drop')).toBe(true);
+    });
+
+    it('[F-M12-108] called no karaoke video: another one of the same song takes its place, or it is kept apart until there is one (D-225)', async () => {
+      const s = await start();
+      const admin = await s.admin();
+      type Reply = { swapped: string | null; busy: boolean; songs: Array<{ songVideoId: string; playable: boolean; finds: unknown[] }> };
+      const wrong = async (id: string) => (await admin({ method: 'POST', url: `${url}/songs/${id}/not-karaoke`, payload: {} })).json() as Reply;
+      expect((await s.app.inject({ method: 'POST', url: `${url}/songs/fanmade0001/not-karaoke`, payload: {} })).statusCode).toBe(401);
+      await listed(s, 'fanmade0001', '[KARAOKE] Starlit Steps - Neon Comet', { channel: 'Somebody' });
+      await s.db.query("INSERT INTO dance_finds (song_video_id, dance_video_id, source, title, duration_sec, fit, offset_sec, sound, verdict, by_program, reasons) VALUES ('fanmade0001', 'fxdancecov1', 'link', 'Starlit Steps Dance Cover by Mina', 216, 'fits', 4, 'sure', 'use', true, '{}')");
+      const answer = await wrong('fanmade0001');
+      expect(answer).toMatchObject({ swapped: 'fxdancekar1', busy: false });
+      expect(answer.songs.map((song) => [song.songVideoId, song.playable, song.finds.length])).toEqual([['fxdancekar1', true, 1]]);
+      // The only one there is: refused too, nothing takes its place, and it does not come back.
+      expect(await wrong('fxdancekar1')).toMatchObject({ swapped: null, songs: [{ songVideoId: 'fxdancekar1', playable: false }] });
+      // It plays very well: that does not bring it back, nor does a restart.
+      for (const reporter of ['a', 'b']) await s.ctx.playback.report({ videoId: 'fxdancekar1', channelId: 'UCfxsamplekar', country: 'KR', outcome: 'ok', reporter, trusted: true });
+      await s.ctx.playback.load();
+      expect(s.ctx.playback.own('fxdancekar1', 'KR')).toBe('blocked');
+    });
+
+    it('[F-M12-108] the wrong ones that were linked are refused, and the server looks for real ones; the scanned dance stays (D-225)', async () => {
+      const s = await start();
+      await listed(s, 'XlD1VSnp76o', '[KARAOKE] Starlit Steps - Neon Comet', { channel: 'Somebody' });
+      await listed(s, 'fxother0001', NOBODY);
+      await s.db.query("INSERT INTO dance_finds (song_video_id, dance_video_id, source, title, duration_sec, fit, offset_sec, sound, verdict, by_program, solo, reasons) VALUES ('XlD1VSnp76o', 'fxdancecov1', 'link', 'Starlit Steps Dance Cover by Mina', 216, 'fits', 4, 'sure', 'use', true, true, '{}')");
+      await s.db.query("INSERT INTO learned_choreography (dance_video_id, title, data, frames, coverage) VALUES ('fxdancecov1', '', '{}', 0, 0)");
+      await s.db.query("INSERT INTO learned_song_links (dance_video_id, song_video_id, offset_sec, timing_confirmed) VALUES ('fxdancecov1', 'XlD1VSnp76o', 4, true)");
+      await s.db.query("INSERT INTO dance_repairs (song_video_id, step, failed, tried_at, again_at) VALUES ('XlD1VSnp76o', 'swap', false, now(), now() + interval '7 days')");
+      await s.db.exec(MIGRATIONS.find((one) => one.id === '063_wrong_karaoke_videos_are_not_taken_again')!.sql);
+      await s.ctx.playback.load();
+      expect((await s.db.query('SELECT video_id FROM playback_reports')).map((row) => row.video_id)).toEqual(['XlD1VSnp76o']);
+      // Songs whose dances are there already come first.
+      expect(await s.ctx.danceRepair.step()).toEqual({ songVideoId: 'fxdancekar1', step: 'swap', helped: true });
+      expect((await s.ctx.danceFinds.list()).find((song) => song.songVideoId === 'fxdancekar1')!.finds).toMatchObject([{ danceVideoId: 'fxdancecov1', solo: true, verdict: '', sound: '' }]);
+      expect(await s.db.query('SELECT dance_video_id FROM learned_choreography')).toHaveLength(1);
+      expect(await s.db.query('SELECT 1 FROM learned_song_links WHERE timing_confirmed')).toEqual([]);
     });
 
     it('[F-M12-63] what was put off, is worked on or was settled by a person is left alone; switched off, nothing is done', async () => {

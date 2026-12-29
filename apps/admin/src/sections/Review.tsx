@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { OtherKaraokeButton } from './dance/ChoicePanel';
 import { Badge, Button, EmptyState, Notice, Panel, Spinner } from '@gk/ui';
 import type { PlayTestOutcome } from '@gk/youtube-player';
 import { ConfirmButton, NumberInput } from '@/components/fields';
@@ -502,7 +503,7 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
   /** Results sent and not answered yet: the next batch is asked for only once they are stored. */
   const saving = useRef(new Set<Promise<unknown>>());
   const onResult = useCallback(
-    (videoId: string, outcome: PlayTestOutcome) => {
+    (videoId: string, outcome: PlayTestOutcome, code?: string) => {
       setResults((previous) => ({ ...previous, [videoId]: outcome }));
       // "No verdict" proves nothing: the video stays in the queue.
       if (outcome.verdict === 'unknown') {
@@ -510,7 +511,7 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
         setNoVerdict(skipped.current.size);
         return;
       }
-      const saved = adminApi<{ stored: number; pace: Pace }>('/review/results', { method: 'POST', body: { country, results: [{ videoId, verdict: outcome.verdict === 'played' ? 'verified' : 'refused', code: outcome.ytCode !== null ? `YT_${outcome.ytCode}` : '' }] } }).then(
+      const saved = adminApi<{ stored: number; pace: Pace }>('/review/results', { method: 'POST', body: { country, results: [{ videoId, verdict: outcome.verdict === 'played' ? 'verified' : 'refused', code: code ? code : outcome.ytCode !== null ? `YT_${outcome.ytCode}` : '' }] } }).then(
         (answer) => {
           setPace(answer.pace);
           setSessionDone((count) => count + answer.stored);
@@ -798,6 +799,11 @@ function ReviewQueue({ data, lang, onRecorded }: { data: ReviewPayload; lang: Ad
         <div className={runner.running ? 'aspect-video min-h-[200px] w-full max-w-2xl overflow-hidden rounded-skin-md bg-black' : 'hidden'} data-testid="review-queue-player" data-video={runner.currentId ?? ''}>
           <div ref={runner.container} className="h-full w-full" />
         </div>
+        {runner.running && runner.currentId ? (
+          <div className="max-w-2xl">
+            <OtherKaraokeButton next onOther={runner.refuse} />
+          </div>
+        ) : null}
         {videos.length > 0 ? (
           <ul ref={listBox} className={`relative flex flex-col divide-y divide-line ${LIST_BOX}`} data-testid="review-queue-list">
             {videos.map((video) => {

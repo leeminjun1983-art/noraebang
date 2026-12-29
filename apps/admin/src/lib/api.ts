@@ -20,6 +20,8 @@ export interface AdminApiOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   body?: unknown;
   signal?: AbortSignal;
+  /** Sent to the end also when the page is left right after. */
+  keepalive?: boolean;
 }
 
 /**
@@ -36,6 +38,7 @@ export async function adminApi<T>(path: string, options: AdminApiOptions = {}): 
       credentials: API_BASE ? 'include' : 'same-origin',
       cache: 'no-store',
       signal: options.signal,
+      ...(options.keepalive ? { keepalive: true } : {}),
     });
   } catch (cause) {
     if (options.signal?.aborted) throw cause;

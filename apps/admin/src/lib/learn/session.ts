@@ -1,6 +1,6 @@
 'use client';
 
-import { BoxWatch, CameraTilt, ChecksCollector, clearPerson, CutDetector, DanceRecorder, PersonFollower, mirrorLearned, LEARNED_FPS, nearestDancer, refineWithSecond, secondBox, faceBox, faceShapeOf, handBox, handShapeOf, LEARNED_LIMITS, PROBE_FPS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, severalSeen, type AskReason, type AudioSample, type CrowdPerson, type FeetSeen, type FollowAnswer, type FollowTrack, type Landmark, type Pose, type ProbeResult, type ProbeSample, type ScanChecks } from '@gk/dance-coach';
+import { BoxWatch, CameraTilt, ChecksCollector, clearPerson, CutDetector, DanceRecorder, GROUP_FROM, PersonFollower, mirrorLearned, LEARNED_FPS, nearestDancer, refineWithSecond, secondBox, faceBox, faceShapeOf, handBox, handShapeOf, LEARNED_LIMITS, PROBE_FPS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, severalSeen, type AskReason, type AudioSample, type CrowdPerson, type FeetSeen, type FollowAnswer, type FollowTrack, type Landmark, type Pose, type ProbeResult, type ProbeSample, type ScanChecks } from '@gk/dance-coach';
 import { createPlayerController, judgePlayTest, type PlayTestOutcome, type PlayerController } from '@gk/youtube-player';
 import { onScreen } from '../on-screen';
 import { FACE_CROP_PX, HAND_CROP_PX, copyBox, cropTo, loadCrowdEngine, loadDetailEngine, loadMultiPoseEngine, shareThisTab, type CrowdEngine, type DetailEngine, type MultiPoseEngine } from '../learn-capture';
@@ -18,6 +18,9 @@ const STALL_TIMEOUT_MS = 90_000;
 /** D-115: the look before a scan ends after this long whatever happens, and a seek that has not arrived after this is passed over. */
 const PROBE_TIMEOUT_MS = 60_000;
 const SEEK_TIMEOUT_MS = 5_000;
+/** D-225: everybody in the picture is counted this often during the look (seconds of the video), and this many counts say how many dance. */
+const HEADS_EVERY_SEC = 0.7;
+const HEADS_MIN = 4;
 /** D-122: the speed in the stretches where the dancer was seen too little the last time (WEAK_SEEN). */
 export const SLOW_RATE = 0.5;
 
@@ -652,9 +655,20 @@ export class LearnSession {
   /**
    * D-115: looks at six short stretches of a dance video (PROBE_WINDOWS) before the whole of it is
    * scanned: one person, the whole body, a good size, no camera cuts. Null when it does not play.
-   * Stops early once the video cannot pass any more.
+   * Stops early once the video cannot pass any more. D-225: everybody in the picture is counted close up.
    */
-  probeVideo(danceVideoId: string, /** D-190: what was seen so far, and how much of the look is done. */ onLook?: (soFar: ProbeResult, share: number) => void): Promise<ProbeResult | null | 'stopped'> {
+  async probeVideo(danceVideoId: string, onLook?: (soFar: ProbeResult, share: number) => void): Promise<ProbeResult | null | 'stopped'> {
+    let left = false;
+    this.finish = () => {
+      left = true;
+    };
+    // Without it the look goes on, with what the pose reader sees.
+    this.crowd ??= await loadCrowdEngine().catch(() => null);
+    this.finish = null;
+    return left ? 'stopped' : this.look(danceVideoId, onLook);
+  }
+
+  private look(danceVideoId: string, /** D-190: what was seen so far, and how much of the look is done. */ onLook?: (soFar: ProbeResult, share: number) => void): Promise<ProbeResult | null | 'stopped'> {
     return new Promise((resolve) => {
       const controller = this.player();
       if (!controller) {
@@ -677,11 +691,22 @@ export class LearnSession {
       const total = PROBE_WINDOWS.length * PROBE_WINDOW_SEC * PROBE_FPS;
       // D-135: only what cannot change later ends the look early: several people in too many pictures.
       // D-187: seen in two stretches at least; and a cut ends it no more, as a scan can follow cuts.
-      const hopeless = () => window > 0 && severalSeen(samples, total);
+      const hopeless = () => window > 0 && severalSeen(samples, total) && (!this.crowd || sheet.headsCounted >= HEADS_MIN);
+      let countedAt = Number.NEGATIVE_INFINITY;
+      // D-225: a group the pose reader took for one person, as most of them are too small for it.
+      const verdict = (): ProbeResult => {
+        const found = probeVerdict(samples);
+        return sheet.headsCounted >= HEADS_MIN && (sheet.result().dancers ?? 0) >= GROUP_FROM ? { ...found, ok: false, reason: 'not_solo' } : found;
+      };
       // D-135: the check sheet of what the look saw.
       const sheet = new ChecksCollector();
       this.lastChecks = null;
       const end = (found: ProbeResult | null | 'stopped') => {
+        // Never counted close up: what the pose reader saw stands, so that it is not looked at for ever.
+        if (sheet.headsCounted === 0 && samples.length > 0) {
+          const seen = samples.map((sample) => sample.people).filter((people) => people > 0).sort((a, b) => a - b);
+          sheet.countHeads(Math.max(severalSeen(samples) ? 2 : 0, seen[Math.floor(seen.length / 2)] ?? 0));
+        }
         const answer = found && found !== 'stopped' && sheet.count > 0 ? { ...found, checks: sheet.result() } : found;
         this.lastChecks = sheet.count > 0 ? sheet.result() : null;
         if (this.timer) clearInterval(this.timer);
@@ -725,7 +750,7 @@ export class LearnSession {
         }
         // However the player behaves (stuck buffering), the look ends.
         if (Date.now() - startedAt > PROBE_TIMEOUT_MS) {
-          end(samples.length > 0 ? probeVerdict(samples) : null);
+          end(samples.length > 0 ? verdict() : null);
           return;
         }
         if (state.videoId !== danceVideoId) return;
@@ -751,7 +776,7 @@ export class LearnSession {
         }
         const windowOver = !arrived || state.status === 'ended' || time >= windowFrom + PROBE_WINDOW_SEC;
         if (windowOver) {
-          if (hopeless() || !nextWindow()) end(probeVerdict(samples));
+          if (hopeless() || !nextWindow()) end(verdict());
           return;
         }
         const read = this.readable();
@@ -789,8 +814,12 @@ export class LearnSession {
         samples.push({ people: clear.length, landmarks: largest?.points ?? null, bars: picture?.bars, cut: false, stretch: window });
         sheet.time(time, false);
         sheet.add({ people: clear.length, dancer: largest?.points ?? null, aspect: read.crop.width / read.crop.height, picture, pixelsW: read.crop.width, pixelsH: read.crop.height });
-        if (hopeless()) end(probeVerdict(samples));
-        else onLook?.({ ...probeVerdict(samples), checks: sheet.result() }, Math.min(1, samples.length / total));
+        if (this.crowd && Math.abs(time - countedAt) >= HEADS_EVERY_SEC) {
+          countedAt = time;
+          sheet.countHeads(this.crowd.find(read.crop).length);
+        }
+        if (hopeless()) end(verdict());
+        else onLook?.({ ...verdict(), checks: sheet.result() }, Math.min(1, samples.length / total));
       };
     });
   }
