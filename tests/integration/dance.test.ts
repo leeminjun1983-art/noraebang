@@ -2607,6 +2607,9 @@ describe('Scan report read from outside (D-182) [M12]', () => {
 
     const report = await read(s, '/api/report/dance', KEY);
     expect((report.json() as { runs: unknown[] }).runs).toMatchObject([{ event: 'end', window: 'w1', why: 'sharing', text: 'Stopped.' }, { event: 'start', window: 'w1', why: '', text: '' }]);
+    // D-234: what keeps the server from answering, with the same key only.
+    expect((await read(s, '/api/report/stops?seconds=1')).statusCode).toBe(401);
+    expect((await read(s, '/api/report/stops?seconds=1', KEY)).json()).toMatchObject({ seconds: 1, stops: expect.any(Array) });
     expect(report.statusCode).toBe(200);
     expect(report.headers['cache-control']).toBe('no-store');
     // D-216: the whole sets as the operator's screen counts them.
