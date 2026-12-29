@@ -1350,6 +1350,63 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     }
   });
 
+  test('while another computer runs the factory, the power switch switches this one on too and leaves the other alone; a phone switches all off (D-223) [F-M12-105]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+    test.setTimeout(120_000);
+    void danceAdmin;
+    await admin.setSetting('dance.learn', {});
+    await presetFakeYouTube(page, { defaultDuration: 60 });
+    await installFakes(page);
+    await page.addInitScript(() => {
+      localStorage.setItem('gk.admin.lang', 'ko');
+      const picture = navigator.mediaDevices.getDisplayMedia;
+      navigator.mediaDevices.getDisplayMedia = async () => {
+        const stream = await picture.call(navigator.mediaDevices);
+        stream.addTrack(new AudioContext().createMediaStreamDestination().stream.getAudioTracks()[0]!);
+        return stream;
+      };
+    });
+    await page.route('**/api/admin/dance/stuck', (route) => route.fulfill({ json: { songs: [], looking: 1 } }));
+    const other = () => admin.put<{ stop: boolean }>('/running', { id: 'homestretch', window: 'homelaptop', step: 'scan', name: 'Song at home' });
+    const stops: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().endsWith('/running/stop')) stops.push(request.postData() ?? '');
+    });
+    try {
+      await other();
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await openAdmin(page, adminSession);
+      await page.getByTestId('admin-nav-map').click();
+      const power = page.getByTestId('factory-power');
+      await expect(power).toContainText('누르면 이 PC도 켜기', { timeout: 20_000 });
+      await expect(power).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.getByTestId('old-window')).toContainText('이 창이 아니라');
+      await page.screenshot({ path: 'test-results/d223-join-1366.png' });
+      await page.setViewportSize({ width: 390, height: 844 });
+      expect(await horizontalOverflow(page)).toBeLessThanOrEqual(0);
+      await page.screenshot({ path: 'test-results/d223-join-390.png' });
+      await page.setViewportSize({ width: 1366, height: 768 });
+      await power.click();
+      const match = page.getByTestId('dance-match');
+      await expect(match.getByTestId('match-running')).toBeVisible({ timeout: 30_000 });
+      expect((await other()).stop).toBe(false);
+      // Another window of this computer: it is this computer's switch.
+      const beside = await page.context().newPage();
+      await beside.goto('/admin/#/map');
+      await expect(beside.getByTestId('factory-power')).toContainText('누르면 멈춤', { timeout: 20_000 });
+      const asked = beside.waitForRequest((request) => request.url().endsWith('/running/stop'));
+      await beside.getByTestId('factory-power').click();
+      expect((JSON.parse((await asked).postData()!) as { window?: string }).window).toBeTruthy();
+      await beside.close();
+      await page.bringToFront();
+      await expect(match.getByTestId('match-running')).toHaveCount(0, { timeout: 40_000 });
+      expect((await other()).stop).toBe(false);
+      expect(stops).toEqual([]);
+      expect(pageErrors).toEqual([]);
+    } finally {
+      await admin.put('/running', { id: 'homestretch', window: 'homelaptop', step: null }).catch(() => undefined);
+    }
+  });
+
   test('the power switch of the live board starts everything; what is done is packed or goes to the review store; switched off elsewhere, it stops (D-193, D-196, D-197, D-198, D-199) [F-M12-84][F-M12-85][F-M12-86][F-M12-87][F-M12-88][F-M14-07]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
     test.setTimeout(300_000);
     void danceAdmin;

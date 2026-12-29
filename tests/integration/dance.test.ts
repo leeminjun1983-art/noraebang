@@ -2606,4 +2606,17 @@ describe('Scan report read from outside (D-182) [M12]', () => {
     await step(null, b.step.item.id);
     expect(await elsewhere('home')).toEqual([own(b)]);
   });
+
+  it('[F-M12-105] one window is switched off without the others; without a name all are (D-223)', async () => {
+    const s = await start();
+    const admin = await s.admin();
+    const say = async (window: string) => ((await admin({ method: 'PUT', url: '/api/admin/running', payload: { id: `s${window}`, window, step: 'scan', name: 'x', song: '' } })).json() as { stop: boolean }).stop;
+    const stop = async (payload: object) => (await admin({ method: 'POST', url: '/api/admin/running/stop', payload })).json();
+    await say('home');
+    await say('office');
+    expect(await stop({ window: 'office' })).toEqual({ windows: 1 });
+    expect([await say('home'), await say('office')]).toEqual([false, true]);
+    expect(await stop({})).toEqual({ windows: 2 });
+    expect([await say('home'), await say('office')]).toEqual([true, true]);
+  });
 });

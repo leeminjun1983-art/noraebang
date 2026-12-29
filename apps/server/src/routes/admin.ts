@@ -130,7 +130,7 @@ export async function registerAdminRoutes(app: FastifyInstance, ctx: ServerConte
       return { ok: true };
     });
     // D-193: the power switch of the live board: the windows hear it when they speak next.
-    admin.post('/api/admin/running/stop', async () => ({ windows: running.stopAll() }));
+    admin.post('/api/admin/running/stop', async (req) => ({ windows: running.stopAll(parseInput(z.object({ window: z.string().min(1).max(40).optional() }), req.body ?? {}).window) }));
 
     // D-148: all the site map shows, in one request (it is read on every screen). What cannot be read is null.
     admin.get('/api/admin/map', async (req) => {

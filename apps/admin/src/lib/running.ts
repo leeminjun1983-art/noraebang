@@ -6,6 +6,26 @@ import { heardBuild } from './window-renewal';
 /** Said again this often; the server forgets a window that has been silent for a minute or so. */
 const EVERY_MS = 10_000;
 
+/** D-223: which window of this browser works, for its other windows. */
+const HERE = 'gk.admin.working';
+const sayHere = (works: boolean): void => {
+  try {
+    if (works) localStorage.setItem(HERE, JSON.stringify({ window: WINDOW, at: Date.now() }));
+    else if (workingHere() === WINDOW) localStorage.removeItem(HERE);
+  } catch {
+    // Without storage the other windows of this computer count as another computer.
+  }
+};
+/** The window of this computer (of this browser) that works now; null: none does, though another computer may. */
+export function workingHere(): string | null {
+  try {
+    const said = JSON.parse(localStorage.getItem(HERE) ?? 'null') as { window: string; at: number } | null;
+    return said && Date.now() - said.at < 75_000 ? said.window : null;
+  } catch {
+    return null;
+  }
+}
+
 /** D-222: the song this window has taken; said with every sign, for a server that was restarted. */
 let song = '';
 /** Takes the song for this window; '' lets go of the last. False: another window is at it. */
@@ -59,6 +79,7 @@ export function useRunningSignal(step: RunningStep | null, name: string, onStop:
     // One after another: an "ended" that overtakes its "working" would leave the machine running.
     let last: Promise<unknown> = Promise.resolve();
     const send = (now: RunningStep | null) => {
+      sayHere(now !== null);
       last = last
         .then(() => adminApi<{ stop?: boolean; build?: string }>('/running', { method: 'PUT', body: { id, window: WINDOW, build: process.env.NEXT_PUBLIC_BUILD ?? '', renews: true, song, step: now, name: name.slice(0, 200) } }))
         .then((answer) => {
