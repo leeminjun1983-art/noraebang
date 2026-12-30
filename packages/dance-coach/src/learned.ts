@@ -524,7 +524,7 @@ export const qualityStep = (fps: number): number => Math.max(1, Math.round(fps /
 
 /** The way of reading now (2: D-151, the head and quick moves; 3: D-155, hands on the hips; 4: D-214, arms hidden by the body). Raised when a new scan of the same video is worth making. */
 export const LEARNED_READER = 4;
-/** D-238: read the way of a group, but there was one person in it as a rule: the other was a reflection, a poster or an arm. */
+/** D-239: read the way of a group, but there was one person in it as a rule: the other was a reflection, a poster or an arm. */
 const aloneInIt = (quality: LearnedQuality): boolean => quality.crowd === 1 && (quality.checks?.one ?? 0) >= 0.9;
 /** D-237: is it one and the same person from beginning to end? null: it was a group, and nobody watched for that. */
 export const onePerson = (quality: LearnedQuality | null | undefined): boolean | null => (!quality?.crowd || aloneInIt(quality) ? true : quality.mixed === undefined ? null : quality.mixed === 0);

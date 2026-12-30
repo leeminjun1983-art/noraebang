@@ -2,7 +2,7 @@ import { LEARNED_READER, sectionOffset, type AudioSample, type ScanChecks } from
 import { describe, expect, it } from 'vitest';
 import { hearSections, hearTiming, hearWhole, settleTogether, SongSound } from '../../apps/admin/src/lib/learn/align';
 import { dutiesOf, crowds, crowdToScan, AUTO_PLAN, guessToScan, inOrder, isUnfit, motionBlock, motionItems, motionNext, motionSteps, nextForOne, nextToLook, nextToTime, startGuessed, type DanceFind, type FindSong, type LearnAttempt, type LearnedSummary, type SongLinkView } from '@gk/dance-board';
-import { KIDS_DANCE_DRAFT, nextWaiting, workLists, workSteps, type WorkItem } from '../../apps/admin/src/lib/learn/work';
+import { KIDS_DANCE_DRAFT, waitingItems, workLists, workSteps, type WorkItem } from '../../apps/admin/src/lib/learn/work';
 import type { LearnSession } from '../../apps/admin/src/lib/learn/session';
 
 function random(seed: number): () => number {
@@ -117,7 +117,7 @@ describe('D-141 less to listen to', () => {
     expect(await settle('dance', -7.45)).toEqual({ offsetSec: -7.45, sections: [], sound: 'sure' });
     // The guess was the next phrase (WANNABE: 15.7 s off): the right start is found.
     expect(Math.abs(kept(await settle('dance', 8.2)).offsetSec + 7.5)).toBeLessThanOrEqual(0.1);
-    // Lengthened half way, or another song: no single start is right. The backing track alone is not enough to take it off (D-238).
+    // Lengthened half way, or another song: no single start is right. The backing track alone is not enough to take it off (D-239).
     expect(await settle('cut', -7.45)).toBeNull();
     expect(await settle('other', -7.45)).toBeNull();
   }, 30_000);
@@ -148,7 +148,7 @@ describe('D-141 less to listen to', () => {
     expect(other).toMatchObject({ dance: { sound: 'sure' }, film: 'other' });
   }, 60_000);
 
-  it('[F-M12-117] a dance the backing track cannot settle is heard against the music video; only both together call it another arrangement (D-238)', async () => {
+  it('[F-M12-117] a dance the backing track cannot settle is heard against the music video; only both together call it another arrangement (D-239)', async () => {
     const at = song(21);
     // The karaoke video's own end is another one: against it even the right dance seems to drift (ELEVEN, 30 December).
     const session = sessionOf({ song: { at, songTime: (v) => (v < 140 ? v - 9 : v - 29) }, dance: { at, songTime: (v) => v - 1.5 }, cut: { at, songTime: (v) => (v < 90 ? v - 1.5 : v - 21.5) }, film: { at, songTime: (v) => v - 5 } });
@@ -434,7 +434,7 @@ describe('D-139 what the dance motion review lists', () => {
     expect(steps(item(1, { scanned: true, status: 'held', reason: 'no_moves' }), null)[3]).toEqual(['scan', false]);
     // Only what the operator put on the list comes next by itself, each song once a run.
     const board = { items: [item(1, { status: 'held' }), item(2), item(3)], later: [{ songVideoId: 'c', title: 'C', videos: 1 }] };
-    expect([nextWaiting(board, new Set())?.id, nextWaiting(board, new Set([2]))?.id, nextWaiting(board, new Set([2, 3]))]).toEqual([2, 3, null]);
+    expect([[], [2], [2, 3]].map((taken) => waitingItems(board, new Set(taken)).map((one) => one.id))).toEqual([[2, 3], [3], []]);
     const draft = KIDS_DANCE_DRAFT.split('\n');
     expect(new Set(draft).size).toBe(40);
     expect(draft.every((line) => / - \S/.test(line))).toBe(true);

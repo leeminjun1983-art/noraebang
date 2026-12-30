@@ -273,7 +273,7 @@ describe('every dance song has somebody who takes it on, and a deadline (D-200)'
     expect(await s.ctx.danceDuties.of(song)).toContainEqual({ who: 'laptop', step: 'hear', videoId: 'earlydance1' });
   });
 
-  it('[F-M12-119] a dance the program took off as another arrangement comes back, to visitors when the song has no other (D-238)', async () => {
+  it('[F-M12-119] a dance the program took off as another arrangement comes back, to visitors when the song has no other (D-239)', async () => {
     const { s, song, find } = await open();
     const quality = { jitter: 3, switchesPerMin: 0, unclear: 0.1, dropped: 0, grouped: 0, cutsPerMin: 0, reader: LEARNED_READER };
     for (const id of ['droppedone1', 'operatorno1']) {
@@ -282,7 +282,7 @@ describe('every dance song has somebody who takes it on, and a deadline (D-200)'
       await s.db.query("INSERT INTO learned_song_links (dance_video_id, song_video_id, auto, offset_sec, timing_confirmed, review, review_at) VALUES ($1, $2, false, 0, false, 'wait', now())", [id, song]);
     }
     await s.db.query("UPDATE dance_finds SET note = '노래와 편곡이 달라 프로그램이 뺌' WHERE dance_video_id = 'droppedone1'");
-    await s.db.exec(MIGRATIONS.find((one) => one.id === '067_dances_taken_off_by_mistake')!.sql);
+    await s.db.exec(MIGRATIONS.find((one) => one.id === '068_dances_taken_off_by_mistake')!.sql);
     expect(await s.db.query('SELECT f.dance_video_id AS id, f.verdict, l.timing_confirmed AS shown FROM dance_finds f JOIN learned_song_links l USING (song_video_id, dance_video_id) ORDER BY 1')).toEqual([
       { id: 'droppedone1', verdict: 'use', shown: true },
       { id: 'operatorno1', verdict: 'drop', shown: false },
@@ -358,5 +358,17 @@ describe('every dance song has somebody who takes it on, and a deadline (D-200)'
     const search = (endpoint: string) => endpoint.startsWith('search.list');
     expect(sum(works.map((one) => one.searches))).toBe(sum(rows.filter((row) => search(row.endpoint)).map((row) => row.calls)));
     expect(sum(works.map((one) => one.lookups))).toBe(sum(rows.filter((row) => !search(row.endpoint)).map((row) => row.units)));
+  });
+
+  it('[F-M12-119] the workout before a mirror is no longer the dance of 뱅뱅뱅; one that a person said is right would stay (D-238)', async () => {
+    const { s } = await open();
+    const song = 'E3G_UpkVEDw';
+    await s.db.query("INSERT INTO dance_find_songs (song_video_id, title, added_at) VALUES ($1, 'song', now())", [song]);
+    await s.db.query("INSERT INTO dance_finds (song_video_id, dance_video_id, source, kind, title, channel_title, fit, sound, verdict, by_program, solo) VALUES ($1, 'u7qMTX2gj1E', 'search', 'dance', 'd', 'c', 'fits', 'sure', 'use', true, true)", [song]);
+    await s.db.query("INSERT INTO learned_choreography (dance_video_id, title, data, frames, coverage, learned_at) VALUES ('u7qMTX2gj1E', '', '{}', 100, 1, now())");
+    await s.db.query("INSERT INTO learned_song_links (dance_video_id, song_video_id, auto, offset_sec, timing_confirmed, review, review_at) VALUES ('u7qMTX2gj1E', $1, false, -1, true, 'wait', now())", [song]);
+    await s.db.exec(MIGRATIONS.find((one) => one.id === '067_mirror_is_no_dance')!.sql);
+    expect((await s.db.query<{ on: boolean }>('SELECT timing_confirmed AS on FROM learned_song_links WHERE song_video_id = $1', [song]))[0]!.on).toBe(false);
+    expect((await s.db.query<{ verdict: string }>('SELECT verdict FROM dance_finds WHERE song_video_id = $1', [song]))[0]!.verdict).toBe('drop');
   });
 });

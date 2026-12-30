@@ -76,7 +76,7 @@ export function MotionNextStep({ item, into, failed, found, doubts, locked, read
               : next === 'spare'
                 ? item.find.solo === false
                   ? [tx('쓰지 않는 영상입니다', 'A video that is not used'), tx('"댄스모션으로 보냄"이 꺼져 있어 손님에게 보이지 않고, 이 곡은 다른 안무 영상으로 이어서 합니다. 이 춤을 쓰려면 안무영상검수에서 "댄스모션으로 보내기"를 누르세요.', 'It is not sent to the motion review, so visitors do not get it, and the song goes on with another dance video. To use this one, send it on in the dance video review.')]
-                  : [tx('쓰지 않는 예비 영상입니다', 'A spare video, not used'), tx('1절만 있거나 짧은 영상이라 손님에게 보이지 않습니다. 할 일은 없습니다.', 'It has one verse only, or is short: visitors do not get it. Nothing to do.')]
+                  : [tx('쓰지 않는 예비 영상입니다', 'A spare video, not used'), tx('1절만 있거나 짧은 영상, 또는 검사를 통과하지 못한 영상이라 손님에게 보이지 않습니다. 할 일은 없습니다.', 'It has one verse only, is short, or did not pass the check: visitors do not get it. Nothing to do.')]
               : next === 'none'
                 ? [tx('✓ 모두 완료', '✓ All done'), tx('손님이 이 동작으로 춤추고 점수를 받고 있습니다.', 'Visitors dance and are scored with these moves.')]
                 : turnedDown(item)

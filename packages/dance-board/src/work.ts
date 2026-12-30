@@ -11,6 +11,8 @@ export interface WorkItem {
   /** D-165: the moves of one of its dances were read. */
   scanned: boolean;
   done: boolean;
+  /** D-238: the operator gave a dance video for it that was not taken up yet. */
+  asked?: boolean;
 }
 export interface WorkBoard {
   items: WorkItem[];

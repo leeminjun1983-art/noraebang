@@ -208,7 +208,7 @@ export async function settleTogether(
   if (!settled) {
     const heard = await settle(dance, 'dance', danceSound);
     if (heard.kind === 'no_sound' || heard.kind === 'unplayable' || heard.kind === 'stopped') return heard.kind;
-    // D-238: a backing track alone never tells that a dance is another arrangement: a phrase that comes back may match it better than the right one.
+    // D-239: a backing track alone never tells that a dance is another arrangement: a phrase that comes back may match it better than the right one.
     // The music video is the same recording as the dance and has its place in the song: heard against that, both ends are clear.
     if (heard.kind !== 'found' && film?.sure && film.sections.length === 0 && filmSound) {
       const beside = await hearWhole(session, { videoId: dance.videoId, videoSeconds: dance.seconds, songSeconds: film.seconds, kind: 'dance' }, filmSound, danceSound);

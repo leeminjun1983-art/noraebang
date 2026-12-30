@@ -1109,8 +1109,17 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
   },
   {
-    // D-238: taken off as another arrangement on the word of the backing track alone.
-    id: '067_dances_taken_off_by_mistake',
+    // D-238: 뱅뱅뱅 got the moves of a workout before a mirror on 30 December, as the laptop scanned what the gate refuses.
+    id: '067_mirror_is_no_dance',
+    sql: `
+      UPDATE learned_song_links SET timing_confirmed = false WHERE song_video_id = 'E3G_UpkVEDw' AND dance_video_id = 'u7qMTX2gj1E' AND review <> '';
+      UPDATE dance_finds SET verdict = 'drop', reasons = '{other}', note = 'D-238: 거울 앞에서 뒤돌아 추는 다이어트댄스라 프로그램이 뺌', decided_at = now()
+       WHERE song_video_id = 'E3G_UpkVEDw' AND dance_video_id = 'u7qMTX2gj1E' AND (by_program OR verdict = '');
+    `,
+  },
+  {
+    // D-239: taken off as another arrangement on the word of the backing track alone.
+    id: '068_dances_taken_off_by_mistake',
     sql: `
       WITH back AS (
         UPDATE dance_finds f SET verdict = 'use', by_program = true, sound = 'guess', heard_whole = false, reasons = '{}', note = '', decided_at = now()
