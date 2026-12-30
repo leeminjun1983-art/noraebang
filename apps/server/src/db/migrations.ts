@@ -1108,6 +1108,19 @@ export const MIGRATIONS: readonly Migration[] = [
       UPDATE learned_song_links SET review = 'scan', review_at = now() WHERE song_video_id = 'AzvulNBaqDs' AND dance_video_id = 'jKW45gG_pBQ' AND NOT timing_confirmed;
     `,
   },
+  {
+    // D-238: taken off as another arrangement on the word of the backing track alone.
+    id: '067_dances_taken_off_by_mistake',
+    sql: `
+      WITH back AS (
+        UPDATE dance_finds f SET verdict = 'use', by_program = true, sound = 'guess', heard_whole = false, reasons = '{}', note = '', decided_at = now()
+         WHERE f.kind = 'dance' AND f.verdict = 'drop' AND f.note IN ('노래와 편곡이 달라 프로그램이 뺌', 'taken off by the program: another arrangement') RETURNING f.song_video_id, f.dance_video_id, f.offset_sec
+      )
+      UPDATE learned_song_links l SET timing_confirmed = true, offset_sec = back.offset_sec, review = 'wait', review_at = now() FROM back
+       WHERE l.song_video_id = back.song_video_id AND l.dance_video_id = back.dance_video_id AND l.review NOT IN ('back', 'scan', 'poor')
+         AND NOT EXISTS (SELECT 1 FROM learned_song_links o WHERE o.song_video_id = l.song_video_id AND o.timing_confirmed);
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

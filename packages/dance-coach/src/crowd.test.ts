@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CrowdFollower, cropFor, cutByTile, fromCrop, lookDistance, lookOf, mergeBoxes, ofBox, tilesFor, type Look, type PersonBox, type SeenPerson } from './crowd';
+import type { ScanChecks } from './checks';
 import { LEARNED_READER, learnedOutdated, readLearnedQuality } from './learned';
 import { PUBLISH_SCORE, scoreOf } from './quality';
 import { LM, type Landmark } from './scoring';
@@ -158,6 +159,9 @@ describe('M12 one of a group followed by the program [F-M12-101]', () => {
     expect(scoreOf(1, { ...quality, crowd: 2, mixed: 1 })?.score).toBe(PUBLISH_SCORE - 1);
     expect(scoreOf(1, { ...quality, crowd: 2 })?.score).toBe(PUBLISH_SCORE - 1);
     expect([learnedOutdated(quality), learnedOutdated({ ...quality, crowd: 2 }), learnedOutdated({ ...quality, crowd: 2, mixed: 1 })]).toEqual([false, true, false]);
+    // D-238: one person all through (izna, 30 December): what else was found was nobody.
+    const checks = (one: number) => ({ one }) as unknown as ScanChecks;
+    expect([scoreOf(1, { ...quality, crowd: 1, mixed: 2, checks: checks(1) })?.score, scoreOf(1, { ...quality, crowd: 1, mixed: 2, checks: checks(0.5) })?.score]).toEqual([100, PUBLISH_SCORE - 1]);
     expect(readLearnedQuality({ ...quality, crowd: 2, mixed: 0 })).toMatchObject({ crowd: 2, mixed: 0 });
   });
 });
