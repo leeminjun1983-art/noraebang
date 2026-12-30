@@ -1557,7 +1557,7 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     expect((matches.json() as { songs: Array<{ videos: Array<{ videoId: string }> }> }).songs.flatMap((song) => song.videos.map((video) => video.videoId))).toContain('fxdancekar1');
 
     const added = (await admin({ method: 'PUT', url: `${url}/songs/fxdancekar1` })).json() as Answer;
-    expect(added.songs).toEqual([{ songVideoId: 'fxdancekar1', title: 'Starlit Steps - Neon Comet (Karaoke Version)', durationSec: 208, mvLooked: false, playable: true, karaoke: { state: 'pass', why: 'registered' }, ordinary: true, finds: [] }]);
+    expect(added.songs).toEqual([{ songVideoId: 'fxdancekar1', title: 'Starlit Steps - Neon Comet (Karaoke Version)', durationSec: 208, mvLooked: false, playable: true, karaoke: { state: 'pass', why: 'channel' }, ordinary: true, finds: [] }]);
     const found = await admin({ method: 'POST', url: `${url}/songs/fxdancekar1/search`, payload: {} });
     expect(found.statusCode, found.body).toBe(200);
     // The practice video and the cover.
@@ -1720,7 +1720,6 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       await s.db.query("INSERT INTO song_work (song_video_id, status, reason, searched_at, added_at, updated_at) VALUES ('tjkaraoke02', 'waiting', '', now(), now(), now()), ('tjkaraoke01', 'held', 'no_karaoke', now(), now(), now())");
       // The work list's order: the song waiting there first.
       expect(await s.ctx.danceRepair.step()).toEqual({ songVideoId: 'tjkaraoke02', step: 'swap', helped: false });
-      expect(await s.ctx.danceRepair.step()).toEqual({ songVideoId: 'tjkaraoke02', step: 'swap_words', helped: false });
       expect(await s.ctx.danceRepair.step()).toEqual({ songVideoId: 'fxdancekar1', step: 'swap', helped: true });
       expect(await ids(s)).toEqual(['fxdancekar1', 'tjkaraoke02']);
       expect((await s.ctx.songWork.board()).items.find((item) => item.songVideoId === 'fxdancekar1')).toMatchObject({ status: 'waiting', reason: '' });
@@ -1770,7 +1769,7 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       await listed(s, 'tjkaraoke02', NOBODY);
       expect(await stuck()).toEqual({ songs: [], looking: 1 });
       expect([401, 403]).toContain((await s.app.inject({ method: 'GET', url: '/api/admin/dance/stuck' })).statusCode);
-      await tried('tjkaraoke02', ['swap', 'swap_words']);
+      await tried('tjkaraoke02', ['swap']);
       expect(await stuck()).toEqual({ songs: [{ songVideoId: 'tjkaraoke02', title: 'No Such Song', artist: 'No Such Singer', need: 'karaoke', otherVersion: false, doubted: false, apart: 0 }], looking: 0 });
 
       // Its karaoke video: none that does not play, and no dance video.
@@ -1966,7 +1965,7 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       expect((await setSetting(s, 'dance.learn', { autoRepair: false })).statusCode).toBe(200);
       expect(await awake.visit()).toBe(false);
       expect((await setSetting(s, 'dance.learn', {})).statusCode).toBe(200);
-      await s.db.query("INSERT INTO dance_repairs (song_video_id, step, tried_at, again_at) SELECT 'tjkaraoke01', step, now(), now() + interval '1 day' FROM unnest(ARRAY['swap', 'swap_words']) step");
+      await s.db.query("INSERT INTO dance_repairs (song_video_id, step, tried_at, again_at) SELECT 'tjkaraoke01', step, now(), now() + interval '1 day' FROM unnest(ARRAY['swap']) step");
       expect(await awake.visit()).toBe(false);
       await s.db.query('DELETE FROM dance_repairs');
       expect(await awake.visit()).toBe(true);
@@ -1982,7 +1981,7 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       const s = await start();
       for (let i = 0; i < 5; i += 1) {
         await listed(s, `tjkaraoke1${i}`, NOBODY);
-        await s.db.query("INSERT INTO dance_repairs (song_video_id, step, tried_at, again_at) SELECT $1, step, now(), now() + interval '1 day' FROM unnest(ARRAY['swap', 'swap_words']) step", [`tjkaraoke1${i}`]);
+        await s.db.query("INSERT INTO dance_repairs (song_video_id, step, tried_at, again_at) SELECT $1, step, now(), now() + interval '1 day' FROM unnest(ARRAY['swap']) step", [`tjkaraoke1${i}`]);
       }
       expect(await s.ctx.danceRepair.step()).toBeNull();
       expect(await s.ctx.danceRepair.step()).toBeNull();
@@ -1990,7 +1989,7 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       expect(told).toHaveLength(1);
       // D-212: which songs, and what each lacks.
       expect(told[0]!.message).toContain('5 dance songs');
-      expect(told[0]!.message.split('No Such Singer - No Such Song (no karaoke video that plays was found)')).toHaveLength(6);
+      expect(told[0]!.message.split('No Such Singer - No Such Song (the karaoke channel has none that plays here)')).toHaveLength(6);
       expect(told[0]!.context).toMatchObject({ songs: expect.arrayContaining([{ songVideoId: 'tjkaraoke10', need: 'karaoke' }]) });
     });
 
@@ -1998,12 +1997,12 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       const s = await start();
       await listed(s, 'tjkaraoke01', '[TJ노래방] SOLO - Neon Comet / TJ Karaoke');
       const asked: string[] = [];
-      s.ctx.search.karaokeForSong = async (words, suffix = '노래방') => {
-        asked.push(`${words} ${suffix}`);
+      s.ctx.search.karaokeForSong = async (words) => {
+        asked.push(words);
         return [];
       };
       for (let i = 0; i < 2; i += 1) await s.ctx.danceRepair.step();
-      expect(asked).toEqual(['neon comet solo 노래방', 'neon comet solo karaoke 반주 MR']);
+      expect(asked).toEqual(['neon comet solo']);
     });
   });
 
@@ -2288,7 +2287,6 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       // Nothing anywhere: said so, for the operator to find one.
       s.ctx.search.karaokeForSong = async () => [];
       expect(await s.ctx.danceRepair.step()).toMatchObject({ songVideoId: 'nomelody001', step: 'swap', helped: false });
-      expect(await s.ctx.danceRepair.step()).toMatchObject({ step: 'swap_words', helped: false });
       expect((await s.ctx.danceRepair.stuck()).songs).toMatchObject([{ songVideoId: 'nomelody001', need: 'karaoke', otherVersion: true }]);
       // Another channel has it by now.
       await review(s, 'otherchan01', 'standard', { channel: 'UCtj' });

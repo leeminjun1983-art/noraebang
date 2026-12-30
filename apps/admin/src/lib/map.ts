@@ -91,7 +91,8 @@ function danceNodes({ work, finds, learned, links, attempts, repairs }: MapSourc
     const byItself = (song: FindSong) => ['queued', 'no_searches'].includes(repairs?.[song.songVideoId] ?? '');
     const changing = finds.some((song) => !canGoOn(song) && byItself(song));
     const silent = finds
-      .filter((song) => !canGoOn(song) && !byItself(song))
+      // D-241: one KY has no video of is left out, for good reason.
+      .filter((song) => !canGoOn(song) && !byItself(song) && !(song.karaoke?.why === 'other_channel' && repairs?.[song.songVideoId] === 'given_up'))
       .map((song): MapIssue =>
         song.playable
           ? { tone: 'warning', name: nameOf(song), text: repairs?.[song.songVideoId] === 'given_up' ? ['일반 반주를 못 찾음, 링크 필요', 'no ordinary backing track was found: paste a link'] : ['일반 반주가 아님', 'not the ordinary backing track'], href: at(song, 'dance') }

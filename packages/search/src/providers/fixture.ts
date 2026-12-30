@@ -62,7 +62,7 @@ export function createFixtureProvider(options: FixtureProviderOptions = {}): Sea
       const { content, markers } = splitQuery(params.query);
       const matches: Array<{ video: FixtureVideo; relevance: number }> = [];
       for (const video of catalog) {
-        if (video.uploadsOnly) continue;
+        if (video.uploadsOnly || (params.channelId && video.channelId !== params.channelId)) continue;
         const haystack = `${video.title} ${video.searchText}`;
         const songMatch = content.length > 0 ? queryMatch(content, haystack) : 1;
         if (content.length > 0 && songMatch < 0.6) continue;

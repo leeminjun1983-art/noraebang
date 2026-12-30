@@ -58,7 +58,7 @@ interface Task {
 
 /** D-165: how the work on one song ended. */
 /** D-231: a link nothing vouches for. */
-const UNSURE: [string, string] = ['노래방 회사 채널의 영상이 아니라 진짜 노래방 영상인지 확인되지 않습니다. 직접 보셨고 맞으면 같은 링크로 한 번 더 눌러 주세요.', 'It is not from a karaoke company, so nothing says that it is a real karaoke video. If you watched it and it is, send the same link once more.'];
+const UNSURE: [string, string] = ['금영 채널의 영상이 아닙니다. 그래도 이 영상을 쓰려면 같은 링크로 한 번 더 눌러 주세요.', 'It is not from the KY channel. To use it all the same, send the same link once more.'];
 type Whole = { kind: 'ready'; item: MotionItem } | { kind: 'finished' | 'stopped' | 'song_unplayable' | /** D-225: the operator had its karaoke video changed: the song begins anew. */ 'song_changed' } | { kind: 'blocked'; scan: AttemptReason | null } | { kind: 'message'; message: Message } | { kind: 'later'; score: number | null };
 /** D-225: nothing else of the song was found: so long the operator can give a link before the next song. */
 const OFFER_SEC = 45;
@@ -1767,10 +1767,10 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
           ) : null}
           {song && !canGoOn(song) && !testing ? (
             <div className="flex flex-col gap-2 rounded-skin-md border border-warning p-3" data-testid="match-silent">
-              <p className="text-sm font-bold">{song.karaoke?.state === 'refused' ? tx('노래방 영상이 아니라고 한 영상입니다. 같은 노래의 진짜 노래방 영상으로 바뀔 때까지 이 곡은 작업하지 않습니다.', 'This was said to be no karaoke video. The song is not worked on until it has a real one.') : song.karaoke?.state === 'unseen' ? tx('노래방 회사 채널의 영상이 아니어서 진짜 노래방 영상인지 확인되지 않았습니다. 확인된 영상으로 바뀔 때까지 이 곡은 작업하지 않습니다. 직접 보셨고 맞으면 이대로 쓸 수 있습니다.', 'It is not from a karaoke company, so nothing says that it is a real karaoke video. The song is not worked on until it has a sure one, or until you say that this one is right.') : song.playable ? tx('이 노래방 영상은 일반 반주가 아닙니다(멜로디 제거, 코러스, 키 변경). 일반 반주로 바뀔 때까지 이 곡은 작업하지 않습니다.', 'This karaoke video is not the ordinary backing track (no melody, chorus or another key). The song is not worked on until it has the ordinary one.') : tx('이 노래방 영상은 우리 앱에서 재생되지 않습니다(영상 주인이 막음). 재생되는 노래방 영상으로 바꿔 주세요.', 'This karaoke video does not play in our app (its owner does not allow it). Change it to one that plays.')}</p>
+              <p className="text-sm font-bold">{song.karaoke?.why === 'other_channel' ? tx('금영 채널의 영상이 아니라서 이 곡은 작업하지 않습니다. 재생되는 금영 영상이 있으면 저절로 바뀝니다.', 'It is not from the KY channel, so the song is not worked on. It gets KY’s video by itself if there is one that plays here.') : song.karaoke?.state === 'refused' ? tx('노래방 영상이 아니라고 한 영상입니다. 같은 노래의 진짜 노래방 영상으로 바뀔 때까지 이 곡은 작업하지 않습니다.', 'This was said to be no karaoke video. The song is not worked on until it has a real one.') : song.karaoke?.state === 'unseen' ? tx('어느 채널의 영상인지 아직 확인하지 못했습니다. 금영 영상으로 확인되거나 바뀔 때까지 이 곡은 작업하지 않습니다.', 'Whose video it is is not known yet. The song is not worked on until it has one of KY.') : song.playable ? tx('이 노래방 영상은 일반 반주가 아닙니다(멜로디 제거, 코러스, 키 변경). 일반 반주로 바뀔 때까지 이 곡은 작업하지 않습니다.', 'This karaoke video is not the ordinary backing track (no melody, chorus or another key). The song is not worked on until it has the ordinary one.') : tx('이 노래방 영상은 우리 앱에서 재생되지 않습니다(영상 주인이 막음). 재생되는 노래방 영상으로 바꿔 주세요.', 'This karaoke video does not play in our app (its owner does not allow it). Change it to one that plays.')}</p>
               <div className="flex flex-wrap gap-2">
                 <Button variant="primary" disabled={locked} onClick={() => void swap(song.songVideoId)} data-testid="match-swap">
-                  {tx('재생되는 일반 반주 찾아 바꾸기', 'Find an ordinary one that plays')}
+                  {tx('재생되는 금영 영상 찾아 바꾸기', 'Find one of KY that plays')}
                 </Button>
                 {song.karaoke?.state === 'unseen' ? (
                   <Button variant="secondary" disabled={locked} onClick={() => void act(async () => setSongs((await adminApi<{ songs: FindSong[] }>(`/dance/finds/songs/${song.songVideoId}/karaoke-ok`, { method: 'POST' })).songs))} data-testid="match-karaoke-ok">

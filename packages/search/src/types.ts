@@ -24,6 +24,8 @@ export interface ProviderSearchParams {
   /** ISO country code accepted by the provider, or null for no regional preference. */
   regionCode: string | null;
   maxResults: number;
+  /** Only videos of this channel. */
+  channelId?: string | undefined;
 }
 
 export interface ProviderResult {

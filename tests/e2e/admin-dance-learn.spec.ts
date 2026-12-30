@@ -2180,7 +2180,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     await expect(row('doubtedkar1').getByTestId('stuck-watch')).toHaveAttribute('href', 'https://www.youtube.com/watch?v=doubtedkar1');
     await row('doubtedkar1').getByTestId('stuck-link').fill('https://youtu.be/fanmade0002');
     await row('doubtedkar1').getByTestId('stuck-give').click();
-    await expect(row('doubtedkar1').getByTestId('stuck-said')).toContainText('노래방 회사 채널의 영상이 아니라');
+    await expect(row('doubtedkar1').getByTestId('stuck-said')).toContainText('금영 채널의 영상이 아닙니다');
     await lookAt(page, 'doubted');
     await row('doubtedkar1').getByTestId('stuck-sure').click();
     await expect(row('doubtedkar1')).toHaveCount(0);
@@ -2194,8 +2194,9 @@ test.describe('Dance motion review (D-139) [M12]', () => {
   test('in the review of a song: why its karaoke video is not used, a link that is sent twice, and keeping it (D-231) [F-M12-111]', async ({ page, adminSession, pageErrors }) => {
     await presetFakeYouTube(page, { defaultDuration: 200 });
     await page.addInitScript(() => localStorage.setItem('gk.admin.lang', 'ko'));
-    const song = (state: 'pass' | 'unseen') => ({ songVideoId: 'doubtedkar1', title: 'Blue Hill - Garam', durationSec: 200, mvLooked: true, playable: state === 'pass', karaoke: { state, why: state === 'pass' ? 'said_yes' : 'unknown_channel' }, ordinary: true, finds: [] });
-    let state: 'pass' | 'unseen' = 'unseen';
+    const WHY = { pass: 'said_yes', unseen: 'not_read', refused: 'other_channel' };
+    const song = (state: keyof typeof WHY) => ({ songVideoId: 'doubtedkar1', title: 'Blue Hill - Garam', durationSec: 200, mvLooked: true, playable: state === 'pass', karaoke: { state, why: WHY[state] }, ordinary: true, finds: [] });
+    let state: keyof typeof WHY = 'refused';
     const swaps: unknown[] = [];
     await page.route('**/api/admin/dance/finds**', async (route) => {
       const { pathname } = new URL(route.request().url());
@@ -2207,8 +2208,12 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     await page.goto('/admin/#/dance-videos/check/doubtedkar1/dance');
     await page.reload();
     const match = page.getByTestId('dance-match');
-    await expect(match.getByTestId('match-silent')).toContainText('노래방 회사 채널의 영상이 아니어서');
+    // D-241: not from the karaoke channel.
+    await expect(match.getByTestId('match-silent')).toContainText('금영 채널의 영상이 아니라서');
     await lookAt(page, 'gate-silent');
+    state = 'unseen';
+    await page.reload();
+    await expect(match.getByTestId('match-silent')).toContainText('어느 채널의 영상인지');
     await match.getByTestId('match-swap-link').fill('https://youtu.be/fanmade0002');
     await match.getByTestId('match-swap-link-save').click();
     await expect(match.getByTestId('match-message')).toContainText('한 번 더 눌러 주세요');

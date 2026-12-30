@@ -34,7 +34,7 @@ const CATALOG = (): FixtureVideo[] => [
 async function start(chart: ChartSong[] = []) {
   const calls: string[] = [];
   const clock = { now: Date.now() };
-  server = await createTestServer({ app: { searchProvider: createFixtureProvider({ videos: CATALOG(), onUsage: (endpoint) => calls.push(endpoint) }), now: () => clock.now, makerChannels: [MAKER], chartSources: { KR: { id: 'TJ', fetch: async () => chart } } } });
+  server = await createTestServer({ app: { searchProvider: createFixtureProvider({ videos: CATALOG(), onUsage: (endpoint) => calls.push(endpoint) }), now: () => clock.now, karaokeChannel: MAKER, chartSources: { KR: { id: 'TJ', fetch: async () => chart } } } });
   const s = server;
   await s.db.query('INSERT INTO dance_channels (channel_id, title, checked_at) VALUES ($1, $2, now())', [DANCER.channelId, DANCER.title]);
   const searches = () => calls.filter((endpoint) => endpoint === 'search.list').length;
@@ -74,6 +74,28 @@ describe('songs are looked for in the known channels first (D-233) [F-M02-27]', 
     expect(searches()).toBe(0);
   });
 
+  it('a song is searched for in the karaoke channel only: what another channel has is not taken (D-241)', async () => {
+    const { s, searches, list } = await start([{ rank: 1, title: 'Old Hill', artist: 'Garam' }, { rank: 2, title: 'Far Sea', artist: 'Garam' }]);
+    const { provider } = s.ctx.search['deps'];
+    // The channel's list ends before its older videos; another maker has both songs.
+    const old = [video('mkoldhill01', 'Old Hill - Garam (KY.90001) / KY KARAOKE', MAKER)];
+    const others = [video('otherhill01', 'Old Hill - Garam / JW Karaoke 노래방', { channelId: 'UCothermaker', title: 'JWPlay 노래방' }), video('othersea001', 'Far Sea - Garam / JW Karaoke 노래방', { channelId: 'UCothermaker', title: 'JWPlay 노래방' })];
+    const asked: Array<string | undefined> = [];
+    const { search } = provider;
+    provider.search = async (params) => {
+      asked.push(params.channelId);
+      const answer = await search.call(provider, params);
+      return { ...answer, videos: [...old, ...others].filter((one) => !params.channelId || one.channelId === params.channelId).filter((one) => params.query.includes(one.title.split(' - ')[0]!)) };
+    };
+    await list('othersea001', 'Far Sea - Garam / JW Karaoke 노래방', 'JWPlay 노래방');
+    await s.ctx.karaokeChart.run();
+    const home = (await s.app.inject({ method: 'GET', url: '/api/search/home?country=KR' })).json() as { chart: { songs: Array<{ video?: { videoId: string } | null }> } };
+    expect(home.chart.songs.map((song) => song.video?.videoId ?? null)).toEqual(['mkoldhill01', null]);
+    expect(searches()).toBe(2);
+    expect(await s.ctx.danceFinds.swap('othersea001')).toBeNull();
+    expect(asked).toEqual([MAKER.channelId, MAKER.channelId, MAKER.channelId]);
+  });
+
   it('a dance video is put to its song by the lists', async () => {
     const { s } = await start();
     await s.ctx.videoLists.read();
@@ -103,6 +125,10 @@ describe('songs are looked for in the known channels first (D-233) [F-M02-27]', 
     await s.ctx.videoLists.read();
     const states = await s.ctx.videoLists.states();
     expect(states.map((state) => [state.title, state.kind, state.names, state.doneAt !== null])).toEqual([[DANCER.title, 'dance', 3, true], [MAKER.title, 'karaoke', 1108, true]]);
+    // D-241: a channel that is not used any more leaves nothing behind.
+    await s.db.query("INSERT INTO channel_titles (video_id, channel_id, title, flat, read_at) VALUES ('oldmaker001', 'UColdmaker001', 'Dirty Work - aespa', 'dirtyworkaespa', now())");
+    await s.ctx.videoLists.read();
+    expect(await s.db.query("SELECT 1 FROM channel_titles WHERE channel_id = 'UColdmaker001'")).toEqual([]);
     await s.db.query('DELETE FROM channel_titles');
     await s.ctx.videoLists.read();
     expect((await s.ctx.videoLists.states()).map((state) => state.names)).toEqual([0, 0]);

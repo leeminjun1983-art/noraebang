@@ -26,7 +26,7 @@ export type Given = 'taken' | 'unplayable' | 'not_karaoke' | 'unsure' | 'other_v
 type Text = [string, string];
 
 const NEEDS: Record<StuckSong['need'], { badge: Text; words: string; why: Text }> = {
-  karaoke: { badge: ['노래방 영상 필요', 'Karaoke video needed'], words: '노래방 MR', why: ['지금 영상은 우리 사이트에서 재생되지 않습니다. TJ 말고 다른 채널의 노래방 영상이 필요합니다.', 'Its video does not play in this site. One from another channel than TJ is needed.'] },
+  karaoke: { badge: ['노래방 영상 필요', 'Karaoke video needed'], words: '노래방 MR', why: ['지금 영상은 우리 사이트에서 재생되지 않습니다. 재생되는 금영 영상을 못 찾았습니다.', 'Its video does not play in this site, and none of KY that does was found.'] },
   dance: { badge: ['안무 영상 필요', 'Dance video needed'], words: '안무 커버 1인', why: ['처음부터 끝까지 추는 안무 영상을 못 찾았습니다. 쇼츠나 1절만 있는 영상은 쓸 수 없습니다.', 'No dance video of the whole song was found. Shorts and first verses do not do.'] },
   solo: { badge: ['1인 안무 필요', 'Solo dance needed'], words: '안무 커버 1인', why: ['찾은 영상은 여러 명이 추거나, 노래와 맞지 않거나, 스캔이 잘 안 됐습니다. 한 사람이 처음부터 끝까지 추는 영상이 필요합니다.', 'The videos found show several dancers, do not fit the song or could not be read well. One of a single dancer, from start to end, is needed.'] },
 };
@@ -36,12 +36,12 @@ const OTHER_VERSION: Pick<(typeof NEEDS)['karaoke'], 'badge' | 'why'> = {
 };
 const DOUBTED: Pick<(typeof NEEDS)['karaoke'], 'badge' | 'why'> = {
   badge: ['노래방 영상인지 확인 필요', 'Is it a karaoke video?'],
-  why: ['노래방 회사 채널이 아니어서 저절로 쓰지 않습니다. 확인된 다른 영상도 못 찾았습니다. 영상을 보고 진짜 노래방 영상이면 이대로 쓰고, 아니면 다른 링크를 넣어 주세요.', 'It is not from a karaoke company, so it is not used by itself, and no sure one was found. Watch it: use it if it is a real karaoke video, or paste another link.'],
+  why: ['어느 채널의 영상인지 확인하지 못했고, 금영 영상도 못 찾았습니다. 영상을 보고 이대로 쓰거나 다른 링크를 넣어 주세요.', 'Whose video it is is not known, and none of KY was found. Watch it: use it, or paste another link.'],
 };
 export const REFUSED: Record<Exclude<Given, 'taken'>, Text> = {
   unplayable: ['이 영상은 우리 사이트에서 재생되지 않습니다. 다른 영상을 넣어 주세요.', 'This video does not play in this site. Try another one.'],
   not_karaoke: ['안무 영상으로 보입니다. 이 곡에는 노래방 영상 링크가 필요합니다.', 'This looks like a dance video. The song needs a karaoke video.'],
-  unsure: ['노래방 회사 채널의 영상이 아니라 진짜 노래방 영상인지 확인되지 않습니다. 직접 보셨고 맞으면 "그래도 쓰기"를 눌러 주세요.', 'It is not from a karaoke company, so nothing says that it is a real karaoke video. If you watched it and it is, press "Use it anyway".'],
+  unsure: ['금영 채널의 영상이 아닙니다. 그래도 이 영상을 쓰려면 "그래도 쓰기"를 눌러 주세요.', 'It is not from the KY channel. To use it all the same, press "Use it anyway".'],
   other_version: ['멜로디 제거, 코러스, 키 변경 영상입니다. 일반 반주 영상을 넣어 주세요.', 'This one has the melody removed, chorus or another key. Paste the ordinary backing track.'],
   unfit: ['노래 길이와 맞지 않거나 일부만 나오는 영상이라 쓸 수 없습니다. 다른 영상을 넣어 주세요.', 'Its length does not match the song, or it shows only a part. Try another one.'],
   several: ['여러 명이 추는 영상으로 보입니다. 한 사람이 추는 영상을 넣어 주세요.', 'Several people seem to dance in it. Try one with a single dancer.'],
