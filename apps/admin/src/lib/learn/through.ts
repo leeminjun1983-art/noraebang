@@ -1,6 +1,6 @@
-import { dutiesOf, itemsOf, motionItems, poorScan as poor, type Duty, type FindSong, type LearnAttempt, type LearnedSummary, type MotionItem, type SongLinkView } from '@gk/dance-board';
+import { dutiesOf, givenLeft, itemsOf, motionItems, poorScan as poor, type Duty, type FindSong, type LearnAttempt, type LearnedSummary, type MotionItem, type SongLinkView } from '@gk/dance-board';
 import { stoppedAt } from './resume';
-import type { WorkBoard } from './work';
+import { waitingItems, type WorkBoard } from './work';
 
 interface Read {
   learned: readonly LearnedSummary[];
@@ -31,6 +31,40 @@ export function leftToDo(songs: readonly FindSong[], read: Read): string[] {
     return !own.some((item) => item.state === 'shown') && dutiesOf(song, own, { putOff: place(song) < 0, halfRead }).some((duty) => duty.who === 'laptop');
   });
   return open.sort((a, b) => place(a) - place(b)).map((song) => song.songVideoId);
+}
+
+/** A song whose turn comes: `id` on the work list, or null when nobody put it there yet. */
+export interface Turn {
+  id: number | null;
+  songVideoId: string;
+  name: string;
+}
+/**
+ * D-238 — the order of the work, the same after every start: what the operator just put in, a scan
+ * stopped half way, the songs nobody scanned yet, then those scanned before, the longest ago first.
+ * It is read from what is stored: a window that starts anew has forgotten what it did, and began
+ * each time with the same old songs, so that new ones never had their turn.
+ */
+export function inLine(songs: readonly FindSong[], read: Read, { taken, gone }: { taken: ReadonlySet<number>; gone: ReadonlySet<string> }): Turn[] {
+  const last = new Map<string, string>();
+  const scanned = (songVideoId: string, at: string) => {
+    if (at >= (last.get(songVideoId) ?? '')) last.set(songVideoId, at);
+  };
+  for (const { danceVideoId, learnedAt } of read.learned) for (const link of read.links[danceVideoId] ?? []) scanned(link.songVideoId, learnedAt);
+  for (const { songVideoId, triedAt } of read.attempts) scanned(songVideoId, triedAt);
+  const half = new Set(songs.filter((song) => song.finds.some((find) => halfRead(find.danceVideoId))).map((song) => song.songVideoId));
+  const given = new Set(songs.filter((song) => givenLeft(song)).map((song) => song.songVideoId));
+  const waiting = waitingItems(read.work, taken);
+  const own = new Set(waiting.map((item) => item.songVideoId));
+  const turns = [
+    ...waiting.map((item) => ({ id: item.id, songVideoId: item.songVideoId, name: item.name || item.songVideoId || item.sourceVideoId, asked: (item.priority < 3 && !item.searched) || item.asked === true || given.has(item.songVideoId) })),
+    ...leftToDo(songs, read)
+      .filter((id) => !gone.has(id) && !own.has(id))
+      .map((id) => ({ id: null, songVideoId: id, name: songs.find((song) => song.songVideoId === id)?.title || id, asked: given.has(id) })),
+  ];
+  const rank = (turn: (typeof turns)[number]) => (turn.asked ? 0 : half.has(turn.songVideoId) ? 1 : last.has(turn.songVideoId) ? 3 : 2);
+  const before = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  return turns.sort((a, b) => rank(a) - rank(b) || (rank(a) === 3 ? before(last.get(a.songVideoId)!, last.get(b.songVideoId)!) : 0)).map(({ id, songVideoId, name }) => ({ id, songVideoId, name }));
 }
 
 /** D-193: songs visitors dance to already, whose music video can be timed now, or (D-199) whose dance has a guessed start to hear once more. */

@@ -87,11 +87,12 @@ export class SongWorkService {
   }
 
   async board(): Promise<WorkBoard> {
-    const rows = await this.db.query<{ id: string | number; song_video_id: string; name: string; source_video_id: string; priority: number; status: string; reason: string; searched: boolean; scanned: boolean; done: boolean }>(
+    const rows = await this.db.query<{ id: string | number; song_video_id: string; name: string; source_video_id: string; priority: number; status: string; reason: string; searched: boolean; scanned: boolean; done: boolean; asked: boolean }>(
       `SELECT w.id, w.song_video_id, w.source_video_id, w.priority, w.status, w.reason, w.searched_at IS NOT NULL AS searched,
               COALESCE(NULLIF(w.name, ''), NULLIF(s.title, ''), NULLIF(r.title, ''), NULLIF(i.title, ''), '') AS name,
               w.song_video_id <> '' AND EXISTS (SELECT 1 FROM learned_song_links l WHERE l.song_video_id = w.song_video_id) AS scanned,
-              w.song_video_id <> '' AND EXISTS (SELECT 1 FROM learned_song_links l WHERE l.song_video_id = w.song_video_id AND l.timing_confirmed) AS done
+              w.song_video_id <> '' AND EXISTS (SELECT 1 FROM learned_song_links l WHERE l.song_video_id = w.song_video_id AND l.timing_confirmed) AS done,
+              w.song_video_id <> '' AND EXISTS (SELECT 1 FROM dance_inbox g WHERE g.song_video_id = w.song_video_id AND g.source <> 'channel' AND g.status = 'ready' AND g.taken_at IS NULL) AS asked
          FROM song_work w LEFT JOIN dance_find_songs s ON s.song_video_id = w.song_video_id
               LEFT JOIN review_videos r ON r.video_id = w.song_video_id
               LEFT JOIN dance_inbox i ON i.dance_video_id = w.source_video_id
@@ -116,6 +117,7 @@ export class SongWorkService {
         searched: row.searched,
         scanned: row.scanned,
         done: row.done,
+        asked: row.asked,
       })),
       later: later.map((row) => ({ songVideoId: row.song_video_id, title: row.title, videos: Number(row.n) })),
     };

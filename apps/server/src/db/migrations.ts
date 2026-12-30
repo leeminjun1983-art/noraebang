@@ -1108,6 +1108,15 @@ export const MIGRATIONS: readonly Migration[] = [
       UPDATE learned_song_links SET review = 'scan', review_at = now() WHERE song_video_id = 'AzvulNBaqDs' AND dance_video_id = 'jKW45gG_pBQ' AND NOT timing_confirmed;
     `,
   },
+  {
+    // D-238: 뱅뱅뱅 got the moves of a workout before a mirror on 30 December, as the laptop scanned what the gate refuses.
+    id: '067_mirror_is_no_dance',
+    sql: `
+      UPDATE learned_song_links SET timing_confirmed = false WHERE song_video_id = 'E3G_UpkVEDw' AND dance_video_id = 'u7qMTX2gj1E' AND review <> '';
+      UPDATE dance_finds SET verdict = 'drop', reasons = '{other}', note = 'D-238: 거울 앞에서 뒤돌아 추는 다이어트댄스라 프로그램이 뺌', decided_at = now()
+       WHERE song_video_id = 'E3G_UpkVEDw' AND dance_video_id = 'u7qMTX2gj1E' AND (by_program OR verdict = '');
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

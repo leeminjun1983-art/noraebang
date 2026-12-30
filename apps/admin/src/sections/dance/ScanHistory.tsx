@@ -16,7 +16,7 @@ import { reasonText } from './texts';
 const ENDS: Record<ScanEnd, { text: [string, string]; tone: 'success' | 'warning' | 'neutral' | 'primary' }> = {
   done: { text: ['완료', 'Done'], tone: 'success' },
   low: { text: ['점수 부족', 'Score too low'], tone: 'warning' },
-  spare: { text: ['짧은 영상', 'Short video'], tone: 'neutral' },
+  spare: { text: ['예비 영상', 'Spare video'], tone: 'neutral' },
   waits: { text: ['완료 대기', 'Waits'], tone: 'primary' },
   failed: { text: ['못 읽음', 'Not read'], tone: 'warning' },
   running: { text: ['스캔 중', 'Scanning'], tone: 'primary' },
@@ -33,7 +33,7 @@ const cutText = (tx: Tx, row: ScanRow): string => {
 };
 const whyText = (tx: Tx, row: ScanRow): string => {
   if (row.end === 'low') return tx(`${PUBLISH_SCORE}점부터 완료됩니다. 이 곡의 다른 안무 영상을 스캔할 차례입니다.`, `${PUBLISH_SCORE} is needed. Another dance video of the song is scanned next.`);
-  if (row.end === 'spare') return tx('1절만 있거나 쇼츠라서 쓰지 않습니다. 긴 안무 영상을 찾습니다.', 'One verse or a short: not used. A whole dance is looked for.');
+  if (row.end === 'spare') return tx('1절만 있거나 쇼츠, 또는 검사를 통과하지 못한 영상이라 쓰지 않습니다. 다른 안무 영상을 찾습니다.', 'One verse, a short, or it did not pass the check: not used. Another dance is looked for.');
   if (row.end === 'waits') return tx('점수는 충분합니다. 시작 시간을 맞추면 완료됩니다.', 'It scored well and is finished once its start is timed.');
   if (row.end === 'failed' && row.reason) return `${reasonText(tx, row.reason)}. ${tx('이 곡의 다른 안무 영상을 스캔할 차례입니다.', 'Another dance video of the song is scanned next.')}`;
   if (row.end === 'passed') return tx('보다가 다음 영상으로 넘겨서 쓰지 않습니다.', 'You passed it over: it is not used.');

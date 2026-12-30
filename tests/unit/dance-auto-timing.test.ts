@@ -2,7 +2,7 @@ import { LEARNED_READER, sectionOffset, type AudioSample, type ScanChecks } from
 import { describe, expect, it } from 'vitest';
 import { hearSections, hearTiming, hearWhole, settleTogether, SongSound } from '../../apps/admin/src/lib/learn/align';
 import { dutiesOf, crowds, crowdToScan, AUTO_PLAN, guessToScan, inOrder, isUnfit, motionBlock, motionItems, motionNext, motionSteps, nextForOne, nextToLook, nextToTime, startGuessed, type DanceFind, type FindSong, type LearnAttempt, type LearnedSummary, type SongLinkView } from '@gk/dance-board';
-import { KIDS_DANCE_DRAFT, nextWaiting, workLists, workSteps, type WorkItem } from '../../apps/admin/src/lib/learn/work';
+import { KIDS_DANCE_DRAFT, waitingItems, workLists, workSteps, type WorkItem } from '../../apps/admin/src/lib/learn/work';
 import type { LearnSession } from '../../apps/admin/src/lib/learn/session';
 
 function random(seed: number): () => number {
@@ -419,7 +419,7 @@ describe('D-139 what the dance motion review lists', () => {
     expect(steps(item(1, { scanned: true, status: 'held', reason: 'no_moves' }), null)[3]).toEqual(['scan', false]);
     // Only what the operator put on the list comes next by itself, each song once a run.
     const board = { items: [item(1, { status: 'held' }), item(2), item(3)], later: [{ songVideoId: 'c', title: 'C', videos: 1 }] };
-    expect([nextWaiting(board, new Set())?.id, nextWaiting(board, new Set([2]))?.id, nextWaiting(board, new Set([2, 3]))]).toEqual([2, 3, null]);
+    expect([[], [2], [2, 3]].map((taken) => waitingItems(board, new Set(taken)).map((one) => one.id))).toEqual([[2, 3], [3], []]);
     const draft = KIDS_DANCE_DRAFT.split('\n');
     expect(new Set(draft).size).toBe(40);
     expect(draft.every((line) => / - \S/.test(line))).toBe(true);

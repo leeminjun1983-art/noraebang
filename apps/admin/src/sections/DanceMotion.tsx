@@ -63,7 +63,7 @@ const TODO: Record<Exclude<MotionNext, 'none'>, StateBadge> = {
   timing: { ko: '시간 맞추기 필요', en: 'To time', tone: 'warning' },
   finish: { ko: '확인하고 완료', en: 'Check and finish', tone: 'primary' },
   renew: { ko: '다시 스캔 필요', en: 'Scan again', tone: 'warning' },
-  spare: { ko: '짧은 영상, 안 씀', en: 'Short, not used', tone: 'neutral' },
+  spare: { ko: '예비 영상, 안 씀', en: 'Spare, not used', tone: 'neutral' },
 };
 const badgeOf = (item: MotionItem): StateBadge => {
   const next = motionNext(item);
