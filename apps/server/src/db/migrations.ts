@@ -1130,6 +1130,14 @@ export const MIGRATIONS: readonly Migration[] = [
          AND NOT EXISTS (SELECT 1 FROM learned_song_links o WHERE o.song_video_id = l.song_video_id AND o.timing_confirmed);
     `,
   },
+  {
+    // D-241: karaoke videos come from KY's channel only. What was looked for in any channel is looked for again there. No song, dance or decision is touched.
+    id: '069_karaoke_channel',
+    sql: `
+      DELETE FROM dance_repairs WHERE step IN ('list', 'swap', 'swap_words');
+      DELETE FROM karaoke_chart_finds WHERE video->>'channelId' IS DISTINCT FROM 'UCDqaUIUSJP5EVMEI178Zfag';
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

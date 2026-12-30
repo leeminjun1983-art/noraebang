@@ -226,6 +226,7 @@ export function createYouTubeProvider(options: YouTubeProviderOptions): SearchPr
         maxResults: String(clamp(Math.floor(params.maxResults) || 25, 1, 50)),
         q: params.query,
         fields: 'items(id(videoId))',
+        ...(params.channelId ? { channelId: params.channelId } : {}),
       };
       const region = regionFor(params.regionCode);
       let units = 0;

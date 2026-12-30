@@ -155,6 +155,12 @@ function karaokePlace(song: FindSong, repair: RepairState | undefined): Place {
   const other = song.playable;
   // D-231: it may play very well, but nothing says that it is a karaoke video.
   if (!other && song.karaoke && song.karaoke.state !== 'pass') {
+    // D-241: only the karaoke channel's videos are used. What it has none of is left out, its dances kept.
+    if (song.karaoke.why === 'other_channel') {
+      if (repair === 'given_up') return { at: 'karaoke', hold: 'you', text: ['금영 없음', 'KY has none that plays here'] };
+      if (repair === 'no_searches') return { at: 'karaoke', hold: 'waiting', text: ['금영 영상으로 바꿀 차례 (오후 5시 뒤)', 'gets KY’s video once there are searches'], why: 'searches' };
+      return { at: 'karaoke', hold: 'waiting', text: ['금영 영상으로 바꿀 차례', 'gets KY’s video'], why: 'changing' };
+    }
     const refused = song.karaoke.state === 'refused';
     if (repair === 'given_up') return { at: 'karaoke', hold: 'you', text: refused ? ['노래방 영상이 아님, 링크 필요', 'no karaoke video: paste a link'] : ['노래방 영상인지 확인 필요', 'is it a karaoke video?'] };
     if (repair === 'no_searches') return { at: 'karaoke', hold: 'waiting', text: ['확인된 노래방 영상으로 바꿀 차례 (오후 5시 뒤)', 'gets a sure karaoke video once there are searches'], why: 'searches' };
@@ -254,7 +260,7 @@ export function factoryLine({ finds, learned, links, attempts, work, running, re
     const video = videoPlace(song, duties);
     if (place) {
       // D-183: those only the operator can find a video for are together on one list.
-      const href = place.item ? to('dance', id, place.item.find.danceVideoId) : repairs?.[id] === 'given_up' ? to('dance-videos', 'find') : to('dance-videos', 'check', id, 'dance');
+      const href = place.item ? to('dance', id, place.item.find.danceVideoId) : repairs?.[id] === 'given_up' && song.karaoke?.why !== 'other_channel' ? to('dance-videos', 'find') : to('dance-videos', 'check', id, 'dance');
       if (place.hold === 'waiting') held[place.at].push({ id, name, text: place.text, why: place.why, href });
       else {
         left[place.at] += 1;

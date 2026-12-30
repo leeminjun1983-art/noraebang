@@ -189,7 +189,7 @@ export class LearnedLibrary {
     /** D-185: an announcement of a karaoke channel, not a song. */
     private readonly isNotice: (video: { title: string; channelId: string }) => boolean = () => false,
     /** D-231: visitors are offered only karaoke videos that pass the gate. */
-    private readonly gate: Pick<KaraokeGateService, 'judge'> = { judge: async () => () => ({ state: 'pass', why: 'registered' }) },
+    private readonly gate: Pick<KaraokeGateService, 'judge'> = { judge: async () => () => ({ state: 'pass', why: 'channel' }) },
   ) {}
 
   /**

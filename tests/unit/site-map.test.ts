@@ -277,6 +277,16 @@ describe('stuck songs that are put right by themselves (D-168) [F-M12-63]', () =
 });
 
 describe('songs without the ordinary backing track (D-194) [F-M14-15]', () => {
+  it('[F-M12-111] a song whose karaoke video is not from the KY channel is to get KY’s, and is left out when there is none (D-241)', () => {
+    const other = { playable: false, karaoke: { state: 'refused', why: 'other_channel' } } as const;
+    const sources: MapSources = { ...fine, finds: [song('a1', [], other), song('a2', [], other)], repairs: { a1: 'queued', a2: 'given_up' } };
+    const line = factoryLine(sources)!;
+    expect(line.stations[0]!.held.map((one) => [one.id, one.text[0]])).toEqual([['a1', '금영 영상으로 바꿀 차례']]);
+    expect(line.review.map((one) => [one.id, one.faults[0]!.text[0]])).toEqual([['a2', '금영 없음']]);
+    expect(line.products).toEqual([]);
+    expect(nodeOf(sources, 'karaoke').issues).toEqual([]);
+  });
+
   it('wait at the first machine to be changed, or say that none was found; they are not told to be fine', () => {
     const sources: MapSources = { ...fine, finds: [song('a1', [], { ordinary: false }), song('a2', [], { ordinary: false })], repairs: { a1: 'queued', a2: 'given_up' } };
     const line = factoryLine(sources)!;

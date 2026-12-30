@@ -354,17 +354,6 @@ export class DanceInboxService {
     return this.songOf(name, search ? 1 : 0, askedFor(info));
   }
 
-  /** D-168 — the same, searched for in other words than songOf does; `busy`: not now. */
-  async playableSongOther(title: string, channelTitle: string): Promise<string | 'busy' | null> {
-    const info = parseSongInfo(title, channelTitle);
-    const name = [info.artist, info.songTitle].filter(Boolean).join(' - ');
-    const aliases = await this.aliases();
-    const words = askedFor(info);
-    if (!info.songTitle || !words) return null;
-    const results = await this.search.karaokeForSong(words, 'karaoke 반주 MR');
-    return results ? (ordinaryOf(this.rankSongs(name, aliases, await this.search.karaokeFit(results), 3).matches)?.videoId ?? null) : 'busy';
-  }
-
   /** D-144 — the karaoke video of the song a title or a name ("singer - song") tells; `busy`: it could not be searched for now. */
   async songOf(name: string, searches = 1, asked = ''): Promise<string | 'busy' | null> {
     const aliases = await this.aliases();

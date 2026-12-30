@@ -78,6 +78,8 @@ export class KaraokeChartService {
       review: Pick<ReviewService, 'chartVideos' | 'chartCountries' | 'adopt' | 'channelsOf' | 'has'>;
       errorLog: Pick<ErrorLogService, 'record'>;
       gate: Pick<KaraokeGateService, 'judge'>;
+      /** D-241: chart songs are searched for in this channel only. */
+      karaokeChannelId?: string | undefined;
       sources: Readonly<Record<string, ChartSource>>;
       /** A singer's known spellings in other scripts. */
       spellings?: (name: string) => readonly string[];
@@ -202,7 +204,7 @@ export class KaraokeChartService {
 
   /** Searches for chart songs without an ordinary backing track in the registered channels that may play, best placed first. False when more is to be done today. */
   private async findMissing(country: string): Promise<boolean> {
-    const { now, search, review, gate } = this.deps;
+    const { now, search, review, gate, karaokeChannelId } = this.deps;
     const chart = this.chart(country);
     if (!chart) return true;
     const judge = await gate.judge();
@@ -217,7 +219,7 @@ export class KaraokeChartService {
       if (left <= 0) return dayEnds;
       if (!(await search.spare(search.searchCost, FIND_SHARE))) return false;
       left -= 1;
-      const answer = await search.direct(search.searchCost, (provider) => provider.search({ query: `${song.title} ${song.artist} 노래방`, regionCode: country, maxResults: 50 }), 'search');
+      const answer = await search.direct(search.searchCost, (provider) => provider.search({ query: `${song.title} ${song.artist}${karaokeChannelId ? '' : ' 노래방'}`, regionCode: country, maxResults: 50, channelId: karaokeChannelId }), 'search');
       if (!answer.ok) return false;
       // Those of registered channels join the review; the best of the others is what the app plays.
       await review.adopt(answer.value.videos);
