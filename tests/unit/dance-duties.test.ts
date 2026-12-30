@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { FindLook } from '@gk/dance-coach';
+import { LEARNED_READER, type FindLook } from '@gk/dance-coach';
 import { dutiesOf, factoryLine, good, liveFaults, LUCK, motionItems, songFaults, toScan, traceSong, type DanceFind, type FindSong, type LearnAttempt, type LearnedSummary, type SongLinkView } from '@gk/dance-board';
 import { inLine, leftToDo, renewalsLeft, songsLeft, videosLeft } from '../../apps/admin/src/lib/learn/through';
 
 const base: DanceFind = { danceVideoId: 'a', kind: 'dance', title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: '', verdict: '', byProgram: false, reasons: [], note: '', solo: null, look: null, checks: null };
-const alone = { pictures: 36, one: 1, many: 0, none: 0, body: 0.8, front: 0.8, sizeMedian: 0.6, sizeMin: 0.5, sizeMax: 0.7, sharp: 4, light: 120, tilt: 0, readSec: 12, cuts: 0 } as unknown as NonNullable<DanceFind['checks']>;
+const alone = { pictures: 36, one: 1, many: 0, none: 0, dancers: 1, moving: true, body: 0.8, front: 0.8, sizeMedian: 0.6, sizeMin: 0.5, sizeMax: 0.7, sharp: 4, light: 120, tilt: 0, readSec: 12, cuts: 0 } as unknown as NonNullable<DanceFind['checks']>;
 const read = (danceVideoId: string, extra: Partial<LearnedSummary> = {}): LearnedSummary => ({ danceVideoId, title: '', seconds: 200, coverage: 1, learnedAt: '', quality: { jitter: 2, switchesPerMin: 0, unclear: 0, dropped: 0, cutsPerMin: 0, reader: 99 } as unknown as LearnedSummary['quality'], ...extra });
 const earlier = (danceVideoId: string) => read(danceVideoId, { quality: { ...read(danceVideoId).quality!, reader: 3 } });
 const song = (finds: DanceFind[], more: Partial<FindSong> = {}): FindSong => ({ songVideoId: 's', title: 'Song', durationSec: 200, mvLooked: true, playable: true, ordinary: true, finds, ...more });
@@ -118,22 +118,32 @@ describe('the check of the real songs (D-201, D-203) [F-M12-94]', () => {
   });
 
   it('a video that the gate refuses is not scanned again, whatever scan it had, also when its song is opened anew; one person goes first (D-238)', () => {
-    // 뱅뱅뱅 on 30 December: one person and a mirror, scanned before, and the duo that was to be scanned.
+    // 뱅뱅뱅 on 30 December: one person seen from behind, scanned before, and a duo that was to be scanned (D-240: neither is).
     const looked = (more: object) => ({ ...alone, one: 0.4, many: 0.6, dancers: 2, height: 0.6, cutsPerMin: 0, seconds: 0, ...more }) as unknown as NonNullable<DanceFind['checks']>;
     const several = { ...base, verdict: 'use' as const, byProgram: true, solo: true, said: false, look: 'not_solo' as const, scanned: true };
-    const mirror = { ...several, danceVideoId: 'mirror', sound: 'sure' as const, checks: looked({ back: 0.75 }) };
+    const mirror = { ...several, danceVideoId: 'mirror', sound: 'sure' as const, look: '' as const, checks: looked({ one: 1, many: 0, dancers: 1, back: 0.75 }) };
     const duo = { ...several, danceVideoId: 'duo', sound: 'guess' as const, checks: looked({ back: 0 }) };
     const low = (id: string) => earlier(id);
     const now = state(song([mirror, duo]), { learned: [low('mirror'), low('duo')].map((one) => ({ ...one, coverage: 0.4 })), links: { mirror: [link()], duo: [link('wait')] } });
     const own = motionItems([now.song], now.learned, now.links, now.attempts);
-    expect(toScan(own, new Set()).map((item) => item.find.danceVideoId)).toEqual(['duo']);
-    expect(dutyOf(now)).toMatchObject({ who: 'laptop', step: 'scan', videoId: 'duo' });
+    expect(toScan(own, new Set())).toEqual([]);
+    expect(dutyOf(now)).toMatchObject({ who: 'server', step: 'solo' });
     // Read well, it is not given to visitors either.
     const well = { ...now, learned: [read('mirror'), low('duo')].map((one, index) => (index ? { ...one, coverage: 0.4 } : one)) };
-    expect(dutyOf(well)).toMatchObject({ who: 'laptop', step: 'scan', videoId: 'duo' });
+    expect(dutyOf(well)).toMatchObject({ who: 'server', step: 'solo' });
     const single = { ...base, danceVideoId: 'single', verdict: 'use' as const, solo: true, look: '' as const, checks: alone, sound: 'sure' as const };
     const both = { ...now, song: song([duo, single]) };
     expect(toScan(motionItems([both.song], both.learned, both.links, both.attempts), new Set()).map((item) => item.find.danceVideoId)).toEqual(['single']);
+  });
+
+  it('a poor scan made before it was known that one person dances is read once more, the right way; no better, or of several: another video (D-240)', () => {
+    // SO BAD: read as a group because of a teddy bear. Liar Liar: marked down for a dancer who "changed".
+    const poor = (quality: object, find: Partial<DanceFind> = {}, review?: 'poor') => state(song([{ ...base, danceVideoId: 'a', verdict: 'use', byProgram: true, solo: true, sound: 'sure', look: '', checks: alone, ...find }]), { learned: [{ ...earlier('a'), coverage: 0.7, quality: { ...earlier('a').quality!, reader: LEARNED_READER, ...quality } }], links: { a: [link(review)] } });
+    const crowd = { crowd: 2, mixed: 1, picked: 1 };
+    for (const quality of [crowd, { switchesPerMin: 3.4 }]) expect(dutyOf(poor(quality))).toEqual({ who: 'laptop', step: 'scan', videoId: 'a' });
+    // Counted while dolls were people: looked at first.
+    expect(dutyOf(poor(crowd, { look: 'not_solo', checks: { ...alone, dancers: 2, moving: undefined } }))).toEqual({ who: 'laptop', step: 'look', videoId: 'a' });
+    for (const spent of [poor({ switchesPerMin: 3.4, alone: 1 }), poor({ switchesPerMin: 0 }), poor(crowd, {}, 'poor'), poor(crowd, { look: 'not_solo' })]) expect(dutyOf(spent)).toMatchObject({ who: 'server', step: 'solo' });
   });
 
   it('songs that nobody scanned yet come before those scanned already, also in a window that starts anew; then the one scanned the longest ago; what the operator just put in is first (D-238)', () => {

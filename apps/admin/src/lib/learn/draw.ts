@@ -1,6 +1,6 @@
 'use client';
 
-import { heelOf, pictureStats, solvePose, type FeetSeen, type Joint, type PictureStats, type Pose } from '@gk/dance-coach';
+import { MOVES_PICTURE, heelOf, pictureStats, solvePose, type FeetSeen, type Joint, type PictureStats, type Pose } from '@gk/dance-coach';
 
 /** D-109: the size of the copy of each picture compared for camera cuts. */
 export const CUT_PICTURE = { width: 64, height: 36 } as const;
@@ -34,6 +34,24 @@ export function tiltPicture(source: HTMLCanvasElement): Uint8ClampedArray | null
   context.drawImage(source, 0, 0, TILT_PICTURE.width, TILT_PICTURE.height);
   try {
     return context.getImageData(0, 0, TILT_PICTURE.width, TILT_PICTURE.height).data;
+  } catch {
+    return null;
+  }
+}
+
+let movesCanvas: HTMLCanvasElement | null = null;
+/** D-240: a small copy in shades of grey, to see who moves between two of them (`dancingIn`). */
+export function greyPicture(source: HTMLCanvasElement): Uint8Array | null {
+  const { width, height } = MOVES_PICTURE;
+  movesCanvas ??= document.createElement('canvas');
+  movesCanvas.width = width;
+  movesCanvas.height = height;
+  const context = movesCanvas.getContext('2d', { willReadFrequently: true });
+  if (!context) return null;
+  context.drawImage(source, 0, 0, width, height);
+  try {
+    const { data } = context.getImageData(0, 0, width, height);
+    return Uint8Array.from({ length: width * height }, (_, i) => (data[i * 4]! * 3 + data[i * 4 + 1]! * 6 + data[i * 4 + 2]!) / 10);
   } catch {
     return null;
   }

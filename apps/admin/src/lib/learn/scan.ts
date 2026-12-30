@@ -1,8 +1,8 @@
-import { encodeLearned, neededScore, reviewDance, type FeetSeen, type FollowTrack, type Pose } from '@gk/dance-coach';
+import { encodeLearned, neededScore, reviewDance, whoDances, type FeetSeen, type FollowTrack, type Pose } from '@gk/dance-coach';
 import { adminApi, patientApi } from '../api';
 import { outcomeCoverage, outcomeScore, renewAim, reviewReason } from './choose';
 import { isMirroredVideo } from './mirrored';
-import { MOTION_MIN_COVERAGE, isSeveral, type AttemptReason, type LearnedSummary, type LearnedUpgradeView, type LearnProgress, type MotionItem } from '@gk/dance-board';
+import { MOTION_MIN_COVERAGE, readAgain, type AttemptReason, type LearnedSummary, type LearnedUpgradeView, type LearnProgress, type MotionItem } from '@gk/dance-board';
 import { findProblems, lookedFor } from './problems';
 import { readDance } from './read';
 import { takeStopped } from './resume';
@@ -63,8 +63,11 @@ async function scanAndStore(session: LearnSession, target: MotionItem, options: 
   const mirrored = target.sent ? find.mirrored : await isMirroredVideo(find.danceVideoId);
   // D-181: turned down by the operator: any scan good enough takes its place, and one try is told apart from none.
   const again = target.link?.review === 'scan';
-  const noBetter = () => (again ? patientApi(`/dance/learned/${find.danceVideoId}/songs/${song.songVideoId}/review`, { method: 'POST', body: { answer: 'poor' } }, hooks.isOn, hooks.away) : Promise.resolve());
-  const outcome = await readDance(session, find.danceVideoId, { mirrored, slow, follow: track && ask ? { track, ask } : undefined, crowd: !(track && ask) && isSeveral(find), aim: pick || again ? null : renewAim(target.score, target.learned?.quality) }, hooks);
+  // D-240: read again the right way, and no better: that was its one more try.
+  const noBetter = () => (again || (target.state === 'check' && target.learned !== null && readAgain(target)) ? patientApi(`/dance/learned/${find.danceVideoId}/songs/${song.songVideoId}/review`, { method: 'POST', body: { answer: 'poor' } }, hooks.isOn, hooks.away) : Promise.resolve());
+  // D-240: how many dance was told by the look; here it is only used.
+  const who = whoDances(find);
+  const outcome = await readDance(session, find.danceVideoId, { mirrored, slow, follow: track && ask ? { track, ask } : undefined, crowd: !(track && ask) && (who === 'several' || (who === 'unknown' && find.group)), alone: who === 'one', aim: pick || again ? null : renewAim(target.score, target.learned?.quality) }, hooks);
   if (hooks.passed?.()) {
     takeStopped(find.danceVideoId);
     return { kind: 'stopped' };

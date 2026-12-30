@@ -1,7 +1,7 @@
 import { LEARNED_READER, sectionOffset, type AudioSample, type ScanChecks } from '@gk/dance-coach';
 import { describe, expect, it } from 'vitest';
 import { hearSections, hearTiming, hearWhole, settleTogether, SongSound } from '../../apps/admin/src/lib/learn/align';
-import { dutiesOf, crowds, crowdToScan, AUTO_PLAN, guessToScan, inOrder, isUnfit, motionBlock, motionItems, motionNext, motionSteps, nextForOne, nextToLook, nextToTime, startGuessed, type DanceFind, type FindSong, type LearnAttempt, type LearnedSummary, type SongLinkView } from '@gk/dance-board';
+import { dutiesOf, repairNeed, toScan, AUTO_PLAN, guessToScan, inOrder, isUnfit, motionBlock, motionItems, motionNext, motionSteps, nextForOne, nextToLook, nextToTime, startGuessed, type DanceFind, type FindSong, type LearnAttempt, type LearnedSummary, type SongLinkView } from '@gk/dance-board';
 import { KIDS_DANCE_DRAFT, waitingItems, workLists, workSteps, type WorkItem } from '../../apps/admin/src/lib/learn/work';
 import type { LearnSession } from '../../apps/admin/src/lib/learn/session';
 
@@ -47,7 +47,7 @@ const sessionOf = (videos: Record<string, { at: ReturnType<typeof song>; songTim
 const hear = (session: LearnSession) => hearTiming(session, { danceVideoId: 'dance', songVideoId: 'song', danceSeconds: 200 }, () => undefined);
 
 /** D-225: a group looked at, and its people counted. */
-const counted = (dancers: number, more: Partial<ScanChecks> = {}): ScanChecks => ({ pictures: 36, one: 0.2, many: 0.8, none: 0, dancers, body: 1, height: 0.5, light: 120, contrast: 60, front: 0.9, diagonal: 0.1, side: 0, covered: 0, sharp: 1000, pixelsW: 1280, pixelsH: 720, cutsPerMin: 0, seconds: 12, ...more });
+const counted = (dancers: number, more: Partial<ScanChecks> = {}): ScanChecks => ({ pictures: 36, one: 0.2, many: 0.8, none: 0, dancers, moving: true, body: 1, height: 0.5, light: 120, contrast: 60, front: 0.9, diagonal: 0.1, side: 0, covered: 0, sharp: 1000, pixelsW: 1280, pixelsH: 720, cutsPerMin: 0, seconds: 12, ...more });
 
 describe('D-139 timing without a person', () => {
   const at = song(21);
@@ -189,7 +189,7 @@ describe('D-141 less to listen to', () => {
   }, 30_000);
 
   const base: DanceFind = { danceVideoId: '', kind: 'dance', title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: '', verdict: '', byProgram: false, reasons: [], note: '', solo: null, look: null, checks: null };
-  const one: ScanChecks = { pictures: 36, one: 1, many: 0, none: 0, body: 1, height: 0.6, light: 130, contrast: 60, front: 0.9, diagonal: 0.1, side: 0, covered: 0, sharp: 1000, pixelsW: 1280, pixelsH: 720, cutsPerMin: 0, seconds: 12 };
+  const one: ScanChecks = { pictures: 36, one: 1, many: 0, none: 0, dancers: 1, moving: true, body: 1, height: 0.6, light: 130, contrast: 60, front: 0.9, diagonal: 0.1, side: 0, covered: 0, sharp: 1000, pixelsW: 1280, pixelsH: 720, cutsPerMin: 0, seconds: 12 };
   const songOf = (finds: Array<Partial<DanceFind>>): FindSong => ({ songVideoId: 's', title: '', durationSec: 200, mvLooked: true, playable: true, ordinary: true, finds: finds.map((find, i) => ({ ...base, danceVideoId: `v${i}`, ...find })) });
 
   it('[F-M12-47] pieces, angles, wrong lengths and videos without a person are neither looked at nor timed, unless a person chose them', () => {
@@ -201,8 +201,8 @@ describe('D-141 less to listen to', () => {
   });
 
   it('[F-M12-47] one person dancing comes first on the list and is looked at first (D-142)', () => {
-    const finds = songOf([{ verdict: 'use' }, { verdict: 'drop', solo: true }, { single: true }, { look: '', checks: one }, { look: 'not_solo', single: true }]).finds;
-    expect(inOrder(finds, 200).map((find) => find.danceVideoId)).toEqual(['v3', 'v2', 'v0', 'v4', 'v1']);
+    const finds = songOf([{ verdict: 'use' }, { verdict: 'drop', solo: true }, { single: true }, { look: '', checks: one }, { look: 'not_solo', single: true, checks: counted(2) }]).finds;
+    expect(inOrder(finds, 200).map((find) => find.danceVideoId)).toEqual(['v3', 'v2', 'v0', 'v1']);
     expect(nextToLook(songOf([{}, { mirrored: true, single: true }]))?.danceVideoId).toBe('v1');
   });
 
@@ -237,14 +237,14 @@ describe('D-141 less to listen to', () => {
     expect(nextToLook(songOf([{ mirrored: true }, { group: true }, {}]))?.danceVideoId).toBe('v2');
     expect(nextToLook(songOf([{ look: '', checks: one }, { look: '', checks: one }, { look: '', checks: one }, {}]))).toBeNull();
     expect(nextToLook(songOf([...Array.from({ length: AUTO_PLAN.looks }, () => ({ look: 'not_solo' as const, checks: counted(4) })), {}]))).toBeNull();
-    expect(nextToLook(songOf([{ group: true }, { look: '', checks: one }]))).toBeNull();
+    expect(nextToLook(songOf([{ group: true }, {}]))?.danceVideoId).toBe('v1');
     // D-231: with nothing else to time, they are: nobody looked at them, so they could not be used.
     expect(nextToLook(songOf([{ group: true }]))?.danceVideoId).toBe('v0');
     expect(nextToLook(songOf([{ kind: 'mv' as const }]))?.danceVideoId).toBe('v0');
     expect(nextToLook(songOf([{ kind: 'mv' as const, official: true }]))).toBeNull();
   });
 
-  it('[F-M12-47] a song with eleven dances has three of one person, two others and one music video timed; misses are given up', () => {
+  it('[F-M12-47] a song with eleven dances has three of one person and one music video timed, those of several never (D-240); misses are given up', () => {
     let now = songOf([...Array.from({ length: 7 }, () => ({ look: 'not_solo' as const, checks: counted(4) })), ...Array.from({ length: 4 }, () => ({ look: '' as const, checks: one })), { kind: 'mv' as const, official: true }, { kind: 'mv' as const, official: true }]);
     const run = (sound: 'sure' | 'guess') => {
       const timed: string[] = [];
@@ -256,9 +256,9 @@ describe('D-141 less to listen to', () => {
       return timed;
     };
     const fresh = now;
-    expect(run('sure')).toEqual(['v7', 'v8', 'v9', 'v0', 'v1', 'v11']);
+    expect(run('sure')).toEqual(['v7', 'v8', 'v9', 'v11']);
     now = fresh;
-    expect(run('guess')).toEqual(['v7', 'v8', 'v0', 'v1', 'v11', 'v12']);
+    expect(run('guess')).toEqual(['v7', 'v8', 'v11', 'v12']);
     // One that does not play is passed over, not asked for again and again.
     expect(nextToTime(songOf([{ look: '', checks: one }, { look: '', checks: one }]), new Set(['v0']))?.danceVideoId).toBe('v1');
     expect(nextToTime(songOf([{}]), new Set(['v0']))).toBeNull();
@@ -266,7 +266,7 @@ describe('D-141 less to listen to', () => {
 });
 
 describe('D-139 what the dance motion review lists', () => {
-  const find = (danceVideoId: string, extra: Partial<DanceFind> = {}): DanceFind => ({ danceVideoId, kind: 'dance', title: danceVideoId, channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 1, sections: [], sound: 'sure', verdict: 'use', byProgram: true, reasons: [], note: '', solo: true, look: '', checks: null, ...extra });
+  const find = (danceVideoId: string, extra: Partial<DanceFind> = {}): DanceFind => ({ danceVideoId, kind: 'dance', title: danceVideoId, channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 1, sections: [], sound: 'sure', verdict: 'use', byProgram: true, reasons: [], note: '', solo: true, look: '', checks: counted(1, { one: 1, many: 0 }), ...extra });
   const learned = (danceVideoId: string, extra: Partial<LearnedSummary> = {}): LearnedSummary => ({ danceVideoId, title: '', seconds: 200, coverage: 1, learnedAt: '', quality: { jitter: 2, switchesPerMin: 0, unclear: 0, dropped: 0, cutsPerMin: 0 }, ...extra });
   const songs: FindSong[] = [{ songVideoId: 'song', title: '', durationSec: 200, mvLooked: true, playable: true, ordinary: true, finds: [find('new'), find('group', { solo: false }), find('unsaid', { solo: null }), find('out', { verdict: 'drop' }), find('mv', { kind: 'mv' }), find('bad'), find('toCheck'), find('untimed', { verdict: '' }), find('weak'), find('shown'), find('merged')] }];
   const attempt = { danceVideoId: 'bad', songVideoId: 'song', title: '', status: 'review', reason: 'no_dancer', coverage: 0, triedAt: '' } satisfies LearnAttempt;
@@ -339,64 +339,46 @@ describe('D-139 what the dance motion review lists', () => {
     expect(next(make({ solo: true, verdict: 'use' }, {}))).toBe(null);
     // Its scan was no good: another dance is looked for.
     expect(next(make({ solo: true, verdict: 'use' }, {}, { ...mv, verdict: 'use' }), ['v0'])).toBe('look v1');
-    // Nobody dances alone: one dance for visitors to watch, and no more.
-    expect(next(make({ look: 'not_solo', checks: counted(4) }, { group: true }))).toBe('time v0');
-    expect(next(make({ look: 'not_solo', checks: counted(4), verdict: 'use' }, { group: true }))).toBe(null);
+    // D-240: nobody dances alone: neither timed nor scanned. A title that says a group is looked at all the same: the picture tells.
+    expect(next(make({ look: 'not_solo', checks: counted(4) }))).toBe(null);
+    expect(next(make({ look: 'not_solo', checks: counted(4) }, { group: true }))).toBe('look v1');
     expect(next({ ...make({}), playable: false })).toBe(null);
   });
 
-  it('[F-M12-101] nobody dances alone in any video: one of several is timed and scanned, the camera that stands still first (D-218)', () => {
+  it('[F-M12-101] a dance of several people is never timed or scanned by itself: the server looks for one of one person; what a person said is one goes on (D-240)', () => {
     const songOf = (...finds: DanceFind[]): FindSong => ({ ...songs[0]!, finds });
     const many = (id: string, extra: Partial<DanceFind> = {}) => find(id, { verdict: '', byProgram: false, sound: '', solo: null, look: 'not_solo', checks: counted(4), ...extra });
-    const practice = many('p', { title: 'Dance Practice' });
-    const street = many('s', { title: 'dance cover', verdict: 'use', sound: 'sure' });
-    const moving = many('m', { title: 'Dance Practice (Moving ver.)', verdict: 'use', sound: 'sure' });
-    expect(crowds(songOf(moving, street, practice)).map((one) => one.danceVideoId)).toEqual(['p', 's']);
-    expect(nextForOne(songOf(moving, street, practice))).toMatchObject({ step: 'time', find: { danceVideoId: 'p' } });
-    expect(crowdToScan(songOf(moving, street, practice))).toBeNull();
-    // Timed, or guessed: scanned. Out of time, or scanned in vain: the next one.
-    expect(crowdToScan(songOf(street, { ...practice, verdict: 'use', sound: 'sure' }))?.danceVideoId).toBe('p');
-    expect(crowdToScan(songOf(street, { ...practice, sound: 'guess' }))?.danceVideoId).toBe('p');
-    expect(crowdToScan(songOf(street, { ...practice, sound: 'none' }))?.danceVideoId).toBe('s');
-    expect(crowdToScan(songOf(street, { ...practice, verdict: 'use', solo: true }), new Set(['p']))?.danceVideoId).toBe('s');
-    // Two were tried: no third.
-    expect(crowds(songOf(street, { ...practice, solo: true }, many('q', { solo: true })), new Set(['p', 'q']))).toEqual([]);
-    // Two were sent on and are not scanned yet (D-235): those, and no third.
-    expect(crowds(songOf(street, { ...practice, solo: true }, many('q', { solo: true }))).map((one) => one.danceVideoId)).toEqual(['p', 'q']);
-    // Somebody may dance alone in another video: that one first.
-    expect(crowdToScan(songOf(street, many('new', { look: null })))).toBeNull();
-    expect(crowdToScan(songOf(street, many('one', { solo: true, look: null })))).toBeNull();
-    expect(crowdToScan({ ...songOf(street), playable: false })).toBeNull();
-    // The one shared judgement gives it to the laptop, without another search.
-    expect(dutiesOf(songOf(street, practice), [])).toEqual([{ who: 'laptop', step: 'time', videoId: 'p' }]);
-    expect(dutiesOf(songOf(street), [])).toEqual([{ who: 'laptop', step: 'scan', videoId: 's' }]);
-    expect(dutiesOf(songOf(moving), [])[0]).toMatchObject({ who: 'server', step: 'solo' });
+    // Sent on and timed by the program in earlier days, or not: all the same.
+    for (const group of [many('new'), many('two', { checks: counted(2) }), many('sent', { verdict: 'use', byProgram: true, sound: 'sure', solo: true })]) {
+      const song = songOf(group);
+      expect([nextForOne(song), nextToTime(song), guessToScan(song), repairNeed(song)]).toEqual([null, null, null, 'solo']);
+      expect(toScan(motionItems([song], [], {}, []), new Set())).toEqual([]);
+      expect(dutiesOf(song, motionItems([song], [], {}, []))[0]).toMatchObject({ who: 'server' });
+    }
+    // The operator's word (D-160: and the one to follow is pressed) stands above the count.
+    const said = songOf(many('said', { verdict: 'use', solo: true, said: true, sound: 'sure' }));
+    expect(dutiesOf(said, motionItems([said], [], {}, []))).toEqual([{ who: 'laptop', step: 'scan', videoId: 'said' }]);
   });
 
-  it('[F-M12-107] the people of a group are counted before it is timed or scanned; too many, too dark or passed over: another video of the song (D-225)', () => {
+  it('[F-M12-107] what was counted before dolls and mirrors were told apart is looked at again, once; dark, small, cut or seen from behind: another video of the song (D-225, D-240)', () => {
     const songOf = (...finds: DanceFind[]): FindSong => ({ ...songs[0]!, finds });
-    const many = (id: string, extra: Partial<DanceFind> = {}) => find(id, { verdict: '', byProgram: false, sound: '', solo: null, look: 'not_solo', checks: counted(4), ...extra });
-    // Known by its title only (Mark on Me), or looked at before people were counted: looked at first, also when it is timed.
-    const title = many('t', { group: true, look: null, checks: null, verdict: 'use', byProgram: true, sound: 'sure' });
-    const { dancers: _none, ...before } = counted(1);
-    expect(nextForOne(songOf(title))).toMatchObject({ step: 'look', find: { danceVideoId: 't' } });
-    expect(crowdToScan(songOf(title))).toBeNull();
-    expect(nextForOne(songOf(many('o', { checks: before })))).toMatchObject({ step: 'look', find: { danceVideoId: 'o' } });
-    // Twelve people, a dark stage, dancers as small as ants, a film with cuts: neither timed nor scanned.
-    for (const checks of [counted(12), counted(4, { light: 45 }), counted(4, { height: 0.2 }), counted(4, { cutsPerMin: 15 })]) {
-      const poor = many('x', { checks });
+    const open = (id: string, extra: Partial<DanceFind> = {}) => find(id, { verdict: '', byProgram: false, sound: '', solo: null, ...extra });
+    const { moving: _new, ...before } = counted(2);
+    expect(nextForOne(songOf(open('bear', { look: 'not_solo', checks: before })))).toMatchObject({ step: 'look', find: { danceVideoId: 'bear' } });
+    expect(nextForOne(songOf(open('bear', { look: 'not_solo', checks: counted(2) })))).toBeNull();
+    // Four and more were a group then too.
+    expect(nextForOne(songOf(open('group', { look: 'not_solo', checks: { ...before, dancers: 4 } })))).toBeNull();
+    const alone = (more: Partial<ScanChecks> = {}) => counted(1, { one: 1, many: 0, ...more });
+    for (const checks of [alone({ light: 45 }), alone({ height: 0.2 }), alone({ cutsPerMin: 15 }), alone({ back: 0.75 }), alone({ one: 0.5, none: 0.5 })]) {
+      const poor = open('x', { checks });
       expect(nextForOne(songOf(poor))).toBeNull();
-      expect(crowdToScan(songOf({ ...poor, verdict: 'use', byProgram: true, sound: 'sure' }))).toBeNull();
-      expect(nextForOne(songOf(poor, many('good')))).toMatchObject({ step: 'time', find: { danceVideoId: 'good' } });
+      expect(nextForOne(songOf(poor, open('good')))).toMatchObject({ step: 'time', find: { danceVideoId: 'good' } });
     }
-    // One change of the picture may be a flash of light.
-    expect(nextForOne(songOf(many('flash', { checks: counted(4, { cutsPerMin: 5 }) })))).toMatchObject({ step: 'time' });
-    // The fewest people first; those that could not be read are not looked at for ever.
-    expect(crowds(songOf(many('six', { checks: counted(6) }), many('three', { checks: counted(3) }))).map((one) => one.danceVideoId)).toEqual(['three', 'six']);
-    expect(crowds(songOf(many('u', { group: true, look: 'unread', checks: null })))).toEqual([]);
-    // Passed over while it was scanned: it is no try, the next one of the song has its turn.
-    const passed = many('p', { solo: true, verdict: 'drop' });
-    expect(nextForOne(songOf(passed, { ...passed, danceVideoId: 'p2' }, many('next')))).toMatchObject({ step: 'time', find: { danceVideoId: 'next' } });
+    // One change of the picture may be a flash of light. What could not be read is not looked at for ever.
+    expect(nextForOne(songOf(open('flash', { checks: alone({ cutsPerMin: 5 }) })))).toMatchObject({ step: 'time' });
+    expect(nextForOne(songOf(open('u', { group: true, look: 'unread', checks: null })))).toBeNull();
+    // Passed over while it was scanned: the next one of the song has its turn.
+    expect(nextForOne(songOf(open('p', { solo: true, verdict: 'drop' }), open('next')))).toMatchObject({ step: 'time', find: { danceVideoId: 'next' } });
   });
 
   it('[F-M12-62] a guessed start is scanned when no sure one is left, a line dance only when nothing else is; both are confirmed at the end (D-167)', () => {
@@ -408,7 +390,7 @@ describe('D-139 what the dance motion review lists', () => {
     expect(guessToScan(songOf(line))?.danceVideoId).toBe('line');
     expect(guessToScan(songOf(line, guess), new Set(['g']))?.danceVideoId).toBe('line');
     // A sure one is there; the sound does not fit; several people: nothing to guess with.
-    for (const other of [[guess, find('sure')], [open('n', { solo: true, sound: 'none' })], [open('d', { solo: true, sound: 'drift' })], [open('m', { look: 'not_solo', sound: 'guess' })]]) expect(guessToScan(songOf(...other))).toBeNull();
+    for (const other of [[guess, find('sure')], [open('n', { solo: true, sound: 'none' })], [open('d', { solo: true, sound: 'drift' })], [open('m', { look: 'not_solo', checks: counted(3), sound: 'guess' })]]) expect(guessToScan(songOf(...other))).toBeNull();
     expect(guessToScan({ ...songOf(guess), playable: false })).toBeNull();
     // The others are looked at before a line dance is timed or settled for.
     expect(nextForOne(songOf(open('line', { solo: true, avoid: true }), open('x')))).toMatchObject({ step: 'look', find: { danceVideoId: 'x' } });

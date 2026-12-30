@@ -215,6 +215,21 @@ describe('M12 learning choreography from a dance video [F-M12-15]', () => {
     expect(picks.size).toBe(1);
   });
 
+  it('one person who dances alone is no other dancer after a quick step; a poster is not taken for them (D-240)', () => {
+    const at = (x: number) => pointsOf(STANCE, x - 0.5);
+    const alone = new CentreTracker(true);
+    const before = new CentreTracker();
+    for (const x of [0.5, 0.58, 0.48, 0.6]) expect([alone.pick(dancersOf([at(x)])), before.pick(dancersOf([at(x)]))]).toEqual([0, 0]);
+    expect([alone.switches, before.switches]).toEqual([0, 3]);
+    // The dancer is missed for a moment, and only the poster at the side is found.
+    expect(alone.pick(dancersOf([at(0.9)]))).toBe(-1);
+    expect(alone.pick(dancersOf([at(0.9), at(0.62)]))).toBe(1);
+    // Unseen for long: found again wherever they are.
+    for (let i = 0; i < 5; i += 1) alone.pick([]);
+    expect(alone.pick(dancersOf([at(0.1)]))).toBe(0);
+    expect(alone.switches).toBe(0);
+  });
+
   it('passes over a centre who rests while the others dance', () => {
     const tracker = new CentreTracker();
     const moving = (x: number, i: number) => pointsOf({ ...STANCE, armRaiseL: i % 2 ? 150 : 20, armRaiseR: i % 2 ? 20 : 150 }, x - 0.5);

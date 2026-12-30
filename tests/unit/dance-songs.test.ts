@@ -53,7 +53,7 @@ describe('[F-M12-56] the finished dance songs (D-158)', () => {
 
 describe('[F-M12-71] a finished dance turned down (D-181)', () => {
   const scored = { danceVideoId: 'a', quality: { reader: 99 } } as unknown as LearnedSummary;
-  const down = (review: SongLinkView['review']) => item(scored, 's1', { state: 'check', score: 97, find: { danceVideoId: 'a', verdict: 'use' } as unknown as MotionItem['find'], link: { songVideoId: 's1', auto: false, title: '', review } });
+  const down = (review: SongLinkView['review']) => item(scored, 's1', { state: 'check', score: 97, find: { danceVideoId: 'a', kind: 'dance', verdict: 'use', solo: true, look: null, checks: null } as unknown as MotionItem['find'], link: { songVideoId: 's1', auto: false, title: '', review } });
   it('is scanned again; when that was no better, another video is taken', () => {
     expect((['', 'back', 'scan', 'poor'] as const).map((review) => [motionNext(down(review)), poorScan(down(review))])).toEqual([['finish', false], ['finish', false], ['rescan', false], ['rescan', true]]);
   });

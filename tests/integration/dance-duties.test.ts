@@ -302,7 +302,7 @@ describe('every dance song has somebody who takes it on, and a deadline (D-200)'
     await put('ly-Ob4q53DI', 'CLetzk-BCGc', false, false);
     await put('AzvulNBaqDs', 'z-9ElV0_g1Y', true, true);
     await put('AzvulNBaqDs', 'jKW45gG_pBQ', true, false);
-    await s.db.query(`UPDATE dance_finds SET look = CASE WHEN dance_video_id = 'z-9ElV0_g1Y' THEN 'not_solo' ELSE '' END, checks = CASE WHEN dance_video_id = 'z-9ElV0_g1Y' THEN '{"pictures":4,"one":0,"many":1,"none":0,"dancers":2,"body":1,"height":0.4,"light":125,"contrast":69,"front":0.75,"diagonal":0.25,"side":0,"covered":0,"cutsPerMin":0,"seconds":9}'::jsonb END WHERE song_video_id IN ('AzvulNBaqDs', 'ly-Ob4q53DI')`);
+    await s.db.query(`UPDATE dance_finds SET look = CASE WHEN dance_video_id = 'z-9ElV0_g1Y' THEN 'not_solo' ELSE '' END, checks = CASE WHEN dance_video_id = 'z-9ElV0_g1Y' THEN '{"pictures":4,"one":0,"many":1,"none":0,"dancers":2,"body":1,"height":0.4,"light":125,"contrast":69,"front":0.75,"diagonal":0.25,"side":0,"covered":0,"cutsPerMin":0,"seconds":9}'::jsonb ELSE '{"pictures":36,"one":1,"many":0,"none":0,"dancers":1,"moving":true,"body":1,"height":0.6,"light":125,"contrast":69,"front":0.9,"diagonal":0.1,"side":0,"covered":0,"cutsPerMin":0,"seconds":12}'::jsonb END WHERE song_video_id IN ('AzvulNBaqDs', 'ly-Ob4q53DI')`);
     await s.db.exec(MIGRATIONS.find((one) => one.id === '066_finished_means_checked')!.sql);
     expect((await s.ctx.danceDuties.of('ly-Ob4q53DI'))[0]).toEqual({ who: 'server', step: 'finish', videoId: 'CLetzk-BCGc' });
     expect((await s.ctx.danceDuties.of('AzvulNBaqDs'))[0]).toEqual({ who: 'laptop', step: 'scan', videoId: 'jKW45gG_pBQ' });

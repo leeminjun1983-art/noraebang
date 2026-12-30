@@ -21,8 +21,8 @@ export const PROBE_WINDOW_SEC = 2;
 export const PROBE_FPS = 3;
 
 export const PROBE_LIMITS = {
-  /** Share of the pictures with no more than one person clearly seen (D-134). */
-  solo: 0.9,
+  /** Share of the pictures with no more than one person dancing (D-134). D-240: measured in 50 videos, one person: 0.87 and more, several: 0.33 and less (tests/fixtures/dancer-count.json). */
+  solo: 2 / 3,
   /** Share of the pictures in which the trunk and a foot are seen and no foot is cut off (feetInPicture, D-179; as on the check sheet) ... */
   body: 0.8,
   /** ... and a wrist (D-135: one is enough; they are hidden more often, behind the body). */
@@ -40,7 +40,7 @@ export const PROBE_LIMITS = {
 
 /** What the probe saw in one picture. */
 export interface ProbeSample {
-  /** People clearly seen. */
+  /** People who dance in it (D-240: counted by who moves; without that count, people clearly seen). */
   people: number;
   /** The joints of the one person (or the largest one), when someone was seen. */
   landmarks: readonly Landmark[] | null;

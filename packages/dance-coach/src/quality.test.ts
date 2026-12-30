@@ -22,7 +22,7 @@ describe('D-115 probe: one person, the whole body, a good size, no cuts [F-M12-2
   });
 
   it('a group, a hidden body, a dancer too small or too large, a camera cut or nobody fails, with the reason', () => {
-    expect(probeVerdict(samples(36, (i) => ({ people: i % 5 === 0 ? 3 : 1 }))).reason).toBe('not_solo');
+    expect(probeVerdict(samples(36, (i) => ({ people: i % 2 === 0 ? 3 : 1 }))).reason).toBe('not_solo');
     const noFeet = dancer().map((p, i) => (i === 27 || i === 28 ? { ...p, visibility: 0.1 } : p));
     expect(probeVerdict(samples(36, (i) => (i % 5 === 0 ? { landmarks: noFeet } : {}))).reason).toBe('body_hidden');
     expect(probeVerdict(samples(36, () => ({ landmarks: dancer(0.2) }))).reason).toBe('dancer_size');
@@ -44,21 +44,21 @@ describe('D-115 probe: one person, the whole body, a good size, no cuts [F-M12-2
     expect(intro).toMatchObject({ ok: true, reason: null, body: 1 });
     expect(probeVerdict(samples(36, (i) => (i < 18 ? { people: 0, landmarks: null } : {}))).reason).toBe('body_hidden');
     // Two people in the picture still are.
-    expect(probeVerdict(samples(36, (i) => (i < 6 ? { people: 2 } : {}))).reason).toBe('not_solo');
+    expect(probeVerdict(samples(36, (i) => (i < 14 ? { people: 2 } : {}))).reason).toBe('not_solo');
   });
 
   it('[F-M12-76] a second person in one stretch only (a doubled picture, a scene before the dance) does not make it a group; in two it does (D-187)', () => {
     const at = (i: number) => ({ stretch: Math.floor(i / 6) });
     expect(probeVerdict(samples(36, (i) => ({ ...at(i), people: i < 6 ? 2 : 1 }))).reason).toBeNull();
-    expect(probeVerdict(samples(36, (i) => ({ ...at(i), people: i < 9 ? 2 : 1 }))).reason).toBe('not_solo');
+    expect(probeVerdict(samples(36, (i) => ({ ...at(i), people: i < 14 ? 2 : 1 }))).reason).toBe('not_solo');
     // While it still looks: a first stretch of several and a second of one do not stop it.
     expect(severalSeen(samples(10, (i) => ({ ...at(i), people: i < 6 ? 3 : 1 })), 36)).toBe(false);
-    expect(severalSeen(samples(10, (i) => ({ ...at(i), people: 3 })), 36)).toBe(true);
+    expect(severalSeen(samples(14, (i) => ({ ...at(i), people: 3 })), 36)).toBe(true);
   });
 
   it('allows a few pictures off: the limits are shares', () => {
     expect(PROBE_LIMITS.solo).toBeLessThan(1);
-    // 3 of 36 pictures show another person: still solo (over 90%).
+    // 3 of 36 pictures show another person: still solo (D-240: up to a third).
     expect(probeVerdict(samples(36, (i) => ({ people: i < 3 ? 2 : 1 }))).ok).toBe(true);
   });
 });

@@ -18,6 +18,8 @@ export interface ScanChecks {
   none: number;
   /** D-225: how many people are in the picture at once, as a rule, counted close up; absent: never counted that way. */
   dancers?: number | undefined;
+  /** D-240: counted by who moves, dolls, posters and reflections left out; absent: every shape of a person was counted. */
+  moving?: boolean | undefined;
   /** Of the pictures with the dancer: the whole body seen, hands and feet included. */
   body: number;
   /** The dancer's usual height (head to feet) as a share of the picture's height (null: never measured). */
@@ -54,7 +56,7 @@ export const CHECK_KEYS: readonly CheckKey[] = ['people', 'body', 'size', 'light
 /** First values: good from `ok`, worth a look from `warn` (see checkLevels). */
 export const CHECK_LIMITS = {
   /** `empty`: pictures with nobody in them (a title, an end card) allowed when nobody else is ever seen, `others` at most (D-179). */
-  people: { ok: 0.9, bad: 0.3, empty: 1 / 3, others: 0.02 },
+  people: { ok: 0.9, bad: 1 / 3, empty: 1 / 3, others: 0.02 },
   body: { ok: 0.8, warn: 0.5 },
   size: { okMin: 0.35, okMax: 0.85, warnMin: 0.25, warnMax: 0.95 },
   light: { okMin: 60, okMax: 200, warnMin: 35, warnMax: 225, contrast: 25 },
@@ -222,7 +224,7 @@ export class ChecksCollector {
   private lastSec: number | null = null;
   private readonly heads: number[] = [];
 
-  /** D-225: everybody in one picture, counted close up. The pose reader finds only two of four small ones. */
+  /** D-225: everybody who dances in one picture (D-240: `dancingIn`), counted close up. The pose reader finds only two of four small ones. */
   countHeads(people: number): void {
     this.heads.push(people);
   }
@@ -274,7 +276,7 @@ export class ChecksCollector {
       one: share(samples.filter((s) => s.people === 1).length),
       many: share(samples.filter((s) => s.people > 1).length),
       none: share(samples.filter((s) => s.people === 0).length),
-      ...(this.heads.length > 0 ? { dancers: Math.round(median(this.heads)!) } : {}),
+      ...(this.heads.length > 0 ? { dancers: Math.round(median(this.heads)!), moving: true } : {}),
       body: share(withDancer.filter((s) => wholeBodySeen(s.dancer!, s.picture?.bars)).length, d),
       height: pick(heights, 3),
       light: pick(pictures.map((p) => p.light), 0),
@@ -309,7 +311,7 @@ export function checkLevels(checks: ScanChecks): Record<CheckKey, CheckLevel> {
   const picture: CheckLevel =
     checks.sharp === null ? 'unknown' : checks.pixelsH > 0 && checks.pixelsH < L.picture.pixels ? (checks.sharp >= L.picture.warn ? 'warn' : 'bad') : atLeast(checks.sharp, L.picture.ok, L.picture.warn);
   return {
-    people: checks.pictures === 0 ? 'unknown' : checks.many > L.people.bad ? 'bad' : checks.one >= L.people.ok || (checks.one > 0 && checks.many <= L.people.others && checks.none <= L.people.empty) ? 'ok' : 'warn',
+    people: checks.pictures === 0 ? 'unknown' : checks.many > L.people.bad ? 'bad' : checks.one >= L.people.ok || (checks.moving === true && checks.one > 0 && checks.none <= L.people.empty) || (checks.one > 0 && checks.many <= L.people.others && checks.none <= L.people.empty) ? 'ok' : 'warn',
     body: seenDancer ? atLeast(checks.body, L.body.ok, L.body.warn) : 'unknown',
     size: band(checks.height, L.size.okMin, L.size.okMax, L.size.warnMin, L.size.warnMax),
     light: light === 'ok' && flat ? 'warn' : light,
@@ -338,6 +340,7 @@ export function readScanChecks(raw: unknown): ScanChecks | undefined {
     many: many!,
     none: none!,
     ...(num(r.dancers, 99) === null ? {} : { dancers: Math.round(num(r.dancers, 99)!) }),
+    ...(r.moving === true ? { moving: true } : {}),
     body: body!,
     height: num(r.height, 2),
     light: num(r.light, 255),

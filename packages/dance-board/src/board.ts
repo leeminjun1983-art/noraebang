@@ -141,7 +141,6 @@ function placeOf(song: FindSong, items: readonly MotionItem[], work: WorkItem | 
     // Looked at and timed by the program once "작업 시작" is pressed: nobody has to hear it (D-187).
     case 'look':
     case 'time':
-    case 'watch':
       return { at: 'timing', hold: 'waiting', text: ['맞출 차례', 'to be timed'], why: 'start' };
     case 'karaoke':
       return karaokePlace(song, repair);

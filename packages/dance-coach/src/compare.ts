@@ -337,6 +337,7 @@ export function combineReadings(readings: readonly LearnedDance[]): { dance: Lea
     ...(base.face ? { face: round(detailShare(base.frames, base.face), 3) } : {}),
     ...(qualities[0]!.reader === undefined ? {} : { reader: qualities[0]!.reader }),
     ...(qualities[0]!.picked ? { picked: 1 } : {}),
+    ...(qualities[0]!.alone ? { alone: 1 } : {}),
     ...(qualities[0]!.crowd ? { crowd: qualities[0]!.crowd } : {}),
     // D-237: one reading in which it may have been somebody else makes them all doubtful.
     ...(qualities[0]!.crowd && qualities.every((q) => q.mixed !== undefined) ? { mixed: Math.max(...qualities.map((q) => q.mixed!)) } : {}),

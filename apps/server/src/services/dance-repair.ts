@@ -1,4 +1,4 @@
-import { hopelessCrowd, isOpen, offBeat, repairNeed, spentDances, toFinish, usableDance, type RepairNeed, type RepairState } from '@gk/dance-board';
+import { isOpen, offBeat, repairNeed, spentDances, toFinish, usableDance, type RepairNeed, type RepairState } from '@gk/dance-board';
 import { isDanceTitle, isOrdinaryTrack, parseSongInfo } from '@gk/search';
 import type { Db } from '../db';
 import { asWork } from './api-usage';
@@ -247,7 +247,7 @@ export class DanceRepairService {
   async more(songVideoId: string, kind: 'dance' | 'mv'): Promise<'found' | 'busy' | 'none'> {
     const { db, finds } = this.deps;
     const now = this.deps.now();
-    const useful = async () => (await finds.list()).find((song) => song.songVideoId === songVideoId)?.finds.filter((find) => find.kind === kind && isOpen(find) && !offBeat(find) && !hopelessCrowd(find)).map((find) => find.danceVideoId) ?? [];
+    const useful = async () => (await finds.list()).find((song) => song.songVideoId === songVideoId)?.finds.filter((find) => find.kind === kind && isOpen(find) && !offBeat(find)).map((find) => find.danceVideoId) ?? [];
     const before = new Set(await useful());
     const better = async () => (await useful()).some((id) => !before.has(id));
     await db.query('UPDATE song_work SET priority = LEAST(priority, 2) WHERE song_video_id = $1', [songVideoId]);

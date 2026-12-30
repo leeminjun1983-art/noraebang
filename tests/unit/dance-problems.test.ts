@@ -22,8 +22,8 @@ describe('what is wrong in each of the four panels (D-157)', () => {
     expect(names(item(find('a'), song('체포하겠어 - 부른이 (멜로디제거)')))).toEqual(['song_no_melody']);
     expect(names(item(find('a'), song('Plain song', [], false)))).toEqual(['song_unplayable']);
     expect(names(item(find('a', { look: 'not_solo', sound: 'drift' }), song('Plain song')), null, { dance: true })).toEqual(['dance_unplayable', 'dance_many', 'dance_timing']);
-    // Sent on by a person as one dancer, and its start confirmed: the first look counts no more.
-    expect(names(item(find('a', { look: 'not_solo', solo: true, sound: 'drift', verdict: 'use' }), song('Plain song')))).toEqual([]);
+    // Sent on by a person, and its start confirmed: the first look counts no more.
+    expect(names(item(find('a', { look: 'not_solo', solo: true, said: true, sound: 'drift', verdict: 'use' }), song('Plain song')))).toEqual([]);
   });
 
   it('names the limb and the moments the moves are wrong at, one alone too; a limb only hard to see is not said (D-214) [F-M12-54]', () => {
@@ -49,7 +49,7 @@ describe('more than one video of a song (D-157)', () => {
     expect(nextDance(of([wrong, find('plain'), find('sent', { solo: true })]), new Set())?.danceVideoId).toBe('sent');
     expect(nextDance(of([wrong, find('plain')]), new Set())?.danceVideoId).toBe('plain');
     expect(nextDance(of([wrong, find('plain')]), new Set(['plain']))?.danceVideoId).toBe('wrong');
-    expect(nextDance(of([find('out', { solo: false }), find('no', { verdict: 'drop' }), find('mv', { kind: 'mv' }), find('many', { group: true })]), new Set())).toBeNull();
+    expect(nextDance(of([find('out', { solo: false }), find('no', { verdict: 'drop' }), find('mv', { kind: 'mv' }), find('many', { look: 'not_solo' })]), new Set())).toBeNull();
   });
 
   it('numbers the scanned videos in the order they were first scanned [F-M12-55]', () => {

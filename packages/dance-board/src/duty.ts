@@ -1,6 +1,7 @@
-import { learnedOutdated } from '@gk/dance-coach';
-import { canGoOn, crowdToScan, crowds, guessToScan, guessedVideo, hopelessCrowd, isAlone, isSeveral, isUnfit, isUnsent, mayBeAlone, nextForOne, nextVideo, toSettle, type DanceFind, type FindSong } from './finds';
-import { motionNext, type MotionItem } from './motion';
+import { whoDances } from '@gk/dance-coach';
+import { canGoOn, guessToScan, guessedVideo, isUnfit, isUnsent, nextForOne, nextVideo, toSettle, type DanceFind, type FindSong } from './finds';
+import { isAlone, needsLook } from './gate';
+import { motionNext, readAgain, type MotionItem } from './motion';
 
 /**
  * D-200 — what is next for a dance song, and who does it. This is the only place that decides it:
@@ -16,13 +17,12 @@ export type DutyStep =
   | RepairNeed
   | 'find_mv'
   | 'finish'
-  /** laptop: see how many dance in it, time it by its sound, read its moves, time the music video, hear a guessed start again; watch: time a dance of several, only to be watched. */
+  /** laptop: see how many dance in it, time it by its sound, read its moves, time the music video, hear a guessed start again. */
   | 'look'
   | 'time'
   | 'scan'
   | 'time_mv'
   | 'hear'
-  | 'watch'
   /** laptop (D-214): scan a dance that visitors have once more, as scans have got better since; when nothing else waits. */
   | 'renew'
   /** person: put off, or taken back from visitors, by the operator. */
@@ -48,7 +48,7 @@ export const offBeat = (find: DanceFind): boolean => find.verdict === '' && (fin
 
 /** Tried and not good enough, and scans have not got better since: another video is needed, not the same again. */
 export const poorScan = (item: MotionItem, halfRead: (danceVideoId: string) => boolean = () => false): boolean =>
-  motionNext(item) === 'rescan' && !halfRead(item.find.danceVideoId) && item.link?.review !== 'scan' && (item.link?.review === 'poor' || !(item.learned && learnedOutdated(item.learned.quality)));
+  motionNext(item) === 'rescan' && !halfRead(item.find.danceVideoId) && item.link?.review !== 'scan' && !readAgain(item);
 
 /** Dances of the song that a scan gets no further with: read too badly, or gone into another one. */
 export const spentDances = (own: readonly MotionItem[], halfRead?: DutyFacts['halfRead']): Set<string> => new Set(own.filter((item) => item.state === 'merged' || poorScan(item, halfRead)).map((item) => item.find.danceVideoId));
@@ -61,19 +61,18 @@ export function repairNeed(song: Pick<FindSong, 'playable' | 'ordinary' | 'finds
   // D-194: one with the melody removed is as little use as one that does not play.
   if (!canGoOn(song)) return 'karaoke';
   const dances = song.finds.filter(usableDance);
-  if (dances.length === 0) return 'dance';
-  return dances.some((find) => !offBeat(find) && !spent.has(find.danceVideoId) && (isAlone(find) || (find.look === null && find.solo === null && !find.group))) || crowds(song, spent).length > 0 ? null : 'solo';
+  // D-240: dances of several people are none that can be used, but the song is not without one: the operator is told which kind is missing.
+  if (dances.length === 0) return song.finds.some((find) => find.kind === 'dance' && find.verdict !== 'drop' && whoDances(find) === 'several') ? 'solo' : 'dance';
+  return dances.some((find) => !offBeat(find) && !spent.has(find.danceVideoId) && (isAlone(find) || needsLook(find))) ? null : 'solo';
 }
 
 /**
- * The dances sent on to be scanned that can be scanned now, one person's first. D-235: one of several people waits until no
- * dance of one person is left to try. D-238: the only place that picks them, for the duties and for the scan itself.
+ * The dances sent on to be scanned that can be scanned now. D-240: only those of one person (`isAlone`).
+ * D-238: the only place that picks them, for the duties and for the scan itself.
  * `guess`: one whose start is only guessed, to be scanned all the same (D-167).
  */
 export const toScan = (own: readonly MotionItem[], spent: ReadonlySet<string>, guess?: string): MotionItem[] =>
-  own
-    .filter((item) => !item.find.aside && !spent.has(item.find.danceVideoId) && item.sent && (item.find.verdict === 'use' || item.find.danceVideoId === guess) && ['scan', 'rescan'].includes(motionNext(item)) && !hopelessCrowd(item.find) && (isAlone(item.find) || !isSeveral(item.find) || !mayBeAlone(item.song, spent)))
-    .sort((a, b) => Number(isAlone(b.find)) - Number(isAlone(a.find)));
+  own.filter((item) => !item.find.aside && !spent.has(item.find.danceVideoId) && item.sent && (item.find.verdict === 'use' || item.find.danceVideoId === guess) && ['scan', 'rescan'].includes(motionNext(item)) && isAlone(item.find));
 
 /** The scanned dance to give to visitors: one with a sure start first, then the best read. */
 export const toFinish = (own: readonly MotionItem[]): MotionItem | null =>
@@ -84,11 +83,9 @@ function onScreen(song: FindSong, own: readonly MotionItem[], spent: ReadonlySet
   const duty = (step: DutyStep, find: DanceFind): Duty => ({ who: 'laptop', step, videoId: find.danceVideoId });
   const scan = toScan(own, spent)[0]?.find ?? song.finds.find((find) => !find.aside && isUnsent(find) && !spent.has(find.danceVideoId)) ?? guessToScan(song, spent);
   if (scan) return duty('scan', scan);
-  const crowd = crowdToScan(song, spent);
-  if (crowd) return duty('scan', crowd);
   const next = nextForOne(song, spent);
   if (!next || next.find.kind !== 'dance') return null;
-  return duty(next.step === 'look' ? 'look' : isAlone(next.find) || crowds(song, spent)[0] === next.find ? 'time' : 'watch', next.find);
+  return duty(next.step, next.find);
 }
 
 /**
@@ -119,8 +116,7 @@ export function dutiesOf(song: FindSong, own: readonly MotionItem[], { putOff = 
   if (back) return [{ who: 'person', step: 'back', videoId: back.find.danceVideoId }];
   const spent = spentDances(own, halfRead);
   const screen = onScreen(song, own, spent);
-  if (screen && screen.step !== 'watch') return [screen];
-  return [search(repairNeed(song, spent) ?? 'solo'), ...(screen ? [screen] : [])];
+  return [screen ?? search(repairNeed(song, spent) ?? 'solo')];
 }
 
 /** One song of `items` (`motionItems` of all songs). */

@@ -417,6 +417,9 @@ export function dancersOf(people: ReadonlyArray<readonly Landmark[]>): Dancer[] 
   return out;
 }
 
+/** D-240: how far one person gets between two pictures read (shares of the picture); as much more for every picture unseen. */
+const STEP_MAX = 0.2;
+
 /**
  * Which dancer to follow: the one at the centre of the formation, not one person — the centre
  * changes when the formation does. Someone else takes over only when clearly nearer to the centre
@@ -429,6 +432,11 @@ export class CentreTracker {
   switches = 0;
   private readonly activity = new Map<number, number>();
   private previous: Dancer[] = [];
+  /** Pictures in a row without the one person. */
+  private unseen = 0;
+
+  /** D-240: the look before the scan saw one person dance (`whoDances`): there is nobody to change to. */
+  constructor(private readonly alone = false) {}
 
   /**
    * D-109: the camera cut to another angle: places in the picture mean something else now, so the
@@ -438,12 +446,14 @@ export class CentreTracker {
     this.current = null;
     this.previous = [];
     this.activity.clear();
+    this.unseen = 0;
   }
 
   /** Pass the dancers of one frame; returns the index of the one to follow, or -1 when nobody is seen. */
   pick(dancers: readonly Dancer[]): number {
     if (dancers.length === 0) {
       this.previous = [];
+      this.unseen += 1;
       return -1;
     }
     // How much each dancer moved since the previous frame (matched to the nearest previous dancer).
@@ -460,14 +470,22 @@ export class CentreTracker {
     this.previous = [...dancers];
     const busiest = Math.max(...activity);
     const score = (i: number): number => {
-      const centreDistance = Math.abs(dancers[i]!.hip[0] - 0.5);
+      // D-240: of one person, whoever is nearest to where they were; else the centre.
+      const centreDistance = this.alone && this.current ? Math.hypot(dancers[i]!.hip[0] - this.current[0], dancers[i]!.hip[1] - this.current[1]) : Math.abs(dancers[i]!.hip[0] - 0.5);
       // Resting while others dance: a large penalty, so an active dancer near the centre is chosen.
       const resting = busiest > 0.004 && activity[i]! < busiest * 0.25 ? 0.3 : 0;
       return centreDistance + resting;
     };
     let pick = 0;
     for (let i = 1; i < dancers.length; i += 1) if (score(i) < score(pick)) pick = i;
-    if (this.current) {
+    if (this.alone) {
+      // A quick step is no change of dancer. Whoever stands where they cannot have got to is a poster or a reflection.
+      if (this.current && Math.hypot(dancers[pick]!.hip[0] - this.current[0], dancers[pick]!.hip[1] - this.current[1]) > STEP_MAX * (1 + this.unseen)) {
+        this.unseen += 1;
+        return -1;
+      }
+      this.unseen = 0;
+    } else if (this.current) {
       const kept = dancers.findIndex((dancer) => Math.abs(dancer.hip[0] - this.current![0]) < 0.04 && Math.abs(dancer.hip[1] - this.current![1]) < 0.08);
       if (kept >= 0 && score(kept) < score(pick) + 0.05) pick = kept;
       if (pick !== kept) this.switches += 1;
@@ -562,6 +580,8 @@ export interface LearnedQuality {
   reader?: number | undefined;
   /** D-160: 1 when the operator pressed whom to follow (absent: the centre was followed). */
   picked?: number | undefined;
+  /** D-240: 1: read as the one person the look before the scan saw (absent: whom to follow was told while reading). */
+  alone?: number | undefined;
   /** D-218: how many people danced, one of whom the program followed by itself (absent: it was no group). */
   crowd?: number | undefined;
   /** D-237: of a group, how often the one followed became another one or may have: 0: the same person all through (absent before D-237: not known). */
@@ -721,7 +741,7 @@ function agreedLandmarks(dancers: readonly Dancer[], members: readonly number[],
  * capture delivers them; they are put on the fixed grid of LEARNED_FPS.
  */
 export class DanceRecorder {
-  private readonly tracker = new CentreTracker();
+  private readonly tracker: CentreTracker;
   /**
    * D-119 — whether each foot of the followed dancer was seen in the last frame (heel and toe both
    * clear), for the live preview: the operator sees at once whether the feet are read. Null: nobody.
@@ -774,6 +794,11 @@ export class DanceRecorder {
   private readonly levels = new Map<number, BodyLevel>();
   private shot = 0;
   private camera = 0;
+
+  /** `alone` (D-240): one person dances in the video, as the look before the scan saw. */
+  constructor(private readonly alone = false) {
+    this.tracker = new CentreTracker(alone);
+  }
 
   /** D-173: how far the background has moved down so far (CameraTilt), before the frame is added. */
   noteCamera(moved: number): void {
@@ -1013,6 +1038,7 @@ export class DanceRecorder {
       cutsPerMin: Math.round((this.cuts / minutes) * 10) / 10,
       reader: LEARNED_READER,
       ...(this.picked ? { picked: 1 } : {}),
+      ...(this.alone ? { alone: 1 } : {}),
       ...(this.crowd > 0 ? { crowd: this.crowd, mixed: this.mixed } : {}),
     };
     // D-124: a limb seen unsurely in a frame takes its angles from the surely seen frames around it.
@@ -1316,6 +1342,7 @@ export function readLearnedQuality(raw: unknown): LearnedQuality | undefined {
   const checks = readScanChecks(q.checks);
   const reader = number(q.reader, 1000);
   const picked = number(q.picked, 1);
+  const alone = number(q.alone, 1);
   const crowd = number(q.crowd, 100);
   const mixed = number(q.mixed, 100_000);
   const jumps = number(q.jumps, 100_000);
@@ -1334,6 +1361,7 @@ export function readLearnedQuality(raw: unknown): LearnedQuality | undefined {
     ...(checks ? { checks } : {}),
     ...(reader === null ? {} : { reader }),
     ...(picked ? { picked } : {}),
+    ...(alone ? { alone } : {}),
     ...(crowd ? { crowd } : {}),
     ...(crowd && mixed !== null ? { mixed } : {}),
     ...(jumps === null ? {} : { jumps }),

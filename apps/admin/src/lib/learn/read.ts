@@ -27,7 +27,7 @@ export interface ReadHooks {
  * misread or missed, it is read again, slower, and the readings made into one, until it reaches
  * the score or the speeds are used up. `slow`: stretches played slower from the first pass on.
  */
-export async function readDance(session: LearnSession, danceVideoId: string, options: { mirrored: boolean; slow?: ReadonlyArray<{ fromSec: number; toSec: number }>; /** D-160: one person of several, pressed by the operator; asked once, all passes know. */ follow?: FollowOptions | undefined; /** D-218: several people dance; the program follows one of them. */ crowd?: boolean; /** D-220: read on until this score too. */ aim?: number | null }, hooks: ReadHooks): Promise<LearnOutcome> {
+export async function readDance(session: LearnSession, danceVideoId: string, options: { mirrored: boolean; slow?: ReadonlyArray<{ fromSec: number; toSec: number }>; /** D-160: one person of several, pressed by the operator; asked once, all passes know. */ follow?: FollowOptions | undefined; /** D-218: several people dance; the program follows one of them. */ crowd?: boolean; /** D-240: one person dances in it. */ alone?: boolean; /** D-220: read on until this score too. */ aim?: number | null }, hooks: ReadHooks): Promise<LearnOutcome> {
   const { mirrored } = options;
   const follow = options.follow ? { follow: options.follow } : {};
   const enough = (one: LearnOutcome): boolean => autoKeeps(one) && (outcomeScore(one) ?? 0) >= (options.aim ?? 0);
@@ -44,7 +44,7 @@ export async function readDance(session: LearnSession, danceVideoId: string, opt
     if (maxRate) hooks.again(maxRate, pass + 1, outcome && outcomeScore(outcome));
     // D-122: the stretches where the dancer was seen too little are played slower still.
     const slow = before?.pass === pass ? before.slow : !outcome ? (options.slow ?? []) : outcome.kind === 'done' && outcome.dance ? rescanStretches(outcome.dance) : [];
-    const again: LearnOutcome = await session.learnVideo(danceVideoId, report, { ...(maxRate ? { maxRate } : {}), slow, mirrored, ...follow, crowd: options.crowd === true, from: before?.pass === pass && before.seconds > 0 });
+    const again: LearnOutcome = await session.learnVideo(danceVideoId, report, { ...(maxRate ? { maxRate } : {}), slow, mirrored, ...follow, crowd: options.crowd === true, alone: options.alone === true, from: before?.pass === pass && before.seconds > 0 });
     if (again.kind === 'stopped') {
       if (!options.follow && (pass > 0 || (again.seconds ?? 0) > 0)) keepStopped({ danceVideoId, pass, readings, outcome, slow, seconds: again.seconds ?? 0 });
       return { kind: 'stopped', best: outcome };

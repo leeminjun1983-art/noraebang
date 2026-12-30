@@ -346,11 +346,11 @@ export class LearnedLibrary {
     return null;
   }
 
-  /** D-181: the operator looked at a finished dance: right, or taken from visitors to be scanned again (`poor`: that did not make it better). */
+  /** D-181: the operator looked at a finished dance: right, or taken from visitors to be scanned again (`poor`: that did not make it better; D-240: or one not in use was read once more, no better). */
   async review(danceVideoId: string, songVideoId: string, answer: 'ok' | 'scan' | 'poor'): Promise<boolean> {
     const rows = await this.db.query(
-      `UPDATE learned_song_links SET review = $3, review_at = CASE WHEN $3 = 'poor' THEN review_at ELSE now() END, timing_confirmed = timing_confirmed AND $3 <> 'scan'
-        WHERE dance_video_id = $1 AND song_video_id = $2 AND ($3 <> 'poor' OR review = 'scan') RETURNING song_video_id`,
+      `UPDATE learned_song_links SET review = $3, review_at = CASE WHEN $3 = 'poor' AND review = 'scan' THEN review_at ELSE now() END, timing_confirmed = timing_confirmed AND $3 <> 'scan'
+        WHERE dance_video_id = $1 AND song_video_id = $2 AND ($3 <> 'poor' OR review = 'scan' OR NOT timing_confirmed) RETURNING song_video_id`,
       [danceVideoId, songVideoId, answer === 'ok' ? '' : answer],
     );
     return rows.length > 0;

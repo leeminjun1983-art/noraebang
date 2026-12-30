@@ -7,7 +7,7 @@ import { leftToDo, videosLeft } from '../../apps/admin/src/lib/learn/through';
 import { buildMap, countIssues, type MapSources } from '../../apps/admin/src/lib/map';
 
 /** D-231: looked at, one person dances. */
-const ONE_SEEN: Partial<DanceFind> = { checks: { pictures: 36, one: 1, many: 0, none: 0, body: 1, height: 0.6, light: 130, contrast: 60, front: 0.9, diagonal: 0.1, side: 0, back: 0, covered: 0, sharp: 5, pixelsW: 1280, pixelsH: 720, cutsPerMin: 0, seconds: 12 } };
+const ONE_SEEN: Partial<DanceFind> = { checks: { pictures: 36, one: 1, many: 0, none: 0, dancers: 1, moving: true, body: 1, height: 0.6, light: 130, contrast: 60, front: 0.9, diagonal: 0.1, side: 0, back: 0, covered: 0, sharp: 5, pixelsW: 1280, pixelsH: 720, cutsPerMin: 0, seconds: 12 } };
 const find = (danceVideoId: string, extra: Partial<DanceFind> = {}): DanceFind => ({ danceVideoId, kind: 'dance', title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: 'sure', verdict: 'use', byProgram: true, reasons: [], note: '', solo: null, look: '', checks: null, official: true, ...ONE_SEEN, ...extra });
 const song = (songVideoId: string, finds: DanceFind[], extra: Partial<FindSong> = {}): FindSong => ({ songVideoId, title: `Song ${songVideoId}`, durationSec: 200, mvLooked: true, playable: true, ordinary: true, finds, ...extra });
 const item = (id: number, extra: Partial<WorkItem> = {}): WorkItem => ({ id, songVideoId: `s${id}`, name: `Work ${id}`, sourceVideoId: '', priority: 2, status: 'waiting', reason: '', searched: true, scanned: false, done: false, ...extra });

@@ -1543,7 +1543,7 @@ describe('M12 video first: pasted dance videos and dance channels (D-113)', () =
 
 describe('M12 dance videos matched to karaoke songs (D-138)', () => {
   /** What the look tells of one person, clearly seen. */
-  const ONE_SEEN = { pictures: 36, one: 1, many: 0, none: 0, body: 1, height: 0.6, light: 120, contrast: 50, front: 1, diagonal: 0, side: 0, covered: 0, sharp: 50, pixelsW: 1280, pixelsH: 720, cutsPerMin: 0, seconds: 12 };
+  const ONE_SEEN = { pictures: 36, one: 1, many: 0, none: 0, dancers: 1, moving: true, body: 1, height: 0.6, light: 120, contrast: 50, front: 1, diagonal: 0, side: 0, covered: 0, sharp: 50, pixelsW: 1280, pixelsH: 720, cutsPerMin: 0, seconds: 12 };
   type Find = { danceVideoId: string; kind: string; byProgram: boolean; partial: boolean; title: string; fit: string; mirrored: boolean; offsetSec: number; sound: string; look: string | null; checks: { pictures: number } | null; verdict: string; reasons: string[]; solo: boolean | null };
   type Answer = { songs: Array<{ songVideoId: string; title: string; durationSec: number | null; finds: Find[] }>; intake?: Record<string, number>; step?: { songVideoId: string; state: string; added: number; unfit: number } };
   const url = '/api/admin/dance/finds';
@@ -2078,6 +2078,9 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
     expect(await sweep()).toHaveLength(1);
     expect(await linkView()).toBe('wait');
     expect((await say('ok')).statusCode).toBe(200);
+    expect(await reviewOf(s, dance)).toEqual({ review: '', timing_confirmed: true });
+    // In use: nothing says that it was read again in vain (D-240).
+    await say('poor');
     expect(await reviewOf(s, dance)).toEqual({ review: '', timing_confirmed: true });
     expect((await s.db.query('SELECT by_program FROM dance_finds WHERE dance_video_id = $1', [dance]))[0]).toEqual({ by_program: false });
 

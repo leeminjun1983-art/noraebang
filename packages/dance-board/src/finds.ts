@@ -1,6 +1,6 @@
-import { doubtfulLook, headcount, mostlyBack, seenAlone, type FindLook, type FindReason, type FindVerdict, type ScanChecks, type TimeSection } from '@gk/dance-coach';
+import { doubtfulLook, type FindLook, type FindReason, type FindVerdict, type ScanChecks, type TimeSection } from '@gk/dance-coach';
 import { cameraRank, lengthGap, type KaraokeGate } from '@gk/search';
-import { isRefused, judgeVideo, mayUse } from './gate';
+import { isAlone, isRefused, judgeVideo, mayUse, needsLook } from './gate';
 
 /** Same shapes as the server's dance finds service (apps/server/src/services/dance-finds.ts), D-138. */
 export interface DanceFind {
@@ -98,23 +98,20 @@ export const minutes = (seconds: number | null): string => (seconds === null ? '
  * and shown (a few more tried when one does not match), and this many looked at for one dancer.
  * The rest are spare: a person can still choose them.
  */
-export const AUTO_PLAN = { solo: 3, other: 2, mv: 1, misses: 2, looks: 8 } as const;
-type Sort = 'solo' | 'other' | 'mv';
-const SORTS: readonly Sort[] = ['solo', 'other', 'mv'];
-const sortOf = (find: DanceFind): Sort => (find.kind === 'mv' ? 'mv' : seenAlone(find) ? 'solo' : 'other');
-/** Taken after the others: a body cut off (D-187), or seen mostly from behind (D-190). */
-const doubtful = (find: DanceFind): boolean => doubtfulLook(find.look) || mostlyBack(find.checks);
-/** Channels often wrong last (D-157); doubtful ones before them; one person by the title first; then the closest in length (D-169, a moving camera after the others); mirrored videos last: mostly the same dance again. */
-export const plainFirst = (finds: DanceFind[], songSec: number | null): DanceFind[] => finds.sort((a, b) => Number(a.avoid ?? false) - Number(b.avoid ?? false) || Number(doubtful(a)) - Number(doubtful(b)) || Number(b.single) - Number(a.single) || closest(songSec)(a, b) || Number(a.mirrored) - Number(b.mirrored));
+export const AUTO_PLAN = { dance: 3, mv: 1, misses: 2, looks: 8 } as const;
+/** Taken after the others: a body cut off, or small or large in the picture (D-187). */
+const doubtful = (find: DanceFind): boolean => doubtfulLook(find.look);
+/** Channels often wrong last (D-157); doubtful ones before them; one person by the title first, a group by its title last; then the closest in length (D-169, a moving camera after the others); mirrored videos last: mostly the same dance again. */
+export const plainFirst = (finds: DanceFind[], songSec: number | null): DanceFind[] => finds.sort((a, b) => Number(a.avoid ?? false) - Number(b.avoid ?? false) || Number(doubtful(a)) - Number(doubtful(b)) || Number(b.single) - Number(a.single) || Number(a.group && needsLook(a)) - Number(b.group && needsLook(b)) || closest(songSec)(a, b) || Number(a.mirrored) - Number(b.mirrored));
 
-/** The next video of the song to look at; null when enough is known. First the dances, for one dancer; a group by its title only when it would be timed next. */
+/** The next video of the song to look at; null when enough is known. First the dances, for one dancer. */
 export function nextToLook(song: FindSong): DanceFind | null {
   if (!canGoOn(song)) return null;
   const dances = song.finds.filter((find) => find.kind === 'dance' && find.verdict !== 'drop' && !isUnfit(find));
-  const enough = dances.filter((find) => sortOf(find) === 'solo').length >= AUTO_PLAN.solo || song.finds.filter((find) => find.kind === 'dance' && find.look !== null).length >= AUTO_PLAN.looks;
-  const dance = enough ? undefined : plainFirst(dances.filter((find) => find.look === null && !find.group), song.durationSec)[0];
-  // D-231: what would be timed next, if only somebody had looked at it: a group, or a music video of an unknown uploader.
-  return dance ?? (nextToTime(song) ? null : timeNext(song, (find) => judgeVideo(find).state === 'unseen'));
+  const enough = dances.filter(isAlone).length >= AUTO_PLAN.dance || song.finds.filter((find) => find.kind === 'dance' && find.look !== null && !needsLook(find)).length >= AUTO_PLAN.looks;
+  const dance = enough ? undefined : plainFirst(dances.filter(needsLook), song.durationSec)[0];
+  // D-231: what would be timed next, if only somebody had looked at it: a music video of an unknown uploader.
+  return dance ?? (nextToTime(song) ? null : timeNext(song, (find) => find.kind === 'mv' && judgeVideo(find).state === 'unseen'));
 }
 
 /** The next video of the song to time by its sound; null when enough are shown or too many did not match. */
@@ -122,9 +119,9 @@ export const nextToTime = (song: FindSong, skip: ReadonlySet<string> = new Set()
 
 function timeNext(song: FindSong, fits: (find: DanceFind) => boolean): DanceFind | null {
   if (!canGoOn(song)) return null;
-  for (const sort of SORTS) {
-    const finds = song.finds.filter((find) => sortOf(find) === sort && !isUnfit(find));
-    if (finds.filter((find) => find.verdict === 'use').length >= AUTO_PLAN[sort]) continue;
+  for (const kind of ['dance', 'mv'] as const) {
+    const finds = song.finds.filter((find) => find.kind === kind && !isUnfit(find));
+    if (finds.filter((find) => find.verdict === 'use' && (kind === 'mv' || isAlone(find))).length >= AUTO_PLAN[kind]) continue;
     const open = finds.filter(isOpen);
     const waits = (find: DanceFind) => find.sound === '' || find.sound === 'sure';
     if (open.filter((find) => !waits(find)).length >= AUTO_PLAN.misses) continue;
@@ -134,47 +131,11 @@ function timeNext(song: FindSong, fits: (find: DanceFind) => boolean): DanceFind
   return null;
 }
 
-/** D-218: several people dance in it, by its title or as the look told. */
-export const isSeveral = (find: DanceFind): boolean => !seenAlone(find) && (find.group || find.look === 'not_solo');
-/**
- * D-165: one person dances in it, as a person said or the look told. D-235: `solo` true from the
- * program only means "sent on to be scanned", which a dance of several is too (D-218): that is not one person.
- */
-export const isAlone = (find: DanceFind): boolean => (find.solo === true ? find.said === true || !isSeveral(find) : find.solo === null && seenAlone(find));
-/** D-225: nobody counted its people close up yet: looked at before it is timed or scanned. */
-export const isUncounted = (find: DanceFind): boolean => judgeVideo(find).state === 'unseen';
-/** D-225: a group too large, too dark or too small to follow one of, as counted. D-237: that it was scanned before does not make it any better to scan again. */
-export const hopelessCrowd = (find: DanceFind): boolean => isSeveral(find) && isRefused({ ...find, scanned: false });
-/** D-218: of one song, this many dances of several people are scanned. */
-export const CROWD_TRIES = 2;
-const unsure = (find: DanceFind): boolean => find.sound === 'none' || find.sound === 'drift';
-/**
- * D-218: the dances of several people to scan one dancer of, the best first: a practice video with a
- * camera that stands still, then the closest in length. A moving camera and what a person
- * said is not one person's (`solo` false) are left out. D-225: so is one that is too large, too
- * dark or too small to follow one of; those counted come first, the fewest people before the others.
- */
-export function crowds(song: Pick<FindSong, 'finds'> & Partial<Pick<FindSong, 'durationSec'>>, skip: ReadonlySet<string> = new Set()): DanceFind[] {
-  const sent = (find: DanceFind) => find.solo === true;
-  const full = song.finds.filter((find) => sent(find) && find.verdict !== 'drop' && isSeveral(find) && !hopelessCrowd(find)).length >= CROWD_TRIES;
-  const finds = song.finds.filter((find) => find.kind === 'dance' && find.verdict !== 'drop' && !isUnfit(find) && !(find.avoid ?? false) && (sent(find) || (find.solo === null && !full)) && isSeveral(find) && !isAlone(find) && find.look !== 'unread' && !hopelessCrowd(find) && cameraRank(find.title) !== 2 && !(find.verdict === '' && unsure(find)) && !skip.has(find.danceVideoId));
-  return plainFirst(finds, song.durationSec ?? null).sort((a, b) => Number(sent(b)) - Number(sent(a)) || Number(isUncounted(a)) - Number(isUncounted(b)) || cameraRank(a.title) - cameraRank(b.title) || (headcount(a.checks) ?? 0) - (headcount(b.checks) ?? 0));
-}
-/** D-235: a dance of one person is left to try, or one that nobody looked at yet and may be of one: it goes before every dance of several, sent on or not. */
-export const mayBeAlone = (song: Pick<FindSong, 'finds'>, skip: ReadonlySet<string> = new Set()): boolean =>
-  song.finds.some((find) => find.kind === 'dance' && find.verdict !== 'drop' && !isUnfit(find) && !skip.has(find.danceVideoId) && !(find.verdict === '' && unsure(find)) && (isAlone(find) || (find.look === null && find.solo === null && !find.group)));
 /** D-236: a dance whose link the operator gave for the song and that was not scanned yet: the one reason to go on with a song that visitors dance to. */
 export const givenLeft = (song: Pick<FindSong, 'finds'> | null): boolean =>
   song?.finds.some((find) => find.kind === 'dance' && find.given === true && !find.scanned && find.verdict !== 'drop' && !isUnfit(find)) ?? false;
-/** D-218: nobody dances alone in any video of the song: the dance of several to scan now; null: none is timed yet, or none is left. */
-export function crowdToScan(song: FindSong | null, skip: ReadonlySet<string> = new Set()): DanceFind | null {
-  if (!song || !canGoOn(song)) return null;
-  if (mayBeAlone(song, skip)) return null;
-  const [best] = crowds(song, skip);
-  return best && !isUncounted(best) && (best.verdict === 'use' || best.sound === 'guess') ? best : null;
-}
 /** D-140: visitors have it and the look saw one person, but nobody sent it on to be scanned or took it back yet. */
-export const isUnsent = (find: DanceFind): boolean => find.kind === 'dance' && find.verdict === 'use' && find.solo === null && seenAlone(find);
+export const isUnsent = (find: DanceFind): boolean => find.verdict === 'use' && find.solo === null && isAlone(find);
 /** D-167: one person dances in it and the sound gave a start without being sure of it: good enough to scan, a person hears it at the end. */
 export const isGuess = (find: DanceFind): boolean => find.kind === 'dance' && find.verdict === '' && find.sound === 'guess' && !isUnfit(find) && isAlone(find);
 /** The program only guessed its start, and no person said it is right. */
@@ -221,26 +182,22 @@ export function nextForOne(song: FindSong, skip: ReadonlySet<string> = new Set()
   const dances = usable.filter((find) => find.kind === 'dance');
   const alone = dances.filter(isAlone);
   if (!alone.some((find) => find.verdict === 'use')) {
-    const looked = song.finds.filter((find) => find.kind === 'dance' && find.look !== null).length;
+    const looked = song.finds.filter((find) => find.kind === 'dance' && find.look !== null && !needsLook(find)).length;
     // D-187: the search ends early only when there is something to go on with; else every video is tried.
     const guessed = dances.some(isGuess);
     const misses = guessed ? ONE_MISSES : Number.POSITIVE_INFINITY;
     const tries = missed(alone) < misses;
     const mayLook = looked < AUTO_PLAN.looks || (!guessed && !alone.some(waits));
     for (const last of [false, true]) {
-      const tier = dances.filter((find) => ((find.avoid ?? false) || (find.solo === null && doubtful(find))) === last);
+      const tier = dances.filter((find) => ((find.avoid ?? false) || (find.solo !== true && doubtful(find))) === last);
       const own = tries ? time(tier.filter(isAlone), misses) : null;
       if (own) return own;
-      const toLook = tries && mayLook ? plainFirst(tier.filter((find) => find.look === null && find.solo === null && !find.group && !(find.verdict === '' && (find.sound === 'none' || find.sound === 'drift'))), song.durationSec)[0] : undefined;
+      const toLook = tries && mayLook ? plainFirst(tier.filter((find) => needsLook(find) && !(find.verdict === '' && (find.sound === 'none' || find.sound === 'drift'))), song.durationSec)[0] : undefined;
       if (toLook) return { step: 'look', find: toLook };
       if (tier.some(isGuess)) break;
     }
-    // D-218: nobody dances alone: one of several is timed, to scan one dancer of it (`crowdToScan`).
-    const [crowd] = dances.some(isGuess) ? [] : crowds(song, skip);
-    if (crowd && isUncounted(crowd)) return { step: 'look', find: crowd };
-    if (crowd) return crowd.verdict === 'use' || crowd.sound === 'guess' ? null : { step: 'time', find: crowd };
-    // Nobody dances alone: one dance is timed all the same, for visitors to watch.
-    if (!dances.some(isGuess)) return alone.length > 0 || dances.some((find) => find.verdict === 'use') ? null : time(dances, AUTO_PLAN.misses);
+    // D-240: no dance of one person to go on with: one has to be found first.
+    if (!guessed) return null;
   }
   return nextVideo(song, skip);
 }
