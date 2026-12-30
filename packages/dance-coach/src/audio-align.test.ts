@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALIGN_HZ, alignTracks, confirmAlignment, credibleStart, toTrack, type AudioSample, type AudioTrack } from './audio-align';
+import { ALIGN_HZ, alignTracks, alignWhole, goesOn, confirmAlignment, credibleStart, toTrack, type AudioSample, type AudioTrack } from './audio-align';
 
 /** A small random generator, so the made-up songs are the same on every run. */
 function random(seed: number): () => number {
@@ -108,5 +108,31 @@ describe('finding the start of a dance in a noraebang video by its sound (D-120)
     expect(track.onset.length).toBe(Math.floor((119 * 0.0213) * ALIGN_HZ) + 1);
     expect(toTrack(samples.slice(0, 10))).toBeNull();
     expect(alignTracks(toTrack(samples)!, toTrack(samples)!)).toBeNull();
+  });
+
+  it('[F-M12-117] another arrangement is never sure, wherever the scene was put in; titles, a farewell and a short video do no harm (D-237)', () => {
+    const at = song(7);
+    const rnd = random(3);
+    const noise = () => rnd() * 2 - 1;
+    // `where`: which second of the song is heard at a second of the video; null: something else.
+    const whole = (seconds: number, where: (sec: number) => number | null, voice: boolean): AudioTrack => {
+      const samples: AudioSample[] = [];
+      for (let v = 0; v < seconds; v += 0.0427) {
+        const t = where(v);
+        samples.push({ videoSec: v, ...(t === null ? { chroma: new Array<number>(12).fill(0.01), onset: 0 } : at(t, { voice, shift: voice ? 0 : 3, noise })) });
+      }
+      return toTrack(samples)!;
+    };
+    const karaoke = whole(180, (t) => t, false);
+    for (const put of [60, 120, 150]) {
+      // Half a minute of other music from the same band, then the song goes on.
+      const longer = alignWhole(whole(209, (t) => (t < put ? t : t < put + 30 ? 190 + t - put - 30 + 30 : t - 30), true), karaoke)!;
+      expect([put, longer.sure, longer.drifts]).toEqual([put, false, true]);
+    }
+    expect(alignWhole(whole(178, (t) => t, true), karaoke)).toMatchObject({ sure: true, drifts: false });
+    expect(alignWhole(whole(165, (t) => t + 5, true), karaoke)).toMatchObject({ sure: true, drifts: false });
+    expect(alignWhole(whole(205, (t) => (t < 180 ? t : null), true), karaoke)).toMatchObject({ sure: true, drifts: false });
+    expect(alignWhole(whole(170, (t) => t, true), whole(182, (t) => (t < 12 ? null : t - 12), false))).toMatchObject({ sure: true, drifts: false });
+    expect([goesOn(209, 180, 0), goesOn(217, 199, 10), goesOn(180, 200, -5)]).toEqual([true, false, false]);
   });
 });

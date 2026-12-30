@@ -1,5 +1,5 @@
 import { LM, type Landmark } from './scoring';
-import { learnedCoverage, learnedOutdated, type LearnedDance, type LearnedQuality } from './learned';
+import { learnedCoverage, learnedOutdated, onePerson, type LearnedDance, type LearnedQuality } from './learned';
 import { feetInPicture, type Bars, type ScanChecks } from './checks';
 import { detailShare } from './detail';
 
@@ -158,7 +158,9 @@ export function scoreOf(coverage: number, quality: LearnedQuality | null | undef
     steady: 20 * ramp(quality.jitter, 12, 3),
     stable: 15 * (0.5 * ramp(quality.switchesPerMin, 6, 0) + 0.5 * ramp(quality.cutsPerMin ?? 0, 3, 0)),
   };
-  const score = Math.round(parts.coverage + parts.fit + parts.steady + parts.stable);
+  // D-237: read clearly, but perhaps two people in one dance: never enough for visitors, however clear.
+  const most = onePerson(quality) === true ? 100 : PUBLISH_SCORE - 1;
+  const score = Math.min(most, Math.round(parts.coverage + parts.fit + parts.steady + parts.stable));
   return { score, parts };
 }
 

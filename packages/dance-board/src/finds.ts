@@ -143,8 +143,8 @@ export const isSeveral = (find: DanceFind): boolean => !seenAlone(find) && (find
 export const isAlone = (find: DanceFind): boolean => (find.solo === true ? find.said === true || !isSeveral(find) : find.solo === null && seenAlone(find));
 /** D-225: nobody counted its people close up yet: looked at before it is timed or scanned. */
 export const isUncounted = (find: DanceFind): boolean => judgeVideo(find).state === 'unseen';
-/** D-225: a group too large, too dark or too small to follow one of, as counted. */
-export const hopelessCrowd = (find: DanceFind): boolean => isSeveral(find) && isRefused(find);
+/** D-225: a group too large, too dark or too small to follow one of, as counted. D-237: that it was scanned before does not make it any better to scan again. */
+export const hopelessCrowd = (find: DanceFind): boolean => isSeveral(find) && isRefused({ ...find, scanned: false });
 /** D-218: of one song, this many dances of several people are scanned. */
 export const CROWD_TRIES = 2;
 const unsure = (find: DanceFind): boolean => find.sound === 'none' || find.sound === 'drift';

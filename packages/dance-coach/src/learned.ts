@@ -524,8 +524,11 @@ export const qualityStep = (fps: number): number => Math.max(1, Math.round(fps /
 
 /** The way of reading now (2: D-151, the head and quick moves; 3: D-155, hands on the hips; 4: D-214, arms hidden by the body). Raised when a new scan of the same video is worth making. */
 export const LEARNED_READER = 4;
+/** D-237: is it one and the same person from beginning to end? null: it was a group, and nobody watched for that. */
+export const onePerson = (quality: LearnedQuality | null | undefined): boolean | null => (!quality?.crowd ? true : quality.mixed === undefined ? null : quality.mixed === 0);
+
 /** D-151: learned with an earlier way of reading: scanning the video again gives truer moves, whatever its score. */
-export const learnedOutdated = (quality: LearnedQuality | null | undefined): boolean => (quality?.reader ?? 1) < LEARNED_READER || quality?.best !== undefined;
+export const learnedOutdated = (quality: LearnedQuality | null | undefined): boolean => (quality?.reader ?? 1) < LEARNED_READER || quality?.best !== undefined || onePerson(quality) === null;
 
 /**
  * D-105 — how well the learning went, for the operator and for automatic learning:
@@ -559,6 +562,8 @@ export interface LearnedQuality {
   picked?: number | undefined;
   /** D-218: how many people danced, one of whom the program followed by itself (absent: it was no group). */
   crowd?: number | undefined;
+  /** D-237: of a group, how often the one followed became another one or may have: 0: the same person all through (absent before D-237: not known). */
+  mixed?: number | undefined;
   /** D-173: jumps read (absent before D-173: the coach stayed on the floor). */
   jumps?: number | undefined;
   /** D-220: the score its moves had before a scan that was no better took their place: it is scanned again until it comes near. */
@@ -760,6 +765,9 @@ export class DanceRecorder {
   /** D-218: people seen at once in a group, and how often another one of them had to be followed. */
   private crowd = 0;
   private others = 0;
+  /** D-237: `mixed`, and what the reader had counted last (it starts again when a stopped scan goes on). */
+  private mixed = 0;
+  private counted = 0;
   /** D-173: where the dancer's feet and hips were, on the same grid, to find the jumps; the shot counts on at a cut or a change of dancer. */
   private readonly levels = new Map<number, BodyLevel>();
   private shot = 0;
@@ -857,9 +865,12 @@ export class DanceRecorder {
     return pose;
   }
 
-  /** D-218: one of a group is followed; `changes`: how often it became another one. */
-  noteCrowd(people: number, changes: number): void {
+  /** D-218: one of a group is followed; `changes`: how often it became another one; `doubts` (D-237): how often it may have. */
+  noteCrowd(people: number, changes: number, doubts: number): void {
     this.crowd = people;
+    const count = changes + doubts;
+    this.mixed += count >= this.counted ? count - this.counted : count;
+    this.counted = count;
     if (changes > this.others) this.restart();
     this.others = Math.max(this.others, changes);
   }
@@ -1000,7 +1011,7 @@ export class DanceRecorder {
       cutsPerMin: Math.round((this.cuts / minutes) * 10) / 10,
       reader: LEARNED_READER,
       ...(this.picked ? { picked: 1 } : {}),
-      ...(this.crowd > 0 ? { crowd: this.crowd } : {}),
+      ...(this.crowd > 0 ? { crowd: this.crowd, mixed: this.mixed } : {}),
     };
     // D-124: a limb seen unsurely in a frame takes its angles from the surely seen frames around it.
     const seenRaw: Array<number[] | null> = [];
@@ -1304,6 +1315,7 @@ export function readLearnedQuality(raw: unknown): LearnedQuality | undefined {
   const reader = number(q.reader, 1000);
   const picked = number(q.picked, 1);
   const crowd = number(q.crowd, 100);
+  const mixed = number(q.mixed, 100_000);
   const jumps = number(q.jumps, 100_000);
   const best = number(q.best, 100);
   return {
@@ -1321,6 +1333,7 @@ export function readLearnedQuality(raw: unknown): LearnedQuality | undefined {
     ...(reader === null ? {} : { reader }),
     ...(picked ? { picked } : {}),
     ...(crowd ? { crowd } : {}),
+    ...(crowd && mixed !== null ? { mixed } : {}),
     ...(jumps === null ? {} : { jumps }),
     ...(best === null ? {} : { best }),
   };

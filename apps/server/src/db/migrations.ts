@@ -1084,6 +1084,30 @@ export const MIGRATIONS: readonly Migration[] = [
       UPDATE dance_finds SET sound = '', heard_whole = false WHERE sound = 'none' AND verdict = '';
     `,
   },
+  {
+    // D-237: a finished dance is one that was checked, not one that nobody had an objection to.
+    id: '066_finished_means_checked',
+    sql: `
+      -- Starts given to visitors before anybody or anything had to check them count as "a person said so"
+      -- though no person did. They are the program's from now on, and are heard from beginning to end.
+      -- Where the sound was heard again later, what it said then is the start.
+      UPDATE dance_finds f SET verdict = 'use', by_program = true, sound = 'guess', heard_whole = false, decided_at = now(),
+             offset_sec = CASE WHEN f.sound = '' THEN l.offset_sec ELSE f.offset_sec END
+        FROM learned_song_links l
+       WHERE l.song_video_id = f.song_video_id AND l.dance_video_id = f.dance_video_id AND l.timing_confirmed AND l.review = '' AND l.review_at IS NULL AND f.kind = 'dance' AND f.verdict <> 'drop';
+      UPDATE learned_song_links l SET review = 'wait', review_at = now(), offset_sec = COALESCE((SELECT f.offset_sec FROM dance_finds f WHERE f.song_video_id = l.song_video_id AND f.dance_video_id = l.dance_video_id AND f.verdict = 'use'), l.offset_sec)
+       WHERE l.timing_confirmed AND l.review = '' AND l.review_at IS NULL;
+      -- One of a group was followed, and nobody watched whether it stayed the same person: scanned again before visitors get it.
+      UPDATE learned_song_links l SET timing_confirmed = false FROM learned_choreography c
+       WHERE c.dance_video_id = l.dance_video_id AND l.timing_confirmed AND COALESCE((c.quality->>'crowd')::numeric, 0) > 0 AND c.quality->>'mixed' IS NULL;
+      -- ELEVEN: the arrangement of a festival, its last chorus half a minute later (compared on 30 December 2026). The dance to the ordinary one is scanned already.
+      UPDATE dance_finds SET verdict = 'drop', by_program = false, reasons = '{other}', note = 'D-237: 축제용 편곡이라 끝부분이 약 30초 늦음', sound = 'drift', decided_at = now() WHERE song_video_id = 'ly-Ob4q53DI' AND dance_video_id = 'mcmbvd4fHXg';
+      UPDATE learned_song_links SET timing_confirmed = false WHERE song_video_id = 'ly-Ob4q53DI' AND dance_video_id = 'mcmbvd4fHXg';
+      UPDATE dance_finds SET solo = true, heard_whole = false WHERE dance_video_id = 'CLetzk-BCGc' AND solo = false;
+      -- La Vie en Rose: the dance of one person was one point short; it is read once more.
+      UPDATE learned_song_links SET review = 'scan', review_at = now() WHERE song_video_id = 'AzvulNBaqDs' AND dance_video_id = 'jKW45gG_pBQ' AND NOT timing_confirmed;
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

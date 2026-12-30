@@ -146,7 +146,7 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
     // D-156: `keepShown` — a start the program is not sure of: a dance visitors have keeps its own.
     const body = parseInput(
       z
-        .object({ offsetSec: z.number().min(-LINK_OFFSET_MAX).max(LINK_OFFSET_MAX).optional(), timingConfirmed: z.boolean().optional(), keepShown: z.boolean().optional() })
+        .object({ offsetSec: z.number().min(-LINK_OFFSET_MAX).max(LINK_OFFSET_MAX).optional(), timingConfirmed: z.boolean().optional(), keepShown: z.boolean().optional(), byProgram: z.boolean().optional() })
         .refine((value) => value.offsetSec !== undefined || value.timingConfirmed !== undefined, { message: 'Give offsetSec or timingConfirmed' }),
       req.body,
     );

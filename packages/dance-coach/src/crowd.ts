@@ -172,6 +172,15 @@ const LATER = 1;
 const FORGET_SEC = 4;
 /** The one followed, unseen this long, is given up for another. */
 const LOST_SEC = 5;
+/**
+ * D-237: dressed this much alike two people are told apart by their places alone, and once they were
+ * at the same place nobody can say who is who. (The same clothes are not quite the same in two
+ * pictures; a skirt instead of trousers alone makes 0.5.)
+ */
+const ALIKE = 0.35;
+/** At the same place: this near, in heights; one of the two not seen: this near when last seen. */
+const MEETS = 0.25;
+const HIDES = 0.5;
 /** Watched for this long before one is chosen. */
 const CHOOSE_AFTER_SEC = 1;
 
@@ -182,6 +191,9 @@ export class CrowdFollower {
   private since: number | null = null;
   private person: CrowdPerson | null;
   private others = 0;
+  private mixed = 0;
+  /** Somebody who could be taken for the one followed is at the same place now. */
+  private meeting = false;
   /** Since when the one followed is not seen; null: seen in the last picture. */
   private missing: number | null = null;
 
@@ -201,6 +213,10 @@ export class CrowdFollower {
   get changes(): number {
     return this.others;
   }
+  /** D-237: how often the one followed may have become another one unnoticed: met by somebody dressed alike. */
+  get doubts(): number {
+    return this.mixed;
+  }
 
   /** Where the one followed is, or was last seen; null: nobody is chosen yet. */
   get mine(): PersonBox | null {
@@ -208,6 +224,8 @@ export class CrowdFollower {
   }
   /** Another shot: places say nothing any more, clothes still do. */
   cut(): void {
+    if (this.chosen && this.alike(this.chosen).length > 0) this.mixed += 1;
+    this.meeting = false;
     this.tracks = this.chosen ? [this.chosen] : [];
     if (this.chosen) this.chosen.sec = Number.NEGATIVE_INFINITY;
     this.since = null;
@@ -245,6 +263,7 @@ export class CrowdFollower {
       placed.set(track, index);
     }
     for (const [track, index] of placed) this.move(track, people[index]!, sec, people);
+    this.meet(sec, placed);
     people.forEach((person, index) => {
       // A part of somebody (an arm and a shoulder), or a second box around them, is nobody new.
       const part = [...taken].some((other) => shared(person.box, people[other]!.box) / Math.min(area(person.box), area(people[other]!.box)) > 0.6);
@@ -262,9 +281,30 @@ export class CrowdFollower {
     }
     if (!this.chosen && this.since !== null && sec - this.since >= CHOOSE_AFTER_SEC) {
       this.chosen = this.choose(sec);
+      // Known only by what they wear, and somebody else here wears the same.
+      if (this.chosen && this.person && this.alike(this.chosen, 1).length > 0) this.mixed += 1;
       if (this.chosen) this.person = { look: this.chosen.look, x: middleX(this.chosen.box) / this.width };
     }
     return this.chosen ? (placed.get(this.chosen) ?? -1) : -1;
+  }
+
+  /** Others who could be taken for `one` by their clothes. What is not known yet tells nobody apart. */
+  private alike(one: Track, known = KNOWN): Track[] {
+    return this.tracks.filter((track) => track !== one && track.seen >= known && (!track.look || !one.look || lookDistance(track.look, one.look) < ALIKE));
+  }
+
+  /** D-237: counts each time the one followed is where somebody dressed alike is, or may be. */
+  private meet(sec: number, placed: ReadonlyMap<Track, number>): void {
+    const mine = this.chosen;
+    if (!mine) return;
+    const seen = placed.has(mine);
+    const meeting = this.alike(mine).some((track) => {
+      const far = Math.hypot(middleX(track.box) - middleX(mine.box), middleY(track.box) - middleY(mine.box)) / mine.box.height;
+      if (!seen) return Number.isFinite(mine.sec) && far < Math.min(GATE_MAX, HIDES + GATE_PER_SEC * (sec - mine.sec));
+      return far < (placed.has(track) ? MEETS : HIDES);
+    });
+    if (meeting && !this.meeting) this.mixed += 1;
+    this.meeting = meeting;
   }
 
   /** Most of those seen a moment ago, who are where they were, are dressed otherwise now. */

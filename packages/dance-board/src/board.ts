@@ -1,3 +1,4 @@
+import { PUBLISH_SCORE } from '@gk/dance-coach';
 import { dutiesOf, usableDance, type Duty } from './duty';
 import type { FindSong } from './finds';
 import { motionItems, motionNext, type MotionItem } from './motion';
@@ -206,12 +207,18 @@ function videoPlace(song: FindSong, duties: readonly Duty[]): { waiting: Text; w
  */
 const inTheScore = (problem: string): boolean => problem.startsWith('motion_');
 
+/** D-237: visitors' start and the one found by the sound are the same, to this many seconds. */
+const SAME_START_SEC = 0.5;
+
 /** What is weak in the dance visitors have; null: nothing, or the operator said that it is right. */
 function danceFault(shown: readonly MotionItem[], problems: BoardSources['problems']): Text | null {
   const faults = shown.map((item): Text | null => {
     const open = problems?.filter((one) => one.danceVideoId === item.find.danceVideoId) ?? [];
     if (open.some((one) => one.by === 'person')) return ['춤에 문제가 있다고 표시됨', 'you said its dance is wrong'];
     if (item.link?.review !== 'wait') return null;
+    // D-237: what an earlier step could not tell is asked here once more: it is no yes.
+    if (item.score === null || item.score < PUBLISH_SCORE) return ['춤이 한 사람의 것인지, 또렷한지 확인 안 됨', 'nobody knows yet that its dance is clear and of one person'];
+    if (item.find.sound !== '' && item.link.offsetSec !== undefined && Math.abs(item.link.offsetSec - item.find.offsetSec) > SAME_START_SEC) return ['춤 시작 시간이 두 가지로 적혀 있음', 'its dance has two different starts'];
     if (open.some((one) => !inTheScore(one.problem))) return ['춤 영상이 의심됨, 확인 필요', 'its dance video is doubtful'];
     if (item.find.byProgram && item.find.sound === 'guess') return ['춤 시작 시간이 짐작', 'the start of its dance is a guess'];
     // D-214: one scanned the earlier way is scanned again by itself, and nobody is asked.

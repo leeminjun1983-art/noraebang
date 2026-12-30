@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CrowdFollower, cropFor, cutByTile, fromCrop, lookDistance, lookOf, mergeBoxes, ofBox, tilesFor, type Look, type PersonBox, type SeenPerson } from './crowd';
+import { LEARNED_READER, learnedOutdated, readLearnedQuality } from './learned';
+import { PUBLISH_SCORE, scoreOf } from './quality';
 import { LM, type Landmark } from './scoring';
 
 const RED = [200, 30, 30] as const;
@@ -128,5 +130,34 @@ describe('M12 one of a group followed by the program [F-M12-101]', () => {
     expect(person(400)[LM.nose]!.z).toBeCloseTo((0.5 * crop.side) / 1280);
     expect(ofBox([person(480), person(405)], mine, 1280, 720)).toBe(1);
     expect(ofBox([person(480), person(400, 90)], mine, 1280, 720)).toBe(-1);
+  });
+
+  it('[F-M12-118] two dressed alike who meet: it is told that the one followed may be the other now; dressed otherwise, or apart, it is not (D-237)', () => {
+    const run = (other: Look, far: boolean) => {
+      const follower = new CrowdFollower(1000);
+      for (let i = 0; i < 100; i += 1) {
+        const sec = i * 0.2;
+        const x = far ? 380 : 500 + Math.max(-200, Math.min(200, (sec - 10) * 60));
+        follower.look(sec, [at(x, LOOKS[0]!), at(1000 - x, other)]);
+      }
+      return follower.doubts;
+    };
+    expect(run(LOOKS[0]!, false)).toBeGreaterThan(0);
+    expect(run(LOOKS[0]!, true)).toBe(0);
+    expect(run(LOOKS[1]!, false)).toBe(0);
+    const cut = new CrowdFollower(1000);
+    for (let i = 0; i <= 8; i += 1) cut.look(i * 0.2, [at(400, LOOKS[0]!), at(700, LOOKS[0]!)]);
+    cut.cut();
+    expect(cut.doubts).toBe(1);
+  });
+
+  it('[F-M12-118] a dance in which it may be two people never has the score for visitors; one nobody watched is scanned again', () => {
+    const quality = { jitter: 1, switchesPerMin: 0, unclear: 0, dropped: 0, cutsPerMin: 0, reader: LEARNED_READER };
+    expect(scoreOf(1, quality)?.score).toBe(100);
+    expect(scoreOf(1, { ...quality, crowd: 2, mixed: 0 })?.score).toBe(100);
+    expect(scoreOf(1, { ...quality, crowd: 2, mixed: 1 })?.score).toBe(PUBLISH_SCORE - 1);
+    expect(scoreOf(1, { ...quality, crowd: 2 })?.score).toBe(PUBLISH_SCORE - 1);
+    expect([learnedOutdated(quality), learnedOutdated({ ...quality, crowd: 2 }), learnedOutdated({ ...quality, crowd: 2, mixed: 1 })]).toEqual([false, true, false]);
+    expect(readLearnedQuality({ ...quality, crowd: 2, mixed: 0 })).toMatchObject({ crowd: 2, mixed: 0 });
   });
 });
