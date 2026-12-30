@@ -208,8 +208,15 @@ export async function settleTogether(
   if (!settled) {
     const heard = await settle(dance, 'dance', danceSound);
     if (heard.kind === 'no_sound' || heard.kind === 'unplayable' || heard.kind === 'stopped') return heard.kind;
-    // D-237: its end is elsewhere: another arrangement. No start makes it right.
-    if (heard.kind === 'drifts') return { dance: 'other', film: null };
+    // D-239: a backing track alone never tells that a dance is another arrangement: a phrase that comes back may match it better than the right one.
+    // The music video is the same recording as the dance and has its place in the song: heard against that, both ends are clear.
+    if (heard.kind !== 'found' && film?.sure && film.sections.length === 0 && filmSound) {
+      const beside = await hearWhole(session, { videoId: dance.videoId, videoSeconds: dance.seconds, songSeconds: film.seconds, kind: 'dance' }, filmSound, danceSound);
+      if (beside.kind === 'no_sound' || beside.kind === 'stopped') return beside.kind;
+      if (beside.kind === 'found') settled = { offsetSec: roundOffset(beside.offsetSec + film.offsetSec), sections: [], sound: 'sure' };
+      // Both say so: another arrangement. No start makes it right.
+      else if (beside.kind === 'drifts' && heard.kind === 'drifts') return { dance: 'other', film: null };
+    }
     if (heard.kind === 'found') settled = { offsetSec: heard.offsetSec, sections: [], sound: 'sure' };
   }
   if (!film || !filmSound || film.sure) return { dance: settled, film: null };
