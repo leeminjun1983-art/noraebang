@@ -354,4 +354,23 @@ describe('every dance song has somebody who takes it on, and a deadline (D-200)'
     expect((await s.db.query<{ on: boolean }>('SELECT timing_confirmed AS on FROM learned_song_links WHERE song_video_id = $1', [song]))[0]!.on).toBe(false);
     expect((await s.db.query<{ verdict: string }>('SELECT verdict FROM dance_finds WHERE song_video_id = $1', [song]))[0]!.verdict).toBe('drop');
   });
+
+  it('[F-M12-119] the dance the operator gave for 뱅뱅뱅 is timed and scanned before any other, dark and full of people as it is', async () => {
+    const { s } = await open();
+    const song = 'E3G_UpkVEDw';
+    await s.db.query("INSERT INTO dance_find_songs (song_video_id, title, channel_title, duration_sec, added_at, read_at, mv_looked_at) VALUES ($1, 'Some Steps - Neon Comet (KY.10002) / KY KARAOKE', 'KY KARAOKE', 222, now(), now(), now())", [song]);
+    await s.db.query("INSERT INTO dance_finds (song_video_id, dance_video_id, source, kind, title, channel_title, duration_sec, fit, sound, verdict, by_program, solo, heard_whole) VALUES ($1, 'BIeJLGQIQBs', 'search', 'dance', 'd', 'c', 220, 'fits', 'guess', 'use', true, true, true)", [song]);
+    await s.db.exec(MIGRATIONS.find((one) => one.id === '068_dance_given_for_bang_bang_bang')!.sql);
+    const first = async () => (await s.ctx.danceDuties.of(song))[0];
+    const steps: unknown[] = [await first()];
+    await s.db.query(`UPDATE dance_finds SET look = 'not_solo', checks = '{"pictures":36,"one":0,"many":1,"none":0,"dancers":9,"body":0.8,"height":0.6,"light":49,"contrast":52,"front":0.9,"diagonal":0,"side":0,"covered":0,"cutsPerMin":0,"seconds":12}'::jsonb WHERE dance_video_id = '0dYzKq6WTGU'`);
+    steps.push(await first());
+    await s.db.query("UPDATE dance_finds SET sound = 'sure', verdict = 'use', by_program = true, heard_whole = true WHERE dance_video_id = '0dYzKq6WTGU'");
+    steps.push(await first());
+    expect(steps).toEqual([
+      { who: 'laptop', step: 'time', videoId: '0dYzKq6WTGU' },
+      { who: 'laptop', step: 'time', videoId: '0dYzKq6WTGU' },
+      { who: 'laptop', step: 'scan', videoId: '0dYzKq6WTGU' },
+    ]);
+  });
 });

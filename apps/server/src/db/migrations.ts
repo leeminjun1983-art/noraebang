@@ -1117,6 +1117,17 @@ export const MIGRATIONS: readonly Migration[] = [
        WHERE song_video_id = 'E3G_UpkVEDw' AND dance_video_id = 'u7qMTX2gj1E' AND (by_program OR verdict = '');
     `,
   },
+  {
+    // The operator gave the dance of 뱅뱅뱅 on 30 December 2026: sent on by a person (D-231), so the gate lets it through. Its start is where the words of the two videos are sung; the sound still has to confirm it.
+    id: '068_dance_given_for_bang_bang_bang',
+    sql: `
+      INSERT INTO dance_finds (song_video_id, dance_video_id, source, kind, title, channel_title, duration_sec, fit, offset_sec, solo, said, note, decided_at)
+      SELECT song_video_id, '0dYzKq6WTGU', 'link', 'dance', 'Just Dance® 2020 BangBangBang /뱅뱅뱅', '하늘높이 튜브', 257, 'fits', 28.5, true, true, '운영자가 준 링크', now() FROM dance_find_songs WHERE song_video_id = 'E3G_UpkVEDw'
+      ON CONFLICT (song_video_id, dance_video_id) DO UPDATE SET source = 'link', kind = 'dance', solo = true, said = true, verdict = CASE WHEN dance_finds.verdict = 'drop' THEN '' ELSE dance_finds.verdict END;
+      -- It takes the place of the duo that was to be scanned again (84 points, not with visitors).
+      UPDATE dance_finds SET verdict = 'drop', by_program = false, reasons = '{other}', note = '운영자가 준 다른 영상(0dYzKq6WTGU)을 씀', decided_at = now() WHERE song_video_id = 'E3G_UpkVEDw' AND dance_video_id = 'BIeJLGQIQBs';
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {
