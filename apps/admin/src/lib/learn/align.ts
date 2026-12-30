@@ -197,7 +197,7 @@ export async function settleTogether(
   session: LearnSession,
   input: { songSeconds: number; dance: Beside; film: Beside | null },
   sound: SongSound,
-): Promise<{ dance: Settled | null; film: Settled | 'other' | null } | 'no_sound' | 'unplayable' | 'stopped'> {
+): Promise<{ dance: Settled | 'other' | null; film: Settled | 'other' | null } | 'no_sound' | 'unplayable' | 'stopped'> {
   const { dance, film, songSeconds } = input;
   const danceSound = sound.other(dance.videoId);
   const filmSound = film && sound.other(film.videoId);
@@ -208,6 +208,8 @@ export async function settleTogether(
   if (!settled) {
     const heard = await settle(dance, 'dance', danceSound);
     if (heard.kind === 'no_sound' || heard.kind === 'unplayable' || heard.kind === 'stopped') return heard.kind;
+    // D-237: its end is elsewhere: another arrangement. No start makes it right.
+    if (heard.kind === 'drifts') return { dance: 'other', film: null };
     if (heard.kind === 'found') settled = { offsetSec: heard.offsetSec, sections: [], sound: 'sure' };
   }
   if (!film || !filmSound || film.sure) return { dance: settled, film: null };
@@ -249,7 +251,7 @@ export async function findTiming(
   const published = heard.sure && input.score !== null && input.score >= PUBLISH_SCORE;
   await adminApi(`/dance/learned/${input.danceVideoId}/songs/${input.songVideoId}`, {
     method: 'PUT',
-    body: published ? { offsetSec, timingConfirmed: true } : { offsetSec, keepShown: true },
+    body: published ? { offsetSec, timingConfirmed: true, byProgram: true } : { offsetSec, keepShown: true },
   });
   return { kind: 'found', offsetSec, sure: heard.sure, published, result };
 }

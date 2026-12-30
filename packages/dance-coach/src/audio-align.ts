@@ -283,6 +283,38 @@ export const WHOLE_LIMITS = Object.freeze({ minMatch: 0.15, minMargin: 0.05, min
 /** How far a part is looked for to either side: a scene put in is seldom longer. */
 const DRIFT_STEPS = Math.round(40 / COARSE_STEP);
 
+/**
+ * D-237: both ends of the song are told by themselves: whatever was put in or cut out between them, one
+ * of the two is elsewhere. In thirds of the video it went unseen: a longer arrangement leaves little of its last
+ * third beside the song, and that third was passed over. `edge`: titles, credits and the fading out.
+ */
+const ENDS = Object.freeze({ seconds: 30, short: 15, edge: 5, overrun: 15, share: 0.5 });
+
+/** D-237: how much longer the video goes on than the song it starts with. A few seconds of ending are usual, a quarter of a minute may be another arrangement. */
+export const goesOn = (videoSeconds: number, songSeconds: number, offsetSec: number): boolean => videoSeconds - offsetSec - songSeconds > ENDS.overrun;
+
+/** Are both ends of the song where the start says? `unheard`: it could not be told, which is no yes. */
+function endsOf(vc: Float32Array[], kc: Float32Array[], videoStart: number, karaokeStart: number, { offsetSec, keyShift, match }: Pick<AlignResult, 'offsetSec' | 'keyShift' | 'match'>, near: readonly number[]): 'right' | 'elsewhere' | 'unheard' {
+  const karaokeEnd = karaokeStart + kc.length * COARSE_STEP;
+  const videoEnd = videoStart + vc.length * COARSE_STEP - offsetSec;
+  const from = Math.max(karaokeStart, videoStart - offsetSec) + ENDS.edge;
+  const to = Math.min(karaokeEnd, videoEnd) - ENDS.edge;
+  // The song looked for in the video, so the key and the way of counting turn around.
+  const starts = near.map((offset) => -offset);
+  const tell = (at: number, seconds: number): 'right' | 'elsewhere' | 'unheard' => {
+    const first = Math.round((at - karaokeStart) / COARSE_STEP);
+    if (to - from < seconds) return 'unheard';
+    const curve = chromaCurve(kc, vc, karaokeStart, videoStart, starts, (12 - keyShift) % 12, first, first + Math.round(seconds / COARSE_STEP));
+    const here = curve[DRIFT_STEPS]!;
+    if (!Number.isFinite(here)) return 'unheard';
+    const best = curve.reduce((top, value) => (value > top ? value : top), Number.NEGATIVE_INFINITY);
+    if (best - here >= WHOLE_LIMITS.driftGain && Math.abs(near[curve.indexOf(best)]! - offsetSec) > ALIGN_LIMITS.partTolerance) return 'elsewhere';
+    return here >= match * ENDS.share ? 'right' : 'unheard';
+  };
+  const ends = [tell(from, ENDS.seconds), tell(to - ENDS.seconds, ENDS.seconds), ...(videoEnd - karaokeEnd > ENDS.overrun ? [tell(to - ENDS.short, ENDS.short)] : [])];
+  return ends.includes('elsewhere') ? 'elsewhere' : ends.includes('unheard') ? 'unheard' : 'right';
+}
+
 /** D-216 — the start of `video` against `karaoke` (video time = karaoke time + offset), both heard as a whole. */
 export function alignWhole(video: AudioTrack, karaoke: AudioTrack, range: { min?: number; max?: number } = {}): WholeAlign | null {
   const result = alignTracks(video, karaoke, range);
@@ -302,7 +334,9 @@ export function alignWhole(video: AudioTrack, karaoke: AudioTrack, range: { min?
     const at = curve.indexOf(best);
     if (best - here >= WHOLE_LIMITS.driftGain && Math.abs(near[at]! - offsetSec) > ALIGN_LIMITS.partTolerance) drifts = true;
   }
-  return { offsetSec, match, margin, agreeing, drifts, sure: !drifts && match >= WHOLE_LIMITS.minMatch && margin >= WHOLE_LIMITS.minMargin && agreeing >= WHOLE_LIMITS.minParts };
+  const ends = endsOf(vc, kc, video.startSec, karaoke.startSec, result, near);
+  if (ends === 'elsewhere') drifts = true;
+  return { offsetSec, match, margin, agreeing, drifts, sure: ends === 'right' && !drifts && match >= WHOLE_LIMITS.minMatch && margin >= WHOLE_LIMITS.minMargin && agreeing >= WHOLE_LIMITS.minParts };
 }
 
 /**

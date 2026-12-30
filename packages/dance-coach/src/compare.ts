@@ -338,6 +338,8 @@ export function combineReadings(readings: readonly LearnedDance[]): { dance: Lea
     ...(qualities[0]!.reader === undefined ? {} : { reader: qualities[0]!.reader }),
     ...(qualities[0]!.picked ? { picked: 1 } : {}),
     ...(qualities[0]!.crowd ? { crowd: qualities[0]!.crowd } : {}),
+    // D-237: one reading in which it may have been somebody else makes them all doubtful.
+    ...(qualities[0]!.crowd && qualities.every((q) => q.mixed !== undefined) ? { mixed: Math.max(...qualities.map((q) => q.mixed!)) } : {}),
     // D-135: the check sheet of the first pass at normal speed (the video is the same).
     ...(qualities.find((q) => q.checks)?.checks ? { checks: qualities.find((q) => q.checks)!.checks } : {}),
   };

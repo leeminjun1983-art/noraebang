@@ -14,6 +14,7 @@ export class CrowdReader {
   private box: PersonBox | null = null;
   private foundAt = Number.NEGATIVE_INFINITY;
   private changed = 0;
+  private doubted = 0;
   private readonly counts: number[] = [];
   private canvas: HTMLCanvasElement | null = null;
 
@@ -29,6 +30,10 @@ export class CrowdReader {
   get changes(): number {
     return this.changed + (this.follower?.changes ?? 0);
   }
+  /** D-237: how often it may have become another one unnoticed. */
+  get doubts(): number {
+    return this.doubted + (this.follower?.doubts ?? 0);
+  }
   /** People seen at once, as a rule. */
   get people(): number {
     return [...this.counts].sort((a, b) => a - b)[Math.floor(this.counts.length / 2)] ?? 0;
@@ -43,6 +48,7 @@ export class CrowdReader {
     if (!this.follower || width !== this.size.width || height !== this.size.height) {
       // The window was made larger or smaller: known again by the clothes.
       this.changed = this.changes;
+      this.doubted = this.doubts;
       this.before = this.who;
       this.follower = new CrowdFollower(width, this.before);
       this.size = { width, height };

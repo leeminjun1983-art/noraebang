@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FIND_REASONS, PUBLISH_SCORE, findAdvice, learnedOutdated, type FindAdvice, type FindLook, type FindReason } from '@gk/dance-coach';
+import { FIND_REASONS, PUBLISH_SCORE, findAdvice, goesOn, learnedOutdated, type FindAdvice, type FindLook, type FindReason } from '@gk/dance-coach';
 import { isAppError, parseYouTubeVideoId } from '@gk/shared-types';
 import { Badge, Button, Dialog, Notice, cn } from '@gk/ui';
 import { isVideoRefused } from '@gk/youtube-player';
@@ -611,7 +611,10 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
     if (heard.kind === 'no_sound' || heard.kind === 'unplayable') return heard.kind;
     let sure = heard.kind === 'found' && heard.sure;
     let found = heard.kind === 'found' ? { offsetSec: heard.offsetSec, drifts: heard.drifts } : null;
-    if (!sure) {
+    // D-237: a dance that goes on long after the song may be another arrangement; its end has to be heard too.
+    const long = video.kind === 'dance' && found !== null && goesOn(video.durationSec ?? 0, target.durationSec ?? Number.POSITIVE_INFINITY, found.offsetSec);
+    if (!sure || long) {
+      sure = false;
       // D-216: twenty seconds did not tell: both are heard from beginning to end, once for each video.
       setRunning({ kind: 'sound', name: target.title, text: `${tx('짧게 들어서는 확실하지 않아 처음부터 끝까지 듣는 중 (약 3분)', 'A short stretch did not settle it: hearing both from beginning to end (about 3 min)')} · ${video.title || video.danceVideoId}` });
       const whole = await hearWhole(tool(), { videoId: video.danceVideoId, videoSeconds: video.durationSec ?? target.durationSec ?? 180, songSeconds: target.durationSec ?? 200, kind: video.kind, guessSec: found?.offsetSec }, sound);
@@ -943,7 +946,11 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       }
       if (settled === 'no_sound' || settled === 'stopped') return settled;
       const result = settled === 'unplayable' ? { dance: null, film: null } : settled;
-      if (isGuessedStart(dance)) await save(id, dance.danceVideoId, { heardWhole: true, ...(result.dance ?? {}) });
+      if (isGuessedStart(dance)) {
+        // D-237: another arrangement goes, and the next dance has its turn. One that a person gave is left to them.
+        if (result.dance === 'other' && !dance.given) await save(id, dance.danceVideoId, { verdict: 'drop', reasons: ['other'], note: tx('노래와 편곡이 달라 프로그램이 뺌', 'taken off by the program: another arrangement'), sound: 'drift', heardWhole: true });
+        else await save(id, dance.danceVideoId, { heardWhole: true, ...(result.dance === 'other' ? {} : (result.dance ?? {})) });
+      }
       if (film && isGuessedStart(film)) {
         // Another recording of the song: it goes, and the next one of the list has its turn.
         if (result.film === 'other') await save(id, film.danceVideoId, { verdict: 'drop', reasons: ['other'], note: tx('노래와 다른 녹음이라 프로그램이 뺌', 'taken off by the program: another recording'), sound: 'none', heardWhole: true });

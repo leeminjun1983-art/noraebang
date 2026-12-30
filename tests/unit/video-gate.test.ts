@@ -1,5 +1,5 @@
 import type { FindLook, ScanChecks } from '@gk/dance-coach';
-import { crowdToScan, dutiesOf, givenLeft, isAlone, isSeveral, judgeVideo, motionItems, nextForOne, type DanceFind, type FindSong, type GateFacts } from '@gk/dance-board';
+import { crowdToScan, hopelessCrowd, dutiesOf, givenLeft, isAlone, isSeveral, judgeVideo, motionItems, nextForOne, type DanceFind, type FindSong, type GateFacts } from '@gk/dance-board';
 import { judgeKaraoke, officialUpload, ownSteps, parseSongInfo, scoreSongMatch } from '@gk/search';
 import { describe, expect, it } from 'vitest';
 import answers from '../fixtures/video-answers.json';
@@ -104,6 +104,8 @@ describe('the gate and the answer sheet (D-231) [F-M12-110]', () => {
   it('dancer and reflection, seen from behind: not followed, neither timed nor scanned; the duos are (D-236) [F-M12-110]', () => {
     expect(judgeVideo(MIRROR)).toEqual({ state: 'refused', why: 'back' });
     expect(crowdToScan(songWith(MIRROR))).toBeNull();
+    // D-237: that it was scanned once is no reason to scan it again.
+    expect(hopelessCrowd({ ...MIRROR, scanned: true })).toBe(true);
     expect(nextForOne(songWith({ ...MIRROR, solo: null, verdict: '', sound: '' }))).toBeNull();
     expect(DUOS.map((find) => judgeVideo(find).state)).toEqual(['pass', 'pass', 'pass']);
     // One person from behind stays the last choice it was (D-190), and a person's word stands.

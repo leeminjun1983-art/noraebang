@@ -270,7 +270,7 @@ export class LearnedLibrary {
    * Sets where the learned moves start against one linked noraebang video (seconds, at most ±120)
    * and/or whether the operator checked it (D-113: only checked links are shown to visitors).
    */
-  async setLink(danceVideoId: string, songVideoId: string, change: { offsetSec?: number; timingConfirmed?: boolean; /** D-156: changes nothing for a dance shown to visitors. */ keepShown?: boolean }): Promise<boolean> {
+  async setLink(danceVideoId: string, songVideoId: string, change: { offsetSec?: number; timingConfirmed?: boolean; /** D-156: changes nothing for a dance shown to visitors. */ keepShown?: boolean; /** D-237: no person looked: visitors get it, and it is still to be checked. */ byProgram?: boolean }): Promise<boolean> {
     // D-115: only a scan scoring PUBLISH_SCORE or more is published after one video.
     if (change.timingConfirmed === true) {
       const score = await this.score(danceVideoId);
@@ -286,9 +286,9 @@ export class LearnedLibrary {
                                       WHEN $4::boolean IS NOT NULL THEN $4::boolean
                                       WHEN $3::real IS NOT NULL AND $3::real <> offset_sec THEN false
                                       ELSE timing_confirmed END,
-              review = CASE WHEN $4::boolean IS NULL OR ($5::boolean AND timing_confirmed) THEN review WHEN $4::boolean THEN '' WHEN timing_confirmed THEN 'back' ELSE review END
+              review = CASE WHEN $4::boolean IS NULL OR ($5::boolean AND timing_confirmed) THEN review WHEN $4::boolean THEN CASE WHEN $6::boolean THEN 'wait' ELSE '' END WHEN timing_confirmed THEN 'back' ELSE review END
         WHERE dance_video_id = $1 AND song_video_id = $2 RETURNING song_video_id`,
-      [danceVideoId, songVideoId, value, change.timingConfirmed ?? null, change.keepShown === true],
+      [danceVideoId, songVideoId, value, change.timingConfirmed ?? null, change.keepShown === true, change.byProgram === true],
     );
     return rows.length > 0;
   }

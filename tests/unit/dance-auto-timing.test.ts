@@ -117,8 +117,8 @@ describe('D-141 less to listen to', () => {
     expect(await settle('dance', -7.45)).toEqual({ offsetSec: -7.45, sections: [], sound: 'sure' });
     // The guess was the next phrase (WANNABE: 15.7 s off): the right start is found.
     expect(Math.abs(kept(await settle('dance', 8.2)).offsetSec + 7.5)).toBeLessThanOrEqual(0.1);
-    // Lengthened half way, or another song: no single start is right.
-    expect(await settle('cut', -7.45)).toBeNull();
+    // Lengthened half way: no single start is right, and it goes (D-237). Another song: not to be told.
+    expect(await settle('cut', -7.45)).toBe('other');
     expect(await settle('other', -7.45)).toBeNull();
   }, 30_000);
 

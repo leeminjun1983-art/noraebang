@@ -133,6 +133,26 @@ describe('the factory of the site map (D-164) [F-M14-07]', () => {
     ]);
   });
 
+  it('[F-M12-119] finished means checked: a dance that may be two people, or has two starts, is no finished set (D-237)', () => {
+    const line = (quality: object, link: object, timed: object = {}) =>
+      factoryLine({
+        ...fine,
+        work: { items: [], later: [] },
+        finds: [song('done', [find('d1', { solo: true, sound: 'sure', byProgram: true, offsetSec: -0.85, ...timed }), find('m1', { kind: 'mv', sound: 'sure' })])],
+        learned: [{ ...read('d1'), quality: { ...read('d1').quality!, ...quality } }],
+        links: { d1: [{ songVideoId: 'done', auto: true, title: '', timingConfirmed: true, offsetSec: -0.8, review: 'wait', ...link }] },
+        attempts: [],
+      })!;
+    const why = (...of: Parameters<typeof line>) => [line(...of).products.length, line(...of).review[0]?.faults[0]?.text[0]];
+    expect(why({}, {})).toEqual([1, undefined]);
+    expect(why({ crowd: 2, mixed: 0 }, {})).toEqual([1, undefined]);
+    expect(why({ crowd: 2, mixed: 1 }, {})).toEqual([0, '춤이 한 사람의 것인지, 또렷한지 확인 안 됨']);
+    expect(why({ crowd: 2 }, {})).toEqual([0, '춤이 한 사람의 것인지, 또렷한지 확인 안 됨']);
+    expect(why({}, { offsetSec: 14.8 })).toEqual([0, '춤 시작 시간이 두 가지로 적혀 있음']);
+    // A person looked at it and said that it is right.
+    expect(why({}, { offsetSec: 14.8, review: '' })).toEqual([1, undefined]);
+  });
+
   it('the counts add up: every song is on the line or in one of the stores', () => {
     const line = factoryLine(sources)!;
     const held = line.stations.reduce((sum, station) => sum + station.held.length, 0);

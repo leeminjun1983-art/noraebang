@@ -568,7 +568,7 @@ export class LearnSession {
         if (group) {
           const one = group.read(read.crop, time, cut);
           people = one ? [one] : [];
-          rec.noteCrowd(group.people, group.changes);
+          rec.noteCrowd(group.people, group.changes, group.doubts);
           if (group.tooMany) {
             end({ kind: 'crowded' });
             return;

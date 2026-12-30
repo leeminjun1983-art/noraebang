@@ -1,4 +1,4 @@
-import { combineReadings, learnedCoverage, rescanStretches, type FeetSeen, type LearnedDance, type Pose } from '@gk/dance-coach';
+import { combineReadings, learnedCoverage, onePerson, rescanStretches, type FeetSeen, type LearnedDance, type Pose } from '@gk/dance-coach';
 import { autoKeeps, outcomeScore, reviewReason } from './choose';
 import { keepStopped, takeStopped } from './resume';
 import type { FollowOptions, LearnSession } from './session';
@@ -10,7 +10,7 @@ export const RESCAN_RATES = [0.75, 0.5] as const;
 /** D-117: scanning again can help only when the dancer was misread or missed, not a cut, a refusal or nobody. */
 export const rescanHelps = (outcome: LearnOutcome): boolean => outcome.kind === 'done' && !!outcome.dance && ['low_score', 'low_coverage'].includes(reviewReason(outcome));
 
-/** D-218: one of a group seen for less than this share of the time was hidden by the others: slower is no better. */
+/** D-218: one of a group seen for less than this share of the time was hidden by the others: slower is no better. D-237: nor is it for people who cannot be told apart. */
 const CROWD_AGAIN = 0.6;
 
 export interface ReadHooks {
@@ -39,7 +39,7 @@ export async function readDance(session: LearnSession, danceVideoId: string, opt
   const speeds = [null, ...RESCAN_RATES];
   for (let pass = before?.pass ?? 0; pass < speeds.length; pass += 1) {
     if (outcome && (enough(outcome) || !rescanHelps(outcome))) break;
-    if (options.crowd && outcome?.kind === 'done' && outcome.dance && learnedCoverage(outcome.dance) < CROWD_AGAIN) break;
+    if (options.crowd && outcome?.kind === 'done' && outcome.dance && (learnedCoverage(outcome.dance) < CROWD_AGAIN || onePerson(outcome.dance.quality) === false)) break;
     const maxRate = speeds[pass];
     if (maxRate) hooks.again(maxRate, pass + 1, outcome && outcomeScore(outcome));
     // D-122: the stretches where the dancer was seen too little are played slower still.
