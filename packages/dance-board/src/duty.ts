@@ -65,8 +65,15 @@ export function repairNeed(song: Pick<FindSong, 'playable' | 'ordinary' | 'finds
   return dances.some((find) => !offBeat(find) && !spent.has(find.danceVideoId) && (isAlone(find) || (find.look === null && find.solo === null && !find.group))) || crowds(song, spent).length > 0 ? null : 'solo';
 }
 
-/** The dances sent on to be scanned that can be scanned now. D-235: one of several people waits until no dance of one person is left to try. */
-export const toScan = (own: readonly MotionItem[], spent: ReadonlySet<string>): MotionItem[] => own.filter((item) => !item.find.aside && !spent.has(item.find.danceVideoId) && item.sent && item.find.verdict === 'use' && ['scan', 'rescan'].includes(motionNext(item)) && !hopelessCrowd(item.find) && (isAlone(item.find) || !isSeveral(item.find) || !mayBeAlone(item.song, spent)));
+/**
+ * The dances sent on to be scanned that can be scanned now, one person's first. D-235: one of several people waits until no
+ * dance of one person is left to try. D-238: the only place that picks them, for the duties and for the scan itself.
+ * `guess`: one whose start is only guessed, to be scanned all the same (D-167).
+ */
+export const toScan = (own: readonly MotionItem[], spent: ReadonlySet<string>, guess?: string): MotionItem[] =>
+  own
+    .filter((item) => !item.find.aside && !spent.has(item.find.danceVideoId) && item.sent && (item.find.verdict === 'use' || item.find.danceVideoId === guess) && ['scan', 'rescan'].includes(motionNext(item)) && !hopelessCrowd(item.find) && (isAlone(item.find) || !isSeveral(item.find) || !mayBeAlone(item.song, spent)))
+    .sort((a, b) => Number(isAlone(b.find)) - Number(isAlone(a.find)));
 
 /** The scanned dance to give to visitors: one with a sure start first, then the best read. */
 export const toFinish = (own: readonly MotionItem[]): MotionItem | null =>

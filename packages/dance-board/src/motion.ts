@@ -1,6 +1,6 @@
 import { PUBLISH_SCORE, learnedOutdated, scoreOf } from '@gk/dance-coach';
 import { isOrdinaryTrack, mirroredTitle } from '@gk/search';
-import { isUnfit, type DanceFind, type FindSong } from './finds';
+import { hopelessCrowd, isUnfit, type DanceFind, type FindSong } from './finds';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from './types';
 
 /**
@@ -113,6 +113,8 @@ export function motionNext(item: MotionItem): MotionNext {
     if (item.find.solo === false && block !== 'song') return 'spare';
     // D-187: one verse or a short that the automatic scan read: spare, nobody has to time it.
     if (block === 'timing' && item.find.solo !== true && isUnfit(item.find)) return 'spare';
+    // D-238: well read or not, the gate does not let it through: it is not given to visitors.
+    if (block === null && hopelessCrowd(item.find)) return 'spare';
     return block === 'score' ? 'rescan' : (block ?? 'finish');
   }
   return item.state === 'shown' && learnedOutdated(item.learned?.quality) ? 'renew' : 'none';

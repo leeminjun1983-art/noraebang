@@ -18,16 +18,16 @@ import { hashFocus, hashTo } from '@/lib/focus';
 import { hearSections, hearTiming, hearWhole, SECTION_RATE, settleTogether, SongSound } from '@/lib/learn/align';
 import { drawPose } from '@/lib/learn/draw';
 import { PASSED_NOTE, judge } from '@/lib/learn/judge';
-import { canGoOn, crowdToScan, dutiesOf, givenLeft, guessedVideo, guessToScan, inOrder, isAlone, isOpen, isUnfit, isUnsent, itemsOf, minutes, motionDone, motionItems, motionNext, nextForOne, nextOpen, nextToLook, nextToTime, nextVideo, startGuessed, toFinish, toSettle, isGuessedStart, type AttemptReason, type DanceFind, type Duty, type FindIntake, type StepId as MachineId, type FindSong, type LearnAttempt, type LearnedSummary, type LearnProgress, type MotionItem, type SongLinkView, type SongMatch } from '@gk/dance-board';
+import { canGoOn, crowdToScan, dutiesOf, givenLeft, guessedVideo, guessToScan, inOrder, isAlone, isOpen, isUnfit, isUnsent, itemsOf, minutes, motionDone, motionItems, motionNext, nextForOne, nextOpen, nextToLook, nextToTime, nextVideo, startGuessed, toFinish, toScan, toSettle, isGuessedStart, type AttemptReason, type DanceFind, type Duty, type FindIntake, type StepId as MachineId, type FindSong, type LearnAttempt, type LearnedSummary, type LearnProgress, type MotionItem, type SongLinkView, type SongMatch } from '@gk/dance-board';
 import { stoppedAt } from '@/lib/learn/resume';
 import { scanItem } from '@/lib/learn/scan';
 import { KaraokeTurns } from '@/lib/learn/karaoke';
 import { finishByItself, waitText } from '@/lib/learn/finish';
 import { SHARING_EVENT, runLog, takeSharing } from '@/lib/learn/run-log';
-import { handOver, nextWaiting, workLists, type StepId, type WorkBoard, type WorkItem, type WorkStep } from '@/lib/learn/work';
+import { handOver, workLists, type StepId, type WorkBoard, type WorkItem, type WorkStep } from '@/lib/learn/work';
 import { canShareTab, notShared } from '@/lib/learn-capture';
 import { LearnSession } from '@/lib/learn/session';
-import { againOnly, leftToDo, poorScan, renewalsLeft, songsLeft, videosLeft } from '@/lib/learn/through';
+import { againOnly, inLine, poorScan, renewalsLeft, songsLeft, videosLeft } from '@/lib/learn/through';
 import type { DoneSongs } from '@/lib/learn/songs';
 import { claimSong, gotSong, logRun, useRunningSignal, type RunEndWhy } from '@/lib/running';
 import { graphicsCard } from '@/lib/graphics-card';
@@ -237,7 +237,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
   }, [work]);
 
   /** The work of this screen, with a tab that was shared elsewhere (D-188, D-193). */
-  const goOnWith = useRef<(stream: MediaStream, board: WorkBoard) => Promise<void>>(() => Promise.resolve());
+  const goOnWith = useRef<(stream: MediaStream) => Promise<void>>(() => Promise.resolve());
   const load = () => {
     const read = adminApi<{ songs: FindSong[] }>('/dance/finds')
       .then((answer) => {
@@ -260,12 +260,12 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
     // D-188: started in 댄스모션검수 with its shared tab: the work goes on here by itself.
     const stream = takeSharing(factory ? 'factory' : 'videos');
     if (stream)
-      void loaded.then((board) => goOnWith.current(stream, board), () => stream.getTracks().forEach((track) => track.stop()));
+      void loaded.then(() => goOnWith.current(stream), () => stream.getTracks().forEach((track) => track.stop()));
     else void loaded.catch(() => undefined);
     // D-193: switched on from the live board while this screen is open.
     const shared = () => {
       const own = on.current ? null : takeSharing(factory ? 'factory' : 'videos');
-      if (own) void load().then((board) => goOnWith.current(own, board), () => own.getTracks().forEach((track) => track.stop()));
+      if (own) void load().then(() => goOnWith.current(own), () => own.getTracks().forEach((track) => track.stop()));
     };
     window.addEventListener(SHARING_EVENT, shared);
     return () => {
@@ -836,10 +836,10 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       if (ready) return { kind: 'ready', item: ready };
       // Scanned before, not well enough: another video, unless scans have got better since. Pressed for this song: one that gave nothing is tried once more.
       const poor = items.filter((item) => through ? poorScan(item) : motionNext(item) === 'rescan' && stoppedAt(item.find.danceVideoId) === null && item.link?.review !== 'scan' && !learnedOutdated(item.learned?.quality));
-      const open = items.filter((item) => !poor.includes(item) && !item.find.aside && item.sent && (item.find.verdict === 'use' || item.find.danceVideoId === guess?.danceVideoId) && ['scan', 'rescan'].includes(motionNext(item))).sort((a, b) => Number(isAlone(b.find)) - Number(isAlone(a.find)));
+      const open = toScan(items, new Set([...skip, ...poor.map((item) => item.find.danceVideoId)]), guess?.danceVideoId);
       // D-189: one that was stopped half way goes on first.
-      const toScan = open.find((item) => stoppedAt(item.find.danceVideoId) !== null) ?? open[0];
-      if (!toScan) {
+      const scanned = open.find((item) => stoppedAt(item.find.danceVideoId) !== null) ?? open[0];
+      if (!scanned) {
         if (poor.length === 0 && (await moreOf(id, 'dance'))) continue;
         if (!on.current) break;
         if (poor.length === 0) return finished ? { kind: 'finished' } : { kind: 'blocked', scan: failed };
@@ -850,18 +850,18 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       if (more && scans > 0) return { kind: 'later', score: last };
       if (scans >= SCANS_MAX) return finished ? { kind: 'finished' } : { kind: 'blocked', scan: failed ?? 'low_score' };
       scans += 1;
-      const task = { song: toScan.song, find: toScan.find };
+      const task = { song: scanned.song, find: scanned.find };
       say('scan', task);
-      setChoice({ songVideoId: id, danceVideoId: toScan.find.danceVideoId, step: 'scan' });
-      const passed = () => dropped(id, toScan.find.danceVideoId);
+      setChoice({ songVideoId: id, danceVideoId: scanned.find.danceVideoId, step: 'scan' });
+      const passed = () => dropped(id, scanned.find.danceVideoId);
       setMachine('scan');
-      setScan({ progress: null, seconds: toScan.find.durationSec });
+      setScan({ progress: null, seconds: scanned.find.durationSec });
       runLog.pass(1, null);
       try {
-        const result = await scanItem(tool(), toScan, {}, {
+        const result = await scanItem(tool(), scanned, {}, {
           isOn: () => on.current && !passed(),
           passed,
-          progress: (progress) => setScan({ progress, seconds: toScan.find.durationSec }),
+          progress: (progress) => setScan({ progress, seconds: scanned.find.durationSec }),
           pose: (pose, feet) => drawPose(figure.current, pose, feet),
           again: (_rate, pass, score) => runLog.pass(pass, score),
           away: setAway,
@@ -876,7 +876,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
         if (result.kind === 'failed') failed = result.reason;
         last = result.kind === 'failed' ? null : result.score;
         // Good enough or not is told by the list, which is read again; one that is not is passed over.
-        if (result.kind === 'failed' || result.kind === 'worse' || result.score < PUBLISH_SCORE) skip.add(toScan.find.danceVideoId);
+        if (result.kind === 'failed' || result.kind === 'worse' || result.score < PUBLISH_SCORE) skip.add(scanned.find.danceVideoId);
       } finally {
         setScan(null);
       }
@@ -1024,13 +1024,13 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       });
       testRun.current = karaoke;
       const karaokeText = () => (karaoke.checked > 0 ? tx(`노래방 영상 ${karaoke.checked}개 검사(재생 안 됨 ${karaoke.refused}개)`, `${karaoke.checked} karaoke videos tested (${karaoke.refused} do not play)`) : '');
-      /** The next stuck song of the list, put on the work list without a search. */
-      const nextListed = async (): Promise<number | undefined> => {
-        for (const songId of leftToDo(latest.current, await readAll())) {
-          if (gone.has(songId)) continue;
-          gone.add(songId);
-          const taken = await steady<{ id: number }>('/dance/work/listed', { method: 'POST', body: { songVideoId: songId } }).catch(() => null);
-          if (taken) return taken.id;
+      /** D-238: whose turn it is: on the work list already, or of the songs nobody put in, put there without a search. */
+      const nextInLine = async (board: WorkBoard, past: ReadonlySet<number> = taken): Promise<number | undefined> => {
+        for (const turn of inLine(latest.current, { ...(await readAll()), work: board }, { taken: past, gone })) {
+          if (turn.id !== null) return turn.id;
+          gone.add(turn.songVideoId);
+          const listed = await steady<{ id: number }>('/dance/work/listed', { method: 'POST', body: { songVideoId: turn.songVideoId } }).catch(() => null);
+          if (listed) return listed.id;
         }
         return undefined;
       };
@@ -1122,15 +1122,10 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
           const now = Date.now();
           for (const [item, until] of later) if (until <= now) later.delete(item);
           // What was held and waits again, the server has found something for.
-          const fresh = nextWaiting(board, new Set(later.keys()));
-          if (!fresh) setSongs((await steady<{ songs: FindSong[] }>('/dance/finds')).songs);
-          if (fresh) {
-            setSongs((await steady<{ songs: FindSong[] }>('/dance/finds')).songs);
-            return fresh.id;
-          }
-          // One of the list that nobody put in, and that could not go on before.
-          const listed = await nextListed();
-          if (listed !== undefined) return listed;
+          setSongs((await steady<{ songs: FindSong[] }>('/dance/finds')).songs);
+          // One of the list that nobody put in, and that could not go on before, too.
+          const next = await nextInLine(board, new Set(later.keys()));
+          if (next !== undefined) return next;
           // D-217: nothing is left for the songs of the list: one of a registered channel, before the finished ones are scanned again.
           const { id: channelSong } = await steady<{ id: number | null }>('/dance/work/channel', { method: 'POST' });
           if (channelSong !== null) return channelSong;
@@ -1182,11 +1177,9 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
         return mute && said ? { ...mute, text: `${said.text} ${mute.text}` } : said;
       };
       if (through) {
-        id = (await nextListed()) ?? (await nextFound());
+        id = (await nextInLine((await steady<{ work: WorkBoard }>('/dance/work')).work)) ?? (await nextFound());
         if (id === undefined) return on.current ? close() : halted();
       }
-      // D-236: a window that took up a new version goes on with the list: nobody pressed for this song.
-      through ||= goesOn;
       while (on.current) {
         setMachine('dance');
         setRunning({ kind: 'find', text: `${soFar()}${tx('다음 곡의 노래방 영상과 안무 영상을 찾는 중', 'Looking for the karaoke and dance videos')}` });
@@ -1203,15 +1196,13 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
         if (answer.step.elsewhere) {
           later.set(item.id, Date.now() + ELSEWHERE_AGAIN_MS);
           through = true;
-          id = nextWaiting(board, taken)?.id ?? (await nextListed()) ?? (await nextFound());
+          id = (await nextInLine(board)) ?? (await nextFound());
           if (id === undefined) return on.current ? close() : halted();
           continue;
         }
         gotSong(item.songVideoId);
         // D-188: which song of how many this is, and what follows, for the panel beside the video.
-        const listedNext = leftToDo(latest.current, await readAll()).filter((songId) => !gone.has(songId));
-        const waitingNext = board.items.filter((one) => one.status === 'waiting' && !taken.has(one.id));
-        const after = [...waitingNext.map((one) => one.name || one.songVideoId), ...listedNext.filter((songId) => !waitingNext.some((one) => one.songVideoId === songId)).map((songId) => latest.current.find((one) => one.songVideoId === songId)?.title || songId)];
+        const after = inLine(latest.current, { ...(await readAll()), work: board }, { taken, gone }).map((turn) => turn.name);
         runLog.song({ name, next: after[0] ?? '', after: after.length });
         const ended = (end: 'done' | 'held' | 'passed', text: string) => runLog.end({ name, end, text });
         // D-168: no searches are left today, but other songs need none.
@@ -1291,14 +1282,14 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
         // D-219: between two songs, so that nothing is lost.
         await newerVersion();
         if (!on.current) return halted();
-        id = nextWaiting(board, taken)?.id ?? (await nextListed()) ?? (await nextFound());
+        id = (await nextInLine(board)) ?? (await nextFound());
         if (id === undefined) return on.current ? close() : halted();
       }
       return halted();
     });
   useEffect(() => {
-    goOnWith.current = async (stream, board) => {
-      if (await tool().adopt(stream)) await workOn(() => Promise.resolve(nextWaiting(board, new Set())?.id), true);
+    goOnWith.current = async (stream) => {
+      if (await tool().adopt(stream)) await workOn(() => Promise.resolve(undefined), true);
     };
   });
   /** The song that is open, whatever comes next on the list: put first there, and looked for anew when it was on hold. */
