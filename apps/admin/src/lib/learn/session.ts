@@ -1,6 +1,6 @@
 'use client';
 
-import { BoxWatch, CameraTilt, ChecksCollector, clearPerson, CutDetector, DanceRecorder, GROUP_FROM, PersonFollower, mirrorLearned, LEARNED_FPS, nearestDancer, refineWithSecond, secondBox, faceBox, faceShapeOf, handBox, handShapeOf, LEARNED_LIMITS, PROBE_FPS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, severalSeen, type AskReason, type AudioSample, type CrowdPerson, type FeetSeen, type FollowAnswer, type FollowTrack, type Landmark, type Pose, type ProbeResult, type ProbeSample, type ScanChecks } from '@gk/dance-coach';
+import { BoxWatch, CameraTilt, ChecksCollector, clearPerson, dancingIn, CutDetector, DanceRecorder, PersonFollower, mirrorLearned, LEARNED_FPS, nearestDancer, refineWithSecond, secondBox, faceBox, faceShapeOf, handBox, handShapeOf, LEARNED_LIMITS, PROBE_FPS, PROBE_WINDOWS, PROBE_WINDOW_SEC, dancerHeight, probeVerdict, severalSeen, type AskReason, type AudioSample, type CrowdPerson, type FeetSeen, type FollowAnswer, type FollowTrack, type Landmark, type Pose, type ProbeResult, type ProbeSample, type ScanChecks } from '@gk/dance-coach';
 import { createPlayerController, judgePlayTest, type PlayTestOutcome, type PlayerController } from '@gk/youtube-player';
 import { onScreen } from '../on-screen';
 import { FACE_CROP_PX, HAND_CROP_PX, copyBox, cropTo, loadCrowdEngine, loadDetailEngine, loadMultiPoseEngine, shareThisTab, type CrowdEngine, type DetailEngine, type MultiPoseEngine } from '../learn-capture';
@@ -8,7 +8,7 @@ import { AudioFeatureReader, videoClock, type AudioReading } from './audio-featu
 import { isClear, learnRate } from './choose';
 import { CrowdReader } from './crowd-reader';
 import { loadSecondEngine, secondReaderOn, type SecondEngine } from './second-engine';
-import { CUT_PICTURE, TILT_PICTURE, pictureOf, smallPicture, tiltPicture } from './draw';
+import { CUT_PICTURE, TILT_PICTURE, greyPicture, pictureOf, smallPicture, tiltPicture } from './draw';
 import type { LearnOutcome, LearnProgress } from '@gk/dance-board';
 
 /** A dance video that does not start playing within this time is passed over. */
@@ -438,7 +438,7 @@ export class LearnSession {
      * D-117: at most this speed (a scan again plays slower, so no moment is missed). D-122: `slow`
      * — stretches where the dancer was seen too little before: played at most at SLOW_RATE.
      */
-    options: { maxRate?: number; slow?: ReadonlyArray<{ fromSec: number; toSec: number }>; mirrored?: boolean; /** D-160: one person of several, pressed by the operator, instead of the centre. */ follow?: FollowOptions; /** D-189: goes on where the reading of this video was stopped. */ from?: boolean; /** D-218: several people dance: one of them is followed. */ crowd?: boolean } = {},
+    options: { maxRate?: number; slow?: ReadonlyArray<{ fromSec: number; toSec: number }>; mirrored?: boolean; /** D-160: one person of several, pressed by the operator, instead of the centre. */ follow?: FollowOptions; /** D-189: goes on where the reading of this video was stopped. */ from?: boolean; /** D-218: several people dance: one of them is followed. */ crowd?: boolean; /** D-240: one person dances, as the look before the scan saw. */ alone?: boolean } = {},
   ): Promise<LearnOutcome> {
     if (options.crowd) this.crowd ??= await loadCrowdEngine();
     const group = options.crowd && this.crowd ? new CrowdReader(this.crowd, this.followed.get(danceVideoId)) : null;
@@ -456,7 +456,7 @@ export class LearnSession {
       const half = options.from && !options.follow && halfRead?.danceVideoId === danceVideoId && halfRead.maxRate === maxRate ? halfRead : null;
       halfRead = null;
       controller.load(danceVideoId, { startSeconds: half ? Math.max(0, Math.floor(half.seconds) - 1) : 0 });
-      const rec = half?.rec ?? new DanceRecorder();
+      const rec = half?.rec ?? new DanceRecorder(options.alone === true);
       // D-109: camera cuts, told from a small copy of each picture read.
       const cuts = new CutDetector(CUT_PICTURE.width);
       const place = new BoxWatch();
@@ -692,12 +692,11 @@ export class LearnSession {
       // D-135: only what cannot change later ends the look early: several people in too many pictures.
       // D-187: seen in two stretches at least; and a cut ends it no more, as a scan can follow cuts.
       const hopeless = () => window > 0 && severalSeen(samples, total) && (!this.crowd || sheet.headsCounted >= HEADS_MIN);
+      // D-240: how many dance, last counted in this stretch, and the picture before, to tell who moves.
       let countedAt = Number.NEGATIVE_INFINITY;
-      // D-225: a group the pose reader took for one person, as most of them are too small for it.
-      const verdict = (): ProbeResult => {
-        const found = probeVerdict(samples);
-        return sheet.headsCounted >= HEADS_MIN && (sheet.result().dancers ?? 0) >= GROUP_FROM ? { ...found, ok: false, reason: 'not_solo' } : found;
-      };
+      let dancing: number | null = null;
+      let before: Uint8Array | null = null;
+      const verdict = (): ProbeResult => probeVerdict(samples);
       // D-135: the check sheet of what the look saw.
       const sheet = new ChecksCollector();
       this.lastChecks = null;
@@ -726,6 +725,8 @@ export class LearnSession {
         arrived = false;
         seenFrom = Number.POSITIVE_INFINITY;
         lastLook = -1;
+        dancing = null;
+        before = null;
         seekAt = Date.now();
         // A jump in the video is no camera cut.
         cuts.reset();
@@ -811,13 +812,18 @@ export class LearnSession {
           return !best || height > best.height ? { points, height } : best;
         }, null);
         const picture = pictureOf(read.crop);
-        samples.push({ people: clear.length, landmarks: largest?.points ?? null, bars: picture?.bars, cut: false, stretch: window });
-        sheet.time(time, false);
-        sheet.add({ people: clear.length, dancer: largest?.points ?? null, aspect: read.crop.width / read.crop.height, picture, pixelsW: read.crop.width, pixelsH: read.crop.height });
-        if (this.crowd && Math.abs(time - countedAt) >= HEADS_EVERY_SEC) {
+        const grey = greyPicture(read.crop);
+        // D-240: the one count of who dances in it; dolls, posters and reflections do not. Without the engine that finds people: those the pose reader sees.
+        if (this.crowd && grey && before && Math.abs(time - countedAt) >= HEADS_EVERY_SEC) {
           countedAt = time;
-          sheet.countHeads(this.crowd.find(read.crop).length);
+          dancing = dancingIn(this.crowd.find(read.crop), grey, before, read.crop.width, read.crop.height);
+          sheet.countHeads(dancing);
         }
+        before = grey;
+        const seenNow = clear.length === 0 && (dancing ?? 0) < 2 ? 0 : this.crowd ? Math.max(1, dancing ?? 1) : clear.length;
+        samples.push({ people: seenNow, landmarks: largest?.points ?? null, bars: picture?.bars, cut: false, stretch: window });
+        sheet.time(time, false);
+        sheet.add({ people: seenNow, dancer: largest?.points ?? null, aspect: read.crop.width / read.crop.height, picture, pixelsW: read.crop.width, pixelsH: read.crop.height });
         if (hopeless()) end(verdict());
         else onLook?.({ ...verdict(), checks: sheet.result() }, Math.min(1, samples.length / total));
       };

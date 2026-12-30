@@ -1,6 +1,6 @@
 'use client';
 
-import { CHECK_KEYS, CUTS_JUDGED_SEC, checkLevels, headcount, type CheckKey, type CheckLevel, type ScanChecks } from '@gk/dance-coach';
+import { CHECK_KEYS, CHECK_LIMITS, CUTS_JUDGED_SEC, checkLevels, type CheckKey, type CheckLevel, type ScanChecks } from '@gk/dance-coach';
 import { Badge } from '@gk/ui';
 import { useTx } from '@/lib/tx';
 
@@ -25,10 +25,10 @@ const LEVELS: Record<CheckLevel, { tone: 'success' | 'warning' | 'danger' | 'neu
   info: { tone: 'neutral', ko: '참고', en: 'Note' },
 };
 
-/** D-225: how many dance in it, as a number; two or more while nobody counted them close up. */
+/** D-225: how many dance in it, as a number where they were counted (D-240: by who moves). */
 export function peopleText(checks: ScanChecks, tx: (ko: string, en: string) => string): string {
-  const people = headcount(checks);
-  return people === null ? tx('2명 이상', 'two or more') : tx(`${people}명`, `${people}`);
+  if (checks.many > CHECK_LIMITS.people.bad) return checks.moving && (checks.dancers ?? 0) > 1 ? tx(`${checks.dancers}명`, `${checks.dancers}`) : tx('2명 이상', 'two or more');
+  return checks.one > 0 ? tx('1명', '1') : tx('0명', '0');
 }
 
 /** What was measured, in words, for one item of the sheet. */

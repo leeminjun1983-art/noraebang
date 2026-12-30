@@ -32,7 +32,7 @@ export interface TraceEnd {
 const STEPS_MAX = 150;
 /** Searches the server makes for a song before the operator is asked: each of its ways brings the same videos again. */
 const WAYS = 2;
-const seen = (alone: boolean) => ({ pictures: 36, one: alone ? 1 : 0.3, many: alone ? 0 : 0.7, none: 0, dancers: alone ? 1 : 4, body: 0.9, height: 0.6, light: 120, contrast: 60, front: 0.9, diagonal: 0.1, side: 0, covered: 0, sharp: 6, pixelsW: 1280, pixelsH: 720, cutsPerMin: 0, seconds: 60 }) as unknown as NonNullable<DanceFind['checks']>;
+const seen = (alone: boolean) => ({ pictures: 36, one: alone ? 1 : 0.3, many: alone ? 0 : 0.7, none: 0, dancers: alone ? 1 : 4, moving: true, body: 0.9, height: 0.6, light: 120, contrast: 60, front: 0.9, diagonal: 0.1, side: 0, covered: 0, sharp: 6, pixelsW: 1280, pixelsH: 720, cutsPerMin: 0, seconds: 60 }) as unknown as NonNullable<DanceFind['checks']>;
 const quality = { jitter: 2, switchesPerMin: 0, unclear: 0, dropped: 0, cutsPerMin: 0, reader: 99 } as unknown as LearnedSummary['quality'];
 const video = (danceVideoId: string, kind: DanceFind['kind'], more: Partial<DanceFind> = {}): DanceFind => ({ danceVideoId, kind, title: '', channelTitle: '', durationSec: 200, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: '', verdict: '', byProgram: false, reasons: [], note: '', solo: null, look: null, checks: null, ...more });
 
@@ -55,7 +55,6 @@ function after(state: FactoryState, duty: Duty, well: boolean, n: number): Facto
     case 'look':
       return change(well ? { look: '', checks: seen(true) } : { look: 'not_solo', checks: seen(false) });
     case 'time':
-    case 'watch':
       return change(well ? { sound: 'sure', verdict: 'use', byProgram: true } : { sound: 'none' });
     case 'time_mv':
       return change(well ? { sound: 'sure', verdict: 'use', byProgram: true } : { sound: 'guess', verdict: song.finds.find((find) => find.danceVideoId === id)?.sound === 'guess' ? 'use' : '', byProgram: true });

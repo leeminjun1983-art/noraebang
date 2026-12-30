@@ -16,9 +16,10 @@ const COVER = 'fxdancecov1';
 
 /**
  * `cutEveryMs`: the shared picture cuts between two very different shots this often (D-109).
+ * `still`: nobody moves in the picture itself, so that a rare cut is not hidden by it (D-240).
  * `blackMs`: it is black, with nobody in it, this long from the first picture read (D-178).
  */
-async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs = 0, blackMs = 0): Promise<void> {
+async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs = 0, blackMs = 0, still = false): Promise<void> {
   const shift = (points: ReturnType<typeof landmarksFromRig>, dx: number) => points.map((p) => ({ ...p, x: p.x + dx }));
   // The dancers here are small and their ears are not seen, so the shoulders give the size of the face (faceBox).
   const seen = (points: ReturnType<typeof landmarksFromRig>) => points.map((p, i) => (i === LM.earL || i === LM.earR ? { ...p, visibility: 0 } : p));
@@ -29,7 +30,7 @@ async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs
     return seen(landmarksFromRig(solvePose({ ...STANCE, armRaiseL: raise, armRaiseR: raise }), { aspect: 16 / 9, scale: 0.4 }));
   });
   await page.addInitScript(
-    ({ cycle, left, right, detectMs, nobody, cutEveryMs, blackMs }) => {
+    ({ cycle, left, right, detectMs, nobody, cutEveryMs, blackMs, still }) => {
       let firstRead = 0;
       const black = () => blackMs > 0 && (firstRead === 0 || performance.now() - firstRead < blackMs);
       const w = window as unknown as Record<string, unknown>;
@@ -50,6 +51,13 @@ async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs
           if (shot) {
             context.fillStyle = 'hsl(30 90% 50%)';
             context.fillRect(0, canvas.height / 2, canvas.width, canvas.height / 2);
+          }
+          // D-240: what moves in the picture is how those who dance are told from a doll or a poster. Fine
+          // stripes over all of it, as only the player's part of the tab is read.
+          if (!still && !nobody && !black() && !covers()) {
+            context.fillStyle = 'rgb(255 255 255 / 0.25)';
+            const step = (Math.floor(Date.now() / 100) % 3) * 8;
+            for (let x = step; x < canvas.width; x += 24) context.fillRect(x, 0, 12, canvas.height);
           }
         }, 50);
         return canvas.captureStream(15);
@@ -134,7 +142,7 @@ async function installFakes(page: Page, detectMs = 0, nobody = false, cutEveryMs
         close: () => undefined,
       });
     },
-    { cycle, left: shift(stance, -0.3), right: shift(stance, 0.3), detectMs, nobody, cutEveryMs, blackMs },
+    { cycle, left: shift(stance, -0.3), right: shift(stance, 0.3), detectMs, nobody, cutEveryMs, blackMs, still },
   );
 }
 
@@ -286,7 +294,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     // Someone sang the song (the player's report), so it is in the list; its dance video is not looked up yet.
     const played = await request.post(`${server.url}/api/playback`, { headers: { origin: server.url }, data: { videoId: 'fxdancekar1', country: 'KR', outcome: 'ok' } });
     expect(played.ok()).toBe(true);
-    await presetFakeYouTube(page, { defaultDuration: 4 });
+    await presetFakeYouTube(page, { defaultDuration: 60, durations: { fxdancecov1: 4 } });
     await installFakes(page);
     const motion = await openMotion(page, adminSession);
     await motion.getByTestId('motion-tab-settings').click();
@@ -398,7 +406,7 @@ test.describe('Choreography learned from a dance video [M12]', () => {
     test.setTimeout(90_000);
     await admin.setSetting('dance.learn', { searchSungSongs: true, autoFinish: false });
     await request.post(`${server.url}/api/playback`, { headers: { origin: server.url }, data: { videoId: 'fxdancekar1', country: 'KR', outcome: 'ok' } });
-    await presetFakeYouTube(page, { defaultDuration: 4 });
+    await presetFakeYouTube(page, { defaultDuration: 60, durations: { fxdancecov1: 4 } });
     await installFakes(page, 0, false, 700);
     const motion = await openMotion(page, adminSession);
     await motion.getByTestId('motion-tab-settings').click();
@@ -1002,7 +1010,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     void danceAdmin;
     test.setTimeout(120_000);
     await presetFakeYouTube(page, { defaultDuration: 60, durations: { fxdancepr01: 12 } });
-    await installFakes(page, 0, false, 2500);
+    await installFakes(page, 0, false, 2500, 0, true);
     const url = '/dance/finds/songs/fxdancekar1/videos';
     const picker = page.getByTestId('person-picker');
     try {
@@ -1990,7 +1998,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await expect(before('fxdancecov1')).toHaveAttribute('data-level', 'out');
       await before('fxdancecov1').getByTestId('choice-back').click();
       await expect(panel).toHaveAttribute('data-video-id', 'fxdancecov1', { timeout: 30_000 });
-      await expect(before('fxdancemir1')).toHaveAttribute('data-level', 'last');
+      await expect(before('fxdancemir1')).toHaveAttribute('data-level', 'fail');
       await expect(before('fxdancemir1')).toContainText('3명이 춤춤');
       await page.screenshot({ path: 'test-results/d190-before-1440.png' });
       // Let it pass: the look ends, and its sound is next (the shared tab has none here).
@@ -2001,7 +2009,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
 
       // While it is scanned: passed over, and the other one is scanned.
       fresh = false;
-      await set({ solo: true, verdict: 'use', sound: 'sure' });
+      await set({ solo: true, said: true, verdict: 'use', sound: 'sure' });
       await page.reload();
       await match.getByTestId('work-start').click();
       await expect(match).toHaveAttribute('data-wide', 'true', { timeout: 60_000 });
@@ -2319,7 +2327,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     });
     await page.setViewportSize({ width: 1366, height: 768 });
     const url = '/dance/finds/songs/fxdancekar1/videos';
-    type Finds = { songs: Array<{ songVideoId: string; finds: Array<{ danceVideoId: string; verdict: string }> }> };
+    type Finds = { songs: Array<{ songVideoId: string; finds: Array<{ danceVideoId: string; verdict: string; look: string | null }> }> };
     const finds = async () => (await admin.get<Finds>('/dance/finds')).songs.find((song) => song.songVideoId === 'fxdancekar1')!.finds;
     const shots = async (name: string) => {
       for (const [size, width, height] of [['1366', 1366, 768], ['360', 360, 800]] as const) {
@@ -2334,6 +2342,9 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await admin.post('/dance/work', { text: 'https://youtu.be/fxdancepr01' });
       await admin.post('/dance/work/step', {});
       for (const find of await finds()) await admin.put(`${url}/${find.danceVideoId}`, find.danceVideoId === 'fxdancepr01' ? { verdict: '', solo: null, sound: '' } : { verdict: 'drop', reasons: ['same'] });
+      // Counted the earlier way, dolls and posters too, whatever the tests before did: it is looked at again (D-240).
+      const counted = { pictures: 20, one: 0, many: 1, none: 0, dancers: 2, body: 1, height: 0.5, light: 120, contrast: 50, front: 1, diagonal: 0, side: 0, back: 0, covered: 0, sharp: 6, pixelsW: 1280, pixelsH: 720, cutsPerMin: 0, seconds: 12 };
+      await admin.put(`${url}/fxdancepr01`, { look: 'not_solo', checks: counted });
       let release = () => {};
       const held = new Promise<void>((resolve) => (release = resolve));
       let asked = 0;
@@ -2349,9 +2360,16 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await match.getByTestId('work-start').click();
       await expect(panel).toHaveAttribute('data-video-id', 'fxdancepr01', { timeout: 60_000 });
 
-      // Three people, as a number; and then its karaoke video is heard with it.
+      // Three people, as a number.
       await expect(panel.locator('[data-check="people"]')).toContainText('3명', { timeout: 30_000 });
       await shots('look');
+      // D-240: not timed by itself; the operator lets it pass, and then its karaoke video is heard with it.
+      await expect(match.getByTestId('match-running')).toContainText('서버가 1곡의 영상을 찾는 중', { timeout: 60_000 });
+      await match.getByTestId('match-stop').click();
+      await expect(match.getByTestId('match-running')).toHaveCount(0);
+      await admin.put(`${url}/fxdancepr01`, { solo: true, said: true });
+      await page.reload();
+      await match.getByTestId('work-through').click();
       await expect(panel).toHaveAttribute('data-step', 'time', { timeout: 60_000 });
       await expect(panel.getByTestId('choice-not-karaoke')).toBeVisible();
       await shots('time');
@@ -2396,7 +2414,7 @@ test.describe('Dance motion review (D-139) [M12]', () => {
     }
   });
 
-  test('nobody dances alone in any video: one dancer of a video of several is followed and scanned by itself, without a question (D-218) [F-M12-101]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
+  test('nobody dances alone in any video: a video of several is not scanned by itself; sent on by the operator, one dancer of it is followed (D-218, D-240) [F-M12-101]', async ({ page, admin, adminSession, danceAdmin, pageErrors }) => {
     test.setTimeout(240_000);
     void danceAdmin;
     await presetFakeYouTube(page, { defaultDuration: 60 });
@@ -2415,9 +2433,18 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await page.getByTestId('admin-nav-dance-videos').click();
       const match = page.getByTestId('dance-match');
       await match.getByTestId('work-start').click();
-      await expect(match.getByTestId('match-running')).toHaveAttribute('data-kind', 'scan', { timeout: 90_000 });
-      expect((await finds()).find((find) => find.danceVideoId === 'fxdancepr01')!.look).toBe('not_solo');
+      await expect.poll(async () => (await finds()).find((find) => find.danceVideoId === 'fxdancepr01')!.look, { timeout: 90_000 }).toBe('not_solo');
       const read = async () => (await admin.get<Learned>('/dance/learned')).learned.find((one) => one.danceVideoId === 'fxdancepr01');
+      // The song goes on to look for one of a single person.
+      await expect(match.getByTestId('match-running')).toContainText('서버가 1곡의 영상을 찾는 중', { timeout: 30_000 });
+      expect(await read()).toBeUndefined();
+      await lookAt(page, 'several-not-scanned');
+      await match.getByTestId('match-stop').click();
+      await expect(match.getByTestId('match-running')).toHaveCount(0);
+      // The operator may still send it: one of them is followed.
+      await admin.put(`${url}/fxdancepr01`, { solo: true, said: true });
+      await page.reload();
+      await match.getByTestId('work-through').click();
       await expect.poll(async () => (await read())?.quality?.crowd, { timeout: 150_000 }).toBe(3);
       expect((await read())!.quality).toMatchObject({ picked: 1, switchesPerMin: 0 });
       await lookAt(page, 'crowd-scanned');

@@ -378,7 +378,7 @@ export function registerAdminDanceLearnRoutes(admin: FastifyInstance, ctx: Serve
   });
 
   // D-201: it begins with it now: only then can the clock say that nothing came of it.
-  const LaptopDuty = z.object({ songVideoId: VideoId, step: z.enum(['look', 'time', 'scan', 'watch', 'time_mv', 'hear', 'renew']), videoId: VideoId });
+  const LaptopDuty = z.object({ songVideoId: VideoId, step: z.enum(['look', 'time', 'scan', 'time_mv', 'hear', 'renew']), videoId: VideoId });
   admin.post('/api/admin/dance/duties/begun', async (req) => {
     const { songVideoId, step, videoId } = parseInput(LaptopDuty, req.body);
     return { begun: await ctx.danceDuties.begun(songVideoId, step, videoId) };

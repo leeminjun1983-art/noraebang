@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CrowdFollower, cropFor, cutByTile, fromCrop, lookDistance, lookOf, mergeBoxes, ofBox, tilesFor, type Look, type PersonBox, type SeenPerson } from './crowd';
+import { CrowdFollower, cropFor, cutByTile, dancingIn, MOVES_PICTURE, fromCrop, lookDistance, lookOf, mergeBoxes, ofBox, tilesFor, type Look, type PersonBox, type SeenPerson } from './crowd';
 import type { ScanChecks } from './checks';
 import { LEARNED_READER, learnedOutdated, readLearnedQuality } from './learned';
 import { PUBLISH_SCORE, scoreOf } from './quality';
@@ -163,5 +163,27 @@ describe('M12 one of a group followed by the program [F-M12-101]', () => {
     const checks = (one: number) => ({ one }) as unknown as ScanChecks;
     expect([scoreOf(1, { ...quality, crowd: 1, mixed: 2, checks: checks(1) })?.score, scoreOf(1, { ...quality, crowd: 1, mixed: 2, checks: checks(0.5) })?.score]).toEqual([100, PUBLISH_SCORE - 1]);
     expect(readLearnedQuality({ ...quality, crowd: 2, mixed: 0 })).toMatchObject({ crowd: 2, mixed: 0 });
+  });
+});
+
+describe('[F-M12-107] who dances in the picture (D-240)', () => {
+  const { width, height } = MOVES_PICTURE;
+  const box = (x: number, y: number, w: number, h: number): PersonBox => ({ x, y, width: w, height: h, score: 0.9 });
+  /** Two pictures of a room; within `moving` every third point changed. */
+  const pair = (...moving: PersonBox[]) => {
+    const before = new Uint8Array(width * height).fill(90);
+    const now = before.map((value, i) => (i % 3 === 0 && moving.some((one) => i % width >= one.x && i % width < one.x + one.width && Math.floor(i / width) >= one.y && Math.floor(i / width) < one.y + one.height) ? value + 60 : value + (i % 5)));
+    return [now, before] as const;
+  };
+  const count = (boxes: PersonBox[], moving: PersonBox[]) => dancingIn(boxes, ...pair(...moving), width, height);
+  const dancer = box(140, 40, 40, 120);
+  it('a doll as large as the dancer stands still, somebody beside moves', () => {
+    const other = box(30, 50, 40, 110);
+    expect([count([dancer, other], [dancer]), count([dancer, other], [dancer, other]), count([dancer], []), count([], [dancer])]).toEqual([1, 2, 0, 0]);
+  });
+  it('a small reflection far behind and an arm of the dancer are nobody', () => {
+    const reflection = box(60, 60, 20, 50);
+    const arm = box(145, 60, 20, 40);
+    expect(count([dancer, reflection, arm], [dancer, reflection])).toBe(1);
   });
 });

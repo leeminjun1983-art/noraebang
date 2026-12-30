@@ -82,6 +82,41 @@ export function mergeBoxes(found: ReadonlyArray<{ box: PersonBox; cut: boolean }
   return out;
 }
 
+/** D-240: a picture is compared with the one before it at this size, in shades of grey. */
+export const MOVES_PICTURE = { width: 320, height: 180 } as const;
+/**
+ * D-240, measured on real videos (tests/fixtures/dancer-count.json): within the box of a doll, a poster or a figure on a
+ * shelf not one point changes in a fifth of a second; of somebody who dances one in ten at least.
+ */
+const MOVES = { shade: 20, share: 0.04 } as const;
+/** Next to somebody at least twice as high: a reflection far off, or people passing by. */
+const FAR_OFF = 0.5;
+
+/**
+ * D-240 — how many people dance in the picture: the boxes in which something moved since `before` (both
+ * MOVES_PICTURE, greys), without parts of somebody and what is far behind. `boxes` in pixels of a
+ * picture of `width` × `height`.
+ */
+export function dancingIn(boxes: readonly PersonBox[], now: ArrayLike<number>, before: ArrayLike<number>, width: number, height: number): number {
+  const kx = MOVES_PICTURE.width / width;
+  const ky = MOVES_PICTURE.height / height;
+  const moving = boxes.filter((box) => {
+    if (boxes.some((other) => other !== box && area(other) > area(box) && shared(box, other) / area(box) > 0.6)) return false;
+    let changed = 0;
+    let all = 0;
+    for (let y = Math.max(0, Math.floor(box.y * ky)); y < Math.min(MOVES_PICTURE.height, (box.y + box.height) * ky); y += 1) {
+      for (let x = Math.max(0, Math.floor(box.x * kx)); x < Math.min(MOVES_PICTURE.width, (box.x + box.width) * kx); x += 1) {
+        const i = y * MOVES_PICTURE.width + x;
+        if (Math.abs(now[i]! - before[i]!) > MOVES.shade) changed += 1;
+        all += 1;
+      }
+    }
+    return all > 0 && changed / all >= MOVES.share;
+  });
+  const tallest = Math.max(0, ...moving.map((box) => box.height));
+  return moving.filter((box) => box.height >= tallest * FAR_OFF).length;
+}
+
 /** A box touches an edge of its tile that is not the picture's own. */
 export const cutByTile = (box: PersonBox, tile: Tile, width: number, height: number): boolean => {
   const near = tile.side * 0.015;

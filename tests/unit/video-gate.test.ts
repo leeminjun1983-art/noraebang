@@ -1,7 +1,8 @@
-import type { FindLook, ScanChecks } from '@gk/dance-coach';
-import { crowdToScan, hopelessCrowd, dutiesOf, givenLeft, isAlone, isSeveral, judgeVideo, motionItems, nextForOne, type DanceFind, type FindSong, type GateFacts } from '@gk/dance-board';
-import { judgeKaraoke, officialUpload, ownSteps, parseSongInfo, scoreSongMatch } from '@gk/search';
+import { probeVerdict, whoDances, type FindLook, type ScanChecks } from '@gk/dance-coach';
+import { dutiesOf, givenLeft, isAlone, isUnfit, judgeVideo, motionItems, needsLook, nextForOne, repairNeed, type DanceFind, type FindSong, type GateFacts } from '@gk/dance-board';
+import { judgeKaraoke, officialUpload, ownSteps, parseSongInfo, partialTitle, scoreSongMatch } from '@gk/search';
 import { describe, expect, it } from 'vitest';
+import counts from '../fixtures/dancer-count.json';
 import answers from '../fixtures/video-answers.json';
 
 /**
@@ -31,10 +32,22 @@ describe('the gate and the answer sheet (D-231) [F-M12-110]', () => {
     for (const channel of ['fans of TJ노래방', '일반인 노래방 라이브', 'Karaoke with me', '노래방']) expect([channel, karaoke({ title: 'A - B', channel }).state]).toEqual([channel, 'unseen']);
   });
 
-  it('every dance of one person passes by its look; the dark stages minjun found scanned do not', () => {
-    const wrong = answers.dances.filter((one) => (one.is === 'solo') !== (judgeVideo(seen(one)).state === 'pass'));
-    expect(wrong.map((one) => [one.id, one.is])).toEqual([]);
-    for (const id of ['2nmrha81rjw', 'Mel_K7fjGLA']) expect(judgeVideo(seen(answers.dances.find((one) => one.id === id)!))).toEqual({ state: 'refused', why: 'dark' });
+  it('every dance of one person passes by its look, once who moves was counted; the dark stages minjun found scanned do not', () => {
+    // As they were written down before (D-240): held until they are looked at again, never let through wrongly.
+    expect(answers.dances.filter((one) => judgeVideo(seen(one)).state !== 'unseen' && (one.is === 'solo') !== (judgeVideo(seen(one)).state === 'pass')).map((one) => one.id)).toEqual([]);
+    const again = (one: (typeof answers.dances)[number]) => judgeVideo(video({ look: one.look as FindLook, checks: { ...one.checks, moving: true } as ScanChecks }));
+    expect(answers.dances.filter((one) => (one.is === 'solo') !== (again(one).state === 'pass')).map((one) => [one.id, one.is])).toEqual([]);
+  });
+
+  it('of 50 real videos the look tells the 30 of one person from the 18 of several; dolls and posters are nobody (D-240) [F-M12-107]', () => {
+    const told = counts.map((one) => {
+      const samples = one.counts.flatMap((stretch, i) => [...stretch].map((people) => ({ people: Number(people), landmarks: null, cut: false, stretch: i })));
+      return [one.id, probeVerdict(samples).reason === 'not_solo' ? 'several' : 'one'];
+    });
+    // A mirror that shows a second one as large is told as two: not scanned, as one seen from behind is not either. A relay is known by its title (`partialTitle`).
+    expect(told.filter((_, i) => counts[i]!.is !== 'relay')).toEqual(counts.flatMap((one) => (one.is === 'relay' ? [] : [[one.id, one.is === 'one' ? 'one' : 'several']])));
+    expect(partialTitle('[릴레이댄스] 아이즈원(IZ*ONE) - 라비앙로즈(La Vie en Rose)')).toBe(true);
+    expect([counts.filter((one) => one.is === 'one').length, counts.filter((one) => one.is === 'one' && one.shapes > 1).length]).toEqual([30, 11]);
   });
 
   it('nobody looked: it does not pass, whatever its title and sound; what a person chose does', () => {
@@ -66,56 +79,46 @@ describe('the gate and the answer sheet (D-231) [F-M12-110]', () => {
     expect([match('IZNA - IZNA dance cover', 'IZNA', 'IZNA'), match('JENNIE - like JENNIE dance', 'like JENNIE', '제니(JENNIE)'), match('SOLO (제니) - dance cover', 'SOLO', '제니')]).toEqual([4, 10, 4]);
   });
 
-  /** The three duos that were read as "one person" on the night of 29 December, with what the look wrote of them. */
-  const duo = (id: string, look: FindLook, group: boolean, checks: Partial<ScanChecks>, more: Partial<DanceFind> = {}): DanceFind => ({
-    danceVideoId: id, kind: 'dance', title: id, channelTitle: '', durationSec: 180, fit: 'fits', mirrored: false, group, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: 'sure',
-    verdict: 'use', byProgram: true, reasons: [], note: '', solo: true, said: false, look, checks: { pictures: 12, one: 0, many: 0, none: 0, dancers: 2, body: 0.9, height: 0.46, light: 137, cutsPerMin: 0, ...checks } as ScanChecks, ...more,
+  const find = (id: string, look: FindLook | null, checks: Partial<ScanChecks> | null, more: Partial<DanceFind> = {}): DanceFind => ({
+    danceVideoId: id, kind: 'dance', title: id, channelTitle: '', durationSec: 180, fit: 'fits', mirrored: false, group: false, partial: false, duplicate: false, single: false, offsetSec: 0, sections: [], sound: 'sure',
+    verdict: 'use', byProgram: true, reasons: [], note: '', solo: true, said: false, look, checks: checks && ({ pictures: 36, one: 1, many: 0, none: 0, dancers: 1, moving: true, body: 0.9, height: 0.46, light: 137, cutsPerMin: 0, ...checks } as ScanChecks), ...more,
   });
-  const DUOS = [
-    duo('XcxAAwJBct4', '', true, { one: 0.75, none: 0.25 }), // "Full Duo Dance Cover": only one of the two was found
-    duo('z-9ElV0_g1Y', 'not_solo', false, { pictures: 4, many: 1, height: 0.421, light: 125 }),
-    duo('BIeJLGQIQBs', 'not_solo', false, { pictures: 5, one: 0.2, many: 0.8, height: 0.642, light: 121 }, { sound: 'guess', verdict: '' }),
-  ];
+  const DUO = find('XcxAAwJBct4', 'not_solo', { one: 0.21, many: 0.79, dancers: 2 }, { group: true });
   const songWith = (...finds: DanceFind[]): FindSong => ({ songVideoId: 'song', title: 'song', durationSec: 180, mvLooked: true, playable: true, ordinary: true, finds });
   const next = (song: FindSong) => dutiesOf(song, motionItems([song], [], {}, []))[0];
 
-  it('a duo is several people, also after the program sent it on to be scanned; only a person’s word makes it one (D-235) [F-M12-110]', () => {
-    for (const find of DUOS) expect([find.danceVideoId, isAlone(find), isSeveral(find), isAlone({ ...find, solo: null }), isAlone({ ...find, said: true })]).toEqual([find.danceVideoId, false, true, false, true]);
-    // One was counted: a word in the title alone does not make it a group.
-    expect(isAlone(duo('one', '', true, { one: 1, dancers: 1 }))).toBe(true);
-    // A mirror in the room: two counted, one seen, and nothing in the title.
-    expect(isAlone(duo('mirror', '', false, { one: 1, dancers: 2 }))).toBe(true);
+  it('a duo is several people, also after the program sent it on, scanned it or somebody chose it to be watched; only a person’s word sends it to be scanned (D-235, D-240) [F-M12-110]', () => {
+    expect([isAlone(DUO), isAlone({ ...DUO, solo: null }), isAlone({ ...DUO, scanned: true }), isAlone({ ...DUO, byProgram: false }), isAlone({ ...DUO, said: true })]).toEqual([false, false, false, false, true]);
+    expect(judgeVideo(DUO)).toEqual({ state: 'refused', why: 'several' });
+    // Counted: a word in the title makes it no group.
+    expect(isAlone(find('one', '', {}, { group: true }))).toBe(true);
+    expect(isAlone(find('one', '', {}, { solo: false }))).toBe(false);
   });
 
-  it('a dance of one person found later goes before a duo that was sent on already; without one the duo is followed (D-235) [F-M12-110]', () => {
-    const found = duo('JzLzUaVwsUI', '', false, {}, { look: null, checks: null, solo: null, single: true, sound: '', verdict: '' });
-    for (const find of DUOS) {
-      const both = songWith(find, found);
-      expect([find.danceVideoId, next(both)]).toEqual([find.danceVideoId, { who: 'laptop', step: 'look', videoId: 'JzLzUaVwsUI' }]);
-      expect(nextForOne(both)?.find.danceVideoId).toBe('JzLzUaVwsUI');
-      expect(crowdToScan(both)).toBeNull();
-      expect([find.danceVideoId, next(songWith(find))]).toEqual([find.danceVideoId, { who: 'laptop', step: 'scan', videoId: find.danceVideoId }]);
-    }
+  it('nothing but the duo: the server looks for another dance; one that nobody looked at yet goes first (D-240) [F-M12-110]', () => {
+    const fresh = find('JzLzUaVwsUI', null, null, { solo: null, single: true, sound: '', verdict: '' });
+    expect(next(songWith(DUO, fresh))).toEqual({ who: 'laptop', step: 'look', videoId: 'JzLzUaVwsUI' });
+    expect([nextForOne(songWith(DUO)), repairNeed(songWith(DUO)), next(songWith(DUO))]).toEqual([null, 'solo', { who: 'server', step: 'solo', videoId: '' }]);
+    expect(isUnfit({ ...DUO, verdict: '', solo: null })).toBe(true);
   });
 
-  /** One person before a mirror, seen from behind, as the look wrote it down: the reflection was the second. Scanned on 30 December for 뱅뱅뱅, which was finished already. */
-  const MIRROR = duo('u7qMTX2gj1E', 'not_solo', false, { pictures: 8, one: 0.5, many: 0.5, body: 0.875, height: 0.646, light: 95, front: 0, diagonal: 0.25, back: 0.75 }, { title: '[다이어트댄스]_뱅뱅뱅_(빅뱅BigBang)/편집/쉬운/힙합/이지/댄스/몸풀이/남부현쌤' });
+  it('the teddy bear of SO BAD was the second person: what was counted that way is looked at again, not refused (D-240) [F-M12-107]', () => {
+    const { moving: _new, ...counted } = find('5XUhv-r60Yg', 'not_solo', { one: 0.8, many: 0.2, dancers: 2 }).checks!;
+    const bear = find('5XUhv-r60Yg', 'not_solo', null, { checks: counted, solo: null, verdict: '', sound: '' });
+    expect([whoDances(bear), needsLook(bear), isUnfit(bear), next(songWith(bear))]).toEqual(['unknown', true, false, { who: 'laptop', step: 'look', videoId: '5XUhv-r60Yg' }]);
+    expect(next(songWith({ ...bear, look: '', checks: { ...counted, one: 1, many: 0, dancers: 1, moving: true } }))).toMatchObject({ step: 'time' });
+  });
 
-  it('dancer and reflection, seen from behind: not followed, neither timed nor scanned; the duos are (D-236) [F-M12-110]', () => {
+  /** One person before a mirror, seen from behind. Scanned on 30 December for 뱅뱅뱅, which was finished already. */
+  const MIRROR = find('u7qMTX2gj1E', '', { body: 0.875, height: 0.646, light: 95, front: 0, diagonal: 0.25, back: 0.75 }, { title: '[다이어트댄스]_뱅뱅뱅_(빅뱅BigBang)/편집/쉬운/힙합/이지/댄스/몸풀이/남부현쌤' });
+  it('one person seen from behind is not scanned by itself, scanned before or not (D-236, D-240) [F-M12-110]', () => {
     expect(judgeVideo(MIRROR)).toEqual({ state: 'refused', why: 'back' });
-    expect(crowdToScan(songWith(MIRROR))).toBeNull();
-    // D-237: that it was scanned once is no reason to scan it again.
-    expect(hopelessCrowd({ ...MIRROR, scanned: true })).toBe(true);
-    expect(nextForOne(songWith({ ...MIRROR, solo: null, verdict: '', sound: '' }))).toBeNull();
-    expect(DUOS.map((find) => judgeVideo(find).state)).toEqual(['pass', 'pass', 'pass']);
-    // One person from behind stays the last choice it was (D-190), and a person's word stands.
-    expect(judgeVideo(duo('behind', '', false, { one: 1, dancers: 1, back: 0.75 }, { verdict: '' })).state).toBe('pass');
-    expect(judgeVideo({ ...MIRROR, said: true }).state).toBe('pass');
+    expect([isAlone({ ...MIRROR, scanned: true }), nextForOne(songWith({ ...MIRROR, solo: null, verdict: '', sound: '' })), judgeVideo({ ...MIRROR, said: true }).state]).toEqual([false, null, 'pass']);
     expect(ownSteps(MIRROR.title, '뱅뱅뱅 (Bang Bang Bang) - 빅뱅(BIGBANG)')).toBe(true);
   });
 
   it('a finished song is gone on with only for a dance the operator gave and nobody scanned yet (D-236) [F-M12-110]', () => {
-    const other = { ...DUOS[1]!, scanned: false };
+    const other = { ...find('other', '', {}), scanned: false };
     expect([givenLeft(null), givenLeft(songWith(other)), givenLeft(songWith({ ...other, given: true })), givenLeft(songWith({ ...other, given: true, scanned: true })), givenLeft(songWith({ ...other, given: true, verdict: 'drop' }))]).toEqual([false, false, true, false, false]);
   });
 });

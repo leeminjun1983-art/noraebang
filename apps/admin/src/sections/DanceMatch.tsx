@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FIND_REASONS, PUBLISH_SCORE, findAdvice, goesOn, learnedOutdated, type FindAdvice, type FindLook, type FindReason } from '@gk/dance-coach';
+import { FIND_REASONS, PUBLISH_SCORE, findAdvice, goesOn, type FindAdvice, type FindLook, type FindReason } from '@gk/dance-coach';
 import { isAppError, parseYouTubeVideoId } from '@gk/shared-types';
 import { Badge, Button, Dialog, Notice, cn } from '@gk/ui';
 import { isVideoRefused } from '@gk/youtube-player';
@@ -18,7 +18,7 @@ import { hashFocus, hashTo } from '@/lib/focus';
 import { hearSections, hearTiming, hearWhole, SECTION_RATE, settleTogether, SongSound } from '@/lib/learn/align';
 import { drawPose } from '@/lib/learn/draw';
 import { PASSED_NOTE, judge } from '@/lib/learn/judge';
-import { canGoOn, crowdToScan, dutiesOf, givenLeft, guessedVideo, guessToScan, inOrder, isAlone, isOpen, isUnfit, isUnsent, itemsOf, minutes, motionDone, motionItems, motionNext, nextForOne, nextOpen, nextToLook, nextToTime, nextVideo, startGuessed, toFinish, toScan, toSettle, isGuessedStart, type AttemptReason, type DanceFind, type Duty, type FindIntake, type StepId as MachineId, type FindSong, type LearnAttempt, type LearnedSummary, type LearnProgress, type MotionItem, type SongLinkView, type SongMatch } from '@gk/dance-board';
+import { canGoOn, dutiesOf, givenLeft, guessedVideo, guessToScan, inOrder, isAlone, isOpen, isUnfit, isUnsent, itemsOf, minutes, motionDone, motionItems, motionNext, nextForOne, nextOpen, nextToLook, nextToTime, nextVideo, readAgain, startGuessed, toFinish, toScan, toSettle, isGuessedStart, type AttemptReason, type DanceFind, type Duty, type FindIntake, type StepId as MachineId, type FindSong, type LearnAttempt, type LearnedSummary, type LearnProgress, type MotionItem, type SongLinkView, type SongMatch } from '@gk/dance-board';
 import { stoppedAt } from '@/lib/learn/resume';
 import { scanItem } from '@/lib/learn/scan';
 import { KaraokeTurns } from '@/lib/learn/karaoke';
@@ -804,7 +804,7 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
     let failed: AttemptReason | null = null;
     let last: number | null = null;
     while (on.current) {
-      if (more && scans > 0 && (nextDance() || guessToScan(songNow(), skip) || crowdToScan(songNow(), skip))) return { kind: 'later', score: last };
+      if (more && scans > 0 && (nextDance() || guessToScan(songNow(), skip))) return { kind: 'later', score: last };
       for (let next = nextDance(); next && on.current; next = nextDance()) {
         const task = { song: songNow()!, find: next.find };
         say('dance', task);
@@ -828,14 +828,13 @@ export function DanceWork({ factory = false, opened = null, onRunning }: { facto
       await sending.current.catch(() => undefined);
 
       // D-167: no start is sure: the best guess is scanned, and heard at the end together with its moves.
-      // D-218: nobody dances alone in any of them: one dancer of several is scanned.
-      const guess = guessToScan(songNow(), skip) ?? crowdToScan(songNow(), skip);
+      const guess = guessToScan(songNow(), skip);
       if (guess && guess.solo === null) await save(id, guess.danceVideoId, { solo: true });
       const items = (await itemsNow()).filter((item) => !skip.has(item.find.danceVideoId) && (item.find.verdict !== '' || !startGuessed(item) || item.find.danceVideoId === guess?.danceVideoId));
       const ready = toFinish(items) ?? items.find((item) => motionNext(item) === 'finish' && !item.find.aside);
       if (ready) return { kind: 'ready', item: ready };
       // Scanned before, not well enough: another video, unless scans have got better since. Pressed for this song: one that gave nothing is tried once more.
-      const poor = items.filter((item) => through ? poorScan(item) : motionNext(item) === 'rescan' && stoppedAt(item.find.danceVideoId) === null && item.link?.review !== 'scan' && !learnedOutdated(item.learned?.quality));
+      const poor = items.filter((item) => through ? poorScan(item) : motionNext(item) === 'rescan' && stoppedAt(item.find.danceVideoId) === null && item.link?.review !== 'scan' && !readAgain(item));
       const open = toScan(items, new Set([...skip, ...poor.map((item) => item.find.danceVideoId)]), guess?.danceVideoId);
       // D-189: one that was stopped half way goes on first.
       const scanned = open.find((item) => stoppedAt(item.find.danceVideoId) !== null) ?? open[0];

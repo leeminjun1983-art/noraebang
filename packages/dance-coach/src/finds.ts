@@ -1,5 +1,4 @@
-import { CHECK_KEYS, CHECK_LIMITS, checkLevels, type CheckKey, type ScanChecks } from './checks';
-import { CROWD_MAX } from './crowd';
+import { CHECK_KEYS, CHECK_LIMITS, checkLevels, mostlyBack, type CheckKey, type ScanChecks } from './checks';
 
 /**
  * D-138 — the dance videos matched to a karaoke song: why one is left out, and whether one shows a
@@ -34,73 +33,50 @@ export function findAdvice(look: FindLook, checks: ScanChecks | null): FindAdvic
   return look === '' && badItems(checks).length === 0 ? 'good' : 'look';
 }
 
-/**
- * D-140: one person dances (seen alone in nearly every picture) and can be read: sent to the motion
- * review by the program. Cuts, light or clothes do not hold it back, the reading tells how good it
- * is; a body mostly out of the picture or too small does.
- */
-export function oneDancer(look: FindLook | null, checks: ScanChecks | null): boolean {
-  if (look !== '' && look !== 'camera_cuts') return false;
-  return checks !== null && checks.pictures > 0 && checkLevels(checks).people === 'ok';
-}
-
 /** D-187: the look saw one person, only cut off at the feet, or small or large in the picture. */
 export const doubtfulLook = (look: FindLook | null): boolean => look === 'body_hidden' || look === 'dancer_size';
-/** Several people in at most this share of the pictures of the look (a doubled picture, a mirror for a moment) ... */
+/** Counted the earlier way: a second person in at most this share of the pictures, and one in at least this. */
 const SEVERAL_AT_MOST = 0.17;
-/** ... and one person in at least this share. */
 const ONE_AT_LEAST = 0.75;
+/** Counted the earlier way, from this many it is a group; two or three may be one person with a doll, a poster or a mirror. */
+const GROUP_FROM = 4;
 
+export type WhoDances = 'one' | 'several' | 'nobody' | 'unknown';
 /**
- * D-187 — one person dances, as far as twelve seconds tell. The look puts the videos in order; it is
- * the scan of the whole video that tells whether the moves can be read, by its score. Solo covers
- * that scan at 90 and more were kept back for good by a look that missed a foot in some pictures.
+ * D-240 — how many people dance in a video, told once, by the look before the scan, from who moves in
+ * the picture. The only place that says so: the choice of the video, the way it is scanned and its
+ * score all ask here. 'unknown': nobody looked, or it was looked at before dolls and mirrors were
+ * told apart, and that count says little: it is looked at again.
  */
-export function worthScan(look: FindLook | null, checks: ScanChecks | null): boolean {
-  if (oneDancer(look, checks)) return true;
-  if (look !== '' && look !== 'camera_cuts' && !doubtfulLook(look)) return false;
-  return checks !== null && oneSeen(checks);
-}
-const oneSeen = (checks: ScanChecks): boolean => checks.pictures > 0 && checks.one >= ONE_AT_LEAST && checks.many <= SEVERAL_AT_MOST;
-
-/**
- * D-235 — one person dances in it, by everything that is known: the pose reader, the count and the
- * title. A title that says a duo or a group is believed unless exactly one was counted: of two people
- * the pose reader often finds only one, and reading "one person" then jumped between the two
- * (158 times a minute, 29 December). The only place that tells one from several.
- */
-export function seenAlone(find: { look: FindLook | null; checks: ScanChecks | null; group: boolean }): boolean {
-  return worthScan(find.look, find.checks) && !(find.group && (find.checks?.dancers ?? 2) > 1);
+export function whoDances({ look, checks }: { look: FindLook | null; checks: ScanChecks | null }): WhoDances {
+  if (look === null || look === 'unread') return 'unknown';
+  if (look === 'no_dancer') return 'nobody';
+  // Looked at, and nothing was measured: it is not looked at for ever.
+  if (!checks || checks.pictures === 0) return look === 'not_solo' ? 'several' : 'nobody';
+  if (checks.moving) return look === 'not_solo' ? 'several' : 'one';
+  if ((checks.dancers ?? 0) >= GROUP_FROM) return 'several';
+  return checks.dancers === 1 && look !== 'not_solo' && checks.one >= ONE_AT_LEAST && checks.many <= SEVERAL_AT_MOST ? 'one' : 'unknown';
 }
 
-/** D-225: from this many counted close up it is a group, whatever the pose reader saw. Two may be one person and a mirror. */
-export const GROUP_FROM = 3;
-
-/** D-225 — how many people dance in the video, for the screen; null: several, never counted, or nothing seen yet. */
-export function headcount(checks: ScanChecks | null | undefined): number | null {
-  if (!checks || checks.pictures === 0) return null;
-  const { dancers } = checks;
-  if (dancers !== undefined && dancers >= GROUP_FROM) return dancers;
-  if (oneSeen(checks)) return 1;
-  if (dancers === undefined) return null;
-  return checks.many > SEVERAL_AT_MOST ? 2 : dancers;
+/** D-225 — how many people dance in the video, for the screen; null: not known. */
+export function headcount(find: { look: FindLook | null; checks: ScanChecks | null }): number | null {
+  const who = whoDances(find);
+  return who === 'one' ? 1 : who === 'several' ? Math.max(2, find.checks?.dancers ?? 2) : null;
 }
 
-export type CrowdFault = 'many' | 'dark' | 'small' | 'cuts';
+export type PictureFault = 'unclear' | 'dark' | 'small' | 'cuts' | 'back';
 /** A stage: practice rooms are at 75 to 165, stages with coloured lights at 28 to 54 (55 videos measured on 29 December). */
 const LIGHT_MIN = CHECK_LIMITS.light.okMin;
 
-/**
- * D-225 — why nobody of this group can be followed from beginning to end; null: nothing speaks
- * against it. Asked before the video is timed or scanned, so that neither is done in vain.
- */
-export function crowdFault(checks: ScanChecks): CrowdFault | null {
-  if ((headcount(checks) ?? 0) > CROWD_MAX) return 'many';
+/** D-225 — why the dancer of this video cannot be read from beginning to end; null: nothing speaks against it. Asked before the video is timed or scanned. */
+export function pictureFault(checks: ScanChecks): PictureFault | null {
+  if (checks.none > CHECK_LIMITS.people.empty) return 'unclear';
   if (checks.light !== null && checks.light < LIGHT_MIN) return 'dark';
   if (checks.height !== null && checks.height < CHECK_LIMITS.size.warnMin) return 'small';
   // One cut in the few seconds of the look may be a flash of light; two are a film.
   if (checks.cutsPerMin > CHECK_LIMITS.cuts.warn && (checks.cutsPerMin * checks.seconds) / 60 >= 1.5) return 'cuts';
-  return null;
+  // D-240: a dancer who shows the back most of the time (a room filmed towards its mirror): the arms are hidden by the body.
+  return mostlyBack(checks) ? 'back' : null;
 }
 
 /** The items of the sheet that are bad, in its order. */

@@ -1,6 +1,6 @@
-import { checkLevels, type DanceReview, type LimbName, type ReviewStretch } from '@gk/dance-coach';
+import { checkLevels, whoDances, type DanceReview, type LimbName, type ReviewStretch } from '@gk/dance-coach';
 import { songVersion } from '@gk/search';
-import { isUnfit, plainFirst, type DanceFind, type FindSong, type LearnedSummary, type MotionItem } from '@gk/dance-board';
+import { isUnfit, plainFirst, scanGate, type DanceFind, type FindSong, type LearnedSummary, type MotionItem } from '@gk/dance-board';
 
 /** D-157 — the four panels of 댄스모션검수 and what can be wrong in each (the server keeps the same names). */
 export type PanelId = 'song' | 'dance' | 'motion' | 'character';
@@ -53,7 +53,7 @@ export function findProblems(item: MotionItem, review: DanceReview | null, refus
   // The look before the scan counts until it is scanned, or a person said otherwise.
   const look = item.learned || item.find.solo === true ? null : item.find.look;
   // D-160: with the one to follow pressed by the operator, the others do no harm.
-  if (!item.learned?.quality?.picked && (levels?.people === 'bad' || look === 'not_solo' || failed === 'not_solo')) add('dance_many');
+  if (!item.learned?.quality?.picked && item.find.said !== true && (whoDances(item.find) === 'several' || failed === 'not_solo')) add('dance_many');
   if (levels?.picture === 'bad') add('dance_blurry');
   if (levels?.body === 'bad' || look === 'body_hidden' || failed === 'body_hidden') add('dance_cropped');
   if (item.find.sound === 'drift' && item.find.verdict !== 'use') add('dance_timing');
@@ -80,9 +80,8 @@ export function findProblems(item: MotionItem, review: DanceReview | null, refus
 
 /** D-160: several people in the video, as far as is known: the operator is offered to press the one to scan. */
 export function severalPeople(item: MotionItem): boolean {
-  const checks = item.learned?.quality?.checks ?? item.attempt?.checks ?? item.find.checks;
-  if (checks && checks.pictures > 0) return checkLevels(checks).people !== 'ok' && checks.many > 0.1;
-  return item.find.group || item.find.look === 'not_solo' || item.attempt?.reason === 'not_solo';
+  const who = whoDances(item.find);
+  return who === 'several' || (who === 'unknown' && item.find.group) || item.attempt?.reason === 'not_solo';
 }
 
 /** What the program can judge for this dance now: only of these is one not found any more put right. */
@@ -112,7 +111,7 @@ export function slowStretches(doubtful: ReadonlyArray<{ fromSec: number; toSec: 
 
 /** The next dance video of the song to scan: one sent on already first, then the most promising; null when none is left. */
 export function nextDance(song: FindSong, scanned: ReadonlySet<string>): DanceFind | null {
-  const open = song.finds.filter((find) => find.kind === 'dance' && find.verdict !== 'drop' && find.solo !== false && find.look !== 'not_solo' && !find.group && !isUnfit(find) && !scanned.has(find.danceVideoId));
+  const open = song.finds.filter((find) => find.kind === 'dance' && find.verdict !== 'drop' && find.solo !== false && scanGate(find).state !== 'refused' && !isUnfit(find) && !scanned.has(find.danceVideoId));
   return plainFirst(open.filter((find) => find.solo === true), song.durationSec)[0] ?? plainFirst(open, song.durationSec)[0] ?? null;
 }
 

@@ -1,6 +1,7 @@
-import { PUBLISH_SCORE, learnedOutdated, scoreOf } from '@gk/dance-coach';
+import { PUBLISH_SCORE, learnedOutdated, scoreOf, whoDances } from '@gk/dance-coach';
 import { isOrdinaryTrack, mirroredTitle } from '@gk/search';
-import { hopelessCrowd, isUnfit, type DanceFind, type FindSong } from './finds';
+import { isUnfit, type DanceFind, type FindSong } from './finds';
+import { scanGate } from './gate';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from './types';
 
 /**
@@ -114,10 +115,21 @@ export function motionNext(item: MotionItem): MotionNext {
     // D-187: one verse or a short that the automatic scan read: spare, nobody has to time it.
     if (block === 'timing' && item.find.solo !== true && isUnfit(item.find)) return 'spare';
     // D-238: well read or not, the gate does not let it through: it is not given to visitors.
-    if (block === null && hopelessCrowd(item.find)) return 'spare';
+    if (block === null && scanGate(item.find).state === 'refused') return 'spare';
     return block === 'score' ? 'rescan' : (block ?? 'finish');
   }
   return item.state === 'shown' && learnedOutdated(item.learned?.quality) ? 'renew' : 'none';
+}
+
+/**
+ * D-240 — a scan that was not good enough, and was made before it was known that one person dances: read
+ * as a group because of a doll, or marked down for a dancer who "changed". It says little: read once
+ * more, the right way, before another video is looked for.
+ */
+export function readAgain(item: MotionItem): boolean {
+  const quality = item.learned?.quality;
+  if (!item.learned || item.link?.review === 'poor') return false;
+  return learnedOutdated(quality) || (!!quality && !quality.alone && whoDances(item.find) !== 'several' && ((quality.crowd ?? 0) > 0 || (!quality.picked && quality.switchesPerMin > 0)));
 }
 
 /** The four steps of a video: which are behind it, and the one it is at (null: all done). */
