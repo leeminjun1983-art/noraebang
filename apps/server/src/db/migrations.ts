@@ -1138,6 +1138,24 @@ export const MIGRATIONS: readonly Migration[] = [
       DELETE FROM karaoke_chart_finds WHERE video->>'channelId' IS DISTINCT FROM 'UCDqaUIUSJP5EVMEI178Zfag';
     `,
   },
+  {
+    // D-242: songs of OH MY GIRL were changed for "Oh My", another song. Each goes back with its own dances and waits for its own video.
+    id: '070_oh_my_girl_songs_go_back',
+    sql: `
+      CREATE TEMP TABLE going_back ON COMMIT DROP AS
+        SELECT s.song_video_id AS id, v.names FROM (VALUES ('Q50HufjFI4Q', 'liar|라이어'), ('erELiKC549w', '발짝')) AS v(id, names)
+          JOIN dance_find_songs s ON s.song_video_id = v.id AND s.hidden
+         WHERE EXISTS (SELECT 1 FROM dance_finds f WHERE f.song_video_id = 'owLidXNEJbU' AND f.title ~* v.names);
+      UPDATE dance_finds f SET song_video_id = b.id, sound = '', offset_sec = 0, sections = '[]', verdict = CASE WHEN f.verdict = 'drop' THEN 'drop' ELSE '' END, by_program = false
+        FROM going_back b WHERE f.song_video_id = 'owLidXNEJbU' AND f.title ~* b.names
+         AND NOT EXISTS (SELECT 1 FROM dance_finds o WHERE o.song_video_id = b.id AND o.dance_video_id = f.dance_video_id);
+      UPDATE dance_find_songs s SET hidden = false, swap_looked_at = NULL FROM going_back b WHERE s.song_video_id = b.id;
+      UPDATE song_work SET song_video_id = (SELECT b.id FROM going_back b WHERE NOT EXISTS (SELECT 1 FROM song_work w WHERE w.song_video_id = b.id) ORDER BY b.id LIMIT 1)
+       WHERE song_video_id = 'owLidXNEJbU' AND EXISTS (SELECT 1 FROM going_back b WHERE NOT EXISTS (SELECT 1 FROM song_work w WHERE w.song_video_id = b.id));
+      DELETE FROM dance_repairs r USING going_back b WHERE r.song_video_id = b.id AND r.step IN ('list', 'swap');
+      UPDATE dance_find_songs SET hidden = true WHERE song_video_id = 'owLidXNEJbU' AND EXISTS (SELECT 1 FROM going_back);
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

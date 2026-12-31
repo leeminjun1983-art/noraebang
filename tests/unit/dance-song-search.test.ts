@@ -49,6 +49,17 @@ describe('D-132 the song search settles a song however channels write it', () =>
   });
 });
 
+describe('D-242 a part of the singer\'s name is no song', () => {
+  const KY = '금영 노래방 공식 유튜브 채널';
+  const ohMy = karaoke('owLidXNEJbU', 'Oh My - 오마이걸 (KY.56269) / KY KARAOKE', 'Oh My', '오마이걸', KY);
+  it('[F-M12-43] "Oh My" is not taken for other songs of OH MY GIRL, and is found for itself', async () => {
+    for (const name of ['오마이걸(OH MY GIRL) - Liar Liar', '오마이걸(OH MY GIRL) - 한발짝두발짝', '오마이걸(OH MY GIRL) - Dolphin(돌핀) dance cover']) expect(await service([ohMy]).searchSongs(name, []), name).toEqual([]);
+    const liar = karaoke('liar0000001', 'Liar Liar - 오마이걸(OH MY GIRL) (KY.78681) / KY Karaoke', 'Liar Liar', '오마이걸(OH MY GIRL)', KY);
+    expect((await service([ohMy, liar]).searchSongs('오마이걸(OH MY GIRL) - Liar Liar', [])).map((match) => match.songTitle)).toEqual(['Liar Liar']);
+    expect((await service([ohMy]).searchSongs('오마이걸(OH MY GIRL) - Oh My dance cover', [])).map((match) => match.songTitle)).toEqual(['Oh My']);
+  });
+});
+
 describe('D-133 the lists and the search weighed together, and a second look at each match', () => {
   const known = (songTitle: string, artist: string, score: number, videoId: string) => ({ songTitle, artist, score, artistFound: true, videos: [{ videoId, title: `[TJ노래방] ${songTitle} - ${artist} / TJ Karaoke`, channelTitle: 'TJ KARAOKE' }] });
   const rank = (title: string, results: unknown[], listed: unknown[]) =>

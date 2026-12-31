@@ -128,4 +128,19 @@ describe('one gate for every karaoke video (D-231) [F-M12-111]', () => {
       expect((await s.ctx.danceFinds.list()).map((song) => [song.songVideoId, song.finds.map((find) => find.danceVideoId)])).toEqual([['u4L6RtcdXAw', ['RgFO6O2p9hQ']]]);
     }
   });
+
+  it('two songs of OH MY GIRL go back from "Oh My", each with its own dances (070)', async () => {
+    const { s, listed } = await start(true);
+    await listed('Q50HufjFI4Q', '[은성 반주기] Liar Liar - 오마이걸(OH MY GIRL)', '은성 반주기');
+    await listed('erELiKC549w', '[은성 반주기] 한발짝두발짝 - 오마이걸(OH MY GIRL)', '은성 반주기');
+    await listed('owLidXNEJbU', 'Oh My - 오마이걸 (KY.56269)', '금영 노래방 공식 유튜브 채널');
+    await s.db.query("UPDATE dance_find_songs SET hidden = true WHERE song_video_id <> 'owLidXNEJbU'");
+    for (const [id, title] of [['liarliar001', '오마이걸(OH MY GIRL) _ LIAR LIAR'], ['onestep0001', '오마이걸 - 한 발짝 두 발짝 안무'], ['dolphin0001', '오마이걸 - Dolphin(돌핀)']])
+      await s.db.query("INSERT INTO dance_finds (song_video_id, dance_video_id, source, title, duration_sec, fit, reasons) VALUES ('owLidXNEJbU', $1, 'link', $2, 200, 'fits', '{}')", [id, title]);
+    const { sql } = MIGRATIONS.find((one) => one.id.startsWith('070'))!;
+    for (let twice = 0; twice < 2; twice += 1) {
+      await s.db.tx(async (tx) => void (await tx.exec(sql)));
+      expect(new Map((await s.ctx.danceFinds.list()).map((song) => [song.songVideoId, song.finds.map((find) => find.danceVideoId)]))).toEqual(new Map([['Q50HufjFI4Q', ['liarliar001']], ['erELiKC549w', ['onestep0001']]]));
+    }
+  });
 });

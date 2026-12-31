@@ -392,9 +392,11 @@ export class DanceInboxService {
       if (video.kind !== 'karaoke' || video.playback === 'blocked' || video.playback === 'suspect' || !video.songTitle) continue;
       karaoke += 1;
       // Some channels put the singer first ("제니 (JENNIE) - SOLO"), read as a song "제니": both ways are tried.
+      // D-242: only when both names stand whole in the dance title. "Oh My" is a part of the singer
+      // "OH MY GIRL", so read the other way round it was the karaoke video of every song of theirs.
       const straight = scoreSongMatch(danceTitle, { songTitle: video.songTitle, artist: video.artist }, aliases);
       const swapped = scoreSongMatch(danceTitle, { songTitle: video.artist, artist: video.songTitle }, aliases);
-      const turned = swapped !== null && (straight === null || swapped.score > straight.score);
+      const turned = straight !== null && swapped !== null && swapped.score > straight.score;
       const score = turned ? swapped : straight;
       if (!score) continue;
       if (turned) video = { ...video, songTitle: video.artist, artist: video.songTitle };
