@@ -166,6 +166,7 @@ export class SearchService {
   private readonly lastLogged = new Map<string, number>();
   private readonly linkLabels = new Map<string, { title: string; channelTitle: string } | null>();
   private writesSincePrune = 0;
+  private keptForSets = 0;
   /** Channel of the videos this server listed lately — a playback report often knows only the video id. */
   private readonly channels = new Map<string, string>();
 
@@ -189,16 +190,24 @@ export class SearchService {
    * Whether calls of this cost still fit into the day's budget. The budget holds for searches and for
    * look-ups, each on its own. This is the one place that keeps the visitors' part of the searches
    * (D-210): whatever the site does by itself stops before it, also work that never asked `spare`.
-   * `share`: how much of the program's own part this work may use.
+   * `share`: how much of the program's own part this work may use. `forSet`: it is the music video of a
+   * finished dance, which the searches kept by `keepForSets` are for (D-243).
    */
-  private fits(cost: number, pool: QuotaPool, rules: SearchRules, share = 1, program = isProgramWork(currentWork())): boolean {
+  private fits(cost: number, pool: QuotaPool, rules: SearchRules, { share = 1, forSet = false, program = isProgramWork(currentWork()) }: { share?: number; forSet?: boolean; program?: boolean } = {}): boolean {
     const { provider, apiUsage } = this.deps;
     const used = apiUsage.unitsToday(provider.id, pool);
     if (!program || pool === 'lookup') return used + cost <= rules.dailyUnitBudget * share;
     const kept = rules.dailyUnitBudget * this.visitorShare();
     // What visitors searched came out of their own part first.
     const byVisitors = Math.min(kept, apiUsage.visitorSearchesToday(provider.id) * provider.cost.search);
-    return used - byVisitors + cost <= (rules.dailyUnitBudget - kept) * share;
+    const own = rules.dailyUnitBudget - kept;
+    const after = used - byVisitors + cost;
+    return after <= own * share && after + (forSet ? 0 : this.keptForSets * provider.cost.search) <= own;
+  }
+
+  /** D-243: so many of the program's searches are kept for music videos of finished dances; no other work of the program takes them. */
+  keepForSets(searches: number): void {
+    this.keptForSets = Math.max(0, Math.ceil(searches));
   }
 
   /** The visitors' part of the day's searches. Shortly before the day ends what they left is of no more use to them. */
@@ -342,11 +351,11 @@ export class SearchService {
     }
   }
 
-  /** D-168 — whether the program may spend this much by itself: never the visitors' part (D-210), and of its own part at most `share`. */
-  async spare(cost: number, share: number, pool: QuotaPool = 'search'): Promise<boolean> {
+  /** D-168 — whether the program may spend this much by itself: never the visitors' part (D-210), and of its own part at most `share`. `forSet`: see `keepForSets`. */
+  async spare(cost: number, share: number, pool: QuotaPool = 'search', forSet = false): Promise<boolean> {
     const { rules } = await this.config();
     if (!this.deps.provider.configured || this.pauseOf(pool)) return false;
-    return this.fits(cost, pool, rules, share, true);
+    return this.fits(cost, pool, rules, { share, forSet, program: true });
   }
 
   get searchCost(): number {
@@ -374,7 +383,7 @@ export class SearchService {
    * One provider call behind the cache. Returns 'budget' when the call was not made because the
    * daily budget is used up; throws an AppError when the provider is unavailable or failed.
    */
-  private async cachedCall(endpoint: string, params: unknown, rules: SearchRules, cost: number, call: () => Promise<ProviderResult>, admit?: () => boolean, useCache = true): Promise<StepResult | 'budget'> {
+  private async cachedCall(endpoint: string, params: unknown, rules: SearchRules, cost: number, call: () => Promise<ProviderResult>, admit?: () => boolean, useCache = true, forSet = false): Promise<StepResult | 'budget'> {
     const { provider } = this.deps;
     // Every other call contains a search.
     const pool: QuotaPool = endpoint === 'videos' || endpoint === 'popular' ? 'lookup' : 'search';
@@ -390,7 +399,7 @@ export class SearchService {
     if (!provider.configured) throw this.notConfigured();
     const paused = this.pauseOf(pool);
     if (paused) throw paused.reason === 'quota_exceeded' ? this.quotaExceeded() : this.notConfigured();
-    if (!this.fits(cost, pool, rules)) return 'budget';
+    if (!this.fits(cost, pool, rules, { forSet })) return 'budget';
     if (admit && !admit()) return 'budget';
 
     const request = (async () => {
@@ -759,7 +768,7 @@ export class SearchService {
     const query = musicVideoQuery(song);
     if (!query) return [];
     const max = 10;
-    const result = await this.cachedCall('dance-search', { q: query.toLowerCase(), max }, rules, this.deps.provider.cost.search, () => this.deps.provider.search({ query, regionCode: null, maxResults: max }), undefined, false);
+    const result = await this.cachedCall('dance-search', { q: query.toLowerCase(), max }, rules, this.deps.provider.cost.search, () => this.deps.provider.search({ query, regionCode: null, maxResults: max }), undefined, false, true);
     if (result === 'budget') return null;
     return pickMusicVideos(result.videos, song, {
       karaokeVideoId: videoId,
