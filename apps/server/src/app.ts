@@ -6,7 +6,7 @@ import { YOUTUBE_REGION_CODES } from '@gk/i18n';
 import type { LicensedLyricsProvider } from '@gk/lyrics';
 import type { PronunciationResources } from '@gk/pronunciation/engine';
 import { createNodeResources } from '@gk/pronunciation/server';
-import { KARAOKE_CHANNEL, parseAliasLines, type RawVideo, type SearchProvider } from '@gk/search';
+import { parseAliasLines, type RawVideo, type SearchProvider } from '@gk/search';
 import { createFixtureProvider, createYouTubeProvider, fetchOEmbed, type ProviderUsageListener } from '@gk/search/server';
 import { isAppError } from '@gk/shared-types';
 import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
@@ -47,7 +47,7 @@ import { KeepAwakeService } from './services/keep-awake';
 import { LyricsService } from './services/lyrics';
 import { KaraokeGateService } from './services/karaoke-gate';
 import { PlaybackService } from './services/playback';
-import { VideoListService } from './services/video-list';
+import { MAKER_CHANNELS, VideoListService } from './services/video-list';
 import { KaraokeChartService, type ChartSource } from './services/karaoke-chart';
 import { fetchTjChart } from './providers/tj-chart';
 import { ReviewService } from './services/review';
@@ -77,9 +77,9 @@ export interface BuildAppOptions {
   searchProvider?: SearchProvider;
   /** The countries' noraebang charts (tests inject their own; none is read in tests otherwise). */
   chartSources?: Readonly<Record<string, ChartSource>>;
-  /** D-241: the channel karaoke videos come from. In tests and with sample data none is set (any channel), unless a test looks at it. */
-  karaokeChannel?: { channelId: string; title: string };
-  /** D-231: sample channels that count as the karaoke channel. In tests every channel does, unless a test looks at the gate itself. */
+  /** D-231: sample channels that count as karaoke makers. In tests every channel does, unless a test looks at the gate itself. */
+  /** D-233: karaoke makers whose video names are read beside the registered channels' (tests: none). */
+  makerChannels?: ReadonlyArray<{ channelId: string; title: string }>;
   sampleMaker?: (channelTitle: string) => boolean;
   /** Outbound HTTP used for external providers (tests inject a stand-in; nothing else uses it). */
   fetch?: typeof fetch;
@@ -143,13 +143,10 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   let review: ReviewService | null = null;
   // Names of singers in other scripts ("크러쉬" / "Crush"), read from titles (D-087).
   const aliases = new AliasService({ db, now, reviewTitles: () => review?.titles() ?? [], onError: (error) => app.log.warn({ err: error }, 'artist alias write failed') });
-  const sample = env.NODE_ENV === 'test' || provider.id === 'fixture';
-  const karaokeChannel = options.karaokeChannel ?? (sample ? undefined : KARAOKE_CHANNEL);
-  const gate = new KaraokeGateService(db, options.sampleMaker ?? (() => sample));
+  const gate = new KaraokeGateService(db, () => settings.get('search.rules'), options.sampleMaker ?? (() => env.NODE_ENV === 'test' || provider.id === 'fixture'));
   const search = new SearchService({
     db,
     gate,
-    karaokeChannelId: karaokeChannel?.channelId,
     playback: (video, country) => playback.own(video.videoId, country) ?? review?.lookup(video.videoId, country) ?? playback.hint(video.channelId, country),
     // The reviewed channels' videos that match join every search (D-086), also under the singer's
     // name in another script (D-087); when the provider cannot answer, they answer alone.
@@ -181,8 +178,8 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   review = new ReviewService({ db, now, search, playback, config: () => settings.get('review.config'), chart: (country) => karaokeChart?.songs(country) ?? [], spellings });
   const outbound = options.fetch ?? fetch;
   const chartSources = options.chartSources ?? (env.NODE_ENV === 'test' ? {} : { KR: { id: 'TJ', fetch: (at: number) => fetchTjChart(at, outbound) } });
-  const videoLists = new VideoListService({ db, now, search, review, errorLog, spellings, learn: (videos) => aliases.learn(videos), karaokeChannels: karaokeChannel && [karaokeChannel] });
-  karaokeChart = new KaraokeChartService({ db, now, search, review, errorLog, gate, karaokeChannelId: karaokeChannel?.channelId, sources: chartSources, spellings, lists: videoLists });
+  const videoLists = new VideoListService({ db, now, search, review, errorLog, spellings, learn: (videos) => aliases.learn(videos), makers: options.makerChannels ?? (env.NODE_ENV === 'test' || provider.id === 'fixture' ? [] : MAKER_CHANNELS) });
+  karaokeChart = new KaraokeChartService({ db, now, search, review, errorLog, gate, sources: chartSources, spellings, lists: videoLists });
 
   const learned = new LearnedLibrary(db, (video) => review?.isNotice(video) ?? false, gate);
   const danceVideo = new DanceVideoService(db, search);

@@ -25,8 +25,10 @@ describe('versions of one song [F-M02-17]', () => {
   });
 
   it('[F-M14-15] tells the ordinary backing track from one without the melody, with chorus or in another key, however it is written', () => {
-    for (const title of ['밤 편지 - 아이유 (KY.49492) / KY Karaoke', '좋은날 (원키/C) MR', '그 남자 키스 - 누군가', 'Key - Good & Great', 'Tears - 소찬휘 [원곡 MR][진짜반주]', '10키로 - 누구', '2024 - 가수 (KY.123)', "I CAN'T STOP ME - TWICE (트와이스) (고퀄리티 MRㅣ멜로디 포함 | 가사 Kor+Rom) 싱잇 노래방"]) expect(isOrdinaryTrack(title), title).toBe(true);
-    for (const title of ['[멜로디제거] 밤 편지 - 아이유', '밤 편지 멜로디 제거 MR', '밤 편지 (코러스)', '삭제 - 이승기 (고퀄리티 MRㅣ멜로디 미포함 | 가사 Kor+Rom) 싱잇 노래방', '밤 편지 MR 멜로디 미포함', '밤 편지 노멜로디 MR', '【カラオケ】歌 / 歌手 ガイドメロディなし', '[여자키] 밤 편지', '밤 편지 여자키 MR', '밤 편지 #2키내림', '밤 편지 (원키-2/C)', '밤 편지 (원키+2/B)', '밤 편지 (남자키Eb/-2)', 'SOLO (-1키)', 'SOLO [Key -2]', 'SOLO (+3 key)', '밤 편지 2키 낮춘 반주', 'aespa - Supernova (원곡 + 가사) | 원곡노래방 AR Karaoke Lyrics']) expect(isOrdinaryTrack(title), title).toBe(false);
+    for (const title of ['밤 편지 - 아이유 (KY.49492) / KY Karaoke', '좋은날 (원키/C) MR', '그 남자 키스 - 누군가', 'Key - Good & Great', 'Tears - 소찬휘 [원곡 MR][진짜반주]', '10키로 - 누구', '2024 - 가수 (KY.123)', '15-LOVE - Hearts2Hearts(하츠투하츠) / 노래방 / 가사 / MR', '24시간이 모자라 - 선미 (KY.47820)', 'JENNIE - SOLO (Melody) (Karaoke Version)', "I CAN'T STOP ME - TWICE (트와이스) (고퀄리티 MRㅣ멜로디 포함 | 가사 Kor+Rom) 싱잇 노래방"]) expect(isOrdinaryTrack(title), title).toBe(true);
+    for (const title of ['[멜로디제거] 밤 편지 - 아이유', '밤 편지 멜로디 제거 MR', '밤 편지 (코러스)', '삭제 - 이승기 (고퀄리티 MRㅣ멜로디 미포함 | 가사 Kor+Rom) 싱잇 노래방', '밤 편지 MR 멜로디 미포함', '밤 편지 노멜로디 MR', '【カラオケ】歌 / 歌手 ガイドメロディなし', '[여자키] 밤 편지', '밤 편지 여자키 MR', '밤 편지 #2키내림', '밤 편지 (원키-2/C)', '밤 편지 (원키+2/B)', '밤 편지 (남자키Eb/-2)', 'SOLO (-1키)', 'SOLO [Key -2]', 'SOLO (+3 key)', '밤 편지 2키 낮춘 반주', 'aespa - Supernova (원곡 + 가사) | 원곡노래방 AR Karaoke Lyrics',
+      // D-244: seen among the makers' videos on 1 January 2027.
+      '[세로MR] Super Shy - NewJeans(뉴진스) I Singit Karaoke', '[JW노래방] Pink Venom(핑크베놈) / 블랙핑크(BLACKPINK) #Shorts', '[JW노래방] Shut Down | BLACKPINK(블랙핑크) | 1시간 연속 부르기', '[은성반주기] Whiplash - 에스파(aespa)(드럼악보)/악보/MR/가사', 'JISOO - FLOWER (꽃) (Instrumental) (Karaoke Version)']) expect(isOrdinaryTrack(title), title).toBe(false);
   });
 
   it('reads song and singer without the version and without the translation in brackets', () => {

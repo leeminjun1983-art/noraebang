@@ -86,8 +86,6 @@ export interface SearchServiceDeps {
   isNotice?: (video: RawVideo) => boolean;
   /** D-231: whether a video may be used as a karaoke video by the program. Absent: not asked. */
   gate?: Pick<KaraokeGateService, 'fit'>;
-  /** D-241: songs are searched for in this channel only. */
-  karaokeChannelId?: string | undefined;
   now: () => number;
   /** What real players reported for a video or its channel (M03); absent = nothing is known. */
   playback?: PlaybackLookup;
@@ -695,19 +693,18 @@ export class SearchService {
 
   /**
    * D-130 — noraebang videos of the song a dance video's title names, for matching that dance video
-   * to its song when the lists do not hold it (YouTube lists a channel's newest 20,000 only).
-   * Exactly one provider call, in the karaoke channel (D-241), behind the cache and the daily budget; null when the budget is used
+   * to its song when the reviewed channels' lists do not hold it. Exactly one provider call (with
+   * the "노래방" keyword, Korea), behind the cache and the daily budget; null when the budget is used
    * up or the provider is unavailable. Results are labelled like search results (kind, song, artist).
    */
-  async karaokeForSong(words: string): Promise<Video[] | null> {
+  async karaokeForSong(words: string, suffix = '노래방'): Promise<Video[] | null> {
     const { rules, profiles } = await this.config();
     const profile = profileFor('KR', profiles);
-    const { karaokeChannelId: channelId } = this.deps;
-    const query = (channelId ? words : `${words} 노래방`).slice(0, 120);
+    const query = `${words} ${suffix}`.slice(0, 120);
     const max = 50;
     let result: Awaited<ReturnType<SearchService['cachedCall']>>;
     try {
-      result = await this.cachedCall('song-for-dance', { q: query.toLowerCase(), max, ...(channelId ? { channelId } : {}) }, rules, this.deps.provider.cost.search, () => this.deps.provider.search({ query, regionCode: 'KR', maxResults: max, channelId }));
+      result = await this.cachedCall('song-for-dance', { q: query.toLowerCase(), max }, rules, this.deps.provider.cost.search, () => this.deps.provider.search({ query, regionCode: 'KR', maxResults: max }));
     } catch {
       return null;
     }

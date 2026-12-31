@@ -1156,6 +1156,14 @@ export const MIGRATIONS: readonly Migration[] = [
       UPDATE dance_find_songs SET hidden = true WHERE song_video_id = 'owLidXNEJbU' AND EXISTS (SELECT 1 FROM going_back);
     `,
   },
+  {
+    // D-244: karaoke videos of all the makers' channels again. What was looked for in KY's channel alone is looked for again. No song, dance or decision is touched.
+    id: '071_karaoke_makers_again',
+    sql: `
+      DELETE FROM dance_repairs WHERE step IN ('list', 'swap');
+      DELETE FROM karaoke_chart_finds WHERE video IS NULL OR video = 'null'::jsonb;
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {

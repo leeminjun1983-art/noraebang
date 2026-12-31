@@ -40,11 +40,19 @@ const KEY_CHANGED = /[-+#♯♭]\s*\d{1,2}\s*(?:키|key\b)|\d\s*키\s*(?:내|올
 const WITH_VOICE = /원곡\s*\+\s*가사|(?<![\p{L}\p{N}])AR\s+Karaoke/u;
 
 /**
+ * D-244: by a karaoke maker, but not the song to sing from beginning to end on a wide screen: made for
+ * the phone held upright, a piece for the shorts feed, one song over and over, sheet music; and
+ * "(Instrumental) (Karaoke Version)", which the maker posts beside "(Melody) (Karaoke Version)": no guide melody.
+ */
+const NOT_THE_TRACK = /세로\s*(?:mr|ver|버전|영상)|#\s*(?:shorts?|쇼츠|숏츠)(?![\p{L}\p{N}])|\d+\s*시간\s*(?:연속|반복)|연속\s*부르기|(?:드럼|피아노|기타)\s*악보|[([]\s*instrumental\s*[)\]]\s*[([]\s*karaoke/iu;
+
+/**
  * D-194 — the ordinary backing track, by its title: no version with something left out or added
  * (the singer's voice neither), and in the song's own key. Whatever is chosen without a person asking for it is one of these.
  */
 export function isOrdinaryTrack(title: string): boolean {
-  return songVersion(title) === 'standard' && !KEY_CHANGED.test(title.normalize('NFKC')) && !WITH_VOICE.test(title.normalize('NFKC'));
+  const text = title.normalize('NFKC');
+  return songVersion(title) === 'standard' && !KEY_CHANGED.test(text) && !WITH_VOICE.test(text) && !NOT_THE_TRACK.test(text);
 }
 
 /**
