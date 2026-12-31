@@ -10,11 +10,24 @@ import type { SearchService } from './search';
  * looked for, its karaoke video (popularity chart and dances alike) and its dances. Reading 50
  * names costs one unit, looking through them nothing; a search costs 101 and there are about 90 a
  * day, so a search is for what no known channel has.
- *  - karaoke: the karaoke channel (D-241); YouTube lists its newest 20,000 videos, older ones are searched for inside it;
+ *  - karaoke: the channels registered for the review and the karaoke makers below;
  *  - dance: the channels of one person dancing (안무 채널).
  * Whether a title is of the song is `sameSong`'s to say; whether the video may be used, the gate's.
  */
 export type ListKind = 'karaoke' | 'dance';
+
+/** Korean karaoke makers whose videos play inside other sites. They pass the gate by their names (`karaoke-gate`). */
+export const MAKER_CHANNELS: ReadonlyArray<{ channelId: string; title: string }> = [
+  { channelId: 'UCDqaUIUSJP5EVMEI178Zfag', title: '금영 노래방 공식 유튜브 채널' },
+  { channelId: 'UC58ttsbMu6kCeWRrEsDI2ww', title: 'JWPlay 노래방' },
+  { channelId: 'UCITMoOflMQ8Qk5HOvotPceQ', title: '여기MR 노래방 Karaoke music' },
+  { channelId: 'UCzv4mCu3YS_9WjAWSt9Xg9Q', title: 'ZZang KARAOKE' },
+  { channelId: 'UCBzmRbnpN_-KtODf77EnDIA', title: '싱잇 Singit' },
+  { channelId: 'UCFumn6op29lOyzUU85bpQ2Q', title: 'ASSA KARAOKE MAGICSING' },
+  { channelId: 'UCz9GBSHaCF4omH_7LdP5_CA', title: '라라노래방LaLa Karaoke' },
+  { channelId: 'UCSFcaZ88ay5as6BdAVar4Yg', title: '원곡노래방' },
+  { channelId: 'UCGuWJdxIqGOZYv4FfxMJnmA', title: '은성 반주기 공식 유튜브 채널' },
+];
 
 const PAGES_PER_CALL = 20;
 /** At most this many calls per channel and run: 10,000 names every ten minutes. */
@@ -87,17 +100,16 @@ export class VideoListService {
       spellings?: (name: string) => readonly string[];
       /** The names titles tell of one singer in two scripts ("Nell(넬)"): a whole channel's titles are the best place to read them. */
       learn?: (videos: ReadonlyArray<{ videoId: string; title: string; channelTitle: string }>) => void;
-      /** The channels karaoke videos come from; not given (development, tests): those registered for the review. */
-      karaokeChannels?: ReadonlyArray<{ channelId: string; title: string }>;
+      makers?: ReadonlyArray<{ channelId: string; title: string }>;
     },
   ) {}
 
   private async channels(kind?: ListKind): Promise<Array<{ channelId: string; title: string; kind: ListKind }>> {
-    const { db, review, karaokeChannels = review.channelsOf('KR') } = this.deps;
+    const { db, review, makers = [] } = this.deps;
     const known = new Map<string, { channelId: string; title: string; kind: ListKind }>();
-    // The few names of the dancers first.
+    // The few names of the dancers first, then the makers', then what the operator registered.
     if (kind !== 'karaoke') for (const row of await db.query<{ channel_id: string; title: string }>('SELECT channel_id, title FROM dance_channels ORDER BY added_at, channel_id')) known.set(row.channel_id, { channelId: row.channel_id, title: row.title, kind: 'dance' });
-    if (kind !== 'dance') for (const channel of karaokeChannels) if (!known.has(channel.channelId)) known.set(channel.channelId, { channelId: channel.channelId, title: channel.title, kind: 'karaoke' });
+    if (kind !== 'dance') for (const channel of [...review.channelsOf('KR'), ...makers]) if (!known.has(channel.channelId)) known.set(channel.channelId, { channelId: channel.channelId, title: channel.title, kind: 'karaoke' });
     return [...known.values()];
   }
 
@@ -116,9 +128,6 @@ export class VideoListService {
     for (const { channelId } of channels) if (!(await this.scanOf(channelId))) await this.save(channelId, { nextPage: '', startedAt: now(), doneAt: null, failedAt: null, newestAt: null });
     for (const { channelId } of channels) read = (await this.readChannel(channelId)) && read;
     await db.query('DELETE FROM channel_titles WHERE read_at < $1', [new Date(now() - KEEP_MS)]);
-    // D-241: what is known of a channel that is not used any more.
-    const used = channels.map((channel) => channel.channelId);
-    for (const table of ['channel_titles', 'channel_title_scans']) await db.query(`DELETE FROM ${table} WHERE NOT (channel_id = ANY($1::text[]))`, [used]);
     return read;
   }
 

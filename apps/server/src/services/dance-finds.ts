@@ -191,7 +191,7 @@ export class DanceFindsService {
     /** D-185: an announcement of a karaoke channel, not a song. */
     private readonly isNotice: (video: { title: string; channelId: string }) => boolean = () => false,
     /** D-231: the gate for karaoke videos. */
-    private readonly gate: Pick<KaraokeGateService, 'judge'> = { judge: async () => () => ({ state: 'pass', why: 'channel' }) },
+    private readonly gate: Pick<KaraokeGateService, 'judge'> = { judge: async () => () => ({ state: 'pass', why: 'registered' }) },
   ) {}
 
   /** The program may take this one of the catalogue for a song. */

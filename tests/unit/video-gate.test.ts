@@ -1,6 +1,6 @@
 import { probeVerdict, whoDances, type FindLook, type ScanChecks } from '@gk/dance-coach';
 import { dutiesOf, givenLeft, isAlone, isUnfit, judgeVideo, motionItems, needsLook, nextForOne, repairNeed, type DanceFind, type FindSong, type GateFacts } from '@gk/dance-board';
-import { KARAOKE_CHANNEL, isKaraokeChannel, judgeKaraoke, officialUpload, ownSteps, parseSongInfo, partialTitle, scoreSongMatch } from '@gk/search';
+import { judgeKaraoke, officialUpload, ownSteps, parseSongInfo, partialTitle, scoreSongMatch } from '@gk/search';
 import { describe, expect, it } from 'vitest';
 import counts from '../fixtures/dancer-count.json';
 import answers from '../fixtures/video-answers.json';
@@ -14,23 +14,27 @@ const video = (extra: Partial<GateFacts>): GateFacts => ({ kind: 'dance', verdic
 const seen = (one: { look: string; checks: unknown; group: boolean }) => video({ look: one.look as FindLook, checks: one.checks as ScanChecks, group: one.group });
 
 describe('the gate and the answer sheet (D-231) [F-M12-110]', () => {
-  const karaoke = (one: { title: string; channel: string; channelId?: string }, said: boolean | null = null) =>
-    judgeKaraoke({ title: one.title, channelTitle: one.channel, official: isKaraokeChannel({ channelId: one.channelId, channelTitle: one.channel }), said });
+  const karaoke = (one: { title: string; channel: string }, more: { registered?: boolean; spoiled?: boolean; said?: boolean | null } = {}) => judgeKaraoke({ title: one.title, channelTitle: one.channel, registered: false, spoiled: false, said: null, ...more });
 
-  it('of 86 karaoke videos those of the KY channel pass, and no other: not the wrong ones, not the real ones of other makers (D-241)', () => {
+  it('of 86 karaoke videos every real one passes by itself, none of the fifteen wrong ones, and the unsure ones are held', () => {
     expect(answers.karaoke).toHaveLength(86);
     const passed = answers.karaoke.filter((one) => karaoke(one).state === 'pass');
-    expect(passed.filter((one) => one.is !== 'karaoke' || one.channel !== KARAOKE_CHANNEL.title).map((one) => one.title)).toEqual([]);
-    expect(passed.length).toBeGreaterThan(0);
-    expect(passed).toHaveLength(answers.karaoke.filter((one) => one.channel === KARAOKE_CHANNEL.title).length);
+    expect(passed.filter((one) => one.is !== 'karaoke').map((one) => one.title)).toEqual([]);
+    expect(answers.karaoke.filter((one) => one.is === 'karaoke' && karaoke(one).state !== 'pass').map((one) => [one.channel, one.title])).toEqual([]);
+    expect(answers.karaoke.filter((one) => one.is === 'wrong')).toHaveLength(15);
   });
 
-  it('the channel is known by its id, not by a name anybody can take; a person’s word about one video stands above it', () => {
-    const ky = { title: 'A - B (KY.1) / KY KARAOKE', channel: KARAOKE_CHANNEL.title };
-    expect([karaoke(ky), karaoke({ ...ky, channelId: KARAOKE_CHANNEL.channelId }), karaoke({ ...ky, channelId: 'UCsomebodyelse' })].map((gate) => gate.why)).toEqual(['channel', 'channel', 'other_channel']);
-    const other = { title: '[JW노래방] A / B', channel: 'JWPlay 노래방' };
-    expect([karaoke(other), karaoke(other, true), karaoke(ky, false)].map((gate) => [gate.state, gate.why])).toEqual([['refused', 'other_channel'], ['pass', 'said_yes'], ['refused', 'said_no']]);
+  it('the makers’ videos pass again, not only KY’s (D-244)', () => {
+    for (const channel of ['금영 노래방 공식 유튜브 채널', 'JWPlay 노래방', '싱잇 Singit', 'ZZang KARAOKE', '여기MR 노래방 Karaoke music', 'ASSA KARAOKE MAGICSING', '라라노래방LaLa Karaoke', '원곡노래방', '은성 반주기 공식 유튜브 채널']) expect([channel, karaoke({ title: 'A - B', channel }).state]).toEqual([channel, 'pass']);
+    expect(karaoke({ title: '[Karaoke] A - B', channel: 'Yeong' }).state).toBe('unseen');
+  });
+
+  it('a person’s word stands above the channel; a registered channel vouches until one of its videos was refused; names that only mention a company do not', () => {
+    const fan = { title: '[KARAOKE] A - B', channel: 'twenarch' };
+    expect([karaoke(fan), karaoke(fan, { said: true }), karaoke(fan, { registered: true }), karaoke(fan, { registered: true, spoiled: true })].map((gate) => gate.state)).toEqual(['unseen', 'pass', 'pass', 'unseen']);
+    expect(karaoke({ title: 'A - B', channel: 'TJ노래방 공식 유튜브채널' }, { said: false })).toEqual({ state: 'refused', why: 'said_no' });
     expect(karaoke({ title: 'A - B', channel: '' })).toEqual({ state: 'unseen', why: 'not_read' });
+    for (const channel of ['fans of TJ노래방', '일반인 노래방 라이브', 'Karaoke with me', '노래방']) expect([channel, karaoke({ title: 'A - B', channel }).state]).toEqual([channel, 'unseen']);
   });
 
   it('every dance of one person passes by its look, once who moves was counted; the dark stages minjun found scanned do not', () => {

@@ -1,4 +1,4 @@
-import { KARAOKE_CHANNEL, type ChartSong, type KaraokeChartView } from '@gk/search';
+import type { ChartSong, KaraokeChartView } from '@gk/search';
 import { createFixtureProvider, type FixtureVideo } from '@gk/search/server';
 import { afterEach, describe, expect, it } from 'vitest';
 import { MIGRATIONS } from '../../apps/server/src/db/migrations';
@@ -11,7 +11,7 @@ afterEach(async () => {
 });
 
 const video = (videoId: string, title: string, channelTitle: string, extra: Partial<FixtureVideo> = {}): FixtureVideo => ({
-  videoId, title, channelId: channelTitle === KARAOKE_CHANNEL.title ? KARAOKE_CHANNEL.channelId : `UC${channelTitle.replace(/[^a-z]/gi, '')}`, channelTitle, durationSec: 200, embeddable: true, blockedIn: null, allowedIn: null,
+  videoId, title, channelId: `UC${channelTitle.replace(/[^a-z]/gi, '')}`, channelTitle, durationSec: 200, embeddable: true, blockedIn: null, allowedIn: null,
   viewCount: 10, live: false, searchText: '', country: 'KR', variant: 'special', ...extra,
 });
 // As the wrong ones of 29 December 2026: named like a karaoke video, playing very well, made by a fan.
@@ -40,25 +40,25 @@ describe('one gate for every karaoke video (D-231) [F-M12-111]', () => {
     await listed(FAN, START, 'Fan Music');
     // Settled before the gate: found right by a person’s O on its dance.
     await s.db.query("INSERT INTO dance_finds (song_video_id, dance_video_id, source, title, duration_sec, fit, offset_sec, sound, verdict, by_program, solo, reasons) VALUES ($1, 'somedance01', 'link', 'Blue Hill dance', 200, 'fits', 0, 'sure', 'use', false, true, '{}')", [FAN]);
-    expect(await songs()).toEqual([[FAN, false, 'refused']]);
+    expect(await songs()).toEqual([[FAN, false, 'unseen']]);
     expect(await s.ctx.danceRepair.step()).toEqual({ songVideoId: REAL, step: 'swap', helped: true });
     expect(await songs()).toEqual([[REAL, true, 'pass']]);
     // The dance stays with the song.
     expect((await s.ctx.danceFinds.list())[0]!.finds.map((find) => find.danceVideoId)).toEqual(['somedance01']);
   });
 
-  it('without a video of the karaoke channel nothing takes its place and nobody is asked (D-241); only a link the operator insists on is used', async () => {
+  it('without a company’s video no fan’s video takes its place: the operator is asked, and may say that it is one', async () => {
     const { s, listed, songs, post, admin } = await start(false);
     await listed(FAN, START, 'Fan Music');
     for (let step = await s.ctx.danceRepair.step(); step; step = await s.ctx.danceRepair.step()) expect(step.helped).toBe(false);
-    expect(await songs()).toEqual([[FAN, false, 'refused']]);
-    const stuck = (await admin({ method: 'GET', url: '/api/admin/dance/stuck' })).json() as { songs: unknown[]; looking: number };
-    expect([stuck.songs, stuck.looking]).toEqual([[], 0]);
-    expect(await s.ctx.danceRepair.states()).toEqual({ [FAN]: 'given_up' });
+    expect(await songs()).toEqual([[FAN, false, 'unseen']]);
+    type Stuck = { songs: Array<{ songVideoId: string; need: string; doubted: boolean }>; result?: string };
+    const stuck = (await admin({ method: 'GET', url: '/api/admin/dance/stuck' })).json() as Stuck;
+    expect(stuck.songs).toMatchObject([{ songVideoId: FAN, need: 'karaoke', doubted: true }]);
     // A link of the same kind: told why, and taken only when said once more.
     expect(await post(`/api/admin/dance/stuck/${FAN}/link`, { text: `https://youtu.be/${FAN2}` })).toMatchObject({ result: 'unsure' });
     expect(await post(`${url}/songs/${FAN}/swap`, { link: `https://youtu.be/${FAN2}` })).toMatchObject({ swapped: null, unsure: true });
-    expect(await songs()).toEqual([[FAN, false, 'refused']]);
+    expect(await songs()).toEqual([[FAN, false, 'unseen']]);
     expect((await s.app.inject({ method: 'POST', url: `/api/admin/dance/stuck/${FAN}/keep` })).statusCode).toBe(401);
     await post(`/api/admin/dance/stuck/${FAN}/keep`);
     expect(await songs()).toEqual([[FAN, true, 'pass']]);
@@ -126,6 +126,21 @@ describe('one gate for every karaoke video (D-231) [F-M12-111]', () => {
     for (let twice = 0; twice < 2; twice += 1) {
       await s.db.exec(back);
       expect((await s.ctx.danceFinds.list()).map((song) => [song.songVideoId, song.finds.map((find) => find.danceVideoId)])).toEqual([['u4L6RtcdXAw', ['RgFO6O2p9hQ']]]);
+    }
+  });
+
+  it('two songs of OH MY GIRL go back from "Oh My", each with its own dances (070)', async () => {
+    const { s, listed } = await start(true);
+    await listed('Q50HufjFI4Q', '[은성 반주기] Liar Liar - 오마이걸(OH MY GIRL)', '은성 반주기');
+    await listed('erELiKC549w', '[은성 반주기] 한발짝두발짝 - 오마이걸(OH MY GIRL)', '은성 반주기');
+    await listed('owLidXNEJbU', 'Oh My - 오마이걸 (KY.56269)', '금영 노래방 공식 유튜브 채널');
+    await s.db.query("UPDATE dance_find_songs SET hidden = true WHERE song_video_id <> 'owLidXNEJbU'");
+    for (const [id, title] of [['liarliar001', '오마이걸(OH MY GIRL) _ LIAR LIAR'], ['onestep0001', '오마이걸 - 한 발짝 두 발짝 안무'], ['dolphin0001', '오마이걸 - Dolphin(돌핀)']])
+      await s.db.query("INSERT INTO dance_finds (song_video_id, dance_video_id, source, title, duration_sec, fit, reasons) VALUES ('owLidXNEJbU', $1, 'link', $2, 200, 'fits', '{}')", [id, title]);
+    const { sql } = MIGRATIONS.find((one) => one.id.startsWith('070'))!;
+    for (let twice = 0; twice < 2; twice += 1) {
+      await s.db.tx(async (tx) => void (await tx.exec(sql)));
+      expect(new Map((await s.ctx.danceFinds.list()).map((song) => [song.songVideoId, song.finds.map((find) => find.danceVideoId)]))).toEqual(new Map([['Q50HufjFI4Q', ['liarliar001']], ['erELiKC549w', ['onestep0001']]]));
     }
   });
 });

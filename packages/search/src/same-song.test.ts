@@ -79,9 +79,9 @@ describe('the answer sheet of 182 songs (D-233) [F-M02-27]', () => {
     expect(wrong).toEqual([]);
   });
 
-  it('counts: 98 of the chart and 81 of the dance songs have a karaoke track, 64 a dance of one person', () => {
+  it('counts: 98 of the chart and 80 of the dance songs have a karaoke track, 64 a dance of one person', () => {
     const [chart, dances] = [answers.songs.slice(0, 100), answers.songs.slice(100)];
-    expect([chart.filter((song) => song.karaoke.length).length, dances.filter((song) => song.karaoke.length).length, dances.filter((song) => song.dances.length).length]).toEqual([98, 81, 64]);
+    expect([chart.filter((song) => song.karaoke.length).length, dances.filter((song) => song.karaoke.length).length, dances.filter((song) => song.dances.length).length]).toEqual([98, 80, 64]);
     expect(answers.songs.flatMap((song) => song.karaoke).filter((one) => !isOrdinaryTrack(one.title))).toEqual([]);
   });
 });
