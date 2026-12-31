@@ -40,8 +40,16 @@ export function quotaDay(nowMs: number = Date.now()): string {
   );
 }
 
+const HOUR_MS = 3_600_000;
+const LAST_HOURS = 2;
 /** The last two hours of the provider's day: what is not used by then is lost (D-210, D-211). */
-export const inLastHours = (nowMs: number): boolean => quotaDay(nowMs + 2 * 3_600_000) !== quotaDay(nowMs);
+export const inLastHours = (nowMs: number): boolean => quotaDay(nowMs + LAST_HOURS * HOUR_MS) !== quotaDay(nowMs);
+/** Whole hours until those last hours begin; 0 in them. */
+export function hoursToLastHours(nowMs: number): number {
+  let hours = 0;
+  while (hours < 24 && !inLastHours(nowMs + hours * HOUR_MS)) hours += 1;
+  return hours;
+}
 
 /**
  * D-202 — since 2026-06-01 YouTube counts searches apart from everything else: `search.list` has a
