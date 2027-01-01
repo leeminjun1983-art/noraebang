@@ -184,6 +184,11 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M09-06', '§11', '휴대폰마다 따로 정하는 에코(울림만 두 가지 포함)와 목소리 6가지, 원래 목소리는 늦추지 않는다', 'Echo steps (two of them hall only) and six voice tones, set on each phone; the plain voice is not delayed'),
   f('F-M09-08', '§11', '실제 지연을 짧은 소리로 재서 보여준다', 'The real delay is measured with short tones and shown'),
   f('F-M09-07', '§11', '마이크 테스트: 짧게 녹음해 고른 소리로 들어 본다', 'Microphone test: record briefly and hear it with the chosen sound'),
+  f('F-M09-09', '§11', '휴대폰 안에서 반주와 목소리를 가려내고 부른 음의 높이를 읽는다 (D-254)', 'The phone itself tells the voice from the music and reads the sung notes'),
+  f('F-M09-10', '§11', '노래 점수: 음정, 음 유지, 부른 양. 부르지 않으면 점수가 없고, 원곡 멜로디와 비교한 척하지 않는다 (D-254)', 'Singing score from pitch, held notes and amount; none without singing, and never presented as a comparison with the melody'),
+  f('F-M09-11', '§11', '부른 음이 방에서 들리는 반주의 조와 맞는지 본다. 조가 또렷하지 않으면 그 항목을 쓰지 않는다 (D-254)', 'Whether the sung notes belong to the key of the music in the room; left out when that key is unclear'),
+  f('F-M09-12', '§11', '한 곡을 들은 결과(점수, 부른 음의 길, 가장 잘 부른 부분)를 방의 화면에 보내고, 받은 쪽은 내용을 확인하고 쓴다 (D-254)', 'The result of one song goes to the screen of the room, which checks what it receives'),
+  f('F-M09-13', '§11', '노래가 끝나면 다음 곡 전에 점수를 보여 준다. 플레이어를 가리지 않고, 방의 휴대폰에도 나온다 (D-254)', 'After the song and before the next one the score is shown, never over the player, and on the phones of the room'),
 
   // ---- M10 차량 --------------------------------------------------------------------------
   f('F-M10-01', '§12', '큰 버튼 화면에서 검색·예약·재생 제어·현재 곡 확인', 'Large-button screen for search, reservations, playback and the current song'),
@@ -457,6 +462,7 @@ export const DEVICE_CHECKS: readonly DeviceCheckInfo[] = [
   d('D-M09-01', 'M09', 'phone', ['휴대폰 마이크 실제 지연 시간', '휴대폰 마이크를 켜고 TV 쪽 스피커로 소리를 듣는다', '지연 시간이 표시되고, 크면 경고가 나온다'], ['Real microphone latency', 'Turn on the phone microphone and listen on the TV speakers', 'Latency is shown; a warning appears when it is high']),
   d('D-M09-02', 'M09', 'phone', ['하울링 발생 여부', '마이크를 스피커 가까이 가져간다', '하울링 주의 안내가 보이고 음량을 줄이면 멈춘다'], ['Feedback (howling)', 'Bring the microphone close to the speakers', 'The warning is visible and lowering the volume stops it']),
   d('D-M09-03', 'M09', 'phone', ['에코와 목소리 효과의 소리와 지연', '휴대폰 두 대에서 서로 다른 에코와 목소리를 고르고 TV로 듣는다. 마이크 테스트도 해 본다', '각자 정한 소리로 나오고, 에코만 쓰면 목소리가 더 늦어지지 않는다'], ['Sound and delay of echo and voice tones', 'Choose different echo and voice on two phones and listen on the TV; try the microphone test', 'Each phone sounds as it was set, and echo alone does not delay the voice']),
+  d('D-M09-04', 'M09', 'phone', ['실제 방에서 노래 점수', 'TV로 노래방 영상을 틀고 휴대폰에서 "점수만 재기"를 누르고 한 곡을 부른다. 아무도 부르지 않고 한 곡을 더 튼다', '부른 곡은 점수와 연출이 끊기지 않고 나오고, 부르지 않은 곡은 점수가 나오지 않는다'], ['Singing score in a real room', 'Play a sing-along video on the TV, press "Score only" on the phone and sing one song; then let one song play with nobody singing', 'The sung song gets a score and a smooth show; the other gets no score']),
   d('D-M10-01', 'M10', 'car', ['차량 블루투스로 소리 출력', '휴대폰을 차량 블루투스에 연결하고 차량 모드로 재생한다', '차량 스피커로 소리가 나온다 (기기 설정에 따름)'], ['Sound through car Bluetooth', 'Pair the phone with the car and play in car mode', 'Sound comes from the car speakers (depends on the device settings)']),
   d('D-M10-02', 'M10', 'phone', ['잠금 화면·백그라운드 재생 제한', '재생 중 화면을 잠그거나 다른 앱으로 전환한다', '안내한 대로 재생이 멈출 수 있고, 돌아오면 계속 사용할 수 있다'], ['Lock screen / background limits', 'Lock the screen or switch apps while playing', 'Playback may stop as disclosed and resumes on return']),
   d('D-M12-01', 'M12', 'phone', ['카메라 동작 분석 (실제 카메라)', '카메라 사용에 동의하고 동작을 따라 한다', '점수가 표시되고 영상이 서버로 전송되지 않는다'], ['Camera motion analysis (real camera)', 'Consent to the camera and follow the moves', 'A score is shown and no video leaves the device']),

@@ -109,6 +109,12 @@ let signalHandler: ((from: string, kind: SignalKind, data: string) => void) | nu
 export function setSignalHandler(next: ((from: string, kind: SignalKind, data: string) => void) | null): void {
   signalHandler = next;
 }
+const signalListeners = new Set<(from: string, kind: SignalKind, data: string) => void>();
+/** Also hear the messages of other members (the singing score, D-254). Returns how to stop. */
+export function onSignal(listener: (from: string, kind: SignalKind, data: string) => void): () => void {
+  signalListeners.add(listener);
+  return () => void signalListeners.delete(listener);
+}
 /** M09: send a connection-setup message to one member of the room. False when not connected. */
 export function sendSignal(to: string, kind: SignalKind, data: string): boolean {
   return live ? live.signal(to, kind, data) : false;
@@ -234,7 +240,9 @@ export const useRoom = create<RoomStore>((set, get) => {
         if (current()) transportHandler?.(action, positionSec);
       },
       onSignal: (from, signalKind, data) => {
-        if (current()) signalHandler?.(from, signalKind, data);
+        if (!current()) return;
+        signalHandler?.(from, signalKind, data);
+        for (const listener of signalListeners) listener(from, signalKind, data);
       },
       onClosed: (reason) => {
         if (current()) closed(kind, reason);

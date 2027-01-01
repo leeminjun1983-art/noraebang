@@ -215,9 +215,10 @@ async function hearPhone(context: AudioContext, microphone: MediaStreamTrack): P
 /**
  * @param main carries the voice, @param side carries the echo (null where the browser has no second
  * sound). `onFallback(true)` says that the effects do not work here and the plain voice is sent.
+ * @param onReopened says that the stream has another track now.
  * @param open opens the microphone for a way of holding the phone; @param hold is the one `stream` was opened for.
  */
-export function createLiveVoice(stream: MediaStream, hold: MicHold, open: (hold: MicHold) => Promise<MediaStream>, main: RTCRtpSender, side: RTCRtpSender | null, onFallback: (fallback: boolean) => void): LiveVoice {
+export function createLiveVoice(stream: MediaStream, hold: MicHold, open: (hold: MicHold) => Promise<MediaStream>, main: RTCRtpSender, side: RTCRtpSender | null, onFallback: (fallback: boolean) => void, onReopened: () => void): LiveVoice {
   let microphone = stream.getAudioTracks()[0] ?? null;
   let wanted: MicPrefs | null = null;
   let ended = false;
@@ -300,7 +301,10 @@ export function createLiveVoice(stream: MediaStream, hold: MicHold, open: (hold:
     stream.addTrack(fresh);
     microphone = fresh;
     if (ended) fresh.stop();
-    else hold = next;
+    else {
+      hold = next;
+      onReopened();
+    }
     return !ended;
   };
 

@@ -51,6 +51,8 @@ export type HeardState = { status: 'none' | 'running' } | { status: 'done'; ms: 
 
 interface MicStore {
   sender: MicSenderState;
+  /** Phones: the open microphone, for whoever listens along on this phone (the singing score, D-254). */
+  stream: MediaStream | null;
   /** Phones: echo and voice tones do not work here, so the plain voice is sent (D-249). */
   plainOnly: boolean;
   /** Phones: the real delay, heard by this phone's own microphone (D-252). */
@@ -63,7 +65,7 @@ interface MicStore {
   volumes: Record<string, number>;
 }
 
-export const useMic = create<MicStore>(() => ({ sender: IDLE, plainOnly: false, heard: { status: 'none' }, incoming: [], blocked: false, volumes: {} }));
+export const useMic = create<MicStore>(() => ({ sender: IDLE, stream: null, plainOnly: false, heard: { status: 'none' }, incoming: [], blocked: false, volumes: {} }));
 
 export function senderSupport(): MicSupport {
   if (typeof window === 'undefined') return { supported: false, reason: 'no-webrtc' };
@@ -123,10 +125,12 @@ function getSender(): MicSender {
     stopStream: (stream) => {
       voice?.end();
       voice = null;
+      useMic.setState({ stream: null });
       stream.getTracks().forEach((track) => track.stop());
     },
     setStreamMuted: (stream, muted) => stream.getAudioTracks().forEach((track) => (track.enabled = !muted)),
     createPeer: (stream) => {
+      useMic.setState({ stream });
       const peer = new RTCPeerConnection({ iceServers: iceServers() });
       const main = stream.getAudioTracks().map((track) => peer.addTrack(track, stream))[0];
       // The echo travels beside the voice (D-249), so the voice itself is not held up. Always offered,
@@ -134,7 +138,7 @@ function getSender(): MicSender {
       // In the voice's own stream: a screen that still runs the version before this plays the voice as ever.
       const side = typeof peer.addTransceiver === 'function' ? peer.addTransceiver('audio', { direction: 'sendonly', streams: [stream] }).sender : null;
       if (main) {
-        voice = createLiveVoice(stream, usePrefs.getState().prefs.mic.hold, openFor, main, side, (plainOnly) => useMic.setState({ plainOnly }));
+        voice = createLiveVoice(stream, usePrefs.getState().prefs.mic.hold, openFor, main, side, (plainOnly) => useMic.setState({ plainOnly }), () => useMic.setState({ stream: new MediaStream(stream.getAudioTracks()) }));
         voice.apply(usePrefs.getState().prefs.mic);
       }
       return peer as unknown as PeerLike;
