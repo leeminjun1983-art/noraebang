@@ -138,6 +138,8 @@ export interface FigureInput {
 export interface LoadedModel {
   readonly root: Three.Object3D;
   pose(input: FigureInput): void;
+  /** D-248: for slow devices: about half the work, without the ink lines and with a still face. */
+  simplify(): void;
   dispose(): void;
 }
 
@@ -373,6 +375,7 @@ export async function loadCharacterModel(THREE: ThreeModule, url: string, id: st
   // The outline: the same mesh a little thicker, seen from inside.
   const line = drawnInk(THREE, texture);
   materials.push(line);
+  const edges: Three.SkinnedMesh[] = [];
   for (const mesh of drawn) {
     const edge = new THREE.SkinnedMesh(mesh.geometry, line);
     edge.bind(mesh.skeleton, mesh.bindMatrix);
@@ -380,6 +383,7 @@ export async function loadCharacterModel(THREE: ThreeModule, url: string, id: st
     // The outline of the face blinks and smiles with it.
     edge.morphTargetInfluences = mesh.morphTargetInfluences;
     mesh.parent!.add(edge);
+    edges.push(edge);
   }
   const release = () => {
     for (const geometry of geometries) geometry.dispose();
@@ -413,6 +417,15 @@ export async function loadCharacterModel(THREE: ThreeModule, url: string, id: st
       const now = performance.now();
       lively?.step((now - before) / 1000);
       before = now;
+    },
+    simplify() {
+      for (const edge of edges) edge.removeFromParent();
+      for (const geometry of geometries) {
+        // The targets are in a texture of the geometry, which goes with it; it is made anew without them.
+        geometry.dispose();
+        geometry.morphAttributes = {};
+      }
+      for (const paint of materials) paint.needsUpdate = true;
     },
     dispose: release,
   };
