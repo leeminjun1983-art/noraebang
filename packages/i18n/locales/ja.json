@@ -769,7 +769,7 @@
   "mic.measure.running": "音を聞いています…",
   "mic.measure.hint": "画面から短い音が約20秒間流れ、このスマホが聞き取ります。曲を止め、スマホを動かさないでください。",
   "mic.measure.result": "実際の遅れ: {ms}ms",
-  "mic.measure.both": "口の近く {near}ms · スピーカーホン {speaker}ms",
+  "mic.measure.before": "以前は{ms}msでした。画面がより速い方法で声を再生します。",
   "mic.measure.failed": "音が聞こえませんでした。曲を止めてテレビの音量を上げ、もう一度お試しください。",
   "mic.echo.hall.hint": "画面からは声の響きだけが流れるので、遅れが気になりにくくなります。自分の声は部屋で直接聞こえるので、曲の音量を少し下げてください。",
   "mic.tone": "声",

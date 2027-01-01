@@ -21,3 +21,4 @@ export * from './singing/score';
 export * from './singing/band';
 export * from './singing/song';
 export * from './echo-delay';
+export * from './route';

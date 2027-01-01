@@ -791,7 +791,7 @@
   "mic.measure.running": "Töne werden gehört…",
   "mic.measure.hint": "Der Bildschirm spielt etwa 20 Sekunden lang kurze Töne und dieses Handy hört zu. Halte das Lied an und das Handy still.",
   "mic.measure.result": "Echte Verzögerung: {ms} ms",
-  "mic.measure.both": "Nah am Mund {near} ms · Freisprechen {speaker} ms",
+  "mic.measure.before": "Vorher: {ms} ms. Der Bildschirm gibt deine Stimme jetzt schneller wieder.",
   "mic.measure.failed": "Die Töne wurden nicht gehört. Halte das Lied an, stelle den Fernseher lauter und versuche es erneut.",
   "mic.echo.hall.hint": "Vom Bildschirm kommt nur der Hall deiner Stimme, so fällt die Verzögerung kaum auf. Deine Stimme hört man direkt im Raum; stelle die Musik etwas leiser.",
   "mic.tone": "Stimme",
