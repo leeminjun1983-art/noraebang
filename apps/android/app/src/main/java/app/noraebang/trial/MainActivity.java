@@ -417,7 +417,7 @@ public class MainActivity extends Activity implements TvMic.Events {
         toggle.setText(open ? "접기" : "열기");
         status.setText(measuring ? "지연을 재는 중" : toTv ? "TV로 빠른 마이크 켜짐" : !carOn ? "빠른 마이크 꺼짐" : local.onPhoneSpeaker() ? "휴대폰 스피커라 소리를 막음" : local.outputName() + "로 마이크 켜짐");
         // Only what belongs to where the voice goes now: on the TV there is nothing to press for a car.
-        guide.setText(toTv ? "TV에 연결되었습니다. 그대로 노래하면 TV에서 목소리가 나옵니다. 울림은 위 화면의 \"마이크 테스트·소리 설정\"에서 고르세요."
+        guide.setText(toTv ? "TV에 연결되었습니다. 그대로 노래하면 TV에서 목소리가 나옵니다."
                 : carOn && local.onPhoneSpeaker() ? "아직 차에 연결되지 않았습니다. 휴대폰을 차의 블루투스나 USB에 연결해 주세요."
                 : carOn ? "차 스피커로 목소리가 나옵니다. 운전자는 쓰지 마세요."
                 : "TV에서 부르기: 위 화면에서 방에 들어가 마이크를 켜세요. 여기서는 누를 것이 없습니다.\n\n차에서 부르기: 휴대폰을 차에 연결한 뒤 아래 버튼을 누르세요. 운전자는 쓰지 마세요.");

@@ -87,18 +87,9 @@ test('the microphone of the Android app reaches the TV of a room through the unc
   expect((await (await kept).response())?.ok()).toBe(true);
   await expect(phone.getByTestId('mic-heard')).toHaveAttribute('data-status', 'none');
 
-  // Echo and tone are chosen in the page and made by the app; what cannot work in the app is not offered.
-  await expect(phone.getByTestId('mic-hold')).toBeHidden();
-  await phone.getByTestId('mic-sound-open').click();
-  await phone.getByTestId('mic-echo').locator('[data-value="strong"]').click();
-  await expect.poll(log).toContain('sound strong original');
-  await phone.getByTestId('mic-echo').locator('[data-value="off"]').click();
-  await phone.getByTestId('mic-tone').locator('[data-value="child"]').click();
-  await expect.poll(async () => (await log()).at(-1)).toBe('sound off child');
-  for (const gone of ['mic-sound-hold', 'mic-sound-live', 'mic-test']) await expect(phone.getByTestId(gone)).toBeHidden();
-  await phone.screenshot({ path: '/tmp/app-sound.png' });
-  await phone.keyboard.press('Escape');
-  await expect(phone.getByTestId('mic-echo')).toBeHidden();
+  // What does nothing in the app is not offered.
+  for (const gone of ['mic-hold', 'mic-sound-open', 'mic-sound-now']) await expect(phone.getByTestId(gone)).toBeHidden();
+  await phone.getByTestId('mic-panel').screenshot({ path: '/tmp/app-panel.png' });
 
   await phone.getByTestId('mic-mute').click();
   await expect.poll(log).toContain('mute true');
@@ -109,4 +100,25 @@ test('the microphone of the Android app reaches the TV of a room through the unc
   await expect.poll(log).toContain('close');
   expect(pageErrors).toEqual([]);
   expect(deviceErrors).toEqual([]);
+});
+
+test('echo and tone that the page offers reach the app once they are switched on [F-M09-14]', async ({ page: tv, openDevice }) => {
+  const invite = await startTvRoom(tv);
+  const phone = await openDevice('Mina', { permissions: ['microphone'] });
+  await phone.addInitScript(standInForTheApp);
+  await phone.addInitScript(SHIM.replace('EFFECTS = false', 'EFFECTS = true'));
+  await joinByLink(phone, invite.link, 'Mina');
+  const log = () => phone.evaluate(() => (window as unknown as { appLog: string[] }).appLog);
+  await phone.getByTestId('open-mic').first().click();
+  // Echo and tone are chosen in the page and made by the app; what cannot work in the app is not offered.
+  await expect(phone.getByTestId('mic-hold')).toBeHidden();
+  await phone.getByTestId('mic-sound-open').click();
+  await phone.getByTestId('mic-echo').locator('[data-value="strong"]').click();
+  await expect.poll(log).toContain('sound strong original');
+  await phone.getByTestId('mic-echo').locator('[data-value="off"]').click();
+  await phone.getByTestId('mic-tone').locator('[data-value="child"]').click();
+  await expect.poll(async () => (await log()).at(-1)).toBe('sound off child');
+  for (const gone of ['mic-sound-hold', 'mic-sound-live', 'mic-test']) await expect(phone.getByTestId(gone)).toBeHidden();
+  await phone.keyboard.press('Escape');
+  await expect(phone.getByTestId('mic-echo')).toBeHidden();
 });

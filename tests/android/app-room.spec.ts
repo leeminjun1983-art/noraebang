@@ -4,7 +4,7 @@ import { expect, startTvRoom, test } from '../support/room-pages';
 
 /**
  * What a person does at home, from the invitation to the result: the app on the phone joins the room,
- * switches its microphone on, chooses an echo and presses the page's own "measure" button. The TV has to
+ * switches its microphone on and presses the page's own "measure" button. The TV has to
  * play the tones of both microphones. An emulator hears nothing, so the delay itself is measured at home only.
  */
 
@@ -50,7 +50,7 @@ function listenToTheScreen(): void {
   Object.assign(window, { heard });
 }
 
-test('at home: join, microphone on, choose an echo, one press measures both microphones [F-M09-14]', async ({ page: tv, baseURL }) => {
+test('at home: join, microphone on, one press measures both microphones [F-M09-14]', async ({ page: tv, baseURL }) => {
   await tv.addInitScript(listenToTheScreen);
   const invite = await startTvRoom(tv);
   const site = new URL(baseURL!);

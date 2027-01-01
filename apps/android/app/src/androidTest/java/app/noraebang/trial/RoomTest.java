@@ -59,13 +59,6 @@ public class RoomTest {
         js(part(testId) + ".click(); 0");
     }
 
-    private void choose(String testId, String value, String wanted) throws Exception {
-        js(part(testId) + ".querySelector('[data-value=\"" + value + "\"]').click(); 0");
-        long until = SystemClock.uptimeMillis() + 5_000;
-        while (!wanted.equals(app.tv.chosen) && SystemClock.uptimeMillis() < until) SystemClock.sleep(100);
-        assertEquals(wanted, app.tv.chosen);
-    }
-
     private void picture(String name) throws Exception {
         Bitmap shot = InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
         try (FileOutputStream file = new FileOutputStream(new File(app.getExternalFilesDir(null), name + ".png"))) {
@@ -89,18 +82,9 @@ public class RoomTest {
         press("mic-confirm-start");
         waitFor(part("mic-panel") + "?.dataset.status === 'connected'", 40);
         SystemClock.sleep(6_000); // the TV's end counts what arrives meanwhile
-        // Every strength of the echo and every tone that the page offers reaches the voice.
-        press("mic-sound-open");
-        waitFor("!!" + part("mic-echo"), 10);
-        for (String echo : new String[] {"weak", "medium", "strong", "hallLoud", "hall", "off"}) choose("mic-echo", echo, echo + " original");
-        for (String tone : new String[] {"high", "low", "child", "giant", "robot", "original"}) choose("mic-tone", tone, "off " + tone);
-        choose("mic-echo", "strong", "strong original");
-        for (String gone : new String[] {"mic-test", "mic-sound-live", "mic-hold", "mic-sound-hold", "score-card"}) {
+        for (String gone : new String[] {"mic-sound-open", "mic-sound-now", "mic-test", "mic-sound-live", "mic-hold", "mic-sound-hold", "score-card"}) {
             assertEquals(gone + " cannot work in the app", "false", js("[..." + "document.querySelectorAll('[data-testid=\"" + gone + "\"]')].some((one) => one.checkVisibility())"));
         }
-        picture("room-sound");
-        js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.querySelector('dialog[open]')?.close(); 0");
-        SystemClock.sleep(1_000);
         press("mic-measure");
         AtomicReference<String> text = new AtomicReference<>("");
         long until = SystemClock.uptimeMillis() + 75_000;
