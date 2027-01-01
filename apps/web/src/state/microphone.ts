@@ -16,6 +16,7 @@ import {
   type PeerLike,
 } from '@gk/microphone';
 import { createLiveVoice, type LiveVoice } from '@/lib/voice-audio';
+import type { MicHold } from '@gk/user-prefs';
 import { reportError } from '@/lib/report-error';
 import { useConfig } from './config';
 import { usePrefs } from './prefs';
@@ -45,8 +46,8 @@ export function targetScreenId(): string | null {
 
 const IDLE: MicSenderState = { status: 'idle', error: null, unsupported: null, muted: false, latencyMs: null, grade: null };
 
-/** `ms` is null when the sounds were not heard. */
-export type HeardState = { status: 'none' | 'running' } | { status: 'done'; ms: number | null };
+/** `ms` is for the way the phone is held now, null when the sounds were not heard; `holds` has both (D-253). */
+export type HeardState = { status: 'none' | 'running' } | { status: 'done'; ms: number | null; holds: Record<MicHold, number | null> };
 
 interface MicStore {
   sender: MicSenderState;
@@ -83,8 +84,29 @@ let voice: LiveVoice | null = null;
 /** What the connection said last about its own parts of the delay, in ms. */
 const lastParts: { buffer: number | null; roundTrip: number | null } = { buffer: null, roundTrip: null };
 
-export const openMicrophone = (): Promise<MediaStream> =>
-  navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+/** Chrome on Android lists the ways a call can go; this one listens with the microphone at the mouth, not with the speakerphone's. */
+const EARPIECE = /earpiece/i;
+const earpieceId = async (): Promise<string | undefined> =>
+  (await navigator.mediaDevices.enumerateDevices().catch(() => [])).find((device) => device.kind === 'audioinput' && EARPIECE.test(device.label))?.deviceId;
+
+/** D-253: the microphone for the way the phone is held. */
+async function openFor(hold: MicHold): Promise<MediaStream> {
+  const open = (audio: MediaTrackConstraints) => navigator.mediaDevices.getUserMedia({ audio, video: false });
+  if (hold === 'speaker') return open({ echoCancellation: true, noiseSuppression: true, autoGainControl: true });
+  // Close to the mouth nothing has to be cleaned up. Asking for any of these makes Android open the
+  // slower microphone for calls, and `latency` counts only without them.
+  const plain = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, latency: 0 } as MediaTrackConstraints;
+  const known = await earpieceId();
+  const stream = await open(known ? { ...plain, deviceId: known } : plain);
+  if (known) return stream;
+  // The names are told only after the microphone was allowed.
+  const found = await earpieceId();
+  if (!found) return stream;
+  stream.getTracks().forEach((track) => track.stop());
+  return open({ ...plain, deviceId: found });
+}
+/** The microphone for the way this phone is held. */
+export const openMicrophone = (): Promise<MediaStream> => openFor(usePrefs.getState().prefs.mic.hold);
 
 async function roundTripMs(peer: PeerLike): Promise<number | null> {
   const stats = await (peer as unknown as RTCPeerConnection).getStats();
@@ -116,7 +138,7 @@ function getSender(): MicSender {
       // In the voice's own stream: a screen that still runs the version before this plays the voice as ever.
       const side = typeof peer.addTransceiver === 'function' ? peer.addTransceiver('audio', { direction: 'sendonly', streams: [stream] }).sender : null;
       if (main) {
-        voice = createLiveVoice(stream, main, side, (plainOnly) => useMic.setState({ plainOnly }));
+        voice = createLiveVoice(stream, usePrefs.getState().prefs.mic.hold, openFor, main, side, (plainOnly) => useMic.setState({ plainOnly }));
         voice.apply(usePrefs.getState().prefs.mic);
       }
       return peer as unknown as PeerLike;
@@ -155,12 +177,15 @@ export async function measureMicDelay(): Promise<void> {
   useMic.setState({ heard: { status: 'running' } });
   const heard = await mine.measure();
   if (voice !== mine) return;
-  useMic.setState({ heard: { status: 'done', ms: heard?.ms ?? null } });
+  const delayOf = (hold: MicHold) => heard?.ways.find((way) => way.hold === hold)?.heard?.ms ?? null;
+  const holds = { near: delayOf('near'), speaker: delayOf('speaker') };
+  const hold = usePrefs.getState().prefs.mic.hold;
+  useMic.setState({ heard: { status: 'done', ms: holds[hold], holds } });
   const { buffer, roundTrip } = lastParts;
   const number = (value: number | null) => (value === null ? '?' : String(Math.round(value)));
-  const connection = `screen buffer ${number(buffer)}, round trip ${number(roundTrip)}`;
+  const ways = heard?.ways.map((way) => `${way.hold} ${way.heard ? `${way.heard.ms} ms (${way.heard.heard} tones)` : 'not heard'}`).join(', ') ?? 'not measured';
   const own = heard?.phone ? `phone speaker to its microphone ${heard.phone.ms} (speaker part ${number(heard.phone.outputMs)})` : 'phone by itself not heard';
-  reportError(heard ? `Phone microphone: ${heard.ms} ms heard (${heard.heard} tones), ${connection}, ${own}` : `Phone microphone: tones not heard, ${connection}`, { module: 'M09', code: 'MIC_DELAY', level: 'warn' });
+  reportError(`Phone microphone: ${ways}, chosen ${hold}, screen buffer ${number(buffer)}, round trip ${number(roundTrip)}, ${own}`, { module: 'M09', code: 'MIC_DELAY', level: 'warn' });
 }
 
 // ---- Screen: receiving ---------------------------------------------------------------------------
@@ -286,10 +311,10 @@ export function attachMicrophone(): () => void {
     const sending = useMic.getState().sender.status;
     if (sendingTo && !online.has(sendingTo) && (sending === 'connecting' || sending === 'connected' || sending === 'requesting')) sender?.stop();
   });
-  // Another echo or tone is heard at once, also in the middle of a song.
+  // Another hold, echo or tone is heard at once, also in the middle of a song.
   const stopSound = usePrefs.subscribe((state, previous) => {
     const [now, before] = [state.prefs.mic, previous.prefs.mic];
-    if (now.echo !== before.echo || now.tone !== before.tone) voice?.apply(now);
+    if (now.hold !== before.hold || now.echo !== before.echo || now.tone !== before.tone) voice?.apply(now);
   });
   return () => {
     stopWatching();

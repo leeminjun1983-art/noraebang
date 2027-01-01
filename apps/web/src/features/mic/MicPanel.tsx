@@ -10,6 +10,7 @@ import { measureMicDelay, readSenderState, setMicMuted, startMic, stopMic, useMi
 import { hasScreen, useRoom } from '@/state/room';
 import { usePrefs } from '@/state/prefs';
 import { useUi } from '@/state/ui';
+import { MicHold } from '@/components/MicHold';
 import { MicSound } from '@/components/MicSound';
 
 const PANEL_ID = 'gk-mic-panel';
@@ -103,6 +104,11 @@ function HeardDelay({ muted }: { muted: boolean }) {
       <p className="text-sm" role="status">
         {heard.status !== 'done' ? <span className="text-muted">{t('mic.measure.hint')}</span> : heard.ms === null ? <span className="text-warning">{t('mic.measure.failed')}</span> : <span className="font-semibold">{t('mic.measure.result', { ms: heard.ms })}</span>}
       </p>
+      {heard.status === 'done' && heard.holds.near !== null && heard.holds.speaker !== null ? (
+        <p className="text-sm text-muted" data-testid="mic-measure-both">
+          {t('mic.measure.both', { near: heard.holds.near, speaker: heard.holds.speaker })}
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -116,6 +122,7 @@ export function MicPanel() {
   const t = useT();
   // Once the real delay was heard, the estimate beside it would only contradict it (D-252).
   const measured = useMic((store) => store.heard.status === 'done' && store.heard.ms !== null);
+  const measuring = useMic((store) => store.heard.status === 'running');
   const enabled = useFeature('microphone');
   const state = useMic((store) => store.sender);
   const inRoom = useRoom((store) => store.phase === 'active');
@@ -183,6 +190,8 @@ export function MicPanel() {
               {t('mic.noScreen')}
             </p>
           ) : null}
+
+          <MicHold disabled={measuring} testId="mic-hold" />
 
           <div className="flex flex-wrap gap-2">
             {live ? (

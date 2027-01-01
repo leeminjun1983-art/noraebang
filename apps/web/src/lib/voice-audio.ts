@@ -1,5 +1,5 @@
 import { findDelay, probeRecordSec, probeSound, probeTimes, type HeardDelay } from '@gk/microphone';
-import type { MicEcho, MicPrefs, MicTone } from '@gk/user-prefs';
+import type { MicEcho, MicHold, MicPrefs, MicTone } from '@gk/user-prefs';
 
 /**
  * D-249 — echo and voice tones of the phone microphone, made on the phone with Web Audio.
@@ -144,13 +144,24 @@ const close = (context: AudioContext | null): void => {
 export interface LiveVoice {
   /** Follow the sound settings; safe to call at any time. */
   apply(sound: MicPrefs): void;
-  /** Send known sounds instead of the voice for a few seconds and listen for them (D-252); null when they were not heard. */
+  /**
+   * Send known sounds instead of the voice for a few seconds and listen for them (D-252), for both ways
+   * of holding the phone (D-253); the chosen one stays on. Null when it cannot be done here.
+   */
   measure(): Promise<MeasuredDelay | null>;
   end(): void;
 }
 
-/** A delay heard through the screen, and what this phone needs to play a sound and hear it itself (null: not heard). */
-export interface MeasuredDelay extends HeardDelay {
+/** One way of holding the phone (D-253) and its delay through the screen (null: not heard). */
+export interface HeardWay {
+  hold: MicHold;
+  heard: HeardDelay | null;
+}
+
+export interface MeasuredDelay {
+  /** In the order they were tried: the way in use first. */
+  ways: HeardWay[];
+  /** What this phone needs to play a sound and hear it itself (null: not heard). */
   phone: { ms: number; outputMs: number | null } | null;
 }
 
@@ -186,40 +197,28 @@ async function hearProbes(context: AudioContext, target: AudioNode, tracks: Medi
 }
 
 /** What the page adds by playing into a track and listening to a track is measured beside it and taken off. */
-async function hearDelay(microphone: MediaStreamTrack, main: RTCRtpSender): Promise<MeasuredDelay | null> {
-  const context = new AudioContext({ latencyHint: 'interactive' });
-  try {
-    await context.audioWorklet.addModule(WORKLET_URL);
-    if (!(await wake(context))) return null;
-    const out = new MediaStreamAudioDestinationNode(context, { channelCount: 1 });
-    const sent = out.stream.getAudioTracks()[0]!;
-    await main.replaceTrack(sent);
-    const [total, page] = await hearProbes(context, out, [microphone, sent]);
-    if (!total) return null;
-    await main.replaceTrack(null); // the screen is quiet while the phone hears itself
-    return { ms: Math.max(0, total.ms - (page?.ms ?? 0)), heard: total.heard, phone: await hearPhone(context).catch(() => null) };
-  } finally {
-    close(context);
-  }
+async function hearDelay(context: AudioContext, microphone: MediaStreamTrack, main: RTCRtpSender): Promise<HeardDelay | null> {
+  const out = new MediaStreamAudioDestinationNode(context, { channelCount: 1 });
+  const sent = out.stream.getAudioTracks()[0]!;
+  await main.replaceTrack(sent);
+  const [total, page] = await hearProbes(context, out, [microphone, sent]);
+  await main.replaceTrack(null); // the screen is quiet until the next sound
+  return total ? { ms: Math.max(0, total.ms - (page?.ms ?? 0)), heard: total.heard } : null;
 }
 
-/** The phone's own loudspeaker to its own microphone, without echo removal, which would take the tones away. */
-async function hearPhone(context: AudioContext): Promise<MeasuredDelay['phone']> {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false });
-  try {
-    const [own] = await hearProbes(context, context.destination, stream.getAudioTracks(), OWN_PROBES);
-    return own ? { ms: own.ms, outputMs: context.outputLatency ? Math.round(context.outputLatency * 1000) : null } : null;
-  } finally {
-    stream.getTracks().forEach((track) => track.stop());
-  }
+/** The phone's own loudspeaker to its own microphone; only without echo removal, which would take the tones away. */
+async function hearPhone(context: AudioContext, microphone: MediaStreamTrack): Promise<MeasuredDelay['phone']> {
+  const [own] = await hearProbes(context, context.destination, [microphone], OWN_PROBES);
+  return own ? { ms: own.ms, outputMs: context.outputLatency ? Math.round(context.outputLatency * 1000) : null } : null;
 }
 
 /**
  * @param main carries the voice, @param side carries the echo (null where the browser has no second
  * sound). `onFallback(true)` says that the effects do not work here and the plain voice is sent.
+ * @param open opens the microphone for a way of holding the phone; @param hold is the one `stream` was opened for.
  */
-export function createLiveVoice(stream: MediaStream, main: RTCRtpSender, side: RTCRtpSender | null, onFallback: (fallback: boolean) => void): LiveVoice {
-  const microphone = stream.getAudioTracks()[0] ?? null;
+export function createLiveVoice(stream: MediaStream, hold: MicHold, open: (hold: MicHold) => Promise<MediaStream>, main: RTCRtpSender, side: RTCRtpSender | null, onFallback: (fallback: boolean) => void): LiveVoice {
+  let microphone = stream.getAudioTracks()[0] ?? null;
   let wanted: MicPrefs | null = null;
   let ended = false;
   let context: AudioContext | null = null;
@@ -240,6 +239,11 @@ export function createLiveVoice(stream: MediaStream, main: RTCRtpSender, side: R
   const follow = async () => {
     const sound = wanted;
     if (ended || !sound || !microphone) return;
+    // Another way of holding the phone, or a microphone that did not come back.
+    if (sound.hold !== hold || microphone.readyState === 'ended') {
+      if (!(await reopen(sound.hold)) && !ended) await reopen(sound.hold === 'near' ? 'speaker' : 'near');
+      if (ended) return;
+    }
     if (sound.tone === 'original' && sound.echo === 'off') {
       await plain();
       drop();
@@ -279,6 +283,49 @@ export function createLiveVoice(stream: MediaStream, main: RTCRtpSender, side: R
       onFallback(true);
     }
   };
+  /**
+   * Open the microphone for the other way of holding the phone. The old one is given back first: while a phone holds it for a
+   * call, a second one is no faster. The new track joins the same stream, so that muting and
+   * switching off reach it.
+   */
+  const reopen = async (next: MicHold): Promise<boolean> => {
+    const old = microphone;
+    if (!old) return false;
+    drop();
+    old.stop();
+    const fresh = (await open(next).catch(() => null))?.getAudioTracks()[0] ?? null;
+    if (!fresh) return false;
+    fresh.enabled = old.enabled;
+    stream.removeTrack(old);
+    stream.addTrack(fresh);
+    microphone = fresh;
+    if (ended) fresh.stop();
+    else hold = next;
+    return !ended;
+  };
+
+  const measure = async (): Promise<MeasuredDelay | null> => {
+    if (ended || !microphone || !canUseWorklet()) return null;
+    const ears = new AudioContext({ latencyHint: 'interactive' });
+    try {
+      await ears.audioWorklet.addModule(WORKLET_URL);
+      if (!(await wake(ears))) return null;
+      if (side?.track) await side.replaceTrack(null);
+      const ways: HeardWay[] = [];
+      let phone: MeasuredDelay['phone'] = null;
+      const mine = hold;
+      for (const way of [mine, mine === 'near' ? 'speaker' : 'near'] as const) {
+        if (way !== mine && !(await reopen(way))) break;
+        ways.push({ hold: way, heard: await hearDelay(ears, microphone, main) });
+        if (way === 'near') phone = await hearPhone(ears, microphone).catch(() => null);
+        if (ended) return null;
+      }
+      return { ways, phone }; // `follow` goes back to the way this person holds it
+    } finally {
+      close(ears);
+    }
+  };
+
   function run(): void {
     queue = queue.then(follow).catch(() => {});
   }
@@ -289,11 +336,7 @@ export function createLiveVoice(stream: MediaStream, main: RTCRtpSender, side: R
       run();
     },
     measure() {
-      const result = queue.then(async () => {
-        if (ended || !microphone || !canUseWorklet()) return null;
-        if (side?.track) await side.replaceTrack(null);
-        return hearDelay(microphone, main).catch(() => null);
-      });
+      const result = queue.then(measure);
       queue = result.then(() => {}).catch(() => {});
       run(); // and back to the voice as it was set
       return result.catch(() => null);
