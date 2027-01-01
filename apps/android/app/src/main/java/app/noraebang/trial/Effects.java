@@ -105,7 +105,7 @@ final class Effects {
         float sung = voice.next(in, ratio, robot);
         float out = sung * dry;
         boolean off = wanted == Echo.OFF && level < 1e-4f && hall < 1e-4f;
-        if (off) return dry > 0.999f ? sung : limit(out);
+        if (off) return dry > 0.999f && ratio == 1 && !robot ? sung : limit(out);
 
         // The repeats.
         float back = seconds * rate;

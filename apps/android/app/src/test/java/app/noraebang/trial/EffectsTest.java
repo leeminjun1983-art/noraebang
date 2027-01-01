@@ -95,7 +95,7 @@ public class EffectsTest {
     }
 
     @Test public void nothingBreaksWhenItIsLoud() {
-        for (String echo : new String[] {"strong", "hallLoud"}) {
+        for (String echo : new String[] {"off", "strong", "hallLoud"}) {
             for (float value : through(with(echo, "child"), sung(4, 0.45))) assertTrue(echo + " " + value, Math.abs(value) <= 1);
         }
     }
