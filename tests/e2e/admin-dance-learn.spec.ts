@@ -1523,6 +1523,14 @@ test.describe('Dance motion review (D-139) [M12]', () => {
       await expect(page.getByTestId('factory-products')).toHaveAttribute('data-count', '1');
       await expect(page.getByTestId('factory-packing')).toHaveAttribute('data-packed', 'fxdancekar1');
       await lookAt(page, 'power-packed');
+      // D-245: it is finished without its music video, too, which is said without an alarm.
+      await admin.put(`${url}/fxdancemv01`, { verdict: 'drop' });
+      await page.getByTestId('map-reload').click();
+      const without = page.getByTestId('store-products').locator('[data-song="fxdancekar1"] [data-part="mv"]');
+      await expect(without).toHaveAttribute('data-state', 'missing');
+      await expect(without).toContainText('나중에 붙음');
+      await expect(page.getByTestId('factory-products')).toHaveAttribute('data-count', '1');
+      await lookAt(page, 'power-no-film');
       await page.setViewportSize({ width: 390, height: 844 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
       await lookAt(page, 'power-phone');

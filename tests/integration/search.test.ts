@@ -325,27 +325,6 @@ describe('M02 search API with the sample catalog', () => {
     expect((await search(server, 'amazing grace')).status).toBe(200);
   });
 
-  it('searches kept for music videos of finished dances are taken by no other work of the program; people are not held back [F-M02-25]', async () => {
-    server = await createTestServer({ app: { now: () => Date.parse('2026-12-28T10:00:00Z') } });
-    const { apiUsage, search: service } = server.ctx;
-    await setSetting(server, 'search.rules', { dailyUnitBudget: 9000 });
-    const own = (work: string) => asWork(work, () => service.direct(100, async () => 'searched', 'search'));
-    // 20 of the program's 60 are left.
-    await asWork('dance_swap', () => apiUsage.record('fixture', 'search.list', 4000, true));
-    service.keepForSets(20);
-    for (const work of ['dance_swap', 'chart', 'dance_channels', 'laptop']) expect(await own(work), work).toEqual({ ok: false, reason: 'budget' });
-    expect(await service.spare(100, 1)).toBe(false);
-    expect(await service.spare(100, 1, 'search', true)).toBe(true);
-    for (const work of ['visitor', 'operator']) expect(await own(work), work).toMatchObject({ ok: true });
-    expect(await asWork('chart', () => service.direct(1, async () => 'read'))).toMatchObject({ ok: true });
-    // The operator's search came out of the same part.
-    service.keepForSets(18);
-    expect(await service.spare(100, 1)).toBe(true);
-    // The day's part itself is no larger for them.
-    await asWork('dance_find_mv', () => apiUsage.record('fixture', 'search.list', 2000, true));
-    expect(await service.spare(100, 1, 'search', true)).toBe(false);
-  });
-
   it('what visitors searched comes out of their own part first, also after a restart [F-M02-25]', async () => {
     const now = () => Date.parse('2026-12-28T10:00:00Z');
     server = await createTestServer({ app: { now } });

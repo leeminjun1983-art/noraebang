@@ -27,6 +27,8 @@ const PART: Record<PartId, { mark: string; label: Text }> = {
   dance: { mark: '♬', label: ['검수된 춤', 'Checked dance'] },
 };
 const PART_INK: Record<PartState, string> = { ok: INK.success, weak: INK.warning, missing: INK.danger };
+/** D-245: a set is whole without its music video: one that is not there yet is no fault. */
+const partInk = (one: Product, part: PartId): string => (part === 'mv' && one.film ? INK.neutral : PART_INK[one.parts[part]]);
 const KEY: Array<[MapTone, string, string]> = [['success', '돌아감·정상', 'Running, fine'], ['primary', '시작을 기다림', 'To be started'], ['warning', '내가 볼 것', 'For you'], ['danger', '막힘', 'Stuck'], ['neutral', '쉬는 중·꺼짐', 'Idle, off']];
 
 /** Drawing units: the first machine, from one to the next (also in factory.css), the top of the belt. */
@@ -198,7 +200,7 @@ function Parcel({ x, y, size = 1, ink = INK.success }: { x: number; y: number; s
   );
 }
 
-/** The last machine: the three parts of a set come together, the lid goes on, and the parcel leaves for the store. */
+/** The last machine: the parts of a set come together, the lid goes on, and the parcel leaves for the store. */
 function Packing({ packed }: { packed: Product | null }) {
   const tx = useTx();
   const ink = !packed ? INK.neutral : packed.faults.length > 0 ? INK.warning : INK.success;
@@ -210,18 +212,18 @@ function Packing({ packed }: { packed: Product | null }) {
       {packed ? (
         <g key={packed.id}>
           {PARTS.map((part, k) => (
-            <text key={part} className="f-part" style={{ '--f-wait': `${k * 0.7}s` } as CSSProperties} x={PACK - 32 + k * 32} y="304" fontSize="22" fontWeight="700" textAnchor="middle" fill={PART_INK[packed.parts[part]]}>{PART[part].mark}</text>
+            <text key={part} className="f-part" style={{ '--f-wait': `${k * 0.7}s` } as CSSProperties} x={PACK - 32 + k * 32} y="304" fontSize="22" fontWeight="700" textAnchor="middle" fill={partInk(packed, part)}>{PART[part].mark}</text>
           ))}
           <g className={packed.faults.length > 0 ? 'f-parcel f-astray' : 'f-parcel'}>{packed.faults.length > 0 ? <Crate x={PACK} y={362} ink={ink} size={34} /> : <Parcel x={PACK} y={362} size={1.1} />}</g>
         </g>
       ) : (
-        <text x={PACK} y="328" fontSize="14" fontWeight="600" textAnchor="middle" fill={MUTED}>{tx('세 가지가 모이면', 'All three parts')}</text>
+        <text x={PACK} y="328" fontSize="14" fontWeight="600" textAnchor="middle" fill={MUTED}>{tx('노래방·춤이 되면', 'Karaoke and dance')}</text>
       )}
       {!packed ? <text x={PACK} y="347" fontSize="14" fontWeight="600" textAnchor="middle" fill={MUTED}>{tx('포장', 'make a set')}</text> : null}
       {PARTS.map((part, k) => (
         <g key={part}>
-          <text x={PACK - 58} y={386 + k * 17} fontSize="13" fill={packed ? PART_INK[packed.parts[part]] : MUTED} fontWeight="600">{PART[part].mark} {tx(...PART[part].label)}</text>
-          {packed ? <text x={PACK + 56} y={386 + k * 17} fontSize="13" fontWeight="700" textAnchor="end" fill={PART_INK[packed.parts[part]]}>{packed.parts[part] === 'ok' ? '✓' : '!'}</text> : null}
+          <text x={PACK - 58} y={386 + k * 17} fontSize="13" fill={packed ? partInk(packed, part) : MUTED} fontWeight="600">{PART[part].mark} {tx(...PART[part].label)}</text>
+          {packed ? <text x={PACK + 56} y={386 + k * 17} fontSize="13" fontWeight="700" textAnchor="end" fill={partInk(packed, part)}>{packed.parts[part] === 'ok' ? '✓' : part === 'mv' ? '–' : '!'}</text> : null}
         </g>
       ))}
     </g>
@@ -357,7 +359,7 @@ export function Factory({ sources, onStop }: { sources: MapSources; /** This win
               </a>
             );
           })}
-          <Power onStop={onStop} on={working} known={sources.running !== null} left={line ? line.stations.reduce((sum, station) => sum + station.held.length, 0) : 0} onSay={setSaid} />
+          <Power onStop={onStop} on={working} known={sources.running !== null} left={line?.waiting ?? 0} onSay={setSaid} />
 
           {/* The belt moves, with songs on it, only at a machine that runs. */}
           <rect x="16" y={BELT} width={PACK - 16} height="20" rx="10" fill={CANVAS} stroke={LINE} strokeWidth="3" />

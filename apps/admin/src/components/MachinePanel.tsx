@@ -88,6 +88,8 @@ export function MachinePanel({ step, sources, beside = false }: { step: StepId; 
   // The song it works on does not wait.
   const waiting = station.held.filter((song) => station.state !== 'running' || song.name !== station.now);
   const stuck = line.review.flatMap((song) => song.faults.filter((fault) => fault.at === step).map((fault) => ({ id: song.id, name: song.name, href: song.href, text: fault.text })));
+  // D-245: those without a music video are finished all the same: here is where one can still be given.
+  if (step === 'mv') for (const song of [...line.products, ...line.review]) if (song.shown && song.film && !station.held.some((one) => one.id === song.id)) stuck.push({ id: song.id, name: song.name, href: `#/dance-videos/check/${encodeURIComponent(song.id)}/mv`, text: song.film });
   const list = (id: string, title: string, rows: Array<{ id: string; name: string; href: string; text: [string, string] }>, ink: string, none: string) => (
     <section className="rounded-skin-md border border-line bg-surface p-3" aria-label={title} data-testid={`machine-${id}`} data-count={rows.length}>
       <h3 className="font-bold">{title} <span className={cn('tabular-nums', rows.length > 0 && ink)}>{rows.length}</span></h3>
@@ -133,7 +135,7 @@ export function MachinePanel({ step, sources, beside = false }: { step: StepId; 
       </div>
       <div className={cn('grid items-start gap-3', !beside && 'lg:grid-cols-2')}>
         {list('waiting', tx('기다리는 곡', 'Waiting'), waiting, 'text-primary-text', tx('기다리는 곡이 없습니다.', 'No song waits.'))}
-        {list('stuck', tx('봐 주어야 하는 곡', 'For you to look at'), stuck, 'text-warning', tx('막힌 곡이 없습니다.', 'None is stuck.'))}
+        {list('stuck', step === 'mv' ? tx('뮤직비디오 없이 완성된 곡', 'Finished without a music video') : tx('봐 주어야 하는 곡', 'For you to look at'), stuck, 'text-warning', tx('막힌 곡이 없습니다.', 'None is stuck.'))}
       </div>
       {scanned && !beside ? <ScanHistory songs={sources.finds ?? []} stamp={scans ? `${scans[0]?.id} ${scans[0]?.result}` : null} /> : null}
     </section>

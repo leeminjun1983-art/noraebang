@@ -1,6 +1,6 @@
 import { PUBLISH_SCORE } from '@gk/dance-coach';
 import { dutiesOf, usableDance, type Duty } from './duty';
-import type { FindSong } from './finds';
+import { guessToHear, type FindSong } from './finds';
 import { motionItems, motionNext, type MotionItem } from './motion';
 import type { LearnAttempt, LearnedSummary, SongLinkView } from './types';
 import type { WorkBoard, WorkItem } from './work';
@@ -69,7 +69,7 @@ export interface HeldSong {
   /** The screen, and the song on it, where it is dealt with. */
   href: string;
 }
-/** What a set is made of. */
+/** What a set is made of. D-245: the music video is added when there is one; a set is whole without it. */
 export const PARTS = ['karaoke', 'mv', 'dance'] as const;
 export type PartId = (typeof PARTS)[number];
 /** fine; there, but weak; or missing. */
@@ -79,9 +79,11 @@ export interface Product {
   id: string;
   name: string;
   parts: Record<PartId, PartState>;
-  /** What is missing or weak; none: a whole set. */
+  /** What is missing or weak; none: a whole set. Never the music video (D-245). */
   faults: Array<{ part: PartId; /** The machine it is about (D-197). */ at: StepId; text: Text }>;
   href: string;
+  /** D-245: what is still open about its music video; null: it is there. */
+  film: Text | null;
   /** Visitors have its dance, set or not. */
   shown: boolean;
 }
@@ -91,6 +93,7 @@ export interface Station {
   href: string;
   /** Songs that are through this step. */
   passed: number;
+  /** Songs that wait here. Those at the music video are in the product store already (D-245). */
   held: HeldSong[];
   tone: MapTone;
   /** running: a program works here now. queued: it works at another machine, and comes here in turn. stopped: songs are here and nothing moves them. idle: no song is here. */
@@ -102,10 +105,12 @@ export interface Station {
 }
 export interface FactoryLine {
   stations: Station[];
-  /** Whole sets: a karaoke video that plays, the music video, and the dance scanned and checked. */
+  /** Whole sets: a karaoke video that plays, and the dance scanned and checked. D-245: with the music video or without. */
   products: Product[];
   /** Something is missing or weak, and the program can do no more about it. */
   review: Product[];
+  /** Songs on the line, in neither store. */
+  waiting: number;
   total: number;
 }
 
@@ -188,16 +193,18 @@ function dancePlace(song: FindSong, items: readonly MotionItem[], repair: Repair
   return { at: 'scan', hold: 'you', text: ['1인 안무 없음', 'no dance of one'] };
 }
 
-/** What is wrong with the music video of a song that has its dance: null, it is fine. */
-function videoPlace(song: FindSong, duties: readonly Duty[]): { waiting: Text; why: Why } | { fault: Text; state: PartState } | null {
+/** What is open about the music video of a song that has its dance: null, it is fine. `why`: the program goes on with it by itself. */
+function videoPlace(song: FindSong, duties: readonly Duty[]): { text: Text; state: PartState; why?: Why } | null {
   const used = song.finds.filter((find) => find.kind === 'mv' && find.verdict === 'use');
   // A start that a person set or heard, or that the sound settled.
   if (used.some((find) => !find.byProgram || find.sound !== 'guess')) return null;
-  if (used.length > 0) return { state: 'weak', fault: ['뮤직비디오 시작 시간이 짐작', 'the start of its music video is a guess'] };
-  if (!song.ordinary) return { state: 'missing', fault: ['뮤직비디오는 일반 반주로 바꾼 뒤 맞춤', 'its music video is timed to the ordinary backing track'] };
-  if (duties.some((duty) => duty.step === 'time_mv')) return { waiting: ['뮤직비디오 맞출 차례', 'its music video is to be timed'], why: 'start' };
-  if (duties.some((duty) => duty.step === 'find_mv')) return { waiting: ['뮤직비디오 찾을 차례', 'its music video is to be searched'], why: 'mv' };
-  return { state: 'missing', fault: song.finds.some((find) => find.kind === 'mv' && find.verdict !== 'drop') ? ['뮤직비디오 시간을 못 맞춤', 'no music video could be timed'] : ['맞는 뮤직비디오 못 찾음', 'no music video found'] };
+  // D-216: heard from beginning to end once more, before it stays a guess.
+  if (used.some(guessToHear) && duties.some((duty) => duty.step === 'hear')) return { state: 'weak', text: ['뮤직비디오 시작 시간을 다시 들을 차례', 'the start of its music video is to be heard again'], why: 'start' };
+  if (used.length > 0) return { state: 'weak', text: ['뮤직비디오 시작 시간이 짐작', 'the start of its music video is a guess'] };
+  if (!song.ordinary) return { state: 'missing', text: ['뮤직비디오는 일반 반주로 바꾼 뒤 맞춤', 'its music video is timed to the ordinary backing track'] };
+  if (duties.some((duty) => duty.step === 'time_mv')) return { state: 'missing', text: ['뮤직비디오 맞출 차례', 'its music video is to be timed'], why: 'start' };
+  if (duties.some((duty) => duty.step === 'find_mv')) return { state: 'missing', text: ['뮤직비디오 찾을 차례', 'its music video is to be searched'], why: 'mv' };
+  return { state: 'missing', text: song.finds.some((find) => find.kind === 'mv' && find.verdict !== 'drop') ? ['뮤직비디오 시간을 못 맞춤', 'no music video could be timed'] : ['맞는 뮤직비디오 못 찾음', 'no music video found'] };
 }
 
 /**
@@ -259,28 +266,24 @@ export function factoryLine({ finds, learned, links, attempts, work, running, re
       else {
         left[place.at] += 1;
         const part: PartId = place.at === 'karaoke' ? 'karaoke' : 'dance';
-        review.push({ id, name, href, shown: false, parts: { karaoke: song.playable ? 'ok' : 'missing', mv: video ? ('state' in video ? video.state : 'missing') : 'ok', dance: 'missing' }, faults: [{ part, at: place.at, text: place.text }] });
+        review.push({ id, name, href, shown: false, parts: { karaoke: song.playable ? 'ok' : 'missing', mv: video?.state ?? 'ok', dance: 'missing' }, film: video?.text ?? null, faults: [{ part, at: place.at, text: place.text }] });
       }
-      continue;
-    }
-    // It has its dance: the music video is what is left.
-    if (video && 'waiting' in video) {
-      held.mv.push({ id, name, text: video.waiting, why: video.why, href: to('dance-videos', 'check', id, 'mv') });
       continue;
     }
     const shown = own.filter((item) => item.state === 'shown');
     const dance = danceFault(shown, problems);
-    // D-199: a guessed start is heard once more, from beginning to end, before anybody is asked.
-    // D-216: that of the music video, too.
-    if ((dance || video?.state === 'weak') && duties.some((duty) => duty.step === 'hear')) {
-      held.timing.push({ id, name, text: dance ? ['춤 시작 시간을 다시 들을 차례', 'the start of its dance is to be heard again'] : ['뮤직비디오 시작 시간을 다시 들을 차례', 'the start of its music video is to be heard again'], why: 'start', href: to('dance-videos', 'check', id, dance ? 'dance' : 'mv') });
+    // D-199: a guessed start is heard once more, from beginning to end, before anybody is asked; its music video is timed just before (`dutiesOf`).
+    if (dance && duties.some((duty) => duty.step === 'hear' || duty.step === 'time_mv') && song.finds.some((find) => find.kind === 'dance' && guessToHear(find))) {
+      held.timing.push({ id, name, text: ['춤 시작 시간을 다시 들을 차례', 'the start of its dance is to be heard again'], why: 'start', href: to('dance-videos', 'check', id, 'dance') });
       continue;
     }
-    if (video?.state === 'missing') left.mv += 1;
+    // D-245: the song goes on to its store without the music video, which is still looked for and timed.
+    if (video?.why) held.mv.push({ id, name, text: video.text, why: video.why, href: to('dance-videos', 'check', id, 'mv') });
+    else if (video?.state === 'missing') left.mv += 1;
     // D-194: visitors keep it as it is until the ordinary backing track is there and timed.
     const track: Text | null = song.ordinary ? null : repairs?.[id] === 'given_up' ? ['일반 반주 못 찾음, 링크 필요', 'no ordinary backing track was found: paste a link'] : ['일반 반주로 바꿀 차례', 'gets the ordinary backing track'];
-    const faults: Product['faults'] = [...(track ? [{ part: 'karaoke' as const, at: 'karaoke' as const, text: track }] : []), ...(dance ? [{ part: 'dance' as const, at: 'check' as const, text: dance }] : []), ...(video ? [{ part: 'mv' as const, at: 'mv' as const, text: video.fault }] : [])];
-    const product: Product = { id, name, shown: true, parts: { karaoke: track ? 'weak' : 'ok', mv: video?.state ?? 'ok', dance: dance ? 'weak' : 'ok' }, faults, href: faults[0]?.part === 'karaoke' ? (repairs?.[id] === 'given_up' ? to('dance-videos', 'find') : to('dance-videos', 'check', id, 'dance')) : faults[0]?.part === 'mv' ? to('dance-videos', 'check', id, 'mv') : to('dance-songs') };
+    const faults: Product['faults'] = [...(track ? [{ part: 'karaoke' as const, at: 'karaoke' as const, text: track }] : []), ...(dance ? [{ part: 'dance' as const, at: 'check' as const, text: dance }] : [])];
+    const product: Product = { id, name, shown: true, parts: { karaoke: track ? 'weak' : 'ok', mv: video?.state ?? 'ok', dance: dance ? 'weak' : 'ok' }, film: video?.text ?? null, faults, href: faults[0]?.part === 'karaoke' ? (repairs?.[id] === 'given_up' ? to('dance-videos', 'find') : to('dance-videos', 'check', id, 'dance')) : to('dance-songs') };
     (faults.length > 0 ? review : products).push(product);
   }
   let past = songs.size;
@@ -298,7 +301,7 @@ export function factoryLine({ finds, learned, links, attempts, work, running, re
     const why: Why = here.every((song) => WHY[song.why](1)[0].join() === WHY[first.why](1)[0].join()) ? first.why : 'several';
     return { ...base, tone: 'primary', state: 'stopped', now: '', sign: WHY[why](here.length) };
   });
-  return { stations, products, review, total: songs.size };
+  return { stations, products, review, waiting: songs.size - products.length - review.length, total: songs.size };
 }
 
 /** What the songs of the review store lack, the most frequent first. */

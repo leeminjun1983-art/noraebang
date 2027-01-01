@@ -238,7 +238,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     scanLog: new ScanLogService(db),
     danceDuties,
     factoryCheck: new FactoryCheckService({ db, finds: danceFinds, learned, learnQueue, duties: danceDuties, errorLog, running: () => running.list(), build: build.fingerprint, now }),
-    danceRepair: new DanceRepairService({ db, search, gate, lists: videoLists, duties: danceDuties, finds: danceFinds, inbox: danceInbox, errorLog, apiUsage, enabled: async () => (await settings.get('dance.learn')).autoRepair, learned, finishing: async () => (await settings.get('dance.learn')).autoFinish, refused: (id) => playback.own(id, 'KR') === 'blocked', now, chartWaiting: () => karaokeChart?.waiting ?? false }),
+    danceRepair: new DanceRepairService({ db, search, gate, lists: videoLists, duties: danceDuties, finds: danceFinds, inbox: danceInbox, errorLog, enabled: async () => (await settings.get('dance.learn')).autoRepair, learned, finishing: async () => (await settings.get('dance.learn')).autoFinish, refused: (id) => playback.own(id, 'KR') === 'blocked', now, chartWaiting: () => karaokeChart?.waiting ?? false }),
     danceSongs: new DanceSongsService(db, danceFinds),
     running,
     songWork: new SongWorkService(db, search, danceInbox, danceFinds, danceVideo, FIND_AUTO_SONGS_PER_DAY, now),
