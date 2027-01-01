@@ -299,6 +299,7 @@
   "room.code": "Код комнаты",
   "room.enterCode": "Введите код, показанный на экране",
   "room.scan": "Отсканируйте камерой телефона, чтобы войти",
+  "room.scanShort": "Вход с телефона",
   "room.orVisit": "или откройте {url} и введите этот код",
   "room.nickname": "Имя",
   "room.nicknamePlaceholder": "Ваше имя в очереди",

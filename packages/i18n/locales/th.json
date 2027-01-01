@@ -291,6 +291,7 @@
   "room.code": "รหัสห้อง",
   "room.enterCode": "ป้อนรหัสที่แสดงบนหน้าจอ",
   "room.scan": "สแกนด้วยกล้องมือถือเพื่อเข้าร่วม",
+  "room.scanShort": "เข้าร่วมด้วยมือถือ",
   "room.orVisit": "หรือเปิด {url} แล้วป้อนรหัสนี้",
   "room.nickname": "ชื่อเล่น",
   "room.nicknamePlaceholder": "ชื่อของคุณในคิวเพลง",

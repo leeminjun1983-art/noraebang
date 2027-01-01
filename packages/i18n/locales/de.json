@@ -299,6 +299,7 @@
   "room.code": "Raumcode",
   "room.enterCode": "Gib den Code ein, der auf dem Bildschirm steht",
   "room.scan": "Zum Beitreten mit der Handykamera scannen",
+  "room.scanShort": "Mit dem Handy beitreten",
   "room.orVisit": "oder öffne {url} und gib diesen Code ein",
   "room.nickname": "Spitzname",
   "room.nicknamePlaceholder": "Dein Name in der Warteschlange",
