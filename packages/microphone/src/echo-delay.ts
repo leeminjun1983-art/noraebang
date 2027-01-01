@@ -19,7 +19,7 @@ export function probeSound(rate: number): Float32Array {
 }
 
 /** How the probes are played: this many, this far apart (not quite even, so that a beat cannot pass for one). */
-export const PROBE_COUNT = 8;
+export const PROBE_COUNT = 6;
 export const probeTimes = (count = PROBE_COUNT): number[] => Array.from({ length: count }, (_, index) => 0.3 + index * 0.75 + (index % 3) * 0.06);
 /** A way back longer than this is not looked for. */
 export const PROBE_LONGEST_SEC = 0.6;
