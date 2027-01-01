@@ -299,6 +299,7 @@
   "room.code": "연결 코드",
   "room.enterCode": "화면에 표시된 코드를 입력하세요",
   "room.scan": "휴대폰 카메라로 스캔해서 참여하세요",
+  "room.scanShort": "휴대폰으로 참여",
   "room.orVisit": "또는 {url} 에 접속해 이 코드를 입력하세요",
   "room.nickname": "별칭",
   "room.nicknamePlaceholder": "예약 목록에 표시될 이름",

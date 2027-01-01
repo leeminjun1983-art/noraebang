@@ -299,6 +299,7 @@
   "room.code": "Código de la sala",
   "room.enterCode": "Introduce el código que aparece en la pantalla",
   "room.scan": "Escanea con la cámara del móvil para unirte",
+  "room.scanShort": "Únete con el móvil",
   "room.orVisit": "o abre {url} e introduce este código",
   "room.nickname": "Apodo",
   "room.nicknamePlaceholder": "Tu nombre en la cola",
