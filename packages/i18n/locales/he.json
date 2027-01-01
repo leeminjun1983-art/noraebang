@@ -99,6 +99,7 @@
   "search.book.singer": "זמר",
   "search.book.song": "שיר",
   "search.book.songsOf": "{name}: {count} שירים",
+  "search.book.members": "שירי סולו של חברי הלהקה ושיתופי פעולה: {count}",
   "search.book.singers": "זמרים בעלי שם דומה",
   "search.book.back": "חזרה לשירים",
   "search.book.online": "חיפוש נוסף ב-YouTube",

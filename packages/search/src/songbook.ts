@@ -93,10 +93,16 @@ const SINGERS_SHOWN = 12;
 /** A song side that names a singer of this many songs, beside a name nobody knows, stands the wrong way round. */
 const KNOWN_SINGER = 5;
 
+/** Words in brackets behind this many songs of one singer, or of anybody, name a show or a drama ("(나는 가수다)"), not the song. */
+const NOT_A_NAME = { ofOne: 3, ofAll: 12 };
+const BRACKETS = /\s*[([][^()[\]]*[)\]]/gu;
+
 interface Song extends BookSong {
   /** "|좋은날|goodday|" */
   keys: string;
   singers: number[];
+  /** Those of them who sing it by their own name, not as the group a singer is of ("김태우(GOD)"). */
+  own: number[];
   /** Video ids, ordinary tracks first. */
   videos: string[];
   makers: number;
@@ -132,12 +138,12 @@ export class SongBook {
   static *make(entries: readonly BookEntry[], makers: readonly string[] = [], atOnce = 200): Generator<void, SongBook> {
     const book = new SongBook();
     const order = new Map(makers.map((id, i) => [id, i]));
-    type Row = { entry: BookEntry; title: string; artist: string; plain: boolean; translated: BookSong | null };
+    type Row = { entry: BookEntry; title: string; artist: string; plain: boolean; translated: BookSong | null; forms: string[] };
     const rows: Row[] = [];
     let steps = 0;
     for (const entry of entries) {
       const song = bookSong(entry);
-      if (song) rows.push({ entry, ...song });
+      if (song) rows.push({ entry, ...song, forms: [] });
       if (++steps % atOnce === 0) yield;
     }
     // Which names are singers' at all.
@@ -206,22 +212,44 @@ export class SongBook {
       return at;
     };
 
+    // What the titles have in brackets, by the names it stands behind.
+    const behind = new Map<string, { all: Set<string>; of: Map<string, Set<string>> }>();
+    const nameOf = (title: string) => flatTitle(title.replace(BRACKETS, ' ')) || flatTitle(title);
+    for (const row of rows) {
+      row.forms = [...new Set([...songForms(row.title), ...(row.translated ? songForms(row.translated.title) : [])])].filter(Boolean);
+      const [name, singer] = [nameOf(row.title), nameOf(row.artist)];
+      for (const form of row.forms) {
+        if (form === name) continue;
+        const seen = behind.get(form) ?? { all: new Set(), of: new Map() };
+        seen.all.add(name);
+        seen.of.set(singer, (seen.of.get(singer) ?? new Set()).add(name));
+        behind.set(form, seen);
+      }
+      if (++steps % atOnce === 0) yield;
+    }
+    const tells = (form: string, { title, artist }: Row): boolean => {
+      const seen = form === nameOf(title) ? undefined : behind.get(form);
+      return !seen || (seen.all.size < NOT_A_NAME.ofAll && (seen.of.get(nameOf(artist))?.size ?? 0) < NOT_A_NAME.ofOne);
+    };
+
     const songAt = new Map<string, number>();
-    for (const { entry, title, artist, plain, translated } of rows) {
+    for (const row of rows) {
+      const { entry, title, artist, plain } = row;
       const singers = new Set<number>();
-      const outer = artist.replace(/\s*[([][^()[\]]*[)\]]/gu, ' ').replace(/\s+/gu, ' ').trim() || artist;
+      const outer = artist.replace(BRACKETS, ' ').replace(/\s+/gu, ' ').trim() || artist;
       const names = outer.split(SEPARATE).map((name) => name.trim()).filter((name) => flatTitle(name));
       if (names.length > 1) singers.add(singerAt(outer, true, false));
       for (const name of names) singers.add(singerAt(name, false, true));
+      const own = [...singers];
       // What stands in brackets: another spelling, or the group.
       const plainForms = new Set([flatTitle(outer), ...names.map(flatTitle)]);
       for (const form of singerForms(artist)) if (!plainForms.has(form)) singers.add(singerAt(form, false, false));
-      const forms = [...new Set([...songForms(title), ...(translated ? songForms(translated.title) : [])])].filter(Boolean);
+      const forms = row.forms.filter((form) => tells(form, row));
       if (singers.size === 0 || forms.length === 0) continue;
       const keys = [...singers].flatMap((singer) => forms.map((form) => `${singer}|${form}`));
       let at = keys.map((key) => songAt.get(key)).find((found) => found !== undefined);
       const rank = (order.get(entry.channelId) ?? makers.length) + (plain ? 0 : 100);
-      if (at === undefined) at = book.songs.push({ title, artist, keys: '|', singers: [], videos: [], makers: 0, views: 0, order: rank }) - 1;
+      if (at === undefined) at = book.songs.push({ title, artist, keys: '|', singers: [], own: [], videos: [], makers: 0, views: 0, order: rank }) - 1;
       const song = book.songs[at]!;
       song.views += entry.views ?? 0;
       for (const key of keys) if (!songAt.has(key)) songAt.set(key, at);
@@ -231,6 +259,7 @@ export class SongBook {
         song.singers.push(singer);
         book.singers[singer]!.songs.push(at);
       }
+      for (const singer of own) if (!song.own.includes(singer)) song.own.push(singer);
       if (rank < song.order) Object.assign(song, { title, artist, order: rank });
       // Ordinary tracks first, each in the order the channels were read.
       if (plain) song.videos.splice(song.makers++, 0, entry.videoId);
@@ -309,7 +338,11 @@ export class SongBook {
 
   private ofSinger(at: number): BookAnswer['singer'] {
     const { name, songs } = this.singers[at]!;
-    return { name, count: songs.length, songs: this.list(this.sorted(songs)).songs };
+    // Songs of a member alone, or with a member as a guest, come after the singer's own.
+    const own = (i: number) => this.songs[i]!.own.includes(at);
+    const sorted = this.sorted(songs);
+    const theirs = sorted.filter(own);
+    return { name, count: songs.length, own: theirs.length || songs.length, songs: this.list([...theirs, ...sorted.filter((i) => !own(i))]).songs };
   }
 
   /** "아이유 좋은날", "좋은 날 아이유": a singer's name at one end, the song's (or its beginning) at the other. */

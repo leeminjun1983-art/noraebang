@@ -39,9 +39,17 @@ export function BookList({ book, onSearch }: { book: BookAnswer; onSearch: (quer
       {singer && side === 'singer' ? (
         <>
           <h3 className="font-semibold" data-testid="book-singer">
-            {t('search.book.songsOf', { name: singer.name, count: singer.count })}
+            {t('search.book.songsOf', { name: singer.name, count: singer.own })}
           </h3>
-          <Songs key="singer" songs={singer.songs} />
+          <Songs key="singer" songs={singer.songs.slice(0, singer.own)} />
+          {singer.songs.length > singer.own ? (
+            <>
+              <h3 className="mt-3 font-semibold" data-testid="book-members">
+                {t('search.book.members', { count: singer.count - singer.own })}
+              </h3>
+              <Songs key="members" songs={singer.songs.slice(singer.own)} />
+            </>
+          ) : null}
         </>
       ) : (
         <Songs key="songs" songs={songs} />

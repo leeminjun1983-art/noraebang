@@ -102,6 +102,7 @@
   "search.book.singer": "Cantor",
   "search.book.song": "Música",
   "search.book.songsOf": "{name}: {count} músicas",
+  "search.book.members": "Músicas solo dos membros e parcerias: {count}",
   "search.book.singers": "Cantores com nomes parecidos",
   "search.book.back": "Voltar às músicas",
   "search.book.online": "Procurar mais no YouTube",

@@ -47,7 +47,7 @@ describe('the songbook (D-251) [F-M02-29]', () => {
 
   it('songs stand by popularity: the chart first, then what is watched most', () => {
     const songs: Array<[string, number]> = [['촛불하나', 50], ['길', 900], ['거짓말', 300], ['어머님께', 5]];
-    const entries = [...songs.map(([title, views], i) => ({ videoId: `p${i}`, channelId: KY, title: `${title} - god (KY.${i + 100}) / KY KARAOKE`, views })), { videoId: 'p9', channelId: 'jw', title: '[JW노래방] 거짓말 / god(지오디) / JW Karaoke', views: 700 }, { videoId: 'p8', channelId: KY, title: '거짓말 - 빅뱅 (KY.1) / KY KARAOKE', views: 9000 }];
+    const entries = [...songs.map(([title, views], i) => ({ videoId: `p${i}`, channelId: KY, title: `${title} - god (KY.${i + 100}) / KY KARAOKE`, views })), { videoId: 'p9', channelId: 'jw', title: '[JW노래방] 거짓말 / god(지오디) / JW Karaoke', views: 700 }, { videoId: 'p8', channelId: KY, title: '거짓말 - 빅뱅 (KY.1001) / KY KARAOKE', views: 9000 }];
     const work = SongBook.make(entries, [KY]);
     let step = work.next();
     while (!step.done) step = work.next();
@@ -61,6 +61,36 @@ describe('the songbook (D-251) [F-M02-29]', () => {
   it('a member’s songs are in the group’s list, not the group’s in the member’s', () => {
     expect(BOOK.search('트와이스')?.singer?.count).toBe(3);
     expect(names(BOOK.search('나연')?.singer?.songs)).toEqual(['POP! / 나연(TWICE)']);
+  });
+
+  it('a singer’s own songs come before those of a member alone or as a guest', () => {
+    const book = bookOf([
+      [KY, '가시 - 손호영(god) (KY.1001) / KY KARAOKE'],
+      ['jw', '[JW노래방] 가시 / 손호영 / JW Karaoke'],
+      ['eunsung', '[은성 반주기] 사랑했어요 - 에스지워너비(SG워너비).데니안(지오디)(GOD)'],
+      ['jw', '[JW노래방] 사랑했어요 / Sg워너비(Feat.데니안) / JW Karaoke'],
+      [KY, '하늘색 풍선 - god (KY.1002) / KY KARAOKE'],
+      [KY, '길 - 지오디(god) (KY.1003) / KY KARAOKE'],
+    ]);
+    expect(book.search('지오디')?.singer).toMatchObject({ count: 4, own: 2 });
+    const songs = book.search('지오디')?.singer?.songs.map((song) => song.title);
+    expect(songs?.slice(0, 2).sort()).toEqual(['길', '하늘색 풍선']);
+    expect(songs).toHaveLength(4);
+    expect(names(book.search('손호영')?.singer?.songs)).toEqual(['가시 / 손호영(god)']);
+  });
+
+  it('songs sung in one show, or for one drama, stay apart', () => {
+    const book = bookOf([
+      ['jw', '[JW노래방] 개구쟁이 (나는가수다) / 거미 / JW Karaoke'],
+      ['eunsung', '[은성 반주기] 또(나는가수다) - 거미'],
+      ['eunsung', '[은성 반주기] 영원한친구(나는가수다) - 거미'],
+      ['eunsung', '[은성 반주기] 개구쟁이(나는가수다) - 거미& T.O.P(빅뱅)'],
+      [KY, '좋은 날(Good Day) - 거미 (KY.1004) / KY KARAOKE'],
+      ['jw', '[JW노래방] Good Day / 거미 / JW Karaoke'],
+    ]);
+    const { singer } = book.search('거미')!;
+    expect(singer?.songs.map((song) => song.title.replace(/\s*\(.*/u, '')).sort()).toEqual(['개구쟁이', '또', '영원한친구', '좋은 날']);
+    expect(book.videosOf(singer!.songs.find((song) => song.title.startsWith('개구쟁이'))!)).toEqual(['v0', 'v3']);
   });
 
   it('a song lists everyone who sings one of that name', () => {

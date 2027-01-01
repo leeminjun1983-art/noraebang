@@ -50,8 +50,8 @@ export interface BookSinger {
 }
 export interface BookAnswer {
   query: string;
-  /** The singer whose name was searched, with their songs. */
-  singer: (BookSinger & { songs: BookSong[] }) | null;
+  /** The singer whose name was searched, with their songs: the first `own` are theirs, the rest those of a member alone or as a guest. */
+  singer: (BookSinger & { own: number; songs: BookSong[] }) | null;
   /** Singers whose names only begin with, or hold, what was searched. */
   singers: BookSinger[];
   /** Songs of that name by whichever singer; exact names first. */
@@ -172,7 +172,7 @@ export function parseBookAnswer(raw: unknown): BookAnswer | null {
   if (songs.length === 0 && ofSinger.length === 0 && singers.length === 0) return null;
   return {
     query: text(raw.query, 200),
-    singer: name && ofSinger.length > 0 ? { ...name, songs: ofSinger } : null,
+    singer: name && ofSinger.length > 0 ? { ...name, own: isRecord(raw.singer) && typeof raw.singer.own === 'number' && raw.singer.own > 0 ? Math.min(Math.floor(raw.singer.own), name.count) : name.count, songs: ofSinger } : null,
     singers,
     songs,
     songCount: typeof raw.songCount === 'number' ? Math.max(songs.length, Math.floor(raw.songCount)) : songs.length,
