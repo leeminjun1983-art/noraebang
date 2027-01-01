@@ -1,8 +1,12 @@
 package app.noraebang.trial;
 
 import android.content.Context;
+import android.content.SharedPreferences;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
+import android.media.AudioManager;
 import android.media.MediaRecorder;
+import android.net.wifi.WifiManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -18,8 +22,11 @@ import org.webrtc.MediaConstraints;
 import org.webrtc.MediaStream;
 import org.webrtc.PeerConnection;
 import org.webrtc.PeerConnectionFactory;
+import org.webrtc.Priority;
 import org.webrtc.RTCStats;
+import org.webrtc.RtpParameters;
 import org.webrtc.RtpReceiver;
+import org.webrtc.RtpSender;
 import org.webrtc.RtpTransceiver;
 import org.webrtc.SdpObserver;
 import org.webrtc.SessionDescription;
@@ -80,8 +87,8 @@ final class TvMic {
 
     // ---- The ways a TV can play (D-257, packages/microphone/src/route.ts) --------------------------
 
-    /** The TV's own names; "direct" plays the numbered pieces that are sent from here. */
-    private static final String[] ROUTES = {"element", "context", "direct"};
+    /** How a TV plays unless it says something else ("context" and "direct" were slower on the TV at home). */
+    private static final String ORDINARY = "element";
     private static final int FASTER_MS = 10;
     private static final int MOST_WAITING_BYTES = 6_000;
     /** All use of the two channels happens here, one after the other, so that none is used after its end. */
@@ -89,14 +96,44 @@ final class TvMic {
     private DataChannel control;
     private DataChannel sound;
     private volatile boolean pieces;
-    private volatile String route = ROUTES[0];
+    private volatile String route = ORDINARY;
     private volatile String note = "";
-    private volatile boolean answers;
     private final LinkedBlockingQueue<String> answered = new LinkedBlockingQueue<>();
     private int number;
 
+    // ---- The phone's fastest microphone (engine.cpp) ----------------------------------------------
+
+    static {
+        System.loadLibrary("livemic");
+    }
+
+    private static native boolean micStart(int input, int rate);
+    private static native void micStop();
+    private static native boolean micBroken();
+    private static native int micKind();
+    private static native int micMissed();
+    private static native boolean micRead(ByteBuffer into, int frames);
+
+    private final AudioManager audio;
+    private final WifiManager.WifiLock wifi;
+    private final SharedPreferences memory;
+    /** Wanted (kept between starts), and really running. */
+    private volatile boolean fast;
+    private volatile boolean fastRuns;
+    private volatile int empty;
+
+    private final Effects effects = new Effects(48_000);
+    /** What the page chose last, for the tests. */
+    volatile String chosen = "";
+
     TvMic(Context context, Events events) {
         this.events = events;
+        audio = context.getSystemService(AudioManager.class);
+        // Without it the phone's Wi-Fi sleeps for moments, and the TV waits longer to be safe.
+        wifi = context.getApplicationContext().getSystemService(WifiManager.class).createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "noraebang:mic");
+        wifi.setReferenceCounted(false);
+        memory = context.getSharedPreferences("mic", Context.MODE_PRIVATE);
+        fast = memory.getBoolean("fast", true);
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context.getApplicationContext()).createInitializationOptions());
         device = JavaAudioDeviceModule.builder(context.getApplicationContext())
                 // Android's own source for singing: as little delay as the phone can do, no call processing.
@@ -113,16 +150,26 @@ final class TvMic {
     private long onMicrophone(ByteBuffer buffer, int format, int channels, int sampleRate, int bytes, long capturedAt) {
         rate = sampleRate;
         if (format != AudioFormat.ENCODING_PCM_16BIT) return capturedAt;
+        // The newest sound of the fast microphone instead of WebRTC's own; if it fails, that one stays.
+        if (fastRuns && channels == 1 && sampleRate == 48_000) {
+            boolean plain = sounds(buffer, bytes);
+            if (micRead(buffer, bytes / 2)) {
+                // A phone that gives its sound to only one of the two leaves the fast one empty.
+                empty = plain && !sounds(buffer, bytes) ? empty + 1 : 0;
+                if (empty > 50) fastRuns = false;
+            }
+        }
         ByteBuffer sound = buffer.duplicate().order(ByteOrder.nativeOrder());
         ByteBuffer piece = pieces ? ByteBuffer.allocateDirect(2 + bytes / channels).order(ByteOrder.LITTLE_ENDIAN) : null;
         if (piece != null) piece.putShort((short) number++);
         Listening now = listening;
         if (now != null && now.done) now = null;
         int peak = 0;
+        Effects sing = now == null && !muted && channels == 1 && sampleRate == 48_000 ? effects : null;
         for (int at = 0; at + 1 < bytes; at += 2) {
             short heard = sound.getShort(at);
             peak = Math.max(peak, Math.abs(heard));
-            short sent = muted ? 0 : heard;
+            short sent = muted ? 0 : sing == null ? heard : (short) Math.round(sing.next(heard / 32767f) * 32767);
             if (now != null && (at / 2) % channels == 0) {
                 if (now.at < now.tones.length) {
                     now.heard[now.at] = heard / 32768f;
@@ -140,6 +187,11 @@ final class TvMic {
         if (now != null && now.at >= now.tones.length) now.done = true;
         level = Math.max(peak / 32768f, level * 0.9f);
         return capturedAt;
+    }
+
+    private static boolean sounds(ByteBuffer buffer, int bytes) {
+        for (int at = 0; at + 7 < bytes; at += 8) if (buffer.getLong(at) != 0) return true;
+        return false;
     }
 
     boolean live() {
@@ -168,7 +220,6 @@ final class TvMic {
             note = said.optString("note", "").replaceAll("[^\\w .,:/-]", "");
             route = now;
             pieces = now.equals("direct");
-            answers = true;
             answered.offer(now);
         } catch (JSONException unknown) {
             // Not an answer.
@@ -192,17 +243,41 @@ final class TvMic {
         }
     }
 
+    /** Echo and voice tone by the names of the site's settings. */
+    void setSound(String echoName, String toneName) {
+        chosen = echoName + " " + toneName;
+        effects.set(echoName, toneName);
+    }
+
+    private void setFast(boolean on) {
+        fast = on;
+        fastRuns = false;
+        empty = 0;
+        if (on && peer != null) fastRuns = micStart(builtInMicrophone(), 48_000);
+        else micStop();
+    }
+
+    private int builtInMicrophone() {
+        for (AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_INPUTS)) if (device.getType() == AudioDeviceInfo.TYPE_BUILTIN_MIC) return device.getId();
+        return 0;
+    }
+
+    /** What of the quick ways is really in use, for the record. */
+    private String state() {
+        return fastRuns && !micBroken() ? "mic " + micKind() + " missed " + micMissed() : "mic plain";
+    }
+
     static final class Heard {
-        /** Of the way the TV plays from now on; -1: not heard. */
+        /** Of the microphone that stays on; -1: not heard. */
         int ms = -1;
-        String kept = "element";
-        /** What the TV says of itself; technical values for the record. */
+        String kept = "?";
+        /** Technical values for the record. */
         String note = "";
-        /** One entry for each way: its name and its delay. */
+        /** One entry for each microphone: its name and its delay. */
         final Map<String, Integer> ways = new java.util.LinkedHashMap<>();
     }
 
-    /** The way with the smallest delay; the TV's present one when nothing else is clearly faster. */
+    /** The way with the smallest delay; the present one when nothing else is clearly faster. */
     static String fastest(Map<String, Integer> ways, String now) {
         String best = now;
         for (Map.Entry<String, Integer> way : ways.entrySet()) {
@@ -214,32 +289,50 @@ final class TvMic {
         return best;
     }
 
-    /**
-     * Blocks: about ten seconds for each way the TV can play. The TV keeps the fastest. A TV page that
-     * does not know the ways is measured as it is.
-     */
+    /** Blocks for about half a minute: the fast and the ordinary microphone; the faster one stays on. */
     Heard measureWays() {
         Heard heard = new Heard();
-        String before = route;
-        if (!answers) {
-            heard.ms = measure();
-            heard.ways.put(before, heard.ms);
-            return heard;
-        }
-        for (String way : ROUTES) {
+        boolean before = fast;
+        for (boolean way : new boolean[] {before, !before}) {
             if (!connected) break;
-            if (!way.equals(ask(way, false))) continue; // this TV cannot play this way
-            pause(1_000); // until the waiting time of the way has settled
-            int ms = measure();
-            heard.ways.put(way, ms);
-            heard.note += way + " [" + note + "] ";
+            switchTo(way);
+            pause(4_000); // the TV needs a while to trust that the sound comes evenly
+            heard.ways.put(way ? "fast" : "plain", measure());
+            heard.note += (way ? "fast [" : "plain [") + state() + "] ";
         }
-        String best = fastest(heard.ways, before);
-        heard.ms = heard.ways.getOrDefault(best, -1);
-        String now = ask(best, heard.ms >= 0);
-        if (now == null) heard.ms = -1;
-        heard.kept = now == null ? "?" : now;
+        heard.kept = fastest(heard.ways, before ? "fast" : "plain");
+        heard.ms = heard.ways.getOrDefault(heard.kept, -1);
+        switchTo(heard.kept.equals("fast"));
+        memory.edit().putBoolean("fast", fast).apply();
+        heard.note += "tv " + route + " [" + note + "]";
         return heard;
+    }
+
+    private void switchTo(boolean way) {
+        if (way == fast && fastRuns == way) return;
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        main.post(() -> {
+            setFast(way);
+            done.countDown();
+        });
+        try {
+            done.await(3, TimeUnit.SECONDS);
+        } catch (InterruptedException stop) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** The sound goes ahead of everything else this phone sends, and has room to sound like singing. */
+    private void prefer(PeerConnection current) {
+        for (RtpSender sender : current.getSenders()) {
+            if (sender.track() == null) continue;
+            RtpParameters parameters = sender.getParameters();
+            for (RtpParameters.Encoding encoding : parameters.encodings) {
+                encoding.networkPriority = Priority.HIGH;
+                encoding.maxBitrateBps = 96_000;
+            }
+            sender.setParameters(parameters);
+        }
     }
 
     private static void pause(int ms) {
@@ -262,13 +355,17 @@ final class TvMic {
         }
         listening = null;
         int ms = mine.done ? Tones.delayMs(mine.heard, mine.rate) : -1;
-        Log.i("Trial", "TRIAL measured TV (" + route + "): " + ms + " ms, loudest " + Tones.peak(mine.heard));
+        Log.i("Trial", "TRIAL measured TV (" + route + ", " + state() + "): " + ms + " ms, loudest " + Tones.peak(mine.heard));
         return ms;
     }
 
     // ---- Messages of the page (main thread) ------------------------------------------------------
 
     void handle(String op, JSONObject message) throws JSONException {
+        if (op.equals("sound")) {
+            setSound(message.optString("echo", "off"), message.optString("tone", "original"));
+            return;
+        }
         if (op.equals("mute")) {
             muted = message.getBoolean("muted");
             return;
@@ -326,6 +423,7 @@ final class TvMic {
             for (int n = 0; urls != null && n < urls.length(); n++) list.add(PeerConnection.IceServer.builder(urls.getString(n)).createIceServer());
         }
         PeerConnection.RTCConfiguration configuration = new PeerConnection.RTCConfiguration(list);
+        configuration.enableDscp = true;
         configuration.sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN;
         PeerConnection made = factory.createPeerConnection(configuration, new Observer(id));
         if (made == null) {
@@ -367,8 +465,10 @@ final class TvMic {
         connected = false;
         level = 0;
         pieces = false;
-        answers = false;
-        route = ROUTES[0];
+        fastRuns = false;
+        micStop();
+        if (wifi.isHeld()) wifi.release();
+        route = ORDINARY;
         if (old != null) {
             try {
                 sending.submit(() -> {
@@ -454,6 +554,11 @@ final class TvMic {
             main.post(() -> {
                 if (id != peerId) return;
                 connected = state == PeerConnection.PeerConnectionState.CONNECTED;
+                if (connected) {
+                    wifi.acquire();
+                    prefer(peer);
+                    if (fast && !fastRuns) setFast(true);
+                }
                 emit("state", id, state.name().toLowerCase(java.util.Locale.ROOT));
                 events.stateChanged(connected);
             });

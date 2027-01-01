@@ -22,7 +22,8 @@
     const message = JSON.parse(data);
     if (message.event === 'heard') {
       // For the operator's list, like the page's own measurement: names of the ways and milliseconds only.
-      const body = JSON.stringify({ level: 'warn', module: 'M09', code: 'MIC_DELAY', message: message.value, context: { path: location.pathname } });
+      const estimate = document.querySelector('[data-testid="mic-latency"]')?.dataset.ms;
+      const body = JSON.stringify({ level: 'warn', module: 'M09', code: 'MIC_DELAY', message: `${message.value}, page estimate ${estimate ?? '?'}`, context: { path: location.pathname } });
       void fetch('/api/errors', { method: 'POST', headers: { 'content-type': 'application/json' }, body }).catch(() => {});
       return;
     }
@@ -48,6 +49,29 @@
     },
     true,
   );
+
+  // Echo and voice tone: chosen in the page, made by the app.
+  const PREFS = 'gk.prefs.v1';
+  const sound = () => {
+    try {
+      const { echo = 'off', tone = 'original' } = JSON.parse(localStorage.getItem(PREFS) ?? '{}').mic ?? {};
+      tell('sound', { echo, tone });
+    } catch {
+      // No settings yet.
+    }
+  };
+  const keep = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (key, value) {
+    keep.call(this, key, value);
+    if (key === PREFS) sound();
+  };
+  sound();
+
+  // What needs the microphone inside the page cannot work here, so it is not offered: the two ways of
+  // holding the phone (the app has one microphone of its own), the recording test and the singing score.
+  const hidden = new CSSStyleSheet();
+  hidden.replaceSync('fieldset:has([data-testid="mic-hold"]), fieldset:has([data-testid="mic-sound-hold"]), [data-testid="mic-test"], [data-testid="mic-sound-live"], [data-testid="score-card"] { display: none !important; }');
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, hidden];
 
   const media = navigator.mediaDevices;
   if (media) {

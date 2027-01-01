@@ -240,7 +240,7 @@ public class MainActivity extends Activity implements TvMic.Events {
         if (measuring) return;
         boolean toTv = tv.live();
         measuring = true;
-        result.setText(toTv ? "TV에서 나는 소리를 듣고 있습니다. 가장 빠른 방식을 찾느라 40초쯤 걸립니다. 노래를 멈추고 조용히 기다려 주세요." : "스피커에서 나는 소리를 듣고 있습니다. 두 가지 방식을 재느라 20초쯤 걸립니다. 조용히 기다려 주세요.");
+        result.setText(toTv ? "TV에서 나는 소리를 듣고 있습니다. 더 빠른 마이크를 고르느라 30초쯤 걸립니다. 노래를 멈추고 조용히 기다려 주세요." : "스피커에서 나는 소리를 듣고 있습니다. 두 가지 방식을 재느라 20초쯤 걸립니다. 조용히 기다려 주세요.");
         show();
         new Thread(() -> {
             String text = toTv ? measureTv() : measureLocal();
@@ -259,9 +259,8 @@ public class MainActivity extends Activity implements TvMic.Events {
         StringBuilder record = new StringBuilder("App microphone:");
         StringBuilder text = new StringBuilder(heard.ms < 0 ? "TV 소리가 들리지 않았습니다. 노래를 멈추고 TV 소리를 키운 뒤 다시 눌러 주세요." : "TV: " + heard.ms + "ms\n입에서 TV 스피커까지 걸린 시간입니다.");
         if (heard.ways.size() > 1) {
-            if (heard.ms >= 0) text.append(" 가장 빠른 방식으로 맞췄습니다.");
-            int at = 1;
-            for (int ms : heard.ways.values()) text.append(at == 1 ? "\n" : " · ").append("방식 ").append(line(String.valueOf(at++), ms));
+            if (heard.ms >= 0) text.append(" 더 빠른 쪽으로 맞췄습니다.");
+            text.append('\n').append(line("빠른 마이크", heard.ways.getOrDefault("fast", -1))).append(" · ").append(line("일반 마이크", heard.ways.getOrDefault("plain", -1)));
         }
         heard.ways.forEach((way, ms) -> record.append(' ').append(way).append(' ').append(ms < 0 ? "not heard" : ms + " ms").append(','));
         main.post(() -> {
@@ -418,7 +417,7 @@ public class MainActivity extends Activity implements TvMic.Events {
         toggle.setText(open ? "접기" : "열기");
         status.setText(measuring ? "지연을 재는 중" : toTv ? "TV로 빠른 마이크 켜짐" : !carOn ? "빠른 마이크 꺼짐" : local.onPhoneSpeaker() ? "휴대폰 스피커라 소리를 막음" : local.outputName() + "로 마이크 켜짐");
         // Only what belongs to where the voice goes now: on the TV there is nothing to press for a car.
-        guide.setText(toTv ? "TV에 연결되었습니다. 그대로 노래하면 TV에서 목소리가 나옵니다."
+        guide.setText(toTv ? "TV에 연결되었습니다. 그대로 노래하면 TV에서 목소리가 나옵니다. 울림은 위 화면의 \"마이크 테스트·소리 설정\"에서 고르세요."
                 : carOn && local.onPhoneSpeaker() ? "아직 차에 연결되지 않았습니다. 휴대폰을 차의 블루투스나 USB에 연결해 주세요."
                 : carOn ? "차 스피커로 목소리가 나옵니다. 운전자는 쓰지 마세요."
                 : "TV에서 부르기: 위 화면에서 방에 들어가 마이크를 켜세요. 여기서는 누를 것이 없습니다.\n\n차에서 부르기: 휴대폰을 차에 연결한 뒤 아래 버튼을 누르세요. 운전자는 쓰지 마세요.");

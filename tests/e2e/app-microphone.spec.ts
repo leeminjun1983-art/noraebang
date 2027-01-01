@@ -24,11 +24,11 @@ function standInForTheApp(): void {
   const native = {
     onmessage: null as ((event: { data: string }) => void) | null,
     postMessage(text: string) {
-      const message = JSON.parse(text) as { op: string; id?: number; pc: number; sdp: string; candidate: string; sdpMid: string; sdpMLineIndex: number; muted: boolean };
+      const message = JSON.parse(text) as { op: string; id?: number; pc: number; sdp: string; candidate: string; sdpMid: string; sdpMLineIndex: number; muted: boolean; echo: string; tone: string };
       const send = (value: object) => native.onmessage?.({ data: JSON.stringify(value) });
       const answer = (value: unknown) => send({ id: message.id, value: value ?? null, error: null });
       const run = async () => {
-        log.push(message.op === 'mute' ? `mute ${message.muted}` : message.op);
+        log.push(message.op === 'mute' ? `mute ${message.muted}` : message.op === 'sound' ? `sound ${message.echo} ${message.tone}` : message.op);
         switch (message.op) {
           case 'permission':
             return answer(true);
@@ -53,7 +53,7 @@ function standInForTheApp(): void {
           case 'stats':
             return answer(0.004);
           case 'measure':
-            return send({ event: 'heard', value: 'App microphone: element 348 ms, best 348' });
+            return send({ event: 'heard', value: 'App microphone: fast 300 ms, plain 340 ms, kept fast' });
           case 'close':
             return peer!.close();
         }
@@ -86,6 +86,19 @@ test('the microphone of the Android app reaches the TV of a room through the unc
   await expect.poll(log).toContain('measure');
   expect((await (await kept).response())?.ok()).toBe(true);
   await expect(phone.getByTestId('mic-heard')).toHaveAttribute('data-status', 'none');
+
+  // Echo and tone are chosen in the page and made by the app; what cannot work in the app is not offered.
+  await expect(phone.getByTestId('mic-hold')).toBeHidden();
+  await phone.getByTestId('mic-sound-open').click();
+  await phone.getByTestId('mic-echo').locator('[data-value="strong"]').click();
+  await expect.poll(log).toContain('sound strong original');
+  await phone.getByTestId('mic-echo').locator('[data-value="off"]').click();
+  await phone.getByTestId('mic-tone').locator('[data-value="child"]').click();
+  await expect.poll(async () => (await log()).at(-1)).toBe('sound off child');
+  for (const gone of ['mic-sound-hold', 'mic-sound-live', 'mic-test']) await expect(phone.getByTestId(gone)).toBeHidden();
+  await phone.screenshot({ path: '/tmp/app-sound.png' });
+  await phone.keyboard.press('Escape');
+  await expect(phone.getByTestId('mic-echo')).toBeHidden();
 
   await phone.getByTestId('mic-mute').click();
   await expect.poll(log).toContain('mute true');
