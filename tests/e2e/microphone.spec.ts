@@ -362,7 +362,7 @@ test.describe('Microphone sound and test [M09]', () => {
     expect(deviceErrors).toEqual([]);
   });
 
-  test('one press measures the real delay: the tones go out, come back late, and the result is shown and kept; silence is said in words [F-M09-08]', async ({ page: tv, openDevice, pageErrors, deviceErrors }) => {
+  test('one press measures the real delay: the tones go out, come back late, for both ways of holding the phone, and the chosen one stays; silence is said in words [F-M09-08]', async ({ page: tv, openDevice, pageErrors, deviceErrors }) => {
     test.setTimeout(120_000);
     const invite = await startTvRoom(tv);
     const phone = await openDevice('Mina', MIC_PHONE);
@@ -374,7 +374,18 @@ test.describe('Microphone sound and test [M09]', () => {
       const loudness = new GainNode(context, { gain: 0.2 });
       air.connect(loudness).connect(room);
       Object.assign(window, { __gkLoudness: loudness });
-      navigator.mediaDevices.getUserMedia = async () => new MediaStream([room.stream.getAudioTracks()[0]!.clone()]);
+      // Like a phone whose processing for calls takes another 150 ms.
+      const processed = new MediaStreamAudioDestinationNode(context, { channelCount: 1 });
+      loudness.connect(new DelayNode(context, { maxDelayTime: 1, delayTime: 0.15 })).connect(processed);
+      const opened: string[] = [];
+      Object.assign(window, { __gkOpened: opened });
+      const device = (deviceId: string, label: string) => ({ deviceId, label, kind: 'audioinput', groupId: '', toJSON: () => ({}) }) as MediaDeviceInfo;
+      navigator.mediaDevices.enumerateDevices = async () => [device('1', 'Speakerphone'), device('3', 'Headset earpiece')];
+      navigator.mediaDevices.getUserMedia = async (wanted) => {
+        const audio = wanted?.audio as MediaTrackConstraints;
+        opened.push(`${audio.echoCancellation ? 'processed' : 'plain'} ${String(audio.deviceId ?? '')}`.trim());
+        return new MediaStream([(audio.echoCancellation ? processed : room).stream.getAudioTracks()[0]!.clone()]);
+      };
       const original = RTCRtpSender.prototype.replaceTrack;
       RTCRtpSender.prototype.replaceTrack = function (track) {
         if (track && this.track?.id !== track.id && document.querySelector('[data-testid="mic-heard"][data-status="running"]')) context.createMediaStreamSource(new MediaStream([track])).connect(air);
@@ -384,23 +395,35 @@ test.describe('Microphone sound and test [M09]', () => {
     await joinByLink(phone, invite.link, 'Mina');
     await turnOn(phone);
     await expect(phone.getByTestId('mic-panel')).toHaveAttribute('data-status', 'connected', { timeout: 20_000 });
-    const kept = phone.waitForRequest((request) => request.url().endsWith('/api/errors') && (request.postData() ?? '').includes('MIC_DELAY'), { timeout: 40_000 });
+    const kept = phone.waitForRequest((request) => request.url().endsWith('/api/errors') && (request.postData() ?? '').includes('MIC_DELAY'), { timeout: 60_000 });
     const heard = phone.getByTestId('mic-heard');
     await phone.getByTestId('mic-measure').click();
     await expect(heard).toHaveAttribute('data-status', 'running');
     await expect(phone.getByTestId('mic-measure')).toBeDisabled();
-    await expect(heard).toHaveAttribute('data-status', 'done', { timeout: 40_000 });
+    await expect(heard).toHaveAttribute('data-status', 'done', { timeout: 60_000 });
     const ms = Number(await heard.getAttribute('data-ms'));
-    expect(ms).toBeGreaterThanOrEqual(225);
-    expect(ms).toBeLessThan(330);
+    expect(ms).toBeGreaterThanOrEqual(375);
+    expect(ms).toBeLessThan(480);
     await expect(heard).toContainText(`${ms} ms`);
     await expect(phone.getByTestId('mic-latency')).toHaveCount(0); // the estimate gives way to what was heard
-    expect((await kept).postData()).toContain(`${ms} ms heard`);
+    const report = (await kept).postData() ?? '';
+    expect(report).toContain(`speaker ${ms} ms`);
+    expect(report).toContain('chosen speaker');
+    const near = Number(/near (\d+) ms/.exec(report)?.[1]);
+    expect(ms - near).toBeGreaterThan(130);
+    expect(ms - near).toBeLessThan(170);
+    await expect(phone.getByTestId('mic-measure-both')).toContainText(`Close to the mouth ${near} ms · Speakerphone ${ms} ms`);
+    // The measurement does not choose: the phone is back to the way it was held, then the person picks the other one.
+    const opened = () => phone.evaluate(() => (window as unknown as { __gkOpened: string[] }).__gkOpened);
+    await expect.poll(opened).toEqual(['processed', 'plain 3', 'processed']);
+    await phone.getByTestId('mic-hold').locator('[data-value="near"]').click();
+    await expect.poll(opened).toEqual(['processed', 'plain 3', 'processed', 'plain 3']);
+    await expect(phone.getByTestId('mic-panel')).toHaveAttribute('data-status', 'connected');
     // Nothing comes back: no number is made up.
     await phone.evaluate(() => ((window as unknown as { __gkLoudness: GainNode }).__gkLoudness.gain.value = 0));
     await phone.getByTestId('mic-measure').click();
     await expect(heard).toHaveAttribute('data-status', 'running');
-    await expect(heard).toHaveAttribute('data-status', 'done', { timeout: 40_000 });
+    await expect(heard).toHaveAttribute('data-status', 'done', { timeout: 60_000 });
     await expect(heard).toContainText('The tones were not heard');
     expect(pageErrors).toEqual([]);
     expect(deviceErrors).toEqual([]);
