@@ -1,7 +1,7 @@
 'use client';
 
 import { create } from 'zustand';
-import { parseKaraokeChart, parseSearchResult, parseVideoList, parseVideoLookup, SEARCH_ERRORS, type KaraokeChartView, type VideoLookup } from '@gk/search/api';
+import { parseBookAnswer, parseKaraokeChart, parseSearchResult, parseVideoList, parseVideoLookup, SEARCH_ERRORS, type BookAnswer, type BookSong, type KaraokeChartView, type VideoLookup } from '@gk/search/api';
 import { sanitizeSearchStatus, type PublicSearchStatus } from '@gk/settings/public';
 import { AppError, COMMON_ERRORS, isAppError, parseYouTubeVideoId, type PlaybackOutcome, type Video } from '@gk/shared-types';
 import { api } from '@/lib/api';
@@ -38,6 +38,10 @@ interface SearchState {
   query: string;
   status: LoadStatus;
   results: Video[];
+  /** D-251: what the songbook has of the query: songs to choose from. Null: `results` are of a search. */
+  book: BookAnswer | null;
+  /** The song of the book whose videos `results` are; the book, when there is one, is behind it. */
+  song: BookSong | null;
   partial: boolean;
   sample: boolean;
   errorCode: string | null;
@@ -48,7 +52,12 @@ interface SearchState {
   /** What the server last said about the search provider (null = not heard yet). */
   provider: PublicSearchStatus | null;
   setInput: (text: string) => void;
-  search: (text: string, country: string | null) => Promise<void>;
+  /** Looks the text up in the songbook, and searches YouTube when that has nothing or `online` is asked for. */
+  search: (text: string, country: string | null, options?: { online?: boolean }) => Promise<void>;
+  /** The videos of a song of the book; searched for when none of those known plays here. */
+  openSong: (song: BookSong, country: string | null) => Promise<void>;
+  /** From a song's videos back to the songs. */
+  closeSong: () => void;
   lookupLink: (text: string, country: string | null) => Promise<void>;
   /** Back to the start screen (recommendations). */
   clear: () => void;
@@ -139,6 +148,20 @@ function newerThanHeard(ticket: number): boolean {
   return true;
 }
 
+/** What the songbook has; null when it has nothing or cannot be asked — then YouTube is searched, as without a book. */
+async function askBook(query: string, country: string | null, signal: AbortSignal): Promise<BookAnswer | null> {
+  const params = [`q=${encodeURIComponent(query)}`, countryParam(country)].filter(Boolean).join('&');
+  const raw = await api<unknown>(`/api/search/book?${params}`, { signal, timeoutMs: 5_000 }).catch(() => null);
+  return parseBookAnswer((raw as { book?: unknown } | null)?.book);
+}
+
+/** The known videos of a song of the book that may play here, best first. */
+export async function bookVideos(song: BookSong, country: string | null, signal?: AbortSignal): Promise<Video[]> {
+  const params = [`title=${encodeURIComponent(song.title)}`, `artist=${encodeURIComponent(song.artist)}`, countryParam(country)].filter(Boolean).join('&');
+  const raw = await api<unknown>(`/api/search/book/song?${params}`, { ...(signal ? { signal } : {}), timeoutMs: 10_000 }).catch(() => null);
+  return parseVideoList((raw as { videos?: unknown } | null)?.videos).map(withSeen);
+}
+
 /** True when the text is a YouTube address (a bare word is always treated as a search). */
 export function looksLikeYouTubeLink(text: string): boolean {
   return /(^|[/.\s])(youtube\.com|youtube-nocookie\.com|youtu\.be)\//i.test(text.trim());
@@ -149,6 +172,8 @@ export const useSearch = create<SearchState>((set, get) => ({
   query: '',
   status: 'idle',
   results: [],
+  book: null,
+  song: null,
   partial: false,
   sample: false,
   errorCode: null,
@@ -158,7 +183,7 @@ export const useSearch = create<SearchState>((set, get) => ({
 
   setInput: (text) => set({ input: text.slice(0, 200) }),
 
-  search: async (text, country) => {
+  search: async (text, country, options = {}) => {
     const query = text.trim().replace(/\s+/g, ' ').slice(0, 200);
     if (!query) return;
     const run = ++searchRun;
@@ -166,7 +191,18 @@ export const useSearch = create<SearchState>((set, get) => ({
     searchAbort?.abort();
     const abort = new AbortController();
     searchAbort = abort;
-    set({ input: query, query, status: 'loading', results: [], partial: false, errorCode: null, link: IDLE_LINK });
+    set({ input: query, query, status: 'loading', results: [], book: null, song: null, partial: false, errorCode: null, link: IDLE_LINK });
+    if (!options.online) {
+      const book = await askBook(query, country, abort.signal);
+      if (run !== searchRun) return;
+      if (book) {
+        if (useConfig.getState().config.features.favorites) useLibrary.getState().addSearch(query);
+        // The song and its singer were both named: there is nothing to choose.
+        if (book.exact) return get().openSong(book.songs[0]!, country);
+        set({ status: 'done', book });
+        return;
+      }
+    }
     try {
       const params = [`q=${encodeURIComponent(query)}`, countryParam(country)].filter(Boolean).join('&');
       const parsed = parseSearchResult(await api<unknown>(`/api/search?${params}`, { signal: abort.signal }));
@@ -193,6 +229,33 @@ export const useSearch = create<SearchState>((set, get) => ({
             : null;
       set({ status: 'error', errorCode, provider: heard && newerThanHeard(ticket) ? heard : provider });
     }
+  },
+
+  openSong: async (song, country) => {
+    const run = ++searchRun;
+    searchAbort?.abort();
+    const abort = new AbortController();
+    searchAbort = abort;
+    set({ song, status: 'loading', results: [], partial: false, errorCode: null, link: IDLE_LINK });
+    const videos = await bookVideos(song, country, abort.signal);
+    if (run !== searchRun) return;
+    if (videos.some((video) => video.playback !== 'blocked')) {
+      set({ status: 'done', results: blockedLast(videos) });
+      return;
+    }
+    const { book, query, input } = get();
+    const searched = get().search(`${song.title} ${song.artist}`, country, { online: true });
+    // Still the same song of the same list, with the words the visitor typed.
+    set({ book, song, query, input });
+    await searched;
+  },
+
+  closeSong: () => {
+    if (!get().book) return;
+    searchRun += 1;
+    searchAbort?.abort();
+    searchAbort = null;
+    set({ song: null, status: 'done', results: [], partial: false, errorCode: null });
   },
 
   lookupLink: async (text, country) => {
@@ -242,7 +305,7 @@ export const useSearch = create<SearchState>((set, get) => ({
     searchRun += 1;
     searchAbort?.abort();
     searchAbort = null;
-    set({ input: '', query: '', status: 'idle', results: [], partial: false, errorCode: null, link: IDLE_LINK });
+    set({ input: '', query: '', status: 'idle', results: [], book: null, song: null, partial: false, errorCode: null, link: IDLE_LINK });
   },
 
   clearLink: () => {
