@@ -299,6 +299,7 @@
   "room.code": "Oda kodu",
   "room.enterCode": "Ekranda gösterilen kodu gir",
   "room.scan": "Katılmak için telefonunun kamerasıyla tara",
+  "room.scanShort": "Telefonla katıl",
   "room.orVisit": "veya {url} adresini aç ve bu kodu gir",
   "room.nickname": "Takma ad",
   "room.nicknamePlaceholder": "Sırada görünecek adın",

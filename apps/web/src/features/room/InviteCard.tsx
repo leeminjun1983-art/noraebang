@@ -59,7 +59,7 @@ export interface InviteCardProps {
   invite: RoomInvite;
   /**
    * `stack`: code under the QR code (dialogs). `row`: side by side where there is room for it
-   * (the waiting TV screen). `compact`: small, for the side of a screen that is busy showing a song.
+   * (the waiting TV screen). `compact`: one low row, for the side of a screen that is busy showing a song.
    */
   layout?: 'stack' | 'row' | 'compact';
   /** Offer to send or copy the link (not on a TV: nobody can paste there). */
@@ -79,23 +79,24 @@ export function InviteCard({ invite, layout = 'stack', shareable = false, classN
   const address = `${window.location.host}/j`;
 
   const compact = layout === 'compact';
-  const stacked = layout !== 'row';
+  const stacked = layout === 'stack';
 
   return (
     <div
-      className={cn('flex items-center', compact ? 'gap-2' : 'gap-4', stacked ? 'flex-col text-center' : 'max-md:flex-col max-md:text-center', className)}
+      className={cn('flex items-center', compact ? 'gap-3' : 'gap-4', stacked ? 'flex-col text-center' : compact ? 'text-start' : 'max-md:flex-col max-md:text-center', className)}
       data-testid="room-invite"
       data-layout={layout}
     >
-      <QrCode value={url} label={t('room.qrLabel')} className={cn('max-w-full', compact ? 'w-36' : layout === 'stack' ? 'w-52' : 'w-40')} testId="room-qr" />
-      <div className={cn('flex min-w-0 flex-col', compact ? 'gap-0.5' : 'gap-1.5', stacked ? 'items-center' : 'max-md:items-center')}>
-        <p className={cn('font-semibold', compact && 'text-sm')}>{t('room.scan')}</p>
+      <QrCode value={url} label={t('room.qrLabel')} className={cn('max-w-full', compact ? 'w-[6.5rem]' : layout === 'stack' ? 'w-52' : 'w-40')} testId="room-qr" />
+      <div className={cn('flex min-w-0 flex-col', compact ? 'gap-0.5' : 'gap-1.5', stacked ? 'items-center' : compact ? 'flex-1' : 'max-md:items-center')}>
+        <p className={cn('font-semibold', compact && 'text-sm')}>{compact ? t('room.scanShort') : t('room.scan')}</p>
         {compact ? null : <p className="text-sm text-muted">{t('room.code')}</p>}
-        <p className={cn('font-display font-bold tabular-nums tracking-wider text-primary-text', compact ? 'text-3xl' : 'text-4xl')} data-testid="room-code" data-code={invite.code}>
-          {formatRoomCode(invite.code)}
+        <p className={cn('font-display font-bold tabular-nums tracking-wider text-primary-text', compact ? 'whitespace-nowrap text-[1.75rem] leading-tight' : 'text-4xl')} data-testid="room-code" data-code={invite.code}>
+          {/* Left to right in every language: in Arabic and Hebrew the two halves would change places. */}
+          <bdi dir="ltr">{formatRoomCode(invite.code)}</bdi>
         </p>
         <p className={cn('break-words text-muted', compact ? 'text-xs' : 'text-sm')} data-testid="room-address">
-          {t('room.orVisit', { url: address })}
+          {compact ? <bdi dir="ltr">{address}</bdi> : t('room.orVisit', { url: address })}
         </p>
         {shareable ? (
           <div className="mt-1">
