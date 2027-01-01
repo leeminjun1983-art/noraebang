@@ -38,6 +38,30 @@ export interface KaraokeChartView {
   songs: Array<{ rank: number; title: string; artist: string; video: Video | null }>;
 }
 
+/** D-250 — what the songbook (singers and songs, not videos) says to a search: `book` of `GET /api/search/book`. */
+export interface BookSong {
+  title: string;
+  artist: string;
+}
+export interface BookSinger {
+  name: string;
+  /** Songs in the book. */
+  count: number;
+}
+export interface BookAnswer {
+  query: string;
+  /** The singer whose name was searched, with their songs. */
+  singer: (BookSinger & { songs: BookSong[] }) | null;
+  /** Singers whose names only begin with, or hold, what was searched. */
+  singers: BookSinger[];
+  /** Songs of that name by whichever singer; exact names first. */
+  songs: BookSong[];
+  /** All matching songs, also those beyond the list's end. */
+  songCount: number;
+  /** One song was named together with its singer. */
+  exact: boolean;
+}
+
 /** What the browser keeps of a search answer. */
 export interface SearchResultView {
   query: string;
@@ -129,4 +153,29 @@ export function parseVideoLookup(raw: unknown): VideoLookup | null {
   if (!video) return null;
   const reason = EXCLUSION_REASONS.includes(raw.reason as ExclusionReason) ? (raw.reason as ExclusionReason) : null;
   return { video, known: raw.known === true, playable: raw.playable !== false, reason };
+}
+
+function parseBookSongs(raw: unknown): BookSong[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(0, 500).flatMap((item) => (isRecord(item) && text(item.title, 200) && text(item.artist, 200) ? [{ title: text(item.title, 200), artist: text(item.artist, 200) }] : []));
+}
+const parseBookSinger = (raw: unknown): BookSinger | null =>
+  isRecord(raw) && text(raw.name, 200) ? { name: text(raw.name, 200), count: typeof raw.count === 'number' && raw.count > 0 ? Math.floor(raw.count) : 0 } : null;
+
+/** Null when the book has nothing of what was searched. */
+export function parseBookAnswer(raw: unknown): BookAnswer | null {
+  if (!isRecord(raw)) return null;
+  const songs = parseBookSongs(raw.songs);
+  const name = parseBookSinger(raw.singer);
+  const ofSinger = isRecord(raw.singer) ? parseBookSongs(raw.singer.songs) : [];
+  const singers = Array.isArray(raw.singers) ? raw.singers.slice(0, 30).flatMap((item) => parseBookSinger(item) ?? []) : [];
+  if (songs.length === 0 && ofSinger.length === 0 && singers.length === 0) return null;
+  return {
+    query: text(raw.query, 200),
+    singer: name && ofSinger.length > 0 ? { ...name, songs: ofSinger } : null,
+    singers,
+    songs,
+    songCount: typeof raw.songCount === 'number' ? Math.max(songs.length, Math.floor(raw.songCount)) : songs.length,
+    exact: raw.exact === true && songs.length === 1,
+  };
 }

@@ -1,4 +1,4 @@
-import { danceInboxSkip, danceLengthFit, flatTitle, groupTitle, isKaraokeNotice, isOrdinaryTrack, ownSteps, parseSongInfo, partialTitle, sameSong, songFit, songNames, titleNames, type RawVideo, type SongName } from '@gk/search';
+import { danceInboxSkip, danceLengthFit, flatTitle, groupTitle, isKaraokeMaker, isKaraokeNotice, isOrdinaryTrack, ownSteps, parseSongInfo, partialTitle, sameSong, songFit, songNames, titleNames, type RawVideo, type SongName } from '@gk/search';
 import type { Video } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { ErrorLogService } from './error-log';
@@ -35,8 +35,10 @@ const CALLS_PER_RUN = 10;
 /** Provider data is not kept longer than 30 days unrefreshed: read again before that. */
 const READ_AGAIN_MS = 25 * 86_400_000;
 const KEEP_MS = 30 * 86_400_000;
-/** The newest names of a channel read already. */
-const NEWEST_MS = 20 * 3_600_000;
+/** The newest names of a channel are read again after this long: new songs reach the songbook the day they are there (D-250). */
+const NEWEST_MS = 6 * 3_600_000;
+/** Pages of them read at most, until one holds a name that is known. */
+const NEWEST_PAGES = 10;
 /** After an error: from the first page again, but not at once. */
 const AFTER_ERROR_MS = 6 * 3_600_000;
 /** What needs a channel's names waits for them this long at most. */
@@ -113,6 +115,11 @@ export class VideoListService {
     return [...known.values()];
   }
 
+  /** The karaoke makers whose videos may play here, for the songbook (D-250). TJ's are refused outside YouTube. */
+  async bookChannels(): Promise<Array<{ channelId: string; title: string }>> {
+    return (await this.channels('karaoke')).filter((channel) => isKaraokeMaker(channel.title) && !/^tj/i.test(channel.title.trim()));
+  }
+
   // ---- reading ---------------------------------------------------------------------------------
 
   /**
@@ -167,12 +174,19 @@ export class VideoListService {
     };
     if (finished()) {
       if (now() - scan.startedAt < READ_AGAIN_MS) {
-        // What was uploaded since: the first page only.
+        // What was uploaded since: the first page, and on while a page holds nothing known.
         if (now() - (scan.newestAt ?? scan.startedAt) < NEWEST_MS || !(await search.spare(2, SHARE, 'lookup'))) return true;
         try {
-          const answer = await search.direct(2 * search.providerInfo.videosCost, (provider) => provider.channelTitles(channelId, 1, ''));
-          if (!answer.ok) return true;
-          await this.keep(channelId, answer.value.titles);
+          let next = '';
+          for (let page = 0; page < NEWEST_PAGES; page += 1) {
+            const answer = await search.direct(2 * search.providerInfo.videosCost, (provider) => provider.channelTitles(channelId, 1, next));
+            if (!answer.ok) return true;
+            const ids = answer.value.titles.map((entry) => entry.videoId);
+            const known = await db.query('SELECT 1 FROM channel_titles WHERE video_id = ANY($1::text[]) LIMIT 1', [ids]);
+            await this.keep(channelId, answer.value.titles);
+            next = answer.value.next;
+            if (known.length > 0 || !next) break;
+          }
           await this.save(channelId, { ...scan, newestAt: now(), failedAt: null });
         } catch (error) {
           await failed(error);

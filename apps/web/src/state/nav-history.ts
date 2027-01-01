@@ -17,6 +17,8 @@ interface NavEntry {
   results: boolean;
   /** This entry was added when the results appeared: clearing them in the page takes it away again. */
   forResults?: boolean;
+  /** The videos of one song of the songbook were on screen, in front of the list of songs (D-250). */
+  song?: boolean;
 }
 
 const KEY = 'gkNav';
@@ -33,6 +35,7 @@ const entryOf = (state: unknown): NavEntry | null => {
 };
 
 const snapshot = (): NavEntry => ({ tab: useUi.getState().tab, results: useSearch.getState().status !== 'idle' });
+const inSong = (state: { song: unknown; book: unknown }): boolean => state.song !== null && state.book !== null;
 
 const write = (entry: NavEntry, mode: 'push' | 'replace') => {
   const base: unknown = window.history.state;
@@ -56,6 +59,7 @@ export function startNavHistory(): () => void {
     try {
       if (useUi.getState().tab !== entry.tab) useUi.getState().show(entry.tab);
       if (!entry.results && useSearch.getState().status !== 'idle') useSearch.getState().clear();
+      else if (!entry.song && inSong(useSearch.getState())) useSearch.getState().closeSong();
       window.scrollTo({ top: 0 });
     } finally {
       applying = false;
@@ -73,6 +77,11 @@ export function startNavHistory(): () => void {
     if (applying) return;
     const was = previous.status !== 'idle';
     const now = state.status !== 'idle';
+    if (was && now && inSong(previous) !== inSong(state)) {
+      if (inSong(state)) write({ ...snapshot(), song: true }, 'push');
+      else if (entryOf(window.history.state)?.song) silentBack();
+      return;
+    }
     if (was === now) return;
     if (now) {
       write({ ...snapshot(), forResults: true }, 'push');

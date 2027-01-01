@@ -74,7 +74,7 @@ function pairOf(first: string, second: string): NamePair | null {
 }
 
 /** "Name(Other name)" or "Name (Other name)" at the start of an artist part, also "A,B(가,나)". */
-function pairsInArtist(artist: string): NamePair[] {
+export function pairsInArtist(artist: string): NamePair[] {
   // "[MIRRORED] aespa(에스파)": the mark in front is no part of the name.
   const match = /^([^()]+?)\s*\(([^()]+)\)/.exec(artist.replace(/^\s*(?:\[[^\]]*\]\s*)+/, '').trim());
   if (!match) return [];

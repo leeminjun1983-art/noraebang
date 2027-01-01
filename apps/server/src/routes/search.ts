@@ -51,6 +51,26 @@ export async function registerSearchRoutes(app: FastifyInstance, ctx: ServerCont
     }
   });
 
+  /**
+   * D-250 — singers and songs by name, out of the karaoke makers' lists: asked before a search and
+   * costs none. `book` is null when it has nothing (the search is next), and for visitors whose
+   * songs the Korean makers do not know: another country, and no Hangul in the query.
+   */
+  app.get('/api/search/book', { config: { rateLimit: { max: perMinute * 2, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const query = parseInput(SearchQuerySchema, req.query);
+    if (!(await ctx.settings.get('features')).search) throw featureDisabled('search');
+    const book = query.country === 'KR' || /\p{Script=Hangul}/u.test(query.q) ? ctx.songbook.find(query.q) : null;
+    if (book) void ctx.suggest.record(query.q).catch((error: unknown) => ctx.log.warn({ err: error }, 'could not store the search for suggestions'));
+    return reply.header('Cache-Control', 'no-store').send({ book, madeAt: ctx.songbook.state.madeAt });
+  });
+
+  /** The karaoke videos of one song of the book that play here, best first. */
+  app.get('/api/search/book/song', { config: { rateLimit: { max: perMinute * 2, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const query = parseInput(z.object({ title: z.string().trim().min(1).max(200), artist: z.string().trim().min(1).max(200), country: Country }), req.query);
+    if (!(await ctx.settings.get('features')).search) throw featureDisabled('search');
+    return reply.header('Cache-Control', 'no-store').send({ videos: await ctx.songbook.videosOf(query, query.country ?? null) });
+  });
+
   /** Start screen: quick searches in the screen language and popular songs of the country. */
   app.get('/api/search/home', { config: { rateLimit: { max: perMinute * 2, timeWindow: '1 minute' } } }, async (req, reply) => {
     const query = parseInput(z.object({ country: Country, lang: z.string().max(10).optional() }), req.query);
