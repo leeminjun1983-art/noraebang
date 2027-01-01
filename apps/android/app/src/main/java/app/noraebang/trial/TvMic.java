@@ -16,11 +16,13 @@ import org.webrtc.AudioTrack;
 import org.webrtc.DataChannel;
 import org.webrtc.IceCandidate;
 import org.webrtc.MediaConstraints;
+import org.webrtc.MediaStreamTrack;
 import org.webrtc.MediaStream;
 import org.webrtc.PeerConnection;
 import org.webrtc.PeerConnectionFactory;
 import org.webrtc.Priority;
 import org.webrtc.RTCStats;
+import org.webrtc.RtpCapabilities;
 import org.webrtc.RtpParameters;
 import org.webrtc.RtpReceiver;
 import org.webrtc.RtpSender;
@@ -34,6 +36,7 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
@@ -235,7 +238,7 @@ final class TvMic {
             for (RtpParameters.Encoding encoding : parameters.encodings) {
                 encoding.active = on;
                 encoding.networkPriority = Priority.HIGH;
-                encoding.maxBitrateBps = 96_000;
+                encoding.maxBitrateBps = 64_000;
             }
             sender.setParameters(parameters);
         }
@@ -345,7 +348,11 @@ final class TvMic {
         for (String name : new String[] {"googEchoCancellation", "googNoiseSuppression", "googAutoGainControl", "googHighpassFilter"}) plain.mandatory.add(new MediaConstraints.KeyValuePair(name, "false"));
         source = factory.createAudioSource(plain);
         AudioTrack voice = factory.createAudioTrack("voice", source);
-        made.addTransceiver(voice, new RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY, Collections.singletonList("voice")));
+        RtpTransceiver way = made.addTransceiver(voice, new RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY, Collections.singletonList("voice")));
+        // Every piece carries the one before it once more, so that a piece lost in the Wi-Fi leaves no hole.
+        List<RtpCapabilities.CodecCapability> codecs = new ArrayList<>(factory.getRtpSenderCapabilities(MediaStreamTrack.MediaType.MEDIA_TYPE_AUDIO).codecs);
+        codecs.sort(Comparator.comparing(codec -> !"audio/red".equalsIgnoreCase(codec.mimeType)));
+        way.setCodecPreferences(codecs);
         send(made, false);
         begun = false;
         DataChannel.Init loose = new DataChannel.Init();
