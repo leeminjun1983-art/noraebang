@@ -1,0 +1,40 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>TV test page</title>
+<script>
+  // Stands for phone page and TV at once: the phone's end goes through mic-shim.js to the app, the TV's
+  // end is a real connection of the browser (kept by the test before mic-shim.js replaced it).
+  const seen = { state: 'start', bytes: 0, error: '' };
+  window.seen = seen;
+  window.go = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      const phone = new RTCPeerConnection({ iceServers: [] });
+      const tv = new window.BrowserPeer();
+      for (const track of stream.getAudioTracks()) phone.addTrack(track, stream);
+      const early = { phone: [], tv: [] };
+      let ready = false;
+      phone.onicecandidate = ({ candidate }) => candidate && (ready ? tv.addIceCandidate(candidate.toJSON()) : early.tv.push(candidate.toJSON()));
+      tv.onicecandidate = ({ candidate }) => candidate && (ready ? phone.addIceCandidate(candidate.toJSON()) : early.phone.push(candidate.toJSON()));
+      phone.onconnectionstatechange = () => (seen.state = phone.connectionState);
+      const offer = await phone.createOffer();
+      await phone.setLocalDescription(offer);
+      await tv.setRemoteDescription(offer);
+      const answer = await tv.createAnswer();
+      await tv.setLocalDescription(answer);
+      await phone.setRemoteDescription({ type: 'answer', sdp: answer.sdp });
+      ready = true;
+      for (const one of early.tv) await tv.addIceCandidate(one);
+      for (const one of early.phone) await phone.addIceCandidate(one);
+      setInterval(async () => {
+        (await tv.getStats()).forEach((report) => {
+          if (report.type === 'inbound-rtp') seen.bytes = report.bytesReceived;
+        });
+        seen.stats = (await phone.getStats()).length;
+      }, 500);
+      window.hangUp = () => phone.close();
+    } catch (error) {
+      seen.error = String(error);
+    }
+  };
+</script>
