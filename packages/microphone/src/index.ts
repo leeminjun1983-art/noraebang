@@ -16,3 +16,5 @@ export * from './latency';
 export * from './signals';
 export * from './sender';
 export * from './receiver';
+export * from './singing/listen';
+export * from './singing/score';

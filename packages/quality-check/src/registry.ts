@@ -182,6 +182,8 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M09-05', '§11', '룸을 통한 WebRTC 연결 신호 교환', 'WebRTC signalling through the room'),
   f('F-M09-06', '§11', '휴대폰마다 따로 정하는 에코 4단계와 목소리 6가지, 원래 목소리는 늦추지 않는다', 'Echo in four steps and six voice tones, set on each phone; the plain voice is not delayed'),
   f('F-M09-07', '§11', '마이크 테스트: 짧게 녹음해 고른 소리로 들어 본다', 'Microphone test: record briefly and hear it with the chosen sound'),
+  f('F-M09-08', '§11', '휴대폰 안에서 반주와 목소리를 가려내고 부른 음의 높이를 읽는다 (D-251)', 'The phone itself tells the voice from the music and reads the sung notes'),
+  f('F-M09-09', '§11', '노래 점수: 음정, 길게 내기, 부른 양. 부르지 않으면 점수가 없고, 원곡 멜로디와 비교한 척하지 않는다 (D-251)', 'Singing score from pitch, held notes and amount; none without singing, and never presented as a comparison with the melody'),
 
   // ---- M10 차량 --------------------------------------------------------------------------
   f('F-M10-01', '§12', '큰 버튼 화면에서 검색·예약·재생 제어·현재 곡 확인', 'Large-button screen for search, reservations, playback and the current song'),
