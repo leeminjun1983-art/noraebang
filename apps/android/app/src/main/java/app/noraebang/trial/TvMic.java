@@ -103,10 +103,6 @@ final class TvMic {
 
     // ---- The phone's fastest microphone (engine.cpp) ----------------------------------------------
 
-    static {
-        System.loadLibrary("livemic");
-    }
-
     private static native boolean micStart(int input, int rate);
     private static native void micStop();
     private static native boolean micBroken();
@@ -127,6 +123,7 @@ final class TvMic {
     volatile String chosen = "";
 
     TvMic(Context context, Events events) {
+        System.loadLibrary("livemic");
         this.events = events;
         audio = context.getSystemService(AudioManager.class);
         // Without it the phone's Wi-Fi sleeps for moments, and the TV waits longer to be safe.
