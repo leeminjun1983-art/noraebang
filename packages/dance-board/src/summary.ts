@@ -17,7 +17,7 @@ export function factorySummary(line: FactoryLine, running: readonly Running[]): 
   return {
     running: running.length > 0,
     working: running.map(({ step, name }) => ({ step, song: name })),
-    songs: { total: line.total, waiting: stations.reduce((sum, station) => sum + station.waiting, 0), products: line.products.length, review: line.review.length },
+    songs: { total: line.total, waiting: line.waiting, products: line.products.length, review: line.review.length },
     stations,
     reviewReasons: faultCounts(line.review).map(({ text, songs }) => ({ text: text[0], songs })),
   };

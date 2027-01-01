@@ -156,43 +156,33 @@ describe('every dance song has somebody who takes it on, and a deadline (D-200)'
     expect(await round()).toEqual(['fromchanne2', 'fromchannel', 'pastedvideo']);
   });
 
-  it('[F-M12-84] searches are left for the music videos of dances that will be finished later in the day; what is over goes to the other songs in its last hours (D-243)', async () => {
+  it('[F-M12-92] the music video of a finished dance takes no search from songs that still need their videos, and has its turn after them (D-245)', async () => {
     const { s, song, clock, find } = await open();
     await s.ctx.settings.set('search.rules', { ...(await s.ctx.settings.get('search.rules')), dailyUnitBudget: 9000 }, 'test');
-    const spend = async (work: string, searches: number) => {
-      for (let i = 0; i < searches; i += 1) await asWork(work, () => s.ctx.apiUsage.record('fixture', 'search.list', 100, true));
-    };
-    // One song whose karaoke video is to be changed, and a day on which 24 dances were finished.
+    // One song whose karaoke video is to be changed, and a finished dance without a music video.
     await s.db.query("INSERT INTO dance_find_songs (song_video_id, title, channel_title, duration_sec, added_at, read_at) VALUES ('otherkara01', '[멜로디제거] Paper Lantern - Moon Parade 노래방', 'Another Karaoke', 200, now(), now())");
-    await s.db.query('UPDATE dance_find_songs SET hidden = true WHERE song_video_id = $1', [song]);
-    clock.now = Date.parse('2026-12-28T07:59:00Z');
-    await spend('dance_find_mv', 24);
-    // 17:05 in Korea: a new day of the provider, nothing is finished yet.
-    clock.now = Date.parse('2026-12-28T08:05:00Z');
-    vi.spyOn(s.ctx.danceFinds, 'swap').mockResolvedValue('busy');
-    const state = async () => {
-      await s.db.query('DELETE FROM dance_repairs');
-      await s.ctx.danceRepair.step();
-      return (await s.ctx.danceRepair.states())['otherkara01'];
-    };
-    expect(await state()).toBe('queued');
-    // 60 are the program's; one dance an hour is finished: about 22 are left for these.
-    await spend('dance_swap', 36);
-    expect(await state()).toBe('queued');
-    await spend('dance_swap', 3);
-    expect(await state()).toBe('no_searches');
-    // A dance is finished in the evening: its music video is looked for, though the others wait.
-    clock.now = Date.parse('2026-12-28T12:00:00Z');
-    await s.db.query('UPDATE dance_find_songs SET hidden = false, mv_looked_at = NULL WHERE song_video_id = $1', [song]);
+    await s.db.query('UPDATE dance_find_songs SET mv_looked_at = NULL WHERE song_video_id = $1', [song]);
     await find('scanned0001', { solo: true });
     await s.db.query("INSERT INTO learned_choreography (dance_video_id, title, data, frames, coverage) VALUES ('scanned0001', '', '{}', 100, 1)");
     await s.db.query("INSERT INTO learned_song_links (dance_video_id, song_video_id, offset_sec, timing_confirmed) VALUES ('scanned0001', $1, 2, true)", [song]);
+    // 17:05 in Korea: a new day of the provider.
+    clock.now = Date.parse('2026-12-28T08:05:00Z');
+    vi.spyOn(s.ctx.danceFinds, 'swap').mockResolvedValue(null);
     const looked = vi.spyOn(s.ctx.danceFinds, 'findMusicVideo');
-    expect(await s.ctx.danceRepair.step()).toMatchObject({ songVideoId: song, step: 'find_mv' });
-    expect(looked).toHaveBeenCalledTimes(1);
-    // From 15:00 in Korea on, what is over is for all.
-    clock.now = Date.parse('2026-12-29T06:01:00Z');
-    expect(await state()).toBe('queued');
+    const steps: string[] = [];
+    for (let n = 0; n < 8; n += 1) {
+      const done = await s.ctx.danceRepair.step();
+      if (!done) break;
+      steps.push(done.step);
+      if (done.step !== 'find_mv') expect(looked).not.toHaveBeenCalled();
+    }
+    expect(steps).toContain('swap');
+    expect(steps.at(-1)).toBe('find_mv');
+    expect(steps.filter((step) => step === 'find_mv')).toHaveLength(1);
+    // Nothing is kept back for it: the other work has the program's whole part.
+    await asWork('dance_swap', () => s.ctx.apiUsage.record('fixture', 'search.list', 4000, true));
+    await s.db.query('DELETE FROM dance_repairs');
+    expect((await s.ctx.danceRepair.states())['otherkara01']).toBe('queued');
   });
 
   it('[F-M12-91] the laptop says when it tried in vain: the next video at once; what has changed meanwhile is left alone', async () => {

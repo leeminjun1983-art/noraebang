@@ -41,7 +41,7 @@ export async function registerReportRoutes(app: FastifyInstance, ctx: ServerCont
       const read = boardParts(ctx);
       const [work, finds, learned, links, attempts, repairs, problems] = await Promise.all([read.work(), read.finds(), read.learned(), read.links(), read.attempts(), read.repairs(), read.problems()]);
       const line = factoryLine({ work, finds, learned, links, attempts, repairs, problems, running: ctx.running.list() });
-      const told = (songs: readonly Product[]) => songs.map(({ id, name, shown, faults }) => ({ songVideoId: id, title: name, shown, lacks: faults.map((fault) => fault.text[0]) }));
+      const told = (songs: readonly Product[]) => songs.map(({ id, name, shown, faults, film }) => ({ songVideoId: id, title: name, shown, lacks: faults.map((fault) => fault.text[0]), film: film?.[0] ?? null }));
       return line && { products: told(line.products), review: told(line.review), held: line.stations.flatMap((station) => station.held.map((song) => ({ songVideoId: song.id, title: song.name, at: station.id, waits: song.text[0] }))) };
     };
 

@@ -1738,7 +1738,7 @@ describe('M12 dance videos matched to karaoke songs (D-138)', () => {
       expect(await s.ctx.danceRepair.step()).toMatchObject({ songVideoId: 'tjkaraoke02', step: 'swap' });
     });
 
-    it('[F-M12-84] the music video of a song visitors dance to is looked for first; one that has none is not asked for again (D-193)', async () => {
+    it('[F-M12-84] the music video of a song visitors dance to is looked for once nothing else is; one that has none is not asked for again (D-193, D-245)', async () => {
       const s = await start();
       await listed(s, 'tjkaraoke01', STARLIT);
       expect(await s.ctx.danceRepair.step()).toEqual({ songVideoId: 'fxdancekar1', step: 'swap', helped: true });

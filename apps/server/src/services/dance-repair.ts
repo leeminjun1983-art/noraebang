@@ -1,7 +1,7 @@
 import { isOpen, offBeat, repairNeed, spentDances, toFinish, usableDance, type RepairNeed, type RepairState } from '@gk/dance-board';
 import { isDanceTitle, isOrdinaryTrack, parseSongInfo } from '@gk/search';
 import type { Db } from '../db';
-import { asWork, hoursToLastHours, quotaDay, type ApiUsageService } from './api-usage';
+import { asWork } from './api-usage';
 import type { DanceDutiesService, SongDuties } from './dance-duties';
 import type { DanceFindsService, FindSong } from './dance-finds';
 import type { DanceInboxService } from './dance-inbox';
@@ -47,10 +47,8 @@ const costOf = (step: RepairStep, searchCost: number) => SEARCHES[step] * search
 export const REPAIR_SHARE = 0.9;
 /** While songs of the popularity chart are still to be looked for, this much: the chart has the rest up to 90% (D-180). */
 export const REPAIR_SHARE_BESIDE_CHART = 0.6;
-/** D-199: the music video is all that a finished dance lacks to be a whole set: one search each, before anything else gets the rest of the day. */
-const SET_SHARE = 1;
-/** D-243: the name its searches are counted under. */
-const SET_WORK = 'dance_find_mv';
+/** D-245: a set is whole without its music video, so these have what the other work leaves, once the chart needs nothing. */
+const VIDEO_SHARE = 1;
 const EVERY_MS = 2 * 60_000;
 /** A song the operator's laptop works on is left alone this long after its last step. */
 const HANDS_OFF_MS = 3_600_000;
@@ -91,7 +89,6 @@ export class DanceRepairService {
       gate: Pick<KaraokeGateService, 'judge' | 'approve'>;
       lists: Pick<VideoListService, 'kinds' | 'ready' | 'karaokeOf' | 'dancesOf'>;
       errorLog: ErrorLogService;
-      apiUsage: Pick<ApiUsageService, 'byWork'>;
       enabled: () => Promise<boolean>;
       learned: Pick<LearnedLibrary, 'finishByItself'>;
       /** What is next for each song, and who does it. */
@@ -109,7 +106,7 @@ export class DanceRepairService {
   /** Whether there is enough left today for this step: the lists take look-ups only, which are counted apart from searches. */
   private spare(step: RepairStep): Promise<boolean> {
     const { search } = this.deps;
-    return fromList(step) ? search.spare(LOOKUPS, 1, 'lookup') : search.spare(costOf(step, search.searchCost), step === 'find_mv' ? SET_SHARE : this.share(), 'search', step === 'find_mv');
+    return fromList(step) ? search.spare(LOOKUPS, 1, 'lookup') : search.spare(costOf(step, search.searchCost), step === 'find_mv' && !this.deps.chartWaiting?.() ? VIDEO_SHARE : this.share());
   }
 
   private share(): number {
@@ -119,11 +116,7 @@ export class DanceRepairService {
   /** Puts one song right, or finds out that this way does not help. Null when nothing is to be done now. */
   async step(): Promise<{ songVideoId: string; step: RepairStep; helped: boolean } | null> {
     if (this.running) return null;
-    if (!(await this.deps.enabled())) {
-      // Nobody looks for music videos: nothing is kept for them either.
-      this.deps.search.keepForSets(0);
-      return null;
-    }
+    if (!(await this.deps.enabled())) return null;
     this.running = true;
     try {
       return await this.next();
@@ -136,10 +129,8 @@ export class DanceRepairService {
     const { db } = this.deps;
     const now = this.deps.now();
     const plan = await this.plan();
-    const videos = await this.videoPlan();
-    this.deps.search.keepForSets(await this.setsToCome(videos.length));
-    // D-193: a finished dance only lacks its music video: one search makes the set whole, so it goes first.
-    for (const { song, step } of [...videos, ...plan.filter((entry) => entry.step === 'list'), ...(await this.listPlan()), ...plan.filter((entry) => entry.step !== 'list')]) {
+    // D-245: the music videos of finished dances last: no song waits for one to be a whole set.
+    for (const { song, step } of [...plan.filter((entry) => entry.step === 'list'), ...(await this.listPlan()), ...plan.filter((entry) => entry.step !== 'list'), ...(await this.videoPlan())]) {
       if (!step) continue;
       const id = song.songVideoId;
       const spare = await this.spare(step);
@@ -390,25 +381,6 @@ export class DanceRepairService {
   private async videoPlan(): Promise<Array<{ song: FindSong; step: RepairStep }>> {
     const tried = new Set((await this.deps.db.query<{ id: string }>("SELECT song_video_id AS id FROM dance_repairs WHERE step = 'find_mv' AND again_at > $1", [new Date(this.deps.now()).toISOString()])).map((row) => row.id));
     return (await this.deps.duties.read()).filter(({ song, duties }) => duties.some((duty) => duty.step === 'find_mv') && !tried.has(song.songVideoId)).map(({ song }) => ({ song, step: 'find_mv' }));
-  }
-
-  /**
-   * D-243 — searches to keep for music videos. Going first is not enough: dances are finished all day
-   * long, and by then the other work had used up the day. Besides those that wait now, as many as
-   * will probably be finished before the last hours of the day, when what is left goes to all: at the
-   * pace since yesterday began, but at least the songs the laptop has in hand.
-   */
-  private async setsToCome(waiting: number): Promise<number> {
-    const now = this.deps.now();
-    const hoursLeft = hoursToLastHours(now);
-    if (hoursLeft === 0) return waiting;
-    const today = quotaDay(now);
-    const used = (await this.deps.apiUsage.byWork(2)).filter((row) => row.work === SET_WORK).reduce((sum, row) => sum + row.searches, 0);
-    let hoursOfToday = 0;
-    while (hoursOfToday < 24 && quotaDay(now - (hoursOfToday + 1) * 3_600_000) === today) hoursOfToday += 1;
-    const pace = (used + waiting) / (24 + hoursOfToday);
-    const inHand = (await this.deps.duties.read()).filter(({ song, duties }) => !song.mvLooked && duties.some((duty) => duty.who === 'laptop' && ['look', 'time', 'scan'].includes(duty.step))).length;
-    return waiting + Math.max(inHand, pace * hoursLeft);
   }
 
   /** D-200: what the server tried for each song, and when it may try again: for the read-only report. */
