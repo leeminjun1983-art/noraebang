@@ -59,6 +59,13 @@ public class RoomTest {
         js(part(testId) + ".click(); 0");
     }
 
+    private void choose(String testId, String value, String wanted) throws Exception {
+        js(part(testId) + ".querySelector('[data-value=\"" + value + "\"]').click(); 0");
+        long until = SystemClock.uptimeMillis() + 5_000;
+        while (!wanted.equals(app.tv.chosen) && SystemClock.uptimeMillis() < until) SystemClock.sleep(100);
+        assertEquals(wanted, app.tv.chosen);
+    }
+
     private void picture(String name) throws Exception {
         Bitmap shot = InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
         try (FileOutputStream file = new FileOutputStream(new File(app.getExternalFilesDir(null), name + ".png"))) {
@@ -66,7 +73,7 @@ public class RoomTest {
         }
     }
 
-    @Test public void onePressMeasuresBothMicrophones() throws Exception {
+    @Test public void anEchoIsChosenSungAndMeasured() throws Exception {
         Bundle wanted = InstrumentationRegistry.getArguments();
         String site = wanted.getString("site");
         Intent intent = new Intent(InstrumentationRegistry.getInstrumentation().getTargetContext(), MainActivity.class)
@@ -82,18 +89,36 @@ public class RoomTest {
         press("mic-confirm-start");
         waitFor(part("mic-panel") + "?.dataset.status === 'connected'", 40);
         SystemClock.sleep(6_000); // the TV's end counts what arrives meanwhile
-        for (String gone : new String[] {"mic-sound-open", "mic-sound-now", "mic-test", "mic-sound-live", "mic-hold", "mic-sound-hold", "score-card"}) {
+        // Every strength of the echo and every tone that the page offers reaches the voice.
+        press("mic-sound-open");
+        waitFor("!!" + part("mic-echo"), 10);
+        for (String echo : new String[] {"weak", "medium", "strong", "hallLoud", "hall", "off"}) choose("mic-echo", echo, echo + " original");
+        for (String tone : new String[] {"high", "low", "child", "giant", "robot", "original"}) choose("mic-tone", tone, "off " + tone);
+        // A short voice in every setting; the TV's end hears how long each of them rings.
+        float[] voice = new float[48_000 / 3];
+        for (int i = 0; i < voice.length; i++) voice[i] = (float) (0.3 * Math.sin(i * 2 * Math.PI * 220 / 48_000));
+        for (String echo : new String[] {"off", "weak", "medium", "strong", "hall", "hallLoud", "off"}) {
+            js(part("mic-echo") + ".querySelector('[data-value=\"" + echo + "\"]').click(); 0");
+            SystemClock.sleep(1_500);
+            app.tv.singInstead(voice);
+            SystemClock.sleep(3_500);
+        }
+        choose("mic-echo", "strong", "strong original");
+        for (String gone : new String[] {"mic-test", "mic-sound-live", "mic-hold", "mic-sound-hold", "score-card"}) {
             assertEquals(gone + " cannot work in the app", "false", js("[..." + "document.querySelectorAll('[data-testid=\"" + gone + "\"]')].some((one) => one.checkVisibility())"));
         }
+        picture("room-sound");
+        js("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.querySelector('dialog[open]')?.close(); 0");
+        SystemClock.sleep(1_000);
         press("mic-measure");
         AtomicReference<String> text = new AtomicReference<>("");
         long until = SystemClock.uptimeMillis() + 75_000;
-        while (!text.get().contains("일반 마이크") && SystemClock.uptimeMillis() < until) {
+        while ((text.get().isEmpty() || text.get().contains("듣고 있습니다")) && SystemClock.uptimeMillis() < until) {
             SystemClock.sleep(500);
             app.runOnUiThread(() -> text.set(app.result.getText().toString()));
         }
         picture("room");
-        assertTrue("both microphones were measured: " + text.get(), text.get().contains("빠른 마이크") && text.get().contains("일반 마이크"));
+        assertTrue("it came to an end: " + text.get(), text.get().contains("들리지 않았습니다"));
         app.finish();
     }
 }

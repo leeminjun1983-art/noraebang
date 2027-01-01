@@ -118,12 +118,8 @@ public class TrialTest {
         check((ViewGroup) app.web.getParent(), app.getWindow().getDecorView().getHeight(), app.getResources().getDisplayMetrics().density, wrong);
         assertEquals("", wrong.toString());
         picture(app, "panel-tv");
-        // Both microphones are tried; an emulator hears nothing, and the one that was on stays on.
-        TvMic.Heard heard = app.tv.measureWays();
-        assertEquals("[fast, plain]", heard.ways.keySet().toString());
-        android.util.Log.i("TrialTest", "TRIAL microphones: " + heard.note);
-        if (heard.ms < 0) assertEquals("fast", heard.kept);
-        assertTrue("the fast microphone ran: " + heard.note, heard.note.matches("fast \\[mic [012] missed \\d+ late .*] plain \\[mic plain late .*].*"));
+        // An emulator hears nothing; here that the tones are played to the end and nothing is made up.
+        assertEquals(-1, app.tv.measure());
         assertEquals("direct", app.tv.ask("direct", true));
         js(app, "window.seen.pieces = 0; 0");
         SystemClock.sleep(3_000);

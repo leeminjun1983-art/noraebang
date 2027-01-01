@@ -1,10 +1,7 @@
 package app.noraebang.trial;
 
 import android.content.Context;
-import android.content.SharedPreferences;
-import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
-import android.media.AudioManager;
 import android.media.MediaRecorder;
 import android.net.wifi.WifiManager;
 import android.os.Handler;
@@ -101,40 +98,26 @@ final class TvMic {
     private final LinkedBlockingQueue<String> answered = new LinkedBlockingQueue<>();
     private int number;
 
-    // ---- The phone's fastest microphone (engine.cpp) ----------------------------------------------
-
-    private static native boolean micStart(int input, int rate);
-    private static native void micStop();
-    private static native boolean micBroken();
-    private static native int micKind();
-    private static native int micMissed();
-    private static native boolean micRead(ByteBuffer into, int frames);
-
-    private final AudioManager audio;
     private final WifiManager.WifiLock wifi;
-    private final SharedPreferences memory;
-    /** Wanted (kept between starts), and really running. */
-    private volatile boolean fast;
-    private volatile boolean fastRuns;
-    private volatile int empty;
-    /** Pieces of 10 ms, and those that came more than 5 ms after their time: the TV waits for these. */
-    private volatile int sent;
-    private volatile int late;
-    private long leftAt;
-
     private final Effects effects = new Effects(48_000);
+    /** A voice for the tests, because an emulator hears nothing. */
+    private volatile float[] instead;
+    private volatile int insteadAt;
+
+    void singInstead(float[] voice) {
+        insteadAt = voice.length;
+        instead = voice;
+        insteadAt = 0;
+    }
+
     /** What the page chose last, for the tests. */
     volatile String chosen = "";
 
     TvMic(Context context, Events events) {
-        System.loadLibrary("livemic");
         this.events = events;
-        audio = context.getSystemService(AudioManager.class);
         // Without it the phone's Wi-Fi sleeps for moments, and the TV waits longer to be safe.
         wifi = context.getApplicationContext().getSystemService(WifiManager.class).createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "noraebang:mic");
         wifi.setReferenceCounted(false);
-        memory = context.getSharedPreferences("mic", Context.MODE_PRIVATE);
-        fast = memory.getBoolean("fast", true);
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context.getApplicationContext()).createInitializationOptions());
         device = JavaAudioDeviceModule.builder(context.getApplicationContext())
                 // Android's own source for singing: as little delay as the phone can do, no call processing.
@@ -151,19 +134,6 @@ final class TvMic {
     private long onMicrophone(ByteBuffer buffer, int format, int channels, int sampleRate, int bytes, long capturedAt) {
         rate = sampleRate;
         if (format != AudioFormat.ENCODING_PCM_16BIT) return capturedAt;
-        // The newest sound of the fast microphone instead of WebRTC's own; if it fails, that one stays.
-        if (fastRuns && channels == 1 && sampleRate == 48_000) {
-            boolean plain = sounds(buffer, bytes);
-            if (micRead(buffer, bytes / 2)) {
-                // A phone that gives its sound to only one of the two leaves the fast one empty.
-                empty = plain && !sounds(buffer, bytes) ? empty + 1 : 0;
-                if (empty > 50) fastRuns = false;
-            }
-        }
-        long leaves = System.nanoTime();
-        sent++;
-        if (leaves - leftAt > 15_000_000) late++;
-        leftAt = leaves;
         ByteBuffer sound = buffer.duplicate().order(ByteOrder.nativeOrder());
         ByteBuffer piece = pieces ? ByteBuffer.allocateDirect(2 + bytes / channels).order(ByteOrder.LITTLE_ENDIAN) : null;
         if (piece != null) piece.putShort((short) number++);
@@ -173,6 +143,7 @@ final class TvMic {
         Effects sing = now == null && !muted && channels == 1 && sampleRate == 48_000 ? effects : null;
         for (int at = 0; at + 1 < bytes; at += 2) {
             short heard = sound.getShort(at);
+            if (instead != null && at / 2 % channels == 0) heard = insteadAt < instead.length ? (short) (instead[insteadAt++] * 32767) : 0;
             peak = Math.max(peak, Math.abs(heard));
             short sent = muted ? 0 : sing == null ? heard : (short) Math.round(sing.next(heard / 32767f) * 32767);
             if (now != null && (at / 2) % channels == 0) {
@@ -192,11 +163,6 @@ final class TvMic {
         if (now != null && now.at >= now.tones.length) now.done = true;
         level = Math.max(peak / 32768f, level * 0.9f);
         return capturedAt;
-    }
-
-    private static boolean sounds(ByteBuffer buffer, int bytes) {
-        for (int at = 0; at + 7 < bytes; at += 8) if (buffer.getLong(at) != 0) return true;
-        return false;
     }
 
     boolean live() {
@@ -254,79 +220,6 @@ final class TvMic {
         effects.set(echoName, toneName);
     }
 
-    private void setFast(boolean on) {
-        fast = on;
-        fastRuns = false;
-        empty = sent = late = 0;
-        if (on && peer != null) fastRuns = micStart(builtInMicrophone(), 48_000);
-        else micStop();
-    }
-
-    private int builtInMicrophone() {
-        for (AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_INPUTS)) if (device.getType() == AudioDeviceInfo.TYPE_BUILTIN_MIC) return device.getId();
-        return 0;
-    }
-
-    /** What of the quick ways is really in use, for the record. */
-    private String state() {
-        return (fastRuns && !micBroken() ? "mic " + micKind() + " missed " + micMissed() : "mic plain") + " late " + late + "/" + sent;
-    }
-
-    static final class Heard {
-        /** Of the microphone that stays on; -1: not heard. */
-        int ms = -1;
-        String kept = "?";
-        /** Technical values for the record. */
-        String note = "";
-        /** One entry for each microphone: its name and its delay. */
-        final Map<String, Integer> ways = new java.util.LinkedHashMap<>();
-    }
-
-    /** The way with the smallest delay; the present one when nothing else is clearly faster. */
-    static String fastest(Map<String, Integer> ways, String now) {
-        String best = now;
-        for (Map.Entry<String, Integer> way : ways.entrySet()) {
-            int ms = way.getValue();
-            int most = ways.getOrDefault(best, -1);
-            // A few ms are chance.
-            if (ms >= 0 && (most < 0 || ms < most - (best.equals(now) ? FASTER_MS : 0))) best = way.getKey();
-        }
-        return best;
-    }
-
-    /** Blocks for about 40 seconds: the fast and the ordinary microphone; the faster one stays on. */
-    Heard measureWays() {
-        Heard heard = new Heard();
-        boolean before = fast;
-        for (boolean way : new boolean[] {before, !before}) {
-            if (!connected) break;
-            switchTo(way);
-            pause(8_000); // the TV needs a while to trust that the sound comes evenly
-            heard.ways.put(way ? "fast" : "plain", measure());
-            heard.note += (way ? "fast [" : "plain [") + state() + "] ";
-        }
-        heard.kept = fastest(heard.ways, before ? "fast" : "plain");
-        heard.ms = heard.ways.getOrDefault(heard.kept, -1);
-        switchTo(heard.kept.equals("fast"));
-        memory.edit().putBoolean("fast", fast).apply();
-        heard.note += "tv " + route + " [" + note + "]";
-        return heard;
-    }
-
-    private void switchTo(boolean way) {
-        if (way == fast && fastRuns == way) return;
-        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
-        main.post(() -> {
-            setFast(way);
-            done.countDown();
-        });
-        try {
-            done.await(3, TimeUnit.SECONDS);
-        } catch (InterruptedException stop) {
-            Thread.currentThread().interrupt();
-        }
-    }
-
     /**
      * What arrives before the TV has started to play waits there, and everything after it waits behind it:
      * the voice was up to a second late and caught up only within half a minute. So sending begins later.
@@ -356,6 +249,11 @@ final class TvMic {
         }
     }
 
+    /** How the TV plays, for the record. */
+    String playsBy() {
+        return route + " [" + note + "]";
+    }
+
     /** Blocks for about ten seconds. -1: the TV was not heard. */
     int measure() {
         Listening mine = new Listening(rate);
@@ -368,7 +266,7 @@ final class TvMic {
         }
         listening = null;
         int ms = mine.done ? Tones.delayMs(mine.heard, mine.rate) : -1;
-        Log.i("Trial", "TRIAL measured TV (" + route + ", " + state() + "): " + ms + " ms, loudest " + Tones.peak(mine.heard));
+        Log.i("Trial", "TRIAL measured TV (" + route + "): " + ms + " ms, loudest " + Tones.peak(mine.heard));
         return ms;
     }
 
@@ -480,8 +378,6 @@ final class TvMic {
         connected = false;
         level = 0;
         pieces = false;
-        fastRuns = false;
-        micStop();
         if (wifi.isHeld()) wifi.release();
         route = ORDINARY;
         if (old != null) {
@@ -575,7 +471,6 @@ final class TvMic {
                     wifi.acquire();
                     main.postDelayed(() -> {
                         if (peer != current) return;
-                        if (fast) setFast(true);
                         send(current, true);
                     }, TV_READY_MS);
                 }

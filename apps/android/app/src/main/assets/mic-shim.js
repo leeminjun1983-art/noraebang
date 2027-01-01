@@ -51,8 +51,6 @@
   );
 
   // Echo and voice tone: chosen in the page, made by the app.
-  // Off until the delay to the TV is settled (minjun, 2027-01-01): the page's buttons for it are hidden.
-  const EFFECTS = false;
   const PREFS = 'gk.prefs.v1';
   const sound = () => {
     try {
@@ -65,14 +63,14 @@
   const keep = Storage.prototype.setItem;
   Storage.prototype.setItem = function (key, value) {
     keep.call(this, key, value);
-    if (EFFECTS && key === PREFS) sound();
+    if (key === PREFS) sound();
   };
-  if (EFFECTS) sound();
+  sound();
 
   // What needs the microphone inside the page cannot work here, so it is not offered: the two ways of
   // holding the phone (the app has one microphone of its own), the recording test and the singing score.
   const hidden = new CSSStyleSheet();
-  hidden.replaceSync((EFFECTS ? '' : '[data-testid="mic-sound-open"], [data-testid="mic-sound-now"], ') + 'fieldset:has([data-testid="mic-hold"]), fieldset:has([data-testid="mic-sound-hold"]), [data-testid="mic-test"], [data-testid="mic-sound-live"], [data-testid="score-card"] { display: none !important; }');
+  hidden.replaceSync('fieldset:has([data-testid="mic-hold"]), fieldset:has([data-testid="mic-sound-hold"]), [data-testid="mic-test"], [data-testid="mic-sound-live"], [data-testid="score-card"] { display: none !important; }');
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, hidden];
 
   const media = navigator.mediaDevices;

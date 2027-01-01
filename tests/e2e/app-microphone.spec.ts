@@ -53,7 +53,7 @@ function standInForTheApp(): void {
           case 'stats':
             return answer(0.004);
           case 'measure':
-            return send({ event: 'heard', value: 'App microphone: fast 300 ms, plain 340 ms, kept fast' });
+            return send({ event: 'heard', value: 'App microphone: 340 ms, tv element' });
           case 'close':
             return peer!.close();
         }
@@ -88,7 +88,7 @@ test('the microphone of the Android app reaches the TV of a room through the unc
   await expect(phone.getByTestId('mic-heard')).toHaveAttribute('data-status', 'none');
 
   // What does nothing in the app is not offered.
-  for (const gone of ['mic-hold', 'mic-sound-open', 'mic-sound-now']) await expect(phone.getByTestId(gone)).toBeHidden();
+  await expect(phone.getByTestId('mic-hold')).toBeHidden();
   await phone.getByTestId('mic-panel').screenshot({ path: '/tmp/app-panel.png' });
 
   await phone.getByTestId('mic-mute').click();
@@ -102,11 +102,11 @@ test('the microphone of the Android app reaches the TV of a room through the unc
   expect(deviceErrors).toEqual([]);
 });
 
-test('echo and tone that the page offers reach the app once they are switched on [F-M09-14]', async ({ page: tv, openDevice }) => {
+test('echo and tone that the page offers reach the app [F-M09-14]', async ({ page: tv, openDevice }) => {
   const invite = await startTvRoom(tv);
   const phone = await openDevice('Mina', { permissions: ['microphone'] });
   await phone.addInitScript(standInForTheApp);
-  await phone.addInitScript(SHIM.replace('EFFECTS = false', 'EFFECTS = true'));
+  await phone.addInitScript(SHIM);
   await joinByLink(phone, invite.link, 'Mina');
   const log = () => phone.evaluate(() => (window as unknown as { appLog: string[] }).appLog);
   await phone.getByTestId('open-mic').first().click();
