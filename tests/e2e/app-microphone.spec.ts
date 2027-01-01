@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { expect, joinByLink, readInvite, startTvRoom, test } from '../support/room-pages';
+import { expect, joinByLink, startTvRoom, test } from '../support/room-pages';
 
 /**
  * D-256 — the Android trial app runs `mic-shim.js` in this site and sends the microphone itself.
