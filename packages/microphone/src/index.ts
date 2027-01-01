@@ -16,3 +16,4 @@ export * from './latency';
 export * from './signals';
 export * from './sender';
 export * from './receiver';
+export * from './echo-delay';

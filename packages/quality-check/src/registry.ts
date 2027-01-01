@@ -180,7 +180,8 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M09-03', '§11', '하울링 주의 안내', 'Feedback (howling) warning'),
   f('F-M09-04', '§11', '지원되지 않는 환경을 감지하고 일반 노래방으로 계속 사용할 수 있다', 'Unsupported environments are detected and normal noraebang keeps working'),
   f('F-M09-05', '§11', '룸을 통한 WebRTC 연결 신호 교환', 'WebRTC signalling through the room'),
-  f('F-M09-06', '§11', '휴대폰마다 따로 정하는 에코 4단계와 목소리 6가지, 원래 목소리는 늦추지 않는다', 'Echo in four steps and six voice tones, set on each phone; the plain voice is not delayed'),
+  f('F-M09-06', '§11', '휴대폰마다 따로 정하는 에코(울림만 두 가지 포함)와 목소리 6가지, 원래 목소리는 늦추지 않는다', 'Echo steps (two of them hall only) and six voice tones, set on each phone; the plain voice is not delayed'),
+  f('F-M09-08', '§11', '실제 지연을 짧은 소리로 재서 보여준다', 'The real delay is measured with short tones and shown'),
   f('F-M09-07', '§11', '마이크 테스트: 짧게 녹음해 고른 소리로 들어 본다', 'Microphone test: record briefly and hear it with the chosen sound'),
 
   // ---- M10 차량 --------------------------------------------------------------------------

@@ -6,6 +6,7 @@ import {
   createMicSender,
   detectReceiverSupport,
   detectSenderSupport,
+  readStats,
   type IncomingMic,
   type MicReceiver,
   type MicSender,
@@ -15,6 +16,7 @@ import {
   type PeerLike,
 } from '@gk/microphone';
 import { createLiveVoice, type LiveVoice } from '@/lib/voice-audio';
+import { reportError } from '@/lib/report-error';
 import { useConfig } from './config';
 import { usePrefs } from './prefs';
 import { sendSignal, setSignalHandler, useRoom } from './room';
@@ -43,10 +45,15 @@ export function targetScreenId(): string | null {
 
 const IDLE: MicSenderState = { status: 'idle', error: null, unsupported: null, muted: false, latencyMs: null, grade: null };
 
+/** `ms` is null when the sounds were not heard. */
+export type HeardState = { status: 'none' | 'running' } | { status: 'done'; ms: number | null };
+
 interface MicStore {
   sender: MicSenderState;
   /** Phones: echo and voice tones do not work here, so the plain voice is sent (D-249). */
   plainOnly: boolean;
+  /** Phones: the real delay, heard by this phone's own microphone (D-252). */
+  heard: HeardState;
   /** Screens: the microphones being played. */
   incoming: IncomingMic[];
   /** Screens: the browser refused to play sound before a press (autoplay rule). */
@@ -55,7 +62,7 @@ interface MicStore {
   volumes: Record<string, number>;
 }
 
-export const useMic = create<MicStore>(() => ({ sender: IDLE, plainOnly: false, incoming: [], blocked: false, volumes: {} }));
+export const useMic = create<MicStore>(() => ({ sender: IDLE, plainOnly: false, heard: { status: 'none' }, incoming: [], blocked: false, volumes: {} }));
 
 export function senderSupport(): MicSupport {
   if (typeof window === 'undefined') return { supported: false, reason: 'no-webrtc' };
@@ -71,6 +78,8 @@ let sender: MicSender | null = null;
 let sendingTo: string | null = null;
 /** Echo and voice tone of the microphone that is on. */
 let voice: LiveVoice | null = null;
+/** What the connection said last about its own parts of the delay, in ms. */
+const lastParts: { buffer: number | null; roundTrip: number | null } = { buffer: null, roundTrip: null };
 
 export const openMicrophone = (): Promise<MediaStream> =>
   navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
@@ -81,6 +90,7 @@ async function roundTripMs(peer: PeerLike): Promise<number | null> {
   stats.forEach((report: { type?: string; state?: string; nominated?: boolean; currentRoundTripTime?: number }) => {
     if (report.type === 'candidate-pair' && report.state === 'succeeded' && report.nominated && typeof report.currentRoundTripTime === 'number') found = report.currentRoundTripTime * 1000;
   });
+  lastParts.roundTrip = found ?? lastParts.roundTrip;
   return found;
 }
 
@@ -109,7 +119,7 @@ function getSender(): MicSender {
     },
     readRoundTripMs: roundTripMs,
     send: (kind, data) => (sendingTo ? sendSignal(sendingTo, kind, data) : false),
-    onChange: (state) => useMic.setState({ sender: state }),
+    onChange: (state) => useMic.setState(state.status === 'connected' ? { sender: state } : { sender: state, heard: { status: 'none' } }),
   });
   return sender;
 }
@@ -128,6 +138,25 @@ export function stopMic(): void {
 }
 export function setMicMuted(muted: boolean): void {
   getSender().setMuted(muted);
+}
+
+/**
+ * D-252 — hear the real delay: a few short tones go the way of the voice and come back to this
+ * phone's microphone. The result is also kept in the operator's list (technical values only), with
+ * what the connection itself reports, so that the slow part can be told from the rest.
+ */
+export async function measureMicDelay(): Promise<void> {
+  const mine = voice;
+  if (!mine || useMic.getState().heard.status === 'running') return;
+  useMic.setState({ heard: { status: 'running' } });
+  const heard = await mine.measure();
+  if (voice !== mine) return;
+  useMic.setState({ heard: { status: 'done', ms: heard?.ms ?? null } });
+  const { buffer, roundTrip } = lastParts;
+  const number = (value: number | null) => (value === null ? '?' : String(Math.round(value)));
+  const connection = `screen buffer ${number(buffer)}, round trip ${number(roundTrip)}`;
+  const own = heard?.phone ? `phone speaker to its microphone ${heard.phone.ms} (speaker part ${number(heard.phone.outputMs)})` : 'phone by itself not heard';
+  reportError(heard ? `Phone microphone: ${heard.ms} ms heard (${heard.heard} tones), ${connection}, ${own}` : `Phone microphone: tones not heard, ${connection}`, { module: 'M09', code: 'MIC_DELAY', level: 'warn' });
 }
 
 // ---- Screen: receiving ---------------------------------------------------------------------------
@@ -157,11 +186,14 @@ function play(memberId: string, track: MediaStreamTrack): void {
   );
 }
 
+/** Sums at the last reading: how long sound waits now, not on average since the connection began (D-252). */
+const lastWait = new WeakMap<PeerLike, { mid: string; delay: number; count: number }>();
+
 async function jitterBufferMs(peer: PeerLike): Promise<number | null> {
   const stats = await (peer as unknown as RTCPeerConnection).getStats();
   // The voice is the first sound of the connection. With "hall only" (D-250) it is silent and the
   // second one is what is heard: whichever had a packet last, the voice when both are running.
-  let found: number | null = null;
+  let found: { mid: string; delay: number; count: number } | null = null;
   let newest = -Infinity;
   stats.forEach((report: { type?: string; kind?: string; mid?: string; lastPacketReceivedTimestamp?: number; jitterBufferDelay?: number; jitterBufferEmittedCount?: number }) => {
     if (report.type !== 'inbound-rtp' || report.kind !== 'audio' || typeof report.jitterBufferDelay !== 'number' || typeof report.jitterBufferEmittedCount !== 'number' || report.jitterBufferEmittedCount === 0) return;
@@ -169,9 +201,14 @@ async function jitterBufferMs(peer: PeerLike): Promise<number | null> {
     const at = (report.lastPacketReceivedTimestamp ?? 0) + (isVoice ? 1_000 : 0);
     if (at <= newest) return;
     newest = at;
-    found = (report.jitterBufferDelay / report.jitterBufferEmittedCount) * 1000;
+    found = { mid: report.mid ?? '', delay: report.jitterBufferDelay, count: report.jitterBufferEmittedCount };
   });
-  return found;
+  const now = found as { mid: string; delay: number; count: number } | null;
+  if (!now) return null;
+  const before = lastWait.get(peer);
+  lastWait.set(peer, now);
+  const since = before && before.mid === now.mid && now.count > before.count ? before : { delay: 0, count: 0 };
+  return ((now.delay - since.delay) / (now.count - since.count)) * 1000;
 }
 
 function getReceiver(): MicReceiver | null {
@@ -232,7 +269,10 @@ export function attachMicrophone(): () => void {
     if (!useConfig.getState().config.features.microphone) return;
     const me = useRoom.getState().me;
     if (me?.device === 'screen') getReceiver()?.handleSignal(from, kind as MicSignalKind, data);
-    else if (from === sendingTo) sender?.handleSignal(kind as MicSignalKind, data);
+    else if (from === sendingTo) {
+      if (kind === 'mic-stats') lastParts.buffer = readStats(data)?.jitterBufferMs ?? lastParts.buffer;
+      sender?.handleSignal(kind as MicSignalKind, data);
+    }
   });
   const stopWatching = useRoom.subscribe((state, previous) => {
     if (state.snapshot === previous.snapshot && state.phase === previous.phase) return;

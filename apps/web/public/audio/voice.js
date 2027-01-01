@@ -126,5 +126,15 @@ class RecorderProcessor extends AudioWorkletProcessor {
   }
 }
 
+/** gk-stopwatch: what was heard, with the time of its first sample, for measuring the delay (D-252). */
+class StopwatchProcessor extends AudioWorkletProcessor {
+  process(inputs) {
+    const input = inputs[0] && inputs[0][0];
+    if (input) this.port.postMessage({ frame: currentFrame, samples: input.slice() });
+    return true;
+  }
+}
+
+registerProcessor('gk-stopwatch', StopwatchProcessor);
 registerProcessor('gk-voice', VoiceProcessor);
 registerProcessor('gk-recorder', RecorderProcessor);
