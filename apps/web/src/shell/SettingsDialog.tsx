@@ -7,7 +7,9 @@ import { SONG_VERSIONS, type SongVersion } from '@gk/shared-types';
 import { DEFAULT_PREFS, NICKNAME_MAX, cleanNickname } from '@gk/user-prefs';
 import { useLocale, useT } from '@/i18n/I18nProvider';
 import { useConfig, useFeature } from '@/state/config';
+import { MicSound } from '@/components/MicSound';
 import { usePrefs } from '@/state/prefs';
+import { useRoom } from '@/state/room';
 import { AUTO_COUNTRY, useCountryOptions } from './country-options';
 import { switchLocale } from './LanguageDialog';
 import { SkinPicker } from './SkinDialog';
@@ -34,6 +36,9 @@ export function SettingsDialog({ open, onClose, extra }: { open: boolean; onClos
   const updateDance = usePrefs((state) => state.updateDance);
   const danceOn = useFeature('danceCoach');
   const carOn = useFeature('carMode');
+  // A screen plays the microphones of phones; how they sound is set on each phone.
+  const micOn = useFeature('microphone');
+  const isScreen = useRoom((state) => state.me?.device === 'screen');
   const danceChanged = (Object.keys(DEFAULT_PREFS.dance) as Array<keyof typeof DEFAULT_PREFS.dance>).some((key) => prefs.dance[key] !== DEFAULT_PREFS.dance[key]);
   const version = useConfig((state) => state.config.version);
   const status = useConfig((state) => state.status);
@@ -120,6 +125,12 @@ export function SettingsDialog({ open, onClose, extra }: { open: boolean; onClos
           options={SONG_VERSIONS.map((version) => ({ value: version, label: t.raw(`search.version.${version}`) }))}
         />
       </Section>
+
+      {micOn && !isScreen ? (
+        <Section title={t('mic.sound.title')}>
+          <MicSound />
+        </Section>
+      ) : null}
 
       {carOn ? (
         <Section title={t('car.title')}>

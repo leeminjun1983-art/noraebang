@@ -12,6 +12,7 @@ import {
   type DancePrefs,
   type KeyValueStore,
   type LyricsPrefs,
+  type MicPrefs,
   type UserPrefs,
 } from '@gk/user-prefs';
 
@@ -46,6 +47,7 @@ interface PrefsState {
   update: (patch: TopLevelPatch) => void;
   updateLyrics: (patch: Partial<LyricsPrefs>) => void;
   updateDance: (patch: Partial<DancePrefs>) => void;
+  updateMic: (patch: Partial<MicPrefs>) => void;
   reset: () => void;
 }
 
@@ -63,6 +65,7 @@ export const usePrefs = create<PrefsState>((set, get) => {
     update: (patch) => commit({ ...get().prefs, ...patch }),
     updateLyrics: (patch) => commit({ ...get().prefs, lyrics: { ...get().prefs.lyrics, ...patch } }),
     updateDance: (patch) => commit({ ...get().prefs, dance: { ...get().prefs.dance, ...patch } }),
+    updateMic: (patch) => commit({ ...get().prefs, mic: { ...get().prefs.mic, ...patch } }),
     reset: () => {
       writeLocaleCookie(null);
       set({ prefs: resetPrefs(browserStore()) });
