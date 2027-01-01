@@ -111,7 +111,7 @@ public class TrialTest {
     }
 
     @Test public void theFastMicrophoneOpensAndListens() throws Exception {
-        MainActivity app = open(null);
+        MainActivity app = open("http://localhost:1") /* no page needed */;
         assertTrue(app.local.startBest());
         assertTrue("the emulator plays on its own speaker", app.local.onPhoneSpeaker());
         for (boolean fast : new boolean[] {true, false}) {

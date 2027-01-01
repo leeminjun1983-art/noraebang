@@ -8,7 +8,8 @@ phone() { timeout 20 adb "$@"; }
 phone logcat -c
 # One by one and with a limit: a test that hangs is named, and its log is kept.
 failed=0
-for name in theKaraokeSiteOpensInTheApp theFastMicrophoneOpensAndListens theMicrophoneReachesTheTvWithoutTheBrowser; do
+# The site last: its drawing is the heaviest for the emulator.
+for name in theFastMicrophoneOpensAndListens theMicrophoneReachesTheTvWithoutTheBrowser theKaraokeSiteOpensInTheApp; do
   timeout 120 adb shell am instrument -w -e class app.noraebang.trial.TrialTest#$name app.noraebang.trial.test/androidx.test.runner.AndroidJUnitRunner | tee instrument.txt
   if grep -q '^OK (' instrument.txt; then echo "passed: $name"; continue; fi
   echo "FAILED: $name"
