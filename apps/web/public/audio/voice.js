@@ -135,6 +135,133 @@ class StopwatchProcessor extends AudioWorkletProcessor {
   }
 }
 
+/** gk-pieces: cuts sound into numbered pieces of 10 ms for the data channel (D-255). Sound[0] is the number. */
+class PiecesProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.size = Math.round(sampleRate / 100);
+    this.piece = new Int16Array(this.size + 1);
+    this.filled = 0;
+    this.number = 0;
+  }
+
+  process(inputs) {
+    const input = inputs[0] && inputs[0][0];
+    for (let n = 0; n < 128; n += 1) {
+      this.filled += 1;
+      this.piece[this.filled] = Math.max(-1, Math.min(1, input ? input[n] : 0)) * 32767;
+      if (this.filled < this.size) continue;
+      this.piece[0] = this.number;
+      this.port.postMessage(this.piece.buffer, [this.piece.buffer]);
+      this.number = (this.number + 1) & 0xffff;
+      this.piece = new Int16Array(this.size + 1);
+      this.filled = 0;
+    }
+    return true;
+  }
+}
+
+/**
+ * gk-player: plays those pieces as soon as it can (D-255). A little sound is kept waiting for pieces
+ * that come late. When it runs out, the next wait is a bit longer; when more is waiting than was
+ * needed for two seconds, the surplus is left out.
+ */
+const KEPT = 65536; // samples (a power of two)
+class PlayerProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    const ms = sampleRate / 1000;
+    this.ms = ms;
+    this.ring = new Float32Array(KEPT);
+    this.read = 0;
+    this.end = 0;
+    this.last = null; // { number, index } of the newest piece
+    this.target = 30 * ms;
+    this.playing = false;
+    this.lowest = Infinity;
+    this.since = 0;
+    this.level = 0; // fades in and out so that gaps do not click
+    this.held = 0; // the last sample, let go slowly in a gap
+    this.port.onmessage = ({ data }) => this.add(new Int16Array(data));
+  }
+
+  add(piece) {
+    const size = piece.length - 1;
+    const number = piece[0] & 0xffff;
+    if (size < 1 || size > 2000) return;
+    let index = 0;
+    if (this.last) {
+      const step = ((number - this.last.number + 0x8000) & 0xffff) - 0x8000;
+      index = this.last.index + step;
+      if (Math.abs(step) > 200) {
+        this.last = null;
+        index = 0;
+      }
+    }
+    if (!this.last) {
+      this.ring.fill(0);
+      this.read = 0;
+      this.end = 0;
+      this.playing = false;
+    }
+    if (!this.last || index > this.last.index) this.last = { number, index };
+    const start = index * size;
+    if (start < this.read) return; // too late
+    for (let n = 0; n < size; n += 1) this.ring[(start + n) & (KEPT - 1)] = piece[n + 1] / 32767;
+    this.end = Math.max(this.end, start + size);
+  }
+
+  /** Move on to `next`; what is passed over must not be heard a round later. */
+  skipTo(next) {
+    for (let at = Math.max(this.read, next - KEPT); at < next; at += 1) this.ring[at & (KEPT - 1)] = 0;
+    this.read = next;
+  }
+
+  process(_, outputs) {
+    const output = outputs[0][0];
+    const fade = 1 / (3 * this.ms);
+    if (!this.playing && this.end - this.read >= this.target) {
+      this.skipTo(Math.round(this.end - this.target));
+      this.playing = true;
+      this.level = 0;
+      this.lowest = Infinity;
+      this.since = 0;
+    }
+    if (this.playing && this.end - this.read < output.length) {
+      this.playing = false;
+      this.target = Math.min(150 * this.ms, this.target + 5 * this.ms);
+    }
+    for (let n = 0; n < output.length; n += 1) {
+      if (!this.playing) {
+        this.held *= 0.98;
+        output[n] = this.held;
+        continue;
+      }
+      const at = this.read & (KEPT - 1);
+      this.level = Math.min(1, this.level + fade);
+      this.held = this.ring[at] * this.level;
+      output[n] = this.held;
+      this.ring[at] = 0;
+      this.read += 1;
+    }
+    if (this.playing) this.lowest = Math.min(this.lowest, this.end - this.read);
+    this.since += output.length;
+    if (this.since >= 2000 * this.ms) {
+      if (this.playing && this.lowest > 8 * this.ms) {
+        this.skipTo(this.read + Math.round(this.lowest - 5 * this.ms));
+        this.level = 0;
+        this.target = Math.max(15 * this.ms, this.target - 5 * this.ms);
+      }
+      this.port.postMessage(Math.round(Math.max(0, this.end - this.read) / this.ms));
+      this.lowest = Infinity;
+      this.since = 0;
+    }
+    return true;
+  }
+}
+
+registerProcessor('gk-pieces', PiecesProcessor);
+registerProcessor('gk-player', PlayerProcessor);
 registerProcessor('gk-stopwatch', StopwatchProcessor);
 registerProcessor('gk-voice', VoiceProcessor);
 registerProcessor('gk-recorder', RecorderProcessor);

@@ -768,7 +768,7 @@
   "mic.measure.running": "Mendengarkan nada…",
   "mic.measure.hint": "Layar memutar nada pendek sekitar 20 detik dan ponsel ini mendengarkan. Jeda lagu dan jangan gerakkan ponsel.",
   "mic.measure.result": "Jeda sebenarnya: {ms} ms",
-  "mic.measure.both": "Dekat mulut {near} ms · Pengeras suara {speaker} ms",
+  "mic.measure.before": "Sebelumnya: {ms} ms. Layar kini memutar suara Anda dengan cara yang lebih cepat.",
   "mic.measure.failed": "Nada tidak terdengar. Jeda lagu, besarkan suara TV, lalu coba lagi.",
   "mic.echo.hall.hint": "Layar hanya memutar gema suara Anda, sehingga jedanya hampir tidak terasa. Suara Anda terdengar langsung di ruangan; kecilkan musik sedikit.",
   "mic.tone": "Suara",

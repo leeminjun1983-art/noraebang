@@ -104,9 +104,9 @@ function HeardDelay({ muted }: { muted: boolean }) {
       <p className="text-sm" role="status">
         {heard.status !== 'done' ? <span className="text-muted">{t('mic.measure.hint')}</span> : heard.ms === null ? <span className="text-warning">{t('mic.measure.failed')}</span> : <span className="font-semibold">{t('mic.measure.result', { ms: heard.ms })}</span>}
       </p>
-      {heard.status === 'done' && heard.holds.near !== null && heard.holds.speaker !== null ? (
-        <p className="text-sm text-muted" data-testid="mic-measure-both">
-          {t('mic.measure.both', { near: heard.holds.near, speaker: heard.holds.speaker })}
+      {heard.status === 'done' && heard.before !== null ? (
+        <p className="text-sm text-muted" data-testid="mic-measure-before">
+          {t('mic.measure.before', { ms: heard.before })}
         </p>
       ) : null}
     </div>

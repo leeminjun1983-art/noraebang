@@ -1,4 +1,5 @@
-import { findDelay, probeRecordSec, probeSound, probeTimes, type HeardDelay } from '@gk/microphone';
+import { MIC_ROUTES, findDelay, probeRecordSec, probeSound, probeTimes, type HeardDelay, type MicRoute } from '@gk/microphone';
+import type { MicLink } from './mic-link';
 import type { MicEcho, MicHold, MicPrefs, MicTone } from '@gk/user-prefs';
 
 /**
@@ -145,28 +146,30 @@ export interface LiveVoice {
   /** Follow the sound settings; safe to call at any time. */
   apply(sound: MicPrefs): void;
   /**
-   * Send known sounds instead of the voice for a few seconds and listen for them (D-252), for both ways
-   * of holding the phone (D-253); the chosen one stays on. Null when it cannot be done here.
+   * Send known sounds instead of the voice for a few seconds and listen for them (D-252), for every way
+   * the screen can play them (D-255); the fastest stays on. Null when it cannot be done here.
    */
   measure(): Promise<MeasuredDelay | null>;
   end(): void;
 }
 
-/** One way of holding the phone (D-253) and its delay through the screen (null: not heard). */
-export interface HeardWay {
-  hold: MicHold;
+/** One way of playing on the screen (D-255) and its delay (null: not heard). */
+export interface HeardRoute {
+  route: MicRoute;
   heard: HeardDelay | null;
+  /** What the screen says about it, for the record. */
+  note: string;
 }
 
 export interface MeasuredDelay {
   /** In the order they were tried: the way in use first. */
-  ways: HeardWay[];
-  /** What this phone needs to play a sound and hear it itself (null: not heard). */
-  phone: { ms: number; outputMs: number | null } | null;
+  routes: HeardRoute[];
+  /** The way that stays on. */
+  route: MicRoute;
 }
 
-/** The phone's own part needs fewer tones: it is right beside itself. */
-const OWN_PROBES = 4;
+/** A smaller gain is not worth changing how the screen plays. */
+const FASTER_MS = 10;
 
 /** Play the tones into `target` and look for them in each of `tracks`. */
 async function hearProbes(context: AudioContext, target: AudioNode, tracks: MediaStreamTrack[], count?: number): Promise<(HeardDelay | null)[]> {
@@ -206,24 +209,35 @@ async function hearDelay(context: AudioContext, microphone: MediaStreamTrack, ma
   return total ? { ms: Math.max(0, total.ms - (page?.ms ?? 0)), heard: total.heard } : null;
 }
 
-/** The phone's own loudspeaker to its own microphone; only without echo removal, which would take the tones away. */
-async function hearPhone(context: AudioContext, microphone: MediaStreamTrack): Promise<MeasuredDelay['phone']> {
-  const [own] = await hearProbes(context, context.destination, [microphone], OWN_PROBES);
-  return own ? { ms: own.ms, outputMs: context.outputLatency ? Math.round(context.outputLatency * 1000) : null } : null;
+/** The same with the sound pieces of "direct". They start where the microphone's sound would, so nothing is taken off. */
+async function hearPieces(context: AudioContext, microphone: MediaStreamTrack, link: MicLink): Promise<HeardDelay | null> {
+  const pieces = createPieces(context, link);
+  const [total] = await hearProbes(context, pieces, [microphone]);
+  pieces.disconnect();
+  return total ?? null;
+}
+
+/** What goes in here is sent to the screen as numbered pieces (D-255). */
+function createPieces(context: AudioContext, link: MicLink): AudioWorkletNode {
+  const pieces = new AudioWorkletNode(context, 'gk-pieces', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
+  pieces.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => link.sendSound(data);
+  pieces.connect(context.destination); // silent; keeps it running
+  return pieces;
 }
 
 /**
  * @param main carries the voice, @param side carries the echo (null where the browser has no second
  * sound). `onFallback(true)` says that the effects do not work here and the plain voice is sent.
+ * @param link reaches the screen for the ways of D-255 (null where the browser has no data channels).
  * @param onReopened says that the stream has another track now.
  * @param open opens the microphone for a way of holding the phone; @param hold is the one `stream` was opened for.
  */
-export function createLiveVoice(stream: MediaStream, hold: MicHold, open: (hold: MicHold) => Promise<MediaStream>, main: RTCRtpSender, side: RTCRtpSender | null, onFallback: (fallback: boolean) => void, onReopened: () => void): LiveVoice {
+export function createLiveVoice(stream: MediaStream, hold: MicHold, open: (hold: MicHold) => Promise<MediaStream>, main: RTCRtpSender, side: RTCRtpSender | null, link: MicLink | null, onFallback: (fallback: boolean) => void, onReopened: () => void): LiveVoice {
   let microphone = stream.getAudioTracks()[0] ?? null;
   let wanted: MicPrefs | null = null;
   let ended = false;
   let context: AudioContext | null = null;
-  let effects: { set: Effects['set']; voice: MediaStreamTrack; echo: MediaStreamTrack } | null = null;
+  let effects: { set: Effects['set']; voice: MediaStreamTrack; echo: MediaStreamTrack; direct: ((voice: boolean) => void) | null } | null = null;
   let queue = Promise.resolve();
 
   const plain = async () => {
@@ -245,7 +259,8 @@ export function createLiveVoice(stream: MediaStream, hold: MicHold, open: (hold:
       if (!(await reopen(sound.hold)) && !ended) await reopen(sound.hold === 'near' ? 'speaker' : 'near');
       if (ended) return;
     }
-    if (sound.tone === 'original' && sound.echo === 'off') {
+    const direct = link?.route() === 'direct';
+    if (!direct && sound.tone === 'original' && sound.echo === 'off') {
       await plain();
       drop();
       onFallback(false);
@@ -253,6 +268,7 @@ export function createLiveVoice(stream: MediaStream, hold: MicHold, open: (hold:
     }
     try {
       if (!canUseWorklet()) throw new Error('no audio worklet');
+      if (effects && (effects.direct !== null) !== direct) drop();
       if (!context || !effects) {
         const fresh = new AudioContext({ latencyHint: 'interactive' });
         context = fresh;
@@ -261,7 +277,17 @@ export function createLiveVoice(stream: MediaStream, hold: MicHold, open: (hold:
         const echo = new MediaStreamAudioDestinationNode(fresh, { channelCount: 1 });
         made.voice.connect(voice);
         made.echo.connect(echo);
-        effects = { set: made.set, voice: voice.stream.getAudioTracks()[0]!, echo: echo.stream.getAudioTracks()[0]! };
+        let gate: ((voice: boolean) => void) | null = null;
+        if (direct && link) {
+          const pieces = createPieces(fresh, link);
+          const open = new GainNode(fresh, { gain: 0 });
+          made.voice.connect(open).connect(pieces);
+          made.echo.connect(pieces);
+          gate = (on) => (open.gain.value = on ? 1 : 0);
+          // The screen has to play the pieces at the rate they are made here.
+          if ((await link.ask({ route: 'direct', rate: fresh.sampleRate, keep: false }))?.route !== 'direct') throw new Error('the screen cannot play pieces');
+        }
+        effects = { set: made.set, voice: voice.stream.getAudioTracks()[0]!, echo: echo.stream.getAudioTracks()[0]!, direct: gate };
         // A phone call or the system can stop the effects: the plain voice takes over until they run again.
         fresh.onstatechange = () => {
           if (!ended) run();
@@ -271,6 +297,14 @@ export function createLiveVoice(stream: MediaStream, hold: MicHold, open: (hold:
       if (!(await wake(context))) throw new Error('audio is held back');
       if (ended) return;
       const hallOnly = HALLS[sound.echo] !== undefined;
+      if (effects.direct) {
+        // The pieces carry voice and echo together; the connection's own sounds are silent.
+        effects.direct(!hallOnly);
+        if (main.track) await main.replaceTrack(null);
+        if (side?.track) await side.replaceTrack(null);
+        onFallback(false);
+        return;
+      }
       if (hallOnly && !side) throw new Error('no second sound');
       const echo = sound.echo === 'off' ? null : effects.echo;
       if (side && side.track !== echo) await side.replaceTrack(echo);
@@ -279,6 +313,8 @@ export function createLiveVoice(stream: MediaStream, hold: MicHold, open: (hold:
       onFallback(false);
     } catch {
       if (ended) return;
+      // Nothing can be sent as pieces here: the screen goes back to the connection's own sound.
+      if (direct) await link?.ask({ route: 'element', rate: 48_000, keep: false });
       await plain();
       if (!effects) drop();
       onFallback(true);
@@ -315,16 +351,23 @@ export function createLiveVoice(stream: MediaStream, hold: MicHold, open: (hold:
       await ears.audioWorklet.addModule(WORKLET_URL);
       if (!(await wake(ears))) return null;
       if (side?.track) await side.replaceTrack(null);
-      const ways: HeardWay[] = [];
-      let phone: MeasuredDelay['phone'] = null;
-      const mine = hold;
-      for (const way of [mine, mine === 'near' ? 'speaker' : 'near'] as const) {
-        if (way !== mine && !(await reopen(way))) break;
-        ways.push({ hold: way, heard: await hearDelay(ears, microphone, main) });
-        if (way === 'near') phone = await hearPhone(ears, microphone).catch(() => null);
+      if (main.track) await main.replaceTrack(null);
+      drop(); // also ends the pieces of the voice
+      const routes: HeardRoute[] = [];
+      const first = link?.route() ?? 'element';
+      for (const route of [first, ...MIC_ROUTES.filter((other) => other !== first)]) {
+        const answer = (await link?.ask({ route, rate: ears.sampleRate, keep: false })) ?? null;
         if (ended) return null;
+        // A screen that does not answer, or cannot play this way, is measured only the way it is.
+        if (route !== first && answer?.route !== route) continue;
+        const heard = (answer?.route ?? 'element') === 'direct' && link ? await hearPieces(ears, microphone, link) : await hearDelay(ears, microphone, main);
+        routes.push({ route: answer?.route ?? 'element', heard, note: answer?.note ?? 'no answer' });
+        if (ended) return null;
+        if (!answer) break;
       }
-      return { ways, phone }; // `follow` goes back to the way this person holds it
+      const best = routes.reduce((now, other) => (other.heard && (!now.heard || other.heard.ms < now.heard.ms - FASTER_MS) ? other : now));
+      const kept = await link?.ask({ route: best.route, rate: ears.sampleRate, keep: best.heard !== null });
+      return { routes, route: kept?.route ?? best.route }; // `follow` goes back to the voice
     } finally {
       close(ears);
     }

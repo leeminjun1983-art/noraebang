@@ -790,7 +790,7 @@
   "mic.measure.running": "Sesler dinleniyor…",
   "mic.measure.hint": "Ekran yaklaşık 20 saniye kısa sesler çalar, bu telefon dinler. Şarkıyı duraklatın ve telefonu sabit tutun.",
   "mic.measure.result": "Gerçek gecikme: {ms} ms",
-  "mic.measure.both": "Ağza yakın {near} ms · Hoparlör {speaker} ms",
+  "mic.measure.before": "Önceden: {ms} ms. Ekran sesinizi artık daha hızlı çalıyor.",
   "mic.measure.failed": "Sesler duyulmadı. Şarkıyı duraklatın, TV sesini açın ve yeniden deneyin.",
   "mic.echo.hall.hint": "Ekrandan sesinizin yalnızca yankılanması gelir, bu yüzden gecikme pek fark edilmez. Sesiniz odada doğrudan duyulur; müziği biraz kısın.",
   "mic.tone": "Ses",

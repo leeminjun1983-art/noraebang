@@ -17,6 +17,8 @@ import {
 } from '@gk/microphone';
 import { createLiveVoice, type LiveVoice } from '@/lib/voice-audio';
 import type { MicHold } from '@gk/user-prefs';
+import { createMicLink } from '@/lib/mic-link';
+import { createMicPlayer, type MicPlayer } from '@/lib/mic-player';
 import { reportError } from '@/lib/report-error';
 import { useConfig } from './config';
 import { usePrefs } from './prefs';
@@ -46,8 +48,8 @@ export function targetScreenId(): string | null {
 
 const IDLE: MicSenderState = { status: 'idle', error: null, unsupported: null, muted: false, latencyMs: null, grade: null };
 
-/** `ms` is for the way the phone is held now, null when the sounds were not heard; `holds` has both (D-253). */
-export type HeardState = { status: 'none' | 'running' } | { status: 'done'; ms: number | null; holds: Record<MicHold, number | null> };
+/** `ms` is null when the sounds were not heard; `before` is set when the screen was switched to a faster way (D-255). */
+export type HeardState = { status: 'none' | 'running' } | { status: 'done'; ms: number | null; before: number | null };
 
 interface MicStore {
   sender: MicSenderState;
@@ -137,8 +139,10 @@ function getSender(): MicSender {
       // silent until wanted: turning the echo on in the middle of a song needs no new connection.
       // In the voice's own stream: a screen that still runs the version before this plays the voice as ever.
       const side = typeof peer.addTransceiver === 'function' ? peer.addTransceiver('audio', { direction: 'sendonly', streams: [stream] }).sender : null;
+      // Made before the offer, so that it needs no second one (D-255).
+      const link = createMicLink(peer, () => voice?.apply(usePrefs.getState().prefs.mic));
       if (main) {
-        voice = createLiveVoice(stream, usePrefs.getState().prefs.mic.hold, openFor, main, side, (plainOnly) => useMic.setState({ plainOnly }), () => useMic.setState({ stream: new MediaStream(stream.getAudioTracks()) }));
+        voice = createLiveVoice(stream, usePrefs.getState().prefs.mic.hold, openFor, main, side, link, (plainOnly) => useMic.setState({ plainOnly }), () => useMic.setState({ stream: new MediaStream(stream.getAudioTracks()) }));
         voice.apply(usePrefs.getState().prefs.mic);
       }
       return peer as unknown as PeerLike;
@@ -177,38 +181,30 @@ export async function measureMicDelay(): Promise<void> {
   useMic.setState({ heard: { status: 'running' } });
   const heard = await mine.measure();
   if (voice !== mine) return;
-  const delayOf = (hold: MicHold) => heard?.ways.find((way) => way.hold === hold)?.heard?.ms ?? null;
-  const holds = { near: delayOf('near'), speaker: delayOf('speaker') };
-  const hold = usePrefs.getState().prefs.mic.hold;
-  useMic.setState({ heard: { status: 'done', ms: holds[hold], holds } });
+  const kept = heard?.routes.find((way) => way.route === heard.route)?.heard?.ms ?? null;
+  const first = heard?.routes[0];
+  const before = first && first.route !== heard.route ? (first.heard?.ms ?? null) : null;
+  useMic.setState({ heard: { status: 'done', ms: kept, before } });
   const { buffer, roundTrip } = lastParts;
   const number = (value: number | null) => (value === null ? '?' : String(Math.round(value)));
-  const ways = heard?.ways.map((way) => `${way.hold} ${way.heard ? `${way.heard.ms} ms (${way.heard.heard} tones)` : 'not heard'}`).join(', ') ?? 'not measured';
-  const own = heard?.phone ? `phone speaker to its microphone ${heard.phone.ms} (speaker part ${number(heard.phone.outputMs)})` : 'phone by itself not heard';
-  reportError(`Phone microphone: ${ways}, chosen ${hold}, screen buffer ${number(buffer)}, round trip ${number(roundTrip)}, ${own}`, { module: 'M09', code: 'MIC_DELAY', level: 'warn' });
+  const routes = heard?.routes.map((way) => `${way.route} ${way.heard ? `${way.heard.ms} ms (${way.heard.heard} tones)` : 'not heard'} [${way.note}]`).join(', ') ?? 'not measured';
+  reportError(`Phone microphone: ${routes}, kept ${heard?.route ?? '?'}, held ${usePrefs.getState().prefs.mic.hold}, screen buffer ${number(buffer)}, round trip ${number(roundTrip)}`, { module: 'M09', code: 'MIC_DELAY', level: 'warn' });
 }
 
 // ---- Screen: receiving ---------------------------------------------------------------------------
 
 let receiver: MicReceiver | null = null;
-/** Per phone: the voice first, then its echo (D-249). */
-const players = new Map<string, HTMLAudioElement[]>();
+const players = new Map<string, MicPlayer>();
 
+function playerOf(memberId: string): MicPlayer {
+  const player = players.get(memberId) ?? createMicPlayer(useMic.getState().volumes[memberId] ?? 1);
+  players.set(memberId, player);
+  return player;
+}
 function play(memberId: string, track: MediaStreamTrack): void {
-  const list = players.get(memberId) ?? [];
-  const audio = new Audio();
-  audio.autoplay = true;
-  const isVoice = list.length === 0;
-  players.set(memberId, [...list, audio]);
-  audio.volume = useMic.getState().volumes[memberId] ?? 1;
-  audio.srcObject = new MediaStream([track]);
-  const started = audio.play();
-  if (!isVoice) {
-    // Silent most of the time; whether sound is held back is read from the voice.
-    started.catch(() => {});
-    return;
-  }
-  started.then(
+  const player = playerOf(memberId);
+  player.addTrack(track);
+  player.start().then(
     () => useMic.setState({ blocked: false }),
     // The browser plays sound only after a press on this page: the screen shows a button for it.
     () => useMic.setState({ blocked: true }),
@@ -218,7 +214,12 @@ function play(memberId: string, track: MediaStreamTrack): void {
 /** Sums at the last reading: how long sound waits now, not on average since the connection began (D-252). */
 const lastWait = new WeakMap<PeerLike, { mid: string; delay: number; count: number }>();
 
+/** The player of each connection, for what only it knows. */
+const playerOfPeer = new WeakMap<PeerLike, MicPlayer>();
+
 async function jitterBufferMs(peer: PeerLike): Promise<number | null> {
+  const pieces = playerOfPeer.get(peer)?.waitingMs() ?? null;
+  if (pieces !== null) return pieces;
   const stats = await (peer as unknown as RTCPeerConnection).getStats();
   // The voice is the first sound of the connection. With "hall only" (D-250) it is silent and the
   // second one is what is heard: whichever had a packet last, the voice when both are running.
@@ -246,16 +247,13 @@ function getReceiver(): MicReceiver | null {
     maxSenders: () => useConfig.getState().config.microphone.maxSenders,
     createPeer: (memberId) => {
       const peer = new RTCPeerConnection({ iceServers: iceServers() });
+      playerOfPeer.set(peer as unknown as PeerLike, playerOf(memberId));
       peer.ontrack = (event) => play(memberId, event.track);
+      peer.ondatachannel = (event) => playerOf(memberId).addChannel(event.channel);
       return peer as unknown as PeerLike;
     },
     release: (memberId) => {
-      const list = players.get(memberId);
-      if (!list) return;
-      for (const audio of list) {
-        audio.pause();
-        audio.srcObject = null;
-      }
+      players.get(memberId)?.end();
       players.delete(memberId);
       if (players.size === 0) useMic.setState({ blocked: false });
     },
@@ -272,15 +270,12 @@ export function endIncomingMic(memberId: string): void {
 export function setIncomingVolume(memberId: string, volume: number): void {
   const value = Math.max(0, Math.min(1, volume));
   useMic.setState((state) => ({ volumes: { ...state.volumes, [memberId]: value } }));
-  for (const audio of players.get(memberId) ?? []) audio.volume = value;
+  players.get(memberId)?.setVolume(value);
 }
 /** After a press on the screen: start the sound the browser held back. */
 export function unblockIncoming(): void {
   let failed = false;
-  const attempts = [...players.values()].map(([main, ...others]) => {
-    others.forEach((audio) => void audio.play().catch(() => {}));
-    return main?.play().catch(() => void (failed = true));
-  });
+  const attempts = [...players.values()].map((player) => player.start().catch(() => void (failed = true)));
   void Promise.all(attempts).then(() => useMic.setState({ blocked: failed }));
 }
 
