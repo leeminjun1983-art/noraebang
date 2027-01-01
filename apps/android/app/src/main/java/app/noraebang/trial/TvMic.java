@@ -5,6 +5,7 @@ import android.media.AudioFormat;
 import android.media.MediaRecorder;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -130,7 +131,9 @@ final class TvMic {
             Thread.currentThread().interrupt();
         }
         listening = null;
-        return mine.done ? Tones.delayMs(mine.heard, mine.rate) : -1;
+        int ms = mine.done ? Tones.delayMs(mine.heard, mine.rate) : -1;
+        Log.i("Trial", "TRIAL measured TV: " + ms + " ms, loudest " + Tones.peak(mine.heard));
+        return ms;
     }
 
     // ---- Messages of the page (main thread) ------------------------------------------------------

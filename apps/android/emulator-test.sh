@@ -6,6 +6,11 @@ adb install -r -g app/build/outputs/apk/debug/app-x86_64-debug.apk || exit 1
 adb install -r -g "$(ls app/build/outputs/apk/androidTest/debug/*.apk | head -1)" || exit 1
 phone() { timeout 20 adb "$@"; }
 phone logcat -c
+phone shell cmd media_session volume --stream 3 --set 15
+# The emulator itself goes down when it draws 3D and video without a graphics card.
+phone shell "echo '_ --disable-webgl --disable-webgl2 --disable-accelerated-video-decode --disable-accelerated-2d-canvas' > /data/local/tmp/webview-command-line"
+timeout 60 parecord -d room.monitor --rate=48000 --channels=1 --format=s16le --raw /tmp/room.raw &
+(sleep 9; pactl list short sink-inputs; pactl list short source-outputs; pactl list sink-inputs | grep -E 'Volume|Mute|Corked') &
 # One by one and with a limit: a test that hangs is named, and its log is kept.
 failed=0
 # The site last: its drawing is the heaviest for the emulator.
@@ -17,6 +22,10 @@ for name in theFastMicrophoneOpensAndListens theMicrophoneReachesTheTvWithoutThe
   phone logcat -d | grep -E 'noraebang|TestRunner|AndroidRuntime|boe|AAudio|webrtc|chromium|DEBUG' | tail -120
   phone shell am force-stop app.noraebang.trial
 done
+python3 -c "
+import array
+room = array.array('h', open('/tmp/room.raw', 'rb').read())
+print('host heard per second:', [max(map(abs, room[i:i + 48000])) for i in range(0, len(room), 48000)])"
 phone logcat -d > logcat.txt
 grep 'TRIAL ' logcat.txt
 mkdir -p pictures

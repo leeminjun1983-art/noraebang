@@ -42,6 +42,13 @@ final class Tones {
         return track;
     }
 
+    /** The loudest moment, 0 to 1: tells a silent microphone from tones that were not found. */
+    static float peak(float[] heard) {
+        float peak = 0;
+        for (float sample : heard) peak = Math.max(peak, Math.abs(sample));
+        return peak;
+    }
+
     /** Milliseconds from playing a tone to hearing it, or -1 when the tones were not clearly heard. */
     static int delayMs(float[] heard, int rate) {
         int every = rate >= 32_000 ? 2 : 1;

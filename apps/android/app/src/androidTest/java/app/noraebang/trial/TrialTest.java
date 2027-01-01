@@ -101,7 +101,6 @@ public class TrialTest {
         waitFor(app, "window.seen.bytes > 500", 20);
         assertTrue(app.tv.live());
         int ms = app.tv.measure();
-        android.util.Log.i("TrialTest", "TRIAL tv " + ms + " ms");
         assertTrue("the tones came back from the TV's end", ms > 0);
         js(app, "window.hangUp(); 0");
         SystemClock.sleep(500);
@@ -118,7 +117,6 @@ public class TrialTest {
             assertTrue(app.local.start(fast));
             // The speaker of this emulator leads back to its microphone (see android.yml).
             int ms = app.local.measure();
-            android.util.Log.i("TrialTest", "TRIAL speaker, fast " + fast + ": " + ms + " ms");
             assertTrue("its own tones were heard", ms > 0);
         }
         app.local.stop();
@@ -127,6 +125,7 @@ public class TrialTest {
 
     @Test public void theKaraokeSiteOpensInTheApp() throws Exception {
         MainActivity app = open(null);
+        app.runOnUiThread(() -> app.web.setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null)); // the emulator has no graphics card
         waitFor(app, "document.readyState === 'complete' && document.body.innerText.length > 100", 90);
         SystemClock.sleep(4_000);
         assertEquals("true", js(app, "!/native code/.test(RTCPeerConnection.toString())"));

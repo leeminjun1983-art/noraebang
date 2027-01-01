@@ -3,6 +3,7 @@ package app.noraebang.trial;
 import android.content.Context;
 import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
+import android.util.Log;
 
 /** The microphone to whatever this phone plays on: the car, or the phone's own speaker. */
 final class LocalMic {
@@ -138,7 +139,11 @@ final class LocalMic {
         long until = System.currentTimeMillis() + track.length * 1000L / rate + 3_000;
         while (System.currentTimeMillis() < until) {
             float[] heard = nativeHeard();
-            if (heard != null) return Tones.delayMs(heard, rate);
+            if (heard != null) {
+                int ms = Tones.delayMs(heard, rate);
+                Log.i("Trial", "TRIAL measured " + outputName() + ", fast " + fast + ", rate " + rate + ": " + ms + " ms, loudest " + Tones.peak(heard));
+                return ms;
+            }
             try {
                 Thread.sleep(100);
             } catch (InterruptedException stop) {
