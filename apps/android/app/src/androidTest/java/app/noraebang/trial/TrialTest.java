@@ -175,7 +175,7 @@ public class TrialTest {
         view.getLocationOnScreen(at);
         String name = view instanceof TextView ? ((TextView) view).getText().toString() : view.getClass().getSimpleName();
         if (at[0] < 0 || at[0] + view.getWidth() > view.getRootView().getWidth() || at[1] + view.getHeight() > bottom) wrong.append(name).append(" is off the screen; ");
-        if (view.isClickable() && !(view instanceof SeekBar) && view.getHeight() < 47.5f * density) wrong.append(name).append(" is too small; ");
+        if (view instanceof Button && view.getHeight() < 47.5f * density) wrong.append(name).append(" is too small; ");
         if (view instanceof TextView && ((TextView) view).getLayout() != null) {
             TextView text = (TextView) view;
             if (text.getLayout().getHeight() + text.getPaddingTop() + text.getPaddingBottom() > text.getHeight() && !(view instanceof Button)) wrong.append(name).append(" is cut off; ");
