@@ -199,7 +199,8 @@ describe('2D view [F-M13-05]', () => {
 });
 
 /** A stage environment without a browser. */
-function fakeEnv(options: { webgl?: boolean; create3dFails?: boolean; break3dOn?: string; break2dOn?: string } = {}) {
+function fakeEnv(options: { webgl?: boolean; create3dFails?: boolean; break3dOn?: string; break2dOn?: string; lighter?: number; busy?: () => boolean } = {}) {
+  let lighter = options.lighter ?? 0;
   const log: string[] = [];
   let lost: (() => void) | null = null;
   const renderer = (kind: '3d' | '2d', breakOn: string | undefined): CharacterRenderer => ({
@@ -211,6 +212,8 @@ function fakeEnv(options: { webgl?: boolean; create3dFails?: boolean; break3dOn?
     },
     resize: (w, h, r) => void log.push(`resize:${kind}:${w}x${h}@${r}`),
     dispose: () => void log.push(`dispose:${kind}`),
+    ...(kind === '3d' && options.busy ? { busy: options.busy } : {}),
+    ...(kind === '3d' && options.lighter !== undefined ? { lighten: () => lighter > 0 && Boolean(log.push(`lighten:${(lighter -= 1)}`)) } : {}),
   });
   const env: StageEnvironment = {
     createCanvas: () => {
@@ -327,6 +330,54 @@ describe('stage fallbacks [F-M13-04] [F-M13-05]', () => {
     const stage = await CharacterStage.create(t.env, t.stageOptions);
     for (const frame of [900, 900, 700, ...Array.from({ length: 400 }, () => 20)]) stage.reportFrame(frame);
     expect(stage.view).toBe('3d');
+  });
+
+  it('a device that stops a few times while the characters load is not a slow device [F-M13-10]', async () => {
+    for (const stops of [[1500, 1500, 1500], [2000, 2000, 2000], [800, 800, 800, 800, 800, 800]]) {
+      const t = fakeEnv();
+      const stage = await CharacterStage.create(t.env, t.stageOptions);
+      const loading = [...Array.from({ length: 30 }, () => 33), ...stops.flatMap((stop) => [stop, 33, 33])];
+      for (let i = 0; i < 1000; i += 1) stage.reportFrame(loading[i] ?? 33);
+      expect(stage.view, stops.join()).toBe('3d');
+      expect(t.notices).toEqual([]);
+    }
+    // While models are being read nothing is counted, but not for ever.
+    const t = fakeEnv({ busy: () => true });
+    const stage = await CharacterStage.create(t.env, t.stageOptions);
+    for (let time = 0; time < 9_000; time += 500) stage.reportFrame(500);
+    expect(stage.view).toBe('3d');
+    for (let time = 0; time < 12_000; time += 500) stage.reportFrame(500);
+    expect(stage.view).toBe('2d');
+  });
+
+  it('a slow device draws the character lighter, step by step, and keeps it; the speed is told [F-M13-10]', async () => {
+    const speeds: string[] = [];
+    const t = fakeEnv({ lighter: 3 });
+    const stage = await CharacterStage.create(t.env, { ...t.stageOptions, onSpeed: ({ then, typical }) => void speeds.push(`${then}:${typical}`) });
+    const costs = [110, 90, 60, 40];
+    let waited = 0;
+    for (let i = 0; i < 2000; i += 1) {
+      const cost = costs[t.log.filter((line) => line.startsWith('lighten')).length]!;
+      stage.reportFrame(cost);
+      if (cost > 40) waited += cost;
+    }
+    expect(stage.view).toBe('3d');
+    expect(speeds).toEqual(['lighter:110', 'lighter:90', 'lighter:60', 'kept:40']);
+    expect(waited).toBeLessThan(15_000);
+
+    // At its lightest ten pictures a second are still the character; fewer than seven are not a dance.
+    for (const [cost, view] of [[100, '3d'], [200, '2d']] as const) {
+      const other = fakeEnv({ lighter: 1 });
+      const last = await CharacterStage.create(other.env, other.stageOptions);
+      for (let i = 0; i < 600; i += 1) last.reportFrame(cost);
+      expect(last.view, `${cost} ms`).toBe(view);
+      expect(other.notices).toEqual(view === '2d' ? ['slow'] : []);
+    }
+    // So slow that the buttons hardly answer: no steps in between.
+    const frozen = fakeEnv({ lighter: 3 });
+    const gone = await CharacterStage.create(frozen.env, frozen.stageOptions);
+    for (let time = 0; time < 12_000; time += 500) gone.reportFrame(500);
+    expect(gone.view).toBe('2d');
   });
 
   it('in 2D a character that cannot be painted gives way to the basic dancer; nothing happens after dispose', async () => {
