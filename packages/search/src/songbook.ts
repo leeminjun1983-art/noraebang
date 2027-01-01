@@ -118,8 +118,9 @@ interface Draft extends BookSong {
   views: number;
   /** Where its name came from: the lower, the better it reads. */
   order: number;
-  /** KY's number, 0 for none. */
+  /** KY's number, 0 for none, and whether the ordinary track told it. */
   ky: number;
+  kyPlain: boolean;
 }
 interface DraftSinger {
   name: string;
@@ -178,11 +179,17 @@ export class SongBook {
         }
         await rest();
       }
+    /** "GOD, YOUR MAMA AND ME - FLORIDA GEORGIA LINE/BACKSTREET BOYS": several singers stand where the song belongs, one of them well known, and not all before them are singers. */
+    const severalBehind = (title: string, artist: string): boolean => {
+      const parts = (text: string) => text.split(SEPARATE).map(flatTitle).filter(Boolean);
+      const [ofTitle, ofArtist] = [parts(title), parts(artist)];
+      return ofTitle.length > 1 && ofArtist.length > 1 && ofTitle.some((name) => name.length >= 4 && (known.get(name) ?? 0) >= KNOWN_SINGER) && ofArtist.some((name) => !known.has(name));
+    };
     /** The song of an entry, turned round where its title is written the other way. */
     const songOf = (entry: BookEntry): Row | null => {
       const song = bookSong(entry);
       if (!song) return null;
-      if ((known.get(flatTitle(song.artist)) ?? 0) < 2 && (known.get(flatTitle(song.title)) ?? 0) >= KNOWN_SINGER) [song.title, song.artist] = [song.artist, song.title];
+      if ((known.get(flatTitle(song.artist)) ?? 0) < 2 && ((known.get(flatTitle(song.title)) ?? 0) >= KNOWN_SINGER || (SINGER_FIRST.has(entry.channelId) && severalBehind(song.title, song.artist)))) [song.title, song.artist] = [song.artist, song.title];
       const forms = [...new Set([...songForms(song.title), ...(song.translated ? songForms(song.translated.title) : [])])].filter(Boolean);
       return { ...song, entry, forms };
     };
@@ -284,7 +291,7 @@ export class SongBook {
       const keys = [...of].flatMap((singer) => forms.map((form) => `${singer}|${form}`));
       let at = keys.map((key) => songAt.get(key)).find((found) => found !== undefined);
       const rank = (order.get(entry.channelId) ?? makers.length) + (plain ? 0 : 100);
-      if (at === undefined) at = songs.push({ title: '', artist: '', keys: '|', singers: [], views: 0, order: Number.MAX_SAFE_INTEGER, ky: 0 }) - 1;
+      if (at === undefined) at = songs.push({ title: '', artist: '', keys: '|', singers: [], views: 0, order: Number.MAX_SAFE_INTEGER, ky: 0, kyPlain: false }) - 1;
       const song = songs[at]!;
       song.views += entry.views ?? 0;
       for (const key of keys) if (!songAt.has(key)) songAt.set(compact(key), at);
@@ -296,8 +303,9 @@ export class SongBook {
         if (has === undefined) song.singers = [...song.singers, singer * 2 + (own.has(singer) ? 1 : 0)];
         else if (has % 2 === 0 && own.has(singer)) song.singers = song.singers.map((link) => (link === has ? has + 1 : link));
       }
-      // The ordinary track's number: one with a chorus or without the melody has another.
-      if (plain && song.ky === 0) song.ky = numberIn(entry.title);
+      // KY's other versions (with a chorus, without the melody) carry the song's own number; the ordinary track's goes first.
+      const ky = numberIn(entry.title);
+      if (ky > 0 && (song.ky === 0 || (plain && !song.kyPlain))) Object.assign(song, { ky, kyPlain: plain });
       if (rank < song.order) Object.assign(song, { title: compact(title), artist: compact(artist), order: rank });
       ids.add(entry.videoId);
       tracks.push(at * 2 + (plain ? 1 : 0));
