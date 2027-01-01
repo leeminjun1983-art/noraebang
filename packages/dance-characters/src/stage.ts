@@ -57,7 +57,7 @@ export interface StageSpeed {
 
 /** Frames slower than this are too slow for a dance, when the view cannot be drawn lighter. */
 export const SLOW_FRAME_MS = 70;
-/** D-247: a view that can be drawn lighter is, from here on (about 22 pictures a second). */
+/** D-248: a view that can be drawn lighter is, from here on (about 22 pictures a second). */
 export const LIGHTEN_FRAME_MS = 45;
 /** Frames looked at before the verdict (a few seconds: loading and the first frames are left out). */
 export const SLOW_WINDOW = 150;
@@ -226,7 +226,7 @@ export class CharacterStage {
    * Tell the stage how long a frame took; a 3D view that stays too slow is drawn lighter, and
    * gives way to the 2D view only when that does not help either.
    *
-   * D-247: the middle frame counts, not the average. Reading three characters stops a TV for a
+   * D-248: the middle frame counts, not the average. Reading three characters stops a TV for a
    * second or more a few times; on average that made every TV a slow one, for good.
    */
   reportFrame(milliseconds: number): void {

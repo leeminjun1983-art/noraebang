@@ -43,7 +43,7 @@ export interface CharacterRenderer {
   /** Models are being read: pictures come unevenly now, whatever the device can do. */
   busy?(): boolean;
   /**
-   * D-247: pictures take this long (ms). Draw something lighter from now on, still in 3D; false
+   * D-248: pictures take this long (ms). Draw something lighter from now on, still in 3D; false
    * when there is nothing left to leave out (or nothing needs to be).
    */
   lighten?(milliseconds: number): boolean;

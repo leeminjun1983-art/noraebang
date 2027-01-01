@@ -18,7 +18,7 @@ export type StageState = 'pending' | 'on' | 'off';
 
 /** The level this device came down to, for as long as the page is open: it is not tried out again for each song. */
 let reached: Tier | 'none' | null = null;
-/** D-247: how much the picture of everybody was made lighter, kept in the same way. */
+/** D-248: how much the picture of everybody was made lighter, kept in the same way. */
 let lightened: Lightness = 0;
 /** The visitor chose a stage (again): start over. */
 export function forgetStageLevel(): void {
@@ -27,7 +27,7 @@ export function forgetStageLevel(): void {
 }
 
 /**
- * D-247: how fast a TV draws, for the operator's list of errors and the report (D-182). Nobody can
+ * D-248: how fast a TV draws, for the operator's list of errors and the report (D-182). Nobody can
  * look into a TV from outside. Technical values only; a few lines for each visit.
  */
 function tellSpeed({ typical, worst, own, then, drawn }: StageSpeed): void {
@@ -59,7 +59,7 @@ export interface DanceStageProps {
   scenery?: StageId | null;
   place?: { x: number; z: number };
   partners?: readonly StagePartner[];
-  /** D-247: the partners are in this picture also without a stage round them, and the speed is noted (the TV). */
+  /** D-248: the partners are in this picture also without a stage round them, and the speed is noted (the TV). */
   together?: boolean;
   /** The 3D or the 2D view is on screen. */
   onView?: (view: '3d' | '2d') => void;
@@ -179,7 +179,7 @@ export function DanceStage({ spec, mirror, prefer3d, frame, skinId, onNotice, la
         const first = lastTime === 0;
         lastTime = time;
         if (document.hidden) return;
-        // Only frames of a moving dance say something about the speed of the device. D-247: also the
+        // Only frames of a moving dance say something about the speed of the device. D-248: also the
         // ones a character beside the coach leaves out, which used to count as one of twice the length.
         if (moved && !first) created.reportFrame(passed);
         // A character beside the coach is drawn every other frame (it is small and behind).

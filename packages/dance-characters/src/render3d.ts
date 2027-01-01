@@ -41,7 +41,7 @@ export interface ThreeRendererOptions {
    * with it once it has loaded; until then, and if it fails to load, with the simple shapes.
    */
   modelUrl?: (characterId: string) => string | null;
-  /** D-247: how much is left out from the start (0: nothing), when this device was found slow before, and word of every change. */
+  /** D-248: how much is left out from the start (0: nothing), when this device was found slow before, and word of every change. */
   lightness?: Lightness;
   onLightness?: (lightness: Lightness) => void;
   /** A stage round the dancer. Without it the canvas stays see-through, as the page paints it. */
@@ -49,7 +49,7 @@ export interface ThreeRendererOptions {
 }
 
 /**
- * D-247 — what a slow device leaves out, one after the other, before it gives up on 3D:
+ * D-248 — what a slow device leaves out, one after the other, before it gives up on 3D:
  * 1 drawing finer than the screen, 2 the dancers beside the first one, 3 the ink lines, the faces
  * and some of the pixels.
  */

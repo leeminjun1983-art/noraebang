@@ -298,7 +298,7 @@ const STAGE_PLACES = [
 /** Two stand side by side. */
 const STAGE_PAIR = { coach: { x: -0.36, z: 0 }, partner: { x: 0.36, z: 0 } } as const;
 
-/** D-247: the same on a TV without a stage: one picture for all, as near each other as their canvases stood. */
+/** D-248: the same on a TV without a stage: one picture for all, as near each other as their canvases stood. */
 const TROUPE_PLACES = [
   { x: -0.52, z: -0.7 },
   { x: 0.52, z: -0.7 },
@@ -353,7 +353,7 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
   // D-215: on a stage everybody is in one picture; the canvases of the others come back when it goes.
   const scenery = danceConfig.prefer3d && prefs.stage !== 'classic' ? prefs.stage : null;
   const [stageState, setStageState] = useState<StageState>('pending');
-  // D-247: a TV draws everybody in one picture, stage or not: three 3D views at once were too much for it.
+  // D-248: a TV draws everybody in one picture, stage or not: three 3D views at once were too much for it.
   const [view, setView] = useState<'3d' | '2d'>('3d');
   const together = compact && danceConfig.prefer3d;
   const staged = together ? view === '3d' : scenery !== null && stageState !== 'off';

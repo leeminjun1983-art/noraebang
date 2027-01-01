@@ -138,7 +138,7 @@ export interface FigureInput {
 export interface LoadedModel {
   readonly root: Three.Object3D;
   pose(input: FigureInput): void;
-  /** D-247: for slow devices: about half the work, without the ink lines and with a still face. */
+  /** D-248: for slow devices: about half the work, without the ink lines and with a still face. */
   simplify(): void;
   dispose(): void;
 }

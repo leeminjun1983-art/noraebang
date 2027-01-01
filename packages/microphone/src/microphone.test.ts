@@ -14,6 +14,7 @@ import {
   readStats,
   readStopReason,
   sanitizeMicrophoneConfig,
+  withShortPackets,
   type IncomingMic,
   type MicSenderState,
   type MicSignalKind,
@@ -375,5 +376,20 @@ describe('M09 operator settings', () => {
     expect(sanitizeMicrophoneConfig({ stunUrls: ['stun:stun.example.com:3478', 'turn:relay.example.com', 'https://x', 'stun:stun.example.com:3478', 5], maxSenders: 9 })).toEqual({ stunUrls: ['stun:stun.example.com:3478'], maxSenders: 2 });
     expect(sanitizeMicrophoneConfig({ maxSenders: 4 })).toEqual({ stunUrls: [], maxSenders: 4 });
     expect(sanitizeMicrophoneConfig('x')).toEqual(defaultMicrophoneConfig());
+  });
+});
+
+describe('M09 short sound packets for a small delay [F-M09-02]', () => {
+  const sdp = ['v=0', 'm=audio 9 UDP/TLS/RTP/SAVPF 63 96 0', 'a=rtpmap:63 red/48000/2', 'a=rtpmap:96 opus/48000/2', 'a=fmtp:96 minptime=10;useinbandfec=1', ''].join('\r\n');
+
+  it('asks for 10 ms packets right after the Opus line, whatever number Opus has', () => {
+    expect(withShortPackets(sdp)).toContain('a=rtpmap:96 opus/48000/2\r\na=ptime:10\r\na=maxptime:10\r\na=fmtp:96');
+  });
+
+  it('leaves a description alone that has no Opus or already says how long a packet is', () => {
+    const other = sdp.replace('opus', 'speex');
+    expect(withShortPackets(other)).toBe(other);
+    const once = withShortPackets(sdp);
+    expect(withShortPackets(once)).toBe(once);
   });
 });

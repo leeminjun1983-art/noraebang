@@ -66,6 +66,7 @@ test.describe('Phone microphone [M09]', () => {
     await trackPeers(tv);
     const invite = await startTvRoom(tv);
     const phone = await openDevice('Mina', MIC_PHONE);
+    await trackPeers(phone);
     await joinByLink(phone, invite.link, 'Mina');
 
     // Off at first; marked as experimental; nothing on the TV.
@@ -95,6 +96,22 @@ test.describe('Phone microphone [M09]', () => {
     await expect(incoming).toHaveAttribute('data-status', 'connected');
     await expect(incoming).toContainText("Mina's microphone");
     await expect.poll(async () => (await tvAudio(tv)).bytes, { timeout: 15_000 }).toBeGreaterThan(500);
+
+    // Short packets for a small delay (D-246): about 100 a second, not the usual 50.
+    const sent = () =>
+      phone.evaluate(async () => {
+        let packets = 0;
+        for (const peer of (window as unknown as { __gkPeers?: RTCPeerConnection[] }).__gkPeers ?? []) {
+          (await peer.getStats()).forEach((report: { type?: string; kind?: string; packetsSent?: number }) => {
+            if (report.type === 'outbound-rtp' && report.kind === 'audio') packets += report.packetsSent ?? 0;
+          });
+        }
+        return { packets, at: performance.now() };
+      });
+    const before = await sent();
+    await phone.waitForTimeout(2_000);
+    const after = await sent();
+    expect(((after.packets - before.packets) * 1000) / (after.at - before.at)).toBeGreaterThan(80);
 
     // The delay is measured and shown with a grade.
     const latency = phone.getByTestId('mic-latency');
