@@ -17,15 +17,19 @@ concurrency:
 
 jobs:
   app:
-    name: Android ${{ matrix.api }}
+    name: Android ${{ matrix.name }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { api: 30, sound: "" }
-          - { api: 33, sound: "-audio pa" }
-          - { api: 35, sound: "" }
+          - { name: "30", api: 30, gpu: swiftshader_indirect, tests: "thePanelFitsThePhone theFastMicrophoneOpensAndListens theMicrophoneReachesTheTvWithoutTheBrowser theKaraokeSiteOpensInTheApp" }
+          - { name: "33", api: 33, gpu: swiftshader_indirect, tests: "thePanelFitsThePhone theFastMicrophoneOpensAndListens theMicrophoneReachesTheTvWithoutTheBrowser theKaraokeSiteOpensInTheApp" }
+          - { name: "35", api: 35, gpu: swiftshader_indirect, tests: "thePanelFitsThePhone theFastMicrophoneOpensAndListens theMicrophoneReachesTheTvWithoutTheBrowser" }
+          # The site draws in 3D, which has ended the emulator itself on newer Androids: alone, with the
+          # other software drawing, and the same page in the phone's own Chrome to tell the app from it.
+          - { name: "35 site", api: 35, gpu: swangle_indirect, tests: "theKaraokeSiteOpensInTheApp" }
+          - { name: "35 Chrome only", api: 35, gpu: swiftshader_indirect, tests: "" }
     timeout-minutes: 45
     defaults:
       run:
@@ -45,10 +49,10 @@ jobs:
           path: ~/.android/debug.keystore
           key: android-debug-keystore-1
       - name: Unit tests and app
-        run: gradle --no-daemon testDebugUnitTest assembleDebug
+        run: gradle --no-daemon testDebugUnitTest lintDebug assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: app-${{ matrix.api }}
+          name: app-${{ matrix.name }}
           path: apps/android/app/build/outputs/apk/debug/*arm64*.apk
       - name: Allow the emulator to use the processor
         run: |
@@ -69,6 +73,7 @@ jobs:
         env:
           QEMU_AUDIO_DRV: pa
           PULSE_SERVER: tcp:127.0.0.1
+          TESTS: ${{ matrix.tests }}
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ matrix.api }}
@@ -79,13 +84,13 @@ jobs:
           ram-size: 4096M
           heap-size: 512M
           working-directory: apps/android
-          emulator-options: -no-window -gpu swiftshader_indirect ${{ matrix.sound }} -allow-host-audio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -allow-host-audio -no-boot-anim -camera-back none
           disable-animations: true
           script: bash emulator-test.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: emulator-${{ matrix.api }}
+          name: emulator-${{ matrix.name }}
           path: |
             apps/android/pictures
             apps/android/logcat.txt

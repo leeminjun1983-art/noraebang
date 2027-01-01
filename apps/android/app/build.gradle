@@ -15,6 +15,8 @@ android {
     buildFeatures { prefab true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt' } }
+    // Calls that an older Android (from minSdk on) does not have stop the build.
+    lint { checkOnly 'NewApi'; checkTestSources true; abortOnError true; textReport true }
     packaging { jniLibs { pickFirsts += ['**/libc++_shared.so'] } }
     splits { abi { enable true; reset(); include 'arm64-v8a', 'x86_64'; universalApk false } }
 }

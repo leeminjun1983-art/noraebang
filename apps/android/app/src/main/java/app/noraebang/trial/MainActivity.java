@@ -36,6 +36,7 @@ import androidx.webkit.WebViewFeature;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -145,7 +146,11 @@ public class MainActivity extends Activity implements TvMic.Events {
 
     private String asset(String name) {
         try (InputStream file = getAssets().open(name)) {
-            return new String(file.readAllBytes(), StandardCharsets.UTF_8);
+            // Not readAllBytes(): Android 12 and older do not have it.
+            ByteArrayOutputStream all = new ByteArrayOutputStream();
+            byte[] part = new byte[8192];
+            for (int read = file.read(part); read > 0; read = file.read(part)) all.write(part, 0, read);
+            return new String(all.toByteArray(), StandardCharsets.UTF_8);
         } catch (IOException missing) {
             throw new IllegalStateException(missing);
         }

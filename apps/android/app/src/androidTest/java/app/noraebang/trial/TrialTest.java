@@ -77,7 +77,9 @@ public class TrialTest {
     @Test public void theMicrophoneReachesTheTvWithoutTheBrowser() throws Exception {
         byte[] html;
         try (InputStream file = InstrumentationRegistry.getInstrumentation().getContext().getAssets().open("tv.html")) {
-            html = file.readAllBytes();
+            java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
+            for (int next = file.read(); next >= 0; next = file.read()) all.write(next);
+            html = all.toByteArray();
         }
         ServerSocket server = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"));
         new Thread(() -> {
