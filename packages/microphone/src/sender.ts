@@ -1,5 +1,5 @@
 import { createLatencyMeter, estimateLatencyMs, latencyGrade, type LatencyGrade } from './latency';
-import { readCandidate, readDescription, readStats, readStopReason, type IceCandidateLike, type MicSignalKind, type PeerLike } from './signals';
+import { readCandidate, readDescription, readStats, readStopReason, withShortPackets, type IceCandidateLike, type MicSignalKind, type PeerLike } from './signals';
 import type { MicSupport, MicUnsupportedReason } from './support';
 
 /** The phone's end: microphone → connection to the screen. */
@@ -248,7 +248,7 @@ export function createMicSender<Stream>(deps: MicSenderDeps<Stream>): MicSender 
         if (!answer || remoteSet) return;
         remoteSet = true;
         void current
-          .setRemoteDescription(answer)
+          .setRemoteDescription({ ...answer, sdp: withShortPackets(answer.sdp) })
           .then(async () => {
             const queued = waiting;
             waiting = [];

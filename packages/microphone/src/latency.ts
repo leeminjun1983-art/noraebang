@@ -10,7 +10,7 @@ export interface LatencyParts {
   jitterBufferMs: number | null;
 }
 
-/** Capturing, encoding (20 ms frames), decoding and playing on ordinary devices: about this much, never measured. */
+/** Capturing, encoding, decoding and playing on ordinary devices: about this much, never measured. */
 export const DEVICE_DELAY_MS = 60;
 
 /** Null until both ends have reported something. */

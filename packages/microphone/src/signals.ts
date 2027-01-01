@@ -66,3 +66,14 @@ export interface PeerLike {
   onicecandidate: ((event: { candidate: { toJSON(): unknown } | null }) => void) | null;
   onconnectionstatechange: (() => void) | null;
 }
+
+/**
+ * Ask the sender for 10 ms sound packets instead of the usual 20 ms (D-246). A packet can leave
+ * only when it is full, and the screen's buffer counts in packets, so shorter ones arrive sooner.
+ * Written into the description the phone is given; a browser that does not know it ignores it.
+ */
+export function withShortPackets(sdp: string): string {
+  const opus = /^a=rtpmap:(\d+) opus\/48000\/2\r?$/im.exec(sdp)?.[1];
+  if (!opus || /^a=ptime:/m.test(sdp)) return sdp;
+  return sdp.replace(new RegExp(`^a=rtpmap:${opus} [^\\r\\n]*`, 'm'), (line) => `${line}\r\na=ptime:10\r\na=maxptime:10`);
+}
