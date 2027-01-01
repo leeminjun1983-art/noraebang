@@ -1200,6 +1200,41 @@ roomTest.describe('Dance Coach on the TV [M07]', () => {
       await cleanDanceData(admin);
     }
   });
+
+  roomTest('a TV draws the coach and the others in one 3D picture, and notes how fast it draws [F-M13-10]', async ({ page: tv, admin, openDevice, pageErrors }) => {
+    roomTest.slow(); // Drawn on the processor here.
+    const learnedVideo = await videoIdOf(tv, DANCE_SONG.query, DANCE_SONG.title);
+    await admin.put(`/dance/learned/${learnedVideo}`, { document: learnedDocument(learnedVideo) });
+    try {
+      const notes: string[] = [];
+      tv.on('request', (request) => {
+        if (request.url().endsWith('/api/errors')) notes.push(request.postData() ?? '');
+      });
+      await tv.setViewportSize(TV_VIEWPORT);
+      const invite = await startTvRoom(tv);
+      const phone = await openDevice('phone');
+      await joinByLink(phone, invite.link, 'Mina');
+      await search(phone, DANCE_SONG.query);
+      await card(phone, DANCE_SONG.title).getByTestId('reserve').click();
+      await expectPlaying(tv, DANCE_SONG.title);
+      await tv.getByTestId('dance-toggle').click();
+      const stage = tv.getByTestId('dance-stage');
+      await expect(stage).toHaveAttribute('data-renderer', '3d');
+      await expect(stage).toHaveAttribute('data-partners', '2');
+      await expect(tv.getByTestId('dance-crew')).toHaveAttribute('data-crew', '3');
+      await expect(tv.getByTestId('dance-stage-backup')).toHaveCount(0);
+      await expect(tv.getByTestId('dance-crew').locator('canvas')).toHaveCount(1);
+      if (process.env.STAGE_SHOTS) for (const second of [3, 6, 9, 20]) {
+        await tv.waitForTimeout(second === 20 ? 11_000 : 3000);
+        await tv.screenshot({ path: `${process.env.STAGE_SHOTS}/tv-${second}.png` });
+      }
+      await expect.poll(() => notes.some((note) => note.includes('DANCE_SPEED') && note.includes('ms a picture')), { timeout: 60_000 }).toBe(true);
+      if (process.env.STAGE_SHOTS) console.log(notes.join('\n'));
+      expect(pageErrors).toEqual([]);
+    } finally {
+      await cleanDanceData(admin);
+    }
+  });
 });
 
 async function tvRemoteDance(tv: Page, openDevice: OpenDevice, pageErrors: string[], deviceErrors: string[]): Promise<void> {

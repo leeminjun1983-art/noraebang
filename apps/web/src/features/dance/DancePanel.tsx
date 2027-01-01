@@ -298,6 +298,14 @@ const STAGE_PLACES = [
 /** Two stand side by side. */
 const STAGE_PAIR = { coach: { x: -0.36, z: 0 }, partner: { x: 0.36, z: 0 } } as const;
 
+/** D-248: the same on a TV without a stage: one picture for all, as near each other as their canvases stood. */
+const TROUPE_PLACES = [
+  { x: -0.52, z: -0.7 },
+  { x: 0.52, z: -0.7 },
+  { x: -0.98, z: -1.4 },
+  { x: 0.98, z: -1.4 },
+] as const;
+
 const ignoreNotice = () => undefined;
 const NO_VIDEOS: readonly DanceVideoCandidate[] = [];
 /** How many characters beside the coach are drawn in 3D (the rest in 2D): at most three WebGL views in all. */
@@ -345,8 +353,11 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
   // D-215: on a stage everybody is in one picture; the canvases of the others come back when it goes.
   const scenery = danceConfig.prefer3d && prefs.stage !== 'classic' ? prefs.stage : null;
   const [stageState, setStageState] = useState<StageState>('pending');
-  const staged = scenery !== null && stageState !== 'off';
-  const partners = useMemo<StagePartner[]>(() => (scenery ? backups.map((spec, index) => ({ spec, ...(crew === 2 ? STAGE_PAIR.partner : STAGE_PLACES[index]!) })) : []), [scenery, backups, crew]);
+  // D-248: a TV draws everybody in one picture, stage or not: three 3D views at once were too much for it.
+  const [view, setView] = useState<'3d' | '2d'>('3d');
+  const together = compact && danceConfig.prefer3d;
+  const staged = together ? view === '3d' : scenery !== null && stageState !== 'off';
+  const partners = useMemo<StagePartner[]>(() => (scenery || together ? backups.map((spec, index) => ({ spec, ...(crew === 2 ? STAGE_PAIR.partner : (stageState === 'on' ? STAGE_PLACES : TROUPE_PLACES)[index]!) })) : []), [scenery, together, stageState, backups, crew]);
   const notice: StageNotice | 'unavailable' | null = stageNotice ?? (resolved.fallback ? 'unavailable' : null);
 
   const header = (
@@ -532,7 +543,7 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
                   spec={spec}
                   mirror={prefs.mirror}
                   // Each 3D view is a WebGL context of its own: only the coach and the first pair are 3D.
-                  prefer3d={danceConfig.prefer3d && index < MAX_BACKUP_3D}
+                  prefer3d={danceConfig.prefer3d && !together && index < MAX_BACKUP_3D}
                   frame={session.frame}
                   skinId={skinId}
                   onNotice={ignoreNotice}
@@ -546,6 +557,8 @@ export function DancePanel({ compact = false, className }: { compact?: boolean; 
                 scenery={scenery}
                 place={crew === 2 ? STAGE_PAIR.coach : undefined}
                 partners={partners}
+                together={together}
+                onView={setView}
                 songBeat={session.songBeat}
                 onScenery={setStageState}
                 mirror={prefs.mirror}
