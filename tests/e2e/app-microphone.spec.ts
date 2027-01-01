@@ -52,6 +52,8 @@ function standInForTheApp(): void {
             return answer(await peer!.addIceCandidate({ candidate: message.candidate, sdpMid: message.sdpMid, sdpMLineIndex: message.sdpMLineIndex }));
           case 'stats':
             return answer(0.004);
+          case 'measure':
+            return send({ event: 'heard', value: 'App microphone: element 348 ms, best 348' });
           case 'close':
             return peer!.close();
         }
@@ -77,6 +79,13 @@ test('the microphone of the Android app reaches the TV of a room through the unc
   const incoming = tv.getByTestId('mic-incoming-item');
   await expect(incoming).toHaveAttribute('data-status', 'connected');
   await expect(phone.getByTestId('mic-latency')).toHaveAttribute('data-grade', /good|fair|poor/, { timeout: 15_000 });
+
+  // The page's own button asks the app, which alone hears the microphone; the result goes to the operator's list.
+  const kept = phone.waitForRequest((request) => request.url().endsWith('/api/errors') && (request.postData() ?? '').includes('App microphone'));
+  await phone.getByTestId('mic-measure').click();
+  await expect.poll(log).toContain('measure');
+  expect((await (await kept).response())?.ok()).toBe(true);
+  await expect(phone.getByTestId('mic-heard')).toHaveAttribute('data-status', 'none');
 
   await phone.getByTestId('mic-mute').click();
   await expect.poll(log).toContain('mute true');

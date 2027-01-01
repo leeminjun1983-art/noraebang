@@ -4,7 +4,7 @@
 <script>
   // Stands for phone page and TV at once: the phone's end goes through mic-shim.js to the app, the TV's
   // end is a real connection of the browser (kept by the test before mic-shim.js replaced it).
-  const seen = { state: 'start', bytes: 0, error: '' };
+  const seen = { state: 'start', bytes: 0, error: '', route: 'element', kept: '', pieces: 0, wrong: 0 };
   window.seen = seen;
   window.go = async () => {
     try {
@@ -15,6 +15,31 @@
         const speaker = new Audio();
         speaker.srcObject = new MediaStream([track]);
         speaker.play().catch((error) => (seen.error = String(error)));
+      };
+      // The two channels of the real TV page (packages/microphone/src/route.ts).
+      let last = null;
+      tv.ondatachannel = ({ channel }) => {
+        const say = () => channel.send(JSON.stringify({ route: seen.route, note: 'test' }));
+        if (channel.label === 'gk-route') {
+          channel.onmessage = ({ data }) => {
+            const { route, rate, keep } = JSON.parse(data);
+            if (rate !== 48000) seen.error = `rate ${rate}`;
+            seen.route = route;
+            if (keep) seen.kept = route;
+            say();
+          };
+          if (channel.readyState === 'open') say();
+          else channel.onopen = say;
+        } else if (channel.label === 'gk-sound') {
+          channel.binaryType = 'arraybuffer';
+          channel.onmessage = ({ data }) => {
+            const piece = new Int16Array(data);
+            const number = piece[0] & 0xffff;
+            if (piece.length !== 481 || (last !== null && number <= last)) seen.wrong += 1;
+            last = number;
+            seen.pieces += 1;
+          };
+        }
       };
       for (const track of stream.getAudioTracks()) phone.addTrack(track, stream);
       const early = { phone: [], tv: [] };

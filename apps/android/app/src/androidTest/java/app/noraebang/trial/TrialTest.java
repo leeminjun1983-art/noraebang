@@ -118,7 +118,17 @@ public class TrialTest {
         check((ViewGroup) app.web.getParent(), app.getWindow().getDecorView().getHeight(), app.getResources().getDisplayMetrics().density, wrong);
         assertEquals("", wrong.toString());
         picture(app, "panel-tv");
-        app.tv.measure();
+        // All three ways are tried; here nothing is heard, and the TV is left as it was.
+        TvMic.Heard heard = app.tv.measureWays();
+        assertEquals("[element, context, direct]", heard.ways.keySet().toString());
+        if (heard.ms < 0) assertEquals("\"\"", js(app, "window.seen.kept"));
+        assertEquals("direct", app.tv.ask("direct", true));
+        js(app, "window.seen.pieces = 0; 0");
+        SystemClock.sleep(3_000);
+        int pieces = Integer.parseInt(js(app, "window.seen.pieces"));
+        android.util.Log.i("TrialTest", "TRIAL pieces in 3 s: " + pieces + ", wrong " + js(app, "window.seen.wrong"));
+        assertTrue("sound pieces arrive: " + pieces, pieces > 200);
+        assertEquals("\"\"", js(app, "window.seen.error"));
         js(app, "window.hangUp(); 0");
         SystemClock.sleep(500);
         assertFalse(app.tv.live());

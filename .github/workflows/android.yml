@@ -16,7 +16,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Made once and kept in the cache (never in the repository): the key that signs every trial.
+  key:
+    name: Key of the trial
+    runs-on: ubuntu-latest
+    steps:
+      - id: kept
+        uses: actions/cache@v4
+        with:
+          path: trial-key/trial.keystore
+          key: trial-keystore-1
+      - if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p trial-key
+          keytool -genkeypair -keystore trial-key/trial.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+
   app:
+    needs: key
     name: Android ${{ matrix.name }}
     runs-on: ubuntu-latest
     strategy:
@@ -29,8 +45,12 @@ jobs:
           - { name: "30", api: 30, gpu: swiftshader_indirect, tests: "thePanelFitsThePhone theFastMicrophoneOpensAndListens" }
           - { name: "35", api: 35, gpu: swiftshader_indirect, tests: "thePanelFitsThePhone theFastMicrophoneOpensAndListens theMicrophoneReachesTheTvWithoutTheBrowser" }
           - { name: "33 site", api: 33, gpu: swangle_indirect, tests: "theKaraokeSiteOpensInTheApp" }
+          # The whole way in a room of the site of this commit, with a browser as the TV.
+          - { name: "35 room", api: 35, gpu: swangle_indirect, tests: "room" }
           - { name: "35 site", api: 35, gpu: swangle_indirect, tests: "theKaraokeSiteOpensInTheApp" }
     timeout-minutes: 45
+    env:
+      TRIAL_KEYSTORE: ${{ github.workspace }}/trial-key/trial.keystore
     defaults:
       run:
         working-directory: apps/android
@@ -43,17 +63,31 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.11.1"
-      # The same throw-away debug key each time, so that a newer trial installs over an older one.
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with:
-          path: ~/.android/debug.keystore
-          key: android-debug-keystore-1
+          path: trial-key/trial.keystore
+          key: trial-keystore-1
+          fail-on-cache-miss: true
       - name: Unit tests and app
         run: gradle --no-daemon testDebugUnitTest lintDebug assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: app-${{ matrix.name }}
           path: apps/android/app/build/outputs/apk/debug/*arm64*.apk
+      - if: matrix.tests == 'room'
+        uses: pnpm/action-setup@v4
+      - if: matrix.tests == 'room'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - if: matrix.tests == 'room'
+        name: The site and a browser as the TV
+        working-directory: .
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+          pnpm build
       - name: Allow the emulator to use the processor
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

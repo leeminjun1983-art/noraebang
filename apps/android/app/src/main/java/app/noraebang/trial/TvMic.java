@@ -27,10 +27,16 @@ import org.webrtc.audio.JavaAudioDeviceModule;
 
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 /**
  * The microphone to the TV, without the browser of the phone. The karaoke page still finds the TV and
@@ -72,6 +78,23 @@ final class TvMic {
     }
     private volatile int rate = 48_000;
 
+    // ---- The ways a TV can play (D-257, packages/microphone/src/route.ts) --------------------------
+
+    /** The TV's own names; "direct" plays the numbered pieces that are sent from here. */
+    private static final String[] ROUTES = {"element", "context", "direct"};
+    private static final int FASTER_MS = 10;
+    private static final int MOST_WAITING_BYTES = 6_000;
+    /** All use of the two channels happens here, one after the other, so that none is used after its end. */
+    private final ExecutorService sending = Executors.newSingleThreadExecutor();
+    private DataChannel control;
+    private DataChannel sound;
+    private volatile boolean pieces;
+    private volatile String route = ROUTES[0];
+    private volatile String note = "";
+    private volatile boolean answers;
+    private final LinkedBlockingQueue<String> answered = new LinkedBlockingQueue<>();
+    private int number;
+
     TvMic(Context context, Events events) {
         this.events = events;
         PeerConnectionFactory.initialize(PeerConnectionFactory.InitializationOptions.builder(context.getApplicationContext()).createInitializationOptions());
@@ -91,6 +114,8 @@ final class TvMic {
         rate = sampleRate;
         if (format != AudioFormat.ENCODING_PCM_16BIT) return capturedAt;
         ByteBuffer sound = buffer.duplicate().order(ByteOrder.nativeOrder());
+        ByteBuffer piece = pieces ? ByteBuffer.allocateDirect(2 + bytes / channels).order(ByteOrder.LITTLE_ENDIAN) : null;
+        if (piece != null) piece.putShort((short) number++);
         Listening now = listening;
         if (now != null && now.done) now = null;
         int peak = 0;
@@ -106,6 +131,11 @@ final class TvMic {
                 }
             }
             sound.putShort(at, sent);
+            if (piece != null && (at / 2) % channels == 0) piece.putShort(sent);
+        }
+        if (piece != null) {
+            piece.flip();
+            sendPiece(piece);
         }
         if (now != null && now.at >= now.tones.length) now.done = true;
         level = Math.max(peak / 32768f, level * 0.9f);
@@ -120,6 +150,106 @@ final class TvMic {
         return level;
     }
 
+    private void sendPiece(ByteBuffer piece) {
+        try {
+            sending.execute(() -> {
+                // Pieces that wait here are late already: better to leave them out.
+                if (sound != null && sound.state() == DataChannel.State.OPEN && sound.bufferedAmount() < MOST_WAITING_BYTES) sound.send(new DataChannel.Buffer(piece, true));
+            });
+        } catch (java.util.concurrent.RejectedExecutionException closed) {
+            // The app is closing.
+        }
+    }
+
+    private void onAnswer(String text) {
+        try {
+            JSONObject said = new JSONObject(text);
+            String now = said.getString("route");
+            note = said.optString("note", "").replaceAll("[^\\w .,:/-]", "");
+            route = now;
+            pieces = now.equals("direct");
+            answers = true;
+            answered.offer(now);
+        } catch (JSONException unknown) {
+            // Not an answer.
+        }
+    }
+
+    /** Asks the TV to play this way. Returns how it plays now; null when it does not answer. */
+    String ask(String way, boolean keep) {
+        try {
+            answered.clear();
+            byte[] text = new JSONObject().put("route", way).put("rate", rate).put("keep", keep).toString().getBytes(StandardCharsets.UTF_8);
+            sending.execute(() -> {
+                if (control != null && control.state() == DataChannel.State.OPEN) control.send(new DataChannel.Buffer(ByteBuffer.wrap(text), false));
+            });
+            return answered.poll(4, TimeUnit.SECONDS);
+        } catch (JSONException impossible) {
+            throw new IllegalStateException(impossible);
+        } catch (InterruptedException stop) {
+            Thread.currentThread().interrupt();
+            return null;
+        }
+    }
+
+    static final class Heard {
+        /** Of the way the TV plays from now on; -1: not heard. */
+        int ms = -1;
+        String kept = "element";
+        /** What the TV says of itself; technical values for the record. */
+        String note = "";
+        /** One entry for each way: its name and its delay. */
+        final Map<String, Integer> ways = new java.util.LinkedHashMap<>();
+    }
+
+    /** The way with the smallest delay; the TV's present one when nothing else is clearly faster. */
+    static String fastest(Map<String, Integer> ways, String now) {
+        String best = now;
+        for (Map.Entry<String, Integer> way : ways.entrySet()) {
+            int ms = way.getValue();
+            int most = ways.getOrDefault(best, -1);
+            // A few ms are chance.
+            if (ms >= 0 && (most < 0 || ms < most - (best.equals(now) ? FASTER_MS : 0))) best = way.getKey();
+        }
+        return best;
+    }
+
+    /**
+     * Blocks: about ten seconds for each way the TV can play. The TV keeps the fastest. A TV page that
+     * does not know the ways is measured as it is.
+     */
+    Heard measureWays() {
+        Heard heard = new Heard();
+        String before = route;
+        if (!answers) {
+            heard.ms = measure();
+            heard.ways.put(before, heard.ms);
+            return heard;
+        }
+        for (String way : ROUTES) {
+            if (!connected) break;
+            if (!way.equals(ask(way, false))) continue; // this TV cannot play this way
+            pause(1_000); // until the waiting time of the way has settled
+            int ms = measure();
+            heard.ways.put(way, ms);
+            heard.note += way + " [" + note + "] ";
+        }
+        String best = fastest(heard.ways, before);
+        heard.ms = heard.ways.getOrDefault(best, -1);
+        String now = ask(best, heard.ms >= 0);
+        if (now == null) heard.ms = -1;
+        heard.kept = now == null ? "?" : now;
+        return heard;
+    }
+
+    private static void pause(int ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException stop) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     /** Blocks for about ten seconds. -1: the TV was not heard. */
     int measure() {
         Listening mine = new Listening(rate);
@@ -132,7 +262,7 @@ final class TvMic {
         }
         listening = null;
         int ms = mine.done ? Tones.delayMs(mine.heard, mine.rate) : -1;
-        Log.i("Trial", "TRIAL measured TV: " + ms + " ms, loudest " + Tones.peak(mine.heard));
+        Log.i("Trial", "TRIAL measured TV (" + route + "): " + ms + " ms, loudest " + Tones.peak(mine.heard));
         return ms;
     }
 
@@ -207,6 +337,24 @@ final class TvMic {
         source = factory.createAudioSource(plain);
         AudioTrack voice = factory.createAudioTrack("voice", source);
         made.addTransceiver(voice, new RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY, Collections.singletonList("voice")));
+        DataChannel.Init loose = new DataChannel.Init();
+        loose.ordered = false;
+        loose.maxRetransmits = 0;
+        DataChannel first = made.createDataChannel("gk-route", new DataChannel.Init());
+        DataChannel second = made.createDataChannel("gk-sound", loose);
+        first.registerObserver(new DataChannel.Observer() {
+            @Override public void onBufferedAmountChange(long before) {}
+            @Override public void onStateChange() {}
+            @Override public void onMessage(DataChannel.Buffer buffer) {
+                byte[] text = new byte[buffer.data.remaining()];
+                buffer.data.get(text);
+                onAnswer(new String(text, StandardCharsets.UTF_8));
+            }
+        });
+        sending.execute(() -> {
+            control = first;
+            sound = second;
+        });
         peer = made;
         peerId = id;
         events.stateChanged(false);
@@ -218,7 +366,25 @@ final class TvMic {
         peerId = -1;
         connected = false;
         level = 0;
-        if (old != null) old.dispose();
+        pieces = false;
+        answers = false;
+        route = ROUTES[0];
+        if (old != null) {
+            try {
+                sending.submit(() -> {
+                    if (control != null) {
+                        control.unregisterObserver();
+                        control.dispose();
+                    }
+                    if (sound != null) sound.dispose();
+                    control = null;
+                    sound = null;
+                }).get();
+            } catch (InterruptedException | ExecutionException failed) {
+                Log.w("Trial", "channels were not closed", failed);
+            }
+            old.dispose();
+        }
         if (source != null) source.dispose();
         source = null;
         events.stateChanged(false);
@@ -226,6 +392,7 @@ final class TvMic {
 
     void dispose() {
         close();
+        sending.shutdown();
         factory.dispose();
         device.release();
     }

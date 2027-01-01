@@ -69,7 +69,7 @@ public class MainActivity extends Activity implements TvMic.Events {
     /** The address of the site; the automatic tests put their own page here. */
     String site() {
         String given = getIntent().getStringExtra("site");
-        return given != null && given.startsWith("http://localhost:") && (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 ? given : SITE;
+        return given != null && (given.startsWith("http://localhost:") || given.startsWith("http://127.0.0.1:")) && (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0 ? given : SITE;
     }
 
     @Override
@@ -167,6 +167,12 @@ public class MainActivity extends Activity implements TvMic.Events {
                 else requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, ASK_PAGE_MIC);
                 return;
             }
+            if (op.equals("measure")) {
+                // The page's own button: the page hears nothing here, so the app measures instead.
+                details.setVisibility(View.VISIBLE);
+                measure();
+                return;
+            }
             // One microphone, one way at a time.
             if (op.equals("create")) stopCar();
             tv.handle(op, message);
@@ -234,10 +240,10 @@ public class MainActivity extends Activity implements TvMic.Events {
         if (measuring) return;
         boolean toTv = tv.live();
         measuring = true;
-        result.setText(toTv ? "TV에서 나는 소리를 듣고 있습니다. 10초쯤 조용히 기다려 주세요." : "스피커에서 나는 소리를 듣고 있습니다. 두 가지 방식을 재느라 20초쯤 걸립니다. 조용히 기다려 주세요.");
+        result.setText(toTv ? "TV에서 나는 소리를 듣고 있습니다. 가장 빠른 방식을 찾느라 40초쯤 걸립니다. 노래를 멈추고 조용히 기다려 주세요." : "스피커에서 나는 소리를 듣고 있습니다. 두 가지 방식을 재느라 20초쯤 걸립니다. 조용히 기다려 주세요.");
         show();
         new Thread(() -> {
-            String text = toTv ? line("TV", tv.measure()) + "\n입에서 TV 스피커까지 걸린 시간입니다." : measureLocal();
+            String text = toTv ? measureTv() : measureLocal();
             main.post(() -> {
                 measuring = false;
                 result.setText(text);
@@ -246,6 +252,26 @@ public class MainActivity extends Activity implements TvMic.Events {
                 show();
             });
         }, "measure").start();
+    }
+
+    private String measureTv() {
+        TvMic.Heard heard = tv.measureWays();
+        StringBuilder record = new StringBuilder("App microphone:");
+        StringBuilder text = new StringBuilder(heard.ms < 0 ? "TV 소리가 들리지 않았습니다. 노래를 멈추고 TV 소리를 키운 뒤 다시 눌러 주세요." : "TV: " + heard.ms + "ms\n입에서 TV 스피커까지 걸린 시간입니다.");
+        if (heard.ways.size() > 1) {
+            if (heard.ms >= 0) text.append(" 가장 빠른 방식으로 맞췄습니다.");
+            int at = 1;
+            for (int ms : heard.ways.values()) text.append(at == 1 ? "\n" : " · ").append("방식 ").append(line(String.valueOf(at++), ms));
+        }
+        heard.ways.forEach((way, ms) -> record.append(' ').append(way).append(' ').append(ms < 0 ? "not heard" : ms + " ms").append(','));
+        main.post(() -> {
+            try {
+                send(new JSONObject().put("event", "heard").put("value", record.append(" kept ").append(heard.kept).append(", ").append(heard.note).toString()));
+            } catch (JSONException impossible) {
+                throw new IllegalStateException(impossible);
+            }
+        });
+        return text.toString();
     }
 
     private String measureLocal() {

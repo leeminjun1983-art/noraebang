@@ -20,6 +20,12 @@
     });
   native.onmessage = ({ data }) => {
     const message = JSON.parse(data);
+    if (message.event === 'heard') {
+      // For the operator's list, like the page's own measurement: names of the ways and milliseconds only.
+      const body = JSON.stringify({ level: 'warn', module: 'M09', code: 'MIC_DELAY', message: message.value, context: { path: location.pathname } });
+      void fetch('/api/errors', { method: 'POST', headers: { 'content-type': 'application/json' }, body }).catch(() => {});
+      return;
+    }
     if (message.event) {
       peers.get(message.pc)?._event(message.event, message.value);
       return;
@@ -30,6 +36,18 @@
     if (message.error) asked.reject(new DOMException(message.error, message.error === 'denied' ? 'NotAllowedError' : 'OperationError'));
     else asked.resolve(message.value);
   };
+
+  // The page's own "measure" hears nothing, because it never gets the sound: the app measures instead.
+  window.addEventListener(
+    'click',
+    (press) => {
+      if (!press.target?.closest?.('[data-testid="mic-measure"]')) return;
+      press.preventDefault();
+      press.stopImmediatePropagation();
+      tell('measure');
+    },
+    true,
+  );
 
   const media = navigator.mediaDevices;
   if (media) {
