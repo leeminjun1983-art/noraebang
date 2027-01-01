@@ -1,0 +1,21 @@
+/*
+ * Words on a touch screen are labels, not text to copy. Chrome on Android looks up any selectable
+ * word that is tapped and slides its search sheet over the app ("Tap to search"); it leaves words
+ * that cannot be selected alone (D-247). With a mouse everything stays selectable.
+ */
+@media (pointer: coarse) {
+  body {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* What people do select: what they type, the lyrics, and the code and address of a room. */
+  input,
+  textarea,
+  .gk-lyrics-line,
+  [data-testid='room-code'],
+  [data-testid='room-address'] {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+}
