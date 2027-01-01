@@ -291,6 +291,7 @@
   "room.code": "Kode ruang",
   "room.enterCode": "Masukkan kode yang tampil di layar",
   "room.scan": "Pindai dengan kamera ponsel untuk bergabung",
+  "room.scanShort": "Gabung lewat ponsel",
   "room.orVisit": "atau buka {url} dan masukkan kode ini",
   "room.nickname": "Nama panggilan",
   "room.nicknamePlaceholder": "Nama Anda di antrean",

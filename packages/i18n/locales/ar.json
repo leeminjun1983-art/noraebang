@@ -291,6 +291,7 @@
   "room.code": "رمز الغرفة",
   "room.enterCode": "أدخل الرمز الظاهر على الشاشة",
   "room.scan": "امسح الرمز بكاميرا هاتفك للانضمام",
+  "room.scanShort": "انضم بهاتفك",
   "room.orVisit": "أو افتح {url} وأدخل هذا الرمز",
   "room.nickname": "الاسم المستعار",
   "room.nicknamePlaceholder": "اسمك في قائمة الانتظار",

@@ -372,6 +372,9 @@ test.describe('TV mode [M07]', () => {
     const full = await boxes();
     expect(full.invite.x).toBeGreaterThanOrEqual(full.frame.x + full.frame.width);
     expect(full.queue.x).toBeGreaterThanOrEqual(full.frame.x + full.frame.width);
+    // D-247: the invitation is a low row below the next songs, not a large card above them.
+    expect(full.invite.y).toBeGreaterThanOrEqual(full.queue.y + full.queue.height);
+    expect(full.invite.height).toBeLessThanOrEqual(TV_VIEWPORT.height * 0.2);
     expect(full.lyrics.y).toBeGreaterThanOrEqual(full.bar.y + full.bar.height - 1);
     // The video keeps its shape and is the largest thing on screen.
     expect(full.frame.width / full.frame.height).toBeCloseTo(16 / 9, 1);
@@ -433,6 +436,27 @@ test.describe('TV mode [M07]', () => {
 
 test.describe('rooms [M08]', () => {
   test.use({ viewport: TV_VIEWPORT });
+
+  test('the digits of the code keep their order in a right-to-left language (D-247) [F-M07-08]', async ({ page: tv }) => {
+    const { code } = await startTvRoom(tv, 'ar');
+    // Where each digit is drawn, from left to right.
+    const drawn = await tv.getByTestId('room-code').evaluate((element) => {
+      const found: { digit: string; x: number }[] = [];
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const text = node.textContent ?? '';
+        for (let index = 0; index < text.length; index += 1) {
+          if (!/\d/.test(text[index]!)) continue;
+          const range = document.createRange();
+          range.setStart(node, index);
+          range.setEnd(node, index + 1);
+          found.push({ digit: text[index]!, x: range.getBoundingClientRect().x });
+        }
+      }
+      return found.sort((a, b) => a.x - b.x).map((item) => item.digit).join('');
+    });
+    expect(drawn).toBe(code);
+  });
 
   test('phones join with the code; wrong codes are refused; scanning twice does not join twice [F-M08-01][F-M08-07]', async ({ page: tv, openDevice, deviceErrors }) => {
     const invite = await startTvRoom(tv);

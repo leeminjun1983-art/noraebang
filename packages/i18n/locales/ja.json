@@ -291,6 +291,7 @@
   "room.code": "ルームコード",
   "room.enterCode": "画面に表示されたコードを入力",
   "room.scan": "スマホのカメラで読み取って参加",
+  "room.scanShort": "スマホで参加",
   "room.orVisit": "または {url} を開いてこのコードを入力",
   "room.nickname": "ニックネーム",
   "room.nicknamePlaceholder": "予約リストに表示される名前",

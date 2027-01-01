@@ -291,6 +291,7 @@
   "room.code": "Mã phòng",
   "room.enterCode": "Nhập mã hiển thị trên màn hình",
   "room.scan": "Quét bằng camera điện thoại để tham gia",
+  "room.scanShort": "Tham gia bằng điện thoại",
   "room.orVisit": "hoặc mở {url} rồi nhập mã này",
   "room.nickname": "Biệt danh",
   "room.nicknamePlaceholder": "Tên của bạn trong danh sách chờ",

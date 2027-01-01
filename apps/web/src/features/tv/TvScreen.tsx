@@ -220,13 +220,13 @@ function TvRoom() {
           <MicIncoming className="shrink-0" />
           {/* Dance mode (work order §14.1): the character has the side column; the video is never covered. */}
           {dancing ? <DancePanel compact className="gk-tv-dance" /> : null}
-          {/* While a song plays the invitation stays in sight, smaller, for people who arrive later. */}
+          <TvQueue />
+          {/* While a song plays the invitation stays in sight for people who arrive later: small, below the next songs (D-247). */}
           {current && invite && !dancing ? (
-            <Panel className="shrink-0 p-3" testId="tv-invite">
+            <Panel className="shrink-0 p-2.5" testId="tv-invite">
               <InviteCard invite={invite} layout="compact" />
             </Panel>
           ) : null}
-          <TvQueue />
         </aside>
       </main>
     </>

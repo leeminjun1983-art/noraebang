@@ -291,6 +291,7 @@
   "room.code": "रूम कोड",
   "room.enterCode": "स्क्रीन पर दिख रहा कोड डालें",
   "room.scan": "जुड़ने के लिए फ़ोन के कैमरे से स्कैन करें",
+  "room.scanShort": "फ़ोन से जुड़ें",
   "room.orVisit": "या {url} खोलें और यह कोड डालें",
   "room.nickname": "निकनेम",
   "room.nicknamePlaceholder": "कतार में दिखने वाला आपका नाम",

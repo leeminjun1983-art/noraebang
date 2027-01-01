@@ -299,6 +299,7 @@
   "room.code": "Room code",
   "room.enterCode": "Enter the code shown on the screen",
   "room.scan": "Scan with your phone camera to join",
+  "room.scanShort": "Join with your phone",
   "room.orVisit": "or open {url} and enter this code",
   "room.nickname": "Nickname",
   "room.nicknamePlaceholder": "Your name on the queue",
