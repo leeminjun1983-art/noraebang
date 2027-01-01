@@ -291,6 +291,7 @@
   "room.code": "房間代碼",
   "room.enterCode": "輸入螢幕上顯示的代碼",
   "room.scan": "用手機相機掃描即可加入",
+  "room.scanShort": "用手機加入",
   "room.orVisit": "或開啟 {url} 並輸入這組代碼",
   "room.nickname": "暱稱",
   "room.nicknamePlaceholder": "顯示在已點歌曲中的名字",

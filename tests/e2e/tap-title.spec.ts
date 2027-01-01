@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, horizontalOverflow, test } from '../support/e2e';
 
-/** Looking through a list reserves nothing and selects no word for Chrome on Android to look up; "+" reserves (D-247). */
+/** Looking through a list reserves nothing and selects no word for Chrome on Android to look up; "+" reserves (D-249). */
 const video = (n: number, title: string) => ({ videoId: `charttap00${n}`, title: `${title} - 가온별 (KY.9000${n})`, channelId: 'UCcharttest01', channelTitle: '시험 노래방', durationSec: 200, kind: 'karaoke', trusted: false, songTitle: title, artist: '가온별' });
 const SONGS = [
   { rank: 1, title: '푸른 언덕(드라마OST)', artist: '가온별', video: video(1, '푸른 언덕') },
