@@ -99,6 +99,7 @@
   "search.book.singer": "Ca sĩ",
   "search.book.song": "Bài hát",
   "search.book.songsOf": "{name}: {count} bài hát",
+  "search.book.number": "KY {number}",
   "search.book.members": "Bài solo của thành viên và bài hát hợp tác: {count}",
   "search.book.singers": "Ca sĩ có tên gần giống",
   "search.book.back": "Về danh sách bài hát",

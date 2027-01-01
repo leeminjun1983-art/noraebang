@@ -42,6 +42,8 @@ export interface KaraokeChartView {
 export interface BookSong {
   title: string;
   artist: string;
+  /** KY's number of the song, where its maker's title tells it. */
+  ky?: number;
 }
 export interface BookSinger {
   name: string;
@@ -157,7 +159,7 @@ export function parseVideoLookup(raw: unknown): VideoLookup | null {
 
 function parseBookSongs(raw: unknown): BookSong[] {
   if (!Array.isArray(raw)) return [];
-  return raw.slice(0, 500).flatMap((item) => (isRecord(item) && text(item.title, 200) && text(item.artist, 200) ? [{ title: text(item.title, 200), artist: text(item.artist, 200) }] : []));
+  return raw.slice(0, 500).flatMap((item) => (isRecord(item) && text(item.title, 200) && text(item.artist, 200) ? [{ title: text(item.title, 200), artist: text(item.artist, 200), ...(typeof item.ky === 'number' && Number.isInteger(item.ky) && item.ky > 0 ? { ky: item.ky } : {}) }] : []));
 }
 const parseBookSinger = (raw: unknown): BookSinger | null =>
   isRecord(raw) && text(raw.name, 200) ? { name: text(raw.name, 200), count: typeof raw.count === 'number' && raw.count > 0 ? Math.floor(raw.count) : 0 } : null;

@@ -99,6 +99,7 @@
   "search.book.singer": "المغني",
   "search.book.song": "الأغنية",
   "search.book.songsOf": "{name}: {count} أغنية",
+  "search.book.number": "KY {number}",
   "search.book.members": "أغانٍ منفردة للأعضاء وأغانٍ مشتركة: {count}",
   "search.book.singers": "مغنون بأسماء مشابهة",
   "search.book.back": "العودة إلى الأغاني",

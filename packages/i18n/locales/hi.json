@@ -99,6 +99,7 @@
   "search.book.singer": "गायक",
   "search.book.song": "गाना",
   "search.book.songsOf": "{name}: {count} गाने",
+  "search.book.number": "KY {number}",
   "search.book.members": "सदस्यों के एकल और साथ गाए गाने: {count}",
   "search.book.singers": "मिलते-जुलते नाम वाले गायक",
   "search.book.back": "गानों की सूची पर वापस",
