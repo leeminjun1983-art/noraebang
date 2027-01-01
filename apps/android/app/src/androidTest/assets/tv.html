@@ -11,6 +11,11 @@
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
       const phone = new RTCPeerConnection({ iceServers: [] });
       const tv = new window.BrowserPeer();
+      tv.ontrack = ({ track }) => {
+        const speaker = new Audio();
+        speaker.srcObject = new MediaStream([track]);
+        speaker.play().catch((error) => (seen.error = String(error)));
+      };
       for (const track of stream.getAudioTracks()) phone.addTrack(track, stream);
       const early = { phone: [], tv: [] };
       let ready = false;

@@ -100,6 +100,9 @@ public class TrialTest {
         waitFor(app, "window.seen.state === 'connected'", 30);
         waitFor(app, "window.seen.bytes > 500", 20);
         assertTrue(app.tv.live());
+        int ms = app.tv.measure();
+        android.util.Log.i("TrialTest", "TRIAL tv " + ms + " ms");
+        assertTrue("the tones came back from the TV's end", ms > 0);
         js(app, "window.hangUp(); 0");
         SystemClock.sleep(500);
         assertFalse(app.tv.live());
@@ -113,9 +116,10 @@ public class TrialTest {
         assertTrue("the emulator plays on its own speaker", app.local.onPhoneSpeaker());
         for (boolean fast : new boolean[] {true, false}) {
             assertTrue(app.local.start(fast));
-            long from = SystemClock.uptimeMillis();
-            app.local.measure(); // an emulator has no air between speaker and microphone: only that it ends
-            assertTrue("the tones were played to the end", SystemClock.uptimeMillis() - from < (long) (Tones.track(LocalMic.nativeRate()).length * 1000.0 / LocalMic.nativeRate()) + 2_500);
+            // The speaker of this emulator leads back to its microphone (see android.yml).
+            int ms = app.local.measure();
+            android.util.Log.i("TrialTest", "TRIAL speaker, fast " + fast + ": " + ms + " ms");
+            assertTrue("its own tones were heard", ms > 0);
         }
         app.local.stop();
         app.finish();
