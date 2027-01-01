@@ -1,4 +1,4 @@
-import { groupVersions, isOrdinaryTrack, SongBook, type BookAnswer, type BookEntry, type BookSong, type RawVideo } from '@gk/search';
+import { groupVersions, isOrdinaryTrack, SongBook, type BookAnswer, type BookEntry, type BookSong, type ChartSong, type RawVideo } from '@gk/search';
 import type { Video } from '@gk/shared-types';
 import type { Db } from '../db';
 import type { SearchService } from './search';
@@ -11,6 +11,15 @@ const FIRST_MS = 30_000;
 const PAGE = 5_000;
 /** What one look-up (1 unit) can ask for. */
 const VIDEOS_OF_SONG = 50;
+/** How often the videos were watched is asked again after this long (provider data is kept 30 days at most). */
+const VIEWS_AGAIN_MS = 25 * 86_400_000;
+/** Calls for that in one round, 50 videos each: all of the makers' videos within a few hours. */
+const VIEW_CALLS = 100;
+/** And never more than this share of the day's look-ups. */
+const VIEW_SHARE = 0.7;
+/** Views order the book once they are known of nearly all videos: half known, they would tell nothing. */
+const VIEWS_KNOWN = 0.95;
+const DAY_MS = 86_400_000;
 const KEEP_MS = 60 * 60_000;
 const KEPT_MAX = 500;
 
@@ -25,6 +34,7 @@ export class SongbookService {
   private book: SongBook | null = null;
   private madeOf = '';
   private madeAt: number | null = null;
+  private viewsKnown = { videos: 0, of: 0 };
   private making: Promise<void> | null = null;
   private readonly kept = new Map<string, { at: number; videos: RawVideo[] }>();
 
@@ -33,32 +43,40 @@ export class SongbookService {
       db: Db;
       now: () => number;
       lists: Pick<VideoListService, 'bookChannels'>;
-      search: Pick<SearchService, 'direct' | 'providerInfo' | 'present' | 'karaokeFit'>;
+      search: Pick<SearchService, 'direct' | 'spare' | 'providerInfo' | 'present' | 'karaokeFit'>;
+      /** Today's popularity chart of Korea. */
+      chart?: () => readonly ChartSong[];
       spellings?: (name: string) => readonly string[];
     },
   ) {}
 
   /** For the read-only report and the note under the list. */
-  get state(): { songs: number; singers: number; madeAt: string | null } {
-    return { ...(this.book?.size ?? { songs: 0, singers: 0 }), madeAt: this.madeAt === null ? null : new Date(this.madeAt).toISOString() };
+  get state(): { songs: number; singers: number; madeAt: string | null; viewsKnown: number; videos: number; byViews: boolean; inChart: number } {
+    return { ...(this.book?.size ?? { songs: 0, singers: 0 }), madeAt: this.madeAt === null ? null : new Date(this.madeAt).toISOString(), viewsKnown: this.viewsKnown.videos, videos: this.viewsKnown.of, byViews: this.byViews, inChart: this.book?.ranked ?? 0 };
   }
 
-  /** Makes the book again when the makers' names changed. */
+  private get byViews(): boolean {
+    return this.viewsKnown.of > 0 && this.viewsKnown.videos >= this.viewsKnown.of * VIEWS_KNOWN;
+  }
+
+  /** Makes the book again when the makers' names changed, and once a day for the newly read views. The chart is put in every time. */
   refresh(): Promise<void> {
-    this.making ??= this.make().finally(() => (this.making = null));
+    this.making ??= this.make().then(() => this.book?.rank(this.deps.chart?.() ?? [], this.deps.spellings)).finally(() => (this.making = null));
     return this.making;
   }
 
   private async make(): Promise<void> {
     const { db, lists, now } = this.deps;
     const channels = (await lists.bookChannels()).map((channel) => channel.channelId);
-    const [seen] = await db.query<{ made: string }>("SELECT count(*) || ':' || coalesce(sum(hashtext(video_id)::bigint), 0) AS made FROM channel_titles WHERE channel_id = ANY($1::text[])", [channels]);
-    const made = `${channels.join()}:${seen?.made ?? ''}`;
+    const [seen] = await db.query<{ made: string; videos: number; known: number }>("SELECT count(*)::int AS videos, count(views_at)::int AS known, count(*) || ':' || coalesce(sum(hashtext(video_id)::bigint), 0) AS made FROM channel_titles WHERE channel_id = ANY($1::text[])", [channels]);
+    this.viewsKnown = { videos: seen?.known ?? 0, of: seen?.videos ?? 0 };
+    const byViews = this.byViews;
+    const made = `${channels.join()}:${seen?.made ?? ''}:${byViews ? Math.floor(now() / DAY_MS) : ''}`;
     if (made === this.madeOf) return;
     const entries: BookEntry[] = [];
     for (let after = ''; ; ) {
-      const rows = await db.query<{ video_id: string; channel_id: string; title: string }>('SELECT video_id, channel_id, title FROM channel_titles WHERE channel_id = ANY($1::text[]) AND video_id > $2 ORDER BY video_id LIMIT $3', [channels, after, PAGE]);
-      for (const row of rows) entries.push({ videoId: row.video_id, channelId: row.channel_id, title: row.title });
+      const rows = await db.query<{ video_id: string; channel_id: string; title: string; views: string | number | null }>('SELECT video_id, channel_id, title, views FROM channel_titles WHERE channel_id = ANY($1::text[]) AND video_id > $2 ORDER BY video_id LIMIT $3', [channels, after, PAGE]);
+      for (const row of rows) entries.push({ videoId: row.video_id, channelId: row.channel_id, title: row.title, views: byViews ? Number(row.views ?? 0) : 0 });
       if (rows.length < PAGE) break;
       after = rows.at(-1)!.video_id;
       await pause();
@@ -72,6 +90,23 @@ export class SongbookService {
     this.book = step.value;
     this.madeOf = made;
     this.madeAt = now();
+  }
+
+  /** Reads how often the makers' videos were watched, those never read first: 1 unit for 50. Stops when the day's look-ups are needed elsewhere. */
+  async readViews(calls = VIEW_CALLS): Promise<void> {
+    const { db, lists, now, search } = this.deps;
+    const channels = (await lists.bookChannels()).map((channel) => channel.channelId);
+    const due = (await db.query<{ id: string }>('SELECT video_id AS id FROM channel_titles WHERE channel_id = ANY($1::text[]) AND (views_at IS NULL OR views_at < $2) ORDER BY views_at NULLS FIRST LIMIT $3', [channels, new Date(now() - VIEWS_AGAIN_MS), calls * VIDEOS_OF_SONG])).map((row) => row.id);
+    for (let i = 0; i < due.length; i += VIDEOS_OF_SONG) {
+      const ids = due.slice(i, i + VIDEOS_OF_SONG);
+      if (!(await search.spare(search.providerInfo.videosCost, VIEW_SHARE, 'lookup'))) return;
+      const answer = await search.direct(search.providerInfo.videosCost, (provider) => provider.videos(ids));
+      if (!answer.ok) return;
+      const views = new Map(answer.value.videos.map((video) => [video.videoId, video.viewCount ?? 0]));
+      // One that is gone counts as not watched.
+      await db.query('UPDATE channel_titles t SET views = s.views, views_at = $3 FROM unnest($1::text[], $2::bigint[]) AS s (video_id, views) WHERE t.video_id = s.video_id', [ids, ids.map((id) => views.get(id) ?? 0), new Date(now())]);
+      await pause();
+    }
   }
 
   /** Null when the book has nothing of it (or is not made yet): then a search is worth its price. */
@@ -117,7 +152,15 @@ export class SongbookService {
   }
 
   startMaintenance(onError: (error: unknown) => void): () => void {
-    const run = () => void this.refresh().catch(onError);
+    let running = false;
+    const run = () => {
+      if (running) return;
+      running = true;
+      void this.refresh()
+        .then(() => this.readViews())
+        .catch(onError)
+        .finally(() => (running = false));
+    };
     const first = setTimeout(run, FIRST_MS);
     const timer = setInterval(run, CHECK_MS);
     first.unref();

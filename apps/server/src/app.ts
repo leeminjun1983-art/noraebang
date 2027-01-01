@@ -206,7 +206,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
     review,
     karaokeChart,
     videoLists,
-    songbook: new SongbookService({ db, now, lists: videoLists, search, spellings }),
+    songbook: new SongbookService({ db, now, lists: videoLists, search, spellings, chart: () => karaokeChart?.songs('KR') ?? [] }),
     aliases,
     suggest: new SuggestService({ db, now, startScreenTitles: (country) => search.startScreenTitles(country) }),
     lyrics: new LyricsService(db, settings, {
@@ -276,7 +276,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   const stopChart = env.NODE_ENV === 'test' ? () => undefined : asWork('chart', () => ctx.karaokeChart.startMaintenance((error) => app.log.warn({ err: error }, 'reading the popularity charts failed')));
   const stopPopular = env.NODE_ENV === 'test' ? () => undefined : asWork('popular', () => ctx.search.startPopularMaintenance((error) => app.log.warn({ err: error }, 'reading popular music ahead failed')));
   // Tests make the book themselves.
-  const stopSongbook = env.NODE_ENV === 'test' ? () => undefined : ctx.songbook.startMaintenance((error) => app.log.warn({ err: error }, 'the songbook could not be made'));
+  const stopSongbook = env.NODE_ENV === 'test' ? () => undefined : asWork('songbook', () => ctx.songbook.startMaintenance((error) => app.log.warn({ err: error }, 'the songbook could not be made')));
   const stopReviewMaintenance = asWork('karaoke_review', () => ctx.review.startMaintenance((error) => app.log.warn({ err: error }, 'review run failed')));
   app.addHook('onClose', async () => {
     stopReviewMaintenance();

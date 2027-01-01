@@ -1,6 +1,7 @@
 import type { BookAnswer, BookSong } from './api';
 import { nameScript, pairsInArtist, type NameScript } from './aliases';
 import { isKaraokeNotice } from './classify';
+import type { ChartSong } from './chart';
 import { flatTitle, singerForms, songForms } from './same-song';
 import { choseongOf, isChoseongQuery } from './suggest';
 import { isOrdinaryTrack, songVersion } from './versions';
@@ -14,6 +15,8 @@ export interface BookEntry {
   videoId: string;
   channelId: string;
   title: string;
+  /** How often the video was watched; 0 when not known. */
+  views?: number;
 }
 /** Channels that write "singer - song". All others of the makers write the song first. */
 const SINGER_FIRST = new Set(['UCzv4mCu3YS_9WjAWSt9Xg9Q', 'UCFumn6op29lOyzUU85bpQ2Q', 'UCz9GBSHaCF4omH_7LdP5_CA', 'UCSFcaZ88ay5as6BdAVar4Yg']);
@@ -97,6 +100,8 @@ interface Song extends BookSong {
   /** Video ids, ordinary tracks first. */
   videos: string[];
   makers: number;
+  /** Of all its videos together. */
+  views: number;
   /** Where its name came from: the lower, the better it reads. */
   order: number;
 }
@@ -112,6 +117,8 @@ export class SongBook {
   private songs: Song[] = [];
   private singers: Singer[] = [];
   private readonly singerOf = new Map<string, number>();
+  /** Place in today's popularity chart, by song. */
+  private ranks = new Map<number, number>();
   private readonly initials: { songs: string[]; singers: string[] } = { songs: [], singers: [] };
 
   get size(): { songs: number; singers: number } {
@@ -214,8 +221,9 @@ export class SongBook {
       const keys = [...singers].flatMap((singer) => forms.map((form) => `${singer}|${form}`));
       let at = keys.map((key) => songAt.get(key)).find((found) => found !== undefined);
       const rank = (order.get(entry.channelId) ?? makers.length) + (plain ? 0 : 100);
-      if (at === undefined) at = book.songs.push({ title, artist, keys: '|', singers: [], videos: [], makers: 0, order: rank }) - 1;
+      if (at === undefined) at = book.songs.push({ title, artist, keys: '|', singers: [], videos: [], makers: 0, views: 0, order: rank }) - 1;
       const song = book.songs[at]!;
+      song.views += entry.views ?? 0;
       for (const key of keys) if (!songAt.has(key)) songAt.set(key, at);
       for (const form of forms) if (!song.keys.includes(`|${form}|`)) song.keys += `${form}|`;
       for (const singer of singers) {
@@ -239,6 +247,25 @@ export class SongBook {
       if (++steps % atOnce === 0) yield;
     }
     return book;
+  }
+
+  /** Today's popularity chart: its songs stand first, in its order, wherever songs are listed. `spellings`: a singer's other names. */
+  rank(chart: readonly ChartSong[], spellings: (name: string) => readonly string[] = () => []): void {
+    const ranks = new Map<number, number>();
+    for (const { rank, title, artist } of chart) {
+      const names = [artist, ...artist.split(SEPARATE), ...spellings(artist)].flatMap((name) => [flatTitle(name), ...singerForms(name)]);
+      const singers = new Set(names.flatMap((name) => this.singerOf.get(name) ?? []));
+      const forms = songForms(title).filter(Boolean);
+      for (const singer of singers)
+        for (const at of this.singers[singer]!.songs)
+          if (forms.some((form) => this.songs[at]!.keys.includes(`|${form}|`))) ranks.set(at, Math.min(rank, ranks.get(at) ?? rank));
+    }
+    this.ranks = ranks;
+  }
+
+  /** How many songs of the chart the book has. */
+  get ranked(): number {
+    return new Set(this.ranks.values()).size;
   }
 
   /** The videos of a song of the book, ordinary tracks first. */
@@ -316,9 +343,10 @@ export class SongBook {
     });
   }
 
-  /** What most makers recorded first: the best known songs. */
+  /** The most popular first: today's chart, then what is watched most, then what most makers recorded. */
   private sorted(songs: readonly number[]): number[] {
-    return [...songs].sort((a, b) => this.songs[b]!.makers - this.songs[a]!.makers || (this.songs[a]!.title < this.songs[b]!.title ? -1 : 1));
+    const rank = (at: number) => this.ranks.get(at) ?? Number.MAX_SAFE_INTEGER;
+    return [...songs].sort((a, b) => rank(a) - rank(b) || this.songs[b]!.views - this.songs[a]!.views || this.songs[b]!.makers - this.songs[a]!.makers || (this.songs[a]!.title < this.songs[b]!.title ? -1 : 1));
   }
 
   private list(songs: readonly number[]): { songs: BookSong[]; songCount: number } {

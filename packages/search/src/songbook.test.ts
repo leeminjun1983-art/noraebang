@@ -45,6 +45,19 @@ describe('the songbook (D-250) [F-M02-29]', () => {
     expect(names(BOOK.search('아이유')?.singer?.songs)).toEqual(['좋은 날 / 아이유', 'Blueming (블루밍) / IU (아이유)']);
   });
 
+  it('songs stand by popularity: the chart first, then what is watched most', () => {
+    const songs: Array<[string, number]> = [['촛불하나', 50], ['길', 900], ['거짓말', 300], ['어머님께', 5]];
+    const entries = [...songs.map(([title, views], i) => ({ videoId: `p${i}`, channelId: KY, title: `${title} - god (KY.${i + 100}) / KY KARAOKE`, views })), { videoId: 'p9', channelId: 'jw', title: '[JW노래방] 거짓말 / god(지오디) / JW Karaoke', views: 700 }, { videoId: 'p8', channelId: KY, title: '거짓말 - 빅뱅 (KY.1) / KY KARAOKE', views: 9000 }];
+    const work = SongBook.make(entries, [KY]);
+    let step = work.next();
+    while (!step.done) step = work.next();
+    const order = () => step.value && (step.value as SongBook).search('god')?.singer?.songs.map((song) => song.title);
+    // The views of a song's videos count together.
+    expect(order()).toEqual(['거짓말', '길', '촛불하나', '어머님께']);
+    (step.value as SongBook).rank([{ rank: 3, title: '거짓말', artist: '빅뱅' }, { rank: 7, title: '촛불 하나', artist: '지오디' }, { rank: 9, title: '어머님께', artist: 'god(지오디)' }]);
+    expect(order()).toEqual(['촛불하나', '어머님께', '거짓말', '길']);
+  });
+
   it('a member’s songs are in the group’s list, not the group’s in the member’s', () => {
     expect(BOOK.search('트와이스')?.singer?.count).toBe(3);
     expect(names(BOOK.search('나연')?.singer?.songs)).toEqual(['POP! / 나연(TWICE)']);

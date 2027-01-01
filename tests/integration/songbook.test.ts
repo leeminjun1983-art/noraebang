@@ -17,7 +17,7 @@ const video = (videoId: string, title: string, from: { channelId: string; title:
   viewCount: 10, live: false, searchText: '', country: 'KR', variant: 'special', ...extra,
 });
 
-async function start(budget?: number) {
+async function start() {
   const videos = [
     video('kygil000001', '길 - god (KY.9246) / KY KARAOKE', KY, { embeddable: false }),
     video('jwgil000001', '[JW노래방] 길 / god(지오디) / JW Karaoke', JW),
@@ -28,7 +28,6 @@ async function start(budget?: number) {
   const clock = { now: Date.now() };
   server = await createTestServer({ app: { searchProvider: createFixtureProvider({ videos, onUsage: (endpoint) => calls.push(endpoint) }), now: () => clock.now, makerChannels: [KY, JW, TJ] } });
   const s = server;
-  if (budget !== undefined) await s.ctx.settings.set('search.rules', { ...(await s.ctx.settings.get('search.rules')), dailyUnitBudget: budget }, 'test');
   const read = async () => {
     await s.ctx.videoLists.read();
     await s.ctx.songbook.refresh();
@@ -53,6 +52,35 @@ describe('the songbook on the server (D-250) [F-M02-29]', () => {
     // Other countries keep their search, unless Hangul is typed.
     expect(await songs('god', 'US')).toBeNull();
     expect(await songs('지오디', 'US')).toEqual(['길', '거짓말']);
+  });
+
+  it('orders a singer’s songs by how often their videos were watched, read without a search and kept for weeks', async () => {
+    const { videos, calls, clock, read, songs } = await start();
+    videos[2]!.viewCount = 5_000;
+    await read();
+    expect(await songs('지오디')).toEqual(['길', '거짓말']);
+    await server!.ctx.songbook.readViews();
+    await server!.ctx.songbook.refresh();
+    expect(server!.ctx.songbook.state).toMatchObject({ viewsKnown: 3, videos: 3, byViews: true });
+    expect(await songs('지오디')).toEqual(['거짓말', '길']);
+    const asked = calls.length;
+    await server!.ctx.songbook.readViews();
+    expect(calls).toHaveLength(asked);
+    clock.now += 26 * 24 * HOUR;
+    await server!.ctx.songbook.readViews();
+    expect(calls.length).toBeGreaterThan(asked);
+    expect(calls).not.toContain('search.list');
+  });
+
+  it('leaves the views for later when the day’s look-ups run short', async () => {
+    const { read, songs } = await start();
+    await read();
+    const { settings, songbook } = server!.ctx;
+    await settings.set('search.rules', { ...(await settings.get('search.rules')), dailyUnitBudget: 1 }, 'test');
+    await songbook.readViews();
+    await songbook.refresh();
+    expect(songbook.state).toMatchObject({ viewsKnown: 0, videos: 3, byViews: false });
+    expect(await songs('지오디')).toEqual(['길', '거짓말']);
   });
 
   it('a song uploaded later is in the book the same day, also when more came than one page of names holds', async () => {

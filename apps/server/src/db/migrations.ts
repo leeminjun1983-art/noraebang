@@ -1164,6 +1164,14 @@ export const MIGRATIONS: readonly Migration[] = [
       DELETE FROM karaoke_chart_finds WHERE video IS NULL OR video = 'null'::jsonb;
     `,
   },
+  {
+    // D-250: how often the makers' videos were watched orders the songs of the songbook.
+    id: '072_channel_title_views',
+    sql: `
+      ALTER TABLE channel_titles ADD COLUMN IF NOT EXISTS views bigint;
+      ALTER TABLE channel_titles ADD COLUMN IF NOT EXISTS views_at timestamptz;
+    `,
+  },
 ];
 
 export async function migrate(db: Db, migrations: readonly Migration[] = MIGRATIONS): Promise<string[]> {
