@@ -14,6 +14,7 @@ import { usePrefs } from '@/state/prefs';
 import { LINK_INVALID, useSearch } from '@/state/search';
 import { useLayout } from '@/shell/layout';
 import { LINK_INPUT_ID, SEARCH_INPUT_ID, focusField } from '@/state/ui';
+import { BookList } from '@/components/BookList';
 import { AdSlot } from '@/components/AdSlot';
 import { ChartList, ChartNote } from '@/components/ChartList';
 import { PlayReserveButtons, SongCard, songTitle, useSongActions } from '@/components/SongCard';
@@ -40,6 +41,8 @@ function ProviderNotice() {
   const t = useT();
   const searchOn = useFeature('search');
   const linkOn = useFeature('addByLink');
+  // The songbook answers also on a day without searches left.
+  const byBook = useSearch((state) => state.book !== null && state.errorCode === null);
   const heard = useSearch((state) => state.provider);
   const configured = useConfig((state) => state.config.search);
   const provider = heard ?? configured;
@@ -56,6 +59,7 @@ function ProviderNotice() {
       </Notice>
     );
   }
+  if (byBook) return null;
   if (provider.state === 'not_configured') {
     return (
       <Notice tone="warning" title={t('search.providerMissing.title')} testId="search-not-configured" action={byLink}>
@@ -205,7 +209,7 @@ function AddByLink() {
 const CHART_STEP = 20;
 
 /** Start content: quick searches, the user's recent searches and popular songs (work order §3.1 "추천 영역"). */
-function HomeContent({ onSearch, shortcuts }: { onSearch: (query: string) => void; shortcuts?: ReactNode }) {
+function HomeContent({ onSearch, shortcuts }: { onSearch: (query: string, online?: boolean) => void; shortcuts?: ReactNode }) {
   const t = useT();
   const searchOn = useFeature('search');
   const libraryOn = useFeature('favorites');
@@ -224,7 +228,7 @@ function HomeContent({ onSearch, shortcuts }: { onSearch: (query: string) => voi
           <SectionTitle>{t('search.recommend.categories')}</SectionTitle>
           <div className="flex flex-wrap gap-2">
             {home.quickSearches.map((query) => (
-              <Chip key={query} testId="quick-search" onClick={() => onSearch(query)}>
+              <Chip key={query} testId="quick-search" onClick={() => onSearch(query, true)}>
                 {query}
               </Chip>
             ))}
@@ -300,14 +304,21 @@ function HomeContent({ onSearch, shortcuts }: { onSearch: (query: string) => voi
   );
 }
 
-function Results({ onSearch }: { onSearch: (query: string) => void }) {
+function Results({ onSearch }: { onSearch: (query: string, online?: boolean) => void }) {
   const t = useT();
   const status = useSearch((state) => state.status);
   const query = useSearch((state) => state.query);
   const results = useSearch((state) => state.results);
   const partial = useSearch((state) => state.partial);
   const errorCode = useSearch((state) => state.errorCode);
-  const back = (
+  const book = useSearch((state) => state.book);
+  const song = useSearch((state) => state.song);
+  const name = song ? `${song.title} ${song.artist}` : query;
+  const back = book && song ? (
+    <Button variant="ghost" icon="queue" data-testid="book-back" onClick={() => useSearch.getState().closeSong()}>
+      {t('search.book.back')}
+    </Button>
+  ) : (
     <Button variant="ghost" icon="close" data-testid="search-back" onClick={() => useSearch.getState().clear()}>
       {t('search.back')}
     </Button>
@@ -332,7 +343,7 @@ function Results({ onSearch }: { onSearch: (query: string) => void }) {
           tone="danger"
           action={
             off ? undefined : (
-              <Button variant="primary" icon="restart" data-testid="search-retry" onClick={() => onSearch(query)}>
+              <Button variant="primary" icon="restart" data-testid="search-retry" onClick={() => onSearch(name, song !== null)}>
                 {t('common.retry')}
               </Button>
             )
@@ -344,9 +355,25 @@ function Results({ onSearch }: { onSearch: (query: string) => void }) {
     );
   }
 
+  const online = (
+    <Button icon="search" data-testid="search-online" className="self-start" onClick={() => onSearch(name, true)}>
+      {t('search.book.online')}
+    </Button>
+  );
+  if (book && !song) {
+    return (
+      <section className="flex flex-col gap-3" data-testid="book" data-query={query}>
+        <SectionTitle action={back}>{t('search.resultsFor', { query })}</SectionTitle>
+        <BookList key={query} book={book} onSearch={onSearch} />
+        {online}
+        <p className="text-sm text-muted">{t('search.book.note')}</p>
+      </section>
+    );
+  }
+
   return (
     <section className="flex flex-col gap-2" data-testid="search-results" data-query={query} data-count={results.length}>
-      <SectionTitle action={back}>{t('search.resultsFor', { query })}</SectionTitle>
+      <SectionTitle action={back}>{song ? <span translate="no">{`${song.title} - ${song.artist}`}</span> : t('search.resultsFor', { query })}</SectionTitle>
       {results.length === 0 ? (
         <EmptyState icon="search" title={t('search.noResults')} testId="search-empty" />
       ) : (
@@ -364,6 +391,7 @@ function Results({ onSearch }: { onSearch: (query: string) => void }) {
               <SearchResult key={video.videoId} video={video} />
             ))}
           </ul>
+          {song ? online : null}
         </>
       )}
     </section>
@@ -405,7 +433,7 @@ export function SearchPanel({ homeShortcuts }: { homeShortcuts?: ReactNode } = {
   const status = useSearch((state) => state.status);
   // Phones show the start screen's promotion on their home screen (D-099).
   const phone = useLayout('phone');
-  const onSearch = (query: string) => void useSearch.getState().search(query, country);
+  const onSearch = (query: string, online = false) => void useSearch.getState().search(query, country, { online });
 
   // A different search country re-orders (and may change) the results: search again.
   const lastCountry = useRef(country);

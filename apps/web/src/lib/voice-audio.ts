@@ -1,3 +1,4 @@
+import { findDelay, probeRecordSec, probeSound, probeTimes, type HeardDelay } from '@gk/microphone';
 import type { MicEcho, MicPrefs, MicTone } from '@gk/user-prefs';
 
 /**
@@ -27,25 +28,54 @@ const ECHOES: Record<MicEcho, { level: number; feedback: number; seconds: number
   strong: { level: 0.55, feedback: 0.55, seconds: 0.22 },
   // No repeats: the screen gets the sound of a hall and nothing else (see HALL).
   hall: { level: 0, feedback: 0, seconds: 0.16 },
+  hallLoud: { level: 0, feedback: 0, seconds: 0.16 },
 };
 
 /**
  * D-250 — "hall only": the voice itself is heard in the room anyway, so the screen plays only how
  * it rings. A ringing that swells up softly has no clear beginning, so its lateness is not heard as
  * a second, late voice. `riseSec` is that swelling, `ringSec` the time until it has died away (-60 dB).
+ *
+ * D-252 — "hall, loud": about as loud as the voice itself. Loud beginnings are held down and the
+ * sustained part is brought up, and a dense first part (`body`) gives the voice its weight.
  */
-const HALL = { riseSec: 0.06, ringSec: 1.4, lowHz: 220, highHz: 3600, level: 0.8 } as const;
+interface Hall {
+  riseSec: number;
+  ringSec: number;
+  body: number;
+  bodySec: number;
+  lowHz: number;
+  highHz: number;
+  even: boolean;
+  level: number;
+}
+const HALLS: Partial<Record<MicEcho, Hall>> = {
+  hall: { riseSec: 0.06, ringSec: 1.4, body: 0, bodySec: 1, lowHz: 220, highHz: 3600, even: false, level: 0.8 },
+  hallLoud: { riseSec: 0.07, ringSec: 1.6, body: 2, bodySec: 0.7, lowHz: 160, highHz: 5000, even: true, level: 3 },
+};
 
-function hallResponse(context: BaseAudioContext): AudioBuffer {
+function hallResponse(context: BaseAudioContext, hall: Hall): AudioBuffer {
   const rate = context.sampleRate;
-  const buffer = context.createBuffer(1, Math.round(rate * (HALL.riseSec + HALL.ringSec)), rate);
+  const buffer = context.createBuffer(1, Math.round(rate * (hall.riseSec + hall.ringSec)), rate);
   const data = buffer.getChannelData(0);
   for (let i = 0; i < data.length; i += 1) {
     const at = i / rate;
-    const rise = at < HALL.riseSec ? Math.sin(((Math.PI / 2) * at) / HALL.riseSec) ** 2 : 1;
-    data[i] = (Math.random() * 2 - 1) * rise * 10 ** ((-3 * at) / HALL.ringSec);
+    const rise = at < hall.riseSec ? Math.sin(((Math.PI / 2) * at) / hall.riseSec) ** 2 : 1;
+    data[i] = (Math.random() * 2 - 1) * rise * (hall.body * 10 ** ((-3 * at) / hall.bodySec) + 10 ** ((-3 * at) / hall.ringSec));
   }
   return buffer;
+}
+
+/** The nodes of one hall, from the voice to `output`; returns where the voice goes in. */
+function createHall(context: BaseAudioContext, hall: Hall, output: AudioNode): AudioNode {
+  const input = new BiquadFilterNode(context, { type: 'highpass', frequency: hall.lowHz });
+  let last: AudioNode = input.connect(new BiquadFilterNode(context, { type: 'lowpass', frequency: hall.highHz }));
+  if (hall.even) last = last.connect(new DynamicsCompressorNode(context, { threshold: -32, knee: 12, ratio: 6, attack: 0.002, release: 0.15 }));
+  last
+    .connect(new ConvolverNode(context, { buffer: hallResponse(context, hall) }))
+    .connect(new GainNode(context, { gain: hall.level }))
+    .connect(output);
+  return input;
 }
 
 interface Effects {
@@ -72,21 +102,16 @@ async function createEffects(context: AudioContext, input: AudioNode): Promise<E
   const extra = new GainNode(context);
   echo.connect(extra);
   // Made and connected only when wanted: a hall is the one effect that takes real work.
-  let hall: { input: AudioNode; on: boolean } | null = null;
-  const setHall = (on: boolean) => {
-    if (on && !hall) {
-      const input = new BiquadFilterNode(context, { type: 'highpass', frequency: HALL.lowHz });
-      input
-        .connect(new BiquadFilterNode(context, { type: 'lowpass', frequency: HALL.highHz }))
-        .connect(new ConvolverNode(context, { buffer: hallResponse(context) }))
-        .connect(new GainNode(context, { gain: HALL.level }))
-        .connect(extra);
-      hall = { input, on: false };
-    }
-    if (!hall || hall.on === on) return;
-    if (on) voice.connect(hall.input);
-    else voice.disconnect(hall.input);
-    hall.on = on;
+  const halls = new Map<MicEcho, AudioNode>();
+  let inHall: AudioNode | null = null;
+  const setHall = (echoKind: MicEcho) => {
+    const wanted = HALLS[echoKind];
+    if (wanted && !halls.has(echoKind)) halls.set(echoKind, createHall(context, wanted, extra));
+    const next = halls.get(echoKind) ?? null;
+    if (next === inHall) return;
+    if (inHall) voice.disconnect(inHall);
+    if (next) voice.connect(next);
+    inHall = next;
   };
   return {
     voice,
@@ -99,7 +124,7 @@ async function createEffects(context: AudioContext, input: AudioNode): Promise<E
       delay.delayTime.value = wanted.seconds;
       feedback.gain.value = wanted.feedback;
       echo.gain.value = wanted.level;
-      setHall(sound.echo === 'hall');
+      setHall(sound.echo);
     },
   };
 }
@@ -119,7 +144,74 @@ const close = (context: AudioContext | null): void => {
 export interface LiveVoice {
   /** Follow the sound settings; safe to call at any time. */
   apply(sound: MicPrefs): void;
+  /** Send known sounds instead of the voice for a few seconds and listen for them (D-252); null when they were not heard. */
+  measure(): Promise<MeasuredDelay | null>;
   end(): void;
+}
+
+/** A delay heard through the screen, and what this phone needs to play a sound and hear it itself (null: not heard). */
+export interface MeasuredDelay extends HeardDelay {
+  phone: { ms: number; outputMs: number | null } | null;
+}
+
+/** The phone's own part needs fewer tones: it is right beside itself. */
+const OWN_PROBES = 4;
+
+/** Play the tones into `target` and look for them in each of `tracks`. */
+async function hearProbes(context: AudioContext, target: AudioNode, tracks: MediaStreamTrack[], count?: number): Promise<(HeardDelay | null)[]> {
+  const starts = probeTimes(count);
+  const seconds = probeRecordSec(count);
+  const length = Math.ceil(seconds * context.sampleRate);
+  const first = Math.round((context.currentTime + 0.4) * context.sampleRate);
+  const recordings = tracks.map((track) => {
+    const heard = new Float32Array(length);
+    const ear = new AudioWorkletNode(context, 'gk-stopwatch', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
+    ear.port.onmessage = ({ data }: MessageEvent<{ frame: number; samples: Float32Array }>) => {
+      const at = data.frame - first;
+      if (at >= 0 && at + data.samples.length <= length) heard.set(data.samples, at);
+    };
+    context.createMediaStreamSource(new MediaStream([track])).connect(ear).connect(context.destination); // silent
+    return heard;
+  });
+  const sound = probeSound(context.sampleRate);
+  const buffer = context.createBuffer(1, sound.length, context.sampleRate);
+  buffer.getChannelData(0).set(sound);
+  for (const start of starts) {
+    const source = new AudioBufferSourceNode(context, { buffer });
+    source.connect(target);
+    source.start(first / context.sampleRate + start);
+  }
+  await new Promise((done) => setTimeout(done, (0.4 + seconds + 0.3) * 1000));
+  return recordings.map((recording) => findDelay(recording, context.sampleRate, starts));
+}
+
+/** What the page adds by playing into a track and listening to a track is measured beside it and taken off. */
+async function hearDelay(microphone: MediaStreamTrack, main: RTCRtpSender): Promise<MeasuredDelay | null> {
+  const context = new AudioContext({ latencyHint: 'interactive' });
+  try {
+    await context.audioWorklet.addModule(WORKLET_URL);
+    if (!(await wake(context))) return null;
+    const out = new MediaStreamAudioDestinationNode(context, { channelCount: 1 });
+    const sent = out.stream.getAudioTracks()[0]!;
+    await main.replaceTrack(sent);
+    const [total, page] = await hearProbes(context, out, [microphone, sent]);
+    if (!total) return null;
+    await main.replaceTrack(null); // the screen is quiet while the phone hears itself
+    return { ms: Math.max(0, total.ms - (page?.ms ?? 0)), heard: total.heard, phone: await hearPhone(context).catch(() => null) };
+  } finally {
+    close(context);
+  }
+}
+
+/** The phone's own loudspeaker to its own microphone, without echo removal, which would take the tones away. */
+async function hearPhone(context: AudioContext): Promise<MeasuredDelay['phone']> {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false });
+  try {
+    const [own] = await hearProbes(context, context.destination, stream.getAudioTracks(), OWN_PROBES);
+    return own ? { ms: own.ms, outputMs: context.outputLatency ? Math.round(context.outputLatency * 1000) : null } : null;
+  } finally {
+    stream.getTracks().forEach((track) => track.stop());
+  }
 }
 
 /**
@@ -173,7 +265,7 @@ export function createLiveVoice(stream: MediaStream, main: RTCRtpSender, side: R
       effects.set(sound);
       if (!(await wake(context))) throw new Error('audio is held back');
       if (ended) return;
-      const hallOnly = sound.echo === 'hall';
+      const hallOnly = HALLS[sound.echo] !== undefined;
       if (hallOnly && !side) throw new Error('no second sound');
       const echo = sound.echo === 'off' ? null : effects.echo;
       if (side && side.track !== echo) await side.replaceTrack(echo);
@@ -195,6 +287,16 @@ export function createLiveVoice(stream: MediaStream, main: RTCRtpSender, side: R
     apply(sound) {
       wanted = { ...sound };
       run();
+    },
+    measure() {
+      const result = queue.then(async () => {
+        if (ended || !microphone || !canUseWorklet()) return null;
+        if (side?.track) await side.replaceTrack(null);
+        return hearDelay(microphone, main).catch(() => null);
+      });
+      queue = result.then(() => {}).catch(() => {});
+      run(); // and back to the voice as it was set
+      return result.catch(() => null);
     },
     end() {
       ended = true;

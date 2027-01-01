@@ -37,6 +37,7 @@ const WORKS: Record<string, [string, string]> = {
   dance_videos: ['저장한 영상 확인', 'Looking after stored videos'],
   dance_channels: ['등록한 안무 채널 읽기', 'Reading the dance channels'],
   karaoke_review: ['노래방 채널 읽기', 'Reading the karaoke channels'],
+  songbook: ['노래방 책 조회수 읽기', 'Views for the songbook'],
   popular: ['나라별 인기 음악 읽기', 'Popular music of each country'],
   chart: ['인기차트 곡 찾기', 'Songs of the charts'],
   other: ['그 밖', 'Other'],

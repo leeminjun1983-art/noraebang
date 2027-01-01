@@ -48,7 +48,7 @@ export async function registerReportRoutes(app: FastifyInstance, ctx: ServerCont
     // D-200: what is next for each song, who does it and since when; what was laid aside; and what the server tried.
     report.get('/api/report/dance', limit, async () => {
       const [learned, links, attempts, songs, problems, scans, runs, failures, usage, duties, asides, tries, usageByWork, checks, stuck, line, lists] = await Promise.all([ctx.learned.learnedList(), ctx.learned.songLinks(), ctx.learnQueue.learnAttempts(), ctx.danceFinds.list(), ctx.danceProblems.board(), ctx.scanLog.list(), factoryRuns(), errors(), ctx.apiUsage.list(2), ctx.danceDuties.records(), ctx.danceDuties.asides(), ctx.danceRepair.tries(), ctx.apiUsage.byWork(2), ctx.factoryCheck.list(), ctx.danceRepair.stuck(), stores(), ctx.videoLists.states()]);
-      return { build: ctx.build, learned, links, attempts, songs, problems, scans, runs, errors: failures, usage, duties, asides, tries, usageByWork, checks, stuck: stuck.songs, line, lists, running: ctx.running.list() };
+      return { build: ctx.build, learned, links, attempts, songs, problems, scans, runs, errors: failures, usage, duties, asides, tries, usageByWork, checks, stuck: stuck.songs, line, lists, songbook: ctx.songbook.state, running: ctx.running.list() };
     });
 
     // D-234: which work keeps the server from answering, watched for up to a minute.

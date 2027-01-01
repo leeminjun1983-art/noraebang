@@ -2,6 +2,7 @@
 
 import './car.css';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { BookSong } from '@gk/search/api';
 import { COMMON_ERRORS } from '@gk/shared-types';
 import { CAR_RESULT_LIMIT, acknowledge, canOperate, carNotices, createWakeLock, lockedGate, type WakeLockController, type WakeLockStatus } from '@gk/car-mode';
 import { Icon, Notice, Spinner, cn, toast, type IconName } from '@gk/ui';
@@ -9,6 +10,7 @@ import { useLocale, useT } from '@/i18n/I18nProvider';
 import { PlayerNotices } from '@/features/player/PlayerPanel';
 import { PlayerSurface } from '@/features/player/PlayerSurface';
 import { announceRemoved } from '@/features/queue/undo-remove';
+import { useBookSong } from '@/components/BookList';
 import { songTitle, useSongActions } from '@/components/SongCard';
 import { useConfig, useFeature, useSearchCountry } from '@/state/config';
 import { togglePlayback, usePlayer } from '@/state/player';
@@ -126,6 +128,7 @@ function CarSearch() {
   const status = useSearch((state) => state.status);
   const query = useSearch((state) => state.query);
   const results = useSearch((state) => state.results);
+  const book = useSearch((state) => (state.song ? null : state.book));
   const errorCode = useSearch((state) => state.errorCode);
   // While driving there is no way to sing on YouTube itself: videos refused here are left out.
   const playable = results.filter((video) => video.playback !== 'blocked');
@@ -225,7 +228,13 @@ function CarSearch() {
               {t('car.blockedHidden', { count: results.length - playable.length })}
             </p>
           ) : null}
-          {playable.length === 0 ? (
+          {book ? (
+            <ul className="flex flex-col gap-3">
+              {[...(book.singer?.songs ?? []), ...book.songs].slice(0, CAR_BOOK_LIMIT).map((song, index) => (
+                <CarBookSong key={index} song={song} />
+              ))}
+            </ul>
+          ) : playable.length === 0 ? (
             <p className="py-4 text-xl text-muted" data-testid="car-results-empty">
               {t('search.noResults')}
             </p>
@@ -260,6 +269,35 @@ function CarSearch() {
         </div>
       ) : null}
     </section>
+  );
+}
+
+/** Songs of the songbook shown while driving: a singer has more of them than a search finds. */
+const CAR_BOOK_LIMIT = 30;
+
+/** A song of the songbook (D-251): its video is looked up when a button is pressed. */
+function CarBookSong({ song }: { song: BookSong }) {
+  const t = useT();
+  const { asking, playNow, reserve } = useBookSong(song);
+  return (
+    <li className="flex flex-col gap-3 rounded-skin-lg border border-line bg-surface p-3" data-testid="car-book-song" aria-busy={asking}>
+      <div className="min-w-0" translate="no">
+        <p className="gk-clamp-2 text-xl font-bold leading-snug" dir="auto">
+          {song.title}
+        </p>
+        <p className="truncate text-base text-muted" dir="auto">
+          {song.artist}
+        </p>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <BigButton tone="primary" icon="play" disabled={asking} data-testid="car-book-play" onClick={playNow}>
+          {t('search.playNow')}
+        </BigButton>
+        <BigButton icon="plus" disabled={asking} data-testid="car-book-reserve" onClick={reserve}>
+          {t('search.reserve')}
+        </BigButton>
+      </div>
+    </li>
   );
 }
 

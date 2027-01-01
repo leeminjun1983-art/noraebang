@@ -64,7 +64,7 @@ const wrong = (notes: readonly number[], by: number) => {
   return notes.map((note) => note + (next() * 2 - 1) * by);
 };
 
-describe('M09 listening to the singer [F-M09-08]', () => {
+describe('M09 listening to the singer [F-M09-09]', () => {
   it.each([90, 130, 220, 440, 880])('hears the height of %i Hz', (hz) => {
     const frames = listen(sing([noteOf(hz)], 1));
     const inside = frames.slice(10, 40);
@@ -85,7 +85,7 @@ describe('M09 listening to the singer [F-M09-08]', () => {
   });
 });
 
-describe('M09 singing score [F-M09-09]', () => {
+describe('M09 singing score [F-M09-10]', () => {
   it('nobody sings: there is no score, whether the music is soft or loud', () => {
     expect(scoreSinging([]).score).toBeNull();
     expect(scoreSinging(listen(new Float32Array(RATE * 20))).score).toBeNull();
@@ -121,7 +121,7 @@ describe('M09 singing score [F-M09-09]', () => {
   });
 });
 
-describe('M09 the key of the music [F-M09-10]', () => {
+describe('M09 the key of the music [F-M09-11]', () => {
   /** Chords of C major in the room, moved by some semitones, with pauses of the singer in between. */
   const chords = (length: number, up: number) => {
     const out = new Float32Array(length);
@@ -168,7 +168,7 @@ describe('M09 the key of the music [F-M09-10]', () => {
   });
 });
 
-describe('M09 what is shown [F-M09-09]', () => {
+describe('M09 what is shown [F-M09-10]', () => {
   it('an ordinary singer sees about 80, and the order never changes', () => {
     expect(friendly(55)).toBe(80);
     const all = Array.from({ length: 101 }, (_, n) => friendly(n));
