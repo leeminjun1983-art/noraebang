@@ -8,7 +8,8 @@ import type { VideoListService } from './video-list';
 const CHECK_MS = 10 * 60_000;
 /** After a start the server first answers what waited for it. */
 const FIRST_MS = 30_000;
-const PAGE = 5_000;
+/** Entries in memory at once. */
+const PAGE = 1_000;
 /** What one look-up (1 unit) can ask for. */
 const VIDEOS_OF_SONG = 50;
 /** How often the videos were watched is asked again after this long (provider data is kept 30 days at most). */
@@ -61,7 +62,7 @@ export class SongbookService {
 
   /** Makes the book again when the makers' names changed, and once a day for the newly read views. The chart is put in every time. */
   refresh(): Promise<void> {
-    this.making ??= this.make().then(() => this.book?.rank(this.deps.chart?.() ?? [], this.deps.spellings)).finally(() => (this.making = null));
+    this.making ??= this.make().then(() => this.book?.rank(this.deps.chart?.() ?? [], this.deps.spellings, pause)).finally(() => (this.making = null));
     return this.making;
   }
 
@@ -73,21 +74,15 @@ export class SongbookService {
     const byViews = this.byViews;
     const made = `${channels.join()}:${seen?.made ?? ''}:${byViews ? Math.floor(now() / DAY_MS) : ''}`;
     if (made === this.madeOf) return;
-    const entries: BookEntry[] = [];
-    for (let after = ''; ; ) {
-      const rows = await db.query<{ video_id: string; channel_id: string; title: string; views: string | number | null }>('SELECT video_id, channel_id, title, views FROM channel_titles WHERE channel_id = ANY($1::text[]) AND video_id > $2 ORDER BY video_id LIMIT $3', [channels, after, PAGE]);
-      for (const row of rows) entries.push({ videoId: row.video_id, channelId: row.channel_id, title: row.title, views: byViews ? Number(row.views ?? 0) : 0 });
-      if (rows.length < PAGE) break;
-      after = rows.at(-1)!.video_id;
-      await pause();
-    }
-    const work = SongBook.make(entries, channels);
-    let step = work.next();
-    while (!step.done) {
-      await pause();
-      step = work.next();
-    }
-    this.book = step.value;
+    const read = async function* (): AsyncGenerator<BookEntry[]> {
+      for (let after = ''; ; ) {
+        const rows = await db.query<{ video_id: string; channel_id: string; title: string; views: string | number | null }>('SELECT video_id, channel_id, title, views FROM channel_titles WHERE channel_id = ANY($1::text[]) AND video_id > $2 ORDER BY video_id LIMIT $3', [channels, after, PAGE]);
+        if (rows.length > 0) yield rows.map((row) => ({ videoId: row.video_id, channelId: row.channel_id, title: row.title, views: byViews ? Number(row.views ?? 0) : 0 }));
+        if (rows.length < PAGE) return;
+        after = rows.at(-1)!.video_id;
+      }
+    };
+    this.book = await SongBook.make(read, channels, pause);
     this.madeOf = made;
     this.madeAt = now();
   }
