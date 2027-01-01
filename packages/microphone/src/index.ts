@@ -18,3 +18,4 @@ export * from './sender';
 export * from './receiver';
 export * from './singing/listen';
 export * from './singing/score';
+export * from './singing/band';

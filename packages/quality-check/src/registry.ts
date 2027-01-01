@@ -184,6 +184,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M09-07', '§11', '마이크 테스트: 짧게 녹음해 고른 소리로 들어 본다', 'Microphone test: record briefly and hear it with the chosen sound'),
   f('F-M09-08', '§11', '휴대폰 안에서 반주와 목소리를 가려내고 부른 음의 높이를 읽는다 (D-251)', 'The phone itself tells the voice from the music and reads the sung notes'),
   f('F-M09-09', '§11', '노래 점수: 음정, 길게 내기, 부른 양. 부르지 않으면 점수가 없고, 원곡 멜로디와 비교한 척하지 않는다 (D-251)', 'Singing score from pitch, held notes and amount; none without singing, and never presented as a comparison with the melody'),
+  f('F-M09-10', '§11', '부른 음이 방에서 들리는 반주의 조와 맞는지 본다. 조가 또렷하지 않으면 그 항목을 쓰지 않는다 (D-251)', 'Whether the sung notes belong to the key of the music in the room; left out when that key is unclear'),
 
   // ---- M10 차량 --------------------------------------------------------------------------
   f('F-M10-01', '§12', '큰 버튼 화면에서 검색·예약·재생 제어·현재 곡 확인', 'Large-button screen for search, reservations, playback and the current song'),

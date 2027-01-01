@@ -1,3 +1,4 @@
+import { findKey, inKey, type BandSound } from './band';
 import { FRAME_SEC, type HeardFrame } from './listen';
 
 /**
@@ -5,7 +6,8 @@ import { FRAME_SEC, type HeardFrame } from './listen';
  *
  * YouTube gives a page neither the sound of a video nor its melody, so nobody can say here whether
  * the sung notes are the song's notes. What the singing itself shows is measured instead: do its
- * notes stand on one tuning and in one scale, are long notes held, how much was sung. When too
+ * notes stand on one tuning and in one scale, do they belong to the key the room's music is played in,
+ * are long notes held, how much was sung. When too
  * little was heard there is no score at all, never an invented one.
  */
 
@@ -25,6 +27,8 @@ export interface SungNote {
   note: number;
   /** How far the height wandered off between the first and the last third, in semitones. */
   drift: number;
+  /** A regular swing of the height while the note is held. */
+  vibrato: boolean;
 }
 
 const middle = (values: readonly number[]): number => {
@@ -49,6 +53,28 @@ function roomLevels(frames: readonly HeardFrame[]): number[] {
   return frames.map((_, n) => perBlock[Math.floor(n / block)]!);
 }
 
+/** What counts as vibrato: this many swings a second, this wide (semitones to either side), on a note this long. */
+const VIBRATO = { minSec: 0.5, slowest: 4, fastest: 8, narrowest: 0.2, widest: 1.5, even: 0.45 } as const;
+
+/** Whether a held note swings evenly. Wandering and a voice break are not even. */
+export function hasVibrato(heights: readonly number[]): boolean {
+  if (heights.length * FRAME_SEC < VIBRATO.minSec) return false;
+  const around = Math.round(0.1 / FRAME_SEC);
+  // The height without its slow movement.
+  const swing = heights.map((height, n) => {
+    const near = heights.slice(Math.max(0, n - around), n + around + 1);
+    return height - near.reduce((sum, value) => sum + value, 0) / near.length;
+  });
+  const turns: number[] = [];
+  for (let n = 1; n < swing.length; n += 1) if (swing[n - 1]! < 0 && swing[n]! >= 0) turns.push(n - 1 + swing[n - 1]! / (swing[n - 1]! - swing[n]!));
+  if (turns.length < 3) return false;
+  const lengths = turns.slice(1).map((turn, n) => (turn - turns[n]!) * FRAME_SEC);
+  const mean = lengths.reduce((sum, value) => sum + value, 0) / lengths.length;
+  const spread = Math.sqrt(lengths.reduce((sum, value) => sum + (value - mean) ** 2, 0) / lengths.length) / mean;
+  const width = Math.sqrt((2 * swing.reduce((sum, value) => sum + value * value, 0)) / swing.length);
+  return 1 / mean >= VIBRATO.slowest && 1 / mean <= VIBRATO.fastest && spread <= VIBRATO.even && width >= VIBRATO.narrowest && width <= VIBRATO.widest;
+}
+
 /** The notes of the voice next to the microphone. Music from the room's speakers is left out. */
 export function findNotes(frames: readonly HeardFrame[]): SungNote[] {
   const room = roomLevels(frames);
@@ -65,6 +91,7 @@ export function findNotes(frames: readonly HeardFrame[]): SungNote[] {
         seconds: heights.length * FRAME_SEC,
         note: middle(heights),
         drift: Math.abs(middle(heights.slice(-third)) - middle(heights.slice(0, third))),
+        vibrato: hasVibrato(heights),
       });
     }
     heights = [];
@@ -108,14 +135,24 @@ export function tuningOf(notes: readonly SungNote[]): { offStep: number; inScale
 }
 
 export interface SingingScore {
-  /** 0–100, from the three parts below. */
+  /** What the singer sees, 0–100 (see `friendly`). */
   total: number;
-  /** Notes stand on one tuning and in one scale, 0–100. */
+  /** The same before it was made friendly: the weighted parts as measured. */
+  measured: number;
+  /** The notes belong to the key the music is played in, 0–100; null when the music's key was not heard clearly. */
+  withMusic: number | null;
+  /** The notes fit each other: one tuning, one scale, 0–100. */
   pitch: number;
   /** Long notes stay where they began, 0–100. */
   steady: number;
   /** How much of the song was sung, 0–100. */
   amount: number;
+  /** Held notes that swing evenly; each is worth a little extra. */
+  vibratos: number;
+  /** The longest note held without wandering off, in seconds. */
+  longestSec: number;
+  /** Lowest and highest note sung (MIDI), without the odd ones out. */
+  range: [number, number];
   /** Seconds of singing heard. */
   sungSec: number;
 }
@@ -124,10 +161,14 @@ export type SingingResult = { score: SingingScore } | { score: null; sungSec: nu
 /** Where each part is 0 and where it is full. Notes sung at random measure about `none`, trained voices about `full`. */
 const PITCH_STEP = { none: 0.25, full: 0.05 } as const;
 const PITCH_SCALE = { none: 0.66, full: 0.99 } as const;
+const WITH_MUSIC = { none: 0.55, full: 0.95 } as const;
 const DRIFT = { none: 0.5, full: 0.08 } as const;
 /** Songs have pauses, and part of every word has no height: a whole song sung measures about this share. */
 const AMOUNT = { none: 0, full: 0.2 } as const;
-const WEIGHTS = { pitch: 0.6, steady: 0.2, amount: 0.2 } as const;
+const WEIGHTS = { withMusic: 0.3, pitch: 0.3, steady: 0.2, amount: 0.2 } as const;
+const VIBRATO_BONUS = { each: 0.5, most: 3 } as const;
+/** The music's key counts only when it is this much clearer than the next best one. */
+const KEY_SURE = 0.1;
 /** Less than this share of the listening time is the music itself now and then sounding like a voice. */
 const LEAST_SHARE = 0.06;
 /** Songs change key: the scale is looked for in stretches of this many notes. */
@@ -135,8 +176,19 @@ const STRETCH = 60;
 
 const part = (value: number, range: { none: number; full: number }): number => Math.min(1, Math.max(0, (value - range.none) / (range.full - range.none)));
 
+/**
+ * Measured points and the points shown. Ordinary singers measure about 55; a karaoke room that says
+ * 55 to an ordinary singer is no fun. The order never changes: who sang better still gets more.
+ */
+const SHOWN = [[0, 40], [30, 60], [55, 80], [85, 95], [100, 100]] as const;
+export function friendly(measured: number): number {
+  const at = Math.max(1, SHOWN.findIndex(([from]) => measured <= from));
+  const [[x0, y0], [x1, y1]] = [SHOWN[at - 1]!, SHOWN[at]!];
+  return Math.round(y0 + ((measured - x0) / (x1 - x0)) * (y1 - y0));
+}
+
 /** The score of one song, or none when too little singing was heard to say anything. */
-export function scoreSinging(frames: readonly HeardFrame[]): SingingResult {
+export function scoreSinging(frames: readonly HeardFrame[], band?: BandSound): SingingResult {
   const notes = findNotes(frames);
   const sungSec = notes.reduce((sum, note) => sum + note.seconds, 0);
   const share = sungSec / Math.max(1, frames.length * FRAME_SEC);
@@ -149,17 +201,28 @@ export function scoreSinging(frames: readonly HeardFrame[]): SingingResult {
     const { offStep, inScale } = tuningOf(some);
     pitch += (0.6 * part(offStep, PITCH_STEP) + 0.4 * part(inScale, PITCH_SCALE)) / stretches;
   }
+  const key = band ? findKey(band.steps, notes) : null;
+  const withMusic = key && key.sure >= KEY_SURE ? part(inKey(notes, key), WITH_MUSIC) : null;
   const long = notes.filter((note) => note.seconds >= NOTE.longSec);
   // No long notes (rap, very short phrases): nothing to hold, so the pitch speaks for it.
   const steady = long.length < 5 ? pitch : part(long.reduce((sum, note) => sum + note.drift, 0) / long.length, DRIFT);
   const amount = part(share, AMOUNT);
+  const vibratos = notes.filter((note) => note.vibrato).length;
+  const measured =
+    100 * (WEIGHTS.withMusic * (withMusic ?? pitch) + WEIGHTS.pitch * pitch + WEIGHTS.steady * steady + WEIGHTS.amount * amount) + Math.min(VIBRATO_BONUS.most, vibratos * VIBRATO_BONUS.each);
+  const heights = notes.map((note) => note.note).sort((a, b) => a - b);
   const whole = (value: number) => Math.round(value * 100);
   return {
     score: {
-      total: whole(WEIGHTS.pitch * pitch + WEIGHTS.steady * steady + WEIGHTS.amount * amount),
+      total: friendly(Math.min(100, measured)),
+      measured: Math.round(Math.min(100, measured)),
+      withMusic: withMusic === null ? null : whole(withMusic),
       pitch: whole(pitch),
       steady: whole(steady),
       amount: whole(amount),
+      vibratos,
+      longestSec: Math.max(0, ...long.filter((note) => note.drift < 0.3).map((note) => note.seconds)),
+      range: [heights[Math.floor(heights.length * 0.05)]!, heights[Math.floor(heights.length * 0.95)]!],
       sungSec,
     },
   };

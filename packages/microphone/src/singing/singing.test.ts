@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createListener, noteOf, type HeardFrame } from './listen';
-import { findNotes, scoreSinging } from './score';
+import { createBandListener } from './band';
+import { findNotes, friendly, hasVibrato, scoreSinging } from './score';
 
 const RATE = 48_000;
 /** A small random source that gives the same numbers every time. */
@@ -99,7 +100,7 @@ describe('M09 singing score [F-M09-09]', () => {
 
   it('the further the notes are off, the lower the score', () => {
     const notes = tune(70);
-    const totals = [0, 0.25, 0.5].map((by) => scoreSinging(listen(sing(wrong(notes, by)))).score!.total);
+    const totals = [0, 0.25, 0.5].map((by) => scoreSinging(listen(sing(wrong(notes, by)))).score!.measured);
     expect(totals[0]).toBeGreaterThan(85);
     expect(totals[0]! - totals[1]!).toBeGreaterThan(10);
     expect(totals[1]! - totals[2]!).toBeGreaterThan(10);
@@ -117,5 +118,69 @@ describe('M09 singing score [F-M09-09]', () => {
     const sound = new Float32Array(half.length * 6);
     sound.set(half);
     expect(scoreSinging(listen(sound)).score!.amount).toBeLessThan(scoreSinging(listen(half)).score!.amount);
+  });
+});
+
+describe('M09 the key of the music [F-M09-10]', () => {
+  /** Chords of C major in the room, moved by some semitones, with pauses of the singer in between. */
+  const chords = (length: number, up: number) => {
+    const out = new Float32Array(length);
+    const beat = RATE;
+    for (let start = 0, n = 0; start < length; start += beat, n += 1) {
+      const chord = [[48, 60, 64, 67], [53, 60, 65, 69], [55, 59, 62, 67], [48, 60, 64, 67]][n % 4]!;
+      for (let k = 0; k < beat && start + k < length; k += 1) for (const note of chord) out[start + k]! += 0.006 * Math.sin((2 * Math.PI * hzOf(note + up) * k) / RATE) * Math.exp(-k / RATE);
+    }
+    return out;
+  };
+  const withPauses = (notes: readonly number[]) => {
+    const parts = Array.from({ length: Math.ceil(notes.length / 12) }, (_, n) => sing(notes.slice(n * 12, n * 12 + 12)));
+    const pause = RATE * 3;
+    const out = new Float32Array(parts.reduce((sum, one) => sum + one.length + pause, 0));
+    let at = 0;
+    for (const one of parts) {
+      out.set(one, at);
+      at += one.length + pause;
+    }
+    return out;
+  };
+  const scored = (voiceUp: number, bandUp: number) => {
+    const voice = withPauses(tune(48).map((note) => note + voiceUp));
+    const sound = together(voice, chords(voice.length, bandUp));
+    const band = createBandListener(RATE);
+    band.hear(sound);
+    return scoreSinging(listen(sound), band.sound()).score!;
+  };
+
+  it('singing in the key of the music counts, singing a semitone beside it does not', () => {
+    for (const up of [0, 4]) expect(scored(up, up).withMusic).toBeGreaterThan(85);
+    const beside = scored(1, 0);
+    expect(beside.withMusic).toBeLessThan(30);
+    expect(beside.pitch).toBeGreaterThan(70);
+    expect(beside.measured).toBeLessThan(scored(0, 0).measured - 15);
+  });
+
+  it('without music nothing is claimed about the music', () => {
+    const voice = withPauses(tune(48));
+    const band = createBandListener(RATE);
+    band.hear(voice);
+    expect(scoreSinging(listen(voice), band.sound()).score!.withMusic).toBeNull();
+    expect(scoreSinging(listen(voice)).score!.withMusic).toBeNull();
+  });
+});
+
+describe('M09 what is shown [F-M09-09]', () => {
+  it('an ordinary singer sees about 80, and the order never changes', () => {
+    expect(friendly(55)).toBe(80);
+    const all = Array.from({ length: 101 }, (_, n) => friendly(n));
+    expect(all[0]).toBe(40);
+    expect(all[100]).toBe(100);
+    expect([...all].sort((a, b) => a - b)).toEqual(all);
+  });
+
+  it('tells an even swing from a wandering or sliding note', () => {
+    const held = (height: (n: number) => number) => Array.from({ length: 50 }, (_, n) => 60 + height(n));
+    expect(hasVibrato(held((n) => 0.4 * Math.sin(2 * Math.PI * 5.5 * n * 0.02)))).toBe(true);
+    expect(hasVibrato(held((n) => n / 25))).toBe(false);
+    expect(hasVibrato(held((n) => 0.5 * Math.sin(2 * Math.PI * 2 * n * 0.02)))).toBe(false);
   });
 });
