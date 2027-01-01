@@ -22,7 +22,7 @@ test.use({
 
 /** Runs in the TV page: how loud the voice was, and how evenly and how late its packets were played. */
 function listenToTheScreen(): void {
-  const heard = { loud: 0, packets: [] as number[], waitMs: [] as number[], concealed: 0, codec: '', sung: [] as { ms: number; loud: number }[] };
+  const heard = { loud: 0, packets: [] as number[], waitMs: [] as number[], concealed: 0, codec: '', bytes: 0, sung: [] as { ms: number; loud: number }[] };
   const Peer = window.RTCPeerConnection;
   const peers: RTCPeerConnection[] = [];
   window.RTCPeerConnection = class extends Peer {
@@ -53,12 +53,15 @@ function listenToTheScreen(): void {
   let before = { packets: 0, delay: 0, emitted: 0 };
   setInterval(() => {
     void peers.at(-1)?.getStats().then((report) =>
-      report.forEach((one: { type: string; packetsReceived: number; jitterBufferDelay: number; jitterBufferEmittedCount: number; concealedSamples: number; codecId: string }) => {
+      report.forEach((one: { type: string; packetsReceived: number; jitterBufferDelay: number; jitterBufferEmittedCount: number; concealedSamples: number; bytesReceived: number }) => {
         if (one.type !== 'inbound-rtp') return;
         const now = { packets: one.packetsReceived, delay: one.jitterBufferDelay, emitted: one.jitterBufferEmittedCount };
         heard.packets.push(now.packets - before.packets);
         heard.waitMs.push(Math.round((1000 * (now.delay - before.delay)) / Math.max(1, now.emitted - before.emitted)));
-        heard.codec = (report as unknown as Map<string, { mimeType: string }>).get(one.codecId)?.mimeType ?? '';
+        // The report names what is inside (opus); the first type of the answer is what is really sent.
+        const sdp = peers.at(-1)?.currentLocalDescription?.sdp ?? '';
+        heard.codec = new RegExp(`^a=rtpmap:${/^m=audio \d+ \S+ (\d+)/m.exec(sdp)?.[1]} ([^/\r\n]+)`, 'm').exec(sdp)?.[1] ?? '';
+        heard.bytes = Math.round(one.bytesReceived / one.packetsReceived);
         heard.concealed = one.concealedSamples;
         before = now;
       }),
@@ -93,7 +96,7 @@ test('at home: join, microphone on, choose an echo, sing, measure [F-M09-14]', a
   expect(medium).toBeGreaterThan(weak!);
   expect(strong).toBeGreaterThan(medium!);
   for (const ringing of [hall, hallLoud]) expect(ringing).toBeGreaterThan(700);
-  expect(heard.codec, 'every piece is sent twice').toBe('audio/red');
+  expect(heard.codec, 'every piece is sent twice').toBe('red');
   // 10 ms a packet.
   expect(Math.max(...heard.packets)).toBeGreaterThan(80);
 });
