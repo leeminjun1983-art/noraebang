@@ -5,7 +5,7 @@ import type { ChartSong } from './chart';
 import { compact, Lists, type Texts, TextsMaker } from './packed';
 import { flatTitle, singerForms, songForms } from './same-song';
 import { choseongOf, isChoseongQuery } from './suggest';
-import { isOrdinaryTrack, songVersion } from './versions';
+import { catalogNumber, isOrdinaryTrack, songVersion } from './versions';
 
 /**
  * D-251 — the songbook: what the known karaoke makers have, as songs with their singers instead of
@@ -27,6 +27,11 @@ const TAIL =
   /\s*(?:[([]\s*(?:KY|TJ)[.\s]?\s?\[?\d{2,}|[([]\s*(?:원|남자?|여자?|남성|여성)\s*키|\s여기\s?MR|[([]?\s*고퀄리티|(?<=\s)I\s+고퀄리티|싱잇\s*노래방|[/|]\s*(?:JW\s*Karaoke|원곡\s*노래방|MAGICSING|KY\s*KARAOKE)|[_\s]노래방\s*(?:\(\s*karaoke|mr\b|karaoke)|(?<=\s)karaoke\s*\||[/\s]\s*LaLa\s?Karaoke|\/\s*(?:노래방|가사|악보|MR|반주)(?![\p{L}\p{N}])|[([]\s*(?:Melody|Instrumental|Karaoke|MR\b)|[([]\s*원곡\s*\+|[([]\s*(?:멜로디|코러스)|\[\s*(?:ZZang|KY\s)).*$/isu;
 /** "[KY ENTERTAINMENT]", "[JW노래방]", "[멜로디제거]", "【カラオケ】" in front. */
 const LEAD = /^\s*(?:(?:\[[^\]]*\]|【[^】]*】|\((?:KY|TJ)[.\s]?\d+\))\s*)+/iu;
+
+/** KY's number of a song, as its machines have it: "(KY.9246)". Other makers' titles tell none, or one of their own. */
+const numberIn = (title: string): number => Number(/^KY\.(\d+)$/u.exec(catalogNumber(title) ?? '')?.[1] ?? 0);
+/** "9246", "금영 9246", "KY.9246번": a song's number was typed. */
+const NUMBER = /^(?:금영|KY)?\.?\s*(\d{3,6})\s*번?$/iu;
 
 /** The song and its singer as a maker's title tells them; null when it is none to sing from the book. */
 export function bookSong(entry: Pick<BookEntry, 'title' | 'channelId'>): (BookSong & { plain: boolean; translated: BookSong | null }) | null {
@@ -113,6 +118,8 @@ interface Draft extends BookSong {
   views: number;
   /** Where its name came from: the lower, the better it reads. */
   order: number;
+  /** KY's number, 0 for none. */
+  ky: number;
 }
 interface DraftSinger {
   name: string;
@@ -127,7 +134,7 @@ interface DraftSinger {
 
 /** What the book is when it is made: bytes, not objects. The live server has little room (see `packed`). */
 interface Pages {
-  songs: { title: Texts; artist: Texts; /** "|좋은날|goodday|" */ keys: Texts; initials: Texts; views: Float64Array; /** Ordinary tracks: how many makers have it. */ makers: Uint16Array; videos: Lists };
+  songs: { title: Texts; artist: Texts; /** "|좋은날|goodday|" */ keys: Texts; initials: Texts; views: Float64Array; /** Ordinary tracks: how many makers have it. */ makers: Uint16Array; /** KY's numbers, 0 for none. */ numbers: Uint32Array; videos: Lists };
   singers: { name: Texts; forms: Texts; initials: Texts; several: Uint8Array; /** Times two; one more where they sing it by their own name. */ songs: Lists };
   ids: Texts;
 }
@@ -277,7 +284,7 @@ export class SongBook {
       const keys = [...of].flatMap((singer) => forms.map((form) => `${singer}|${form}`));
       let at = keys.map((key) => songAt.get(key)).find((found) => found !== undefined);
       const rank = (order.get(entry.channelId) ?? makers.length) + (plain ? 0 : 100);
-      if (at === undefined) at = songs.push({ title: '', artist: '', keys: '|', singers: [], views: 0, order: Number.MAX_SAFE_INTEGER }) - 1;
+      if (at === undefined) at = songs.push({ title: '', artist: '', keys: '|', singers: [], views: 0, order: Number.MAX_SAFE_INTEGER, ky: 0 }) - 1;
       const song = songs[at]!;
       song.views += entry.views ?? 0;
       for (const key of keys) if (!songAt.has(key)) songAt.set(compact(key), at);
@@ -289,6 +296,8 @@ export class SongBook {
         if (has === undefined) song.singers = [...song.singers, singer * 2 + (own.has(singer) ? 1 : 0)];
         else if (has % 2 === 0 && own.has(singer)) song.singers = song.singers.map((link) => (link === has ? has + 1 : link));
       }
+      // The ordinary track's number: one with a chorus or without the melody has another.
+      if (plain && song.ky === 0) song.ky = numberIn(entry.title);
       if (rank < song.order) Object.assign(song, { title: compact(title), artist: compact(artist), order: rank });
       ids.add(entry.videoId);
       tracks.push(at * 2 + (plain ? 1 : 0));
@@ -320,6 +329,7 @@ export class SongBook {
         initials: await text(songs, (song) => choseongOf(song.title)),
         views: Float64Array.from(songs, (song) => song.views),
         makers: plain,
+        numbers: Uint32Array.from(songs, (song) => song.ky),
         // Ordinary tracks first, each in the order the channels were read.
         videos: new Lists(songs.length, (put) => {
           for (const wanted of [1, 0]) tracks.forEach((track, id) => track % 2 === wanted && put(track >> 1, id));
@@ -386,6 +396,7 @@ export class SongBook {
     if (isChoseongQuery(query)) return this.byInitials(choseongOf(query), answer);
     const key = flatTitle(query);
     if (!key) return null;
+    const typed = Number(NUMBER.exec(query)?.[1] ?? 0);
 
     const { songs, singers: names } = this.pages;
     const at = this.singerOf(key);
@@ -408,7 +419,8 @@ export class SongBook {
       const both = this.byBoth(words);
       if (both.length > 0) return answer({ ...this.list(both), exact: both.length === 1 });
     }
-    const found = [...this.sorted(exact), ...this.sorted(begins), ...this.sorted(holds)];
+    const numbered = typed > 0 ? this.sorted([...this.pages.songs.numbers.keys()].filter((i) => this.pages.songs.numbers[i] === typed)) : [];
+    const found = [...new Set([...numbered, ...this.sorted(exact), ...this.sorted(begins), ...this.sorted(holds)])];
     const singers = [...fits(names.forms).keys()]
       .filter((i) => i !== at && !names.several[i])
       .sort((a, b) => names.songs.count(b) - names.songs.count(a) || a - b)
@@ -472,7 +484,7 @@ export class SongBook {
   }
 
   private list(songs: readonly number[]): { songs: BookSong[]; songCount: number } {
-    const { title, artist } = this.pages.songs;
-    return { songs: songs.slice(0, SONGS_SHOWN).map((i) => ({ title: title.at(i), artist: artist.at(i) })), songCount: songs.length };
+    const { title, artist, numbers } = this.pages.songs;
+    return { songs: songs.slice(0, SONGS_SHOWN).map((i) => ({ title: title.at(i), artist: artist.at(i), ...(numbers[i] ? { ky: numbers[i] } : {}) })), songCount: songs.length };
   }
 }

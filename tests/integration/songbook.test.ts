@@ -26,7 +26,7 @@ async function start() {
   ];
   const calls: string[] = [];
   const clock = { now: Date.now() };
-  server = await createTestServer({ app: { searchProvider: createFixtureProvider({ videos, onUsage: (endpoint) => calls.push(endpoint) }), now: () => clock.now, makerChannels: [KY, JW, TJ] } });
+  server = await createTestServer({ app: { searchProvider: createFixtureProvider({ videos, onUsage: (endpoint) => calls.push(endpoint) }), now: () => clock.now, makerChannels: [KY, JW, TJ, { channelId: 'UCzv4mCu3YS_9WjAWSt9Xg9Q', title: 'ZZang KARAOKE' }] } });
   const s = server;
   const read = async () => {
     await s.ctx.videoLists.read();
@@ -52,6 +52,20 @@ describe('the songbook on the server (D-251) [F-M02-29]', () => {
     // Other countries keep their search, unless Hangul is typed.
     expect(await songs('god', 'US')).toBeNull();
     expect(await songs('지오디', 'US')).toEqual(['길', '거짓말']);
+  });
+
+  it('takes KY’s video first, then JW’s, then any other maker’s (D-255)', async () => {
+    const { videos, read, videosOf } = await start();
+    const ZZANG = { channelId: 'UCzv4mCu3YS_9WjAWSt9Xg9Q', title: 'ZZang KARAOKE' };
+    videos.push(video('ajwpopo0001', '[JW노래방] 보통날 / god / JW Karaoke', JW), video('aazzang0001', 'god - 보통날 (Karaoke Version)', ZZANG), video('zzkypopo001', '보통날 - god (KY.9500) / KY KARAOKE', KY), video('aakychor001', '[코러스] 보통날 - god (KY.79500) / KY KARAOKE', KY));
+    await read();
+    const { videoLists } = server!.ctx;
+    const song = { title: '보통날', artist: 'god' };
+    const order = async () => ((await videoLists.karaokeOf(song)) as Array<{ videoId: string }>).map((found) => found.videoId);
+    expect(await videosOf('보통날', 'god')).toEqual(['zzkypopo001', 'ajwpopo0001', 'aazzang0001']);
+    expect(await order()).toEqual(['zzkypopo001', 'ajwpopo0001', 'aazzang0001']);
+    videos.find((entry) => entry.videoId === 'zzkypopo001')!.embeddable = false;
+    expect(await order()).toEqual(['ajwpopo0001', 'aazzang0001']);
   });
 
   it('orders a singer’s songs by how often their videos were watched, read without a search and kept for weeks', async () => {

@@ -101,6 +101,16 @@ describe('the songbook (D-251) [F-M02-29]', () => {
     expect(names(BOOK.search('ㄱㅈㅁ')?.songs)).toEqual(['거짓말 / god(지오디)', '거짓말 / 빅뱅']);
   });
 
+  it('a song has KY’s number, and is found by it', async () => {
+    expect(BOOK.search('아이유')?.singer?.songs).toEqual([{ title: '좋은 날', artist: '아이유', ky: 47376 }, { title: 'Blueming (블루밍)', artist: 'IU (아이유)' }]);
+    for (const query of ['9246', 'KY.9246', 'ky 9246', '금영 9246', '9246번', '금영9246번']) expect(names(BOOK.search(query)?.songs), query).toEqual(['길 / god']);
+    expect(BOOK.search('9247')).toBeNull();
+    // Another maker's number, and that of the track with a chorus, is not the song's.
+    const book = await bookOf([['eunsung', '길 - god (TJ.1111)'], [KY, '[코러스] 길 - god (KY.76754) / KY Karaoke'], [KY, '1994 - 가수 (KY.2000) / KY KARAOKE'], [KY, '다른 노래 - 누구 (KY.1994) / KY KARAOKE']]);
+    expect(book.search('길')?.songs[0]).not.toHaveProperty('ky');
+    expect(names(book.search('1994')?.songs)).toEqual(['다른 노래 / 누구', '1994 / 가수']);
+  });
+
   it('the singer and the song together are that one song, in any order', () => {
     for (const query of ['아이유 좋은날', '좋은 날 IU', '지오디 길']) expect(BOOK.search(query), query).toMatchObject({ exact: true, songCount: 1 });
     expect(BOOK.search('아무도 모르는 노래')).toBeNull();

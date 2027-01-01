@@ -126,8 +126,15 @@ function SongRow({ song }: { song: BookSong }) {
         <span className="gk-clamp-2 font-semibold leading-snug [overflow-wrap:anywhere]" dir="auto">
           {song.title}
         </span>
-        <span className="max-w-full truncate text-sm text-muted" dir="auto">
-          {song.artist}
+        <span className="flex max-w-full items-baseline gap-2 text-sm text-muted">
+          <span className="min-w-0 truncate" dir="auto">
+            {song.artist}
+          </span>
+          {song.ky ? (
+            <span className="shrink-0 tabular-nums" data-testid="book-number">
+              {t('search.book.number', { number: String(song.ky) })}
+            </span>
+          ) : null}
         </span>
       </button>
       <span className="flex shrink-0 gap-1.5" aria-busy={asking}>

@@ -43,7 +43,7 @@ export class SongbookService {
     private readonly deps: {
       db: Db;
       now: () => number;
-      lists: Pick<VideoListService, 'bookChannels'>;
+      lists: Pick<VideoListService, 'bookChannels' | 'preference'>;
       search: Pick<SearchService, 'direct' | 'spare' | 'providerInfo' | 'present' | 'karaokeFit'>;
       /** Today's popularity chart of Korea. */
       chart?: () => readonly ChartSong[];
@@ -118,9 +118,10 @@ export class SongbookService {
   async videosOf(song: BookSong, country: string | null): Promise<Video[]> {
     const ids = (this.book?.videosOf(song) ?? []).slice(0, VIDEOS_OF_SONG);
     if (ids.length === 0) return [];
-    const { search } = this.deps;
+    const { search, lists } = this.deps;
     const shown = await search.karaokeFit(await search.present(await this.details(ids), country));
-    const rank = (video: Video) => (isOrdinaryTrack(video.title) ? 0 : 2) + (video.playback === 'ok' ? 0 : 1);
+    // The ordinary track, and of those KY's, then JW's (D-255); one that may be refused here stands behind.
+    const rank = (video: Video) => (isOrdinaryTrack(video.title) ? 0 : 100) + (video.playback === 'blocked' || video.playback === 'suspect' ? 10 : 0) + lists.preference(video.channelId) * 2 + (video.playback === 'ok' ? 0 : 1);
     return groupVersions(shown.map((video) => ({ ...video, songTitle: song.title, artist: song.artist })).sort((a, b) => rank(a) - rank(b)));
   }
 
