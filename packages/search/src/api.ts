@@ -38,7 +38,7 @@ export interface KaraokeChartView {
   songs: Array<{ rank: number; title: string; artist: string; video: Video | null }>;
 }
 
-/** D-250 — what the songbook (singers and songs, not videos) says to a search: `book` of `GET /api/search/book`. */
+/** D-251 — what the songbook (singers and songs, not videos) says to a search: `book` of `GET /api/search/book`. */
 export interface BookSong {
   title: string;
   artist: string;

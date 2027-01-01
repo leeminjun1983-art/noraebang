@@ -17,7 +17,7 @@ interface NavEntry {
   results: boolean;
   /** This entry was added when the results appeared: clearing them in the page takes it away again. */
   forResults?: boolean;
-  /** The videos of one song of the songbook were on screen, in front of the list of songs (D-250). */
+  /** The videos of one song of the songbook were on screen, in front of the list of songs (D-251). */
   song?: boolean;
 }
 

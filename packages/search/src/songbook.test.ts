@@ -36,7 +36,7 @@ const BOOK = bookOf([
   [KY, '[이벤트] 금영노래방 구독 이벤트 당첨자 발표'],
 ]);
 
-describe('the songbook (D-250) [F-M02-29]', () => {
+describe('the songbook (D-251) [F-M02-29]', () => {
   it('a singer, in either spelling, lists their songs, each once', () => {
     for (const query of ['god', 'GOD', '지오디', '지오디 노래방']) {
       const answer = BOOK.search(query);

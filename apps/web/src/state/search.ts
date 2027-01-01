@@ -38,7 +38,7 @@ interface SearchState {
   query: string;
   status: LoadStatus;
   results: Video[];
-  /** D-250: what the songbook has of the query: songs to choose from. Null: `results` are of a search. */
+  /** D-251: what the songbook has of the query: songs to choose from. Null: `results` are of a search. */
   book: BookAnswer | null;
   /** The song of the book whose videos `results` are; the book, when there is one, is behind it. */
   song: BookSong | null;

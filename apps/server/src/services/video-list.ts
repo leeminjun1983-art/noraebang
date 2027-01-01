@@ -35,7 +35,7 @@ const CALLS_PER_RUN = 10;
 /** Provider data is not kept longer than 30 days unrefreshed: read again before that. */
 const READ_AGAIN_MS = 25 * 86_400_000;
 const KEEP_MS = 30 * 86_400_000;
-/** The newest names of a channel are read again after this long: new songs reach the songbook the day they are there (D-250). */
+/** The newest names of a channel are read again after this long: new songs reach the songbook the day they are there (D-251). */
 const NEWEST_MS = 6 * 3_600_000;
 /** Pages of them read at most, until one holds a name that is known. */
 const NEWEST_PAGES = 10;
@@ -115,7 +115,7 @@ export class VideoListService {
     return [...known.values()];
   }
 
-  /** The karaoke makers whose videos may play here, for the songbook (D-250). TJ's are refused outside YouTube. */
+  /** The karaoke makers whose videos may play here, for the songbook (D-251). TJ's are refused outside YouTube. */
   async bookChannels(): Promise<Array<{ channelId: string; title: string }>> {
     return (await this.channels('karaoke')).filter((channel) => isKaraokeMaker(channel.title) && !/^tj/i.test(channel.title.trim()));
   }

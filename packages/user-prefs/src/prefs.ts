@@ -40,6 +40,16 @@ export type DanceStageChoice = (typeof DANCE_STAGES)[number];
 export const DANCE_CREWS = [1, 2, 3, 5] as const;
 export type DanceCrew = (typeof DANCE_CREWS)[number];
 
+/** D-249: how the phone microphone sounds. Each phone keeps its own. */
+export const MIC_ECHOES = ['off', 'weak', 'medium', 'strong', 'hall'] as const;
+export type MicEcho = (typeof MIC_ECHOES)[number];
+export const MIC_TONES = ['original', 'high', 'low', 'child', 'giant', 'robot'] as const;
+export type MicTone = (typeof MIC_TONES)[number];
+export interface MicPrefs {
+  echo: MicEcho;
+  tone: MicTone;
+}
+
 export interface UserPrefs {
   /** Explicit UI language; null = follow the browser. */
   locale: string | null;
@@ -53,6 +63,7 @@ export interface UserPrefs {
   preferredVersion: SongVersion;
   lyrics: LyricsPrefs;
   dance: DancePrefs;
+  mic: MicPrefs;
 }
 
 export const DEFAULT_PREFS: UserPrefs = Object.freeze({
@@ -63,6 +74,7 @@ export const DEFAULT_PREFS: UserPrefs = Object.freeze({
   preferredVersion: 'standard',
   lyrics: Object.freeze({ mode: 'both', fontScale: 1, lineHeight: 1.5, bgOpacity: 0.85, highlightColor: null, pronScale: 0.8, target: null }),
   dance: Object.freeze({ characterId: null, mirror: true, speed: 1, video: false, crew: null, stage: 'classic' }),
+  mic: Object.freeze({ echo: 'off', tone: 'original' }),
 }) as UserPrefs;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -87,6 +99,7 @@ export function sanitizePrefs(raw: unknown): UserPrefs {
   const r = isRecord(raw) ? raw : {};
   const lyrics = isRecord(r.lyrics) ? r.lyrics : {};
   const dance = isRecord(r.dance) ? r.dance : {};
+  const mic = isRecord(r.mic) ? r.mic : {};
   const d = DEFAULT_PREFS;
   const highlight = str(lyrics.highlightColor, 7);
   return {
@@ -111,6 +124,10 @@ export function sanitizePrefs(raw: unknown): UserPrefs {
       video: typeof dance.video === 'boolean' ? dance.video : d.dance.video,
       crew: (DANCE_CREWS as readonly unknown[]).includes(dance.crew) ? (dance.crew as DanceCrew) : null,
       stage: oneOf(dance.stage, DANCE_STAGES, d.dance.stage),
+    },
+    mic: {
+      echo: oneOf(mic.echo, MIC_ECHOES, d.mic.echo),
+      tone: oneOf(mic.tone, MIC_TONES, d.mic.tone),
     },
   };
 }

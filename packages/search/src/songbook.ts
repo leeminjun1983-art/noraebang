@@ -7,7 +7,7 @@ import { choseongOf, isChoseongQuery } from './suggest';
 import { isOrdinaryTrack, songVersion } from './versions';
 
 /**
- * D-250 — the songbook: what the known karaoke makers have, as songs with their singers instead of
+ * D-251 — the songbook: what the known karaoke makers have, as songs with their singers instead of
  * videos, looked up by singer, by song or by both, like the book in a noraebang. It is made of the
  * names of the makers' videos (`channel_titles`), so looking something up asks the provider nothing.
  */

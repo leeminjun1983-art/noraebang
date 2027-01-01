@@ -1,4 +1,5 @@
 import '@gk/ui/styles/globals.css';
+import '../touch.css';
 import type { Metadata, Viewport } from 'next';
 import { notFound } from 'next/navigation';
 import type { ReactNode } from 'react';

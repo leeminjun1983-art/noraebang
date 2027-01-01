@@ -8,7 +8,9 @@ import { useT } from '@/i18n/I18nProvider';
 import { useFeature } from '@/state/config';
 import { readSenderState, setMicMuted, startMic, stopMic, useMic } from '@/state/microphone';
 import { hasScreen, useRoom } from '@/state/room';
+import { usePrefs } from '@/state/prefs';
 import { useUi } from '@/state/ui';
+import { MicSound } from '@/components/MicSound';
 
 const PANEL_ID = 'gk-mic-panel';
 
@@ -101,6 +103,8 @@ export function MicPanel() {
   const screenOn = useRoom((store) => hasScreen(store.snapshot));
   const online = useRoom((store) => store.connection === 'online');
   const [confirming, setConfirming] = useState(false);
+  const [tuning, setTuning] = useState(false);
+  const sound = usePrefs((store) => store.prefs.mic);
 
   // Whether this browser can do it at all is known only in the browser.
   useEffect(() => {
@@ -175,9 +179,19 @@ export function MicPanel() {
                 {t('mic.enable')}
               </Button>
             )}
+            <Button icon="settings" data-testid="mic-sound-open" onClick={() => setTuning(true)}>
+              {t('mic.sound.title')}
+            </Button>
           </div>
+          <p className="text-sm text-muted" data-testid="mic-sound-now">
+            {`${t('mic.echo')}: ${t(`mic.echo.${sound.echo}`)} · ${t('mic.tone')}: ${t(`mic.tone.${sound.tone}`)}`}
+          </p>
         </>
       )}
+
+      <Dialog open={tuning} onClose={() => setTuning(false)} title={t('mic.sound.title')} closeLabel={t('common.close')} variant="sheet" size="md" testId="mic-sound-dialog">
+        <MicSound />
+      </Dialog>
 
       <Dialog
         open={confirming}

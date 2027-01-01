@@ -1165,7 +1165,7 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
   },
   {
-    // D-250: how often the makers' videos were watched orders the songs of the songbook.
+    // D-251: how often the makers' videos were watched orders the songs of the songbook.
     id: '072_channel_title_views',
     sql: `
       ALTER TABLE channel_titles ADD COLUMN IF NOT EXISTS views bigint;

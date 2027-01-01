@@ -26,7 +26,7 @@ const KEPT_MAX = 500;
 const pause = (): Promise<void> => new Promise((next) => setImmediate(next));
 
 /**
- * D-250 — the noraebang book on the server: singers and songs out of the names of the karaoke
+ * D-251 — the noraebang book on the server: singers and songs out of the names of the karaoke
  * makers' videos (`channel_titles`, read by VideoListService). It is kept in memory and made again
  * when the makers uploaded something. Looking up in it costs no search.
  */

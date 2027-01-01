@@ -108,7 +108,7 @@ describe('songs are looked for in the known channels first (D-233) [F-M02-27]', 
     expect((await s.ctx.videoLists.states()).map((state) => state.names)).toEqual([0, 0]);
     clock.now += 21 * 3_600_000;
     await s.ctx.videoLists.read();
-    expect((await s.ctx.videoLists.states()).map((state) => state.names)).toEqual([3, 500]); // on and on while a page holds nothing known, ten pages at most (D-250)
+    expect((await s.ctx.videoLists.states()).map((state) => state.names)).toEqual([3, 500]); // on and on while a page holds nothing known, ten pages at most (D-251)
   });
 
   it('the six channels the operator chose join a site that has dance channels, once; a new site starts without', async () => {
