@@ -147,13 +147,13 @@ export interface LiveVoice {
   apply(sound: MicPrefs): void;
   /**
    * Send known sounds instead of the voice for a few seconds and listen for them (D-252), for every way
-   * the screen can play them (D-255); the fastest stays on. Null when it cannot be done here.
+   * the screen can play them (D-257); the fastest stays on. Null when it cannot be done here.
    */
   measure(): Promise<MeasuredDelay | null>;
   end(): void;
 }
 
-/** One way of playing on the screen (D-255) and its delay (null: not heard). */
+/** One way of playing on the screen (D-257) and its delay (null: not heard). */
 export interface HeardRoute {
   route: MicRoute;
   heard: HeardDelay | null;
@@ -217,7 +217,7 @@ async function hearPieces(context: AudioContext, microphone: MediaStreamTrack, l
   return total ?? null;
 }
 
-/** What goes in here is sent to the screen as numbered pieces (D-255). */
+/** What goes in here is sent to the screen as numbered pieces (D-257). */
 function createPieces(context: AudioContext, link: MicLink): AudioWorkletNode {
   const pieces = new AudioWorkletNode(context, 'gk-pieces', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
   pieces.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => link.sendSound(data);
@@ -228,7 +228,7 @@ function createPieces(context: AudioContext, link: MicLink): AudioWorkletNode {
 /**
  * @param main carries the voice, @param side carries the echo (null where the browser has no second
  * sound). `onFallback(true)` says that the effects do not work here and the plain voice is sent.
- * @param link reaches the screen for the ways of D-255 (null where the browser has no data channels).
+ * @param link reaches the screen for the ways of D-257 (null where the browser has no data channels).
  * @param onReopened says that the stream has another track now.
  * @param open opens the microphone for a way of holding the phone; @param hold is the one `stream` was opened for.
  */

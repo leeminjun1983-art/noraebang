@@ -1,6 +1,6 @@
 import { ROUTE_CHANNEL, SOUND_CHANNEL, isMicRoute, readRouteRequest, type MicRoute, type RouteAnswer, type RouteRequest } from '@gk/microphone';
 
-/** The screen's end of a phone microphone: it plays the voice in one of the ways of D-255. */
+/** The screen's end of a phone microphone: it plays the voice in one of the ways of D-257. */
 export interface MicPlayer {
   /** A sound of the connection: the voice first, then its echo (D-249). */
   addTrack(track: MediaStreamTrack): void;

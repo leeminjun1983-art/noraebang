@@ -135,7 +135,7 @@ class StopwatchProcessor extends AudioWorkletProcessor {
   }
 }
 
-/** gk-pieces: cuts sound into numbered pieces of 10 ms for the data channel (D-255). Sound[0] is the number. */
+/** gk-pieces: cuts sound into numbered pieces of 10 ms for the data channel (D-257). Sound[0] is the number. */
 class PiecesProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
@@ -162,7 +162,7 @@ class PiecesProcessor extends AudioWorkletProcessor {
 }
 
 /**
- * gk-player: plays those pieces as soon as it can (D-255). A little sound is kept waiting for pieces
+ * gk-player: plays those pieces as soon as it can (D-257). A little sound is kept waiting for pieces
  * that come late. When it runs out, the next wait is a bit longer; when more is waiting than was
  * needed for two seconds, the surplus is left out.
  */

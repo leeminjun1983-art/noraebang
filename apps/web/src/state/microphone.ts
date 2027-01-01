@@ -48,7 +48,7 @@ export function targetScreenId(): string | null {
 
 const IDLE: MicSenderState = { status: 'idle', error: null, unsupported: null, muted: false, latencyMs: null, grade: null };
 
-/** `ms` is null when the sounds were not heard; `before` is set when the screen was switched to a faster way (D-255). */
+/** `ms` is null when the sounds were not heard; `before` is set when the screen was switched to a faster way (D-257). */
 export type HeardState = { status: 'none' | 'running' } | { status: 'done'; ms: number | null; before: number | null };
 
 interface MicStore {
@@ -139,7 +139,7 @@ function getSender(): MicSender {
       // silent until wanted: turning the echo on in the middle of a song needs no new connection.
       // In the voice's own stream: a screen that still runs the version before this plays the voice as ever.
       const side = typeof peer.addTransceiver === 'function' ? peer.addTransceiver('audio', { direction: 'sendonly', streams: [stream] }).sender : null;
-      // Made before the offer, so that it needs no second one (D-255).
+      // Made before the offer, so that it needs no second one (D-257).
       const link = createMicLink(peer, () => voice?.apply(usePrefs.getState().prefs.mic));
       if (main) {
         voice = createLiveVoice(stream, usePrefs.getState().prefs.mic.hold, openFor, main, side, link, (plainOnly) => useMic.setState({ plainOnly }), () => useMic.setState({ stream: new MediaStream(stream.getAudioTracks()) }));

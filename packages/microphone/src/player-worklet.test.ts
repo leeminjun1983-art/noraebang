@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 
-/** `gk-pieces` and `gk-player` of `apps/web/public/audio/voice.js`, run as they are, without a browser (D-255). */
+/** `gk-pieces` and `gk-player` of `apps/web/public/audio/voice.js`, run as they are, without a browser (D-257). */
 const RATE = 48_000;
 const PIECE = RATE / 100;
 interface Port {

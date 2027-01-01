@@ -1,6 +1,6 @@
 import { ROUTE_CHANNEL, SOUND_CHANNEL, readRouteAnswer, type MicRoute, type RouteAnswer, type RouteRequest } from '@gk/microphone';
 
-/** The phone's side of D-255: asks the screen to play in another way, and sends the sound pieces of "direct". */
+/** The phone's side of D-257: asks the screen to play in another way, and sends the sound pieces of "direct". */
 export interface MicLink {
   /** How the screen plays now; "element" until it says something else. */
   route(): MicRoute;
