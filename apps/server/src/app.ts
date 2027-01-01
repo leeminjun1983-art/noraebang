@@ -276,9 +276,7 @@ export async function buildApp(options: BuildAppOptions): Promise<BuiltApp> {
   const stopChart = env.NODE_ENV === 'test' ? () => undefined : asWork('chart', () => ctx.karaokeChart.startMaintenance((error) => app.log.warn({ err: error }, 'reading the popularity charts failed')));
   const stopPopular = env.NODE_ENV === 'test' ? () => undefined : asWork('popular', () => ctx.search.startPopularMaintenance((error) => app.log.warn({ err: error }, 'reading popular music ahead failed')));
   // Tests make the book themselves.
-  // D-251: off. With the book in memory the live server (512 MB) ran out of it and restarted again and again; until it takes less, searches go to YouTube as before.
-  const SONGBOOK_ON: boolean = false;
-  const stopSongbook = env.NODE_ENV === 'test' || !SONGBOOK_ON ? () => undefined : asWork('songbook', () => ctx.songbook.startMaintenance((error) => app.log.warn({ err: error }, 'the songbook could not be made')));
+  const stopSongbook = env.NODE_ENV === 'test' ? () => undefined : asWork('songbook', () => ctx.songbook.startMaintenance((error) => app.log.warn({ err: error }, 'the songbook could not be made')));
   const stopReviewMaintenance = asWork('karaoke_review', () => ctx.review.startMaintenance((error) => app.log.warn({ err: error }, 'review run failed')));
   app.addHook('onClose', async () => {
     stopReviewMaintenance();

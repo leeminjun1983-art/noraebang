@@ -10,16 +10,19 @@ const CHANNELS: Record<string, string> = {
   '원곡노래방': 'UCSFcaZ88ay5as6BdAVar4Yg', 'JWPlay 노래방': 'jw', '여기MR 노래방 Karaoke music': 'yeogi', '싱잇 Singit': 'singit', '은성 반주기 공식 유튜브 채널': 'eunsung',
 };
 
-function bookOf(titles: ReadonlyArray<[string, string]>): SongBook {
+/** In pages of two, as the server reads them. */
+const makeOf = (entries: readonly BookEntry[], makers: readonly string[]): Promise<SongBook> =>
+  SongBook.make(function* () {
+    for (let i = 0; i < entries.length; i += 2) yield entries.slice(i, i + 2);
+  }, makers);
+
+function bookOf(titles: ReadonlyArray<[string, string]>): Promise<SongBook> {
   const entries: BookEntry[] = titles.map(([channelId, title], i) => ({ videoId: `v${i}`, channelId, title }));
-  const work = SongBook.make(entries, [KY, ZZANG]);
-  let step = work.next();
-  while (!step.done) step = work.next();
-  return step.value;
+  return makeOf(entries, [KY, ZZANG]);
 }
 const names = (songs: ReadonlyArray<{ title: string; artist: string }> | undefined) => songs?.map((song) => `${song.title} / ${song.artist}`);
 
-const BOOK = bookOf([
+const BOOK = await bookOf([
   [KY, '길 - god (KY.9246) / KY KARAOKE'],
   [KY, '거짓말 - god(지오디) (KY.5990) / KY KARAOKE'],
   ['jw', '[JW노래방] 거짓말 / GOD / JW Karaoke'],
@@ -45,16 +48,14 @@ describe('the songbook (D-251) [F-M02-29]', () => {
     expect(names(BOOK.search('아이유')?.singer?.songs)).toEqual(['좋은 날 / 아이유', 'Blueming (블루밍) / IU (아이유)']);
   });
 
-  it('songs stand by popularity: the chart first, then what is watched most', () => {
+  it('songs stand by popularity: the chart first, then what is watched most', async () => {
     const songs: Array<[string, number]> = [['촛불하나', 50], ['길', 900], ['거짓말', 300], ['어머님께', 5]];
     const entries = [...songs.map(([title, views], i) => ({ videoId: `p${i}`, channelId: KY, title: `${title} - god (KY.${i + 100}) / KY KARAOKE`, views })), { videoId: 'p9', channelId: 'jw', title: '[JW노래방] 거짓말 / god(지오디) / JW Karaoke', views: 700 }, { videoId: 'p8', channelId: KY, title: '거짓말 - 빅뱅 (KY.1001) / KY KARAOKE', views: 9000 }];
-    const work = SongBook.make(entries, [KY]);
-    let step = work.next();
-    while (!step.done) step = work.next();
-    const order = () => step.value && (step.value as SongBook).search('god')?.singer?.songs.map((song) => song.title);
+    const book = await makeOf(entries, [KY]);
+    const order = () => book.search('god')?.singer?.songs.map((song) => song.title);
     // The views of a song's videos count together.
     expect(order()).toEqual(['거짓말', '길', '촛불하나', '어머님께']);
-    (step.value as SongBook).rank([{ rank: 3, title: '거짓말', artist: '빅뱅' }, { rank: 7, title: '촛불 하나', artist: '지오디' }, { rank: 9, title: '어머님께', artist: 'god(지오디)' }]);
+    await book.rank([{ rank: 3, title: '거짓말', artist: '빅뱅' }, { rank: 7, title: '촛불 하나', artist: '지오디' }, { rank: 9, title: '어머님께', artist: 'god(지오디)' }]);
     expect(order()).toEqual(['촛불하나', '어머님께', '거짓말', '길']);
   });
 
@@ -63,8 +64,8 @@ describe('the songbook (D-251) [F-M02-29]', () => {
     expect(names(BOOK.search('나연')?.singer?.songs)).toEqual(['POP! / 나연(TWICE)']);
   });
 
-  it('a singer’s own songs come before those of a member alone or as a guest', () => {
-    const book = bookOf([
+  it('a singer’s own songs come before those of a member alone or as a guest', async () => {
+    const book = await bookOf([
       [KY, '가시 - 손호영(god) (KY.1001) / KY KARAOKE'],
       ['jw', '[JW노래방] 가시 / 손호영 / JW Karaoke'],
       ['eunsung', '[은성 반주기] 사랑했어요 - 에스지워너비(SG워너비).데니안(지오디)(GOD)'],
@@ -79,8 +80,8 @@ describe('the songbook (D-251) [F-M02-29]', () => {
     expect(names(book.search('손호영')?.singer?.songs)).toEqual(['가시 / 손호영(god)']);
   });
 
-  it('songs sung in one show, or for one drama, stay apart', () => {
-    const book = bookOf([
+  it('songs sung in one show, or for one drama, stay apart', async () => {
+    const book = await bookOf([
       ['jw', '[JW노래방] 개구쟁이 (나는가수다) / 거미 / JW Karaoke'],
       ['eunsung', '[은성 반주기] 또(나는가수다) - 거미'],
       ['eunsung', '[은성 반주기] 영원한친구(나는가수다) - 거미'],
