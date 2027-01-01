@@ -36,7 +36,8 @@ export function ScoreCard() {
           </span>
         ) : null}
       </div>
-      <p className="text-sm text-muted">{t('score.intro')}</p>
+      {/* With the microphone on, the voice does go to the screen: this is said only where it is true. */}
+      {sending ? null : <p className="text-sm text-muted">{t('score.intro')}</p>}
       {ear === 'denied' || ear === 'failed' ? (
         <Notice tone="warning" testId="score-failed">
           {t(ear === 'denied' ? 'mic.permissionDenied' : 'mic.error.device')}
