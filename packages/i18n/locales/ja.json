@@ -757,7 +757,7 @@
   "mic.hold.near": "口の近く",
   "mic.hold.speaker": "スピーカーホン",
   "mic.hold.near.hint": "普通の通話のように、スマホの下側を口に近づけて歌ってください。離すと小さく聞こえます。",
-  "mic.hold.speaker.hint": "スピーカーホンのように少し離れて歌えます。音は通話用に処理されます。",
+  "mic.hold.speaker.hint": "少し離れて歌えます。マイクはずっと開いたままなので、テレビの伴奏も入ります。響きすぎるときは口の近くに切り替えてください。",
   "mic.echo": "エコー",
   "mic.echo.off": "オフ",
   "mic.echo.weak": "弱め",

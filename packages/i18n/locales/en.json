@@ -779,7 +779,7 @@
   "mic.hold.near": "Close to the mouth",
   "mic.hold.speaker": "Speakerphone",
   "mic.hold.near.hint": "Hold the lower end of the phone close to your mouth, as in an ordinary call. Further away you sound quiet.",
-  "mic.hold.speaker.hint": "Sing from a little distance, as in a speakerphone call. The sound is processed as for a call.",
+  "mic.hold.speaker.hint": "Sing from a little distance. The microphone stays open all the time, so it also picks up the music of the TV. If it echoes or howls, choose the other way.",
   "mic.echo": "Echo",
   "mic.echo.off": "Off",
   "mic.echo.weak": "Light",

@@ -113,6 +113,16 @@ test.describe('Phone microphone [M09]', () => {
     const after = await sent();
     expect(((after.packets - before.packets) * 1000) / (after.at - before.at)).toBeGreaterThan(80);
 
+    // Each packet carries the one before it as well, and a lost one leaves no hole (D-258).
+    const repeats = () =>
+      tv.evaluate(async () => {
+        let discarded = 0;
+        for (const peer of (window as unknown as { __gkPeers?: RTCPeerConnection[] }).__gkPeers ?? [])
+          (await peer.getStats()).forEach((report: { type?: string; kind?: string; packetsDiscarded?: number }) => void (discarded += report.type === 'inbound-rtp' && report.kind === 'audio' ? (report.packetsDiscarded ?? 0) : 0));
+        return discarded; // the second copies that were not needed
+      });
+    await expect.poll(repeats).toBeGreaterThan(100);
+
     // The delay is measured and shown with a grade.
     const latency = phone.getByTestId('mic-latency');
     await expect(latency).toHaveAttribute('data-grade', /good|fair|poor/, { timeout: 15_000 });
@@ -136,11 +146,20 @@ test.describe('Phone microphone [M09]', () => {
     // The button next to the playback controls shows that it is on, and leads back to the card.
     await expect(phone.getByTestId('open-mic').first()).toHaveAttribute('data-status', 'connected');
     await openMic(phone);
-    // Off: the TV forgets the microphone and the connection is closed.
+    // Off: the TV forgets the microphone and the connection is closed, and it tells the operator how many holes it heard (D-258).
+    const sungSec = () =>
+      tv.evaluate(async () => {
+        let samples = 0;
+        for (const peer of (window as unknown as { __gkPeers?: RTCPeerConnection[] }).__gkPeers ?? []) (await peer.getStats()).forEach((report: { type?: string; totalSamplesReceived?: number }) => void (samples = Math.max(samples, report.type === 'inbound-rtp' ? (report.totalSamplesReceived ?? 0) : 0)));
+        return samples / 48_000;
+      });
+    await expect.poll(sungSec, { timeout: 20_000 }).toBeGreaterThan(13);
+    const told = tv.waitForRequest((request) => request.url().endsWith('/api/errors') && (request.postData() ?? '').includes('MIC_HOLES'));
     await phone.getByTestId('mic-off').click();
     await expect(panel).toHaveAttribute('data-status', 'idle');
     await expect(tv.getByTestId('mic-incoming')).toHaveCount(0);
     await expect.poll(async () => (await tvAudio(tv)).open).toBe(0);
+    expect((await told).postData()).toMatch(/Microphone on the screen: \d+ s, \d+ holes, [\d.]+ % missing, \d+ packets lost, wait \d+ ms/);
     expect(pageErrors).toEqual([]);
     expect(deviceErrors).toEqual([]);
   });
@@ -384,7 +403,7 @@ test.describe('Microphone sound and test [M09]', () => {
       navigator.mediaDevices.enumerateDevices = async () => [device('1', 'Speakerphone'), device('3', 'Headset earpiece')];
       navigator.mediaDevices.getUserMedia = async (wanted) => {
         const audio = wanted?.audio as MediaTrackConstraints;
-        opened.push(`${audio.echoCancellation ? 'processed' : 'plain'} ${String(audio.deviceId ?? '')}`.trim());
+        opened.push(`${audio.echoCancellation || audio.noiseSuppression || audio.autoGainControl ? 'processed' : 'plain'} ${String(audio.deviceId ?? '')}`.trim());
         return new MediaStream([(audio.echoCancellation ? processed : room).stream.getAudioTracks()[0]!.clone()]);
       };
       // Like a screen whose ordinary player takes 100 ms more than the page's own sound.
@@ -409,8 +428,9 @@ test.describe('Microphone sound and test [M09]', () => {
     await expect(phone.getByTestId('mic-measure')).toBeDisabled();
     await expect(heard).toHaveAttribute('data-status', 'done', { timeout: 60_000 });
     const ms = Number(await heard.getAttribute('data-ms'));
-    expect(ms).toBeGreaterThanOrEqual(275);
-    expect(ms).toBeLessThan(380);
+    // The 150 ms of the processing for calls are not in it (D-258).
+    expect(ms).toBeGreaterThanOrEqual(125);
+    expect(ms).toBeLessThan(230);
     await expect(heard).toContainText(`${ms} ms`);
     await expect(phone.getByTestId('mic-latency')).toHaveCount(0); // the estimate gives way to what was heard
     const report = (await kept).postData() ?? '';
@@ -425,9 +445,9 @@ test.describe('Microphone sound and test [M09]', () => {
     await expect.poll(async () => (await tvAudio(tv)).bytes).toBeGreaterThan(500);
     // The other way of holding the phone opens the microphone at the mouth (D-253), without connecting again.
     const opened = () => phone.evaluate(() => (window as unknown as { __gkOpened: string[] }).__gkOpened);
-    await expect.poll(opened).toEqual(['processed']);
+    await expect.poll(opened).toEqual(['plain']);
     await phone.getByTestId('mic-hold').locator('[data-value="near"]').click();
-    await expect.poll(opened).toEqual(['processed', 'plain 3']);
+    await expect.poll(opened).toEqual(['plain', 'plain 3']);
     await expect(phone.getByTestId('mic-panel')).toHaveAttribute('data-status', 'connected');
     // Nothing comes back: no number is made up.
     await phone.evaluate(() => ((window as unknown as { __gkLoudness: GainNode }).__gkLoudness.gain.value = 0));

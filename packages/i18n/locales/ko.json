@@ -779,7 +779,7 @@
   "mic.hold.near": "입 가까이",
   "mic.hold.speaker": "스피커폰",
   "mic.hold.near.hint": "일반 통화처럼 휴대폰 아래쪽을 입 가까이 대고 부르세요. 떼고 부르면 작게 들립니다.",
-  "mic.hold.speaker.hint": "스피커폰 통화처럼 조금 떨어져서 부를 수 있습니다. 소리를 통화용으로 다듬습니다.",
+  "mic.hold.speaker.hint": "조금 떨어져서 부를 수 있습니다. 마이크가 계속 열려 있어 TV 반주도 함께 들어갑니다. 울리면 입 가까이로 바꾸세요.",
   "mic.echo": "에코",
   "mic.echo.off": "끔",
   "mic.echo.weak": "약하게",

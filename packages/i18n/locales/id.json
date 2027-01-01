@@ -757,7 +757,7 @@
   "mic.hold.near": "Dekat mulut",
   "mic.hold.speaker": "Pengeras suara",
   "mic.hold.near.hint": "Dekatkan bagian bawah ponsel ke mulut, seperti panggilan biasa. Jika jauh, suara terdengar pelan.",
-  "mic.hold.speaker.hint": "Bernyanyilah agak jauh, seperti panggilan dengan pengeras suara. Suara diolah seperti panggilan.",
+  "mic.hold.speaker.hint": "Bernyanyilah agak jauh. Mikrofon selalu terbuka, jadi musik dari TV juga ikut masuk. Jika bergema atau berdenging, pilih cara yang lain.",
   "mic.echo": "Gema",
   "mic.echo.off": "Mati",
   "mic.echo.weak": "Ringan",

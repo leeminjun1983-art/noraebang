@@ -779,7 +779,7 @@
   "mic.hold.near": "Près de la bouche",
   "mic.hold.speaker": "Haut-parleur",
   "mic.hold.near.hint": "Approchez le bas du téléphone de votre bouche, comme pour un appel normal. Plus loin, le son est faible.",
-  "mic.hold.speaker.hint": "Chantez à une petite distance, comme en mode haut-parleur. Le son est traité comme pour un appel.",
+  "mic.hold.speaker.hint": "Chantez à une petite distance. Le micro reste toujours ouvert et capte donc aussi la musique de la télé. En cas d’écho ou de sifflement, choisissez l’autre façon.",
   "mic.echo": "Écho",
   "mic.echo.off": "Désactivé",
   "mic.echo.weak": "Léger",

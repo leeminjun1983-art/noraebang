@@ -46,8 +46,8 @@ export type MicEcho = (typeof MIC_ECHOES)[number];
 export const MIC_TONES = ['original', 'high', 'low', 'child', 'giant', 'robot'] as const;
 export type MicTone = (typeof MIC_TONES)[number];
 /**
- * D-253: how the phone is held. "speaker": away from the mouth, with the processing for a speakerphone
- * call. "near": like an ordinary call, the lower microphone close to the mouth, without processing.
+ * D-253: how the phone is held. "speaker": away from the mouth. "near": like an ordinary call, the lower
+ * microphone close to the mouth. Neither has the processing for calls (D-258).
  */
 export const MIC_HOLDS = ['near', 'speaker'] as const;
 export type MicHold = (typeof MIC_HOLDS)[number];
