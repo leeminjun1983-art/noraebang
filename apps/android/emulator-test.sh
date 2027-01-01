@@ -7,14 +7,12 @@ adb install -r -g "$(ls app/build/outputs/apk/androidTest/debug/*.apk | head -1)
 phone() { timeout 20 adb "$@"; }
 phone logcat -c
 phone shell cmd media_session volume --stream 3 --set 15
-# The emulator itself goes down when it draws 3D and video without a graphics card.
-phone shell "echo '_ --disable-webgl --disable-webgl2 --disable-accelerated-video-decode --disable-accelerated-2d-canvas' > /data/local/tmp/webview-command-line"
 timeout 60 parecord -d room.monitor --rate=48000 --channels=1 --format=s16le --raw /tmp/room.raw &
 (sleep 9; pactl list short sink-inputs; pactl list short source-outputs; pactl list sink-inputs | grep -E 'Volume|Mute|Corked') &
 # One by one and with a limit: a test that hangs is named, and its log is kept.
 failed=0
 # The site last: its drawing is the heaviest for the emulator.
-for name in theFastMicrophoneOpensAndListens theMicrophoneReachesTheTvWithoutTheBrowser theKaraokeSiteOpensInTheApp; do
+for name in thePanelFitsThePhone theFastMicrophoneOpensAndListens theMicrophoneReachesTheTvWithoutTheBrowser theKaraokeSiteOpensInTheApp; do
   timeout 120 adb shell am instrument -w -e class app.noraebang.trial.TrialTest#$name app.noraebang.trial.test/androidx.test.runner.AndroidJUnitRunner | tee instrument.txt
   if grep -q '^OK (' instrument.txt; then echo "passed: $name"; continue; fi
   echo "FAILED: $name"

@@ -17,7 +17,15 @@ concurrency:
 
 jobs:
   app:
+    name: Android ${{ matrix.api }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 30, sound: "" }
+          - { api: 33, sound: "-audio pa" }
+          - { api: 35, sound: "" }
     timeout-minutes: 45
     defaults:
       run:
@@ -40,7 +48,7 @@ jobs:
         run: gradle --no-daemon testDebugUnitTest assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: app
+          name: app-${{ matrix.api }}
           path: apps/android/app/build/outputs/apk/debug/*arm64*.apk
       - name: Allow the emulator to use the processor
         run: |
@@ -63,7 +71,7 @@ jobs:
           PULSE_SERVER: tcp:127.0.0.1
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 34
+          api-level: ${{ matrix.api }}
           arch: x86_64
           target: google_apis
           profile: pixel_6
@@ -71,13 +79,13 @@ jobs:
           ram-size: 4096M
           heap-size: 512M
           working-directory: apps/android
-          emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -allow-host-audio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect ${{ matrix.sound }} -allow-host-audio -no-boot-anim -camera-back none
           disable-animations: true
           script: bash emulator-test.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: emulator
+          name: emulator-${{ matrix.api }}
           path: |
             apps/android/pictures
             apps/android/logcat.txt
