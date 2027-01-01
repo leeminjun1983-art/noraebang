@@ -769,7 +769,7 @@
   "mic.measure.running": "正在聆听…",
   "mic.measure.hint": "屏幕会播放约 20 秒的短音，由这部手机聆听。请先暂停歌曲，并保持手机不动。",
   "mic.measure.result": "实际延迟：{ms} 毫秒",
-  "mic.measure.both": "靠近嘴边 {near} 毫秒 · 免提 {speaker} 毫秒",
+  "mic.measure.before": "之前是 {ms} 毫秒。屏幕现在用更快的方式播放你的声音。",
   "mic.measure.failed": "没有听到声音。请暂停歌曲、调大电视音量后重试。",
   "mic.echo.hall.hint": "屏幕只播放歌声的混响，延迟不容易察觉。你的声音会直接在房间里听到，请把伴奏调低一些。",
   "mic.tone": "声音",

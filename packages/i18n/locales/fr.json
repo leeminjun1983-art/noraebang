@@ -791,7 +791,7 @@
   "mic.measure.running": "Écoute des sons…",
   "mic.measure.hint": "L’écran émet des sons courts pendant environ 20 secondes et ce téléphone les écoute. Mettez la chanson en pause et ne bougez pas le téléphone.",
   "mic.measure.result": "Retard réel : {ms} ms",
-  "mic.measure.both": "Près de la bouche {near} ms · Haut-parleur {speaker} ms",
+  "mic.measure.before": "Avant : {ms} ms. L’écran diffuse maintenant votre voix plus rapidement.",
   "mic.measure.failed": "Les sons n’ont pas été entendus. Mettez la chanson en pause, montez le son de la télé et réessayez.",
   "mic.echo.hall.hint": "L’écran ne diffuse que la résonance de votre voix, le retard se remarque donc à peine. Votre voix s’entend directement dans la pièce ; baissez un peu la musique.",
   "mic.tone": "Voix",

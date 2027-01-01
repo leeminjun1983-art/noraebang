@@ -791,7 +791,7 @@
   "mic.measure.running": "Escuchando los tonos…",
   "mic.measure.hint": "La pantalla emite tonos cortos unos 20 segundos y este teléfono los escucha. Pausa la canción y no muevas el teléfono.",
   "mic.measure.result": "Retraso real: {ms} ms",
-  "mic.measure.both": "Cerca de la boca {near} ms · Manos libres {speaker} ms",
+  "mic.measure.before": "Antes: {ms} ms. La pantalla reproduce ahora tu voz de una forma más rápida.",
   "mic.measure.failed": "No se oyeron los tonos. Pausa la canción, sube el volumen de la TV e inténtalo de nuevo.",
   "mic.echo.hall.hint": "La pantalla solo reproduce la resonancia de tu voz, así el retraso apenas se nota. Tu voz se oye directamente en la habitación; baja un poco la música.",
   "mic.tone": "Voz",
