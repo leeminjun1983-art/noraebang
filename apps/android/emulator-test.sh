@@ -19,7 +19,8 @@ for name in theFastMicrophoneOpensAndListens theMicrophoneReachesTheTvWithoutThe
   if grep -q '^OK (' instrument.txt; then echo "passed: $name"; continue; fi
   echo "FAILED: $name"
   failed=1
-  phone logcat -d | grep -E 'noraebang|TestRunner|AndroidRuntime|boe|AAudio|webrtc|chromium|DEBUG' | tail -120
+  phone logcat -d | grep -E 'noraebang|TestRunner|AndroidRuntime|boe|AAudio|webrtc|chromium|DEBUG' | tail -60
+  phone logcat -d | grep -E ' F |lowmemory|lmkd|signal [0-9]|has died|ANR' | tail -60
   phone shell am force-stop app.noraebang.trial
 done
 python3 -c "

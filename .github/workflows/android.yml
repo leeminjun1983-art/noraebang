@@ -52,6 +52,7 @@ jobs:
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq pulseaudio pulseaudio-utils
           pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-native-protocol-tcp auth-ip-acl=127.0.0.1 auth-anonymous=1
           pactl load-module module-null-sink sink_name=room rate=48000
           pactl set-default-sink room
           pactl set-default-source room.monitor
@@ -59,12 +60,16 @@ jobs:
       - name: Tests on an Android phone (emulator)
         env:
           QEMU_AUDIO_DRV: pa
+          PULSE_SERVER: tcp:127.0.0.1
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
           arch: x86_64
           target: google_apis
           profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
           working-directory: apps/android
           emulator-options: -no-window -gpu swiftshader_indirect -feature -Vulkan -allow-host-audio -no-boot-anim -camera-back none
           disable-animations: true
