@@ -123,7 +123,7 @@ public class TrialTest {
         assertEquals("[fast, plain]", heard.ways.keySet().toString());
         android.util.Log.i("TrialTest", "TRIAL microphones: " + heard.note);
         if (heard.ms < 0) assertEquals("fast", heard.kept);
-        assertTrue("the fast microphone ran: " + heard.note, heard.note.matches("fast \\[mic [012] missed \\d+] plain \\[mic plain].*"));
+        assertTrue("the fast microphone ran: " + heard.note, heard.note.matches("fast \\[mic [012] missed \\d+ late .*] plain \\[mic plain late .*].*"));
         assertEquals("direct", app.tv.ask("direct", true));
         js(app, "window.seen.pieces = 0; 0");
         SystemClock.sleep(3_000);

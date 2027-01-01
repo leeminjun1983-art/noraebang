@@ -117,6 +117,10 @@ final class TvMic {
     private volatile boolean fast;
     private volatile boolean fastRuns;
     private volatile int empty;
+    /** Pieces of 10 ms, and those that came more than 5 ms after their time: the TV waits for these. */
+    private volatile int sent;
+    private volatile int late;
+    private long leftAt;
 
     private final Effects effects = new Effects(48_000);
     /** What the page chose last, for the tests. */
@@ -156,6 +160,10 @@ final class TvMic {
                 if (empty > 50) fastRuns = false;
             }
         }
+        long leaves = System.nanoTime();
+        sent++;
+        if (leaves - leftAt > 15_000_000) late++;
+        leftAt = leaves;
         ByteBuffer sound = buffer.duplicate().order(ByteOrder.nativeOrder());
         ByteBuffer piece = pieces ? ByteBuffer.allocateDirect(2 + bytes / channels).order(ByteOrder.LITTLE_ENDIAN) : null;
         if (piece != null) piece.putShort((short) number++);
@@ -249,7 +257,7 @@ final class TvMic {
     private void setFast(boolean on) {
         fast = on;
         fastRuns = false;
-        empty = 0;
+        empty = sent = late = 0;
         if (on && peer != null) fastRuns = micStart(builtInMicrophone(), 48_000);
         else micStop();
     }
@@ -261,7 +269,7 @@ final class TvMic {
 
     /** What of the quick ways is really in use, for the record. */
     private String state() {
-        return fastRuns && !micBroken() ? "mic " + micKind() + " missed " + micMissed() : "mic plain";
+        return (fastRuns && !micBroken() ? "mic " + micKind() + " missed " + micMissed() : "mic plain") + " late " + late + "/" + sent;
     }
 
     static final class Heard {
@@ -286,14 +294,14 @@ final class TvMic {
         return best;
     }
 
-    /** Blocks for about half a minute: the fast and the ordinary microphone; the faster one stays on. */
+    /** Blocks for about 40 seconds: the fast and the ordinary microphone; the faster one stays on. */
     Heard measureWays() {
         Heard heard = new Heard();
         boolean before = fast;
         for (boolean way : new boolean[] {before, !before}) {
             if (!connected) break;
             switchTo(way);
-            pause(4_000); // the TV needs a while to trust that the sound comes evenly
+            pause(8_000); // the TV needs a while to trust that the sound comes evenly
             heard.ways.put(way ? "fast" : "plain", measure());
             heard.note += (way ? "fast [" : "plain [") + state() + "] ";
         }

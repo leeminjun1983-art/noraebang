@@ -240,7 +240,7 @@ public class MainActivity extends Activity implements TvMic.Events {
         if (measuring) return;
         boolean toTv = tv.live();
         measuring = true;
-        result.setText(toTv ? "TV에서 나는 소리를 듣고 있습니다. 더 빠른 마이크를 고르느라 30초쯤 걸립니다. 노래를 멈추고 조용히 기다려 주세요." : "스피커에서 나는 소리를 듣고 있습니다. 두 가지 방식을 재느라 20초쯤 걸립니다. 조용히 기다려 주세요.");
+        result.setText(toTv ? "TV에서 나는 소리를 듣고 있습니다. 더 빠른 마이크를 고르느라 40초쯤 걸립니다. 노래를 멈추고 조용히 기다려 주세요." : "스피커에서 나는 소리를 듣고 있습니다. 두 가지 방식을 재느라 20초쯤 걸립니다. 조용히 기다려 주세요.");
         show();
         new Thread(() -> {
             String text = toTv ? measureTv() : measureLocal();
