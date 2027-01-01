@@ -188,7 +188,7 @@ export function friendly(measured: number): number {
 }
 
 /** The score of one song, or none when too little singing was heard to say anything. */
-export function scoreSinging(frames: readonly HeardFrame[], band?: BandSound): SingingResult {
+export function scoreSinging(frames: readonly HeardFrame[], band?: BandSound, playedSec = 0): SingingResult {
   const notes = findNotes(frames);
   const sungSec = notes.reduce((sum, note) => sum + note.seconds, 0);
   const share = sungSec / Math.max(1, frames.length * FRAME_SEC);
@@ -206,7 +206,7 @@ export function scoreSinging(frames: readonly HeardFrame[], band?: BandSound): S
   const long = notes.filter((note) => note.seconds >= NOTE.longSec);
   // No long notes (rap, very short phrases): nothing to hold, so the pitch speaks for it.
   const steady = long.length < 5 ? pitch : part(long.reduce((sum, note) => sum + note.drift, 0) / long.length, DRIFT);
-  const amount = part(share, AMOUNT);
+  const amount = part(sungSec / Math.max(1, playedSec, frames.length * FRAME_SEC), AMOUNT);
   const vibratos = notes.filter((note) => note.vibrato).length;
   const measured =
     100 * (WEIGHTS.withMusic * (withMusic ?? pitch) + WEIGHTS.pitch * pitch + WEIGHTS.steady * steady + WEIGHTS.amount * amount) + Math.min(VIBRATO_BONUS.most, vibratos * VIBRATO_BONUS.each);

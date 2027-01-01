@@ -9,6 +9,9 @@ import { LazyDancePanel as DancePanel } from '@/features/dance/LazyDancePanel';
 import { LibraryDataButtons, LibraryPanel } from '@/features/library/LibraryPanel';
 import { MicIncoming } from '@/features/mic/MicIncoming';
 import { MicPanel } from '@/features/mic/MicPanel';
+import { LiveVoice } from '@/features/score/LiveVoice';
+import { ScoreCard, ScoreCheer } from '@/features/score/PhoneScore';
+import { ScoreShow } from '@/features/score/ScoreShow';
 import { LyricsPanel } from '@/features/lyrics/LyricsPanel';
 import { PlayerPanel, PlayerPanelNotices } from '@/features/player/PlayerPanel';
 import { QueuePanel } from '@/features/queue/QueuePanel';
@@ -234,10 +237,12 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
           {variant === 'stage' ? <PlayerPanelNotices /> : null}
         </div>
         <section className="gk-stage-area gk-stage-area--queue" data-inactive={tab !== 'queue'} aria-label={t('nav.queue')}>
+          {variant === 'stage' && playing ? <LiveVoice className="mb-2 max-md:mx-3" /> : null}
           {/* M09: the phone's microphone card — in the page flow, never in the block that stays on screen. */}
           {variant === 'remote' ? (
             <PanelBoundary name="mic">
               <MicPanel />
+              <ScoreCard />
             </PanelBoundary>
           ) : null}
           <PanelBoundary name="queue">
@@ -281,6 +286,7 @@ export function StageScreen({ variant = 'stage' }: { variant?: 'stage' | 'remote
       </main>
       <BottomNav tab={tab} withDance={danceOn} withHome={variant === 'stage'} />
       {variant === 'stage' ? <AppIntro /> : null}
+      {variant === 'stage' ? <ScoreShow /> : <ScoreCheer />}
     </div>
   );
 }

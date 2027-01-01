@@ -17,6 +17,7 @@ const LABELS: Record<FeatureName, { ko: [string, string]; en: [string, string] }
   danceCoach: { ko: ['댄스 코치', ''], en: ['Dance Coach', ''] },
   danceVideo: { ko: ['댄스 코치 안무 영상', '노래의 안무 영상을 두 번째 YouTube 플레이어로 보여 줍니다. 처음 찾는 노래는 검색 할당량을 씁니다(하루 20곡까지).'], en: ['Dance Coach choreography video', "Shows the song's dance practice video in a second YouTube player. A song looked up for the first time uses search quota (20 songs a day at most)."] },
   cameraAnalysis: { ko: ['카메라 동작 분석 (기기 내 처리)', '영상은 서버로 전송·저장되지 않습니다.'], en: ['Camera motion analysis (on-device)', 'Video is never sent to or stored on the server.'] },
+  singingScore: { ko: ['노래 점수', '휴대폰이 노래를 듣고, 곡이 끝나면 화면에 점수를 보여 줍니다.'], en: ['Singing score', 'The phone listens to the singing and the screen shows points after the song.'] },
   microphone: { ko: ['휴대폰 무선 마이크 (실험 기능)', ''], en: ['Phone wireless microphone (experimental)', ''] },
   carMode: { ko: ['차량 모드', ''], en: ['Car mode', ''] },
   ads: { ko: ['광고 영역', '끄면 광고 영역이 전혀 표시되지 않습니다.'], en: ['Ad slots', 'When off, no ad area is shown at all.'] },

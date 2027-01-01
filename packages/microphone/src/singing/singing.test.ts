@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createListener, noteOf, type HeardFrame } from './listen';
 import { createBandListener } from './band';
 import { findNotes, friendly, hasVibrato, scoreSinging } from './score';
+import { LIVE_SEC, PATH_MAX, createSongListener, readLiveNotes, readSungSong, writeSungSong } from './song';
 
 const RATE = 48_000;
 /** A small random source that gives the same numbers every time. */
@@ -182,5 +183,48 @@ describe('M09 what is shown [F-M09-10]', () => {
     expect(hasVibrato(held((n) => 0.4 * Math.sin(2 * Math.PI * 5.5 * n * 0.02)))).toBe(true);
     expect(hasVibrato(held((n) => n / 25))).toBe(false);
     expect(hasVibrato(held((n) => 0.5 * Math.sin(2 * Math.PI * 2 * n * 0.02)))).toBe(false);
+  });
+});
+
+describe('M09 one song for the screen [F-M09-12]', () => {
+  const hearSong = (sound: Float32Array) => {
+    const song = createSongListener(RATE);
+    for (let at = 0; at < sound.length; at += 2_048) song.hear(sound.subarray(at, at + 2_048));
+    return song;
+  };
+  const notes = tune(60);
+  // The first half is sung off the notes, the second half on them.
+  const song = hearSong(sing([...wrong(notes.slice(0, 30), 0.5), ...notes.slice(30)]));
+  const done = song.finish();
+
+  it('gives the score, a path that fits into a message, and the best part', () => {
+    expect(done.score!.total).toBeGreaterThan(50);
+    expect(done.path.length).toBeGreaterThan(25);
+    expect(done.path.length).toBeLessThanOrEqual(PATH_MAX);
+    expect(done.best![0]).toBeGreaterThan(done.heardSec / 2 - 2);
+    const message = writeSungSong('e1', done);
+    expect(message.length).toBeLessThan(16_000);
+    expect(readSungSong(message)).toEqual({ entryId: 'e1', song: done });
+  });
+
+  it('live notes are those of the last seconds', () => {
+    const live = song.live();
+    expect(live.length).toBeGreaterThan(5);
+    for (const [ago, seconds] of live) expect(ago - seconds).toBeLessThanOrEqual(LIVE_SEC);
+    expect(readLiveNotes(JSON.stringify(live))).toEqual(live);
+  });
+
+  it('a microphone switched on late sang less of the song', () => {
+    expect(song.finish(done.heardSec * 8).score!.amount).toBeLessThan(done.score!.amount);
+  });
+
+  it('nothing sung: no score, no path', () => {
+    expect(hearSong(new Float32Array(RATE * 20)).finish()).toEqual({ score: null, heardSec: 20, path: [], best: null });
+  });
+
+  it('refuses what is not a result', () => {
+    const good = { entryId: 'e1', ...done };
+    for (const bad of ['', 'null', '[]', '{}', JSON.stringify({ ...good, score: { ...done.score, total: 1000 } }), JSON.stringify({ ...good, path: [[1, 2]] }), JSON.stringify({ ...good, path: Array(PATH_MAX + 1).fill([0, 1, 60]) }), JSON.stringify({ ...good, entryId: 5 }), JSON.stringify({ ...good, score: { ...done.score, range: ['a', 1] } })]) expect(readSungSong(bad)).toBeNull();
+    for (const bad of ['', '5', '[[0,1]]', '[[0,1,"a"]]', JSON.stringify(Array(41).fill([0, 1, 60]))]) expect(readLiveNotes(bad)).toBeNull();
   });
 });

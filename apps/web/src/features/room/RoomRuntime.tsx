@@ -15,6 +15,7 @@ import { setRoomNotifier, setTransportHandler, useRoom, type RoomPageKind } from
 import { advance, useSession } from '@/state/session';
 import { roomClosedKey, roomErrorKey } from '@/lib/room-messages';
 import { attachMicrophone } from '@/state/microphone';
+import { attachSinging, useSinging } from '@/state/singing';
 import { createRemoteController, remotePlayerState } from './remote-controller';
 
 /** How often a screen tells the room where the song is while it plays. */
@@ -124,7 +125,8 @@ function useScreenDuties(): void {
         const { state, entryId } = usePlayer.getState();
         const current = useSession.getState().queue.current;
         // The song ended while this screen was not connected: the room is still waiting for the next one.
-        if (state.status === 'ended' && current && entryId === current.id) advance('ended', current.id);
+        // (Unless its score is on screen: that moves on by itself.)
+        if (state.status === 'ended' && !useSinging.getState().show && current && entryId === current.id) advance('ended', current.id);
       }, 0);
     });
     const timer = setInterval(() => {
@@ -254,9 +256,15 @@ function useMicrophone(): void {
   useEffect(() => attachMicrophone(), []);
 }
 
+/** D-253: phones listen to the singing, the screen shows the score. */
+function useSingingScore(): void {
+  useEffect(() => attachSinging(), []);
+}
+
 export function RoomRuntime({ kind }: { kind: RoomPageKind }) {
   useRoomMessages();
   useMicrophone();
+  useSingingScore();
   useRoomNetwork();
   useScreenDuties();
   useRemotePlayer(kind);

@@ -10,7 +10,8 @@ import { useConfig } from '@/state/config';
 import { useLibrary } from '@/state/library';
 import { usePlayer } from '@/state/player';
 import { externalFor, useExternal } from '@/state/external';
-import { advance, clearPlaybackPosition, readPlaybackPosition, savePlaybackPosition, useSession } from '@/state/session';
+import { songEnded } from '@/state/singing';
+import { clearPlaybackPosition, readPlaybackPosition, savePlaybackPosition, useSession } from '@/state/session';
 
 const POSITION_SAVE_MS = 5000;
 
@@ -68,7 +69,7 @@ export function PlayerSurface({ entry }: { entry: QueueEntry }) {
       },
       onEnded: () => {
         clearPlaybackPosition();
-        advance('ended', loadedEntryId.current);
+        songEnded(loadedEntryId.current);
       },
     });
     usePlayer.getState().attach(controller);

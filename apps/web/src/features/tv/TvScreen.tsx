@@ -25,6 +25,8 @@ import { useExternal } from '@/state/external';
 import { useLibrary } from '@/state/library';
 import { useLyrics } from '@/state/lyrics';
 import { MicIncoming } from '@/features/mic/MicIncoming';
+import { LiveVoice } from '@/features/score/LiveVoice';
+import { ScoreShow } from '@/features/score/ScoreShow';
 import { togglePlayback, usePlayer } from '@/state/player';
 import { usePrefs } from '@/state/prefs';
 import { useRoom } from '@/state/room';
@@ -218,6 +220,7 @@ function TvRoom() {
         </div>
         <aside className="gk-tv-side" aria-label={t('nav.queue')}>
           <MicIncoming className="shrink-0" />
+          {current ? <LiveVoice className="shrink-0" /> : null}
           {/* Dance mode (work order §14.1): the character has the side column; the video is never covered. */}
           {dancing ? <DancePanel compact className="gk-tv-dance" /> : null}
           <TvQueue />
@@ -356,6 +359,7 @@ export function TvScreen() {
       data-testid="tv" data-room={phase} data-lyrics={lyricsOn && playing && lyricsReady ? 'on' : 'off'} data-notice={notice ? 'on' : 'off'}>
       <RoomRuntime kind="tv" />
       {phase === 'active' ? <TvRoom /> : <TvStart />}
+      <ScoreShow />
     </div>
   );
 }

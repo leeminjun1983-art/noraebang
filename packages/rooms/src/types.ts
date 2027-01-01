@@ -141,11 +141,11 @@ export const ROOM_LIMITS = {
 } as const;
 
 /**
- * Messages two members exchange through the room to set up a direct audio connection
- * (M09 phone microphone, WebRTC). The server passes them on without reading them; the room
- * itself never carries sound.
+ * Messages two members exchange through the room: `mic-*` set up a direct audio connection (M09 phone
+ * microphone, WebRTC), `sing-*` carry the singing score (D-253: numbers and notes the phone worked out).
+ * The server passes them on without reading them; the room itself never carries sound.
  */
-export const SIGNAL_KINDS = ['mic-offer', 'mic-answer', 'mic-ice', 'mic-stop', 'mic-stats'] as const;
+export const SIGNAL_KINDS = ['mic-offer', 'mic-answer', 'mic-ice', 'mic-stop', 'mic-stats', 'sing-state', 'sing-notes', 'sing-score', 'sing-show'] as const;
 export type SignalKind = (typeof SIGNAL_KINDS)[number];
 /** Longest signal payload in characters (a session description is a few thousand). */
 export const SIGNAL_DATA_MAX = 16_000;

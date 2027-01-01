@@ -25,6 +25,8 @@ export const DEFAULT_FEATURES = {
   cameraAnalysis: true,
   /** M09 experimental phone microphone. */
   microphone: true,
+  /** M09 singing score: the phone listens, the screen shows points after the song (D-253). */
+  singingScore: true,
   /** M10 car mode. */
   carMode: true,
   /** M15 ad slots. */

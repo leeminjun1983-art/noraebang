@@ -19,4 +19,5 @@ export * from './receiver';
 export * from './singing/listen';
 export * from './singing/score';
 export * from './singing/band';
+export * from './singing/song';
 export * from './echo-delay';
