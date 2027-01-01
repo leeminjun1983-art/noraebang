@@ -108,6 +108,16 @@ public class TrialTest {
         waitFor(app, "window.seen.state === 'connected'", 30);
         waitFor(app, "window.seen.bytes > 500", 20);
         assertTrue(app.tv.live());
+        // On the TV nothing about a car is left to press.
+        View toggle = ((ViewGroup) ((ViewGroup) app.web.getParent()).getChildAt(1)).getChildAt(1);
+        toggle.post(toggle::performClick);
+        SystemClock.sleep(1_500);
+        assertFalse(app.car.isShown());
+        assertTrue(app.measure.isShown());
+        StringBuilder wrong = new StringBuilder();
+        check((ViewGroup) app.web.getParent(), app.getWindow().getDecorView().getHeight(), app.getResources().getDisplayMetrics().density, wrong);
+        assertEquals("", wrong.toString());
+        picture(app, "panel-tv");
         app.tv.measure();
         js(app, "window.hangUp(); 0");
         SystemClock.sleep(500);
@@ -139,6 +149,12 @@ public class TrialTest {
         ViewGroup root = (ViewGroup) app.web.getParent();
         ((ViewGroup) root.getChildAt(1)).getChildAt(1).post(((ViewGroup) root.getChildAt(1)).getChildAt(1)::performClick);
         SystemClock.sleep(1_500);
+        assertTrue(app.car.isShown());
+        assertFalse("nothing to measure yet", app.measure.isShown());
+        picture(app, "panel-off");
+        app.car.post(app.car::performClick);
+        SystemClock.sleep(1_500);
+        assertTrue(app.measure.isShown());
         float density = app.getResources().getDisplayMetrics().density;
         StringBuilder wrong = new StringBuilder();
         app.runOnUiThread(() -> {

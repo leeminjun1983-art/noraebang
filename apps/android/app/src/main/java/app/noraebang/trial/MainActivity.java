@@ -57,10 +57,11 @@ public class MainActivity extends Activity implements TvMic.Events {
     private JSONObject askedByPage;
     private PermissionRequest cameraAsked;
 
-    private TextView status;
+    private TextView status, guide;
     TextView result;
-    private LinearLayout details;
-    private Button toggle, car, measure;
+    private LinearLayout details, volume;
+    private Button toggle;
+    Button car, measure;
     private ProgressBar meter;
     private boolean carOn;
     private boolean measuring;
@@ -302,14 +303,15 @@ public class MainActivity extends Activity implements TvMic.Events {
         details.setOrientation(LinearLayout.VERTICAL);
         details.setPadding(dp(16), 0, dp(16), dp(12));
         details.setVisibility(View.GONE);
-        details.addView(text("TV: 위 노래방 화면에서 방에 들어가 마이크를 켜면 이 마이크로 나갑니다.\n차: 차에 연결하고 아래 버튼을 누르세요. 운전자는 쓰지 마세요.", 14, SOFT));
+        guide = text("", 14, SOFT);
+        details.addView(guide);
         meter = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         meter.setMax(100);
         meter.setProgressTintList(ColorStateList.valueOf(ACCENT));
         meter.setContentDescription("목소리 크기");
         details.addView(meter, spaced());
         LinearLayout buttons = new LinearLayout(this);
-        car = button("차 마이크 켜기", ACCENT);
+        car = button("차에서 부르기", ACCENT);
         car.setOnClickListener(press -> {
             if (carOn) stopCar();
             else if (allowed(Manifest.permission.RECORD_AUDIO)) startCar();
@@ -325,13 +327,13 @@ public class MainActivity extends Activity implements TvMic.Events {
         buttons.addView(car, half);
         buttons.addView(measure, new LinearLayout.LayoutParams(0, dp(48), 1));
         details.addView(buttons, spaced());
-        LinearLayout volume = new LinearLayout(this);
+        volume = new LinearLayout(this);
         volume.setGravity(Gravity.CENTER_VERTICAL);
-        volume.addView(text("차 마이크 크기", 14, SOFT));
+        volume.addView(text("마이크 크기", 14, SOFT));
         SeekBar loudness = new SeekBar(this);
         loudness.setMax(40);
         loudness.setProgress(10);
-        loudness.setContentDescription("차 마이크 크기");
+        loudness.setContentDescription("마이크 크기");
         loudness.setMinimumHeight(dp(48));
         loudness.setProgressTintList(ColorStateList.valueOf(ACCENT));
         loudness.setThumbTintList(ColorStateList.valueOf(Color.WHITE));
@@ -389,7 +391,15 @@ public class MainActivity extends Activity implements TvMic.Events {
         boolean open = details.getVisibility() == View.VISIBLE;
         toggle.setText(open ? "접기" : "열기");
         status.setText(measuring ? "지연을 재는 중" : toTv ? "TV로 빠른 마이크 켜짐" : !carOn ? "빠른 마이크 꺼짐" : local.onPhoneSpeaker() ? "휴대폰 스피커라 소리를 막음" : local.outputName() + "로 마이크 켜짐");
-        car.setText(carOn ? "차 마이크 끄기" : "차 마이크 켜기");
+        // Only what belongs to where the voice goes now: on the TV there is nothing to press for a car.
+        guide.setText(toTv ? "TV에 연결되었습니다. 그대로 노래하면 TV에서 목소리가 나옵니다."
+                : carOn ? "차 스피커로 목소리가 나옵니다. 운전자는 쓰지 마세요."
+                : "TV에서 부르기: 위 화면에서 방에 들어가 마이크를 켜세요. 여기서는 누를 것이 없습니다.\n\n차에서 부르기: 휴대폰을 차에 연결한 뒤 아래 버튼을 누르세요. 운전자는 쓰지 마세요.");
+        car.setText(carOn ? "차 마이크 끄기" : "차에서 부르기");
+        car.setVisibility(toTv ? View.GONE : View.VISIBLE);
+        measure.setVisibility(toTv || carOn ? View.VISIBLE : View.GONE);
+        meter.setVisibility(toTv || carOn ? View.VISIBLE : View.GONE);
+        volume.setVisibility(carOn && !toTv ? View.VISIBLE : View.GONE);
         enable(car, !measuring && !toTv);
         enable(measure, !measuring);
         if (carOn || toTv || measuring) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

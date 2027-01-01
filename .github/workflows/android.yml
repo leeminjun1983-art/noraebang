@@ -23,13 +23,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: "30", api: 30, gpu: swiftshader_indirect, tests: "thePanelFitsThePhone theFastMicrophoneOpensAndListens theMicrophoneReachesTheTvWithoutTheBrowser theKaraokeSiteOpensInTheApp" }
-          - { name: "33", api: 33, gpu: swiftshader_indirect, tests: "thePanelFitsThePhone theFastMicrophoneOpensAndListens theMicrophoneReachesTheTvWithoutTheBrowser theKaraokeSiteOpensInTheApp" }
+          # Android 11's emulator has a WebView from 2020 that cannot take the app's microphone: the panel
+          # and the microphone only. The site is opened with the other software drawing ("swangle"): with
+          # the usual one the emulator itself ends.
+          - { name: "30", api: 30, gpu: swiftshader_indirect, tests: "thePanelFitsThePhone theFastMicrophoneOpensAndListens" }
           - { name: "35", api: 35, gpu: swiftshader_indirect, tests: "thePanelFitsThePhone theFastMicrophoneOpensAndListens theMicrophoneReachesTheTvWithoutTheBrowser" }
-          # The site draws in 3D, which has ended the emulator itself on newer Androids: alone, with the
-          # other software drawing, and the same page in the phone's own Chrome to tell the app from it.
+          - { name: "33 site", api: 33, gpu: swangle_indirect, tests: "theKaraokeSiteOpensInTheApp" }
           - { name: "35 site", api: 35, gpu: swangle_indirect, tests: "theKaraokeSiteOpensInTheApp" }
-          - { name: "35 Chrome only", api: 35, gpu: swiftshader_indirect, tests: "" }
     timeout-minutes: 45
     defaults:
       run:
