@@ -256,7 +256,7 @@ function useMicrophone(): void {
   useEffect(() => attachMicrophone(), []);
 }
 
-/** D-253: phones listen to the singing, the screen shows the score. */
+/** D-254: phones listen to the singing, the screen shows the score. */
 function useSingingScore(): void {
   useEffect(() => attachSinging(), []);
 }

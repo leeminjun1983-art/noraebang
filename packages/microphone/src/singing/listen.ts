@@ -1,5 +1,5 @@
 /**
- * D-253 — what the phone's microphone heard, fifty times a second: how high, how clear, how loud.
+ * D-254 — what the phone's microphone heard, fifty times a second: how high, how clear, how loud.
  * Pure arithmetic on samples; nothing is stored or sent, and the samples are dropped once read.
  */
 

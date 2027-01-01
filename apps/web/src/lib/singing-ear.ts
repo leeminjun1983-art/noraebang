@@ -1,4 +1,4 @@
-/** D-253 — the microphone's sound for the singing score. It is heard in this page only: never kept, never sent. */
+/** D-254 — the microphone's sound for the singing score. It is heard in this page only: never kept, never sent. */
 export interface Ear {
   close(): void;
 }

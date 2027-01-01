@@ -2,7 +2,7 @@ import { createBandListener } from './band';
 import { createListener, type HeardFrame } from './listen';
 import { findNotes, scoreSinging, tuningOf, type SingingScore, type SungNote } from './score';
 
-/** D-253 — one song, from the first sound of the microphone to what the screen shows about it. */
+/** D-254 — one song, from the first sound of the microphone to what the screen shows about it. */
 
 /** [second, length in seconds, height as a MIDI note number] */
 export type PathNote = [number, number, number];

@@ -110,7 +110,7 @@ export function setSignalHandler(next: ((from: string, kind: SignalKind, data: s
   signalHandler = next;
 }
 const signalListeners = new Set<(from: string, kind: SignalKind, data: string) => void>();
-/** Also hear the messages of other members (the singing score, D-253). Returns how to stop. */
+/** Also hear the messages of other members (the singing score, D-254). Returns how to stop. */
 export function onSignal(listener: (from: string, kind: SignalKind, data: string) => void): () => void {
   signalListeners.add(listener);
   return () => void signalListeners.delete(listener);

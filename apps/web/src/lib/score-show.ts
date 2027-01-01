@@ -1,4 +1,4 @@
-/** D-253 — when things happen while a score is shown, in seconds. */
+/** D-254 — when things happen while a score is shown, in seconds. */
 export const SHOW = { hit: 6.6, sheet: 11.8, end: 19, noneEnd: 5.5, calmEnd: 9, cheerMs: 5_000 } as const;
 
 export interface ShowTimes {

@@ -1,7 +1,7 @@
 import type { PathNote } from '@gk/microphone';
 import type { ShowTimes } from '@/lib/score-show';
 
-/** D-253 — the sound of the score, made here from plain tones: nothing is copied from a real machine. */
+/** D-254 — the sound of the score, made here from plain tones: nothing is copied from a real machine. */
 export function playShowSound(path: readonly PathNote[], tier: number, { hit, sheet }: ShowTimes): () => void {
   if (typeof AudioContext !== 'function') return () => {};
   const context = new AudioContext();

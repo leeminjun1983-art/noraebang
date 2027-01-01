@@ -184,11 +184,11 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M09-06', '§11', '휴대폰마다 따로 정하는 에코(울림만 두 가지 포함)와 목소리 6가지, 원래 목소리는 늦추지 않는다', 'Echo steps (two of them hall only) and six voice tones, set on each phone; the plain voice is not delayed'),
   f('F-M09-08', '§11', '실제 지연을 짧은 소리로 재서 보여준다', 'The real delay is measured with short tones and shown'),
   f('F-M09-07', '§11', '마이크 테스트: 짧게 녹음해 고른 소리로 들어 본다', 'Microphone test: record briefly and hear it with the chosen sound'),
-  f('F-M09-09', '§11', '휴대폰 안에서 반주와 목소리를 가려내고 부른 음의 높이를 읽는다 (D-253)', 'The phone itself tells the voice from the music and reads the sung notes'),
-  f('F-M09-10', '§11', '노래 점수: 음정, 음 유지, 부른 양. 부르지 않으면 점수가 없고, 원곡 멜로디와 비교한 척하지 않는다 (D-253)', 'Singing score from pitch, held notes and amount; none without singing, and never presented as a comparison with the melody'),
-  f('F-M09-11', '§11', '부른 음이 방에서 들리는 반주의 조와 맞는지 본다. 조가 또렷하지 않으면 그 항목을 쓰지 않는다 (D-253)', 'Whether the sung notes belong to the key of the music in the room; left out when that key is unclear'),
-  f('F-M09-12', '§11', '한 곡을 들은 결과(점수, 부른 음의 길, 가장 잘 부른 부분)를 방의 화면에 보내고, 받은 쪽은 내용을 확인하고 쓴다 (D-253)', 'The result of one song goes to the screen of the room, which checks what it receives'),
-  f('F-M09-13', '§11', '노래가 끝나면 다음 곡 전에 점수를 보여 준다. 플레이어를 가리지 않고, 방의 휴대폰에도 나온다 (D-253)', 'After the song and before the next one the score is shown, never over the player, and on the phones of the room'),
+  f('F-M09-09', '§11', '휴대폰 안에서 반주와 목소리를 가려내고 부른 음의 높이를 읽는다 (D-254)', 'The phone itself tells the voice from the music and reads the sung notes'),
+  f('F-M09-10', '§11', '노래 점수: 음정, 음 유지, 부른 양. 부르지 않으면 점수가 없고, 원곡 멜로디와 비교한 척하지 않는다 (D-254)', 'Singing score from pitch, held notes and amount; none without singing, and never presented as a comparison with the melody'),
+  f('F-M09-11', '§11', '부른 음이 방에서 들리는 반주의 조와 맞는지 본다. 조가 또렷하지 않으면 그 항목을 쓰지 않는다 (D-254)', 'Whether the sung notes belong to the key of the music in the room; left out when that key is unclear'),
+  f('F-M09-12', '§11', '한 곡을 들은 결과(점수, 부른 음의 길, 가장 잘 부른 부분)를 방의 화면에 보내고, 받은 쪽은 내용을 확인하고 쓴다 (D-254)', 'The result of one song goes to the screen of the room, which checks what it receives'),
+  f('F-M09-13', '§11', '노래가 끝나면 다음 곡 전에 점수를 보여 준다. 플레이어를 가리지 않고, 방의 휴대폰에도 나온다 (D-254)', 'After the song and before the next one the score is shown, never over the player, and on the phones of the room'),
 
   // ---- M10 차량 --------------------------------------------------------------------------
   f('F-M10-01', '§12', '큰 버튼 화면에서 검색·예약·재생 제어·현재 곡 확인', 'Large-button screen for search, reservations, playback and the current song'),

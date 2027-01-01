@@ -1,4 +1,4 @@
-/* gk-ear (D-253): hands the microphone to the page in pieces of about 40 ms, for the singing score. The sound stays on this phone. */
+/* gk-ear (D-254): hands the microphone to the page in pieces of about 40 ms, for the singing score. The sound stays on this phone. */
 class EarProcessor extends AudioWorkletProcessor {
   constructor() {
     super();

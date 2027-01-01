@@ -142,7 +142,7 @@ export const ROOM_LIMITS = {
 
 /**
  * Messages two members exchange through the room: `mic-*` set up a direct audio connection (M09 phone
- * microphone, WebRTC), `sing-*` carry the singing score (D-253: numbers and notes the phone worked out).
+ * microphone, WebRTC), `sing-*` carry the singing score (D-254: numbers and notes the phone worked out).
  * The server passes them on without reading them; the room itself never carries sound.
  */
 export const SIGNAL_KINDS = ['mic-offer', 'mic-answer', 'mic-ice', 'mic-stop', 'mic-stats', 'sing-state', 'sing-notes', 'sing-score', 'sing-show'] as const;

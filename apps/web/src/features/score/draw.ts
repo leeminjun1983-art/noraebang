@@ -2,7 +2,7 @@ import type { PathNote, SungSong } from '@gk/microphone';
 import { tierOf } from '@/lib/score-show';
 
 /**
- * D-253 — the picture of the score, drawn on a 1280×720 canvas. What was just sung runs by as a
+ * D-254 — the picture of the score, drawn on a 1280×720 canvas. What was just sung runs by as a
  * path of light, the light gathers into a mirror ball, a light board rolls to the number, and the
  * measured parts follow. Words and skin colors are handed in; the party colors belong to the picture,
  * like the paint of a dance character. Nothing flashes more than three times a second.

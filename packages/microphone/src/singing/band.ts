@@ -1,9 +1,9 @@
 import type { SungNote } from './score';
 
 /**
- * D-253 — the music of the room, heard through the same microphone as the voice. No recording is
+ * D-254 — the music of the room, heard through the same microphone as the voice. No recording is
  * read and nothing of it is kept: while the singer pauses, the phone notes which of the twelve
- * steps sound, and that gives the key the music is played in. (The beat was tried too, D-253: where
+ * steps sound, and that gives the key the music is played in. (The beat was tried too, D-254: where
  * the first and where the loud beats lie could not be told reliably in ordinary tracks.)
  */
 

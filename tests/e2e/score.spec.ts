@@ -6,7 +6,7 @@ import { expect, joinByLink, startTvRoom, test } from '../support/room-pages';
 import { card, search } from '../support/stage';
 
 /**
- * D-253 — the singing score across a room. The phone's microphone is Chromium's fake device playing a
+ * D-254 — the singing score across a room. The phone's microphone is Chromium's fake device playing a
  * made voice (a simple tune with a little vibrato), so the whole way runs: microphone, listening,
  * messages, the show on the TV, the light on the phones. How a real voice in a real room scores
  * needs real devices.
@@ -112,6 +112,24 @@ test.describe('Singing score [M09]', () => {
     await expect(tv.getByTestId('live-voice')).toHaveCount(0);
     expect(pageErrors).toEqual([]);
     expect(deviceErrors).toEqual([]);
+  });
+
+  test('the microphone on the TV is scored too, also when it is opened anew in the middle of the song [F-M09-12]', async ({ page: tv, openDevice }) => {
+    const invite = await startTvRoom(tv);
+    const phone = await openDevice('Mina', MIC_PHONE);
+    await joinByLink(phone, invite.link, 'Mina');
+    await reserveTwo(phone);
+    await phone.getByTestId('open-mic').first().click();
+    await phone.getByTestId('mic-on').click();
+    await phone.getByTestId('mic-confirm-start').click();
+    await expect(phone.getByTestId('mic-panel')).toHaveAttribute('data-status', 'connected', { timeout: 20_000 });
+    await expect(tv.getByTestId('live-voice')).toContainText('Mina');
+    // The other way of holding the phone opens another microphone: nearly all of the singing comes from that one.
+    await phone.getByTestId('mic-hold').locator('[data-value="near"]').click();
+    await phone.waitForTimeout(20_000);
+    await finishSong(tv);
+    await expect(tv.getByTestId('score-show')).toBeVisible();
+    expect(Number(await tv.getByTestId('score-show').getAttribute('data-total'))).toBeGreaterThan(70);
   });
 
   test('too little was sung: the TV says so and goes on by itself; without a phone listening there is no pause [F-M09-13]', async ({ page: tv, openDevice }) => {

@@ -51,7 +51,7 @@ export type HeardState = { status: 'none' | 'running' } | { status: 'done'; ms: 
 
 interface MicStore {
   sender: MicSenderState;
-  /** Phones: the open microphone, for whoever listens along on this phone (the singing score, D-253). */
+  /** Phones: the open microphone, for whoever listens along on this phone (the singing score, D-254). */
   stream: MediaStream | null;
   /** Phones: echo and voice tones do not work here, so the plain voice is sent (D-249). */
   plainOnly: boolean;
@@ -138,7 +138,7 @@ function getSender(): MicSender {
       // In the voice's own stream: a screen that still runs the version before this plays the voice as ever.
       const side = typeof peer.addTransceiver === 'function' ? peer.addTransceiver('audio', { direction: 'sendonly', streams: [stream] }).sender : null;
       if (main) {
-        voice = createLiveVoice(stream, usePrefs.getState().prefs.mic.hold, openFor, main, side, (plainOnly) => useMic.setState({ plainOnly }));
+        voice = createLiveVoice(stream, usePrefs.getState().prefs.mic.hold, openFor, main, side, (plainOnly) => useMic.setState({ plainOnly }), () => useMic.setState({ stream: new MediaStream(stream.getAudioTracks()) }));
         voice.apply(usePrefs.getState().prefs.mic);
       }
       return peer as unknown as PeerLike;

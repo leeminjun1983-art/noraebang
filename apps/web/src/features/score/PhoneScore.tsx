@@ -9,7 +9,7 @@ import { hasScreen, useRoom } from '@/state/room';
 import { endCheer, startScoreOnly, stopScoreOnly, useSinging } from '@/state/singing';
 import { scoreParts, useScoreRecords } from './words';
 
-/** D-253 — the score on the phone: listening for it alone, and how the last song went. */
+/** D-254 — the score on the phone: listening for it alone, and how the last song went. */
 export function ScoreCard() {
   const t = useT();
   const records = useScoreRecords();

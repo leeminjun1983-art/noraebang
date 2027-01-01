@@ -11,7 +11,7 @@ import { onSignal, roomPosition, sendSignal, useRoom } from './room';
 import { advance, useSession } from './session';
 
 /**
- * D-253 — the singing score across the room. A phone whose microphone is on (or that only listens)
+ * D-254 — the singing score across the room. A phone whose microphone is on (or that only listens)
  * works the score out by itself; the screen asks nobody, it waits a moment after the song for the
  * phones that said they were singing, shows the result between two songs, and then moves on.
  */

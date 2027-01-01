@@ -2,7 +2,7 @@ import { findKey, inKey, type BandSound } from './band';
 import { FRAME_SEC, type HeardFrame } from './listen';
 
 /**
- * D-253 — a singing score without the melody of the song.
+ * D-254 — a singing score without the melody of the song.
  *
  * YouTube gives a page neither the sound of a video nor its melody, so nobody can say here whether
  * the sung notes are the song's notes. What the singing itself shows is measured instead: do its
