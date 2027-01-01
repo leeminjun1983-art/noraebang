@@ -179,6 +179,8 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M09-03', '§11', '하울링 주의 안내', 'Feedback (howling) warning'),
   f('F-M09-04', '§11', '지원되지 않는 환경을 감지하고 일반 노래방으로 계속 사용할 수 있다', 'Unsupported environments are detected and normal noraebang keeps working'),
   f('F-M09-05', '§11', '룸을 통한 WebRTC 연결 신호 교환', 'WebRTC signalling through the room'),
+  f('F-M09-06', '§11', '휴대폰마다 따로 정하는 에코 4단계와 목소리 6가지, 원래 목소리는 늦추지 않는다', 'Echo in four steps and six voice tones, set on each phone; the plain voice is not delayed'),
+  f('F-M09-07', '§11', '마이크 테스트: 짧게 녹음해 고른 소리로 들어 본다', 'Microphone test: record briefly and hear it with the chosen sound'),
 
   // ---- M10 차량 --------------------------------------------------------------------------
   f('F-M10-01', '§12', '큰 버튼 화면에서 검색·예약·재생 제어·현재 곡 확인', 'Large-button screen for search, reservations, playback and the current song'),
@@ -450,6 +452,7 @@ export const DEVICE_CHECKS: readonly DeviceCheckInfo[] = [
   d('D-M08-02', 'M08', 'phone', ['휴대폰 화면이 꺼졌다 켜진 뒤 다시 연결', '리모컨으로 참여한 휴대폰의 화면을 1분 넘게 껐다 켜고, 와이파이도 껐다 켜 본다', '몇 초 안에 스스로 다시 연결되어 현재 예약 목록이 보이고, 참가자 목록에 같은 사람이 둘로 늘지 않는다'], ['Reconnect after the phone slept', 'Turn the screen of a phone that joined as a remote off for more than a minute and on again; also switch Wi-Fi off and on', 'It reconnects by itself within seconds, shows the current queue, and the member list does not show the same person twice']),
   d('D-M09-01', 'M09', 'phone', ['휴대폰 마이크 실제 지연 시간', '휴대폰 마이크를 켜고 TV 쪽 스피커로 소리를 듣는다', '지연 시간이 표시되고, 크면 경고가 나온다'], ['Real microphone latency', 'Turn on the phone microphone and listen on the TV speakers', 'Latency is shown; a warning appears when it is high']),
   d('D-M09-02', 'M09', 'phone', ['하울링 발생 여부', '마이크를 스피커 가까이 가져간다', '하울링 주의 안내가 보이고 음량을 줄이면 멈춘다'], ['Feedback (howling)', 'Bring the microphone close to the speakers', 'The warning is visible and lowering the volume stops it']),
+  d('D-M09-03', 'M09', 'phone', ['에코와 목소리 효과의 소리와 지연', '휴대폰 두 대에서 서로 다른 에코와 목소리를 고르고 TV로 듣는다. 마이크 테스트도 해 본다', '각자 정한 소리로 나오고, 에코만 쓰면 목소리가 더 늦어지지 않는다'], ['Sound and delay of echo and voice tones', 'Choose different echo and voice on two phones and listen on the TV; try the microphone test', 'Each phone sounds as it was set, and echo alone does not delay the voice']),
   d('D-M10-01', 'M10', 'car', ['차량 블루투스로 소리 출력', '휴대폰을 차량 블루투스에 연결하고 차량 모드로 재생한다', '차량 스피커로 소리가 나온다 (기기 설정에 따름)'], ['Sound through car Bluetooth', 'Pair the phone with the car and play in car mode', 'Sound comes from the car speakers (depends on the device settings)']),
   d('D-M10-02', 'M10', 'phone', ['잠금 화면·백그라운드 재생 제한', '재생 중 화면을 잠그거나 다른 앱으로 전환한다', '안내한 대로 재생이 멈출 수 있고, 돌아오면 계속 사용할 수 있다'], ['Lock screen / background limits', 'Lock the screen or switch apps while playing', 'Playback may stop as disclosed and resumes on return']),
   d('D-M12-01', 'M12', 'phone', ['카메라 동작 분석 (실제 카메라)', '카메라 사용에 동의하고 동작을 따라 한다', '점수가 표시되고 영상이 서버로 전송되지 않는다'], ['Camera motion analysis (real camera)', 'Consent to the camera and follow the moves', 'A score is shown and no video leaves the device']),

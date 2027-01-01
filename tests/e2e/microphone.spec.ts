@@ -251,6 +251,170 @@ test.describe('Phone microphone [M09]', () => {
   });
 });
 
+/** A microphone that hums one steady note, so that a test can tell what was done to it. */
+async function humAt(phone: Page, hz: number): Promise<void> {
+  await phone.addInitScript((frequency) => {
+    navigator.mediaDevices.getUserMedia = async () => {
+      const context = new AudioContext();
+      await context.resume();
+      const out = context.createMediaStreamDestination();
+      const oscillator = new OscillatorNode(context, { frequency });
+      oscillator.connect(new GainNode(context, { gain: 0.4 })).connect(out);
+      oscillator.start();
+      return out.stream;
+    };
+  }, hz);
+}
+
+/** Strongest frequency the TV receives on each sound of each phone (voice, echo); 0 = silence. */
+const tvNotes = (tv: Page) =>
+  tv.evaluate(async () => {
+    const context = new AudioContext();
+    await context.resume();
+    const peers = ((window as unknown as { __gkPeers?: RTCPeerConnection[] }).__gkPeers ?? []).filter((peer) => peer.connectionState === 'connected');
+    const listeners = peers.map((peer) =>
+      peer.getReceivers().map((receiver) => {
+        const analyser = new AnalyserNode(context, { fftSize: 8192 });
+        context.createMediaStreamSource(new MediaStream([receiver.track])).connect(analyser);
+        return analyser;
+      }),
+    );
+    await new Promise((done) => setTimeout(done, 700));
+    const notes = listeners.map((list) =>
+      list.map((analyser) => {
+        const bins = new Float32Array(analyser.frequencyBinCount);
+        analyser.getFloatFrequencyData(bins);
+        let best = 0;
+        for (let n = 1; n < bins.length; n += 1) if (bins[n]! > bins[best]!) best = n;
+        return bins[best]! < -70 ? 0 : Math.round((best * context.sampleRate) / analyser.fftSize);
+      }),
+    );
+    await context.close();
+    return notes;
+  });
+
+const near = (value: number | undefined, hz: number) => value !== undefined && Math.abs(value - hz) < hz * 0.06;
+
+test.describe('Microphone sound and test [M09]', () => {
+  test('two phones at once each sound the way they were set, and a change is heard without connecting again [F-M09-06]', async ({ page: tv, openDevice, pageErrors, deviceErrors }) => {
+    await trackPeers(tv);
+    const invite = await startTvRoom(tv);
+    const mina = await openDevice('Mina', MIC_PHONE);
+    await humAt(mina, 300);
+    await joinByLink(mina, invite.link, 'Mina');
+    const ken = await openDevice('Ken', MIC_PHONE);
+    await humAt(ken, 400);
+    await joinByLink(ken, invite.link, 'Ken');
+
+    await turnOn(mina);
+    await expect(mina.getByTestId('mic-panel')).toHaveAttribute('data-status', 'connected', { timeout: 20_000 });
+    await turnOn(ken);
+    await expect(ken.getByTestId('mic-panel')).toHaveAttribute('data-status', 'connected', { timeout: 20_000 });
+    // As delivered: the plain voice, and nothing beside it.
+    await expect.poll(async () => { const [a, b] = await tvNotes(tv); return near(a?.[0], 300) && a?.[1] === 0 && near(b?.[0], 400) && b?.[1] === 0; }, { timeout: 20_000 }).toBe(true);
+
+    // Mina: a child's voice. Ken: his own voice with a strong echo. Neither changes the other.
+    await mina.getByTestId('mic-sound-open').click();
+    await expect(mina.getByTestId('mic-sound-live')).toBeVisible();
+    await mina.getByTestId('mic-tone').locator('[data-value="child"]').click();
+    await ken.getByTestId('mic-sound-open').click();
+    await ken.getByTestId('mic-echo').locator('[data-value="strong"]').click();
+    await expect.poll(async () => { const [a, b] = await tvNotes(tv); return near(a?.[0], 480) && a?.[1] === 0 && near(b?.[0], 400) && near(b?.[1], 400); }, { timeout: 20_000 }).toBe(true);
+    expect((await tvAudio(tv)).peers).toBe(2);
+    await expect(mina.getByTestId('mic-sound-plain')).toHaveCount(0);
+
+    // Back to the plain voice in the middle of it.
+    await mina.getByTestId('mic-tone').locator('[data-value="original"]').click();
+    await ken.getByTestId('mic-echo').locator('[data-value="off"]').click();
+    await expect.poll(async () => { const [a, b] = await tvNotes(tv); return near(a?.[0], 300) && near(b?.[0], 400) && b?.[1] === 0; }, { timeout: 20_000 }).toBe(true);
+    expect(pageErrors).toEqual([]);
+    expect(deviceErrors).toEqual([]);
+  });
+
+  test('where the effects do not load, the plain voice is still sent and the phone says so [F-M09-06][F-M09-04]', async ({ page: tv, openDevice }) => {
+    await trackPeers(tv);
+    const invite = await startTvRoom(tv);
+    const phone = await openDevice('Mina', MIC_PHONE);
+    await humAt(phone, 300);
+    await phone.addInitScript(() => {
+      AudioWorklet.prototype.addModule = () => Promise.reject(new DOMException('no', 'AbortError'));
+    });
+    await joinByLink(phone, invite.link, 'Mina');
+    await openMic(phone);
+    await phone.getByTestId('mic-sound-open').click();
+    await phone.getByTestId('mic-tone').locator('[data-value="robot"]').click();
+    await phone.keyboard.press('Escape');
+    await phone.getByTestId('mic-on').click();
+    await phone.getByTestId('mic-confirm-start').click();
+    await expect(phone.getByTestId('mic-panel')).toHaveAttribute('data-status', 'connected', { timeout: 20_000 });
+    await expect.poll(async () => near((await tvNotes(tv))[0]?.[0], 300), { timeout: 20_000 }).toBe(true);
+    await phone.getByTestId('mic-sound-open').click();
+    await expect(phone.getByTestId('mic-sound-plain')).toBeVisible();
+  });
+
+  test('the test records, plays with the chosen sound and gives the microphone back; the choice stays on this phone [F-M09-07][F-M09-06]', async ({ openDevice, deviceErrors }) => {
+    const phone = await openDevice('Mina', MIC_PHONE);
+    await humAt(phone, 300);
+    await phone.addInitScript(() => {
+      const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      navigator.mediaDevices.getUserMedia = async (constraints) => {
+        const stream = await original(constraints);
+        (window as unknown as { __gkMic: MediaStream }).__gkMic = stream;
+        return stream;
+      };
+    });
+    await phone.goto('/en/');
+    // Before any room: in the settings.
+    await phone.getByTestId('open-settings').click();
+    const box = phone.getByTestId('mic-test');
+    await expect(phone.getByTestId('mic-sound')).toHaveAttribute('data-tone', 'original');
+    await phone.getByTestId('mic-test-record').click();
+    await expect(box).toHaveAttribute('data-status', 'recording');
+    await phone.waitForTimeout(1_500);
+    await phone.getByTestId('mic-test-finish').click();
+    await expect(box).toHaveAttribute('data-status', 'playing');
+    expect(await phone.evaluate(() => (window as unknown as { __gkMic: MediaStream }).__gkMic.getTracks().map((track) => track.readyState))).toEqual(['ended']);
+    await expect(box).toHaveAttribute('data-status', 'ready', { timeout: 10_000 });
+    // Another sound is heard at once.
+    await phone.getByTestId('mic-echo').locator('[data-value="medium"]').click();
+    await expect(box).toHaveAttribute('data-status', 'playing');
+    await phone.getByTestId('mic-tone').locator('[data-value="low"]').click();
+    await phone.getByTestId('mic-test-stop').click();
+    await expect(box).toHaveAttribute('data-status', 'ready');
+
+    await phone.reload();
+    await phone.getByTestId('open-settings').click();
+    await expect(phone.getByTestId('mic-sound')).toHaveAttribute('data-echo', 'medium');
+    await expect(phone.getByTestId('mic-sound')).toHaveAttribute('data-tone', 'low');
+    const other = await openDevice('Ken', MIC_PHONE);
+    await other.goto('/en/');
+    await other.getByTestId('open-settings').click();
+    await expect(other.getByTestId('mic-sound')).toHaveAttribute('data-echo', 'off');
+    expect(deviceErrors).toEqual([]);
+  });
+
+  test('a refused microphone and a silent one are said in words [F-M09-07]', async ({ openDevice }) => {
+    const phone = await openDevice('Shy', MIC_PHONE);
+    await phone.addInitScript(() => {
+      let calls = 0;
+      navigator.mediaDevices.getUserMedia = async () => {
+        calls += 1;
+        if (calls === 1) throw new DOMException('denied', 'NotAllowedError');
+        return new AudioContext().createMediaStreamDestination().stream;
+      };
+    });
+    await phone.goto('/en/');
+    await phone.getByTestId('open-settings').click();
+    await phone.getByTestId('mic-test-record').click();
+    await expect(phone.getByTestId('mic-test-problem')).toContainText('Microphone access was denied');
+    await phone.getByTestId('mic-test-record').click();
+    await expect(phone.getByTestId('mic-test')).toHaveAttribute('data-status', 'recording');
+    await phone.waitForTimeout(800);
+    await phone.getByTestId('mic-test-finish').click();
+    await expect(phone.getByTestId('mic-test-problem')).toContainText('Almost nothing was heard');
+  });
+});
+
 test.describe('Phone microphone on a small start screen [M09]', () => {
   test.use({ viewport: { width: 360, height: 740 }, hasTouch: true });
 
