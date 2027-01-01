@@ -319,12 +319,20 @@ final class TvMic {
         }
     }
 
+    /**
+     * What arrives before the TV has started to play waits there, and everything after it waits behind it:
+     * the voice was up to a second late and caught up only within half a minute. So sending begins later.
+     */
+    private static final int TV_READY_MS = 2_500;
+    private boolean begun;
+
     /** The sound goes ahead of everything else this phone sends, and has room to sound like singing. */
-    private void prefer(PeerConnection current) {
+    private static void send(PeerConnection current, boolean on) {
         for (RtpSender sender : current.getSenders()) {
             if (sender.track() == null) continue;
             RtpParameters parameters = sender.getParameters();
             for (RtpParameters.Encoding encoding : parameters.encodings) {
+                encoding.active = on;
                 encoding.networkPriority = Priority.HIGH;
                 encoding.maxBitrateBps = 96_000;
             }
@@ -432,6 +440,8 @@ final class TvMic {
         source = factory.createAudioSource(plain);
         AudioTrack voice = factory.createAudioTrack("voice", source);
         made.addTransceiver(voice, new RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_ONLY, Collections.singletonList("voice")));
+        send(made, false);
+        begun = false;
         DataChannel.Init loose = new DataChannel.Init();
         loose.ordered = false;
         loose.maxRetransmits = 0;
@@ -551,10 +561,15 @@ final class TvMic {
             main.post(() -> {
                 if (id != peerId) return;
                 connected = state == PeerConnection.PeerConnectionState.CONNECTED;
-                if (connected) {
+                if (connected && !begun) {
+                    begun = true;
+                    PeerConnection current = peer;
                     wifi.acquire();
-                    prefer(peer);
-                    if (fast && !fastRuns) setFast(true);
+                    main.postDelayed(() -> {
+                        if (peer != current) return;
+                        if (fast) setFast(true);
+                        send(current, true);
+                    }, TV_READY_MS);
                 }
                 emit("state", id, state.name().toLowerCase(java.util.Locale.ROOT));
                 events.stateChanged(connected);
