@@ -29,6 +29,9 @@ export const MAKER_CHANNELS: ReadonlyArray<{ channelId: string; title: string }>
   { channelId: 'UCGuWJdxIqGOZYv4FfxMJnmA', title: '은성 반주기 공식 유튜브 채널' },
 ];
 
+/** The first of them, KY and JW, go before all others (D-255). */
+const PREFERRED = 2;
+
 const PAGES_PER_CALL = 20;
 /** At most this many calls per channel and run: 10,000 names every ten minutes. */
 const CALLS_PER_RUN = 10;
@@ -263,6 +266,12 @@ export class VideoListService {
 
   // ---- looking up ------------------------------------------------------------------------------
 
+  /** D-255 — whose video is taken when several makers have the song: 0 KY's, 1 JW's, 2 any other's. */
+  preference(channelId: string): number {
+    const at = (this.deps.makers ?? MAKER_CHANNELS).findIndex((maker) => maker.channelId === channelId);
+    return at < 0 ? PREFERRED : Math.min(at, PREFERRED);
+  }
+
   /** The titles of a kind that name the song and its singer. */
   async titlesOf(kind: ListKind, song: SongName): Promise<Listed[]> {
     const { db, spellings } = this.deps;
@@ -302,7 +311,7 @@ export class VideoListService {
   async karaokeOf(song: SongName, without: ReadonlySet<string> = new Set()): Promise<RawVideo[] | 'busy'> {
     const { review } = this.deps;
     const listed = (await this.titlesOf('karaoke', song)).filter((entry) => isPlainTrack(entry) && !without.has(entry.videoId))
-      .sort((a, b) => Number(OTHER_LANGUAGE.test(a.title)) - Number(OTHER_LANGUAGE.test(b.title)))
+      .sort((a, b) => Number(OTHER_LANGUAGE.test(a.title)) - Number(OTHER_LANGUAGE.test(b.title)) || this.preference(a.channelId) - this.preference(b.channelId))
       .slice(0, PER_SONG);
     if (listed.length === 0) return [];
     const videos = await this.details(listed);
@@ -315,8 +324,9 @@ export class VideoListService {
   private async usable(videos: readonly RawVideo[]): Promise<Video[]> {
     const { search } = this.deps;
     const shown = await search.karaokeFit(await search.present(videos, 'KR'));
-    // Seen to play here first; the shortest title, the plainest one, stays in front otherwise.
-    return shown.sort((a, b) => Number(b.playback === 'ok') - Number(a.playback === 'ok'));
+    // KY's, then JW's, then the others'; seen to play here first, and the shortest title, the plainest one, stays in front otherwise.
+    const doubtful = (video: Video) => Number(video.playback === 'blocked' || video.playback === 'suspect');
+    return shown.sort((a, b) => doubtful(a) - doubtful(b) || this.preference(a.channelId) - this.preference(b.channelId) || Number(b.playback === 'ok') - Number(a.playback === 'ok'));
   }
 
   /** The dances of the song in the registered dance channels that can be played beside a karaoke video of this length. */

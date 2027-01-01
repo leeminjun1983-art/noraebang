@@ -102,6 +102,7 @@
   "search.book.singer": "가수",
   "search.book.song": "노래",
   "search.book.songsOf": "{name} 노래 {count}곡",
+  "search.book.number": "금영 {number}",
   "search.book.members": "멤버 솔로·함께 부른 곡 {count}곡",
   "search.book.singers": "이름이 비슷한 가수",
   "search.book.back": "곡 목록으로",

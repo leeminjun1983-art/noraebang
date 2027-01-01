@@ -102,6 +102,7 @@
   "search.book.singer": "Şarkıcı",
   "search.book.song": "Şarkı",
   "search.book.songsOf": "{name}: {count} şarkı",
+  "search.book.number": "KY {number}",
   "search.book.members": "Üyelerin solo şarkıları ve ortak şarkılar: {count}",
   "search.book.singers": "Benzer adlı şarkıcılar",
   "search.book.back": "Şarkılara dön",

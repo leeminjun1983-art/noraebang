@@ -102,6 +102,7 @@
   "search.book.singer": "Sänger",
   "search.book.song": "Lied",
   "search.book.songsOf": "{name}: {count} Lieder",
+  "search.book.number": "KY {number}",
   "search.book.members": "Solos der Mitglieder und gemeinsame Lieder: {count}",
   "search.book.singers": "Sänger mit ähnlichen Namen",
   "search.book.back": "Zurück zu den Liedern",
