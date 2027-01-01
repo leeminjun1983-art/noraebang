@@ -41,7 +41,7 @@ export const DANCE_CREWS = [1, 2, 3, 5] as const;
 export type DanceCrew = (typeof DANCE_CREWS)[number];
 
 /** D-249: how the phone microphone sounds. Each phone keeps its own. */
-export const MIC_ECHOES = ['off', 'weak', 'medium', 'strong', 'hall'] as const;
+export const MIC_ECHOES = ['off', 'weak', 'medium', 'strong', 'hall', 'hallLoud'] as const;
 export type MicEcho = (typeof MIC_ECHOES)[number];
 export const MIC_TONES = ['original', 'high', 'low', 'child', 'giant', 'robot'] as const;
 export type MicTone = (typeof MIC_TONES)[number];

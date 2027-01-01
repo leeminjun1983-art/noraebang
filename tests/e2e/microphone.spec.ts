@@ -348,11 +348,60 @@ test.describe('Microphone sound and test [M09]', () => {
     const notes = async () => (await tvNotes(tv))[0];
     await expect.poll(async () => { const now = await notes(); return now?.[0] === 0 && near(now?.[1], 300); }, { timeout: 20_000 }).toBe(true);
     await expect(phone.getByTestId('mic-latency')).toHaveAttribute('data-grade', /good|fair|poor/, { timeout: 15_000 });
+    // "Hall, loud" (D-252): still no voice.
+    await phone.getByTestId('mic-sound-open').click();
+    await phone.getByTestId('mic-echo').locator('[data-value="hallLoud"]').click();
+    await expect.poll(async () => { const now = await notes(); return now?.[0] === 0 && near(now?.[1], 300); }, { timeout: 20_000 }).toBe(true);
+    await phone.keyboard.press('Escape');
     // And back: the voice returns, the ringing stops.
     await phone.getByTestId('mic-sound-open').click();
     await phone.getByTestId('mic-echo').locator('[data-value="off"]').click();
     await expect.poll(async () => { const now = await notes(); return near(now?.[0], 300) && now?.[1] === 0; }, { timeout: 20_000 }).toBe(true);
     await expect(phone.getByTestId('mic-sound-plain')).toHaveCount(0);
+    expect(pageErrors).toEqual([]);
+    expect(deviceErrors).toEqual([]);
+  });
+
+  test('one press measures the real delay: the tones go out, come back late, and the result is shown and kept; silence is said in words [F-M09-08]', async ({ page: tv, openDevice, pageErrors, deviceErrors }) => {
+    test.setTimeout(120_000);
+    const invite = await startTvRoom(tv);
+    const phone = await openDevice('Mina', MIC_PHONE);
+    // The air between the loudspeaker and the microphone: what the phone sends is heard 230 ms later.
+    await phone.addInitScript(() => {
+      const context = new AudioContext();
+      const air = new DelayNode(context, { maxDelayTime: 1, delayTime: 0.23 });
+      const room = new MediaStreamAudioDestinationNode(context, { channelCount: 1 });
+      const loudness = new GainNode(context, { gain: 0.2 });
+      air.connect(loudness).connect(room);
+      Object.assign(window, { __gkLoudness: loudness });
+      navigator.mediaDevices.getUserMedia = async () => new MediaStream([room.stream.getAudioTracks()[0]!.clone()]);
+      const original = RTCRtpSender.prototype.replaceTrack;
+      RTCRtpSender.prototype.replaceTrack = function (track) {
+        if (track && this.track?.id !== track.id && document.querySelector('[data-testid="mic-heard"][data-status="running"]')) context.createMediaStreamSource(new MediaStream([track])).connect(air);
+        return original.call(this, track);
+      };
+    });
+    await joinByLink(phone, invite.link, 'Mina');
+    await turnOn(phone);
+    await expect(phone.getByTestId('mic-panel')).toHaveAttribute('data-status', 'connected', { timeout: 20_000 });
+    const kept = phone.waitForRequest((request) => request.url().endsWith('/api/errors') && (request.postData() ?? '').includes('MIC_DELAY'), { timeout: 40_000 });
+    const heard = phone.getByTestId('mic-heard');
+    await phone.getByTestId('mic-measure').click();
+    await expect(heard).toHaveAttribute('data-status', 'running');
+    await expect(phone.getByTestId('mic-measure')).toBeDisabled();
+    await expect(heard).toHaveAttribute('data-status', 'done', { timeout: 40_000 });
+    const ms = Number(await heard.getAttribute('data-ms'));
+    expect(ms).toBeGreaterThanOrEqual(225);
+    expect(ms).toBeLessThan(330);
+    await expect(heard).toContainText(`${ms} ms`);
+    await expect(phone.getByTestId('mic-latency')).toHaveCount(0); // the estimate gives way to what was heard
+    expect((await kept).postData()).toContain(`${ms} ms heard`);
+    // Nothing comes back: no number is made up.
+    await phone.evaluate(() => ((window as unknown as { __gkLoudness: GainNode }).__gkLoudness.gain.value = 0));
+    await phone.getByTestId('mic-measure').click();
+    await expect(heard).toHaveAttribute('data-status', 'running');
+    await expect(heard).toHaveAttribute('data-status', 'done', { timeout: 40_000 });
+    await expect(heard).toContainText('The tones were not heard');
     expect(pageErrors).toEqual([]);
     expect(deviceErrors).toEqual([]);
   });

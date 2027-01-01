@@ -6,7 +6,7 @@ import type { MessageKey } from '@gk/i18n';
 import { Badge, Button, Dialog, Icon, Notice } from '@gk/ui';
 import { useT } from '@/i18n/I18nProvider';
 import { useFeature } from '@/state/config';
-import { readSenderState, setMicMuted, startMic, stopMic, useMic } from '@/state/microphone';
+import { measureMicDelay, readSenderState, setMicMuted, startMic, stopMic, useMic } from '@/state/microphone';
 import { hasScreen, useRoom } from '@/state/room';
 import { usePrefs } from '@/state/prefs';
 import { useUi } from '@/state/ui';
@@ -90,6 +90,23 @@ function Latency({ state }: { state: MicSenderState }) {
   );
 }
 
+/** D-252 — the delay as this phone hears it: one press, a few tones from the screen. */
+function HeardDelay({ muted }: { muted: boolean }) {
+  const t = useT();
+  const heard = useMic((store) => store.heard);
+  const running = heard.status === 'running';
+  return (
+    <div className="flex flex-col items-start gap-2" data-testid="mic-heard" data-status={heard.status} data-ms={heard.status === 'done' ? (heard.ms ?? '') : ''}>
+      <Button icon="mic" disabled={muted || running} data-testid="mic-measure" onClick={() => void measureMicDelay()}>
+        {running ? t('mic.measure.running') : t('mic.measure')}
+      </Button>
+      <p className="text-sm" role="status">
+        {heard.status !== 'done' ? <span className="text-muted">{t('mic.measure.hint')}</span> : heard.ms === null ? <span className="text-warning">{t('mic.measure.failed')}</span> : <span className="font-semibold">{t('mic.measure.result', { ms: heard.ms })}</span>}
+      </p>
+    </div>
+  );
+}
+
 /**
  * M09 — the phone's microphone card on the remote (work order §11): permission, on / off,
  * connection status, measured delay, the howling warning — and, when it cannot work, why, with
@@ -97,6 +114,8 @@ function Latency({ state }: { state: MicSenderState }) {
  */
 export function MicPanel() {
   const t = useT();
+  // Once the real delay was heard, the estimate beside it would only contradict it (D-252).
+  const measured = useMic((store) => store.heard.status === 'done' && store.heard.ms !== null);
   const enabled = useFeature('microphone');
   const state = useMic((store) => store.sender);
   const inRoom = useRoom((store) => store.phase === 'active');
@@ -154,7 +173,8 @@ export function MicPanel() {
               <Notice tone="warning" quiet testId="mic-feedback-warning">
                 {t('mic.feedbackWarning')}
               </Notice>
-              <Latency state={state} />
+              {measured ? null : <Latency state={state} />}
+              {state.status === 'connected' ? <HeardDelay muted={state.muted} /> : null}
             </>
           ) : null}
 
