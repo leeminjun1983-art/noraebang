@@ -25,6 +25,7 @@ export function supportsWebGl(doc: Document = document): boolean {
 
 /** A long lens (D-161): the camera stands about 4.5 body heights away, so near and far parts of the body keep their proportions. */
 const LENS_DEG = 16;
+const viewDistance = VIEW.height / 2 / Math.tan((LENS_DEG * Math.PI) / 360);
 
 interface Shape {
   /** What the shape was built for: a change means the figure is another one. */
@@ -40,9 +41,26 @@ export interface ThreeRendererOptions {
    * with it once it has loaded; until then, and if it fails to load, with the simple shapes.
    */
   modelUrl?: (characterId: string) => string | null;
+  /** D-248: how much is left out from the start (0: nothing), when this device was found slow before, and word of every change. */
+  lightness?: Lightness;
+  onLightness?: (lightness: Lightness) => void;
   /** A stage round the dancer. Without it the canvas stays see-through, as the page paints it. */
   scenery?: SceneryChoice;
 }
+
+/**
+ * D-248 — what a slow device leaves out, one after the other, before it gives up on 3D:
+ * 1 drawing finer than the screen, 2 the dancers beside the first one, 3 the ink lines, the faces
+ * and some of the pixels.
+ */
+export type Lightness = 0 | 1 | 2 | 3;
+/** Slower than this (ms), the steps in between are left out. */
+const MUCH_TOO_SLOW = 140;
+/** A stage that runs at least this fast (ms) stays: its own levels (scenery/quality.ts) come first. */
+const STAGE_KEPT = 70;
+/** The most real pixels to one of the page, and the share of them, by lightness. */
+const MOST_PIXELS = [2, 1.25, 1, 1] as const;
+const BARE_PIXELS = 0.75;
 
 export interface SceneryChoice {
   stage: StageId;
@@ -155,6 +173,7 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
   const pending = new Set<string>();
   const loads = new AbortController();
   let disposed = false;
+  let lightness: Lightness = options.lightness ?? 0;
   let last: { parts: readonly Part[]; view: RenderOptions } | null = null;
   let draw: ((parts: readonly Part[], view: RenderOptions) => void) | null = null;
   /** `slot` tells two dancers of the same character apart: a model stands in one place only. */
@@ -182,6 +201,7 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
           const paint = (node as Three.Mesh).material as Three.MeshLambertMaterial | undefined;
           if (paint) paint.fog = false;
         });
+        if (lightness === 3) model.simplify();
         models.set(slot, model);
         // Show it now, even while the dance stands still.
         if (last?.view.figure?.characterId === id || last?.view.companions?.some((one) => one.characterId === id)) {
@@ -218,7 +238,8 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
       const nth = (taken.get(one.characterId) ?? (last?.view.figure?.characterId === one.characterId ? 1 : 0)) + 1;
       taken.set(one.characterId, nth);
       const slot = nth === 1 ? one.characterId : `${one.characterId}#${nth}`;
-      if (!models.has(slot) && !pending.has(slot)) requestModel(one.characterId, slot);
+      // The first dancer comes first: several models read at once would only hold up each other.
+      if (!models.has(slot) && !pending.has(slot) && pending.size === 0) requestModel(one.characterId, slot);
       const model = models.get(slot);
       if (!model) return;
       try {
@@ -343,6 +364,8 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
   const fit = () => {
     const { width, height, pixelRatio } = size;
     let ratio = fine ? finePixels(width, height, pixelRatio) : pixelRatio;
+    if (lightness > 0) ratio = Math.min(ratio, MOST_PIXELS[lightness]);
+    if (lightness === 3) ratio *= BARE_PIXELS;
     if (scenery) ratio = Math.min(ratio, Math.sqrt(QUALITY[scenery.tier].maxPixels / (width * height)));
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
@@ -432,10 +455,11 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
 
   draw = (parts: readonly Part[], view: RenderOptions) => {
     last = { parts, view };
-    const place = scenery ? view.place : undefined;
-    const companions = scenery ? (view.companions ?? []) : [];
+    const alone = lightness >= 2;
+    const place = alone ? undefined : view.place;
+    const companions = alone ? [] : (view.companions ?? []);
     const height = Math.max(viewHeight(view.figure?.rig), ...companions.map((one) => viewHeight(one.rig)));
-    const far = scenery ? cameraDistance(scenery.view) : 1;
+    const far = scenery ? cameraDistance(scenery.view) : viewDistance;
     const outermost = Math.max(Math.abs(place?.x ?? 0), ...companions.map((one) => (Math.abs(one.x) * far) / (far - one.z)));
     if (height !== slice || outermost !== reach) {
       reach = outermost;
@@ -443,6 +467,7 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
     }
     modelSpot.position.set(place?.x ?? 0, 0, place?.z ?? 0);
     figure.position.copy(modelSpot.position);
+    const model = modelFor(view);
     showCompanions(companions);
     shadow.visible = view.shadow !== null;
     if (view.shadow) {
@@ -450,7 +475,6 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
       shadow.position.z = view.shadow.z + modelSpot.position.z;
       shadow.scale.setScalar(view.shadow.radius);
     }
-    const model = modelFor(view);
     let drawn = false;
     if (model && view.figure) {
       try {
@@ -492,8 +516,31 @@ export async function createThreeRenderer(canvas: HTMLCanvasElement, options: Th
   // Not waited for: the dancer is there first.
   if (governor) void setStage(governor.tier());
 
+  const gpu = readHints(renderer.getContext()).gpu;
+
   return {
     kind: '3d',
+    busy: () => pending.size > 0,
+    lighten(milliseconds) {
+      if (scenery) {
+        if (milliseconds <= STAGE_KEPT) return false;
+        void setStage('none');
+        return true;
+      }
+      if (lightness === 3) return false;
+      const beside = (last?.view.companions?.length ?? 0) > 0;
+      // Each step must leave something out: not the fine drawing that is off already, nor others who are not there.
+      const finer = renderer.getPixelRatio() > MOST_PIXELS[1];
+      lightness = milliseconds > MUCH_TOO_SLOW ? 3 : lightness === 0 && finer ? 1 : lightness < 2 && beside ? 2 : 3;
+      if (lightness === 3) for (const model of models.values()) model?.simplify();
+      fit();
+      options.onLightness?.(lightness);
+      return true;
+    },
+    describe() {
+      const { width, height } = size;
+      return `lightness ${lightness}, ${Math.round(width)}x${Math.round(height)}@${renderer.getPixelRatio().toFixed(2)}, ${1 + troupe.children.length / 2} dancers, ${renderer.info.render.triangles} triangles, ${scenery ? scenery.tier : 'no'} stage, ${gpu || 'unknown chip'}`;
+    },
     render(parts: readonly Part[], view: RenderOptions) {
       const now = performance.now() / 1000;
       if (fine && isSlow(now)) {
