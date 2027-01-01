@@ -99,6 +99,7 @@
   "search.book.singer": "นักร้อง",
   "search.book.song": "เพลง",
   "search.book.songsOf": "{name}: {count} เพลง",
+  "search.book.members": "เพลงเดี่ยวของสมาชิกและเพลงที่ร้องร่วมกัน: {count}",
   "search.book.singers": "นักร้องที่ชื่อคล้ายกัน",
   "search.book.back": "กลับไปที่รายการเพลง",
   "search.book.online": "ค้นหาเพิ่มใน YouTube",

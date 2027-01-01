@@ -99,6 +99,7 @@
   "search.book.singer": "歌手",
   "search.book.song": "歌曲",
   "search.book.songsOf": "{name}的歌曲 {count}首",
+  "search.book.members": "成員個人曲與合作曲 {count}首",
   "search.book.singers": "名字相近的歌手",
   "search.book.back": "返回歌曲清單",
   "search.book.online": "在 YouTube 上尋找更多",

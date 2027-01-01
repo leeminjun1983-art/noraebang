@@ -99,6 +99,7 @@
   "search.book.singer": "Penyanyi",
   "search.book.song": "Lagu",
   "search.book.songsOf": "{name}: {count} lagu",
+  "search.book.members": "Lagu solo anggota dan kolaborasi: {count}",
   "search.book.singers": "Penyanyi dengan nama mirip",
   "search.book.back": "Kembali ke daftar lagu",
   "search.book.online": "Cari lagi di YouTube",

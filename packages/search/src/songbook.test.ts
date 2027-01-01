@@ -72,6 +72,7 @@ describe('the songbook (D-251) [F-M02-29]', () => {
       [KY, '하늘색 풍선 - god (KY.1002) / KY KARAOKE'],
       [KY, '길 - 지오디(god) (KY.1003) / KY KARAOKE'],
     ]);
+    expect(book.search('지오디')?.singer).toMatchObject({ count: 4, own: 2 });
     const songs = book.search('지오디')?.singer?.songs.map((song) => song.title);
     expect(songs?.slice(0, 2).sort()).toEqual(['길', '하늘색 풍선']);
     expect(songs).toHaveLength(4);

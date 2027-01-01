@@ -99,6 +99,7 @@
   "search.book.singer": "歌手",
   "search.book.song": "曲",
   "search.book.songsOf": "{name}の曲 {count}曲",
+  "search.book.members": "メンバーのソロ・コラボ曲 {count}曲",
   "search.book.singers": "名前が似ている歌手",
   "search.book.back": "曲の一覧へ",
   "search.book.online": "YouTubeでもっと探す",

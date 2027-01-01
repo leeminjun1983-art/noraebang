@@ -14,9 +14,9 @@ const VIDEOS_OF_SONG = 50;
 /** How often the videos were watched is asked again after this long (provider data is kept 30 days at most). */
 const VIEWS_AGAIN_MS = 25 * 86_400_000;
 /** Calls for that in one round, 50 videos each: all of the makers' videos within a few hours. */
-const VIEW_CALLS = 100;
+const VIEW_CALLS = 200;
 /** And never more than this share of the day's look-ups. */
-const VIEW_SHARE = 0.7;
+const VIEW_SHARE = 0.85;
 /** Views order the book once they are known of nearly all videos: half known, they would tell nothing. */
 const VIEWS_KNOWN = 0.95;
 const DAY_MS = 86_400_000;

@@ -341,7 +341,8 @@ export class SongBook {
     // Songs of a member alone, or with a member as a guest, come after the singer's own.
     const own = (i: number) => this.songs[i]!.own.includes(at);
     const sorted = this.sorted(songs);
-    return { name, count: songs.length, songs: this.list([...sorted.filter(own), ...sorted.filter((i) => !own(i))]).songs };
+    const theirs = sorted.filter(own);
+    return { name, count: songs.length, own: theirs.length || songs.length, songs: this.list([...theirs, ...sorted.filter((i) => !own(i))]).songs };
   }
 
   /** "아이유 좋은날", "좋은 날 아이유": a singer's name at one end, the song's (or its beginning) at the other. */

@@ -102,6 +102,7 @@
   "search.book.singer": "Исполнитель",
   "search.book.song": "Песня",
   "search.book.songsOf": "{name}: песен — {count}",
+  "search.book.members": "Сольные песни участников и совместные песни: {count}",
   "search.book.singers": "Исполнители с похожими именами",
   "search.book.back": "Назад к песням",
   "search.book.online": "Искать ещё на YouTube",

@@ -3,7 +3,8 @@ import { expect, searchBox, test } from '../support/e2e';
 
 const SCREENS = [['phone', { width: 390, height: 844 }], ['pc', { width: 1440, height: 900 }]] as const;
 const songs = Array.from({ length: 41 }, (_, i) => ({ title: ['거짓말', '길', '촛불 하나', '어머님께', '하늘색 풍선', '보통날', '0%', '니가 있어야 할 곳'][i] ?? `지오디 노래 ${i + 1}`, artist: i % 3 === 1 ? 'god(지오디)' : 'god' }));
-const GOD = { query: 'god', singer: { name: '지오디', count: 41, songs }, singers: [{ name: 'Godsmack', count: 6 }], songs: [{ title: 'God is a woman', artist: 'Ariana Grande' }, { title: "God's Plan", artist: 'Drake' }], songCount: 2, exact: false };
+const members = [{ title: '나의 약점', artist: '손호영' }, { title: '그대라는 날개', artist: '김태우' }];
+const GOD = { query: 'god', singer: { name: '지오디', count: 43, own: 41, songs: [...songs, ...members] }, singers: [{ name: 'Godsmack', count: 6 }], songs: [{ title: 'God is a woman', artist: 'Ariana Grande' }, { title: "God's Plan", artist: 'Drake' }], songCount: 2, exact: false };
 const found = (videoId: string, channelTitle: string) => ({ videoId, title: `거짓말 - god / ${channelTitle}`, channelId: 'UCbooktest01', channelTitle, durationSec: 262, kind: 'karaoke', trusted: false, songTitle: '거짓말', artist: 'god' });
 
 async function withBook(page: Page) {
@@ -32,17 +33,25 @@ for (const [name, viewport] of SCREENS) {
     await page.getByTestId('search-submit').click();
     const book = page.getByTestId('book');
     await expect(book.getByTestId('book-singer')).toHaveText('지오디 노래 41곡');
-    await expect(book.getByTestId('book-song')).toHaveCount(30);
+    // A member's own songs have a heading of their own, below the group's.
+    await expect(book.getByTestId('book-members')).toHaveText('멤버 솔로·함께 부른 곡 2곡');
+    await expect(book.getByTestId('book-songs').nth(1)).toContainText('손호영');
+    await expect(book.getByTestId('book-songs').first()).not.toContainText('손호영');
+    await expect(book.getByTestId('book-song')).toHaveCount(32);
     await expect(book.getByTestId('book-song').first()).toContainText('거짓말');
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/1-singer-${name}.png` });
+    if (process.env.SHOTS) {
+      await book.getByTestId('book-members').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `${process.env.SHOTS}/1b-members-${name}.png` });
+    }
     await book.getByTestId('book-more').click();
-    await expect(book.getByTestId('book-song')).toHaveCount(41);
+    await expect(book.getByTestId('book-song')).toHaveCount(43);
 
     await book.getByTestId('book-sides').getByRole('radio', { name: '노래 2' }).click();
     await expect(book.getByTestId('book-song')).toHaveCount(2);
     await expect(book.getByTestId('book-song').first()).toContainText('Ariana Grande');
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/2-songs-${name}.png` });
-    await book.getByTestId('book-sides').getByRole('radio', { name: '가수 41' }).click();
+    await book.getByTestId('book-sides').getByRole('radio', { name: '가수 43' }).click();
 
     // Looking at a song plays and reserves nothing.
     await book.getByTestId('book-open').first().click();
