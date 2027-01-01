@@ -14,7 +14,7 @@ import {
   type MicSupport,
   type PeerLike,
 } from '@gk/microphone';
-import { createLiveVoice, type LiveVoice } from '@/features/mic/voice-audio';
+import { createLiveVoice, type LiveVoice } from '@/lib/voice-audio';
 import { useConfig } from './config';
 import { usePrefs } from './prefs';
 import { sendSignal, setSignalHandler, useRoom } from './room';

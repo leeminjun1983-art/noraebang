@@ -184,7 +184,7 @@ reports/      검수 결과물 (qa/latest.json 은 관리자 화면에 표시)
 - 로직(`@gk/microphone`, 브라우저 API 없이 테스트 가능): 지원 환경 감지, 휴대폰 쪽 제어(`createMicSender`), 화면 쪽 제어(`createMicReceiver`), 지연 추정·등급(`estimateLatencyMs`, `latencyGrade`), 신호 내용 검사.
 - 브라우저 연결부: `apps/web/src/state/microphone.ts`(실제 마이크·RTCPeerConnection·오디오 요소). 화면: 리모컨의 마이크 카드(`features/mic/MicPanel.tsx`), 화면 쪽 목록·음량·끊기(`features/mic/MicIncoming.tsx`).
 - 지연: 연결 통계의 왕복 시간/2 + 화면 쪽 버퍼 시간 + 기기 처리 추정 60ms. 100ms 이하 "적음", 250ms 이상 "큼 — 실시간으로 부르기에 적합하지 않음".
-- 소리 효과(D-249): 휴대폰에서 만든다(`features/mic/voice-audio.ts`, 음 높이 계산은 `public/audio/voice.js`). 연결마다 소리 길이 두 개다: 첫째는 목소리, 둘째는 에코만. 에코와 목소리 바꾸기를 모두 끄면 전과 똑같이 마이크를 그대로 보낸다. 설정은 `UserPrefs.mic`에 이 브라우저에만 저장한다.
+- 소리 효과(D-249): 휴대폰에서 만든다(`apps/web/src/lib/voice-audio.ts`, 음 높이 계산은 `public/audio/voice.js`). 연결마다 소리 길이 두 개다: 첫째는 목소리, 둘째는 에코만. 에코와 목소리 바꾸기를 모두 끄면 전과 똑같이 마이크를 그대로 보낸다. 설정은 `UserPrefs.mic`에 이 브라우저에만 저장한다.
 - 설정 `microphone.config`: STUN 서버 주소(기본 없음), 화면당 동시 마이크 수(기본 2). TURN(중계) 서버는 없다(X-M09-01).
 
 ### M10 차량 모드 (`@gk/car-mode`) — F-M10-01~04

@@ -7,7 +7,7 @@ import { MIC_ECHOES, MIC_TONES } from '@gk/user-prefs';
 import { useT } from '@/i18n/I18nProvider';
 import { openMicrophone, senderSupport, useMic } from '@/state/microphone';
 import { usePrefs } from '@/state/prefs';
-import { createMicTest, MIC_TEST_IDLE, type MicTest, type MicTestProblem } from './voice-audio';
+import { createMicTest, MIC_TEST_IDLE, type MicTest, type MicTestProblem } from '@/lib/voice-audio';
 
 const PROBLEM_TEXT: Record<MicTestProblem, MessageKey> = {
   denied: 'mic.permissionDenied',

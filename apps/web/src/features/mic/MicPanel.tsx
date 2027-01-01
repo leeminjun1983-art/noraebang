@@ -10,7 +10,7 @@ import { readSenderState, setMicMuted, startMic, stopMic, useMic } from '@/state
 import { hasScreen, useRoom } from '@/state/room';
 import { usePrefs } from '@/state/prefs';
 import { useUi } from '@/state/ui';
-import { MicSound } from './MicSound';
+import { MicSound } from '@/components/MicSound';
 
 const PANEL_ID = 'gk-mic-panel';
 

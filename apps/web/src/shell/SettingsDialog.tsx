@@ -7,7 +7,7 @@ import { SONG_VERSIONS, type SongVersion } from '@gk/shared-types';
 import { DEFAULT_PREFS, NICKNAME_MAX, cleanNickname } from '@gk/user-prefs';
 import { useLocale, useT } from '@/i18n/I18nProvider';
 import { useConfig, useFeature } from '@/state/config';
-import { MicSound } from '@/features/mic/MicSound';
+import { MicSound } from '@/components/MicSound';
 import { usePrefs } from '@/state/prefs';
 import { useRoom } from '@/state/room';
 import { AUTO_COUNTRY, useCountryOptions } from './country-options';
