@@ -159,13 +159,17 @@ function play(memberId: string, track: MediaStreamTrack): void {
 
 async function jitterBufferMs(peer: PeerLike): Promise<number | null> {
   const stats = await (peer as unknown as RTCPeerConnection).getStats();
+  // The voice is the first sound of the connection. With "hall only" (D-250) it is silent and the
+  // second one is what is heard: whichever had a packet last, the voice when both are running.
   let found: number | null = null;
-  stats.forEach((report: { type?: string; kind?: string; mid?: string; jitterBufferDelay?: number; jitterBufferEmittedCount?: number }) => {
-    // The voice is the first sound of the connection; its echo is not what is being measured.
-    if (report.mid !== undefined && report.mid !== '0') return;
-    if (report.type === 'inbound-rtp' && report.kind === 'audio' && typeof report.jitterBufferDelay === 'number' && typeof report.jitterBufferEmittedCount === 'number' && report.jitterBufferEmittedCount > 0) {
-      found = (report.jitterBufferDelay / report.jitterBufferEmittedCount) * 1000;
-    }
+  let newest = -Infinity;
+  stats.forEach((report: { type?: string; kind?: string; mid?: string; lastPacketReceivedTimestamp?: number; jitterBufferDelay?: number; jitterBufferEmittedCount?: number }) => {
+    if (report.type !== 'inbound-rtp' || report.kind !== 'audio' || typeof report.jitterBufferDelay !== 'number' || typeof report.jitterBufferEmittedCount !== 'number' || report.jitterBufferEmittedCount === 0) return;
+    const isVoice = report.mid === undefined || report.mid === '0';
+    const at = (report.lastPacketReceivedTimestamp ?? 0) + (isVoice ? 1_000 : 0);
+    if (at <= newest) return;
+    newest = at;
+    found = (report.jitterBufferDelay / report.jitterBufferEmittedCount) * 1000;
   });
   return found;
 }

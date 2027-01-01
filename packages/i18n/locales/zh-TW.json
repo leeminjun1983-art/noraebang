@@ -748,6 +748,8 @@
   "mic.echo.weak": "弱",
   "mic.echo.medium": "中",
   "mic.echo.strong": "強",
+  "mic.echo.hall": "僅殘響",
+  "mic.echo.hall.hint": "螢幕只播放歌聲的殘響，延遲不容易察覺。你的聲音會直接在房間裡聽到，請把伴奏調低一些。",
   "mic.tone": "聲音",
   "mic.tone.original": "原聲",
   "mic.tone.high": "高音",

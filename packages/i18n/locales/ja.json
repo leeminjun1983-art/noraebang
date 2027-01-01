@@ -748,6 +748,8 @@
   "mic.echo.weak": "弱め",
   "mic.echo.medium": "ふつう",
   "mic.echo.strong": "強め",
+  "mic.echo.hall": "響きのみ",
+  "mic.echo.hall.hint": "画面からは声の響きだけが流れるので、遅れが気になりにくくなります。自分の声は部屋で直接聞こえるので、曲の音量を少し下げてください。",
   "mic.tone": "声",
   "mic.tone.original": "そのまま",
   "mic.tone.high": "高く",

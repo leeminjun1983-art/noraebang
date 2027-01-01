@@ -25,12 +25,33 @@ const ECHOES: Record<MicEcho, { level: number; feedback: number; seconds: number
   weak: { level: 0.25, feedback: 0.25, seconds: 0.16 },
   medium: { level: 0.4, feedback: 0.4, seconds: 0.19 },
   strong: { level: 0.55, feedback: 0.55, seconds: 0.22 },
+  // No repeats: the screen gets the sound of a hall and nothing else (see HALL).
+  hall: { level: 0, feedback: 0, seconds: 0.16 },
 };
+
+/**
+ * D-250 — "hall only": the voice itself is heard in the room anyway, so the screen plays only how
+ * it rings. A ringing that swells up softly has no clear beginning, so its lateness is not heard as
+ * a second, late voice. `riseSec` is that swelling, `ringSec` the time until it has died away (-60 dB).
+ */
+const HALL = { riseSec: 0.06, ringSec: 1.4, lowHz: 220, highHz: 3600, level: 0.8 } as const;
+
+function hallResponse(context: BaseAudioContext): AudioBuffer {
+  const rate = context.sampleRate;
+  const buffer = context.createBuffer(1, Math.round(rate * (HALL.riseSec + HALL.ringSec)), rate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i += 1) {
+    const at = i / rate;
+    const rise = at < HALL.riseSec ? Math.sin(((Math.PI / 2) * at) / HALL.riseSec) ** 2 : 1;
+    data[i] = (Math.random() * 2 - 1) * rise * 10 ** ((-3 * at) / HALL.ringSec);
+  }
+  return buffer;
+}
 
 interface Effects {
   /** The voice itself, with its tone. */
   voice: AudioNode;
-  /** The repeats only. */
+  /** The repeats or the hall only. */
   echo: AudioNode;
   set(sound: MicPrefs): void;
 }
@@ -48,9 +69,28 @@ async function createEffects(context: AudioContext, input: AudioNode): Promise<E
   input.connect(voice);
   voice.connect(highpass).connect(delay).connect(lowpass).connect(echo);
   lowpass.connect(feedback).connect(delay);
+  const extra = new GainNode(context);
+  echo.connect(extra);
+  // Made and connected only when wanted: a hall is the one effect that takes real work.
+  let hall: { input: AudioNode; on: boolean } | null = null;
+  const setHall = (on: boolean) => {
+    if (on && !hall) {
+      const input = new BiquadFilterNode(context, { type: 'highpass', frequency: HALL.lowHz });
+      input
+        .connect(new BiquadFilterNode(context, { type: 'lowpass', frequency: HALL.highHz }))
+        .connect(new ConvolverNode(context, { buffer: hallResponse(context) }))
+        .connect(new GainNode(context, { gain: HALL.level }))
+        .connect(extra);
+      hall = { input, on: false };
+    }
+    if (!hall || hall.on === on) return;
+    if (on) voice.connect(hall.input);
+    else voice.disconnect(hall.input);
+    hall.on = on;
+  };
   return {
     voice,
-    echo,
+    echo: extra,
     set(sound) {
       const tone = TONES[sound.tone];
       voice.parameters.get('ratio')!.value = tone.ratio;
@@ -59,6 +99,7 @@ async function createEffects(context: AudioContext, input: AudioNode): Promise<E
       delay.delayTime.value = wanted.seconds;
       feedback.gain.value = wanted.feedback;
       echo.gain.value = wanted.level;
+      setHall(sound.echo === 'hall');
     },
   };
 }
@@ -132,10 +173,12 @@ export function createLiveVoice(stream: MediaStream, main: RTCRtpSender, side: R
       effects.set(sound);
       if (!(await wake(context))) throw new Error('audio is held back');
       if (ended) return;
-      const voice = sound.tone === 'original' ? microphone : effects.voice;
-      if (main.track !== voice) await main.replaceTrack(voice);
+      const hallOnly = sound.echo === 'hall';
+      if (hallOnly && !side) throw new Error('no second sound');
       const echo = sound.echo === 'off' ? null : effects.echo;
       if (side && side.track !== echo) await side.replaceTrack(echo);
+      const voice = hallOnly ? null : sound.tone === 'original' ? microphone : effects.voice;
+      if (main.track !== voice) await main.replaceTrack(voice);
       onFallback(false);
     } catch {
       if (ended) return;

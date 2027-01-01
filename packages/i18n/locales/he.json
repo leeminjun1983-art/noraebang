@@ -748,6 +748,8 @@
   "mic.echo.weak": "קל",
   "mic.echo.medium": "בינוני",
   "mic.echo.strong": "חזק",
+  "mic.echo.hall": "הדהוד בלבד",
+  "mic.echo.hall.hint": "המסך משמיע רק את ההדהוד של הקול, כך שההשהיה כמעט לא מורגשת. הקול שלך נשמע ישירות בחדר; כדאי להנמיך מעט את המוזיקה.",
   "mic.tone": "קול",
   "mic.tone.original": "טבעי",
   "mic.tone.high": "גבוה יותר",

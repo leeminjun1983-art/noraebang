@@ -61,6 +61,7 @@ describe('M17 preferences [F-M17-01]', () => {
     const store = memoryStore();
     savePrefs(store, { ...DEFAULT_PREFS, mic: { echo: 'strong', tone: 'robot' } });
     expect(loadPrefs(store).mic).toEqual({ echo: 'strong', tone: 'robot' });
+    expect(sanitizePrefs({ mic: { echo: 'hall', tone: 'original' } }).mic.echo).toBe('hall');
     expect(sanitizePrefs({ mic: { echo: 'loud', tone: 7 } }).mic).toEqual({ echo: 'off', tone: 'original' });
   });
 

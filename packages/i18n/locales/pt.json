@@ -770,6 +770,8 @@
   "mic.echo.weak": "Leve",
   "mic.echo.medium": "Médio",
   "mic.echo.strong": "Forte",
+  "mic.echo.hall": "Só ambiente",
+  "mic.echo.hall.hint": "A tela toca apenas a ressonância da sua voz, e o atraso quase não se percebe. Sua voz é ouvida direto na sala; abaixe um pouco a música.",
   "mic.tone": "Voz",
   "mic.tone.original": "Natural",
   "mic.tone.high": "Mais aguda",

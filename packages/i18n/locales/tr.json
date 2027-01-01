@@ -770,6 +770,8 @@
   "mic.echo.weak": "Hafif",
   "mic.echo.medium": "Orta",
   "mic.echo.strong": "Güçlü",
+  "mic.echo.hall": "Yalnızca salon",
+  "mic.echo.hall.hint": "Ekrandan sesinizin yalnızca yankılanması gelir, bu yüzden gecikme pek fark edilmez. Sesiniz odada doğrudan duyulur; müziği biraz kısın.",
   "mic.tone": "Ses",
   "mic.tone.original": "Doğal",
   "mic.tone.high": "Daha ince",

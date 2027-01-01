@@ -114,6 +114,11 @@ export function MicSound() {
       <div className="flex flex-col gap-2">
         <p className="font-semibold">{t('mic.echo')}</p>
         <Segmented label={t('mic.echo')} value={sound.echo} options={MIC_ECHOES.map((value) => ({ value, label: t(`mic.echo.${value}`) }))} onChange={(echo) => updateMic({ echo })} testId="mic-echo" />
+        {sound.echo === 'hall' ? (
+          <p className="text-sm text-muted" data-testid="mic-echo-hall">
+            {t('mic.echo.hall.hint')}
+          </p>
+        ) : null}
       </div>
       <div className="flex flex-col gap-2">
         <p className="font-semibold">{t('mic.tone')}</p>

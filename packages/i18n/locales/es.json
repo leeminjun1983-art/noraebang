@@ -770,6 +770,8 @@
   "mic.echo.weak": "Suave",
   "mic.echo.medium": "Medio",
   "mic.echo.strong": "Fuerte",
+  "mic.echo.hall": "Solo sala",
+  "mic.echo.hall.hint": "La pantalla solo reproduce la resonancia de tu voz, así el retraso apenas se nota. Tu voz se oye directamente en la habitación; baja un poco la música.",
   "mic.tone": "Voz",
   "mic.tone.original": "Natural",
   "mic.tone.high": "Más aguda",

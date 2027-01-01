@@ -748,6 +748,8 @@
   "mic.echo.weak": "弱",
   "mic.echo.medium": "中",
   "mic.echo.strong": "强",
+  "mic.echo.hall": "仅混响",
+  "mic.echo.hall.hint": "屏幕只播放歌声的混响，延迟不容易察觉。你的声音会直接在房间里听到，请把伴奏调低一些。",
   "mic.tone": "声音",
   "mic.tone.original": "原声",
   "mic.tone.high": "高音",

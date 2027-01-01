@@ -748,6 +748,8 @@
   "mic.echo.weak": "خفيف",
   "mic.echo.medium": "متوسط",
   "mic.echo.strong": "قوي",
+  "mic.echo.hall": "صدى القاعة فقط",
+  "mic.echo.hall.hint": "تصدر الشاشة رنين صوتك فقط، فلا يكاد التأخير يُلاحظ. يُسمع صوتك مباشرة في الغرفة؛ اخفض الموسيقى قليلًا.",
   "mic.tone": "الصوت",
   "mic.tone.original": "طبيعي",
   "mic.tone.high": "أعلى",

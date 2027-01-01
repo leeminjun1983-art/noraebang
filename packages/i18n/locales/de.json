@@ -770,6 +770,8 @@
   "mic.echo.weak": "Leicht",
   "mic.echo.medium": "Mittel",
   "mic.echo.strong": "Stark",
+  "mic.echo.hall": "Nur Hall",
+  "mic.echo.hall.hint": "Vom Bildschirm kommt nur der Hall deiner Stimme, so fällt die Verzögerung kaum auf. Deine Stimme hört man direkt im Raum; stelle die Musik etwas leiser.",
   "mic.tone": "Stimme",
   "mic.tone.original": "Natürlich",
   "mic.tone.high": "Höher",

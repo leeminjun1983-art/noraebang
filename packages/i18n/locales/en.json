@@ -770,6 +770,8 @@
   "mic.echo.weak": "Light",
   "mic.echo.medium": "Medium",
   "mic.echo.strong": "Strong",
+  "mic.echo.hall": "Hall only",
+  "mic.echo.hall.hint": "Only the ringing of your voice comes from the screen, so its delay is hardly noticed. Your own voice is heard in the room; turn the song down a little.",
   "mic.tone": "Voice",
   "mic.tone.original": "Natural",
   "mic.tone.high": "Higher",

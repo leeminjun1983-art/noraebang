@@ -331,6 +331,32 @@ test.describe('Microphone sound and test [M09]', () => {
     expect(deviceErrors).toEqual([]);
   });
 
+  test('"hall only" sends the ringing and no voice, also when it was chosen before the microphone went on, and the delay is still shown [F-M09-06][F-M09-02]', async ({ page: tv, openDevice, pageErrors, deviceErrors }) => {
+    await trackPeers(tv);
+    const invite = await startTvRoom(tv);
+    const phone = await openDevice('Mina', MIC_PHONE);
+    await humAt(phone, 300);
+    await joinByLink(phone, invite.link, 'Mina');
+    await openMic(phone);
+    await phone.getByTestId('mic-sound-open').click();
+    await phone.getByTestId('mic-echo').locator('[data-value="hall"]').click();
+    await expect(phone.getByTestId('mic-echo-hall')).toBeVisible();
+    await phone.keyboard.press('Escape');
+    await phone.getByTestId('mic-on').click();
+    await phone.getByTestId('mic-confirm-start').click();
+    await expect(phone.getByTestId('mic-panel')).toHaveAttribute('data-status', 'connected', { timeout: 20_000 });
+    const notes = async () => (await tvNotes(tv))[0];
+    await expect.poll(async () => { const now = await notes(); return now?.[0] === 0 && near(now?.[1], 300); }, { timeout: 20_000 }).toBe(true);
+    await expect(phone.getByTestId('mic-latency')).toHaveAttribute('data-grade', /good|fair|poor/, { timeout: 15_000 });
+    // And back: the voice returns, the ringing stops.
+    await phone.getByTestId('mic-sound-open').click();
+    await phone.getByTestId('mic-echo').locator('[data-value="off"]').click();
+    await expect.poll(async () => { const now = await notes(); return near(now?.[0], 300) && now?.[1] === 0; }, { timeout: 20_000 }).toBe(true);
+    await expect(phone.getByTestId('mic-sound-plain')).toHaveCount(0);
+    expect(pageErrors).toEqual([]);
+    expect(deviceErrors).toEqual([]);
+  });
+
   test('where the effects do not load, the plain voice is still sent and the phone says so [F-M09-06][F-M09-04]', async ({ page: tv, openDevice }) => {
     await trackPeers(tv);
     const invite = await startTvRoom(tv);
