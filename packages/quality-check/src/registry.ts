@@ -190,6 +190,7 @@ export const FEATURES: readonly FeatureInfo[] = [
   f('F-M09-12', '§11', '한 곡을 들은 결과(점수, 부른 음의 길, 가장 잘 부른 부분)를 방의 화면에 보내고, 받은 쪽은 내용을 확인하고 쓴다 (D-254)', 'The result of one song goes to the screen of the room, which checks what it receives'),
   f('F-M09-13', '§11', '노래가 끝나면 다음 곡 전에 점수를 보여 준다. 플레이어를 가리지 않고, 방의 휴대폰에도 나온다 (D-254)', 'After the song and before the next one the score is shown, never over the player, and on the phones of the room'),
   f('F-M09-14', '§11', '안드로이드 시험판: 사이트를 바꾸지 않고 앱이 직접 연 마이크를 방의 화면으로 보낸다 (D-256)', 'Android trial app: the microphone the app opens itself goes to the screen of the room, with no change to the site'),
+  f('F-M09-15', '§11', '뒤늦게 몰려온 목소리를 화면이 버려서 그 뒤의 목소리가 늦어지지 않게 한다 (D-259)', 'The screen leaves out sound that comes too late, so that the voice after it is not late too'),
 
   // ---- M10 차량 --------------------------------------------------------------------------
   f('F-M10-01', '§12', '큰 버튼 화면에서 검색·예약·재생 제어·현재 곡 확인', 'Large-button screen for search, reservations, playback and the current song'),

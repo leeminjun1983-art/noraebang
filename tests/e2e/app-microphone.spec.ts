@@ -82,7 +82,10 @@ test('the microphone of the Android app reaches the TV of a room through the unc
 
   // The page's own button asks the app, which alone hears the microphone; the result goes to the operator's list.
   const kept = phone.waitForRequest((request) => request.url().endsWith('/api/errors') && (request.postData() ?? '').includes('App microphone'));
-  await phone.getByTestId('mic-measure').click();
+  // One number and one button: the app's own. The page's stay out of sight, but still work for the app.
+  await expect(phone.getByTestId('mic-latency')).toBeHidden();
+  await expect(phone.getByTestId('mic-measure')).toBeHidden();
+  await phone.getByTestId('mic-measure').evaluate((button: HTMLElement) => button.click());
   await expect.poll(log).toContain('measure');
   expect((await (await kept).response())?.ok()).toBe(true);
   await expect(phone.getByTestId('mic-heard')).toHaveAttribute('data-status', 'none');

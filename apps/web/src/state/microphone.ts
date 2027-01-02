@@ -17,6 +17,7 @@ import {
 } from '@gk/microphone';
 import { createLiveVoice, type LiveVoice } from '@/lib/voice-audio';
 import { createMicLink } from '@/lib/mic-link';
+import { lateConfiguration, leaveOutLate, prepareLate } from '@/lib/mic-late';
 import { createMicPlayer, type MicPlayer } from '@/lib/mic-player';
 import { reportError } from '@/lib/report-error';
 import { useConfig } from './config';
@@ -303,9 +304,13 @@ function getReceiver(): MicReceiver | null {
   receiver ??= createMicReceiver({
     maxSenders: () => useConfig.getState().config.microphone.maxSenders,
     createPeer: (memberId) => {
-      const peer = new RTCPeerConnection({ iceServers: iceServers() });
+      const late = lateConfiguration();
+      const peer = new RTCPeerConnection({ iceServers: iceServers(), ...late });
       playerOfPeer.set(peer as unknown as PeerLike, playerOf(memberId));
-      peer.ontrack = (event) => play(memberId, event.track);
+      peer.ontrack = (event) => {
+        if (late) leaveOutLate(event.receiver);
+        play(memberId, event.track);
+      };
       peer.ondatachannel = (event) => playerOf(memberId).addChannel(event.channel);
       return peer as unknown as PeerLike;
     },
@@ -358,6 +363,7 @@ export function attachMicrophone(): () => void {
   });
   const stopWatching = useRoom.subscribe((state, previous) => {
     if (state.snapshot === previous.snapshot && state.phase === previous.phase) return;
+    if (state.me?.device === 'screen') prepareLate();
     const online = new Set((state.snapshot?.members ?? []).filter((member) => member.online).map((member) => member.id));
     receiver?.keepOnly(online);
     // The screen this phone sings to is gone, or the room is over: the microphone goes off.
