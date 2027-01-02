@@ -29,6 +29,11 @@ final class Effects {
         }
     }
 
+    /** For effects.h, which keeps the same list. */
+    static int numberOf(String echoName) {
+        return echoOf(echoName).ordinal();
+    }
+
     private static Echo echoOf(String name) {
         switch (name) {
             case "weak": return Echo.WEAK;
@@ -40,7 +45,7 @@ final class Effects {
         }
     }
 
-    private static float ratioOf(String tone) {
+    static float ratioOf(String tone) {
         switch (tone) {
             case "high": return 1.26f;
             case "low": return 0.79f;
@@ -180,13 +185,13 @@ final class Effects {
             this.a2 = (float) (a2 / a0);
         }
         static Filter lowpass(double hz, double rate) {
-            double w = 2 * Math.PI * hz / rate;
+            double w = 2 * Math.PI * Math.min(hz, rate * 0.45) / rate;
             double c = Math.cos(w);
             double a = Math.sin(w) / (2 * 0.7071);
             return new Filter((1 - c) / 2, 1 - c, (1 - c) / 2, 1 + a, -2 * c, 1 - a);
         }
         static Filter highpass(double hz, double rate) {
-            double w = 2 * Math.PI * hz / rate;
+            double w = 2 * Math.PI * Math.min(hz, rate * 0.45) / rate;
             double c = Math.cos(w);
             double a = Math.sin(w) / (2 * 0.7071);
             return new Filter((1 + c) / 2, -(1 + c), (1 + c) / 2, 1 + a, -2 * c, 1 - a);
