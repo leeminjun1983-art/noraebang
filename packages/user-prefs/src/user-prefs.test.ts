@@ -59,10 +59,10 @@ describe('M17 preferences [F-M17-01]', () => {
 
   it('[F-M09-06] keeps the microphone sound of this phone and takes the plain one for anything unknown', () => {
     const store = memoryStore();
-    savePrefs(store, { ...DEFAULT_PREFS, mic: { hold: 'near', echo: 'strong', tone: 'robot' } });
-    expect(loadPrefs(store).mic).toEqual({ hold: 'near', echo: 'strong', tone: 'robot' });
+    savePrefs(store, { ...DEFAULT_PREFS, mic: { echo: 'strong', tone: 'robot' } });
+    expect(loadPrefs(store).mic).toEqual({ echo: 'strong', tone: 'robot' });
     expect(sanitizePrefs({ mic: { echo: 'hall', tone: 'original' } }).mic.echo).toBe('hall');
-    expect(sanitizePrefs({ mic: { hold: 'far', echo: 'loud', tone: 7 } }).mic).toEqual({ hold: 'speaker', echo: 'off', tone: 'original' });
+    expect(sanitizePrefs({ mic: { hold: 'speaker', echo: 'loud', tone: 7 } }).mic).toEqual({ echo: 'off', tone: 'original' });
   });
 
   it('round-trips and mirrors skin/locale for the boot script', () => {

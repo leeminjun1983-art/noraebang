@@ -16,7 +16,6 @@ import {
   type PeerLike,
 } from '@gk/microphone';
 import { createLiveVoice, type LiveVoice } from '@/lib/voice-audio';
-import type { MicHold } from '@gk/user-prefs';
 import { createMicLink } from '@/lib/mic-link';
 import { createMicPlayer, type MicPlayer } from '@/lib/mic-player';
 import { reportError } from '@/lib/report-error';
@@ -92,15 +91,14 @@ const earpieceId = async (): Promise<string | undefined> =>
   (await navigator.mediaDevices.enumerateDevices().catch(() => [])).find((device) => device.kind === 'audioinput' && EARPIECE.test(device.label))?.deviceId;
 
 /**
- * D-253: the microphone for the way the phone is held. D-258: never with the processing for calls. It
+ * The microphone close to the mouth, as in an ordinary call (D-253). D-258: the only way, and never with the processing for calls. It
  * turns everything down between the lines of a song and lets the voice in again late, as if the
  * microphone closed and opened each time; and it cannot know the TV's music, so it takes no echo away.
  * Asking for any of it also makes Android open the slower microphone for calls, and `latency` counts only without.
  */
-async function openFor(hold: MicHold): Promise<MediaStream> {
+export async function openMicrophone(): Promise<MediaStream> {
   const open = (audio: MediaTrackConstraints) => navigator.mediaDevices.getUserMedia({ audio, video: false });
   const plain = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, latency: 0 } as MediaTrackConstraints;
-  if (hold === 'speaker') return open(plain);
   const known = await earpieceId();
   const stream = await open(known ? { ...plain, deviceId: known } : plain);
   if (known) return stream;
@@ -110,8 +108,6 @@ async function openFor(hold: MicHold): Promise<MediaStream> {
   stream.getTracks().forEach((track) => track.stop());
   return open({ ...plain, deviceId: found });
 }
-/** The microphone for the way this phone is held. */
-export const openMicrophone = (): Promise<MediaStream> => openFor(usePrefs.getState().prefs.mic.hold);
 
 /**
  * D-258: every packet also carries the sound of the one before it, so that a packet lost on the Wi-Fi
@@ -164,7 +160,7 @@ function getSender(): MicSender {
       // Made before the offer, so that it needs no second one (D-257).
       const link = createMicLink(peer, () => voice?.apply(usePrefs.getState().prefs.mic));
       if (main) {
-        voice = createLiveVoice(stream, usePrefs.getState().prefs.mic.hold, openFor, main, side, link, (plainOnly) => useMic.setState({ plainOnly }), () => useMic.setState({ stream: new MediaStream(stream.getAudioTracks()) }));
+        voice = createLiveVoice(stream, openMicrophone, main, side, link, (plainOnly) => useMic.setState({ plainOnly }), () => useMic.setState({ stream: new MediaStream(stream.getAudioTracks()) }));
         voice.apply(usePrefs.getState().prefs.mic);
       }
       return peer as unknown as PeerLike;
@@ -210,7 +206,7 @@ export async function measureMicDelay(): Promise<void> {
   const { buffer, roundTrip } = lastParts;
   const number = (value: number | null) => (value === null ? '?' : String(Math.round(value)));
   const routes = heard?.routes.map((way) => `${way.route} ${way.heard ? `${way.heard.ms} ms (${way.heard.heard} tones)` : 'not heard'} [${way.note}]`).join(', ') ?? 'not measured';
-  reportError(`Phone microphone: ${routes}, kept ${heard?.route ?? '?'}, held ${usePrefs.getState().prefs.mic.hold}, screen buffer ${number(buffer)}, round trip ${number(roundTrip)}`, { module: 'M09', code: 'MIC_DELAY', level: 'warn' });
+  reportError(`Phone microphone: ${routes}, kept ${heard?.route ?? '?'}, screen buffer ${number(buffer)}, round trip ${number(roundTrip)}`, { module: 'M09', code: 'MIC_DELAY', level: 'warn' });
 }
 
 // ---- Screen: receiving ---------------------------------------------------------------------------
@@ -368,10 +364,10 @@ export function attachMicrophone(): () => void {
     const sending = useMic.getState().sender.status;
     if (sendingTo && !online.has(sendingTo) && (sending === 'connecting' || sending === 'connected' || sending === 'requesting')) sender?.stop();
   });
-  // Another hold, echo or tone is heard at once, also in the middle of a song.
+  // Another echo or tone is heard at once, also in the middle of a song.
   const stopSound = usePrefs.subscribe((state, previous) => {
     const [now, before] = [state.prefs.mic, previous.prefs.mic];
-    if (now.hold !== before.hold || now.echo !== before.echo || now.tone !== before.tone) voice?.apply(now);
+    if (now.echo !== before.echo || now.tone !== before.tone) voice?.apply(now);
   });
   return () => {
     stopWatching();

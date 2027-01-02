@@ -381,7 +381,7 @@ test.describe('Microphone sound and test [M09]', () => {
     expect(deviceErrors).toEqual([]);
   });
 
-  test('one press measures the real delay: the tones go out, come back late, the fastest way of playing stays on, and the two ways of holding the phone open their own microphone; silence is said in words [F-M09-08]', async ({ page: tv, openDevice, pageErrors, deviceErrors }) => {
+  test('one press measures the real delay: the tones go out, come back late, the fastest way of playing stays on, and a microphone that was taken away is opened again; silence is said in words [F-M09-08]', async ({ page: tv, openDevice, pageErrors, deviceErrors }) => {
     test.setTimeout(120_000);
     await trackPeers(tv);
     const invite = await startTvRoom(tv);
@@ -404,7 +404,9 @@ test.describe('Microphone sound and test [M09]', () => {
       navigator.mediaDevices.getUserMedia = async (wanted) => {
         const audio = wanted?.audio as MediaTrackConstraints;
         opened.push(`${audio.echoCancellation || audio.noiseSuppression || audio.autoGainControl ? 'processed' : 'plain'} ${String(audio.deviceId ?? '')}`.trim());
-        return new MediaStream([(audio.echoCancellation ? processed : room).stream.getAudioTracks()[0]!.clone()]);
+        const track = (audio.echoCancellation ? processed : room).stream.getAudioTracks()[0]!.clone();
+        Object.assign(window, { __gkTrack: track });
+        return new MediaStream([track]);
       };
       // Like a screen whose ordinary player takes 100 ms more than the page's own sound.
       const ask = RTCDataChannel.prototype.send as (data: unknown) => void;
@@ -443,11 +445,16 @@ test.describe('Microphone sound and test [M09]', () => {
     await expect(phone.getByTestId('mic-measure-before')).toContainText(`Before: ${element} ms`);
     expect(await tv.evaluate(() => localStorage.getItem('gk.mic.route'))).toBe('context');
     await expect.poll(async () => (await tvAudio(tv)).bytes).toBeGreaterThan(500);
-    // The other way of holding the phone opens the microphone at the mouth (D-253), without connecting again.
+    // The microphone at the mouth (D-253), without the processing for calls (D-258). When the phone takes it away, it is
+    // opened again by itself, without connecting again.
     const opened = () => phone.evaluate(() => (window as unknown as { __gkOpened: string[] }).__gkOpened);
-    await expect.poll(opened).toEqual(['plain']);
-    await phone.getByTestId('mic-hold').locator('[data-value="near"]').click();
-    await expect.poll(opened).toEqual(['plain', 'plain 3']);
+    await expect.poll(opened).toEqual(['plain 3']);
+    await phone.evaluate(() => {
+      const { __gkTrack: track } = window as unknown as { __gkTrack: MediaStreamTrack };
+      track.stop();
+      track.dispatchEvent(new Event('ended'));
+    });
+    await expect.poll(opened).toEqual(['plain 3', 'plain 3']);
     await expect(phone.getByTestId('mic-panel')).toHaveAttribute('data-status', 'connected');
     // Nothing comes back: no number is made up.
     await phone.evaluate(() => ((window as unknown as { __gkLoudness: GainNode }).__gkLoudness.gain.value = 0));

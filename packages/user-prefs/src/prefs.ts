@@ -45,14 +45,7 @@ export const MIC_ECHOES = ['off', 'weak', 'medium', 'strong', 'hall', 'hallLoud'
 export type MicEcho = (typeof MIC_ECHOES)[number];
 export const MIC_TONES = ['original', 'high', 'low', 'child', 'giant', 'robot'] as const;
 export type MicTone = (typeof MIC_TONES)[number];
-/**
- * D-253: how the phone is held. "speaker": away from the mouth. "near": like an ordinary call, the lower
- * microphone close to the mouth. Neither has the processing for calls (D-258).
- */
-export const MIC_HOLDS = ['near', 'speaker'] as const;
-export type MicHold = (typeof MIC_HOLDS)[number];
 export interface MicPrefs {
-  hold: MicHold;
   echo: MicEcho;
   tone: MicTone;
 }
@@ -81,7 +74,7 @@ export const DEFAULT_PREFS: UserPrefs = Object.freeze({
   preferredVersion: 'standard',
   lyrics: Object.freeze({ mode: 'both', fontScale: 1, lineHeight: 1.5, bgOpacity: 0.85, highlightColor: null, pronScale: 0.8, target: null }),
   dance: Object.freeze({ characterId: null, mirror: true, speed: 1, video: false, crew: null, stage: 'classic' }),
-  mic: Object.freeze({ hold: 'speaker', echo: 'off', tone: 'original' }),
+  mic: Object.freeze({ echo: 'off', tone: 'original' }),
 }) as UserPrefs;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -133,7 +126,6 @@ export function sanitizePrefs(raw: unknown): UserPrefs {
       stage: oneOf(dance.stage, DANCE_STAGES, d.dance.stage),
     },
     mic: {
-      hold: oneOf(mic.hold, MIC_HOLDS, d.mic.hold),
       echo: oneOf(mic.echo, MIC_ECHOES, d.mic.echo),
       tone: oneOf(mic.tone, MIC_TONES, d.mic.tone),
     },
