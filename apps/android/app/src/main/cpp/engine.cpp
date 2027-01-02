@@ -11,11 +11,14 @@
 #include <mutex>
 #include <vector>
 
+#include "effects.h"
+
 namespace {
 
 class Engine : public oboe::AudioStreamDataCallback, public oboe::AudioStreamErrorCallback {
 public:
-    bool start(int32_t inputDevice, bool fast) {
+    // `usage` names the kind of sound (AAUDIO_USAGE_*): a car connection takes each kind another way.
+    bool start(int32_t inputDevice, bool fast, int32_t usage, int32_t outputDevice) {
         stop();
         std::lock_guard<std::mutex> lock(mutex_);
         broken_ = false;
@@ -23,7 +26,7 @@ public:
         out.setDirection(oboe::Direction::Output)
             ->setPerformanceMode(fast ? oboe::PerformanceMode::LowLatency : oboe::PerformanceMode::None)
             ->setSharingMode(fast ? oboe::SharingMode::Exclusive : oboe::SharingMode::Shared)
-            ->setUsage(oboe::Usage::Media)
+            ->setUsage(static_cast<oboe::Usage>(usage))
             ->setContentType(oboe::ContentType::Music)
             ->setFormat(oboe::AudioFormat::Float)
             ->setFormatConversionAllowed(true)
@@ -31,6 +34,7 @@ public:
             ->setChannelConversionAllowed(true)
             ->setDataCallback(this)
             ->setErrorCallback(this);
+        if (outputDevice != 0) out.setDeviceId(outputDevice);
         if (out.openStream(output_) != oboe::Result::OK) return fail();
         rate_ = output_->getSampleRate();
 
@@ -52,6 +56,7 @@ public:
         // At least half a second: a slow output asks for much at once.
         voice_.assign(static_cast<size_t>(std::max(rate_ / 2, output_->getBufferCapacityInFrames())), 0.0f);
         settle_ = rate_ / 5;
+        effects_ = std::make_unique<effects::Effects>(rate_);
         if (input_->requestStart() != oboe::Result::OK) return fail();
         if (output_->requestStart() != oboe::Result::OK) return fail();
         return true;
@@ -78,7 +83,7 @@ public:
                 const float heard = voice_[i];
                 peak = std::max(peak, std::fabs(heard));
                 // Never louder than full, without a hard edge.
-                float sound = std::tanh(heard * gain);
+                float sound = std::tanh(effects_->next(heard * gain, chosen_));
                 if (phase == kListening) {
                     sound = 0.0f;
                     if (at_ < tones_.size()) {
@@ -115,6 +120,15 @@ public:
     }
 
     void setGain(float gain) { gain_ = gain; }
+    void setSound(int32_t echo, float ratio, bool robot) {
+        chosen_.echo = echo;
+        chosen_.ratio = ratio;
+        chosen_.robot = robot;
+    }
+    int32_t inputDevice() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return input_ ? input_->getDeviceId() : 0;
+    }
     float level() const { return level_; }
     bool broken() const { return broken_; }
     int32_t rate() const { return rate_; }
@@ -160,6 +174,8 @@ private:
     std::mutex mutex_;
     std::shared_ptr<oboe::AudioStream> output_, input_;
     std::vector<float> voice_, tones_, heard_;
+    std::unique_ptr<effects::Effects> effects_;
+    effects::Chosen chosen_;
     size_t at_ = 0;
     int32_t settle_ = 0;
     std::atomic<int32_t> rate_{48000};
@@ -173,13 +189,29 @@ Engine engine;
 }  // namespace
 
 extern "C" {
-JNIEXPORT jboolean JNICALL Java_app_noraebang_trial_LocalMic_nativeStart(JNIEnv *, jclass, jint input, jboolean fast) { return engine.start(input, fast); }
+JNIEXPORT jboolean JNICALL Java_app_noraebang_trial_LocalMic_nativeStart(JNIEnv *, jclass, jint input, jboolean fast, jint usage, jint output) { return engine.start(input, fast, usage, output); }
 JNIEXPORT void JNICALL Java_app_noraebang_trial_LocalMic_nativeStop(JNIEnv *, jclass) { engine.stop(); }
 JNIEXPORT void JNICALL Java_app_noraebang_trial_LocalMic_nativeGain(JNIEnv *, jclass, jfloat gain) { engine.setGain(gain); }
 JNIEXPORT jfloat JNICALL Java_app_noraebang_trial_LocalMic_nativeLevel(JNIEnv *, jclass) { return engine.level(); }
 JNIEXPORT jboolean JNICALL Java_app_noraebang_trial_LocalMic_nativeBroken(JNIEnv *, jclass) { return engine.broken(); }
 JNIEXPORT jint JNICALL Java_app_noraebang_trial_LocalMic_nativeRate(JNIEnv *, jclass) { return engine.rate(); }
 JNIEXPORT jint JNICALL Java_app_noraebang_trial_LocalMic_nativeOutputDevice(JNIEnv *, jclass) { return engine.outputDevice(); }
+JNIEXPORT jint JNICALL Java_app_noraebang_trial_LocalMic_nativeInputDevice(JNIEnv *, jclass) { return engine.inputDevice(); }
+JNIEXPORT void JNICALL Java_app_noraebang_trial_LocalMic_nativeSound(JNIEnv *, jclass, jint echo, jfloat ratio, jboolean robot) { engine.setSound(echo, ratio, robot); }
+// For the tests: the same sound as Effects.java.
+JNIEXPORT jfloatArray JNICALL Java_app_noraebang_trial_LocalMic_nativeThrough(JNIEnv *env, jclass, jfloatArray in, jint rate, jint echo, jfloat ratio, jboolean robot) {
+    std::vector<float> list(static_cast<size_t>(env->GetArrayLength(in)));
+    env->GetFloatArrayRegion(in, 0, static_cast<jsize>(list.size()), list.data());
+    effects::Effects made(rate);
+    effects::Chosen chosen;
+    chosen.echo = echo;
+    chosen.ratio = ratio;
+    chosen.robot = robot;
+    for (float &sample : list) sample = made.next(sample, chosen);
+    jfloatArray result = env->NewFloatArray(static_cast<jsize>(list.size()));
+    if (result) env->SetFloatArrayRegion(result, 0, static_cast<jsize>(list.size()), list.data());
+    return result;
+}
 JNIEXPORT jboolean JNICALL Java_app_noraebang_trial_LocalMic_nativeListen(JNIEnv *env, jclass, jfloatArray tones) {
     std::vector<float> list(static_cast<size_t>(env->GetArrayLength(tones)));
     env->GetFloatArrayRegion(tones, 0, static_cast<jsize>(list.size()), list.data());

@@ -30,7 +30,7 @@ SYSTEM_ENDED='android.hardware.audio.service[^ ]*: Assertion failed: !mSource|Ki
 for name in $TESTS; do
   for attempt in 1 2 3; do
     phone logcat -c
-    timeout 120 adb shell am instrument -w -e class app.noraebang.trial.TrialTest#$name app.noraebang.trial.test/androidx.test.runner.AndroidJUnitRunner | tee instrument.txt
+    timeout 240 adb shell am instrument -w --no-hidden-api-checks -e class app.noraebang.trial.TrialTest#$name app.noraebang.trial.test/androidx.test.runner.AndroidJUnitRunner | tee instrument.txt
     phone logcat -d > run.txt
     cat run.txt >> logcat.txt
     if grep -q '^OK (' instrument.txt; then echo "passed: $name"; break; fi

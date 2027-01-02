@@ -84,6 +84,10 @@ public class RoomTest {
         // React reads a field through its own setter.
         js("{ const field = " + part("join-name") + "; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, 'App'); field.dispatchEvent(new Event('input', { bubbles: true })); } 0");
         press("join-submit");
+        // Over Bluetooth (D-262): the emulator has none, and the page says so.
+        press("phone-song-start");
+        waitFor(part("phone-song") + "?.dataset.error === 'not-connected'", 40);
+        picture("room-no-bluetooth");
         press("open-mic");
         press("mic-on");
         press("mic-confirm-start");

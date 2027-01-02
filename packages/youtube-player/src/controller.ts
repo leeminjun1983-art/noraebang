@@ -62,6 +62,8 @@ export interface PlayerController {
    * sound) and silent again. Players that are never muted do not offer it.
    */
   setSound?(on: boolean): void;
+  /** D-262: silent while a phone plays the sound of this song, and as it was before afterwards. */
+  setSilent?(on: boolean): void;
   getPlaybackRate(): number;
   getAvailablePlaybackRates(): number[];
   /** Title and channel as the player reports them (used to fill in songs added by link). */
@@ -203,8 +205,9 @@ export function createPlayerController(options: PlayerControllerOptions): Player
   };
 
   let soundOn = false;
+  let silent = false;
   const mute = () => {
-    if (!options.muted || soundOn) return;
+    if (!silent && (!options.muted || soundOn)) return;
     safely(undefined, (p) => {
       if (!p.isMuted?.()) p.mute?.();
     });
@@ -241,6 +244,12 @@ export function createPlayerController(options: PlayerControllerOptions): Player
       soundOn = on;
       if (on) safely(undefined, (p) => p.unMute?.());
       else mute();
+    },
+    setSilent: (on) => {
+      if (silent === on) return;
+      silent = on;
+      if (on || options.muted) mute();
+      else safely(undefined, (p) => p.unMute?.());
     },
     getPlaybackRate: () => safely(1, (p) => Number(p.getPlaybackRate()) || 1),
     getAvailablePlaybackRates: () => safely([1], (p) => p.getAvailablePlaybackRates()),
