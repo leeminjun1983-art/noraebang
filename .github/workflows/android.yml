@@ -45,7 +45,7 @@ jobs:
           # and the microphone only. The site is opened with the other software drawing ("swangle"): with
           # the usual one the emulator itself ends.
           - { name: "30", api: 30, gpu: swiftshader_indirect, tests: "thePanelFitsThePhone theFastMicrophoneOpensAndListens" }
-          - { name: "35", api: 35, gpu: swiftshader_indirect, tests: "thePanelFitsThePhone theFastMicrophoneOpensAndListens theMicrophoneReachesTheTvWithoutTheBrowser" }
+          - { name: "35", api: 35, gpu: swiftshader_indirect, tests: "thePanelFitsThePhone theFastMicrophoneOpensAndListens theFastestWayToTheCarIsFoundByOnePress theMicrophoneReachesTheTvWithoutTheBrowser" }
           - { name: "33 site", api: 33, gpu: swangle_indirect, tests: "theKaraokeSiteOpensInTheApp" }
           # The whole way in a room of the site of this commit, with a browser as the TV.
           - { name: "35 room", api: 35, gpu: swangle_indirect, tests: "room" }

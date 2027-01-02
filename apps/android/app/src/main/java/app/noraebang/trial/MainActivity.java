@@ -65,6 +65,8 @@ public class MainActivity extends Activity implements TvMic.Events {
     private ProgressBar meter;
     private boolean carOn;
     private boolean measuring;
+    /** What was last sent to the operator's list. */
+    String recorded;
 
     /** The address of the site; the automatic tests put their own page here. */
     String site() {
@@ -218,12 +220,24 @@ public class MainActivity extends Activity implements TvMic.Events {
             else cameraAsked.deny();
             cameraAsked = null;
         } else if (!granted) result.setText("마이크 권한이 있어야 합니다. 휴대폰 설정 > 앱 > 노래방 시험판 > 권한에서 마이크를 켜 주세요.");
-        else if (code == ASK_CAR) startCar();
+        else if (code == ASK_CAR) sing();
         else if (code == ASK_MEASURE) measure();
     }
 
+    /** The button: with Android Auto the fastest way is looked for once, by itself, and then kept. */
+    private void sing() {
+        startCar();
+        if (carOn && local.projected() && heardBest() == null) measure();
+    }
+
+    private LocalMic.Way heardBest() {
+        String kept = getPreferences(MODE_PRIVATE).getString("car way", null);
+        for (LocalMic.Way way : LocalMic.Way.values()) if (way.name().equals(kept)) return way;
+        return null;
+    }
+
     private void startCar() {
-        carOn = local.startBest();
+        carOn = local.startBest(heardBest());
         if (!carOn) result.setText("마이크를 열지 못했습니다. 다른 앱이 마이크를 쓰고 있으면 닫고 다시 눌러 주세요.");
         show();
     }
@@ -239,11 +253,12 @@ public class MainActivity extends Activity implements TvMic.Events {
     void measure() {
         if (measuring) return;
         boolean toTv = tv.live();
+        boolean projected = !toTv && (local.projected() || local.way() != LocalMic.Way.MEDIA);
         measuring = true;
-        result.setText(toTv ? "TV에서 나는 소리를 듣고 있습니다. 10초쯤 걸립니다. 노래를 멈추고 조용히 기다려 주세요." : "스피커에서 나는 소리를 듣고 있습니다. 두 가지 방식을 재느라 20초쯤 걸립니다. 조용히 기다려 주세요.");
+        result.setText(projected ? "차에서 나는 소리를 듣고 있습니다. 가장 빠른 길을 찾느라 40초쯤 걸립니다. 노래를 멈추고 조용히 기다려 주세요." : toTv ? "TV에서 나는 소리를 듣고 있습니다. 10초쯤 걸립니다. 노래를 멈추고 조용히 기다려 주세요." : "스피커에서 나는 소리를 듣고 있습니다. 두 가지 방식을 재느라 20초쯤 걸립니다. 조용히 기다려 주세요.");
         show();
         new Thread(() -> {
-            String text = toTv ? measureTv() : measureLocal();
+            String text = toTv ? measureTv() : projected ? measureProjected() : measureLocal();
             main.post(() -> {
                 measuring = false;
                 result.setText(text);
@@ -256,7 +271,13 @@ public class MainActivity extends Activity implements TvMic.Events {
 
     private String measureTv() {
         int ms = tv.measure();
-        String record = "App microphone: " + (ms < 0 ? "not heard" : ms + " ms") + ", tv " + tv.playsBy();
+        record("App microphone: " + (ms < 0 ? "not heard" : ms + " ms") + ", tv " + tv.playsBy());
+        return ms < 0 ? "TV 소리가 들리지 않았습니다. 노래를 멈추고 TV 소리를 키운 뒤 다시 눌러 주세요." : "TV: " + ms + "ms\n입에서 TV 스피커까지 걸린 시간입니다.";
+    }
+
+    /** For the operator's list: ways and milliseconds only. */
+    private void record(String record) {
+        recorded = record;
         main.post(() -> {
             try {
                 send(new JSONObject().put("event", "heard").put("value", record));
@@ -264,11 +285,39 @@ public class MainActivity extends Activity implements TvMic.Events {
                 throw new IllegalStateException(impossible);
             }
         });
-        return ms < 0 ? "TV 소리가 들리지 않았습니다. 노래를 멈추고 TV 소리를 키운 뒤 다시 눌러 주세요." : "TV: " + ms + "ms\n입에서 TV 스피커까지 걸린 시간입니다.";
+    }
+
+    /** Android Auto: every way to the car is played and heard, and the fastest one is kept. */
+    private String measureProjected() {
+        StringBuilder text = new StringBuilder(), record = new StringBuilder("Car microphone: ");
+        LocalMic.Way best = null;
+        int bestMs = -1;
+        for (LocalMic.Way way : LocalMic.Way.values()) {
+            int ms = -1;
+            String kind = "not connected";
+            boolean reaches = local.start(way, true);
+            if (reaches) {
+                kind = local.outputKind();
+                reaches = !local.onPhoneSpeaker();
+                if (reaches) ms = local.measure();
+            }
+            text.append(way.label).append(": ").append(ms >= 0 ? ms + "ms" : reaches ? "안 들림" : way == LocalMic.Way.BLUETOOTH ? "연결 안 됨" : "차로 나가지 않음").append('\n');
+            record.append(way.name().toLowerCase(java.util.Locale.ROOT)).append(' ').append(ms >= 0 ? ms + " ms" : reaches ? "not heard" : "not there").append(" [").append(kind).append("], ");
+            // Clearly faster, not by chance: the first ways are the ordinary ones.
+            if (ms >= 0 && (best == null || ms < bestMs - 40)) {
+                best = way;
+                bestMs = ms;
+            }
+        }
+        record("" + record.append("kept ").append(best == null ? "nothing" : best.name().toLowerCase(java.util.Locale.ROOT)).append(", android ").append(android.os.Build.VERSION.RELEASE));
+        if (best != null) getPreferences(MODE_PRIVATE).edit().putString("car way", best.name()).apply();
+        if (carOn) local.startBest(best == null ? heardBest() : best);
+        return text.append(best == null ? "차에서 소리가 들리지 않았습니다. 차 음량을 높이고 \"지연 재기\"를 눌러 주세요." : "가장 빠른 \"" + best.label + "\"로 켰습니다.").toString();
     }
 
     private String measureLocal() {
         StringBuilder text = new StringBuilder();
+        StringBuilder record = new StringBuilder("Car microphone: ");
         int best = -1;
         boolean bestFast = true;
         for (boolean fast : new boolean[] {true, false}) {
@@ -278,15 +327,17 @@ public class MainActivity extends Activity implements TvMic.Events {
                 where = local.outputName();
                 ms = local.measure();
             }
+            record.append(fast ? "fast " : "plain ").append(ms < 0 ? "not heard" : ms + " ms").append(" [").append(local.outputKind()).append("], ");
             text.append(line((fast ? "빠른 방식" : "일반 방식") + " · " + where, ms)).append('\n');
             if (ms >= 0 && (best < 0 || ms < best)) {
                 best = ms;
                 bestFast = fast;
             }
         }
+        record(record + "android " + android.os.Build.VERSION.RELEASE);
         if (carOn) {
             if (best >= 0) local.start(bestFast);
-            else local.startBest();
+            else local.startBest(null);
         }
         return text.append(best < 0 ? "소리가 들리지 않았습니다. 미디어 음량을 높이고 다시 눌러 주세요." : "입에서 스피커까지 걸린 시간입니다.").toString();
     }
@@ -333,7 +384,7 @@ public class MainActivity extends Activity implements TvMic.Events {
         car = button("차에서 부르기", ACCENT);
         car.setOnClickListener(press -> {
             if (carOn) stopCar();
-            else if (allowed(Manifest.permission.RECORD_AUDIO)) startCar();
+            else if (allowed(Manifest.permission.RECORD_AUDIO)) sing();
             else requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, ASK_CAR);
         });
         measure = button("지연 재기", RAISED);
@@ -409,12 +460,12 @@ public class MainActivity extends Activity implements TvMic.Events {
         boolean toTv = tv.live();
         boolean open = details.getVisibility() == View.VISIBLE;
         toggle.setText(open ? "접기" : "열기");
-        status.setText(measuring ? "지연을 재는 중" : toTv ? "TV로 빠른 마이크 켜짐" : !carOn ? "빠른 마이크 꺼짐" : local.onPhoneSpeaker() ? "휴대폰 스피커라 소리를 막음" : local.outputName() + "로 마이크 켜짐");
+        status.setText(measuring ? "지연을 재는 중" : toTv ? "TV로 빠른 마이크 켜짐" : !carOn ? "빠른 마이크 꺼짐" : local.onPhoneSpeaker() ? "휴대폰 스피커라 소리를 막음" : (local.way() == LocalMic.Way.BLUETOOTH ? "차 블루투스" : local.outputName()) + "로 마이크 켜짐");
         // Only what belongs to where the voice goes now: on the TV there is nothing to press for a car.
         guide.setText(toTv ? "TV에 연결되었습니다. 그대로 노래하면 TV에서 목소리가 나옵니다. 울림은 위 화면의 \"마이크 테스트·소리 설정\"에서 고르세요."
                 : carOn && local.onPhoneSpeaker() ? "아직 차에 연결되지 않았습니다. 휴대폰을 차의 블루투스나 USB에 연결해 주세요."
                 : carOn ? "차 스피커로 목소리가 나옵니다. 운전자는 쓰지 마세요."
-                : "TV에서 부르기: 위 화면에서 방에 들어가 마이크를 켜세요. 여기서는 누를 것이 없습니다.\n\n차에서 부르기: 휴대폰을 차에 연결한 뒤 아래 버튼을 누르세요. 운전자는 쓰지 마세요.");
+                : "TV에서 부르기: 위 화면에서 방에 들어가 마이크를 켜세요. 여기서는 누를 것이 없습니다.\n\n차에서 부르기: 차를 세우고 휴대폰을 차에 연결한 뒤 아래 버튼을 누르세요. 안드로이드 오토에서는 처음 한 번, 가장 빠른 길을 찾는 소리가 40초쯤 납니다. 운전자는 쓰지 마세요.");
         car.setText(carOn ? "차 마이크 끄기" : "차에서 부르기");
         car.setVisibility(toTv ? View.GONE : View.VISIBLE);
         measure.setVisibility(toTv || carOn ? View.VISIBLE : View.GONE);

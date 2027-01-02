@@ -136,7 +136,7 @@ public class TrialTest {
 
     @Test public void theFastMicrophoneOpensAndListens() throws Exception {
         MainActivity app = open("http://localhost:1") /* no page needed */;
-        assertTrue(app.local.startBest());
+        assertTrue(app.local.startBest(null));
         assertTrue("the emulator plays on its own speaker", app.local.onPhoneSpeaker());
         for (boolean fast : new boolean[] {true, false}) {
             assertTrue(app.local.start(fast));
@@ -166,7 +166,7 @@ public class TrialTest {
         float density = app.getResources().getDisplayMetrics().density;
         StringBuilder wrong = new StringBuilder();
         app.runOnUiThread(() -> {
-            app.result.setText("빠른 방식 · 블루투스 (MY CAR AUDIO 1234): 1100ms\n일반 방식 · 블루투스 (MY CAR AUDIO 1234): 1100ms\n입에서 스피커까지 걸린 시간입니다.");
+            app.result.setText("안드로이드 오토 기본 길: 1100ms\n안드로이드 오토 안내 음성 길: 1100ms\n안드로이드 오토 알림음 길: 차로 나가지 않음\n차 블루투스로 바로: 1100ms\n가장 빠른 \"안드로이드 오토 안내 음성 길\"로 켰습니다.");
         });
         SystemClock.sleep(500);
         check(root, app.getWindow().getDecorView().getHeight(), density, wrong);
@@ -174,6 +174,142 @@ public class TrialTest {
         assertEquals("", wrong.toString());
         assertTrue("the karaoke page keeps room", app.web.getHeight() > root.getHeight() * 0.4);
         picture(app, "panel");
+        app.finish();
+    }
+
+    /** What Android Auto does to the sound of a phone: one kind of it is taken away and played late. */
+    private final class FakeCar {
+        final Object policy;
+        final java.util.Map<Integer, android.media.AudioRecord> taken = new java.util.HashMap<>();
+        final java.util.Map<Integer, java.io.ByteArrayOutputStream> played = new java.util.concurrent.ConcurrentHashMap<>();
+        volatile boolean open = true;
+
+        FakeCar(Context context, int... usages) throws Exception {
+            String at = "android.media.audiopolicy.";
+            Object builder = Class.forName(at + "AudioPolicy$Builder").getConstructor(Context.class).newInstance(context);
+            builder.getClass().getMethod("setLooper", android.os.Looper.class).invoke(builder, android.os.Looper.getMainLooper());
+            java.util.Map<Integer, Object> mixes = new java.util.HashMap<>();
+            for (int usage : usages) {
+                Object rule = Class.forName(at + "AudioMixingRule$Builder").getConstructor().newInstance();
+                rule.getClass().getMethod("addRule", android.media.AudioAttributes.class, int.class).invoke(rule, new android.media.AudioAttributes.Builder().setUsage(usage).build(), 1 /* RULE_MATCH_ATTRIBUTE_USAGE */);
+                Object mix = Class.forName(at + "AudioMix$Builder").getConstructor(Class.forName(at + "AudioMixingRule")).newInstance(rule.getClass().getMethod("build").invoke(rule));
+                mix.getClass().getMethod("setFormat", android.media.AudioFormat.class).invoke(mix, new android.media.AudioFormat.Builder().setSampleRate(48_000).setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT).setChannelMask(android.media.AudioFormat.CHANNEL_OUT_STEREO).build());
+                mix.getClass().getMethod("setRouteFlags", int.class).invoke(mix, 2 /* ROUTE_FLAG_LOOP_BACK */);
+                Object built = mix.getClass().getMethod("build").invoke(mix);
+                builder.getClass().getMethod("addMix", built.getClass()).invoke(builder, built);
+                mixes.put(usage, built);
+            }
+            policy = builder.getClass().getMethod("build").invoke(builder);
+            android.media.AudioManager audio = context.getSystemService(android.media.AudioManager.class);
+            assertEquals("the pretended Android Auto is in place", 0, audio.getClass().getMethod("registerAudioPolicy", policy.getClass()).invoke(audio, policy));
+            for (int usage : usages) {
+                android.media.AudioRecord record = (android.media.AudioRecord) policy.getClass().getMethod("createAudioRecordSink", mixes.get(usage).getClass()).invoke(policy, mixes.get(usage));
+                taken.put(usage, record);
+                played.put(usage, new java.io.ByteArrayOutputStream());
+                record.startRecording();
+                new Thread(() -> {
+                    byte[] part = new byte[1920];
+                    while (open) {
+                        int got = record.read(part, 0, part.length);
+                        if (got > 0) synchronized (FakeCar.this) { played.get(usage).write(part, 0, got); }
+                        else SystemClock.sleep(5);
+                    }
+                }).start();
+            }
+        }
+
+        synchronized void forget() {
+            for (java.io.ByteArrayOutputStream sound : played.values()) sound.reset();
+        }
+
+        /** What this kind of sound was since forget(), as one channel, `late` ms later. */
+        synchronized float[] heard(int usage, int late, int length) {
+            float[] heard = new float[length];
+            java.io.ByteArrayOutputStream kept = played.get(usage);
+            if (kept == null) return heard;
+            java.nio.ShortBuffer sound = java.nio.ByteBuffer.wrap(kept.toByteArray()).order(java.nio.ByteOrder.LITTLE_ENDIAN).asShortBuffer();
+            for (int i = 0, from = late * 48; i * 2 < sound.limit() && from + i < length; i++) heard[from + i] = sound.get(i * 2) / 32768f;
+            return heard;
+        }
+
+        void close(Context context) throws Exception {
+            open = false;
+            SystemClock.sleep(100);
+            for (android.media.AudioRecord record : taken.values()) record.release();
+            android.media.AudioManager audio = context.getSystemService(android.media.AudioManager.class);
+            audio.getClass().getMethod("unregisterAudioPolicyAsync", policy.getClass()).invoke(audio, policy);
+        }
+    }
+
+    private String resultOf(MainActivity app) throws Exception {
+        CountDownLatch done = new CountDownLatch(1);
+        AtomicReference<String> text = new AtomicReference<>("");
+        app.runOnUiThread(() -> {
+            text.set(app.result.getText().toString());
+            done.countDown();
+        });
+        done.await(5, TimeUnit.SECONDS);
+        return text.get();
+    }
+
+    /** One press in a car with Android Auto, whose music comes 600 ms late and whose voice 250 ms late. */
+    @Test public void theFastestWayToTheCarIsFoundByOnePress() throws Exception {
+        android.app.UiAutomation shell = InstrumentationRegistry.getInstrumentation().getUiAutomation();
+        shell.adoptShellPermissionIdentity("android.permission.MODIFY_AUDIO_ROUTING", "android.permission.CAPTURE_AUDIO_OUTPUT", Manifest.permission.RECORD_AUDIO);
+        MainActivity app = open("http://localhost:1");
+        app.getPreferences(Context.MODE_PRIVATE).edit().clear().commit();
+        FakeCar car = new FakeCar(app, 1, 12);
+        app.local.ears = new LocalMic.Ears() {
+            private LocalMic.Way way;
+            @Override public void listen(LocalMic played) {
+                way = played.way();
+                car.forget();
+            }
+            @Override public float[] heard(int rate) {
+                assertEquals(48_000, rate);
+                return car.heard(way.usage, way == LocalMic.Way.MEDIA ? 600 : 250, Tones.track(rate).length);
+            }
+        };
+        ((ViewGroup) ((ViewGroup) app.web.getParent()).getChildAt(1)).getChildAt(1).post(((ViewGroup) ((ViewGroup) app.web.getParent()).getChildAt(1)).getChildAt(1)::performClick);
+        SystemClock.sleep(500);
+        app.car.post(app.car::performClick);
+        SystemClock.sleep(3_000);
+        assertTrue(resultOf(app), resultOf(app).contains("듣고 있습니다"));
+        picture(app, "car-listening");
+        long until = SystemClock.uptimeMillis() + 60_000;
+        while (app.recorded == null && SystemClock.uptimeMillis() < until) SystemClock.sleep(300);
+        SystemClock.sleep(1_500);
+        android.util.Log.i("TrialTest", "TRIAL car: " + app.recorded + " | " + resultOf(app).replace('\n', '/'));
+        picture(app, "car-found");
+        StringBuilder wrong = new StringBuilder();
+        check((ViewGroup) app.web.getParent(), app.getWindow().getDecorView().getHeight(), app.getResources().getDisplayMetrics().density, wrong);
+        assertEquals("", wrong.toString());
+        assertTrue(resultOf(app), resultOf(app).contains("가장 빠른 \"안드로이드 오토 안내 음성 길\"로 켰습니다."));
+        assertTrue("the emulator has no Bluetooth: " + resultOf(app), resultOf(app).contains("차 블루투스로 바로: 연결 안 됨"));
+        assertTrue("signals are not taken, so they stay on the phone: " + resultOf(app), resultOf(app).contains("알림음 길: 차로 나가지 않음"));
+        java.util.regex.Matcher ms = java.util.regex.Pattern.compile("media (\\d+) ms \\[projection\\], guidance (\\d+) ms \\[projection\\].*kept guidance").matcher(app.recorded);
+        assertTrue(app.recorded, ms.find());
+        assertTrue(app.recorded, Integer.parseInt(ms.group(1)) - Integer.parseInt(ms.group(2)) > 200);
+        // The voice itself goes the way that was found, and the next press starts there at once.
+        assertEquals(LocalMic.Way.GUIDANCE, app.local.way());
+        assertTrue(app.local.projected());
+        app.recorded = null;
+        app.car.post(app.car::performClick);
+        SystemClock.sleep(1_000);
+        app.car.post(app.car::performClick);
+        SystemClock.sleep(3_000);
+        assertEquals(LocalMic.Way.GUIDANCE, app.local.way());
+        assertTrue("not looked for again", app.recorded == null && !resultOf(app).contains("듣고 있습니다"));
+        // Without Android Auto the same press uses the ordinary way again.
+        app.car.post(app.car::performClick);
+        SystemClock.sleep(500);
+        car.close(app);
+        SystemClock.sleep(1_500);
+        app.car.post(app.car::performClick);
+        SystemClock.sleep(2_000);
+        assertEquals(LocalMic.Way.MEDIA, app.local.way());
+        assertTrue(app.local.onPhoneSpeaker());
+        shell.dropShellPermissionIdentity();
         app.finish();
     }
 

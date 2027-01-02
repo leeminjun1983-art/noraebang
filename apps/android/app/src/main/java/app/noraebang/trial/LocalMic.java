@@ -11,7 +11,7 @@ final class LocalMic {
         System.loadLibrary("livemic");
     }
 
-    static native boolean nativeStart(int input, boolean fast);
+    static native boolean nativeStart(int input, boolean fast, int usage, int output);
     static native void nativeStop();
     static native void nativeGain(float gain);
     static native float nativeLevel();
@@ -39,24 +39,85 @@ final class LocalMic {
         return fast;
     }
 
+    /**
+     * The ways to a car. Android Auto takes what a phone plays as music and keeps it back for most of a
+     * second. It carries the voice of the navigation and short signals separately, and what is neither goes
+     * to the Bluetooth of the car as if Android Auto were not there. Which of them a car plays, and how
+     * fast, only the car can tell: all are tried and heard.
+     */
+    enum Way {
+        MEDIA(1, "안드로이드 오토 기본 길"), GUIDANCE(12, "안드로이드 오토 안내 음성 길"), SIGNAL(13, "안드로이드 오토 알림음 길"), BLUETOOTH(11, "차 블루투스로 바로");
+
+        /** AAUDIO_USAGE_*, the kind of sound. */
+        final int usage;
+        final String label;
+
+        Way(int usage, String label) {
+            this.usage = usage;
+            this.label = label;
+        }
+    }
+
+    private Way way = Way.MEDIA;
+
+    Way way() {
+        return way;
+    }
+
     /** Start the way asked for; true when sound can flow. */
     boolean start(boolean fastWay) {
+        return start(Way.MEDIA, fastWay);
+    }
+
+    boolean start(Way asked, boolean fastWay) {
+        int output = asked == Way.BLUETOOTH ? carBluetooth() : 0;
+        way = asked;
         fast = fastWay;
         nativeGain(0f);
-        running = nativeStart(builtInMicrophone(), fastWay);
+        running = !(asked == Way.BLUETOOTH && output == 0) && nativeStart(builtInMicrophone(), fastWay, asked.usage, output);
+        // Asked for and not given: the sound would go where it always goes.
+        if (running && asked == Way.BLUETOOTH && outputType() != AudioDeviceInfo.TYPE_BLUETOOTH_A2DP) stop();
         apply();
         return running;
     }
 
     /**
      * Start by itself: the fast way, unless only the ordinary way reaches the car (some connections
-     * take over ordinary sound only).
+     * take over ordinary sound only). With Android Auto the way that was the fastest when it was heard.
      */
-    boolean startBest() {
+    boolean startBest(Way heardBest) {
         boolean started = start(true);
+        if (started && projected()) {
+            if (heardBest == null || heardBest == Way.MEDIA) return true;
+            if (start(heardBest, true) && !onPhoneSpeaker()) return true;
+            return start(true);
+        }
         if (started && !onPhoneSpeaker()) return true;
         if (start(false) && !onPhoneSpeaker()) return true;
         return start(true) || start(false);
+    }
+
+    /** The sound goes through another program of the phone: Android Auto, or the screen shown elsewhere. */
+    boolean projected() {
+        return running && outputType() == AudioDeviceInfo.TYPE_REMOTE_SUBMIX;
+    }
+
+    /** The loudspeaker of the car as an ordinary Bluetooth device, 0 when it is not connected as one. */
+    private int carBluetooth() {
+        for (AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) if (device.getType() == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP) return device.getId();
+        return 0;
+    }
+
+    /** Where the sound goes, for the operator's list: the kind of device, never its name. */
+    String outputKind() {
+        switch (outputType()) {
+            case AudioDeviceInfo.TYPE_REMOTE_SUBMIX: return "projection";
+            case AudioDeviceInfo.TYPE_BLUETOOTH_A2DP: return "bluetooth";
+            case AudioDeviceInfo.TYPE_BUILTIN_SPEAKER:
+            case AudioDeviceInfo.TYPE_BUILTIN_SPEAKER_SAFE:
+            case AudioDeviceInfo.TYPE_BUILTIN_EARPIECE: return "phone speaker";
+            default: return "type " + outputType();
+        }
     }
 
     void stop() {
@@ -120,8 +181,10 @@ final class LocalMic {
             case AudioDeviceInfo.TYPE_WIRED_HEADPHONES:
             case AudioDeviceInfo.TYPE_WIRED_HEADSET:
                 return "이어폰";
+            case AudioDeviceInfo.TYPE_REMOTE_SUBMIX:
+                return "안드로이드 오토";
             default:
-                return "연결된 기기 (종류 " + device.getType() + ")";
+                return "연결된 기기";
         }
     }
 
@@ -131,17 +194,28 @@ final class LocalMic {
         return 0;
     }
 
+    /** The automatic tests have no car and no room to hear it in: they listen for the microphone. */
+    interface Ears {
+        void listen(LocalMic played);
+        float[] heard(int rate);
+    }
+
+    Ears ears;
+
     /** Play the tones and wait for them; blocks for about ten seconds. -1: not heard. */
     int measure() {
         int rate = nativeRate();
         float[] track = Tones.track(rate);
-        if (!running || !nativeListen(track)) return -1;
+        if (!running) return -1;
+        if (ears != null) ears.listen(this);
+        if (!nativeListen(track)) return -1;
         long until = System.currentTimeMillis() + track.length * 1000L / rate + 3_000;
         while (System.currentTimeMillis() < until) {
             float[] heard = nativeHeard();
             if (heard != null) {
+                if (ears != null) heard = ears.heard(rate);
                 int ms = Tones.delayMs(heard, rate);
-                Log.i("Trial", "TRIAL measured " + outputName() + ", fast " + fast + ", rate " + rate + ": " + ms + " ms, loudest " + Tones.peak(heard));
+                Log.i("Trial", "TRIAL measured " + way + " " + outputName() + ", fast " + fast + ", rate " + rate + ": " + ms + " ms, loudest " + Tones.peak(heard));
                 return ms;
             }
             try {

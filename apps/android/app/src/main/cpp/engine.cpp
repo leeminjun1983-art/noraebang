@@ -15,7 +15,8 @@ namespace {
 
 class Engine : public oboe::AudioStreamDataCallback, public oboe::AudioStreamErrorCallback {
 public:
-    bool start(int32_t inputDevice, bool fast) {
+    // `usage` names the kind of sound (AAUDIO_USAGE_*): a car connection takes each kind another way.
+    bool start(int32_t inputDevice, bool fast, int32_t usage, int32_t outputDevice) {
         stop();
         std::lock_guard<std::mutex> lock(mutex_);
         broken_ = false;
@@ -23,7 +24,7 @@ public:
         out.setDirection(oboe::Direction::Output)
             ->setPerformanceMode(fast ? oboe::PerformanceMode::LowLatency : oboe::PerformanceMode::None)
             ->setSharingMode(fast ? oboe::SharingMode::Exclusive : oboe::SharingMode::Shared)
-            ->setUsage(oboe::Usage::Media)
+            ->setUsage(static_cast<oboe::Usage>(usage))
             ->setContentType(oboe::ContentType::Music)
             ->setFormat(oboe::AudioFormat::Float)
             ->setFormatConversionAllowed(true)
@@ -31,6 +32,7 @@ public:
             ->setChannelConversionAllowed(true)
             ->setDataCallback(this)
             ->setErrorCallback(this);
+        if (outputDevice != 0) out.setDeviceId(outputDevice);
         if (out.openStream(output_) != oboe::Result::OK) return fail();
         rate_ = output_->getSampleRate();
 
@@ -173,7 +175,7 @@ Engine engine;
 }  // namespace
 
 extern "C" {
-JNIEXPORT jboolean JNICALL Java_app_noraebang_trial_LocalMic_nativeStart(JNIEnv *, jclass, jint input, jboolean fast) { return engine.start(input, fast); }
+JNIEXPORT jboolean JNICALL Java_app_noraebang_trial_LocalMic_nativeStart(JNIEnv *, jclass, jint input, jboolean fast, jint usage, jint output) { return engine.start(input, fast, usage, output); }
 JNIEXPORT void JNICALL Java_app_noraebang_trial_LocalMic_nativeStop(JNIEnv *, jclass) { engine.stop(); }
 JNIEXPORT void JNICALL Java_app_noraebang_trial_LocalMic_nativeGain(JNIEnv *, jclass, jfloat gain) { engine.setGain(gain); }
 JNIEXPORT jfloat JNICALL Java_app_noraebang_trial_LocalMic_nativeLevel(JNIEnv *, jclass) { return engine.level(); }
