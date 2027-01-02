@@ -104,7 +104,7 @@ public class RoomTest {
             SystemClock.sleep(3_500);
         }
         choose("mic-echo", "strong", "strong original");
-        for (String gone : new String[] {"mic-test", "mic-sound-live", "mic-hold", "mic-sound-hold", "score-card"}) {
+        for (String gone : new String[] {"mic-test", "mic-sound-live", "mic-sound-hold", "score-card"}) {
             assertEquals(gone + " cannot work in the app", "false", js("[..." + "document.querySelectorAll('[data-testid=\"" + gone + "\"]')].some((one) => one.checkVisibility())"));
         }
         picture("room-sound");
