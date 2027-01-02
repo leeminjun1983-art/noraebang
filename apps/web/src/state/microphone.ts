@@ -16,7 +16,6 @@ import {
   type PeerLike,
 } from '@gk/microphone';
 import { createLiveVoice, type LiveVoice } from '@/lib/voice-audio';
-import type { MicHold } from '@gk/user-prefs';
 import { createMicLink } from '@/lib/mic-link';
 import { createMicPlayer, type MicPlayer } from '@/lib/mic-player';
 import { reportError } from '@/lib/report-error';
@@ -91,12 +90,14 @@ const EARPIECE = /earpiece/i;
 const earpieceId = async (): Promise<string | undefined> =>
   (await navigator.mediaDevices.enumerateDevices().catch(() => [])).find((device) => device.kind === 'audioinput' && EARPIECE.test(device.label))?.deviceId;
 
-/** D-253: the microphone for the way the phone is held. */
-async function openFor(hold: MicHold): Promise<MediaStream> {
+/**
+ * The microphone close to the mouth, as in an ordinary call (D-253). D-258: the only way, and never with the processing for calls. It
+ * turns everything down between the lines of a song and lets the voice in again late, as if the
+ * microphone closed and opened each time; and it cannot know the TV's music, so it takes no echo away.
+ * Asking for any of it also makes Android open the slower microphone for calls, and `latency` counts only without.
+ */
+export async function openMicrophone(): Promise<MediaStream> {
   const open = (audio: MediaTrackConstraints) => navigator.mediaDevices.getUserMedia({ audio, video: false });
-  if (hold === 'speaker') return open({ echoCancellation: true, noiseSuppression: true, autoGainControl: true });
-  // Close to the mouth nothing has to be cleaned up. Asking for any of these makes Android open the
-  // slower microphone for calls, and `latency` counts only without them.
   const plain = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, latency: 0 } as MediaTrackConstraints;
   const known = await earpieceId();
   const stream = await open(known ? { ...plain, deviceId: known } : plain);
@@ -107,8 +108,24 @@ async function openFor(hold: MicHold): Promise<MediaStream> {
   stream.getTracks().forEach((track) => track.stop());
   return open({ ...plain, deviceId: found });
 }
-/** The microphone for the way this phone is held. */
-export const openMicrophone = (): Promise<MediaStream> => openFor(usePrefs.getState().prefs.mic.hold);
+
+/**
+ * D-258: every packet also carries the sound of the one before it, so that a packet lost on the Wi-Fi
+ * leaves no hole. Costs no delay. A browser that does not know it sends as before.
+ */
+function sendTwice(peer: RTCPeerConnection): void {
+  const codecs = typeof RTCRtpSender.getCapabilities === 'function' ? (RTCRtpSender.getCapabilities('audio')?.codecs ?? []) : [];
+  const isTwice = (codec: { mimeType: string }) => codec.mimeType.toLowerCase() === 'audio/red';
+  if (!codecs.some(isTwice) || typeof peer.getTransceivers !== 'function') return;
+  const order = [...codecs.filter(isTwice), ...codecs.filter((codec) => !isTwice(codec))];
+  for (const transceiver of peer.getTransceivers()) {
+    try {
+      transceiver.setCodecPreferences(order);
+    } catch {
+      // as before
+    }
+  }
+}
 
 async function roundTripMs(peer: PeerLike): Promise<number | null> {
   const stats = await (peer as unknown as RTCPeerConnection).getStats();
@@ -139,10 +156,11 @@ function getSender(): MicSender {
       // silent until wanted: turning the echo on in the middle of a song needs no new connection.
       // In the voice's own stream: a screen that still runs the version before this plays the voice as ever.
       const side = typeof peer.addTransceiver === 'function' ? peer.addTransceiver('audio', { direction: 'sendonly', streams: [stream] }).sender : null;
+      sendTwice(peer);
       // Made before the offer, so that it needs no second one (D-257).
       const link = createMicLink(peer, () => voice?.apply(usePrefs.getState().prefs.mic));
       if (main) {
-        voice = createLiveVoice(stream, usePrefs.getState().prefs.mic.hold, openFor, main, side, link, (plainOnly) => useMic.setState({ plainOnly }), () => useMic.setState({ stream: new MediaStream(stream.getAudioTracks()) }));
+        voice = createLiveVoice(stream, openMicrophone, main, side, link, (plainOnly) => useMic.setState({ plainOnly }), () => useMic.setState({ stream: new MediaStream(stream.getAudioTracks()) }));
         voice.apply(usePrefs.getState().prefs.mic);
       }
       return peer as unknown as PeerLike;
@@ -188,7 +206,7 @@ export async function measureMicDelay(): Promise<void> {
   const { buffer, roundTrip } = lastParts;
   const number = (value: number | null) => (value === null ? '?' : String(Math.round(value)));
   const routes = heard?.routes.map((way) => `${way.route} ${way.heard ? `${way.heard.ms} ms (${way.heard.heard} tones)` : 'not heard'} [${way.note}]`).join(', ') ?? 'not measured';
-  reportError(`Phone microphone: ${routes}, kept ${heard?.route ?? '?'}, held ${usePrefs.getState().prefs.mic.hold}, screen buffer ${number(buffer)}, round trip ${number(roundTrip)}`, { module: 'M09', code: 'MIC_DELAY', level: 'warn' });
+  reportError(`Phone microphone: ${routes}, kept ${heard?.route ?? '?'}, screen buffer ${number(buffer)}, round trip ${number(roundTrip)}`, { module: 'M09', code: 'MIC_DELAY', level: 'warn' });
 }
 
 // ---- Screen: receiving ---------------------------------------------------------------------------
@@ -212,10 +230,36 @@ function play(memberId: string, track: MediaStreamTrack): void {
 }
 
 /** Sums at the last reading: how long sound waits now, not on average since the connection began (D-252). */
-const lastWait = new WeakMap<PeerLike, { mid: string; delay: number; count: number }>();
+interface Reading {
+  mid: string;
+  delay: number;
+  count: number;
+  heard: Omit<Heard, 'waitMs'>;
+}
+const lastWait = new WeakMap<PeerLike, Reading>();
 
 /** The player of each connection, for what only it knows. */
 const playerOfPeer = new WeakMap<PeerLike, MicPlayer>();
+
+/**
+ * D-258 — holes in the voice as this screen heard it, kept for the operator when the microphone ends:
+ * only the screen knows them, and nobody has to measure anything. Numbers only.
+ */
+interface Heard {
+  samples: number;
+  hole: number;
+  holes: number;
+  lost: number;
+  waitMs: number;
+}
+const lastHeard = new WeakMap<MicPlayer, Heard>();
+const HEARD_LEAST_SEC = 10;
+function reportHoles(player: MicPlayer | undefined): void {
+  const heard = player && lastHeard.get(player);
+  const seconds = heard ? heard.samples / 48_000 : 0;
+  if (!heard || seconds < HEARD_LEAST_SEC) return;
+  reportError(`Microphone on the screen: ${Math.round(seconds)} s, ${heard.holes} holes, ${((100 * heard.hole) / heard.samples).toFixed(2)} % missing, ${heard.lost} packets lost, wait ${Math.round(heard.waitMs)} ms`, { module: 'M09', code: 'MIC_HOLES', level: 'warn' });
+}
 
 async function jitterBufferMs(peer: PeerLike): Promise<number | null> {
   const pieces = playerOfPeer.get(peer)?.waitingMs() ?? null;
@@ -223,22 +267,35 @@ async function jitterBufferMs(peer: PeerLike): Promise<number | null> {
   const stats = await (peer as unknown as RTCPeerConnection).getStats();
   // The voice is the first sound of the connection. With "hall only" (D-250) it is silent and the
   // second one is what is heard: whichever had a packet last, the voice when both are running.
-  let found: { mid: string; delay: number; count: number } | null = null;
+  let found: Reading | null = null;
   let newest = -Infinity;
-  stats.forEach((report: { type?: string; kind?: string; mid?: string; lastPacketReceivedTimestamp?: number; jitterBufferDelay?: number; jitterBufferEmittedCount?: number }) => {
+  stats.forEach((report: { type?: string; kind?: string; mid?: string; lastPacketReceivedTimestamp?: number; jitterBufferDelay?: number; jitterBufferEmittedCount?: number; totalSamplesReceived?: number; concealedSamples?: number; silentConcealedSamples?: number; concealmentEvents?: number; packetsLost?: number }) => {
     if (report.type !== 'inbound-rtp' || report.kind !== 'audio' || typeof report.jitterBufferDelay !== 'number' || typeof report.jitterBufferEmittedCount !== 'number' || report.jitterBufferEmittedCount === 0) return;
     const isVoice = report.mid === undefined || report.mid === '0';
     const at = (report.lastPacketReceivedTimestamp ?? 0) + (isVoice ? 1_000 : 0);
     if (at <= newest) return;
     newest = at;
-    found = { mid: report.mid ?? '', delay: report.jitterBufferDelay, count: report.jitterBufferEmittedCount };
+    found = {
+      mid: report.mid ?? '',
+      delay: report.jitterBufferDelay,
+      count: report.jitterBufferEmittedCount,
+      heard: {
+        samples: report.totalSamplesReceived ?? 0,
+        hole: (report.concealedSamples ?? 0) - (report.silentConcealedSamples ?? 0),
+        holes: report.concealmentEvents ?? 0,
+        lost: report.packetsLost ?? 0,
+      },
+    };
   });
-  const now = found as { mid: string; delay: number; count: number } | null;
+  const now = found as Reading | null;
   if (!now) return null;
   const before = lastWait.get(peer);
   lastWait.set(peer, now);
   const since = before && before.mid === now.mid && now.count > before.count ? before : { delay: 0, count: 0 };
-  return ((now.delay - since.delay) / (now.count - since.count)) * 1000;
+  const waitMs = ((now.delay - since.delay) / (now.count - since.count)) * 1000;
+  const player = playerOfPeer.get(peer);
+  if (player) lastHeard.set(player, { ...now.heard, waitMs });
+  return waitMs;
 }
 
 function getReceiver(): MicReceiver | null {
@@ -253,6 +310,7 @@ function getReceiver(): MicReceiver | null {
       return peer as unknown as PeerLike;
     },
     release: (memberId) => {
+      reportHoles(players.get(memberId));
       players.get(memberId)?.end();
       players.delete(memberId);
       if (players.size === 0) useMic.setState({ blocked: false });
@@ -306,10 +364,10 @@ export function attachMicrophone(): () => void {
     const sending = useMic.getState().sender.status;
     if (sendingTo && !online.has(sendingTo) && (sending === 'connecting' || sending === 'connected' || sending === 'requesting')) sender?.stop();
   });
-  // Another hold, echo or tone is heard at once, also in the middle of a song.
+  // Another echo or tone is heard at once, also in the middle of a song.
   const stopSound = usePrefs.subscribe((state, previous) => {
     const [now, before] = [state.prefs.mic, previous.prefs.mic];
-    if (now.hold !== before.hold || now.echo !== before.echo || now.tone !== before.tone) voice?.apply(now);
+    if (now.echo !== before.echo || now.tone !== before.tone) voice?.apply(now);
   });
   return () => {
     stopWatching();

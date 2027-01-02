@@ -117,6 +117,16 @@ test.describe('Singing score [M09]', () => {
   test('the microphone on the TV is scored too, also when it is opened anew in the middle of the song [F-M09-12]', async ({ page: tv, openDevice }) => {
     const invite = await startTvRoom(tv);
     const phone = await openDevice('Mina', MIC_PHONE);
+    await phone.addInitScript(() => {
+      const open = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+      const tracks: MediaStreamTrack[] = [];
+      Object.assign(window, { __gkTracks: tracks });
+      navigator.mediaDevices.getUserMedia = async (wanted) => {
+        const stream = await open(wanted);
+        tracks.push(...stream.getAudioTracks());
+        return stream;
+      };
+    });
     await joinByLink(phone, invite.link, 'Mina');
     await reserveTwo(phone);
     await phone.getByTestId('open-mic').first().click();
@@ -124,8 +134,14 @@ test.describe('Singing score [M09]', () => {
     await phone.getByTestId('mic-confirm-start').click();
     await expect(phone.getByTestId('mic-panel')).toHaveAttribute('data-status', 'connected', { timeout: 20_000 });
     await expect(tv.getByTestId('live-voice')).toContainText('Mina');
-    // The other way of holding the phone opens another microphone: nearly all of the singing comes from that one.
-    await phone.getByTestId('mic-hold').locator('[data-value="near"]').click();
+    // The phone takes the microphone away and it is opened again: nearly all of the singing comes from the new one.
+    await phone.evaluate(() => {
+      const { __gkTracks: tracks } = window as unknown as { __gkTracks: MediaStreamTrack[] };
+      const last = tracks.at(-1)!;
+      last.stop();
+      last.dispatchEvent(new Event('ended'));
+    });
+    await expect.poll(() => phone.evaluate(() => (window as unknown as { __gkTracks: MediaStreamTrack[] }).__gkTracks.at(-1)!.readyState)).toBe('live');
     await phone.waitForTimeout(20_000);
     await finishSong(tv);
     await expect(tv.getByTestId('score-show')).toBeVisible();
