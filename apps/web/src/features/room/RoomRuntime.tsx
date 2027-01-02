@@ -15,6 +15,7 @@ import { setRoomNotifier, setTransportHandler, useRoom, type RoomPageKind } from
 import { advance, useSession } from '@/state/session';
 import { roomClosedKey, roomErrorKey } from '@/lib/room-messages';
 import { attachMicrophone } from '@/state/microphone';
+import { attachSilentScreen } from '@/state/phone-song';
 import { attachSinging, useSinging } from '@/state/singing';
 import { createRemoteController, remotePlayerState } from './remote-controller';
 
@@ -261,10 +262,16 @@ function useSingingScore(): void {
   useEffect(() => attachSinging(), []);
 }
 
+/** D-262: silent while a phone plays the song over Bluetooth. */
+function useSilentScreen(): void {
+  useEffect(() => attachSilentScreen(), []);
+}
+
 export function RoomRuntime({ kind }: { kind: RoomPageKind }) {
   useRoomMessages();
   useMicrophone();
   useSingingScore();
+  useSilentScreen();
   useRoomNetwork();
   useScreenDuties();
   useRemotePlayer(kind);

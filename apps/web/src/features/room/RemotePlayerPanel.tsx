@@ -14,6 +14,7 @@ import { usePlayer } from '@/state/player';
 import { hasScreen, roomPosition, sendRoomCommand, useRoom } from '@/state/room';
 import { useSession } from '@/state/session';
 import { openSearch } from '@/state/ui';
+import { PhoneSongCard } from './PhoneSong';
 
 /** How far the song on the screen is — an estimate from the screen's last report. */
 function RemoteProgress({ entry }: { entry: QueueEntry }) {
@@ -185,6 +186,7 @@ export function RemotePlayerPanel() {
           {t('remote.tvNeedsTap')}
         </Notice>
       ) : null}
+      <PhoneSongCard />
       <ScreenSettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} />
     </div>
   );

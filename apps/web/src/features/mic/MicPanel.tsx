@@ -7,6 +7,7 @@ import { Badge, Button, Dialog, Icon, Notice } from '@gk/ui';
 import { useT } from '@/i18n/I18nProvider';
 import { useFeature } from '@/state/config';
 import { measureMicDelay, readSenderState, setMicMuted, startMic, stopMic, useMic } from '@/state/microphone';
+import { usePhoneSong } from '@/state/phone-song';
 import { hasScreen, useRoom } from '@/state/room';
 import { usePrefs } from '@/state/prefs';
 import { useUi } from '@/state/ui';
@@ -20,7 +21,8 @@ export function MicButton({ withLabel }: { withLabel?: boolean }) {
   const enabled = useFeature('microphone');
   const status = useMic((store) => store.sender.status);
   const muted = useMic((store) => store.sender.muted);
-  if (!enabled) return null;
+  const elsewhere = usePhoneSong((store) => store.status !== 'off');
+  if (!enabled || elsewhere) return null;
   const on = status === 'connected' && !muted;
   const label = `${t('mic.title')}: ${status === 'connected' && muted ? t('mic.muted') : t(STATUS_TEXT[status])}`;
   return (
@@ -131,13 +133,15 @@ export function MicPanel() {
   const [confirming, setConfirming] = useState(false);
   const [tuning, setTuning] = useState(false);
   const sound = usePrefs((store) => store.prefs.mic);
+  // The voice goes over Bluetooth (D-262): this microphone rests.
+  const elsewhere = usePhoneSong((store) => store.status !== 'off');
 
   // Whether this browser can do it at all is known only in the browser.
   useEffect(() => {
     if (enabled) readSenderState();
   }, [enabled]);
 
-  if (!enabled || !inRoom) return null;
+  if (!enabled || !inRoom || elsewhere) return null;
 
   const live = state.status === 'requesting' || state.status === 'connecting' || state.status === 'connected';
   const unsupported = state.error === 'unsupported';

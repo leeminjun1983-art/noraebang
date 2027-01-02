@@ -6,3 +6,4 @@ export * from './loader';
 export * from './controller';
 export * from './playtest';
 export * from './follow';
+export * from './beside';

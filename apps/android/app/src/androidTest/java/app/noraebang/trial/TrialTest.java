@@ -337,15 +337,36 @@ public class TrialTest {
         app.car.post(app.car::performClick);
         SystemClock.sleep(1_500);
         assertEquals(android.media.AudioManager.MODE_NORMAL, audio.getMode());
+        // The page in a room asks for the voice (D-262): the way that is known is used at once.
+        askFromPage(app, "{\"op\":\"bluetooth\",\"id\":7}", "{\"id\":7,\"value\":true,\"error\":null}");
+        assertEquals(LocalMic.Way.CALL, app.local.way());
+        picture(app, "room-bluetooth");
+        // Switched off with the app's button: the page is told, so that the TV sounds again.
+        app.told = "";
+        app.car.post(app.car::performClick);
+        SystemClock.sleep(1_500);
+        assertEquals("{\"event\":\"bluetooth\",\"value\":false}", app.told);
+        assertTrue(!app.local.running());
         // Without Android Auto the same press uses the ordinary way again.
         car.close(app);
         SystemClock.sleep(1_500);
+        askFromPage(app, "{\"op\":\"bluetooth\",\"id\":8}", "{\"id\":8,\"value\":true,\"error\":\"not-connected\"}");
+        SystemClock.sleep(1_500);
+        assertTrue("the microphone does not stay open", !app.local.running());
         app.car.post(app.car::performClick);
         SystemClock.sleep(3_000);
         assertEquals(LocalMic.Way.MEDIA, app.local.way());
         assertTrue(app.local.onPhoneSpeaker());
         shell.dropShellPermissionIdentity();
         app.finish();
+    }
+
+    private static void askFromPage(MainActivity app, String question, String answer) {
+        app.told = "";
+        app.runOnUiThread(() -> app.fromPage(question));
+        long until = SystemClock.uptimeMillis() + 15_000;
+        while (app.told.isEmpty() && SystemClock.uptimeMillis() < until) SystemClock.sleep(100);
+        assertEquals(answer, app.told);
     }
 
     /** The echo for the car is written twice, for the sound of the TV and of the car: both sound the same. */

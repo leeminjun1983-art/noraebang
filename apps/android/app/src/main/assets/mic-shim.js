@@ -27,6 +27,10 @@
       void fetch('/api/errors', { method: 'POST', headers: { 'content-type': 'application/json' }, body }).catch(() => {});
       return;
     }
+    if (message.event === 'bluetooth') {
+      window.NoraebangBluetooth.onstop?.();
+      return;
+    }
     if (message.event) {
       peers.get(message.pc)?._event(message.event, message.value);
       return;
@@ -37,6 +41,9 @@
     if (message.error) asked.reject(new DOMException(message.error, message.error === 'denied' ? 'NotAllowedError' : 'OperationError'));
     else asked.resolve(message.value);
   };
+
+  // Singing over Bluetooth in a room (D-262): the page plays the song, the app the voice.
+  window.NoraebangBluetooth = { start: () => ask('bluetooth'), stop: () => tell('bluetooth-off'), onstop: null };
 
   // The page's own "measure" hears nothing, because it never gets the sound: the app measures instead.
   window.addEventListener(

@@ -55,7 +55,7 @@ import java.util.concurrent.Executors;
 /** The karaoke web site on top, the app's own microphone below it. The two run beside each other. */
 public class MainActivity extends Activity implements TvMic.Events {
     static final String SITE = "https://noraebang.onrender.com";
-    private static final int ASK_PAGE_MIC = 1, ASK_CAR = 2, ASK_MEASURE = 3, ASK_CAMERA = 4;
+    private static final int ASK_PAGE_MIC = 1, ASK_CAR = 2, ASK_MEASURE = 3, ASK_CAMERA = 4, ASK_ROOM = 5;
     private static final int ACCENT = Color.rgb(124, 58, 237), SURFACE = Color.rgb(20, 18, 27), RAISED = Color.rgb(42, 38, 56), SOFT = Color.rgb(196, 190, 212);
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -132,6 +132,7 @@ public class MainActivity extends Activity implements TvMic.Events {
             public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
                 // A page that is left behind cannot switch its microphone off any more.
                 tv.close();
+                if (inRoom) stopCar();
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
@@ -168,7 +169,10 @@ public class MainActivity extends Activity implements TvMic.Events {
         }
     }
 
-    private void fromPage(String data) {
+    /** The last message to the page, for the automatic tests. */
+    volatile String told = "";
+
+    void fromPage(String data) {
         try {
             JSONObject message = new JSONObject(data);
             String op = message.getString("op");
@@ -182,6 +186,17 @@ public class MainActivity extends Activity implements TvMic.Events {
                 // The page's own button: the page hears nothing here, so the app measures instead.
                 details.setVisibility(View.VISIBLE);
                 measure();
+                return;
+            }
+            if (op.equals("bluetooth")) {
+                roomAsked = message;
+                if (allowed(Manifest.permission.RECORD_AUDIO)) singInRoom();
+                else requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, ASK_ROOM);
+                return;
+            }
+            if (op.equals("bluetooth-off")) {
+                inRoom = false; // the page knows
+                stopCar();
                 return;
             }
             // One microphone, one way at a time.
@@ -200,9 +215,13 @@ public class MainActivity extends Activity implements TvMic.Events {
     private void answerPage(boolean granted) {
         JSONObject asked = askedByPage;
         askedByPage = null;
+        answer(asked, granted ? null : "denied");
+    }
+
+    private void answer(JSONObject asked, String error) {
         if (asked == null) return;
         try {
-            send(new JSONObject().put("id", asked.getInt("id")).put("value", true).put("error", granted ? JSONObject.NULL : "denied"));
+            send(new JSONObject().put("id", asked.getInt("id")).put("value", true).put("error", error == null ? JSONObject.NULL : error));
         } catch (JSONException malformed) {
             // Nobody to answer.
         }
@@ -211,12 +230,48 @@ public class MainActivity extends Activity implements TvMic.Events {
     @SuppressLint("RequiresFeature") // `page` exists only when the feature does.
     @Override
     public void send(JSONObject message) {
+        told = message.toString();
         if (page != null) page.postMessage(message.toString());
     }
 
     @Override
     public void stateChanged(boolean live) {
         show();
+    }
+
+    // ---- Over Bluetooth in a room (D-262): the page plays the song, this the voice -------------------
+
+    /** The page's question, until the microphone is on. */
+    private JSONObject roomAsked;
+    private volatile boolean inRoom;
+
+    private void singInRoom() {
+        inRoom = true;
+        if (starting || measuring) stopRoom("microphone");
+        else if (carOn) roomReady();
+        else startCar(true);
+    }
+
+    private void roomReady() {
+        JSONObject asked = roomAsked;
+        roomAsked = null;
+        answer(asked, null);
+    }
+
+    /** Ends it, and tells the page why it did not begin or that it is over. */
+    private void stopRoom(String why) {
+        JSONObject asked = roomAsked;
+        roomAsked = null;
+        boolean was = inRoom;
+        inRoom = false;
+        if (asked != null) answer(asked, why);
+        else if (was) {
+            try {
+                send(new JSONObject().put("event", "bluetooth").put("value", false));
+            } catch (JSONException impossible) {
+                throw new IllegalStateException(impossible);
+            }
+        }
     }
 
     // ---- The microphone to the car -----------------------------------------------------------------
@@ -229,6 +284,10 @@ public class MainActivity extends Activity implements TvMic.Events {
     public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         boolean granted = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
         if (code == ASK_PAGE_MIC) answerPage(granted);
+        else if (code == ASK_ROOM) {
+            if (granted) singInRoom();
+            else stopRoom("denied");
+        }
         else if (code == ASK_CAMERA && cameraAsked != null) {
             if (granted) cameraAsked.grant(cameraAsked.getResources());
             else cameraAsked.deny();
@@ -275,7 +334,11 @@ public class MainActivity extends Activity implements TvMic.Events {
                 carOn = started;
                 if (!started) result.setText("마이크를 열지 못했습니다. 다른 앱이 마이크를 쓰고 있으면 닫고 다시 눌러 주세요.");
                 show();
-                if (started && look && unknown) measure();
+                if (inRoom && (!started || local.onPhoneSpeaker())) {
+                    stopRoom(started ? "not-connected" : "microphone");
+                    stopCar();
+                } else if (started && look && unknown) measure();
+                else if (inRoom) roomReady();
             });
         });
     }
@@ -283,6 +346,7 @@ public class MainActivity extends Activity implements TvMic.Events {
     private void stopCar() {
         turn++;
         starting = false;
+        stopRoom("microphone");
         boolean was = carOn;
         carOn = false;
         if (was) LocalMic.nativeGain(0f);
@@ -297,7 +361,7 @@ public class MainActivity extends Activity implements TvMic.Events {
         boolean toTv = tv.live();
         boolean choose = !toTv && (local.projected() || local.bluetooth() || local.way() != LocalMic.Way.MEDIA);
         measuring = true;
-        result.setText(choose ? "차에서 나는 소리를 듣고 있습니다. 가장 빠른 길을 찾느라 1분쯤 걸립니다. 노래를 멈추고 조용히 기다려 주세요." : toTv ? "TV에서 나는 소리를 듣고 있습니다. 10초쯤 걸립니다. 노래를 멈추고 조용히 기다려 주세요." : "스피커에서 나는 소리를 듣고 있습니다. 두 가지 방식을 재느라 20초쯤 걸립니다. 조용히 기다려 주세요.");
+        result.setText(choose ? (inRoom ? "블루투스 스피커" : "차") + "에서 나는 소리를 듣고 있습니다. 가장 빠른 길을 찾느라 " + (inRoom ? "20초" : "1분") + "쯤 걸립니다. 노래를 멈추고 조용히 기다려 주세요." : toTv ? "TV에서 나는 소리를 듣고 있습니다. 10초쯤 걸립니다. 노래를 멈추고 조용히 기다려 주세요." : "스피커에서 나는 소리를 듣고 있습니다. 두 가지 방식을 재느라 20초쯤 걸립니다. 조용히 기다려 주세요.");
         show();
         worker.execute(() -> {
             String text = toTv ? measureTv() : choose ? measureWays() : measureLocal();
@@ -306,6 +370,7 @@ public class MainActivity extends Activity implements TvMic.Events {
                 result.setText(text);
                 if (carOn) local.setMuted(false);
                 else worker.execute(local::stop);
+                if (inRoom && carOn) roomReady();
                 show();
             });
         });
@@ -387,7 +452,7 @@ public class MainActivity extends Activity implements TvMic.Events {
         if (!local.start(start, true)) local.startBest(null);
         StringBuilder text = new StringBuilder();
         for (LocalMic.Way way : ways) text.append(nameOf(way, projected)).append(": ").append(said.get(way)).append('\n');
-        return text.append(best == null ? "차에서 소리가 들리지 않았습니다. 차 음량을 높이고 \"지연 재기\"를 눌러 주세요." : "가장 빠른 \"" + nameOf(best, projected) + "\"로 켰습니다.").toString();
+        return text.append(best == null ? "스피커에서 소리가 들리지 않았습니다. 스피커 음량을 높이고 \"지연 재기\"를 눌러 주세요." : "가장 빠른 \"" + nameOf(best, projected) + "\"로 켰습니다.").toString();
     }
 
     private static String tokenOf(LocalMic.Way way) {
@@ -563,13 +628,14 @@ public class MainActivity extends Activity implements TvMic.Events {
         boolean toTv = tv.live();
         boolean open = details.getVisibility() == View.VISIBLE;
         toggle.setText(open ? "접기" : "열기");
-        status.setText(measuring ? "지연을 재는 중" : starting ? "마이크를 켜는 중" : toTv ? "TV로 빠른 마이크 켜짐" : !carOn ? "빠른 마이크 꺼짐" : local.onPhoneSpeaker() ? "휴대폰 스피커라 소리를 막음" : (local.way() == LocalMic.Way.CALL ? "차 통화용 블루투스" : local.outputName()) + "로 마이크 켜짐");
+        status.setText(measuring ? "지연을 재는 중" : starting ? "마이크를 켜는 중" : toTv ? "TV로 빠른 마이크 켜짐" : !carOn ? "빠른 마이크 꺼짐" : local.onPhoneSpeaker() ? "휴대폰 스피커라 소리를 막음" : (local.way() == LocalMic.Way.CALL ? "통화용 블루투스" : local.outputName()) + "로 마이크 켜짐");
         // Only what belongs to where the voice goes now: on the TV there is nothing to press for a car.
         guide.setText(toTv ? "TV에 연결되었습니다. 그대로 노래하면 TV에서 목소리가 나옵니다. 울림은 위 화면의 \"마이크 테스트·소리 설정\"에서 고르세요."
                 : carOn && local.onPhoneSpeaker() ? "아직 차에 연결되지 않았습니다. 휴대폰을 차의 블루투스나 USB에 연결해 주세요."
+                : carOn && inRoom ? "노래와 목소리는 블루투스 스피커로, TV에는 화면만 나옵니다. 울림은 아래에서 고르세요."
                 : carOn ? "차 스피커로 목소리가 나옵니다. 운전자는 쓰지 마세요."
-                : "TV에서 부르기: 위 화면에서 방에 들어가 마이크를 켜세요. 여기서는 누를 것이 없습니다.\n\n차에서 부르기: 차를 세우고 휴대폰을 차에 연결한 뒤 아래 버튼을 누르세요. 처음 한 번은 가장 빠른 길을 찾는 소리가 1분쯤 납니다. 운전자는 쓰지 마세요.");
-        car.setText(carOn ? "차 마이크 끄기" : "차에서 부르기");
+                : "TV에서 부르기: 위 화면에서 방에 들어가 마이크를 켜세요. 여기서는 누를 것이 없습니다.\n\n블루투스로 부르기: 휴대폰을 블루투스 스피커에 연결하고, 방에 들어간 화면에서 \"블루투스로 부르기\"를 켜세요.\n\n차에서 부르기: 차를 세우고 휴대폰을 차에 연결한 뒤 아래 버튼을 누르세요. 처음 한 번은 가장 빠른 길을 찾는 소리가 1분쯤 납니다. 운전자는 쓰지 마세요.");
+        car.setText(carOn ? inRoom ? "블루투스 마이크 끄기" : "차 마이크 끄기" : "차에서 부르기");
         car.setVisibility(toTv ? View.GONE : View.VISIBLE);
         measure.setVisibility(toTv || carOn ? View.VISIBLE : View.GONE);
         meter.setVisibility(toTv || carOn ? View.VISIBLE : View.GONE);
