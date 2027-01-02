@@ -1,6 +1,6 @@
 import { MIC_ROUTES, findDelay, probeRecordSec, probeSound, probeTimes, type HeardDelay, type MicRoute } from '@gk/microphone';
 import type { MicLink } from './mic-link';
-import type { MicEcho, MicHold, MicPrefs, MicTone } from '@gk/user-prefs';
+import type { MicEcho, MicPrefs, MicTone } from '@gk/user-prefs';
 
 /**
  * D-249 — echo and voice tones of the phone microphone, made on the phone with Web Audio.
@@ -230,9 +230,9 @@ function createPieces(context: AudioContext, link: MicLink): AudioWorkletNode {
  * sound). `onFallback(true)` says that the effects do not work here and the plain voice is sent.
  * @param link reaches the screen for the ways of D-257 (null where the browser has no data channels).
  * @param onReopened says that the stream has another track now.
- * @param open opens the microphone for a way of holding the phone; @param hold is the one `stream` was opened for.
+ * @param open opens the microphone again when the phone took it away.
  */
-export function createLiveVoice(stream: MediaStream, hold: MicHold, open: (hold: MicHold) => Promise<MediaStream>, main: RTCRtpSender, side: RTCRtpSender | null, link: MicLink | null, onFallback: (fallback: boolean) => void, onReopened: () => void): LiveVoice {
+export function createLiveVoice(stream: MediaStream, open: () => Promise<MediaStream>, main: RTCRtpSender, side: RTCRtpSender | null, link: MicLink | null, onFallback: (fallback: boolean) => void, onReopened: () => void): LiveVoice {
   let microphone = stream.getAudioTracks()[0] ?? null;
   let wanted: MicPrefs | null = null;
   let ended = false;
@@ -254,9 +254,8 @@ export function createLiveVoice(stream: MediaStream, hold: MicHold, open: (hold:
   const follow = async () => {
     const sound = wanted;
     if (ended || !sound || !microphone) return;
-    // Another way of holding the phone, or a microphone that did not come back.
-    if (sound.hold !== hold || microphone.readyState === 'ended') {
-      if (!(await reopen(sound.hold)) && !ended) await reopen(sound.hold === 'near' ? 'speaker' : 'near');
+    if (microphone.readyState === 'ended') {
+      await reopen();
       if (ended) return;
     }
     const direct = link?.route() === 'direct';
@@ -321,27 +320,24 @@ export function createLiveVoice(stream: MediaStream, hold: MicHold, open: (hold:
     }
   };
   /**
-   * Open the microphone for the other way of holding the phone. The old one is given back first: while a phone holds it for a
-   * call, a second one is no faster. The new track joins the same stream, so that muting and
-   * switching off reach it.
+   * The phone took the microphone away (a call, another app): open it again (D-258). The new track
+   * joins the same stream, so that muting and switching off reach it.
    */
-  const reopen = async (next: MicHold): Promise<boolean> => {
+  const reopen = async (): Promise<void> => {
     const old = microphone;
-    if (!old) return false;
+    if (!old) return;
     drop();
-    old.stop();
-    const fresh = (await open(next).catch(() => null))?.getAudioTracks()[0] ?? null;
-    if (!fresh) return false;
+    const fresh = (await open().catch(() => null))?.getAudioTracks()[0] ?? null;
+    if (!fresh) return;
     fresh.enabled = old.enabled;
     stream.removeTrack(old);
     stream.addTrack(fresh);
     microphone = fresh;
     if (ended) fresh.stop();
     else {
-      hold = next;
+      fresh.onended = run;
       onReopened();
     }
-    return !ended;
   };
 
   const measure = async (): Promise<MeasuredDelay | null> => {
@@ -376,6 +372,8 @@ export function createLiveVoice(stream: MediaStream, hold: MicHold, open: (hold:
   function run(): void {
     queue = queue.then(follow).catch(() => {});
   }
+
+  if (microphone) microphone.onended = run;
 
   return {
     apply(sound) {

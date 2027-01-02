@@ -87,8 +87,6 @@ test('the microphone of the Android app reaches the TV of a room through the unc
   expect((await (await kept).response())?.ok()).toBe(true);
   await expect(phone.getByTestId('mic-heard')).toHaveAttribute('data-status', 'none');
 
-  // What does nothing in the app is not offered.
-  await expect(phone.getByTestId('mic-hold')).toBeHidden();
   await phone.getByTestId('mic-panel').screenshot({ path: '/tmp/app-panel.png' });
 
   await phone.getByTestId('mic-mute').click();
@@ -111,14 +109,13 @@ test('echo and tone that the page offers reach the app [F-M09-14]', async ({ pag
   const log = () => phone.evaluate(() => (window as unknown as { appLog: string[] }).appLog);
   await phone.getByTestId('open-mic').first().click();
   // Echo and tone are chosen in the page and made by the app; what cannot work in the app is not offered.
-  await expect(phone.getByTestId('mic-hold')).toBeHidden();
   await phone.getByTestId('mic-sound-open').click();
   await phone.getByTestId('mic-echo').locator('[data-value="strong"]').click();
   await expect.poll(log).toContain('sound strong original');
   await phone.getByTestId('mic-echo').locator('[data-value="off"]').click();
   await phone.getByTestId('mic-tone').locator('[data-value="child"]').click();
   await expect.poll(async () => (await log()).at(-1)).toBe('sound off child');
-  for (const gone of ['mic-sound-hold', 'mic-sound-live', 'mic-test']) await expect(phone.getByTestId(gone)).toBeHidden();
+  for (const gone of ['mic-sound-live', 'mic-test']) await expect(phone.getByTestId(gone)).toBeHidden();
   await phone.keyboard.press('Escape');
   await expect(phone.getByTestId('mic-echo')).toBeHidden();
 });

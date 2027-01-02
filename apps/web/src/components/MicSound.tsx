@@ -6,7 +6,6 @@ import { Button, Notice, Segmented } from '@gk/ui';
 import { MIC_ECHOES, MIC_TONES } from '@gk/user-prefs';
 import { useT } from '@/i18n/I18nProvider';
 import { openMicrophone, senderSupport, useMic } from '@/state/microphone';
-import { MicHold } from './MicHold';
 import { usePrefs } from '@/state/prefs';
 import { createMicTest, MIC_TEST_IDLE, type MicTest, type MicTestProblem } from '@/lib/voice-audio';
 
@@ -112,7 +111,7 @@ export function MicSound() {
         </Notice>
       ) : null}
 
-      <MicHold testId="mic-sound-hold" />
+      <p className="text-sm text-muted">{t('mic.hold')}</p>
       <div className="flex flex-col gap-2">
         <p className="font-semibold">{t('mic.echo')}</p>
         <Segmented label={t('mic.echo')} value={sound.echo} options={MIC_ECHOES.map((value) => ({ value, label: t(`mic.echo.${value}`) }))} onChange={(echo) => updateMic({ echo })} testId="mic-echo" />
