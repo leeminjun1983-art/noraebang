@@ -1,0 +1,131 @@
+# Builds and tests the Android trial app (apps/android, D-256): the karaoke site with the app's own
+# microphone beside it. It has nothing to do with the web deployment.
+name: Android trial
+
+on:
+  push:
+    branches: ["claude/**"]
+    paths: ["apps/android/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Made once and kept in the cache (never in the repository): the key that signs every trial.
+  key:
+    name: Key of the trial
+    runs-on: ubuntu-latest
+    steps:
+      - id: kept
+        uses: actions/cache@v4
+        with:
+          path: trial-key/trial.keystore
+          key: trial-keystore-1
+      - if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p trial-key
+          keytool -genkeypair -keystore trial-key/trial.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+
+  app:
+    needs: key
+    name: Android ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Android 11's emulator has a WebView from 2020 that cannot take the app's microphone: the panel
+          # and the microphone only. The site is opened with the other software drawing ("swangle"): with
+          # the usual one the emulator itself ends.
+          - { name: "30", api: 30, gpu: swiftshader_indirect, tests: "thePanelFitsThePhone theFastMicrophoneOpensAndListens" }
+          - { name: "35", api: 35, gpu: swiftshader_indirect, tests: "thePanelFitsThePhone theFastMicrophoneOpensAndListens theMicrophoneReachesTheTvWithoutTheBrowser" }
+          - { name: "33 site", api: 33, gpu: swangle_indirect, tests: "theKaraokeSiteOpensInTheApp" }
+          # The whole way in a room of the site of this commit, with a browser as the TV.
+          - { name: "35 room", api: 35, gpu: swangle_indirect, tests: "room" }
+          - { name: "35 site", api: 35, gpu: swangle_indirect, tests: "theKaraokeSiteOpensInTheApp" }
+    timeout-minutes: 45
+    env:
+      TRIAL_KEYSTORE: ${{ github.workspace }}/trial-key/trial.keystore
+    defaults:
+      run:
+        working-directory: apps/android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - uses: actions/cache/restore@v4
+        with:
+          path: trial-key/trial.keystore
+          key: trial-keystore-1
+          fail-on-cache-miss: true
+      - name: Unit tests and app
+        run: gradle --no-daemon testDebugUnitTest lintDebug assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ matrix.name }}
+          path: apps/android/app/build/outputs/apk/debug/*arm64*.apk
+      - if: matrix.tests == 'room'
+        uses: pnpm/action-setup@v4
+      - if: matrix.tests == 'room'
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - if: matrix.tests == 'room'
+        name: The site and a browser as the TV
+        working-directory: .
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+          pnpm build
+      - name: Allow the emulator to use the processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # A room for the emulator: what its speaker plays is what its microphone hears.
+      - name: Sound for the emulator
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq pulseaudio pulseaudio-utils
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-native-protocol-tcp auth-ip-acl=127.0.0.1 auth-anonymous=1
+          pactl load-module module-null-sink sink_name=room rate=48000
+          pactl set-default-sink room
+          pactl set-default-source room.monitor
+          pactl info | grep Default
+      - name: Tests on an Android phone (emulator)
+        env:
+          QEMU_AUDIO_DRV: pa
+          PULSE_SERVER: tcp:127.0.0.1
+          TESTS: ${{ matrix.tests }}
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          cores: 4
+          ram-size: 4096M
+          heap-size: 512M
+          working-directory: apps/android
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -allow-host-audio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: bash emulator-test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-${{ matrix.name }}
+          path: |
+            apps/android/pictures
+            apps/android/logcat.txt
+            apps/android/app/build/reports/androidTests

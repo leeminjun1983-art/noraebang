@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.22)
+project(livemic CXX)
+set(CMAKE_CXX_STANDARD 17)
+find_package(oboe REQUIRED CONFIG)
+add_library(livemic SHARED engine.cpp)
+target_compile_options(livemic PRIVATE -Wall -O2)
+target_link_libraries(livemic oboe::oboe log)

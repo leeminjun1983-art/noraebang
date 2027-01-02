@@ -1,0 +1,35 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'app.noraebang.trial'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'app.noraebang.trial'
+        minSdk 29
+        targetSdk 34
+        versionCode 5
+        versionName '0.5'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        externalNativeBuild { cmake { arguments '-DANDROID_STL=c++_shared' } }
+    }
+    // The same throw-away key for every build, so that a newer trial installs over an older one.
+    def trialKey = System.getenv('TRIAL_KEYSTORE')
+    if (trialKey) signingConfigs { debug { storeFile file(trialKey); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } }
+    buildFeatures { prefab true }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt' } }
+    // Calls that an older Android (from minSdk on) does not have stop the build.
+    lint { checkOnly 'NewApi'; checkTestSources true; abortOnError true; textReport true }
+    packaging { jniLibs { pickFirsts += ['**/libc++_shared.so'] } }
+    splits { abi { enable true; reset(); include 'arm64-v8a', 'x86_64'; universalApk false } }
+}
+
+dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
+    implementation 'com.google.oboe:oboe:1.9.3'
+    implementation 'io.github.webrtc-sdk:android:150.7871.10'
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test:rules:1.6.1'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+}

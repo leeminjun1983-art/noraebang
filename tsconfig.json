@@ -11,11 +11,13 @@
     "tests/integration/**/*.ts",
     "tests/e2e/**/*.ts",
     "tests/visual/**/*.ts",
+    "tests/android/**/*.ts",
     "tests/support/**/*.ts",
     "scripts/**/*.ts",
     "scripts/**/*.mts",
     "vitest.config.ts",
-    "playwright.config.ts"
+    "playwright.config.ts",
+    "playwright.android.config.ts"
   ],
   "exclude": ["**/node_modules", "**/dist", "**/.next", "**/out"]
 }

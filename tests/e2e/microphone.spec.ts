@@ -184,6 +184,49 @@ test.describe('Phone microphone [M09]', () => {
     await expect(tv.getByTestId('mic-incoming')).toHaveCount(0, { timeout: 20_000 });
   });
 
+  for (const able of [true, false]) {
+    test(`${able ? 'the screen checks every piece of the voice for being late' : 'a screen that cannot leave out late pieces still plays the voice'} [F-M09-15]`, async ({ page: tv, openDevice, pageErrors, deviceErrors }) => {
+      await tv.addInitScript((keep) => {
+        const seen = { checked: 0, peers: [] as RTCPeerConnection[] };
+        const receiver = RTCRtpReceiver.prototype as unknown as { createEncodedStreams?: () => unknown };
+        const plain = receiver.createEncodedStreams!;
+        if (keep)
+          receiver.createEncodedStreams = function (this: unknown) {
+            seen.checked += 1;
+            return plain.call(this as never);
+          };
+        else delete receiver.createEncodedStreams;
+        const Peer = window.RTCPeerConnection;
+        window.RTCPeerConnection = class extends Peer {
+          constructor(configuration?: RTCConfiguration) {
+            super(configuration);
+            seen.peers.push(this);
+          }
+        };
+        Object.assign(window, { seen });
+      }, able);
+      const invite = await startTvRoom(tv);
+      const phone = await openDevice('Mina', { permissions: ['microphone'] });
+      await joinByLink(phone, invite.link, 'Mina');
+      await phone.getByTestId('open-mic').first().click();
+      await phone.getByTestId('mic-on').click();
+      await phone.getByTestId('mic-confirm-start').click();
+      await expect(phone.getByTestId('mic-panel')).toHaveAttribute('data-status', 'connected', { timeout: 20_000 });
+      const energy = () =>
+        tv.evaluate(async () => {
+          let sum = 0;
+          (await (window as unknown as { seen: { peers: RTCPeerConnection[] } }).seen.peers.at(-1)!.getStats()).forEach((one: { type: string; totalAudioEnergy?: number }) => (sum += one.type === 'inbound-rtp' ? (one.totalAudioEnergy ?? 0) : 0));
+          return sum;
+        });
+      await expect.poll(energy, { timeout: 10_000 }).toBeGreaterThan(0);
+      const checked = await tv.evaluate(() => (window as unknown as { seen: { checked: number } }).seen.checked);
+      if (able) expect(checked).toBeGreaterThan(0);
+      else expect(checked).toBe(0);
+      expect(pageErrors).toEqual([]);
+      expect(deviceErrors).toEqual([]);
+    });
+  }
+
   test('a large delay is said in words: not suitable for real-time singing [F-M09-02]', async ({ page: tv, openDevice }) => {
     const invite = await startTvRoom(tv);
     const phone = await openDevice('Mina', MIC_PHONE);

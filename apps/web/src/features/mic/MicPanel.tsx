@@ -90,6 +90,8 @@ function Latency({ state }: { state: MicSenderState }) {
   );
 }
 
+const inAndroidApp = () => 'NoraebangNative' in window;
+
 /** D-252 — the delay as this phone hears it: one press, a few tones from the screen. */
 function HeardDelay({ muted }: { muted: boolean }) {
   const t = useT();
@@ -178,8 +180,11 @@ export function MicPanel() {
               <Notice tone="warning" quiet testId="mic-feedback-warning">
                 {t('mic.feedbackWarning')}
               </Notice>
-              {measured ? null : <Latency state={state} />}
-              {state.status === 'connected' ? <HeardDelay muted={state.muted} /> : null}
+              {/* The Android app (D-256) shows its own, measured delay and its own button below the page. */}
+              <div className={inAndroidApp() ? 'hidden' : 'flex flex-col gap-3'}>
+                {measured ? null : <Latency state={state} />}
+                {state.status === 'connected' ? <HeardDelay muted={state.muted} /> : null}
+              </div>
             </>
           ) : null}
 
